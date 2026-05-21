@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +214,72 @@ func TestCompatSettingsPersist(t *testing.T) {
 	}
 }
 
+func TestCompatCatalogDiscovery(t *testing.T) {
+	workspace := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "review", "SKILL.md"), `---
+name: code-review
+description: 代码审查技能
+user-invocable: false
+disable-model-invocation: true
+---
+# Code Review
+`)
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
+name: Explore
+description: 只读探索代码库。
+---
+你是只读探索子代理。
+`)
+
+	server := newTestServer()
+	handler := server.Routes()
+
+	skillsResponse := httptest.NewRecorder()
+	skillsRequest := httptest.NewRequest(http.MethodGet, "/api/skills?workspace_path="+workspace, nil)
+	handler.ServeHTTP(skillsResponse, skillsRequest)
+	if skillsResponse.Code != http.StatusOK {
+		t.Fatalf("skills status = %d body=%s", skillsResponse.Code, skillsResponse.Body.String())
+	}
+	var skillsBody struct {
+		Skills []map[string]any `json:"skills"`
+	}
+	decodeBody(t, skillsResponse, &skillsBody)
+	if len(skillsBody.Skills) != 1 {
+		t.Fatalf("skills length = %d body=%s", len(skillsBody.Skills), skillsResponse.Body.String())
+	}
+	if got := skillsBody.Skills[0]["name"]; got != "code-review" {
+		t.Fatalf("skill name = %v", got)
+	}
+	if got := skillsBody.Skills[0]["sourceLabel"]; got != "项目" {
+		t.Fatalf("skill sourceLabel = %v", got)
+	}
+	if got := skillsBody.Skills[0]["userInvocable"]; got != false {
+		t.Fatalf("skill userInvocable = %v", got)
+	}
+
+	agentsResponse := httptest.NewRecorder()
+	agentsRequest := httptest.NewRequest(http.MethodGet, "/api/agent-options?workspace_path="+workspace, nil)
+	handler.ServeHTTP(agentsResponse, agentsRequest)
+	if agentsResponse.Code != http.StatusOK {
+		t.Fatalf("agents status = %d body=%s", agentsResponse.Code, agentsResponse.Body.String())
+	}
+	var agentsBody struct {
+		Agents []map[string]any `json:"agents"`
+	}
+	decodeBody(t, agentsResponse, &agentsBody)
+	if len(agentsBody.Agents) != 2 {
+		t.Fatalf("agents length = %d body=%s", len(agentsBody.Agents), agentsResponse.Body.String())
+	}
+	if got := agentsBody.Agents[1]["id"]; got != "Explore" {
+		t.Fatalf("agent id = %v", got)
+	}
+	if got := agentsBody.Agents[1]["source"]; got != "project" {
+		t.Fatalf("agent source = %v", got)
+	}
+}
+
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -260,4 +328,14 @@ func waitPermission(t *testing.T, service *permissions.InteractiveService, id do
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("permission %s was not created", id)
+}
+
+func writeTestFile(t *testing.T, path string, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
 }

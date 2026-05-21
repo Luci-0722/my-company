@@ -149,13 +149,22 @@ GET/PUT /api/settings/mcp
 
 保存模型设置后，新的默认模型会同步到 runtime 后续 run。模型 API key 只用于判断 `apiKeyConfigured`，兼容层响应不会回显明文 key。
 
+以下目录发现接口已经接入真实扫描：
+
+```text
+GET /api/skills
+GET /api/agent-options
+```
+
+`/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
+
+`/api/agent-options` 会返回默认 `main`，并扫描可选内置 `bundled_agents`、`~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
 GET     /api/settings/models
 POST    /api/settings/models/fetch
-GET     /api/agent-options
-GET     /api/skills
 GET     /api/workspace-options
 POST    /api/workspace-options/pick-directory
 GET     /api/channels

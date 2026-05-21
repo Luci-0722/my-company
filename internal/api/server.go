@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/permissions"
@@ -676,11 +677,21 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleCompatAgentOptions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"agents": []map[string]string{{"id": "main", "label": "主 Agent", "description": "默认编码 Agent。"}}})
+	agents, err := catalog.DiscoverAgentOptions(workspacePathFromRequest(r))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"agents": agents})
 }
 
 func (s *Server) handleCompatSkills(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"skills": []any{}})
+	skills, err := catalog.DiscoverSkills(workspacePathFromRequest(r))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"skills": skills})
 }
 
 func (s *Server) handleCompatWorkspaceOptions(w http.ResponseWriter, r *http.Request) {
@@ -1030,6 +1041,16 @@ func defaultString(value string, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func workspacePathFromRequest(r *http.Request) string {
+	query := r.URL.Query()
+	for _, key := range []string{"workspace_path", "workspacePath", "workspace"} {
+		if value := strings.TrimSpace(query.Get(key)); value != "" {
+			return value
+		}
+	}
+	return "."
 }
 
 func withCORS(next http.Handler) http.Handler {
