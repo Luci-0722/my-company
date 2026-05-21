@@ -747,7 +747,7 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 	if err := r.publish(ctx, domain.EventSubagentStarted, state.Run.ID, map[string]any{"payload": startPayload}); err != nil {
 		return toolError(call, err.Error())
 	}
-	summary, err := r.runSubagentLoop(ctx, state, basePayload, definition.Prompt, task)
+	summary, err := r.runSubagentLoop(ctx, state, basePayload, definition, task)
 	if err != nil {
 		cancelPayload := clonePayload(basePayload)
 		cancelPayload["summary"] = err.Error()
@@ -766,13 +766,13 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 	}
 }
 
-func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, prompt string, task string) (string, error) {
+func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, task string) (string, error) {
 	messages := []domain.Message{
 		{
 			ID:             "subagent-system",
 			ConversationID: state.Conversation.ID,
 			Role:           domain.RoleSystem,
-			Content:        textContent(prompt),
+			Content:        textContent(definition.Prompt),
 			CreatedAt:      time.Now().UTC(),
 		},
 		{
@@ -786,7 +786,7 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 	var summary strings.Builder
 	limits := r.limits()
 	for iteration := 0; limits.MaxIterations <= 0 || iteration < limits.MaxIterations; iteration++ {
-		turn, err := r.runSubagentModelTurn(ctx, state, basePayload, messages)
+		turn, err := r.runSubagentModelTurn(ctx, state, basePayload, definition, messages)
 		if err != nil {
 			return "", err
 		}
@@ -808,7 +808,7 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 			return summary.String(), nil
 		}
 		for _, subCall := range turn.ToolCalls {
-			result, err := r.runSubagentTool(ctx, state, basePayload, subCall)
+			result, err := r.runSubagentTool(ctx, state, basePayload, definition, subCall)
 			if err != nil {
 				return "", err
 			}
@@ -826,11 +826,11 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 	return "", ErrMaxIterations
 }
 
-func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, messages []domain.Message) (modelTurn, error) {
+func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, messages []domain.Message) (modelTurn, error) {
 	stream, err := r.LLM.Stream(ctx, llm.Request{
 		Model:    r.modelName(state),
 		Messages: messages,
-		Tools:    r.subagentToolSpecs(),
+		Tools:    r.subagentToolSpecs(definition),
 	})
 	if err != nil {
 		return modelTurn{}, err
@@ -880,7 +880,7 @@ func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentS
 	return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
-func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, call domain.ToolCall) (domain.ToolResult, error) {
+func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, call domain.ToolCall) (domain.ToolResult, error) {
 	payload := clonePayload(basePayload)
 	payload["tool_call_id"] = call.ID
 	payload["name"] = call.Name
@@ -888,7 +888,7 @@ func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState,
 	if err := r.publish(ctx, domain.EventSubagentToolStarted, state.Run.ID, map[string]any{"payload": payload}); err != nil {
 		return domain.ToolResult{}, err
 	}
-	result := r.executeReadonlySubagentTool(ctx, state, call)
+	result := r.executeSubagentTool(ctx, state, definition, call)
 	donePayload := clonePayload(basePayload)
 	donePayload["tool_call_id"] = result.ToolCallID
 	donePayload["name"] = result.Name
@@ -903,7 +903,7 @@ func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState,
 	return result, nil
 }
 
-func (r *Runtime) executeReadonlySubagentTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+func (r *Runtime) executeSubagentTool(ctx context.Context, state *domain.AgentState, definition catalog.AgentDefinition, call domain.ToolCall) domain.ToolResult {
 	if r.Tools == nil {
 		return toolError(call, "没有可用的工具注册表")
 	}
@@ -912,8 +912,11 @@ func (r *Runtime) executeReadonlySubagentTool(ctx context.Context, state *domain
 		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
 	}
 	spec := tool.Spec()
+	if !subagentAllowsTool(definition, spec.Name) {
+		return toolError(call, fmt.Sprintf("子代理 %s 不能执行工具 %q", definition.ID, call.Name))
+	}
 	if spec.PermissionMode != tools.PermissionReadonly && spec.PermissionMode != tools.PermissionNone {
-		return toolError(call, fmt.Sprintf("子代理不能执行非只读工具 %q", call.Name))
+		return toolError(call, fmt.Sprintf("子代理不能执行需要授权的工具 %q", call.Name))
 	}
 	result, err := tool.Execute(ctx, tools.Execution{
 		Call:          call,
@@ -1055,7 +1058,7 @@ func (r *Runtime) toolSpecs() []llm.ToolSpec {
 	return llmToolSpecs(specs)
 }
 
-func (r *Runtime) subagentToolSpecs() []llm.ToolSpec {
+func (r *Runtime) subagentToolSpecs(definition catalog.AgentDefinition) []llm.ToolSpec {
 	if r.Tools == nil {
 		return nil
 	}
@@ -1064,11 +1067,56 @@ func (r *Runtime) subagentToolSpecs() []llm.ToolSpec {
 		if spec.Name == delegateToolName {
 			continue
 		}
+		if !subagentAllowsTool(definition, spec.Name) {
+			continue
+		}
 		if spec.PermissionMode == tools.PermissionReadonly || spec.PermissionMode == tools.PermissionNone {
 			specs = append(specs, spec)
 		}
 	}
 	return llmToolSpecs(specs)
+}
+
+func subagentAllowsTool(definition catalog.AgentDefinition, name string) bool {
+	if strings.TrimSpace(name) == "" || name == delegateToolName {
+		return false
+	}
+	allowed := normalizeToolSet(definition.AllowedTools)
+	if len(allowed) > 0 && !allowed["*"] && !allowed[name] {
+		return false
+	}
+	disallowed := normalizeToolSet(definition.DisallowedTools)
+	return !disallowed[name]
+}
+
+func normalizeToolSet(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		set[name] = true
+		for _, alias := range disallowedToolAliases(name) {
+			set[alias] = true
+		}
+	}
+	return set
+}
+
+func disallowedToolAliases(name string) []string {
+	switch name {
+	case "write":
+		return []string{"write_file"}
+	case "write_file":
+		return []string{"write"}
+	case "edit":
+		return []string{"edit"}
+	case "delegate_code", "delegate_agent":
+		return []string{delegateToolName}
+	default:
+		return nil
+	}
 }
 
 func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {

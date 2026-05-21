@@ -232,11 +232,11 @@ GET /api/agent-options
 
 `/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
-`/api/agent-options` 会返回默认 `main`，并扫描可选内置 `bundled_agents`、`~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。
+`/api/agent-options` 会返回默认 `main`，并扫描可选内置 `bundled_agents`、`~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。运行时也会读取 `when_not_to_use`、`allowed_tools` 和 `disallowedTools`，用于控制子代理工具边界。
 
 当会话 `agentType` 不是 `main` 时，runtime 会查找对应 agent 定义，并把 markdown 正文作为 root agent system prompt 注入模型请求。
 
-Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.thinking`、`subagent.delta`、`subagent.tool_started`、`subagent.tool_completed`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。Go 子代理内部也会运行一个小型 agent loop：模型可以调用只读或低风险工具，工具结果回填给子代理模型继续推理；写文件、shell 等高风险工具不会暴露给子代理。
+Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.thinking`、`subagent.delta`、`subagent.tool_started`、`subagent.tool_completed`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。Go 子代理内部也会运行一个小型 agent loop：模型只能调用 `none` 或 `readonly` 工具，工具结果回填给子代理模型继续推理；`ask`/高风险工具不会暴露给子代理，即便模型强行请求也会被 runtime 拒绝。
 
 Go 后端自带 Python 版迁移过来的内置子代理：`Explore`、`Plan`、`general-purpose` 和 `verification`。`agent_type` 查找支持大小写不敏感匹配，因此模型传 `Explore` 或 `explore` 都会解析到内置探索代理，除非项目或用户级 agent 定义覆盖了同名 ID。
 

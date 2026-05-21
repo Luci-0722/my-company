@@ -722,6 +722,81 @@ description: 只读探索 Agent
 	}
 }
 
+func TestSubagentRejectsAskPermissionTool(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "worker.md"), `---
+name: Worker
+description: 执行 Agent
+---
+你是执行 Agent。
+`)
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "delegate-1",
+					Name:      "delegate_agent",
+					Arguments: map[string]any{"agent_type": "Worker", "task": "尝试执行需要授权的工具"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "sub-ask-1",
+					Name:      "ask_echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "子代理收到拒绝"},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "主流程收到总结"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+	runtime := Runtime{
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(askEchoTool{}),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 4, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	if len(client.requests) < 2 {
+		t.Fatalf("model calls = %d, want at least 2", len(client.requests))
+	}
+	for _, spec := range client.requests[1].Tools {
+		if spec.Name == "ask_echo" {
+			t.Fatalf("subagent exposed ask tool: %#v", client.requests[1].Tools)
+		}
+	}
+	toolEvent := findEvent(t, bus.Events(), domain.EventSubagentToolCompleted)
+	payload := nestedPayload(t, toolEvent)
+	output := fmt.Sprint(payload["output"])
+	if fmt.Sprint(payload["tool_call_id"]) != "sub-ask-1" || !strings.Contains(output, "需要授权") {
+		t.Fatalf("subagent tool payload = %#v", payload)
+	}
+}
+
 func TestWriteFilePublishesDiff(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

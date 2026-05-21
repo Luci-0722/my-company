@@ -27,6 +27,12 @@ type AgentDefinition struct {
 	ID string `json:"id"`
 	// Description 是使用场景说明。
 	Description string `json:"description"`
+	// WhenNotToUse 是不适合使用该 agent 的场景说明。
+	WhenNotToUse string `json:"whenNotToUse,omitempty"`
+	// AllowedTools 是该 agent 显式允许使用的工具名；为空表示未限制允许列表。
+	AllowedTools []string `json:"allowedTools,omitempty"`
+	// DisallowedTools 是该 agent 显式禁止使用的工具名。
+	DisallowedTools []string `json:"disallowedTools,omitempty"`
 	// Prompt 是 markdown 正文中的系统提示。
 	Prompt string `json:"prompt"`
 	// Source 标识来源：builtin、user 或 project。
@@ -146,10 +152,13 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 			continue
 		}
 		agents = append(agents, AgentDefinition{
-			ID:          id,
-			Description: description,
-			Prompt:      body,
-			Source:      source,
+			ID:              id,
+			Description:     description,
+			WhenNotToUse:    fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			AllowedTools:    fm.getList("tools", "allowed_tools", "allowed-tools", "allowedTools"),
+			DisallowedTools: fm.getList("disallowedTools", "disallowed_tools", "disallowed-tools"),
+			Prompt:          body,
+			Source:          source,
 		})
 	}
 	return agents, nil

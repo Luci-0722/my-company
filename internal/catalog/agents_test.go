@@ -1,6 +1,10 @@
 package catalog
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestBuiltinAgentsAvailable(t *testing.T) {
 	want := map[string]bool{
@@ -35,5 +39,38 @@ func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 	}
 	if definition.ID != "Explore" {
 		t.Fatalf("definition.ID = %q", definition.ID)
+	}
+}
+
+func TestAgentDefinitionParsesToolRestrictions(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`---
+name: Worker
+description: 执行任务
+when_not_to_use: 不适合规划任务
+allowed_tools: [read, grep]
+disallowedTools: [write, edit, delegate_code]
+---
+你是 Worker。
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	definition, ok := FindAgentDefinition(workspace, "Worker")
+	if !ok {
+		t.Fatal("expected Worker definition")
+	}
+	if definition.WhenNotToUse != "不适合规划任务" {
+		t.Fatalf("WhenNotToUse = %q", definition.WhenNotToUse)
+	}
+	if got := definition.AllowedTools; len(got) != 2 || got[0] != "read" || got[1] != "grep" {
+		t.Fatalf("AllowedTools = %#v", got)
+	}
+	if got := definition.DisallowedTools; len(got) != 3 || got[0] != "write" || got[1] != "edit" || got[2] != "delegate_code" {
+		t.Fatalf("DisallowedTools = %#v", got)
 	}
 }
