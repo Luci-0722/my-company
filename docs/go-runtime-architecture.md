@@ -117,6 +117,14 @@ POST /v1/permissions/{permissionId}/approve
 POST /v1/permissions/{permissionId}/reject
 ```
 
+权限审批也暴露旧前端兼容 REST 入口：
+
+```text
+GET  /api/permissions
+POST /api/permissions/{permissionId}/approve
+POST /api/permissions/{permissionId}/reject
+```
+
 `POST /v1/runs` 会立即返回 `runId`，runtime 在后台执行。客户端随后通过 `/v1/runs/{runId}/events` 订阅 SSE；服务端会先回放已有事件，再推送后续事件。
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。

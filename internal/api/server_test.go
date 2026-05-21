@@ -159,6 +159,43 @@ func TestPermissionApprove(t *testing.T) {
 	}
 }
 
+func TestCompatPermissionReject(t *testing.T) {
+	service := permissions.NewInteractiveService()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan permissions.Decision, 1)
+	go func() {
+		decision, _ := service.Decide(ctx, permissions.Request{
+			ID:        "perm-compat",
+			RunID:     "run-1",
+			CreatedAt: time.Now().UTC(),
+		})
+		done <- decision
+	}()
+	waitPermission(t, service, "perm-compat")
+
+	server := NewServer(store.NewMemoryStore(), events.NewMemoryBus(), &runtime.Runtime{}, service)
+	listResponse := httptest.NewRecorder()
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/permissions", nil)
+	server.Routes().ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), "perm-compat") {
+		t.Fatalf("list permissions failed status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/permissions/perm-compat/reject", map[string]any{"reason": "不允许"})
+	if response.Code != http.StatusOK {
+		t.Fatalf("reject status = %d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case decision := <-done:
+		if decision.Allowed || decision.Reason != "不允许" {
+			t.Fatalf("decision = %#v", decision)
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("permission decision timed out")
+	}
+}
+
 func TestCompatSettingsPersist(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

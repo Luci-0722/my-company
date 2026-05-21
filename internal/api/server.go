@@ -46,6 +46,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/runs/", s.handleRunAction)
 	mux.HandleFunc("GET /v1/permissions", s.handleListPermissions)
 	mux.HandleFunc("POST /v1/permissions/", s.handlePermissionAction)
+	mux.HandleFunc("GET /api/permissions", s.handleListPermissions)
+	mux.HandleFunc("POST /api/permissions/", s.handleCompatPermissionAction)
 	mux.HandleFunc("GET /api/settings/model", s.handleCompatModelSettings)
 	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
 	mux.HandleFunc("GET /api/settings/proxy", s.handleCompatProxySettings)

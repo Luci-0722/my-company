@@ -23,6 +23,19 @@ func (s *Server) handlePermissionAction(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
+	s.resolvePermission(w, r, id, action)
+}
+
+func (s *Server) handleCompatPermissionAction(w http.ResponseWriter, r *http.Request) {
+	id, action, ok := splitNestedPath(r.URL.Path, "/api/permissions/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.resolvePermission(w, r, id, action)
+}
+
+func (s *Server) resolvePermission(w http.ResponseWriter, r *http.Request, id string, action string) {
 	if s.permissions == nil {
 		writeError(w, http.StatusNotFound, store.ErrNotFound)
 		return
