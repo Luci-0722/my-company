@@ -2,9 +2,10 @@ package domain
 
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
-	Model ModelSettings `json:"model"`
-	Proxy ProxySettings `json:"proxy"`
-	MCP   McpSettings   `json:"mcp"`
+	Model    ModelSettings   `json:"model"`
+	Proxy    ProxySettings   `json:"proxy"`
+	MCP      McpSettings     `json:"mcp"`
+	Channels ChannelSettings `json:"channels"`
 }
 
 // ModelSettings 保存模型供应商和默认模型配置。
@@ -61,6 +62,23 @@ type McpServerSettings struct {
 	Enabled        bool         `json:"enabled"`
 }
 
+// ChannelSettings 保存外部消息通道状态。
+type ChannelSettings struct {
+	Connections []ChannelConnection `json:"connections"`
+}
+
+// ChannelConnection 是旧前端显示的通道连接状态。
+type ChannelConnection struct {
+	ID        string         `json:"id"`
+	Label     string         `json:"label"`
+	Status    string         `json:"status"`
+	Detail    string         `json:"detail"`
+	QRURL     string         `json:"qrUrl"`
+	QRPayload string         `json:"qrPayload"`
+	UpdatedAt string         `json:"updatedAt"`
+	Session   map[string]any `json:"session,omitempty"`
+}
+
 // DefaultSettings 返回默认 Web 配置。
 func DefaultSettings() Settings {
 	return Settings{
@@ -74,7 +92,8 @@ func DefaultSettings() Settings {
 				{Name: "openai", Enabled: true},
 			},
 		},
-		Proxy: ProxySettings{NoProxy: []string{}},
-		MCP:   McpSettings{Servers: []McpServerSettings{}},
+		Proxy:    ProxySettings{NoProxy: []string{}},
+		MCP:      McpSettings{Servers: []McpServerSettings{}},
+		Channels: ChannelSettings{Connections: []ChannelConnection{}},
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -195,18 +194,6 @@ func normalizeMcpSettings(settings domain.McpSettings) domain.McpSettings {
 		servers = append(servers, server)
 	}
 	return domain.McpSettings{Servers: servers}
-}
-
-func channelPayload(status string) map[string]any {
-	return map[string]any{
-		"id":        "weixin",
-		"label":     "微信",
-		"status":    status,
-		"detail":    "Go 后端暂未实现微信通道",
-		"qrUrl":     "",
-		"qrPayload": "",
-		"updatedAt": time.Now().UTC(),
-	}
 }
 
 func emptyIDAsNil(id domain.ID) any {

@@ -310,6 +310,36 @@ func TestCompatWorkspaceOptions(t *testing.T) {
 	}
 }
 
+func TestCompatWeixinChannelState(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	listResponse := httptest.NewRecorder()
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/channels", nil)
+	handler.ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), `"id":"weixin"`) {
+		t.Fatalf("list channels failed status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+
+	connectResponse := performJSON(t, handler, http.MethodPost, "/api/channels/weixin/connect", map[string]any{
+		"bot_token": "token",
+	})
+	if connectResponse.Code != http.StatusOK {
+		t.Fatalf("connect weixin status = %d body=%s", connectResponse.Code, connectResponse.Body.String())
+	}
+	if !strings.Contains(connectResponse.Body.String(), `"status":"connected"`) {
+		t.Fatalf("connect response body=%s", connectResponse.Body.String())
+	}
+
+	disconnectResponse := performJSON(t, handler, http.MethodPost, "/api/channels/weixin/disconnect", map[string]any{})
+	if disconnectResponse.Code != http.StatusOK {
+		t.Fatalf("disconnect weixin status = %d body=%s", disconnectResponse.Code, disconnectResponse.Body.String())
+	}
+	if !strings.Contains(disconnectResponse.Body.String(), `"status":"disconnected"`) {
+		t.Fatalf("disconnect response body=%s", disconnectResponse.Body.String())
+	}
+}
+
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()

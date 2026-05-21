@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/catalog"
+	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/workspaces"
@@ -214,15 +215,53 @@ func (s *Server) handleCompatPickWorkspace(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"channels": []any{}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channels": channels.ListConnections(settings.Channels)})
 }
 
 func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"channel": channelPayload("disconnected"), "status": map[string]any{"status": "unavailable"}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/connect"):
+		var req compatConnectWeixinRequest
+		if err := readJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		settings.Channels = channels.ConnectWeixin(settings.Channels, req.BotToken)
+	case strings.HasSuffix(r.URL.Path, "/disconnect"):
+		settings.Channels = channels.DisconnectWeixin(settings.Channels)
+	}
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	connection := channels.ListConnections(settings.Channels)[0]
+	writeJSON(w, http.StatusOK, map[string]any{"channel": connection})
 }
 
 func (s *Server) handleCompatWeixinPoll(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"channel": channelPayload("disconnected"), "status": map[string]any{"status": "unavailable"}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	next, status := channels.PollWeixinLogin(settings.Channels)
+	settings.Channels = next
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	connection := channels.ListConnections(settings.Channels)[0]
+	writeJSON(w, http.StatusOK, map[string]any{"channel": connection, "status": status})
 }
 
 func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched []modelcatalog.Option) []modelcatalog.Option {

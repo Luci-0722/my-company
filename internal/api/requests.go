@@ -49,6 +49,10 @@ type compatPickWorkspaceRequest struct {
 	InitialPath string `json:"initial_path"`
 }
 
+type compatConnectWeixinRequest struct {
+	BotToken string `json:"bot_token"`
+}
+
 type compatCreateConversationRequest struct {
 	Title         string `json:"title"`
 	AgentType     string `json:"agent_type"`

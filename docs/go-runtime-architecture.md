@@ -178,11 +178,20 @@ POST /api/workspace-options/pick-directory
 
 `/api/workspace-options` 会返回当前工作目录和历史会话里出现过的 workspacePath。`pick-directory` 在 macOS 下通过系统目录选择器返回绝对路径；非 macOS 环境返回 `null`。
 
+以下通道接口已经接入可持久的连接状态：
+
+```text
+GET  /api/channels
+POST /api/channels/weixin/connect
+POST /api/channels/weixin/disconnect
+POST /api/channels/weixin/poll-login
+```
+
+Go 版当前支持通过 `bot_token` 将微信通道置为 connected，并把状态保存在 JSON store。二维码登录和消息轮询仍需继续实现。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-GET     /api/channels
-POST    /api/channels/weixin/connect
-POST    /api/channels/weixin/disconnect
-POST    /api/channels/weixin/poll-login
+微信二维码登录
+微信消息轮询和会话绑定
 ```
