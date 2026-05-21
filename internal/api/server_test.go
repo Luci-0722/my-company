@@ -520,14 +520,21 @@ description: 只读探索代码库。
 		Agents []map[string]any `json:"agents"`
 	}
 	decodeBody(t, agentsResponse, &agentsBody)
-	if len(agentsBody.Agents) != 2 {
+	if len(agentsBody.Agents) != 5 {
 		t.Fatalf("agents length = %d body=%s", len(agentsBody.Agents), agentsResponse.Body.String())
 	}
-	if got := agentsBody.Agents[1]["id"]; got != "Explore" {
-		t.Fatalf("agent id = %v", got)
+	agentsByID := map[string]map[string]any{}
+	for _, agent := range agentsBody.Agents {
+		id, _ := agent["id"].(string)
+		agentsByID[id] = agent
 	}
-	if got := agentsBody.Agents[1]["source"]; got != "project" {
-		t.Fatalf("agent source = %v", got)
+	if got := agentsByID["Explore"]["source"]; got != "project" {
+		t.Fatalf("agent Explore source = %v", got)
+	}
+	for _, id := range []string{"general-purpose", "Plan", "verification"} {
+		if got := agentsByID[id]["source"]; got != "builtin" {
+			t.Fatalf("agent %s source = %v", id, got)
+		}
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{

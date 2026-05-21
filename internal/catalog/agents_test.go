@@ -2,16 +2,29 @@ package catalog
 
 import "testing"
 
-func TestBuiltinExploreAgentAvailable(t *testing.T) {
-	definition, ok := FindAgentDefinition(t.TempDir(), "Explore")
-	if !ok {
-		t.Fatal("expected builtin Explore agent")
+func TestBuiltinAgentsAvailable(t *testing.T) {
+	want := map[string]bool{
+		"Explore":         false,
+		"Plan":            false,
+		"general-purpose": false,
+		"verification":    false,
 	}
-	if definition.ID != "Explore" {
-		t.Fatalf("definition.ID = %q", definition.ID)
+	definitions, err := DiscoverAgentDefinitions(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if definition.Source != "builtin" {
-		t.Fatalf("definition.Source = %q", definition.Source)
+	for _, definition := range definitions {
+		if _, ok := want[definition.ID]; ok {
+			if definition.Source != "builtin" {
+				t.Fatalf("%s source = %q", definition.ID, definition.Source)
+			}
+			want[definition.ID] = true
+		}
+	}
+	for id, found := range want {
+		if !found {
+			t.Fatalf("expected builtin agent %q in %#v", id, definitions)
+		}
 	}
 }
 
