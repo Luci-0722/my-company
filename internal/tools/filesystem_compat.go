@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	embeddedripgrep "nocode_go/third_party/ripgrep"
 )
 
 // ReadTool 按 Python 后端协议读取文本文件。
@@ -423,7 +424,10 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
 	rgPath, err := exec.LookPath("rg")
 	if err != nil {
-		return "", false, nil
+		rgPath, err = embeddedripgrep.Path()
+		if err != nil {
+			return "", false, nil
+		}
 	}
 	root, err := resolveWorkspacePath(workspace, "")
 	if err != nil {
