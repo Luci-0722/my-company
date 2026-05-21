@@ -25,6 +25,10 @@ func Builtins() []Tool {
 		GrepTool{},
 		BashTool{},
 		ShellTool{},
+		WebSearchTool{},
+		WebFetchTool{},
+		TodoReadTool{},
+		TodoWriteTool{},
 		InvokeSkillTool{},
 	}
 }

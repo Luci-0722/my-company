@@ -75,6 +75,10 @@ internal/permissions 工具授权边界。
 - `grep`：兼容 Python 后端工具名，在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式。
 - `bash`：兼容 Python 后端工具名，在工作区执行 shell 命令，权限模式为 `ask`。
 - `shell`：Go 早期工具名，在工作区执行 shell 命令，权限模式为 `ask`。
+- `web_search`：兼容 Python 后端工具名，通过 DuckDuckGo HTML 搜索返回结果摘要。
+- `web_fetch`：兼容 Python 后端工具名，抓取网页并清理为纯文本。
+- `todo_write`：兼容 Python 后端工具名，更新当前 run 的待办列表。
+- `todo_read`：兼容 Python 后端工具名，读取当前 run 的待办列表。
 
 所有文件路径都会被限制在 workspace 内，防止工具越过工作区边界。
 
