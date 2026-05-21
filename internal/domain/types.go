@@ -183,6 +183,8 @@ const (
 	EventSubagentCompleted EventType = "subagent.completed"
 	// EventSubagentCancelled 表示子代理被取消。
 	EventSubagentCancelled EventType = "subagent.cancelled"
+	// EventRunRetrying 表示模型调用失败后准备重试。
+	EventRunRetrying EventType = "run.retrying"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。

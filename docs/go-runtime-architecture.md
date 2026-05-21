@@ -193,6 +193,8 @@ Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注�
 
 模型适配器会请求流式 usage，runtime 收到 token 统计后会发布 `runtime.token_usage` 事件，payload 使用旧前端已有字段：`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`context_window`、`tokens_left`、`tokens_left_percent`。
 
+模型调用失败会按 runtime 限制进行轻量重试，并发布旧前端已有的 `run.retrying` 事件，包含 `message`、`attempt`、`maxRetries` 和 `delay`。
+
 以下工作区接口已经接入真实实现：
 
 ```text

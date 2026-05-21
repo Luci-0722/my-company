@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -364,6 +365,38 @@ func TestRunPublishesTokenUsage(t *testing.T) {
 	}
 }
 
+func TestRunRetriesModelTurn(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &failingThenSuccessClient{}
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: 1},
+	}
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	if client.calls != 2 {
+		t.Fatalf("client calls = %d", client.calls)
+	}
+	want := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventRunRetrying,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), want)
+}
+
 func TestRunMarksWaitingPermission(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -521,6 +554,21 @@ func (s captureStream) Recv() (llm.Chunk, error) {
 	}
 	s.sent = true
 	return llm.Chunk{Type: llm.ChunkDone}, nil
+}
+
+type failingThenSuccessClient struct {
+	calls int
+}
+
+func (c *failingThenSuccessClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	c.calls++
+	if c.calls == 1 {
+		return nil, errors.New("temporary model error")
+	}
+	return llm.FakeClient{Chunks: []llm.Chunk{
+		{Type: llm.ChunkText, Text: "ok"},
+		{Type: llm.ChunkDone},
+	}}.Stream(ctx, req)
 }
 
 func writeRuntimeTestFile(t *testing.T, path string, content string) {

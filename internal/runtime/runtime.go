@@ -25,6 +25,8 @@ type Limits struct {
 	MaxToolCalls int
 	// Timeout 是一次 run 的总墙钟时间预算。
 	Timeout time.Duration
+	// MaxModelRetries 是单次模型调用失败后的最大重试次数。
+	MaxModelRetries int
 }
 
 // RunInput 标识一次 run 使用的用户消息和模型设置。
@@ -175,6 +177,35 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 }
 
 func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
+	maxRetries := r.limits().MaxModelRetries
+	var lastErr error
+	for attempt := 1; attempt <= maxRetries+1; attempt++ {
+		turn, err := r.runModelTurnOnce(ctx, state)
+		if err == nil || isContextCancelled(err) || attempt > maxRetries {
+			return turn, err
+		}
+		lastErr = err
+		delay := time.Duration(attempt) * 250 * time.Millisecond
+		if publishErr := r.publish(ctx, domain.EventRunRetrying, state.Run.ID, map[string]any{
+			"message":    err.Error(),
+			"attempt":    attempt,
+			"maxRetries": maxRetries,
+			"delay":      delay.Milliseconds(),
+		}); publishErr != nil {
+			return modelTurn{}, publishErr
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return modelTurn{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return modelTurn{}, lastErr
+}
+
+func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	stream, err := r.LLM.Stream(ctx, llm.Request{
 		Model:    r.modelName(state),
 		Messages: r.modelMessages(state),
@@ -718,6 +749,9 @@ func (r *Runtime) limits() Limits {
 	}
 	if limits.Timeout <= 0 {
 		limits.Timeout = 10 * time.Minute
+	}
+	if limits.MaxModelRetries < 0 {
+		limits.MaxModelRetries = 0
 	}
 	return limits
 }
