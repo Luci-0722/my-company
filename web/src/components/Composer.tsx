@@ -252,7 +252,7 @@ export function Composer({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const value = text.trim();
-    if ((!value && attachments.length === 0) || disabled || running) {
+    if ((!value && attachments.length === 0) || disabled) {
       return;
     }
     const submittedText = value;
@@ -421,7 +421,7 @@ export function Composer({
           placeholder="要求后续变更"
           ref={textareaRef}
           rows={3}
-          disabled={disabled || running}
+          disabled={disabled}
         />
         <div className="composer-toolbar" aria-label="当前会话配置">
           <button className="composer-add-image" disabled={disabled || running} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
@@ -575,13 +575,24 @@ export function Composer({
               ))}
             </select>
           </label>
+          {running && (
+            <button
+              className="composer-stop"
+              type="button"
+              disabled={disabled}
+              onClick={onCancel}
+              title="停止运行"
+              aria-label="停止运行"
+            >
+              <span />
+            </button>
+          )}
           <button
-            className={running ? 'composer-send running' : 'composer-send'}
-            type={running ? 'button' : 'submit'}
-            disabled={running ? false : disabled || (!text.trim() && attachments.length === 0)}
-            onClick={running ? onCancel : undefined}
-            title={running ? '停止运行' : '发送'}
-            aria-label={running ? '停止运行' : '发送'}
+            className="composer-send"
+            type="submit"
+            disabled={disabled || (!text.trim() && attachments.length === 0)}
+            title={running ? '追加要求' : '发送'}
+            aria-label={running ? '追加要求' : '发送'}
           >
             <span />
           </button>

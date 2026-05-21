@@ -57,6 +57,8 @@ func (s *Server) handleConversationAction(w http.ResponseWriter, r *http.Request
 		s.handleGetConversation(w, r, domain.ID(parts[0]))
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
 		s.handleAddMessage(w, r, domain.ID(parts[0]))
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "pending-inputs":
+		s.handleAddPendingInput(w, r, domain.ID(parts[0]))
 	default:
 		http.NotFound(w, r)
 	}
@@ -105,6 +107,35 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 		writeError(w, status, err)
 		return
 	}
+	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
+}
+
+func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req createMessageRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message text is required"))
+		return
+	}
+	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+		status := http.StatusInternalServerError
+		if err == store.ErrNotFound {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err)
+		return
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
+		CreatedAt:      time.Now().UTC(),
+	}
+	s.pendingInput.Add(message)
 	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
 }
 

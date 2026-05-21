@@ -116,6 +116,20 @@ func (s *MemoryStore) AddMessage(ctx context.Context, message domain.Message) er
 	return nil
 }
 
+// ReplaceMessages 用修复后的完整消息列表覆盖会话记录。
+func (s *MemoryStore) ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[conversationID]; !ok {
+		return ErrNotFound
+	}
+	s.messages[conversationID] = append([]domain.Message(nil), messages...)
+	return nil
+}
+
 // ListMessages 按写入顺序返回某个会话的消息。
 func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
 	if err := ctx.Err(); err != nil {

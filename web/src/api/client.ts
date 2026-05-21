@@ -110,6 +110,17 @@ export async function createMessage(conversationId: string, content: string, att
   return payload.message;
 }
 
+export async function createPendingInput(conversationId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
+  const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
+    method: 'POST',
+    body: JSON.stringify({
+      content,
+      attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+    }),
+  });
+  return payload.message;
+}
+
 export async function createRun(
   conversationId: string,
   messageId: string,

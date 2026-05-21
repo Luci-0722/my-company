@@ -297,6 +297,205 @@ func TestRunExecutesToolAndContinues(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunPersistsToolResultWhenCancelledAfterToolExecution(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, context.Background(), store)
+
+	runtime := Runtime{
+		LLM: &scriptedClient{
+			streams: [][]llm.Chunk{
+				{
+					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+						ID:        "tool-1",
+						Name:      "cancel_after_echo",
+						Arguments: map[string]any{"text": "ok"},
+					}},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "不应继续调用模型"},
+					{Type: llm.ChunkDone},
+				},
+			},
+		},
+		Tools:  tools.NewStaticRegistry(cancelAfterExecuteTool{cancel: cancel}),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run() error = %v, want context.Canceled", err)
+	}
+	if run.Status != domain.RunCancelled {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCancelled)
+	}
+
+	messages, err := store.ListMessages(context.Background(), conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 3 {
+		t.Fatalf("len(messages) = %d, want 3", len(messages))
+	}
+	if len(messages[1].ToolCalls) != 1 || messages[1].ToolCalls[0].ID != "tool-1" {
+		t.Fatalf("assistant tool calls = %#v", messages[1].ToolCalls)
+	}
+	if messages[2].Role != domain.RoleTool || messages[2].ToolResult == nil {
+		t.Fatalf("messages[2] = %#v, want tool result", messages[2])
+	}
+	if got := messages[2].ToolResult.ToolCallID; got != "tool-1" {
+		t.Fatalf("tool result id = %s, want tool-1", got)
+	}
+	if got := messages[2].ToolResult.Content; got != "ok" {
+		t.Fatalf("tool result content = %q, want ok", got)
+	}
+}
+
+func TestRunRepairsIncompleteToolResultsBeforeModelRequest(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	assistant := domain.Message{
+		ID:             "msg-assistant-tools",
+		ConversationID: conversation.ID,
+		Role:           domain.RoleAssistant,
+		ToolCalls: []domain.ToolCall{
+			{ID: "tool-1", Name: "echo", Arguments: map[string]any{"text": "ok"}},
+		},
+		RunID:     "run-old",
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := store.AddMessage(ctx, assistant); err != nil {
+		t.Fatalf("AddMessage() error = %v", err)
+	}
+	client := &captureClient{}
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 1, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d, want 1", len(client.requests))
+	}
+	requestMessages := client.requests[0].Messages
+	if len(requestMessages) != 3 {
+		t.Fatalf("request messages = %#v", requestMessages)
+	}
+	if requestMessages[2].Role != domain.RoleTool || requestMessages[2].ToolResult == nil {
+		t.Fatalf("repaired request message = %#v", requestMessages[2])
+	}
+	if got := requestMessages[2].ToolResult.ToolCallID; got != "tool-1" {
+		t.Fatalf("repaired tool id = %s, want tool-1", got)
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 4 {
+		t.Fatalf("len(messages) = %d, want 4", len(messages))
+	}
+	if messages[2].Role != domain.RoleTool || messages[2].ToolResult == nil {
+		t.Fatalf("persisted repaired message = %#v", messages[2])
+	}
+}
+
+func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	pendingInputs := NewPendingUserInputs()
+	pendingInputs.Add(domain.Message{
+		ID:             "msg-pending",
+		ConversationID: conversation.ID,
+		Role:           domain.RoleUser,
+		Content:        textContent("顺便更新标题"),
+		CreatedAt:      time.Now().UTC(),
+	})
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "已按追加要求更新"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+
+	runtime := Runtime{
+		LLM:        client,
+		Tools:      tools.NewStaticRegistry(echoTool{}),
+		Store:      store,
+		Events:     bus,
+		UserInputs: pendingInputs,
+		Limits:     Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 5 {
+		t.Fatalf("len(messages) = %d, want 5", len(messages))
+	}
+	if messages[2].Role != domain.RoleTool || messages[3].Role != domain.RoleUser {
+		t.Fatalf("message order = %s, %s; want tool, user", messages[2].Role, messages[3].Role)
+	}
+	if got := messages[3].Content[0].Text; got != "顺便更新标题" {
+		t.Fatalf("pending user input = %q", got)
+	}
+	if len(client.requests) != 2 {
+		t.Fatalf("model calls = %d, want 2", len(client.requests))
+	}
+	secondRequest := client.requests[1].Messages
+	if len(secondRequest) < 4 || secondRequest[len(secondRequest)-1].Role != domain.RoleUser {
+		t.Fatalf("second request messages = %#v", secondRequest)
+	}
+	if got := secondRequest[len(secondRequest)-1].Content[0].Text; got != "顺便更新标题" {
+		t.Fatalf("second request last message = %q", got)
+	}
+}
+
 func TestRunInjectsSkillListing(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -936,6 +1135,24 @@ func (askEchoTool) Execute(ctx context.Context, exec tools.Execution) (domain.To
 	return echoTool{}.Execute(ctx, exec)
 }
 
+type cancelAfterExecuteTool struct {
+	cancel context.CancelFunc
+}
+
+func (cancelAfterExecuteTool) Spec() tools.Spec {
+	spec := echoTool{}.Spec()
+	spec.Name = "cancel_after_echo"
+	return spec
+}
+
+func (t cancelAfterExecuteTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	result, err := echoTool{}.Execute(ctx, exec)
+	if t.cancel != nil {
+		t.cancel()
+	}
+	return result, err
+}
+
 type blockingTool struct {
 	name    string
 	started chan<- string
@@ -967,8 +1184,9 @@ func (t blockingTool) Execute(ctx context.Context, exec tools.Execution) (domain
 }
 
 type scriptedClient struct {
-	streams [][]llm.Chunk
-	calls   int
+	streams  [][]llm.Chunk
+	calls    int
+	requests []llm.Request
 }
 
 type captureClient struct {
@@ -1053,6 +1271,7 @@ func waitRuntimePermission(t *testing.T, service *permissions.InteractiveService
 }
 
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	c.requests = append(c.requests, req)
 	if c.calls >= len(c.streams) {
 		return llm.FakeClient{Chunks: []llm.Chunk{{Type: llm.ChunkDone}}}.Stream(ctx, req)
 	}

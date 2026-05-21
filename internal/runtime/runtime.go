@@ -68,6 +68,8 @@ type Runtime struct {
 	Permissions permissions.Service
 	// Outbound 在 assistant 完成后把消息投递到外部通道。
 	Outbound AssistantOutbound
+	// UserInputs 保存运行中追加、等待安全点插入的用户输入。
+	UserInputs UserInputBuffer
 	// Microcompact 配置模型调用前的工具结果裁剪。
 	Microcompact         MicrocompactConfig
 	microcompactDisabled bool
@@ -95,6 +97,10 @@ type toolExecutionResult struct {
 type toolRunCoordinator struct {
 	mu                 sync.Mutex
 	pendingPermissions int
+}
+
+type messageReplacer interface {
+	ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error
 }
 
 const delegateToolName = "delegate_agent"
@@ -141,7 +147,15 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if len(turn.ToolCalls) == 0 {
-			if err := r.completeRun(ctx, state, turn); err != nil {
+			if err := r.persistCompletedAssistantTurn(ctx, state, turn); err != nil {
+				return state.Run, err
+			}
+			if appended, err := r.appendPendingUserInputs(ctx, state); err != nil {
+				return state.Run, r.failRun(ctx, state, err)
+			} else if appended > 0 {
+				continue
+			}
+			if err := r.finishRun(ctx, state); err != nil {
 				return state.Run, err
 			}
 			return state.Run, nil
@@ -153,6 +167,9 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 			if isContextCancelled(err) {
 				return state.Run, r.cancelRun(context.Background(), state, err)
 			}
+			return state.Run, r.failRun(ctx, state, err)
+		}
+		if _, err := r.appendPendingUserInputs(ctx, state); err != nil {
 			return state.Run, r.failRun(ctx, state, err)
 		}
 	}
@@ -177,6 +194,14 @@ func (r *Runtime) loadState(ctx context.Context, input RunInput) (*domain.AgentS
 	messages, err := r.Store.ListMessages(ctx, input.ConversationID)
 	if err != nil {
 		return nil, err
+	}
+	if repairedMessages, repaired := repairIncompleteToolResults(conversation.ID, messages); repaired {
+		messages = repairedMessages
+		if replacer, ok := r.Store.(messageReplacer); ok {
+			if err := replacer.ReplaceMessages(ctx, conversation.ID, messages); err != nil {
+				return nil, err
+			}
+		}
 	}
 	run := domain.Run{
 		ID:             input.RunID,
@@ -370,6 +395,61 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	return messages, nil
 }
 
+func repairIncompleteToolResults(conversationID domain.ID, messages []domain.Message) ([]domain.Message, bool) {
+	repaired := false
+	out := make([]domain.Message, 0, len(messages))
+	for i := 0; i < len(messages); {
+		message := messages[i]
+		out = append(out, message)
+		i++
+		if message.Role != domain.RoleAssistant || len(message.ToolCalls) == 0 {
+			continue
+		}
+
+		expected := make(map[domain.ID]domain.ToolCall, len(message.ToolCalls))
+		seen := make(map[domain.ID]bool, len(message.ToolCalls))
+		for _, call := range message.ToolCalls {
+			expected[call.ID] = call
+		}
+		for i < len(messages) && messages[i].Role == domain.RoleTool {
+			toolMessage := messages[i]
+			out = append(out, toolMessage)
+			i++
+			if toolMessage.ToolResult == nil {
+				continue
+			}
+			if _, ok := expected[toolMessage.ToolResult.ToolCallID]; ok {
+				seen[toolMessage.ToolResult.ToolCallID] = true
+			}
+		}
+		for _, call := range message.ToolCalls {
+			if seen[call.ID] {
+				continue
+			}
+			repaired = true
+			result := domain.ToolResult{
+				ToolCallID: call.ID,
+				Name:       call.Name,
+				Content:    "工具调用因上次运行中断没有结果，已自动补齐为取消结果。",
+				IsError:    true,
+			}
+			out = append(out, domain.Message{
+				ID:             domain.NewID("msg"),
+				ConversationID: conversationID,
+				Role:           domain.RoleTool,
+				Content:        textContent(result.Content),
+				ToolResult:     &result,
+				RunID:          message.RunID,
+				CreatedAt:      time.Now().UTC(),
+			})
+		}
+	}
+	if !repaired {
+		return messages, false
+	}
+	return out, true
+}
+
 func rootAgentPrompt(conversation domain.Conversation) string {
 	if conversation.AgentType == "" || conversation.AgentType == "main" {
 		return ""
@@ -423,6 +503,13 @@ func skillListing(workspacePath string) string {
 }
 
 func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
+	if err := r.persistCompletedAssistantTurn(ctx, state, turn); err != nil {
+		return err
+	}
+	return r.finishRun(ctx, state)
+}
+
+func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
 	message := domain.Message{
 		ID:               domain.NewID("msg"),
 		ConversationID:   state.Conversation.ID,
@@ -444,7 +531,10 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, tur
 	if r.Outbound != nil && strings.TrimSpace(turn.Text) != "" {
 		_ = r.Outbound.DeliverAssistantMessage(ctx, state.Conversation.ID, message.ID, turn.Text)
 	}
+	return nil
+}
 
+func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error {
 	now := time.Now().UTC()
 	state.Run.Status = domain.RunCompleted
 	state.Run.FinishedAt = now
@@ -454,6 +544,20 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, tur
 	return r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
 		"runId": state.Run.ID,
 	})
+}
+
+func (r *Runtime) appendPendingUserInputs(ctx context.Context, state *domain.AgentState) (int, error) {
+	if r.UserInputs == nil {
+		return 0, nil
+	}
+	messages := r.UserInputs.Drain(state.Conversation.ID)
+	for _, message := range messages {
+		if err := r.Store.AddMessage(ctx, message); err != nil {
+			return 0, err
+		}
+		state.Messages = append(state.Messages, message)
+	}
+	return len(messages), nil
 }
 
 func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
@@ -483,10 +587,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 	}
 	state.ToolCalls += len(calls)
 	for _, call := range calls {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := r.publish(ctx, domain.EventToolStarted, state.Run.ID, map[string]any{
+		if err := r.publish(durableContext(ctx), domain.EventToolStarted, state.Run.ID, map[string]any{
 			"toolCallId": call.ID,
 			"name":       call.Name,
 			"arguments":  call.Arguments,
@@ -496,25 +597,35 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 	}
 
 	results := make([]toolExecutionResult, len(calls))
-	var wg sync.WaitGroup
-	coordinator := &toolRunCoordinator{}
-	for index, call := range calls {
-		wg.Add(1)
-		go func(index int, call domain.ToolCall) {
-			defer wg.Done()
+	if err := ctx.Err(); err != nil {
+		for index, call := range calls {
 			results[index] = toolExecutionResult{
 				Call:   call,
-				Result: r.executeTool(ctx, state, coordinator, call),
+				Result: toolError(call, err.Error()),
 			}
-		}(index, call)
+		}
+	} else {
+		var wg sync.WaitGroup
+		coordinator := &toolRunCoordinator{}
+		for index, call := range calls {
+			wg.Add(1)
+			go func(index int, call domain.ToolCall) {
+				defer wg.Done()
+				results[index] = toolExecutionResult{
+					Call:   call,
+					Result: r.executeTool(ctx, state, coordinator, call),
+				}
+			}(index, call)
+		}
+		wg.Wait()
 	}
-	wg.Wait()
+	cancelErr := ctx.Err()
 
 	for _, item := range results {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		result := item.Result
+		if result.ToolCallID == "" {
+			result = toolError(item.Call, "工具调用未返回结果")
+		}
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: state.Conversation.ID,
@@ -524,7 +635,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			RunID:          state.Run.ID,
 			CreatedAt:      time.Now().UTC(),
 		}
-		if err := r.Store.AddMessage(ctx, message); err != nil {
+		if err := r.Store.AddMessage(durableContext(ctx), message); err != nil {
 			return err
 		}
 		state.Messages = append(state.Messages, message)
@@ -532,8 +643,11 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		eventType := domain.EventToolCompleted
 		if result.IsError {
 			eventType = domain.EventToolFailed
+			if isContextCancelled(cancelErr) {
+				eventType = domain.EventToolCancelled
+			}
 		}
-		if err := r.publish(ctx, eventType, state.Run.ID, map[string]any{
+		if err := r.publish(durableContext(ctx), eventType, state.Run.ID, map[string]any{
 			"toolCallId": result.ToolCallID,
 			"name":       result.Name,
 			"content":    result.Content,
@@ -542,12 +656,22 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			return err
 		}
 		if !result.IsError && item.Call.Name == "write_file" {
-			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
+			if err := r.publish(durableContext(ctx), domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
 				return err
 			}
 		}
 	}
+	if cancelErr != nil {
+		return cancelErr
+	}
 	return nil
+}
+
+func durableContext(ctx context.Context) context.Context {
+	if ctx != nil && ctx.Err() == nil {
+		return ctx
+	}
+	return context.Background()
 }
 
 func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall) domain.ToolResult {

@@ -73,6 +73,11 @@ type compatCreateMessageRequest struct {
 	Attachments []compatImageAttachment `json:"attachments"`
 }
 
+type compatCreatePendingInputRequest struct {
+	Content     string                  `json:"content"`
+	Attachments []compatImageAttachment `json:"attachments"`
+}
+
 type compatImageAttachment struct {
 	Type     string `json:"type"`
 	MimeType string `json:"mimeType"`

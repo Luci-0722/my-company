@@ -2399,7 +2399,8 @@ body.resizing-sidebar {
 
 .composer button,
 .composer-add-image,
-.composer-send {
+.composer-send,
+.composer-stop {
   display: inline-grid;
   place-items: center;
   min-height: 40px;
@@ -2949,7 +2950,15 @@ button.composer-send {
   transform: translateY(4px) rotate(45deg);
 }
 
-.composer-send.running span {
+button.composer-stop {
+  width: 48px;
+  height: 48px;
+  background: #18181b;
+  color: #fff;
+  padding: 0;
+}
+
+.composer-stop span {
   width: 15px;
   height: 15px;
   border: 0;
@@ -2958,12 +2967,17 @@ button.composer-send {
   transform: none;
 }
 
+button.composer-stop:not(:disabled):hover {
+  background: #303036;
+}
+
 button.composer-send:not(:disabled):hover {
   background: transparent;
   color: #18181b;
 }
 
-.composer-send:disabled {
+.composer-send:disabled,
+.composer-stop:disabled {
   opacity: 0.48;
 }
 

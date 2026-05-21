@@ -3,6 +3,7 @@ import {
   cancelRun,
   createConversation,
   createMessage,
+  createPendingInput,
   createRun,
   deleteConversation,
   approvePermission,
@@ -677,6 +678,11 @@ function App() {
       return;
     }
 
+    if (event.type === 'assistant.completed') {
+      assistantItemId.current = null;
+      return;
+    }
+
     if (event.type === 'tool.started') {
       assistantItemId.current = null;
       setItems((current) => [
@@ -976,11 +982,16 @@ function App() {
       await refreshConversations(conversation.id);
       await refreshWorkspaceOptions();
     }
-    const message = await createMessage(conversationId, text, attachments);
+    const message = running
+      ? await createPendingInput(conversationId, text, attachments)
+      : await createMessage(conversationId, text, attachments);
+    setItems((current) => [...current, messageToItem(message)]);
+    if (running) {
+      return;
+    }
     assistantItemId.current = null;
     subagentAssistantItemIds.current.clear();
     subagentAssistantItemSeen.current.clear();
-    setItems((current) => [...current, messageToItem(message)]);
     const selectedModel = sessionModelName.trim();
     const selectedEffort = sessionReasoningEffort.trim();
     const run = await createRun(conversationId, message.id, selectedModel, selectedEffort, toolPermissionMode);

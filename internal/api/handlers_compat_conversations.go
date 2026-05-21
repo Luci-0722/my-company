@@ -73,6 +73,8 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.handleCompatRenameConversation(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
 		s.handleCompatCreateMessage(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "pending-inputs":
+		s.handleCompatCreatePendingInput(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "runs":
 		s.handleCompatCreateRun(w, r, conversationID)
 	default:
@@ -183,6 +185,40 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
+}
+
+func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreatePendingInputRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
+		return
+	}
+	content := []domain.ContentBlock{}
+	if req.Content != "" {
+		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
+	}
+	for _, attachment := range req.Attachments {
+		if attachment.Type == "image" && attachment.DataURL != "" {
+			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
+		}
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleUser,
+		Content:        content,
+		CreatedAt:      time.Now().UTC(),
+	}
+	s.pendingInput.Add(message)
 	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
 }
 
