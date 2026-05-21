@@ -21,13 +21,24 @@ type AgentOption struct {
 	SourceLabel string `json:"sourceLabel,omitempty"`
 }
 
+// AgentDefinition 是运行时可使用的完整 agent 定义。
+type AgentDefinition struct {
+	// ID 是 agent 类型名。
+	ID string `json:"id"`
+	// Description 是使用场景说明。
+	Description string `json:"description"`
+	// Prompt 是 markdown 正文中的系统提示。
+	Prompt string `json:"prompt"`
+	// Source 标识来源：builtin、user 或 project。
+	Source string `json:"source"`
+}
+
 // DiscoverAgentOptions 扫描内置、用户级和项目级 agent 定义。
 func DiscoverAgentOptions(workspacePath string) ([]AgentOption, error) {
-	workspace, err := resolveWorkspace(workspacePath)
+	definitions, err := DiscoverAgentDefinitions(workspacePath)
 	if err != nil {
 		return nil, err
 	}
-
 	agents := []AgentOption{{
 		ID:          "main",
 		Label:       "主 Agent",
@@ -36,6 +47,25 @@ func DiscoverAgentOptions(workspacePath string) ([]AgentOption, error) {
 		SourceLabel: sourceLabel("builtin"),
 	}}
 	seen := map[string]bool{"main": true}
+	for _, definition := range definitions {
+		if seen[definition.ID] {
+			continue
+		}
+		seen[definition.ID] = true
+		agents = append(agents, definition.Option())
+	}
+	return agents, nil
+}
+
+// DiscoverAgentDefinitions 扫描内置、用户级和项目级 agent 定义。
+func DiscoverAgentDefinitions(workspacePath string) ([]AgentDefinition, error) {
+	workspace, err := resolveWorkspace(workspacePath)
+	if err != nil {
+		return nil, err
+	}
+
+	var agents []AgentDefinition
+	seen := map[string]bool{}
 
 	for _, source := range agentSources(workspace) {
 		items, err := scanAgentDir(source.dir, source.kind)
@@ -53,6 +83,20 @@ func DiscoverAgentOptions(workspacePath string) ([]AgentOption, error) {
 	return agents, nil
 }
 
+// FindAgentDefinition 查找指定 agent 类型。
+func FindAgentDefinition(workspacePath string, id string) (AgentDefinition, bool) {
+	definitions, err := DiscoverAgentDefinitions(workspacePath)
+	if err != nil {
+		return AgentDefinition{}, false
+	}
+	for _, definition := range definitions {
+		if definition.ID == id {
+			return definition, true
+		}
+	}
+	return AgentDefinition{}, false
+}
+
 func agentSources(workspace string) []catalogSource {
 	var sources []catalogSource
 	for _, dir := range builtinDirs("bundled_agents") {
@@ -67,7 +111,7 @@ func agentSources(workspace string) []catalogSource {
 	return sources
 }
 
-func scanAgentDir(agentsDir string, source string) ([]AgentOption, error) {
+func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 	var paths []string
 	if err := filepath.WalkDir(agentsDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
@@ -80,7 +124,7 @@ func scanAgentDir(agentsDir string, source string) ([]AgentOption, error) {
 	}
 	sort.Strings(paths)
 
-	var agents []AgentOption
+	var agents []AgentDefinition
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -95,13 +139,23 @@ func scanAgentDir(agentsDir string, source string) ([]AgentOption, error) {
 		if strings.TrimSpace(body) == "" || strings.TrimSpace(description) == "" {
 			continue
 		}
-		agents = append(agents, AgentOption{
+		agents = append(agents, AgentDefinition{
 			ID:          id,
-			Label:       id,
 			Description: description,
+			Prompt:      body,
 			Source:      source,
-			SourceLabel: sourceLabel(source),
 		})
 	}
 	return agents, nil
+}
+
+// Option 返回旧前端需要的 agent 精简视图。
+func (definition AgentDefinition) Option() AgentOption {
+	return AgentOption{
+		ID:          definition.ID,
+		Label:       definition.ID,
+		Description: definition.Description,
+		Source:      definition.Source,
+		SourceLabel: sourceLabel(definition.Source),
+	}
 }

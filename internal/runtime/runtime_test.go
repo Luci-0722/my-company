@@ -174,6 +174,43 @@ description: 设计技能
 	}
 }
 
+func TestRunInjectsRootAgentPrompt(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	conversation.AgentType = "Plan"
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "plan.md"), `---
+name: Plan
+description: 规划型 Agent
+---
+你是规划型 Agent，只做方案设计。
+`)
+	client := &captureClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d", len(client.requests))
+	}
+	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "你是规划型 Agent") {
+		t.Fatalf("root agent prompt = %q", got)
+	}
+}
+
 func TestRunPublishesTokenUsage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

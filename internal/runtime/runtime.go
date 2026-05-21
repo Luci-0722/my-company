@@ -269,8 +269,14 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 }
 
 func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
-	listing := skillListing(state.Conversation.WorkspacePath)
-	if listing == "" {
+	systemText := rootAgentPrompt(state.Conversation)
+	if listing := skillListing(state.Conversation.WorkspacePath); listing != "" {
+		if systemText != "" {
+			systemText += "\n\n"
+		}
+		systemText += listing
+	}
+	if systemText == "" {
 		return state.Messages
 	}
 	messages := make([]domain.Message, 0, len(state.Messages)+1)
@@ -278,11 +284,22 @@ func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
 		ID:             "system-skills",
 		ConversationID: state.Conversation.ID,
 		Role:           domain.RoleSystem,
-		Content:        textContent(listing),
+		Content:        textContent(systemText),
 		CreatedAt:      time.Now().UTC(),
 	})
 	messages = append(messages, state.Messages...)
 	return messages
+}
+
+func rootAgentPrompt(conversation domain.Conversation) string {
+	if conversation.AgentType == "" || conversation.AgentType == "main" {
+		return ""
+	}
+	definition, ok := catalog.FindAgentDefinition(conversation.WorkspacePath, conversation.AgentType)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(definition.Prompt)
 }
 
 func skillListing(workspacePath string) string {
