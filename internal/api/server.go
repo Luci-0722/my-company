@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +53,30 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/runs/", s.handleRunAction)
 	mux.HandleFunc("GET /v1/permissions", s.handleListPermissions)
 	mux.HandleFunc("POST /v1/permissions/", s.handlePermissionAction)
+	mux.HandleFunc("GET /api/settings/model", s.handleCompatModelSettings)
+	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
+	mux.HandleFunc("GET /api/settings/proxy", s.handleCompatProxySettings)
+	mux.HandleFunc("PUT /api/settings/proxy", s.handleCompatSaveProxySettings)
+	mux.HandleFunc("GET /api/settings/mcp", s.handleCompatMcpSettings)
+	mux.HandleFunc("PUT /api/settings/mcp", s.handleCompatSaveMcpSettings)
+	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
+	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
+	mux.HandleFunc("GET /api/agent-options", s.handleCompatAgentOptions)
+	mux.HandleFunc("GET /api/skills", s.handleCompatSkills)
+	mux.HandleFunc("GET /api/workspace-options", s.handleCompatWorkspaceOptions)
+	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
+	mux.HandleFunc("GET /api/channels", s.handleCompatChannels)
+	mux.HandleFunc("POST /api/channels/weixin/connect", s.handleCompatWeixin)
+	mux.HandleFunc("POST /api/channels/weixin/disconnect", s.handleCompatWeixin)
+	mux.HandleFunc("POST /api/channels/weixin/poll-login", s.handleCompatWeixinPoll)
+	mux.HandleFunc("GET /api/conversations", s.handleCompatListConversations)
+	mux.HandleFunc("POST /api/conversations", s.handleCompatCreateConversation)
+	mux.HandleFunc("GET /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("POST /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("PATCH /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("DELETE /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("GET /api/runs/", s.handleCompatRunAction)
+	mux.HandleFunc("POST /api/runs/", s.handleCompatRunAction)
 	return withCORS(mux)
 }
 
@@ -244,6 +270,10 @@ func (s *Server) handleListRunEvents(w http.ResponseWriter, r *http.Request, run
 }
 
 func (s *Server) handleStreamRunEvents(w http.ResponseWriter, r *http.Request, runID domain.ID) {
+	s.streamRunEvents(w, r, runID, 0)
+}
+
+func (s *Server) streamRunEvents(w http.ResponseWriter, r *http.Request, runID domain.ID, after int) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -259,7 +289,10 @@ func (s *Server) handleStreamRunEvents(w http.ResponseWriter, r *http.Request, r
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	for _, event := range replay {
+	if after > len(replay) {
+		after = len(replay)
+	}
+	for _, event := range replay[after:] {
 		writeSSE(w, event)
 	}
 	flusher.Flush()
@@ -275,6 +308,303 @@ func (s *Server) handleStreamRunEvents(w http.ResponseWriter, r *http.Request, r
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Request) {
+	conversations, err := s.store.ListConversations(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(conversations))
+	for _, conversation := range conversations {
+		items = append(items, conversationPayload(conversation))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": items})
+}
+
+func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.Request) {
+	var req compatCreateConversationRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            domain.NewID("conv"),
+		Title:         defaultString(req.Title, "新会话"),
+		ThreadID:      domain.NewID("thread"),
+		AgentType:     defaultString(req.AgentType, "main"),
+		WorkspacePath: defaultString(req.WorkspacePath, "."),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
+	if rest == r.URL.Path || rest == "" {
+		http.NotFound(w, r)
+		return
+	}
+	parts := strings.Split(rest, "/")
+	conversationID := domain.ID(parts[0])
+	switch {
+	case r.Method == http.MethodGet && len(parts) == 1:
+		s.handleCompatGetConversation(w, r, conversationID)
+	case r.Method == http.MethodDelete && len(parts) == 1:
+		s.handleCompatDeleteConversation(w, r, conversationID)
+	case r.Method == http.MethodPatch && len(parts) == 1:
+		s.handleCompatRenameConversation(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
+		s.handleCompatCreateMessage(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "runs":
+		s.handleCompatCreateRun(w, r, conversationID)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	messages, err := s.store.ListMessages(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	sort.Slice(runs, func(i, j int) bool {
+		return runs[i].CreatedAt.Before(runs[j].CreatedAt)
+	})
+	messagePayloads := make([]map[string]any, 0, len(messages))
+	for _, message := range messages {
+		if message.Role == domain.RoleTool {
+			continue
+		}
+		messagePayloads = append(messagePayloads, messagePayload(message))
+	}
+	runPayloads := make([]map[string]any, 0, len(runs))
+	for _, run := range runs {
+		events, _ := s.store.ListRunEvents(r.Context(), run.ID)
+		runPayloads = append(runPayloads, runSnapshotPayload(run, events))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"conversation": conversationPayload(conversation),
+		"messages":     messagePayloads,
+		"runs":         runPayloads,
+	})
+}
+
+func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	if err := s.store.DeleteConversation(r.Context(), conversationID); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted"})
+}
+
+func (s *Server) handleCompatRenameConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req struct {
+		Title string `json:"title"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	conversation.Title = defaultString(req.Title, conversation.Title)
+	conversation.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateMessageRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
+		return
+	}
+	now := time.Now().UTC()
+	content := []domain.ContentBlock{}
+	if req.Content != "" {
+		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
+	}
+	for _, attachment := range req.Attachments {
+		if attachment.Type == "image" && attachment.DataURL != "" {
+			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
+		}
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleUser,
+		Content:        content,
+		CreatedAt:      now,
+	}
+	if err := s.store.AddMessage(r.Context(), message); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
+}
+
+func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateRunRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if req.ModelName != "" {
+		conversation.ModelName = req.ModelName
+	}
+	if req.ReasoningEffort != "" {
+		conversation.ReasoningEffort = req.ReasoningEffort
+	}
+	_ = s.store.UpdateConversation(r.Context(), conversation)
+	runID := domain.NewID("run")
+	input := runtime.RunInput{
+		RunID:           runID,
+		ConversationID:  conversationID,
+		MessageID:       req.MessageID,
+		ModelName:       req.ModelName,
+		ReasoningEffort: req.ReasoningEffort,
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(runID, cancel)
+	go func() {
+		defer s.clearRunCancel(runID)
+		_, _ = s.runtime.Run(runCtx, input)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
+		"id":             runID,
+		"conversationId": conversationID,
+		"status":         string(domain.RunQueued),
+	}})
+}
+
+func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {
+	id, action, ok := splitNestedPath(r.URL.Path, "/api/runs/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && action == "cancel":
+		cancel := s.getRunCancel(domain.ID(id))
+		if cancel != nil {
+			cancel()
+		}
+		run, err := s.store.GetRun(r.Context(), domain.ID(id))
+		if err != nil {
+			writeError(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{"id": run.ID, "status": run.Status}})
+	case r.Method == http.MethodGet && action == "events":
+		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		s.streamRunEvents(w, r, domain.ID(id), after)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload()})
+}
+
+func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Request) {
+	var req map[string]any
+	_ = readJSON(r, &req)
+	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload()})
+}
+
+func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"http": "", "https": "", "noProxy": []string{}}})
+}
+
+func (s *Server) handleCompatSaveProxySettings(w http.ResponseWriter, r *http.Request) {
+	var req map[string]any
+	_ = readJSON(r, &req)
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"http": "", "https": "", "noProxy": []string{}}})
+}
+
+func (s *Server) handleCompatMcpSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"servers": []any{}}})
+}
+
+func (s *Server) handleCompatSaveMcpSettings(w http.ResponseWriter, r *http.Request) {
+	var req map[string]any
+	_ = readJSON(r, &req)
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"servers": []any{}}})
+}
+
+func (s *Server) handleCompatFetchModels(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"models": []map[string]any{{"id": "gpt-5.4", "display_name": "gpt-5.4"}}})
+}
+
+func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"models": []map[string]any{{"id": "openai/gpt-5.4", "display_name": "openai/gpt-5.4", "providerName": "openai", "modelId": "gpt-5.4"}}})
+}
+
+func (s *Server) handleCompatAgentOptions(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"agents": []map[string]string{{"id": "main", "label": "主 Agent", "description": "默认编码 Agent。"}}})
+}
+
+func (s *Server) handleCompatSkills(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"skills": []any{}})
+}
+
+func (s *Server) handleCompatWorkspaceOptions(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"workspaces": []map[string]string{{"path": ".", "label": "."}}})
+}
+
+func (s *Server) handleCompatPickWorkspace(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"path": nil})
+}
+
+func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"channels": []any{}})
+}
+
+func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"channel": channelPayload("disconnected"), "status": map[string]any{"status": "unavailable"}})
+}
+
+func (s *Server) handleCompatWeixinPoll(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"channel": channelPayload("disconnected"), "status": map[string]any{"status": "unavailable"}})
 }
 
 func (s *Server) handleListPermissions(w http.ResponseWriter, r *http.Request) {
@@ -342,6 +672,30 @@ type permissionDecisionRequest struct {
 	Reason string `json:"reason"`
 }
 
+type compatCreateConversationRequest struct {
+	Title         string `json:"title"`
+	AgentType     string `json:"agent_type"`
+	WorkspacePath string `json:"workspace_path"`
+}
+
+type compatCreateRunRequest struct {
+	MessageID       domain.ID `json:"message_id"`
+	ModelName       string    `json:"model_name"`
+	ReasoningEffort string    `json:"reasoning_effort"`
+}
+
+type compatCreateMessageRequest struct {
+	Content     string                  `json:"content"`
+	Attachments []compatImageAttachment `json:"attachments"`
+}
+
+type compatImageAttachment struct {
+	Type     string `json:"type"`
+	MimeType string `json:"mimeType"`
+	DataURL  string `json:"dataUrl"`
+	Name     string `json:"name"`
+}
+
 func readJSON(r *http.Request, out any) error {
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(out)
@@ -358,9 +712,137 @@ func writeError(w http.ResponseWriter, status int, err error) {
 }
 
 func writeSSE(w http.ResponseWriter, event domain.Event) {
-	data, _ := json.Marshal(event)
+	data, _ := json.Marshal(agentEventPayload(event))
 	fmt.Fprintf(w, "event: %s\n", event.Type)
 	fmt.Fprintf(w, "data: %s\n\n", data)
+}
+
+func conversationPayload(conversation domain.Conversation) map[string]any {
+	return map[string]any{
+		"id":              conversation.ID,
+		"title":           conversation.Title,
+		"threadId":        conversation.ThreadID,
+		"agentType":       defaultString(conversation.AgentType, "main"),
+		"workspacePath":   conversation.WorkspacePath,
+		"modelName":       conversation.ModelName,
+		"reasoningEffort": conversation.ReasoningEffort,
+		"createdAt":       conversation.CreatedAt,
+		"updatedAt":       conversation.UpdatedAt,
+	}
+}
+
+func messagePayload(message domain.Message) map[string]any {
+	return map[string]any{
+		"id":             message.ID,
+		"conversationId": message.ConversationID,
+		"role":           message.Role,
+		"content":        contentText(message.Content),
+		"attachments":    imageAttachments(message.Content),
+		"createdAt":      message.CreatedAt,
+		"runId":          emptyIDAsNil(message.RunID),
+	}
+}
+
+func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
+	eventPayloads := make([]map[string]any, 0, len(events))
+	for _, event := range events {
+		eventPayloads = append(eventPayloads, agentEventPayload(event))
+	}
+	return map[string]any{
+		"id":             run.ID,
+		"conversationId": run.ConversationID,
+		"userMessageId":  run.UserMessageID,
+		"status":         run.Status,
+		"events":         eventPayloads,
+	}
+}
+
+func agentEventPayload(event domain.Event) map[string]any {
+	payload := map[string]any{
+		"type":  event.Type,
+		"runId": event.RunID,
+	}
+	if extra, ok := event.Payload.(map[string]any); ok {
+		for key, value := range extra {
+			payload[key] = value
+		}
+	}
+	switch event.Type {
+	case domain.EventToolCompleted:
+		if _, ok := payload["resultSummary"]; !ok {
+			payload["resultSummary"] = payload["content"]
+		}
+	case domain.EventToolFailed:
+		payload["type"] = "tool.completed"
+		if _, ok := payload["resultSummary"]; !ok {
+			payload["resultSummary"] = payload["content"]
+		}
+	case domain.EventFileChanged:
+		payload["changeType"] = "modified"
+		payload["summary"] = "文件已修改"
+	case domain.EventRunFailed:
+		if _, ok := payload["error"]; !ok {
+			payload["error"] = "run failed"
+		}
+	}
+	return payload
+}
+
+func contentText(blocks []domain.ContentBlock) string {
+	var builder strings.Builder
+	for _, block := range blocks {
+		if block.Type == domain.ContentText {
+			builder.WriteString(block.Text)
+		}
+	}
+	return builder.String()
+}
+
+func imageAttachments(blocks []domain.ContentBlock) []map[string]any {
+	attachments := []map[string]any{}
+	for _, block := range blocks {
+		if block.Type != domain.ContentImageURL {
+			continue
+		}
+		attachments = append(attachments, map[string]any{
+			"type":     "image",
+			"mimeType": "image/*",
+			"dataUrl":  block.ImageURL,
+		})
+	}
+	return attachments
+}
+
+func modelSettingsPayload() map[string]any {
+	return map[string]any{
+		"providerName":     "openai",
+		"baseUrl":          "",
+		"model":            "gpt-5.4",
+		"defaultModel":     "openai/gpt-5.4",
+		"apiKeyConfigured": false,
+		"temperature":      1.0,
+		"maxOutputTokens":  0,
+		"providers":        []map[string]any{{"name": "openai", "baseUrl": "", "apiKeyConfigured": false, "enabled": true}},
+	}
+}
+
+func channelPayload(status string) map[string]any {
+	return map[string]any{
+		"id":        "weixin",
+		"label":     "微信",
+		"status":    status,
+		"detail":    "Go 后端暂未实现微信通道",
+		"qrUrl":     "",
+		"qrPayload": "",
+		"updatedAt": time.Now().UTC(),
+	}
+}
+
+func emptyIDAsNil(id domain.ID) any {
+	if id == "" {
+		return nil
+	}
+	return id
 }
 
 func splitNestedPath(path string, prefix string) (string, string, bool) {

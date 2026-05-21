@@ -31,4 +31,3 @@ func (r StaticRegistry) Get(name string) (Tool, bool) {
 	tool, ok := r.tools[name]
 	return tool, ok
 }
-

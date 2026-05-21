@@ -79,6 +79,27 @@ func (s *MemoryStore) UpdateConversation(ctx context.Context, conversation domai
 	return nil
 }
 
+// DeleteConversation 删除会话及其消息。
+func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.conversations, id)
+	delete(s.messages, id)
+	for runID, run := range s.runs {
+		if run.ConversationID == id {
+			delete(s.runs, runID)
+			delete(s.events, runID)
+		}
+	}
+	return nil
+}
+
 // AddMessage 向会话记录追加一条消息。
 func (s *MemoryStore) AddMessage(ctx context.Context, message domain.Message) error {
 	if err := ctx.Err(); err != nil {
@@ -141,6 +162,22 @@ func (s *MemoryStore) UpdateRun(ctx context.Context, run domain.Run) error {
 	}
 	s.runs[run.ID] = run
 	return nil
+}
+
+// ListRunsByConversation 返回某个会话的 run。
+func (s *MemoryStore) ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	runs := make([]domain.Run, 0)
+	for _, run := range s.runs {
+		if run.ConversationID == conversationID {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
 }
 
 // AppendEvent 向事件日志追加一个事件。

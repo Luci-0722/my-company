@@ -11,9 +11,9 @@ type PermissionMode string
 
 const (
 	// PermissionNone 表示工具无需授权即可执行。
-	PermissionNone     PermissionMode = "none"
+	PermissionNone PermissionMode = "none"
 	// PermissionAsk 表示 runtime 执行前需要询问用户。
-	PermissionAsk      PermissionMode = "ask"
+	PermissionAsk PermissionMode = "ask"
 	// PermissionReadonly 表示工具预期不会修改工作区状态。
 	PermissionReadonly PermissionMode = "readonly"
 )
@@ -21,11 +21,11 @@ const (
 // Spec 是 runtime 和模型可见的工具描述。
 type Spec struct {
 	// Name 是工具注册表中的唯一键。
-	Name           string         `json:"name"`
+	Name string `json:"name"`
 	// Description 向模型说明工具行为。
-	Description    string         `json:"description"`
+	Description string `json:"description"`
 	// Parameters 是可接受参数的 JSON Schema。
-	Parameters     map[string]any `json:"parameters"`
+	Parameters map[string]any `json:"parameters"`
 	// PermissionMode 声明默认授权策略。
 	PermissionMode PermissionMode `json:"permissionMode"`
 }
@@ -33,11 +33,11 @@ type Spec struct {
 // Execution 包含一次工具调用所需的运行时上下文。
 type Execution struct {
 	// Call 是模型请求的工具调用。
-	Call          domain.ToolCall
+	Call domain.ToolCall
 	// WorkspacePath 是工具可以操作的根目录。
 	WorkspacePath string
 	// RunID 将工具事件和输出关联到当前 run。
-	RunID         domain.ID
+	RunID domain.ID
 }
 
 // Tool 是 agent 可使用的可执行能力。

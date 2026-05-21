@@ -16,6 +16,8 @@ type Store interface {
 	ListConversations(ctx context.Context) ([]domain.Conversation, error)
 	// UpdateConversation 持久化会话元数据变更。
 	UpdateConversation(ctx context.Context, conversation domain.Conversation) error
+	// DeleteConversation 删除会话及其消息。
+	DeleteConversation(ctx context.Context, id domain.ID) error
 
 	// AddMessage 向会话记录追加一条消息。
 	AddMessage(ctx context.Context, message domain.Message) error
@@ -28,6 +30,8 @@ type Store interface {
 	GetRun(ctx context.Context, id domain.ID) (domain.Run, error)
 	// UpdateRun 持久化 run 状态或元数据变更。
 	UpdateRun(ctx context.Context, run domain.Run) error
+	// ListRunsByConversation 返回某个会话的 run。
+	ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error)
 
 	// AppendEvent 向事件日志追加一个事件。
 	AppendEvent(ctx context.Context, event domain.Event) error

@@ -17,4 +17,3 @@ func NewID(prefix string) ID {
 	}
 	return ID(prefix + "-" + hex.EncodeToString(b[:]))
 }
-

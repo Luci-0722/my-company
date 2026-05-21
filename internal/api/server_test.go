@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,68 @@ func TestConversationMessageAndRun(t *testing.T) {
 	if runResponse.Code != http.StatusAccepted {
 		t.Fatalf("create run status = %d", runResponse.Code)
 	}
+}
+
+func TestCompatConversationMessageAndRun(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"agent_type": "main",
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create compat conversation status = %d", created.Code)
+	}
+	var createdBody struct {
+		Conversation map[string]any `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversationID, _ := createdBody.Conversation["id"].(string)
+	if conversationID == "" {
+		t.Fatalf("conversation id is empty")
+	}
+
+	messageResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/messages", map[string]any{
+		"content": "你好",
+	})
+	if messageResponse.Code != http.StatusOK {
+		t.Fatalf("create compat message status = %d", messageResponse.Code)
+	}
+	var messageBody struct {
+		Message map[string]any `json:"message"`
+	}
+	decodeBody(t, messageResponse, &messageBody)
+	messageID, _ := messageBody.Message["id"].(string)
+	if messageID == "" {
+		t.Fatalf("message id is empty")
+	}
+
+	runResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/runs", map[string]any{
+		"message_id": messageID,
+	})
+	if runResponse.Code != http.StatusOK {
+		t.Fatalf("create compat run status = %d", runResponse.Code)
+	}
+	var runBody struct {
+		Run map[string]any `json:"run"`
+	}
+	decodeBody(t, runResponse, &runBody)
+	runID, _ := runBody.Run["id"].(string)
+	if runID == "" {
+		t.Fatalf("run id is empty")
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		eventsResponse := httptest.NewRecorder()
+		eventsRequest := httptest.NewRequest(http.MethodGet, "/v1/runs/"+runID+"/events?stream=false", nil)
+		handler.ServeHTTP(eventsResponse, eventsRequest)
+		if eventsResponse.Code == http.StatusOK && strings.Contains(eventsResponse.Body.String(), "run.completed") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("compat run did not complete")
 }
 
 func TestPermissionApprove(t *testing.T) {

@@ -20,8 +20,8 @@ type JSONFileStore struct {
 type jsonState struct {
 	Conversations map[domain.ID]domain.Conversation `json:"conversations"`
 	Messages      map[domain.ID][]domain.Message    `json:"messages"`
-	Runs          map[domain.ID]domain.Run           `json:"runs"`
-	Events        map[domain.ID][]domain.Event       `json:"events"`
+	Runs          map[domain.ID]domain.Run          `json:"runs"`
+	Events        map[domain.ID][]domain.Event      `json:"events"`
 }
 
 // NewJSONFileStore 创建并加载 JSON 文件 store。
@@ -89,6 +89,27 @@ func (s *JSONFileStore) UpdateConversation(ctx context.Context, conversation dom
 	return s.saveLocked()
 }
 
+// DeleteConversation 删除会话及其消息。
+func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.state.Conversations, id)
+	delete(s.state.Messages, id)
+	for runID, run := range s.state.Runs {
+		if run.ConversationID == id {
+			delete(s.state.Runs, runID)
+			delete(s.state.Events, runID)
+		}
+	}
+	return s.saveLocked()
+}
+
 // AddMessage 向会话记录追加一条消息。
 func (s *JSONFileStore) AddMessage(ctx context.Context, message domain.Message) error {
 	if err := ctx.Err(); err != nil {
@@ -150,6 +171,22 @@ func (s *JSONFileStore) UpdateRun(ctx context.Context, run domain.Run) error {
 	}
 	s.state.Runs[run.ID] = run
 	return s.saveLocked()
+}
+
+// ListRunsByConversation 返回某个会话的 run。
+func (s *JSONFileStore) ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	runs := make([]domain.Run, 0)
+	for _, run := range s.state.Runs {
+		if run.ConversationID == conversationID {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
 }
 
 // AppendEvent 向事件日志追加一个事件。

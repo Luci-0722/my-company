@@ -96,7 +96,10 @@ OPENAI_BASE_URL          OpenAI 兼容接口 base URL
 
 ## 初始 HTTP 契约
 
-第一版 API 使用新的 `/v1` 契约，不兼容旧 Python 后端。
+第一版 API 同时提供两层：
+
+- `/v1`：Go runtime 的新契约。
+- `/api`：旧 Python Web 前端兼容契约，用于逐步替换后端时保持现有 React 前端可运行。
 
 ```text
 GET  /health
@@ -117,3 +120,39 @@ POST /v1/permissions/{permissionId}/reject
 `POST /v1/runs` 会立即返回 `runId`，runtime 在后台执行。客户端随后通过 `/v1/runs/{runId}/events` 订阅 SSE；服务端会先回放已有事件，再推送后续事件。
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
+
+## 旧前端兼容层
+
+当前已覆盖旧前端主链路：
+
+```text
+GET    /api/conversations
+POST   /api/conversations
+GET    /api/conversations/{conversationId}
+PATCH  /api/conversations/{conversationId}
+DELETE /api/conversations/{conversationId}
+POST   /api/conversations/{conversationId}/messages
+POST   /api/conversations/{conversationId}/runs
+POST   /api/runs/{runId}/cancel
+GET    /api/runs/{runId}/events?after=0
+```
+
+兼容层会把 Go domain payload 转成旧前端需要的字段，例如 `threadId`、`agentType`、`workspacePath`、扁平化的 `assistant.delta.text` 和 `tool.completed.resultSummary`。
+
+以下辅助接口已有占位返回，后续需要逐步替换为真实实现：
+
+```text
+GET/PUT /api/settings/model
+GET/PUT /api/settings/proxy
+GET/PUT /api/settings/mcp
+GET     /api/settings/models
+POST    /api/settings/models/fetch
+GET     /api/agent-options
+GET     /api/skills
+GET     /api/workspace-options
+POST    /api/workspace-options/pick-directory
+GET     /api/channels
+POST    /api/channels/weixin/connect
+POST    /api/channels/weixin/disconnect
+POST    /api/channels/weixin/poll-login
+```

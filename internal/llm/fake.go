@@ -45,4 +45,3 @@ func (s *fakeStream) Recv() (Chunk, error) {
 func (s *fakeStream) Close() error {
 	return nil
 }
-

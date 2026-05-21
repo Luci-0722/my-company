@@ -10,13 +10,13 @@ type Role string
 
 const (
 	// RoleSystem 用于系统指令和开发者指令。
-	RoleSystem    Role = "system"
+	RoleSystem Role = "system"
 	// RoleUser 表示用户提交的消息。
-	RoleUser      Role = "user"
+	RoleUser Role = "user"
 	// RoleAssistant 表示模型生成的 assistant 输出。
 	RoleAssistant Role = "assistant"
 	// RoleTool 表示工具调用结果消息。
-	RoleTool      Role = "tool"
+	RoleTool Role = "tool"
 )
 
 // ContentType 描述内容块承载的数据类型。
@@ -24,7 +24,7 @@ type ContentType string
 
 const (
 	// ContentText 表示纯文本内容。
-	ContentText     ContentType = "text"
+	ContentText ContentType = "text"
 	// ContentImageURL 表示图片引用，通常是 data URL 或远程 URL。
 	ContentImageURL ContentType = "image_url"
 )
@@ -32,53 +32,53 @@ const (
 // ContentBlock 是消息内容中的一个结构化内容块。
 type ContentBlock struct {
 	// Type 决定当前内容块使用哪个载荷字段。
-	Type     ContentType `json:"type"`
+	Type ContentType `json:"type"`
 	// Text 在 Type 为 ContentText 时保存纯文本。
-	Text     string      `json:"text,omitempty"`
+	Text string `json:"text,omitempty"`
 	// ImageURL 在 Type 为 ContentImageURL 时保存图片 URL。
-	ImageURL string      `json:"imageUrl,omitempty"`
+	ImageURL string `json:"imageUrl,omitempty"`
 }
 
 // Message 是会话记录中持久化的一条消息。
 type Message struct {
 	// ID 唯一标识这条消息。
-	ID             ID             `json:"id"`
+	ID ID `json:"id"`
 	// ConversationID 将消息关联到所属会话。
-	ConversationID ID             `json:"conversationId"`
+	ConversationID ID `json:"conversationId"`
 	// Role 标识消息的生产者。
-	Role           Role           `json:"role"`
+	Role Role `json:"role"`
 	// Content 保存文本、图片或未来扩展的多模态内容块。
-	Content        []ContentBlock `json:"content"`
+	Content []ContentBlock `json:"content"`
 	// ToolCalls 保存 assistant 在这条消息中请求的工具调用。
-	ToolCalls      []ToolCall     `json:"toolCalls,omitempty"`
+	ToolCalls []ToolCall `json:"toolCalls,omitempty"`
 	// ToolResult 在消息角色为 RoleTool 时保存工具执行结果。
-	ToolResult     *ToolResult    `json:"toolResult,omitempty"`
+	ToolResult *ToolResult `json:"toolResult,omitempty"`
 	// RunID 将 assistant 或 tool 消息关联到生成它们的 run。
-	RunID          ID             `json:"runId,omitempty"`
+	RunID ID `json:"runId,omitempty"`
 	// CreatedAt 记录消息创建时间。
-	CreatedAt      time.Time      `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Conversation 是面向用户的长期会话线程。
 type Conversation struct {
 	// ID 唯一标识这个会话。
-	ID              ID        `json:"id"`
+	ID ID `json:"id"`
 	// Title 是 UI 中展示的会话名称。
-	Title           string    `json:"title"`
+	Title string `json:"title"`
 	// ThreadID 是运行时 checkpoint 使用的可恢复执行标识。
-	ThreadID        ID        `json:"threadId"`
+	ThreadID ID `json:"threadId"`
 	// AgentType 选择根 agent 配置。
-	AgentType       string    `json:"agentType"`
+	AgentType string `json:"agentType"`
 	// WorkspacePath 是工具执行所在的项目根目录。
-	WorkspacePath   string    `json:"workspacePath"`
+	WorkspacePath string `json:"workspacePath"`
 	// ModelName 是当前会话选择的模型名称。
-	ModelName       string    `json:"modelName"`
+	ModelName string `json:"modelName"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
-	ReasoningEffort string    `json:"reasoningEffort"`
+	ReasoningEffort string `json:"reasoningEffort"`
 	// CreatedAt 记录会话创建时间。
-	CreatedAt       time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt"`
 	// UpdatedAt 记录最近一次用户可见的会话活动时间。
-	UpdatedAt       time.Time `json:"updatedAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // RunStatus 表示一次 agent 执行的生命周期状态。
@@ -86,47 +86,47 @@ type RunStatus string
 
 const (
 	// RunQueued 表示 run 已创建但尚未开始。
-	RunQueued            RunStatus = "queued"
+	RunQueued RunStatus = "queued"
 	// RunRunning 表示 agent loop 正在执行。
-	RunRunning           RunStatus = "running"
+	RunRunning RunStatus = "running"
 	// RunWaitingPermission 表示执行因等待用户授权而暂停。
 	RunWaitingPermission RunStatus = "waiting_permission"
 	// RunCancelling 表示已经收到取消请求。
-	RunCancelling        RunStatus = "cancelling"
+	RunCancelling RunStatus = "cancelling"
 	// RunCompleted 表示 run 已成功完成。
-	RunCompleted         RunStatus = "completed"
+	RunCompleted RunStatus = "completed"
 	// RunCancelled 表示 run 因取消而停止。
-	RunCancelled         RunStatus = "cancelled"
+	RunCancelled RunStatus = "cancelled"
 	// RunFailed 表示 run 因错误而停止。
-	RunFailed            RunStatus = "failed"
+	RunFailed RunStatus = "failed"
 )
 
 // Run 表示 agent 针对一条用户消息的一次执行。
 type Run struct {
 	// ID 唯一标识这次 run。
-	ID             ID        `json:"id"`
+	ID ID `json:"id"`
 	// ConversationID 将 run 关联到所属会话。
-	ConversationID ID        `json:"conversationId"`
+	ConversationID ID `json:"conversationId"`
 	// UserMessageID 是触发这次 run 的用户消息。
-	UserMessageID  ID        `json:"userMessageId"`
+	UserMessageID ID `json:"userMessageId"`
 	// Status 是当前生命周期状态。
-	Status         RunStatus `json:"status"`
+	Status RunStatus `json:"status"`
 	// CreatedAt 记录 run 入队时间。
-	CreatedAt      time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt"`
 	// StartedAt 记录执行开始时间。
-	StartedAt      time.Time `json:"startedAt,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitempty"`
 	// FinishedAt 记录执行进入终态的时间。
-	FinishedAt     time.Time `json:"finishedAt,omitempty"`
+	FinishedAt time.Time `json:"finishedAt,omitempty"`
 	// Error 在 Status 为 RunFailed 时保存面向用户的失败摘要。
-	Error          string    `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // ToolCall 是模型请求执行工具的结构化调用。
 type ToolCall struct {
 	// ID 在一次 run 内唯一标识这个工具调用。
-	ID        ID             `json:"id"`
+	ID ID `json:"id"`
 	// Name 是注册到工具表中的工具名称。
-	Name      string         `json:"name"`
+	Name string `json:"name"`
 	// Arguments 保存模型提供的 JSON 参数。
 	Arguments map[string]any `json:"arguments,omitempty"`
 }
@@ -134,13 +134,13 @@ type ToolCall struct {
 // ToolResult 是工具返回的结构化输出。
 type ToolResult struct {
 	// ToolCallID 将结果关联到原始工具调用。
-	ToolCallID ID     `json:"toolCallId"`
+	ToolCallID ID `json:"toolCallId"`
 	// Name 是注册到工具表中的工具名称。
-	Name       string `json:"name"`
+	Name string `json:"name"`
 	// Content 是发送回模型的文本结果。
-	Content    string `json:"content"`
+	Content string `json:"content"`
 	// IsError 标记该结果是否为工具级失败。
-	IsError    bool   `json:"isError,omitempty"`
+	IsError bool `json:"isError,omitempty"`
 }
 
 // EventType 是 UI 和回放客户端消费的稳定事件名。
@@ -148,43 +148,43 @@ type EventType string
 
 const (
 	// EventRunStarted 在 run 开始执行时发出。
-	EventRunStarted             EventType = "run.started"
+	EventRunStarted EventType = "run.started"
 	// EventAssistantDelta 用于流式 assistant 文本。
-	EventAssistantDelta         EventType = "assistant.delta"
+	EventAssistantDelta EventType = "assistant.delta"
 	// EventAssistantThinking 用于模型推理或思考文本。
-	EventAssistantThinking      EventType = "assistant.thinking"
+	EventAssistantThinking EventType = "assistant.thinking"
 	// EventAssistantCompleted 在 assistant 输出持久化后发出。
-	EventAssistantCompleted     EventType = "assistant.completed"
+	EventAssistantCompleted EventType = "assistant.completed"
 	// EventToolStarted 在工具开始执行前发出。
-	EventToolStarted            EventType = "tool.started"
+	EventToolStarted EventType = "tool.started"
 	// EventToolPermissionRequired 在工具需要用户授权时发出。
 	EventToolPermissionRequired EventType = "tool.permission_required"
 	// EventToolCompleted 在工具成功完成后发出。
-	EventToolCompleted          EventType = "tool.completed"
+	EventToolCompleted EventType = "tool.completed"
 	// EventToolFailed 在工具返回错误或执行失败后发出。
-	EventToolFailed             EventType = "tool.failed"
+	EventToolFailed EventType = "tool.failed"
 	// EventToolCancelled 在活动工具被取消时发出。
-	EventToolCancelled          EventType = "tool.cancelled"
+	EventToolCancelled EventType = "tool.cancelled"
 	// EventFileChanged 在工具修改工作区文件时发出。
-	EventFileChanged            EventType = "file.changed"
+	EventFileChanged EventType = "file.changed"
 	// EventRunCompleted 在 run 成功完成时发出。
-	EventRunCompleted           EventType = "run.completed"
+	EventRunCompleted EventType = "run.completed"
 	// EventRunFailed 在 run 失败时发出。
-	EventRunFailed              EventType = "run.failed"
+	EventRunFailed EventType = "run.failed"
 	// EventRunCancelled 在 run 被取消时发出。
-	EventRunCancelled           EventType = "run.cancelled"
+	EventRunCancelled EventType = "run.cancelled"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。
 type Event struct {
 	// ID 唯一标识这个事件。
-	ID        ID        `json:"id"`
+	ID ID `json:"id"`
 	// Type 表示事件契约名称。
-	Type      EventType `json:"type"`
+	Type EventType `json:"type"`
 	// RunID 将事件关联到所属 run。
-	RunID     ID        `json:"runId"`
+	RunID ID `json:"runId"`
 	// Payload 承载事件类型相关的数据。
-	Payload   any       `json:"payload,omitempty"`
+	Payload any `json:"payload,omitempty"`
 	// CreatedAt 记录事件发出时间。
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -194,11 +194,11 @@ type AgentState struct {
 	// Conversation 是当前活动会话的元数据。
 	Conversation Conversation `json:"conversation"`
 	// Run 是当前活动的执行记录。
-	Run          Run          `json:"run"`
+	Run Run `json:"run"`
 	// Messages 是模型可见的对话记录。
-	Messages     []Message    `json:"messages"`
+	Messages []Message `json:"messages"`
 	// Iteration 是当前 LLM 循环次数。
-	Iteration    int          `json:"iteration"`
+	Iteration int `json:"iteration"`
 	// ToolCalls 是本次 run 中累计的工具调用次数。
-	ToolCalls    int          `json:"toolCalls"`
+	ToolCalls int `json:"toolCalls"`
 }

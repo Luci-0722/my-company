@@ -21,39 +21,39 @@ type Limits struct {
 	// MaxIterations 是一次 run 中允许的最大 LLM 轮次。
 	MaxIterations int
 	// MaxToolCalls 是一次 run 中允许的最大工具执行次数。
-	MaxToolCalls  int
+	MaxToolCalls int
 	// Timeout 是一次 run 的总墙钟时间预算。
-	Timeout       time.Duration
+	Timeout time.Duration
 }
 
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
 	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
-	RunID          domain.ID `json:"runId"`
+	RunID domain.ID `json:"runId"`
 	// ConversationID 标识正在执行的会话。
-	ConversationID  domain.ID `json:"conversationId"`
+	ConversationID domain.ID `json:"conversationId"`
 	// MessageID 标识启动本次 run 的用户消息。
-	MessageID       domain.ID `json:"messageId"`
+	MessageID domain.ID `json:"messageId"`
 	// ModelName 覆盖或确认本次 run 使用的模型。
-	ModelName       string    `json:"modelName"`
+	ModelName string `json:"modelName"`
 	// ReasoningEffort 承载供应商相关的推理强度偏好。
-	ReasoningEffort string   `json:"reasoningEffort"`
+	ReasoningEffort string `json:"reasoningEffort"`
 }
 
 // Runtime 协调 agent loop 及其适配器依赖。
 type Runtime struct {
 	// LLM 负责流式输出模型结果。
-	LLM       llm.Client
+	LLM llm.Client
 	// Tools 负责解析并执行 runtime 工具。
-	Tools     tools.Registry
+	Tools tools.Registry
 	// Store 持久化会话、消息和 run。
-	Store     store.Store
+	Store store.Store
 	// Events 发布实时运行时事件。
-	Events    events.Publisher
+	Events events.Publisher
 	// EventLog 持久化并回放 run 事件。
-	EventLog  events.ReplayStore
+	EventLog events.ReplayStore
 	// Limits 配置 loop 终止条件和安全边界。
-	Limits    Limits
+	Limits Limits
 	// DefaultModel 是会话未指定模型时使用的模型。
 	DefaultModel string
 	// Permissions 决定高风险工具调用是否允许执行。
@@ -367,10 +367,10 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call
 	}
 	if err := r.publish(ctx, domain.EventToolPermissionRequired, state.Run.ID, map[string]any{
 		"permissionId": request.ID,
-		"toolCallId": call.ID,
-		"name":       call.Name,
-		"arguments":  call.Arguments,
-		"toolSpec":   spec,
+		"toolCallId":   call.ID,
+		"name":         call.Name,
+		"arguments":    call.Arguments,
+		"toolSpec":     spec,
 	}); err != nil {
 		return permissions.Decision{}, err
 	}

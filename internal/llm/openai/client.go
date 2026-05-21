@@ -173,7 +173,12 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 			s.queue = append(s.queue, llm.Chunk{Type: llm.ChunkToolCall, ToolCall: &call})
 		}
 		s.tools = make(map[int]*toolAccumulator)
-		return s.Recv()
+		if len(s.queue) == 0 {
+			return llm.Chunk{}, false, nil
+		}
+		chunk := s.queue[0]
+		s.queue = s.queue[1:]
+		return chunk, true, nil
 	}
 	if choice.FinishReason != "" {
 		return llm.Chunk{Type: llm.ChunkDone}, true, nil
