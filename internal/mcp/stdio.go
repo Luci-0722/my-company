@@ -77,6 +77,9 @@ func listServerTools(ctx context.Context, server domain.McpServerSettings) ([]to
 	if strings.TrimSpace(server.URL) != "" && normalizedTransport(server.Type) == "http" {
 		return httpClient{server: server}.listTools(ctx)
 	}
+	if strings.TrimSpace(server.URL) != "" && normalizedTransport(server.Type) == "sse" {
+		return sseClient{server: server}.listTools(ctx)
+	}
 	return nil, nil
 }
 
@@ -86,6 +89,9 @@ func callServerTool(ctx context.Context, server domain.McpServerSettings, name s
 	}
 	if strings.TrimSpace(server.URL) != "" && normalizedTransport(server.Type) == "http" {
 		return httpClient{server: server}.callTool(ctx, name, arguments)
+	}
+	if strings.TrimSpace(server.URL) != "" && normalizedTransport(server.Type) == "sse" {
+		return sseClient{server: server}.callTool(ctx, name, arguments)
 	}
 	return "", fmt.Errorf("unsupported MCP transport for server %s", server.Name)
 }
@@ -414,6 +420,8 @@ func normalizedTransport(value string) string {
 	switch value {
 	case "streamable_http", "streaming_http":
 		return "http"
+	case "eventsource":
+		return "sse"
 	default:
 		return value
 	}

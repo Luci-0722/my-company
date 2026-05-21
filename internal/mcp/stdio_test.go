@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,6 +111,98 @@ func TestLoadToolsAndCallHTTPServer(t *testing.T) {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if result.Content != "42" {
+		t.Fatalf("content = %q", result.Content)
+	}
+}
+
+func TestLoadToolsAndCallSSEServer(t *testing.T) {
+	messages := make(chan map[string]any, 8)
+	var serverURL string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/sse", func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-Test"); got != "ok" {
+			t.Fatalf("X-Test = %q", got)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("response writer cannot flush")
+		}
+		fmt.Fprintf(w, "event: endpoint\ndata: %s/message\n\n", serverURL)
+		flusher.Flush()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case message := <-messages:
+				data, _ := json.Marshal(message)
+				fmt.Fprintf(w, "event: message\ndata: %s\n\n", data)
+				flusher.Flush()
+			}
+		}
+	})
+	mux.HandleFunc("/message", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			ID     int64           `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		var result any
+		switch request.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{}}
+		case "tools/list":
+			result = map[string]any{"tools": []map[string]any{{
+				"name":        "echo",
+				"description": "Echo text.",
+				"inputSchema": map[string]any{"type": "object"},
+			}}}
+		case "tools/call":
+			result = map[string]any{"content": []map[string]any{{"type": "text", "text": "echo from sse"}}}
+		default:
+			result = map[string]any{}
+		}
+		messages <- map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": result}
+		w.WriteHeader(http.StatusAccepted)
+	})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: mux}}
+	server.Start()
+	defer server.Close()
+	serverURL = server.URL
+
+	settings := domain.McpSettings{Servers: []domain.McpServerSettings{{
+		Name:    "events",
+		Type:    "sse",
+		URL:     server.URL + "/sse",
+		Enabled: true,
+		Headers: []domain.McpEnvItem{{Name: "X-Test", Value: "ok"}},
+	}}}
+	loaded, err := LoadTools(context.Background(), settings)
+	if err != nil {
+		t.Fatalf("LoadTools() error = %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].Spec().Name != "events__echo" {
+		t.Fatalf("loaded tools = %#v", loaded)
+	}
+	result, err := loaded[0].Execute(context.Background(), tools.Execution{
+		Call: domain.ToolCall{
+			ID:        "tool-1",
+			Name:      "events__echo",
+			Arguments: map[string]any{"text": "hello"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if result.Content != "echo from sse" {
 		t.Fatalf("content = %q", result.Content)
 	}
 }
