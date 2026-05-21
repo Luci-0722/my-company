@@ -68,6 +68,9 @@ type Runtime struct {
 	// Microcompact 配置模型调用前的工具结果裁剪。
 	Microcompact         MicrocompactConfig
 	microcompactDisabled bool
+	// AutoCompact 配置模型调用前的自动摘要压缩。
+	AutoCompact         AutoCompactConfig
+	autoCompactFailures int
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -216,9 +219,13 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 }
 
 func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
+	messages, err := r.modelMessages(ctx, state)
+	if err != nil {
+		return modelTurn{}, err
+	}
 	stream, err := r.LLM.Stream(ctx, llm.Request{
 		Model:    r.modelName(state),
-		Messages: r.modelMessages(state),
+		Messages: messages,
 		Tools:    r.toolSpecs(),
 	})
 	if err != nil {
@@ -311,8 +318,12 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 	return 0
 }
 
-func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
-	baseMessages := r.microcompactMessages(state.Messages)
+func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) ([]domain.Message, error) {
+	baseMessages, err := r.autoCompactMessages(ctx, state, state.Messages)
+	if err != nil {
+		return nil, err
+	}
+	baseMessages = r.microcompactMessages(baseMessages)
 	systemText := rootAgentPrompt(state.Conversation)
 	if listing := skillListing(state.Conversation.WorkspacePath); listing != "" {
 		if systemText != "" {
@@ -321,7 +332,7 @@ func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
 		systemText += listing
 	}
 	if systemText == "" {
-		return baseMessages
+		return baseMessages, nil
 	}
 	messages := make([]domain.Message, 0, len(baseMessages)+1)
 	messages = append(messages, domain.Message{
@@ -332,7 +343,7 @@ func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
 		CreatedAt:      time.Now().UTC(),
 	})
 	messages = append(messages, baseMessages...)
-	return messages
+	return messages, nil
 }
 
 func rootAgentPrompt(conversation domain.Conversation) string {

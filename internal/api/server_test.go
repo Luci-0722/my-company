@@ -402,6 +402,28 @@ func TestCompatWeixinChannelState(t *testing.T) {
 	}
 }
 
+func TestCompatRuntimeEventsUsePayloadField(t *testing.T) {
+	event := agentEventPayload(domain.Event{
+		Type:  domain.EventRuntimeAutoCompactDone,
+		RunID: "run-1",
+		Payload: map[string]any{
+			"strategy":    "heuristic_summary",
+			"pre_tokens":  100,
+			"post_tokens": 20,
+		},
+	})
+	payload, ok := event["payload"].(map[string]any)
+	if !ok {
+		t.Fatalf("payload missing: %#v", event)
+	}
+	if payload["strategy"] != "heuristic_summary" {
+		t.Fatalf("payload = %#v", payload)
+	}
+	if _, ok := event["strategy"]; ok {
+		t.Fatalf("runtime payload was flattened: %#v", event)
+	}
+}
+
 func TestCompatWeixinQRCodeLogin(t *testing.T) {
 	var sawFetch bool
 	var sawPoll bool

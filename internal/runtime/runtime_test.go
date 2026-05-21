@@ -172,6 +172,66 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 	}
 }
 
+func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	for i := 0; i < 8; i++ {
+		message := domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: conversation.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(strings.Repeat(fmt.Sprintf("old message %d ", i), 80)),
+			CreatedAt:      time.Now().UTC(),
+		}
+		if err := store.AddMessage(ctx, message); err != nil {
+			t.Fatalf("AddMessage() error = %v", err)
+		}
+	}
+	client := &captureClient{}
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+		AutoCompact: AutoCompactConfig{
+			Enabled:              true,
+			ContextWindow:        100,
+			TriggerPercent:       0.01,
+			ReservedOutputTokens: 1,
+			BufferTokens:         1,
+			KeepRecentMessages:   2,
+			MaxSummaryChars:      2000,
+		},
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) == 0 {
+		t.Fatal("model was not called")
+	}
+	requestMessages := client.requests[0].Messages
+	if len(requestMessages) >= 10 {
+		t.Fatalf("messages were not compacted: %d", len(requestMessages))
+	}
+	if got := requestMessages[0].Content[0].Text; !strings.Contains(got, "压缩摘要") {
+		t.Fatalf("first compacted message = %q", got)
+	}
+	wantEvents := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventRuntimeAutoCompactStart,
+		domain.EventRuntimeAutoCompactDone,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), wantEvents)
+	donePayload, ok := bus.Events()[2].Payload.(map[string]any)
+	if !ok || donePayload["strategy"] != "heuristic_summary" {
+		t.Fatalf("done payload = %#v", bus.Events()[2].Payload)
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

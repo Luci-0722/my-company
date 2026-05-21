@@ -175,6 +175,12 @@ const (
 	EventRunCancelled EventType = "run.cancelled"
 	// EventRuntimeTokenUsage 表示当前上下文 token 使用量。
 	EventRuntimeTokenUsage EventType = "runtime.token_usage"
+	// EventRuntimeAutoCompactStart 表示自动上下文压缩开始。
+	EventRuntimeAutoCompactStart EventType = "runtime.auto_compact_start"
+	// EventRuntimeAutoCompactDone 表示自动上下文压缩完成。
+	EventRuntimeAutoCompactDone EventType = "runtime.auto_compact_done"
+	// EventRuntimeAutoCompactFailed 表示自动上下文压缩失败。
+	EventRuntimeAutoCompactFailed EventType = "runtime.auto_compact_failed"
 	// EventSubagentStarted 表示子代理开始执行。
 	EventSubagentStarted EventType = "subagent.started"
 	// EventSubagentDelta 表示子代理输出文本增量。

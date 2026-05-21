@@ -76,8 +76,12 @@ func agentEventPayload(event domain.Event) map[string]any {
 		"runId": event.RunID,
 	}
 	if extra, ok := event.Payload.(map[string]any); ok {
-		for key, value := range extra {
-			payload[key] = value
+		if isRuntimePayloadEvent(event.Type) {
+			payload["payload"] = extra
+		} else {
+			for key, value := range extra {
+				payload[key] = value
+			}
 		}
 	}
 	switch event.Type {
@@ -99,6 +103,15 @@ func agentEventPayload(event domain.Event) map[string]any {
 		}
 	}
 	return payload
+}
+
+func isRuntimePayloadEvent(eventType domain.EventType) bool {
+	switch eventType {
+	case domain.EventRuntimeTokenUsage, domain.EventRuntimeAutoCompactStart, domain.EventRuntimeAutoCompactDone, domain.EventRuntimeAutoCompactFailed:
+		return true
+	default:
+		return false
+	}
 }
 
 func contentText(blocks []domain.ContentBlock) string {

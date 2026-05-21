@@ -199,6 +199,8 @@ Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注�
 
 Runtime 已接入 Python 版 Layer 1 microcompact 策略：模型调用前会按上下文窗口百分比估算消息规模，裁剪旧的可压缩工具结果内容，保留最近工具结果完整，并在收益不足或没有可裁剪内容时停用当前 runtime 实例的微压缩。裁剪只影响发送给模型的上下文，不改变前端事件协议。
 
+Runtime 也接入了 auto-compact 的事件和模型上下文替换链路：达到阈值时会发布 `runtime.auto_compact_start`，把早期消息压成启发式摘要并保留最近消息，然后发布 `runtime.auto_compact_done`，payload 包含 `strategy`、`pre_tokens`、`post_tokens` 和 `files_restored`。当前 Go 版先使用本地启发式摘要，后续可继续替换为 Python 版的 LLM 总结和 Session Memory 策略。
+
 以下工作区接口已经接入真实实现：
 
 ```text
