@@ -1,0 +1,70 @@
+package api
+
+import "nocode_go/internal/domain"
+
+type createConversationRequest struct {
+	Title         string `json:"title"`
+	AgentType     string `json:"agentType"`
+	WorkspacePath string `json:"workspacePath"`
+	ModelName     string `json:"modelName"`
+}
+
+type createMessageRequest struct {
+	Text string `json:"text"`
+}
+
+type createRunRequest struct {
+	ConversationID  domain.ID `json:"conversationId"`
+	MessageID       domain.ID `json:"messageId"`
+	ModelName       string    `json:"modelName"`
+	ReasoningEffort string    `json:"reasoningEffort"`
+}
+
+type permissionDecisionRequest struct {
+	Reason string `json:"reason"`
+}
+
+type compatSaveModelSettingsRequest struct {
+	ProviderName    string   `json:"provider_name"`
+	BaseURL         string   `json:"base_url"`
+	APIKey          string   `json:"api_key"`
+	Model           string   `json:"model"`
+	Temperature     *float64 `json:"temperature"`
+	MaxOutputTokens *int     `json:"max_output_tokens"`
+}
+
+type compatFetchModelsRequest struct {
+	ProviderName string `json:"provider_name"`
+	BaseURL      string `json:"base_url"`
+	APIKey       string `json:"api_key"`
+}
+
+type compatSaveProxySettingsRequest struct {
+	HTTP    string   `json:"http"`
+	HTTPS   string   `json:"https"`
+	NoProxy []string `json:"no_proxy"`
+}
+
+type compatCreateConversationRequest struct {
+	Title         string `json:"title"`
+	AgentType     string `json:"agent_type"`
+	WorkspacePath string `json:"workspace_path"`
+}
+
+type compatCreateRunRequest struct {
+	MessageID       domain.ID `json:"message_id"`
+	ModelName       string    `json:"model_name"`
+	ReasoningEffort string    `json:"reasoning_effort"`
+}
+
+type compatCreateMessageRequest struct {
+	Content     string                  `json:"content"`
+	Attachments []compatImageAttachment `json:"attachments"`
+}
+
+type compatImageAttachment struct {
+	Type     string `json:"type"`
+	MimeType string `json:"mimeType"`
+	DataURL  string `json:"dataUrl"`
+	Name     string `json:"name"`
+}

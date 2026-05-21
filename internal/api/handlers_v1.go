@@ -1,0 +1,239 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+)
+
+func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request) {
+	var req createConversationRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            domain.NewID("conv"),
+		Title:         defaultString(req.Title, "新会话"),
+		ThreadID:      domain.NewID("thread"),
+		AgentType:     defaultString(req.AgentType, "main"),
+		WorkspacePath: req.WorkspacePath,
+		ModelName:     req.ModelName,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"conversation": conversation})
+}
+
+func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request) {
+	conversations, err := s.store.ListConversations(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": conversations})
+}
+
+func (s *Server) handleConversationAction(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/v1/conversations/")
+	if rest == r.URL.Path || rest == "" {
+		http.NotFound(w, r)
+		return
+	}
+	parts := strings.Split(rest, "/")
+	switch {
+	case r.Method == http.MethodGet && len(parts) == 1 && parts[0] != "":
+		s.handleGetConversation(w, r, domain.ID(parts[0]))
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
+		s.handleAddMessage(w, r, domain.ID(parts[0]))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if err == store.ErrNotFound {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err)
+		return
+	}
+	messages, err := s.store.ListMessages(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"conversation": conversation,
+		"messages":     messages,
+	})
+}
+
+func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req createMessageRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	now := time.Now().UTC()
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
+		CreatedAt:      now,
+	}
+	if err := s.store.AddMessage(r.Context(), message); err != nil {
+		status := http.StatusInternalServerError
+		if err == store.ErrNotFound {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
+}
+
+func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
+	var req createRunRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	runID := domain.NewID("run")
+	input := runtime.RunInput{
+		RunID:           runID,
+		ConversationID:  req.ConversationID,
+		MessageID:       req.MessageID,
+		ModelName:       req.ModelName,
+		ReasoningEffort: req.ReasoningEffort,
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(runID, cancel)
+	go func() {
+		defer s.clearRunCancel(runID)
+		_, _ = s.runtime.Run(runCtx, input)
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]any{"runId": runID})
+}
+
+func (s *Server) handleRunAction(w http.ResponseWriter, r *http.Request) {
+	id, action, ok := splitNestedPath(r.URL.Path, "/v1/runs/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	switch action {
+	case "state":
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		s.handleGetRun(w, r, domain.ID(id))
+	case "events":
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("stream") == "false" {
+			s.handleListRunEvents(w, r, domain.ID(id))
+			return
+		}
+		s.handleStreamRunEvents(w, r, domain.ID(id))
+	case "cancel":
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		s.handleCancelRun(w, r, domain.ID(id))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request, runID domain.ID) {
+	run, err := s.store.GetRun(r.Context(), runID)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if err == store.ErrNotFound {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run": run})
+}
+
+func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request, runID domain.ID) {
+	cancel := s.getRunCancel(runID)
+	if cancel == nil {
+		writeError(w, http.StatusNotFound, store.ErrNotFound)
+		return
+	}
+	cancel()
+	writeJSON(w, http.StatusAccepted, map[string]any{"runId": runID, "status": "cancelling"})
+}
+
+func (s *Server) handleListRunEvents(w http.ResponseWriter, r *http.Request, runID domain.ID) {
+	events, err := s.store.ListRunEvents(r.Context(), runID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+func (s *Server) handleStreamRunEvents(w http.ResponseWriter, r *http.Request, runID domain.ID) {
+	s.streamRunEvents(w, r, runID, 0)
+}
+
+func (s *Server) streamRunEvents(w http.ResponseWriter, r *http.Request, runID domain.ID, after int) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
+		return
+	}
+
+	replay, err := s.store.ListRunEvents(r.Context(), runID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if after > len(replay) {
+		after = len(replay)
+	}
+	for _, event := range replay[after:] {
+		writeSSE(w, event)
+	}
+	flusher.Flush()
+
+	ch, cancel := s.events.Subscribe(runID)
+	defer cancel()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case event := <-ch:
+			writeSSE(w, event)
+			flusher.Flush()
+		}
+	}
+}

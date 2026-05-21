@@ -1,0 +1,259 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+)
+
+func readJSON(r *http.Request, out any) error {
+	defer r.Body.Close()
+	return json.NewDecoder(r.Body).Decode(out)
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]any{"error": err.Error()})
+}
+
+func writeSSE(w http.ResponseWriter, event domain.Event) {
+	data, _ := json.Marshal(agentEventPayload(event))
+	fmt.Fprintf(w, "event: %s\n", event.Type)
+	fmt.Fprintf(w, "data: %s\n\n", data)
+}
+
+func conversationPayload(conversation domain.Conversation) map[string]any {
+	return map[string]any{
+		"id":              conversation.ID,
+		"title":           conversation.Title,
+		"threadId":        conversation.ThreadID,
+		"agentType":       defaultString(conversation.AgentType, "main"),
+		"workspacePath":   conversation.WorkspacePath,
+		"modelName":       conversation.ModelName,
+		"reasoningEffort": conversation.ReasoningEffort,
+		"createdAt":       conversation.CreatedAt,
+		"updatedAt":       conversation.UpdatedAt,
+	}
+}
+
+func messagePayload(message domain.Message) map[string]any {
+	return map[string]any{
+		"id":             message.ID,
+		"conversationId": message.ConversationID,
+		"role":           message.Role,
+		"content":        contentText(message.Content),
+		"attachments":    imageAttachments(message.Content),
+		"createdAt":      message.CreatedAt,
+		"runId":          emptyIDAsNil(message.RunID),
+	}
+}
+
+func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
+	eventPayloads := make([]map[string]any, 0, len(events))
+	for _, event := range events {
+		eventPayloads = append(eventPayloads, agentEventPayload(event))
+	}
+	return map[string]any{
+		"id":             run.ID,
+		"conversationId": run.ConversationID,
+		"userMessageId":  run.UserMessageID,
+		"status":         run.Status,
+		"events":         eventPayloads,
+	}
+}
+
+func agentEventPayload(event domain.Event) map[string]any {
+	payload := map[string]any{
+		"type":  event.Type,
+		"runId": event.RunID,
+	}
+	if extra, ok := event.Payload.(map[string]any); ok {
+		for key, value := range extra {
+			payload[key] = value
+		}
+	}
+	switch event.Type {
+	case domain.EventToolCompleted:
+		if _, ok := payload["resultSummary"]; !ok {
+			payload["resultSummary"] = payload["content"]
+		}
+	case domain.EventToolFailed:
+		payload["type"] = "tool.completed"
+		if _, ok := payload["resultSummary"]; !ok {
+			payload["resultSummary"] = payload["content"]
+		}
+	case domain.EventFileChanged:
+		payload["changeType"] = "modified"
+		payload["summary"] = "文件已修改"
+	case domain.EventRunFailed:
+		if _, ok := payload["error"]; !ok {
+			payload["error"] = "run failed"
+		}
+	}
+	return payload
+}
+
+func contentText(blocks []domain.ContentBlock) string {
+	var builder strings.Builder
+	for _, block := range blocks {
+		if block.Type == domain.ContentText {
+			builder.WriteString(block.Text)
+		}
+	}
+	return builder.String()
+}
+
+func imageAttachments(blocks []domain.ContentBlock) []map[string]any {
+	attachments := []map[string]any{}
+	for _, block := range blocks {
+		if block.Type != domain.ContentImageURL {
+			continue
+		}
+		attachments = append(attachments, map[string]any{
+			"type":     "image",
+			"mimeType": "image/*",
+			"dataUrl":  block.ImageURL,
+		})
+	}
+	return attachments
+}
+
+func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
+	if settings.ProviderName == "" {
+		settings = domain.DefaultSettings().Model
+	}
+	providers := settings.Providers
+	if len(providers) == 0 {
+		providers = []domain.ProviderSettings{{
+			Name:             settings.ProviderName,
+			BaseURL:          settings.BaseURL,
+			APIKeyConfigured: settings.APIKey != "",
+			Enabled:          true,
+		}}
+	}
+	return map[string]any{
+		"providerName":     settings.ProviderName,
+		"baseUrl":          settings.BaseURL,
+		"model":            settings.Model,
+		"defaultModel":     settings.DefaultModel,
+		"apiKeyConfigured": settings.APIKey != "",
+		"temperature":      settings.Temperature,
+		"maxOutputTokens":  settings.MaxOutputTokens,
+		"providers":        providers,
+	}
+}
+
+func mergeProvider(providers []domain.ProviderSettings, next domain.ProviderSettings) []domain.ProviderSettings {
+	out := make([]domain.ProviderSettings, 0, len(providers)+1)
+	found := false
+	for _, provider := range providers {
+		provider.Enabled = provider.Name == next.Name
+		if provider.Name == next.Name {
+			provider = next
+			found = true
+		}
+		out = append(out, provider)
+	}
+	if !found {
+		out = append(out, next)
+	}
+	return out
+}
+
+func cleanStringList(items []string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if cleaned := strings.TrimSpace(item); cleaned != "" {
+			out = append(out, cleaned)
+		}
+	}
+	return out
+}
+
+func normalizeMcpSettings(settings domain.McpSettings) domain.McpSettings {
+	servers := make([]domain.McpServerSettings, 0, len(settings.Servers))
+	for _, server := range settings.Servers {
+		server.Name = strings.TrimSpace(server.Name)
+		if server.Name == "" {
+			continue
+		}
+		server.Type = strings.TrimSpace(server.Type)
+		if server.Type == "" {
+			server.Type = "stdio"
+		}
+		server.Args = cleanStringList(server.Args)
+		server.PassEnv = cleanStringList(server.PassEnv)
+		servers = append(servers, server)
+	}
+	return domain.McpSettings{Servers: servers}
+}
+
+func channelPayload(status string) map[string]any {
+	return map[string]any{
+		"id":        "weixin",
+		"label":     "微信",
+		"status":    status,
+		"detail":    "Go 后端暂未实现微信通道",
+		"qrUrl":     "",
+		"qrPayload": "",
+		"updatedAt": time.Now().UTC(),
+	}
+}
+
+func emptyIDAsNil(id domain.ID) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
+func splitNestedPath(path string, prefix string) (string, string, bool) {
+	rest := strings.TrimPrefix(path, prefix)
+	if rest == path || rest == "" {
+		return "", "", false
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+func defaultString(value string, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
+func workspacePathFromRequest(r *http.Request) string {
+	query := r.URL.Query()
+	for _, key := range []string{"workspace_path", "workspacePath", "workspace"} {
+		if value := strings.TrimSpace(query.Get(key)); value != "" {
+			return value
+		}
+	}
+	return "."
+}
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

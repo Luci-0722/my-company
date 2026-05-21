@@ -149,6 +149,15 @@ GET/PUT /api/settings/mcp
 
 保存模型设置后，新的默认模型会同步到 runtime 后续 run。模型 API key 只用于判断 `apiKeyConfigured`，兼容层响应不会回显明文 key。
 
+以下模型列表接口已经接入 OpenAI-compatible、Anthropic 和本地 Ollama 风格探测：
+
+```text
+GET  /api/settings/models
+POST /api/settings/models/fetch
+```
+
+`POST /api/settings/models/fetch` 会根据 `base_url` 调用供应商模型列表接口，并返回旧前端 `ModelOption` 结构。`GET /api/settings/models` 会优先返回当前默认模型；如果已保存 `baseUrl`，会尝试拉取远端模型并静默忽略拉取失败。
+
 以下目录发现接口已经接入真实扫描：
 
 ```text
@@ -163,8 +172,6 @@ GET /api/agent-options
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-GET     /api/settings/models
-POST    /api/settings/models/fetch
 GET     /api/workspace-options
 POST    /api/workspace-options/pick-directory
 GET     /api/channels

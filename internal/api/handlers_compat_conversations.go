@@ -1,0 +1,245 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/runtime"
+)
+
+func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Request) {
+	conversations, err := s.store.ListConversations(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(conversations))
+	for _, conversation := range conversations {
+		items = append(items, conversationPayload(conversation))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": items})
+}
+
+func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.Request) {
+	var req compatCreateConversationRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            domain.NewID("conv"),
+		Title:         defaultString(req.Title, "新会话"),
+		ThreadID:      domain.NewID("thread"),
+		AgentType:     defaultString(req.AgentType, "main"),
+		WorkspacePath: defaultString(req.WorkspacePath, "."),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
+	if rest == r.URL.Path || rest == "" {
+		http.NotFound(w, r)
+		return
+	}
+	parts := strings.Split(rest, "/")
+	conversationID := domain.ID(parts[0])
+	switch {
+	case r.Method == http.MethodGet && len(parts) == 1:
+		s.handleCompatGetConversation(w, r, conversationID)
+	case r.Method == http.MethodDelete && len(parts) == 1:
+		s.handleCompatDeleteConversation(w, r, conversationID)
+	case r.Method == http.MethodPatch && len(parts) == 1:
+		s.handleCompatRenameConversation(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
+		s.handleCompatCreateMessage(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "runs":
+		s.handleCompatCreateRun(w, r, conversationID)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	messages, err := s.store.ListMessages(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	sort.Slice(runs, func(i, j int) bool {
+		return runs[i].CreatedAt.Before(runs[j].CreatedAt)
+	})
+	messagePayloads := make([]map[string]any, 0, len(messages))
+	for _, message := range messages {
+		if message.Role == domain.RoleTool {
+			continue
+		}
+		messagePayloads = append(messagePayloads, messagePayload(message))
+	}
+	runPayloads := make([]map[string]any, 0, len(runs))
+	for _, run := range runs {
+		events, _ := s.store.ListRunEvents(r.Context(), run.ID)
+		runPayloads = append(runPayloads, runSnapshotPayload(run, events))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"conversation": conversationPayload(conversation),
+		"messages":     messagePayloads,
+		"runs":         runPayloads,
+	})
+}
+
+func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	if err := s.store.DeleteConversation(r.Context(), conversationID); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted"})
+}
+
+func (s *Server) handleCompatRenameConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req struct {
+		Title string `json:"title"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	conversation.Title = defaultString(req.Title, conversation.Title)
+	conversation.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateMessageRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
+		return
+	}
+	now := time.Now().UTC()
+	content := []domain.ContentBlock{}
+	if req.Content != "" {
+		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
+	}
+	for _, attachment := range req.Attachments {
+		if attachment.Type == "image" && attachment.DataURL != "" {
+			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
+		}
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleUser,
+		Content:        content,
+		CreatedAt:      now,
+	}
+	if err := s.store.AddMessage(r.Context(), message); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
+}
+
+func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateRunRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if req.ModelName != "" {
+		conversation.ModelName = req.ModelName
+	}
+	if req.ReasoningEffort != "" {
+		conversation.ReasoningEffort = req.ReasoningEffort
+	}
+	_ = s.store.UpdateConversation(r.Context(), conversation)
+	runID := domain.NewID("run")
+	input := runtime.RunInput{
+		RunID:           runID,
+		ConversationID:  conversationID,
+		MessageID:       req.MessageID,
+		ModelName:       req.ModelName,
+		ReasoningEffort: req.ReasoningEffort,
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(runID, cancel)
+	go func() {
+		defer s.clearRunCancel(runID)
+		_, _ = s.runtime.Run(runCtx, input)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
+		"id":             runID,
+		"conversationId": conversationID,
+		"status":         string(domain.RunQueued),
+	}})
+}
+
+func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {
+	id, action, ok := splitNestedPath(r.URL.Path, "/api/runs/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && action == "cancel":
+		cancel := s.getRunCancel(domain.ID(id))
+		if cancel != nil {
+			cancel()
+		}
+		run, err := s.store.GetRun(r.Context(), domain.ID(id))
+		if err != nil {
+			writeError(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{"id": run.ID, "status": run.Status}})
+	case r.Method == http.MethodGet && action == "events":
+		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		s.streamRunEvents(w, r, domain.ID(id), after)
+	default:
+		http.NotFound(w, r)
+	}
+}
