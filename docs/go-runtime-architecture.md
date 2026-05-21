@@ -119,6 +119,24 @@ BAILIAN_API_KEY          百炼 API key
 ANTHROPIC_API_KEY        Anthropic API key
 ```
 
+## 本地启动
+
+开发时可以在 Go 项目根目录执行：
+
+```bash
+./scripts/dev.sh
+```
+
+脚本会同时启动 Go 后端和现有 React 前端。默认后端地址是 `http://127.0.0.1:8765`，前端地址是 `http://127.0.0.1:5174`。如果端口被占用，Vite 会在终端里提示实际前端端口。
+
+常用覆盖项：
+
+```bash
+NOCODE_PORT=18765 NOCODE_WEB_PORT=5175 ./scripts/dev.sh
+NOCODE_CONFIG_PATH=/path/to/.nocode/config.yaml ./scripts/dev.sh
+GO_BIN=/Users/lucheng/sdk/go1.26.3/bin/go ./scripts/dev.sh
+```
+
 ## 初始 HTTP 契约
 
 第一版 API 同时提供两层：
