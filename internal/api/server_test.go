@@ -315,6 +315,22 @@ description: 只读探索代码库。
 	if got := agentsBody.Agents[1]["source"]; got != "project" {
 		t.Fatalf("agent source = %v", got)
 	}
+
+	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"agent_type":     "Explore",
+		"workspace_path": workspace,
+	})
+	if createResponse.Code != http.StatusOK {
+		t.Fatalf("create conversation with custom agent status = %d body=%s", createResponse.Code, createResponse.Body.String())
+	}
+
+	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"agent_type":     "Missing",
+		"workspace_path": workspace,
+	})
+	if rejectResponse.Code != http.StatusBadRequest {
+		t.Fatalf("create conversation with missing agent status = %d body=%s", rejectResponse.Code, rejectResponse.Body.String())
+	}
 }
 
 func TestCompatWorkspaceOptions(t *testing.T) {

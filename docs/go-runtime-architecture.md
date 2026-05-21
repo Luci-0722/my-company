@@ -129,6 +129,8 @@ POST /api/permissions/{permissionId}/reject
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
 
+旧前端创建会话时会校验 `agent_type`：`main` 永远可用，其他类型必须能从工作区、用户或内置 agent 定义中发现。
+
 ## 旧前端兼容层
 
 当前已覆盖旧前端主链路：

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 )
@@ -32,13 +33,19 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	agentType := defaultString(req.AgentType, "main")
+	workspacePath := defaultString(req.WorkspacePath, ".")
+	if !agentTypeExists(workspacePath, agentType) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown agent type: %s", agentType))
+		return
+	}
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Title:         defaultString(req.Title, "新会话"),
 		ThreadID:      domain.NewID("thread"),
-		AgentType:     defaultString(req.AgentType, "main"),
-		WorkspacePath: defaultString(req.WorkspacePath, "."),
+		AgentType:     agentType,
+		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
@@ -216,6 +223,22 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		"conversationId": conversationID,
 		"status":         string(domain.RunQueued),
 	}})
+}
+
+func agentTypeExists(workspacePath string, agentType string) bool {
+	if agentType == "" || agentType == "main" {
+		return true
+	}
+	agents, err := catalog.DiscoverAgentOptions(workspacePath)
+	if err != nil {
+		return false
+	}
+	for _, agent := range agents {
+		if agent.ID == agentType {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {
