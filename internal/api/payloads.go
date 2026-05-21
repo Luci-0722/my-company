@@ -180,19 +180,37 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 	}
 }
 
-func mergeProvider(providers []domain.ProviderSettings, next domain.ProviderSettings) []domain.ProviderSettings {
+func mergeProvider(providers []domain.ProviderSettings, previousName string, next domain.ProviderSettings) []domain.ProviderSettings {
 	out := make([]domain.ProviderSettings, 0, len(providers)+1)
 	found := false
-	for _, provider := range providers {
-		provider.Enabled = provider.Name == next.Name
-		if provider.Name == next.Name {
-			if next.APIKey == "" {
+	if next.APIKey == "" {
+		for _, provider := range providers {
+			if previousName != "" && provider.Name == previousName {
 				next.APIKey = provider.APIKey
+				break
 			}
-			next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
-			provider = next
-			found = true
 		}
+	}
+	if next.APIKey == "" {
+		for _, provider := range providers {
+			if provider.Name == next.Name {
+				next.APIKey = provider.APIKey
+				break
+			}
+		}
+	}
+	next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
+	for _, provider := range providers {
+		matches := provider.Name == next.Name || (previousName != "" && provider.Name == previousName)
+		if matches {
+			if found {
+				continue
+			}
+			out = append(out, next)
+			found = true
+			continue
+		}
+		provider.Enabled = false
 		out = append(out, provider)
 	}
 	if !found {

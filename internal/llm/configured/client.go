@@ -115,13 +115,13 @@ func resolveAPIKey(model ResolvedModel) string {
 	if provider == "" {
 		provider = strings.ToLower(model.ProviderName)
 	}
+	if strings.TrimSpace(model.APIKey) != "" {
+		return strings.TrimSpace(model.APIKey)
+	}
 	for _, envName := range primaryEnvCandidates(provider) {
 		if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
 			return value
 		}
-	}
-	if strings.TrimSpace(model.APIKey) != "" {
-		return strings.TrimSpace(model.APIKey)
 	}
 	if value := strings.TrimSpace(os.Getenv("NOCODE_API_KEY")); value != "" {
 		return value

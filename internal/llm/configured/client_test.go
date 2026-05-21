@@ -41,13 +41,25 @@ func TestResolveRejectsBareModelName(t *testing.T) {
 	}
 }
 
-func TestResolveAPIKeyUsesProviderSpecificEnvironment(t *testing.T) {
+func TestResolveAPIKeyPrefersStoredProviderKey(t *testing.T) {
 	t.Setenv("DEEPSEEK_API_KEY", "env-deepseek")
 	t.Setenv("NOCODE_API_KEY", "env-generic")
 	key := resolveAPIKey(ResolvedModel{
 		ProviderName: "deepseek",
 		BaseURL:      "https://api.deepseek.com/v1",
 		APIKey:       "stored",
+	})
+	if key != "stored" {
+		t.Fatalf("api key = %q", key)
+	}
+}
+
+func TestResolveAPIKeyFallsBackToProviderEnvironment(t *testing.T) {
+	t.Setenv("DEEPSEEK_API_KEY", "env-deepseek")
+	t.Setenv("NOCODE_API_KEY", "env-generic")
+	key := resolveAPIKey(ResolvedModel{
+		ProviderName: "deepseek",
+		BaseURL:      "https://api.deepseek.com/v1",
 	})
 	if key != "env-deepseek" {
 		t.Fatalf("api key = %q", key)

@@ -26,12 +26,13 @@ type permissionDecisionRequest struct {
 }
 
 type compatSaveModelSettingsRequest struct {
-	ProviderName    string   `json:"provider_name"`
-	BaseURL         string   `json:"base_url"`
-	APIKey          string   `json:"api_key"`
-	Model           string   `json:"model"`
-	Temperature     *float64 `json:"temperature"`
-	MaxOutputTokens *int     `json:"max_output_tokens"`
+	ProviderName         string   `json:"provider_name"`
+	PreviousProviderName string   `json:"previous_provider_name"`
+	BaseURL              string   `json:"base_url"`
+	APIKey               string   `json:"api_key"`
+	Model                string   `json:"model"`
+	Temperature          *float64 `json:"temperature"`
+	MaxOutputTokens      *int     `json:"max_output_tokens"`
 }
 
 type compatFetchModelsRequest struct {

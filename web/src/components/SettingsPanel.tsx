@@ -37,6 +37,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [providerName, setProviderName] = useState('custom');
+  const [selectedProviderName, setSelectedProviderName] = useState('custom');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
@@ -63,6 +64,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
     setProviderName(provider.name);
+    setSelectedProviderName(provider.name);
     setBaseUrl(provider.baseUrl);
     setApiKey('');
     setShowApiKey(false);
@@ -201,11 +203,12 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setError('');
     setMessage('');
     try {
-      const settings = await saveModelSettings(providerName, baseUrl, apiKey, model, temperature, maxOutputTokens);
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, temperature, maxOutputTokens);
       setProviders(settings.providers);
       setApiKey('');
       setShowApiKey(false);
       setApiKeyConfigured(settings.apiKeyConfigured);
+      setSelectedProviderName(settings.providerName);
       onSaved(settings);
       setMessage(`已保存：${settings.defaultModel}`);
     } catch (caught) {

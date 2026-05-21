@@ -30,7 +30,11 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	providerName := defaultString(req.ProviderName, "custom")
+	providerName := strings.TrimSpace(defaultString(req.ProviderName, "custom"))
+	previousProviderName := strings.TrimSpace(req.PreviousProviderName)
+	if previousProviderName == "" {
+		previousProviderName = providerName
+	}
 	model := strings.TrimSpace(req.Model)
 	if model == "" {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("model is required"))
@@ -47,11 +51,14 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		settings.Model.MaxOutputTokens = *req.MaxOutputTokens
 	}
 	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" && previousProviderName != providerName {
+		apiKey = providerAPIKey(settings.Model.Providers, previousProviderName)
+	}
 	if apiKey == "" {
 		apiKey = providerAPIKey(settings.Model.Providers, providerName)
 	}
 	settings.Model.APIKey = apiKey
-	settings.Model.Providers = mergeProvider(settings.Model.Providers, domain.ProviderSettings{
+	settings.Model.Providers = mergeProvider(settings.Model.Providers, previousProviderName, domain.ProviderSettings{
 		Name:             providerName,
 		BaseURL:          settings.Model.BaseURL,
 		APIKey:           apiKey,

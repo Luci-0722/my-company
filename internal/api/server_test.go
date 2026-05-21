@@ -399,6 +399,66 @@ func TestCompatDeleteModelProvider(t *testing.T) {
 	}
 }
 
+func TestCompatRenameModelProviderPreservesKey(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	existing := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "deepseek",
+		"base_url":      "https://api.deepseek.com/v1",
+		"api_key":       "deepseek-secret",
+		"model":         "deepseek-chat",
+	})
+	if existing.Code != http.StatusOK {
+		t.Fatalf("save existing provider status = %d body=%s", existing.Code, existing.Body.String())
+	}
+	first := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "custom",
+		"base_url":      "https://example.test/v1",
+		"api_key":       "custom-secret",
+		"model":         "demo-model",
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("save provider status = %d body=%s", first.Code, first.Body.String())
+	}
+	renamed := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name":          "deepseek",
+		"previous_provider_name": "custom",
+		"base_url":               "https://api.deepseek.com/v1",
+		"model":                  "deepseek-chat",
+	})
+	if renamed.Code != http.StatusOK {
+		t.Fatalf("rename provider status = %d body=%s", renamed.Code, renamed.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Model.Providers) != 2 {
+		t.Fatalf("providers after rename = %#v", settings.Model.Providers)
+	}
+	var provider domain.ProviderSettings
+	deepseekCount := 0
+	for _, item := range settings.Model.Providers {
+		if item.Name == "custom" {
+			t.Fatalf("old provider still exists: %#v", settings.Model.Providers)
+		}
+		if item.Name == "deepseek" {
+			deepseekCount++
+			provider = item
+		}
+	}
+	if deepseekCount != 1 {
+		t.Fatalf("deepseek provider count = %d providers=%#v", deepseekCount, settings.Model.Providers)
+	}
+	if provider.Name != "deepseek" || provider.APIKey != "custom-secret" || !provider.Enabled {
+		t.Fatalf("renamed provider = %#v", provider)
+	}
+	if settings.Model.DefaultModel != "deepseek/deepseek-chat" {
+		t.Fatalf("default model = %q", settings.Model.DefaultModel)
+	}
+}
+
 func TestCompatCatalogDiscovery(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

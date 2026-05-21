@@ -179,6 +179,7 @@ export async function listAllModelOptions(): Promise<ModelOption[]> {
 
 export async function saveModelSettings(
   providerName: string,
+  previousProviderName: string,
   baseUrl: string,
   apiKey: string,
   model: string,
@@ -189,6 +190,7 @@ export async function saveModelSettings(
     method: 'PUT',
     body: JSON.stringify({
       provider_name: providerName,
+      previous_provider_name: previousProviderName,
       base_url: baseUrl,
       api_key: apiKey,
       model,
