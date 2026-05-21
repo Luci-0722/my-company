@@ -22,6 +22,7 @@ type jsonState struct {
 	Messages      map[domain.ID][]domain.Message    `json:"messages"`
 	Runs          map[domain.ID]domain.Run          `json:"runs"`
 	Events        map[domain.ID][]domain.Event      `json:"events"`
+	Settings      domain.Settings                   `json:"settings"`
 }
 
 // NewJSONFileStore 创建并加载 JSON 文件 store。
@@ -210,6 +211,27 @@ func (s *JSONFileStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]d
 	return append([]domain.Event(nil), s.state.Events[runID]...), nil
 }
 
+// GetSettings 读取 Web 设置。
+func (s *JSONFileStore) GetSettings(ctx context.Context) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.Settings, nil
+}
+
+// SaveSettings 保存 Web 设置。
+func (s *JSONFileStore) SaveSettings(ctx context.Context, settings domain.Settings) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Settings = settings
+	return s.saveLocked()
+}
+
 func (s *JSONFileStore) load() error {
 	if s.path == "" {
 		return nil
@@ -240,6 +262,9 @@ func (s *JSONFileStore) load() error {
 	if state.Events == nil {
 		state.Events = make(map[domain.ID][]domain.Event)
 	}
+	if state.Settings.Model.ProviderName == "" {
+		state.Settings = domain.DefaultSettings()
+	}
 	s.state = state
 	return nil
 }
@@ -264,5 +289,6 @@ func newJSONState() jsonState {
 		Messages:      make(map[domain.ID][]domain.Message),
 		Runs:          make(map[domain.ID]domain.Run),
 		Events:        make(map[domain.ID][]domain.Event),
+		Settings:      domain.DefaultSettings(),
 	}
 }

@@ -157,6 +157,61 @@ func TestPermissionApprove(t *testing.T) {
 	}
 }
 
+func TestCompatSettingsPersist(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	modelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name":     "custom",
+		"base_url":          "https://example.test/v1",
+		"api_key":           "secret",
+		"model":             "demo-model",
+		"temperature":       0.2,
+		"max_output_tokens": 1234,
+	})
+	if modelResponse.Code != http.StatusOK {
+		t.Fatalf("save model settings status = %d body=%s", modelResponse.Code, modelResponse.Body.String())
+	}
+	var modelBody struct {
+		Settings map[string]any `json:"settings"`
+	}
+	decodeBody(t, modelResponse, &modelBody)
+	if got := modelBody.Settings["defaultModel"]; got != "custom/demo-model" {
+		t.Fatalf("defaultModel = %v", got)
+	}
+
+	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{
+		"http":     "http://127.0.0.1:8080",
+		"https":    "http://127.0.0.1:8081",
+		"no_proxy": []string{"localhost", "127.0.0.1"},
+	})
+	if proxyResponse.Code != http.StatusOK {
+		t.Fatalf("save proxy status = %d", proxyResponse.Code)
+	}
+
+	mcpResponse := performJSON(t, handler, http.MethodPut, "/api/settings/mcp", map[string]any{
+		"servers": []map[string]any{
+			{
+				"name":    "fs",
+				"type":    "stdio",
+				"command": "mcp-fs",
+				"args":    []string{"."},
+				"enabled": true,
+			},
+		},
+	})
+	if mcpResponse.Code != http.StatusOK {
+		t.Fatalf("save mcp status = %d", mcpResponse.Code)
+	}
+
+	loadResponse := httptest.NewRecorder()
+	loadRequest := httptest.NewRequest(http.MethodGet, "/api/settings/mcp", nil)
+	handler.ServeHTTP(loadResponse, loadRequest)
+	if loadResponse.Code != http.StatusOK || !strings.Contains(loadResponse.Body.String(), `"name":"fs"`) {
+		t.Fatalf("load mcp failed status=%d body=%s", loadResponse.Code, loadResponse.Body.String())
+	}
+}
+
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()

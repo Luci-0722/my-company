@@ -139,12 +139,19 @@ GET    /api/runs/{runId}/events?after=0
 
 兼容层会把 Go domain payload 转成旧前端需要的字段，例如 `threadId`、`agentType`、`workspacePath`、扁平化的 `assistant.delta.text` 和 `tool.completed.resultSummary`。
 
-以下辅助接口已有占位返回，后续需要逐步替换为真实实现：
+以下 settings 接口已经接入 JSON store 持久化：
 
 ```text
 GET/PUT /api/settings/model
 GET/PUT /api/settings/proxy
 GET/PUT /api/settings/mcp
+```
+
+保存模型设置后，新的默认模型会同步到 runtime 后续 run。模型 API key 只用于判断 `apiKeyConfigured`，兼容层响应不会回显明文 key。
+
+以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
+
+```text
 GET     /api/settings/models
 POST    /api/settings/models/fetch
 GET     /api/agent-options

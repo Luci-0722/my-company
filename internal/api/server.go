@@ -542,33 +542,116 @@ func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload()})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
 func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Request) {
-	var req map[string]any
-	_ = readJSON(r, &req)
-	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload()})
+	var req compatSaveModelSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	providerName := defaultString(req.ProviderName, "custom")
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("model is required"))
+		return
+	}
+	settings.Model.ProviderName = providerName
+	settings.Model.BaseURL = strings.TrimSpace(req.BaseURL)
+	settings.Model.Model = model
+	settings.Model.DefaultModel = providerName + "/" + model
+	if req.Temperature != nil {
+		settings.Model.Temperature = *req.Temperature
+	}
+	if req.MaxOutputTokens != nil {
+		settings.Model.MaxOutputTokens = *req.MaxOutputTokens
+	}
+	if strings.TrimSpace(req.APIKey) != "" {
+		settings.Model.APIKey = strings.TrimSpace(req.APIKey)
+	}
+	settings.Model.Providers = mergeProvider(settings.Model.Providers, domain.ProviderSettings{
+		Name:             providerName,
+		BaseURL:          settings.Model.BaseURL,
+		APIKeyConfigured: settings.Model.APIKey != "",
+		Enabled:          true,
+	})
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.runtime.DefaultModel = settings.Model.DefaultModel
+	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"http": "", "https": "", "noProxy": []string{}}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Proxy})
 }
 
 func (s *Server) handleCompatSaveProxySettings(w http.ResponseWriter, r *http.Request) {
-	var req map[string]any
-	_ = readJSON(r, &req)
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"http": "", "https": "", "noProxy": []string{}}})
+	var req compatSaveProxySettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings.Proxy = domain.ProxySettings{
+		HTTP:    strings.TrimSpace(req.HTTP),
+		HTTPS:   strings.TrimSpace(req.HTTPS),
+		NoProxy: cleanStringList(req.NoProxy),
+	}
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Proxy})
 }
 
 func (s *Server) handleCompatMcpSettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"servers": []any{}}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.MCP})
 }
 
 func (s *Server) handleCompatSaveMcpSettings(w http.ResponseWriter, r *http.Request) {
-	var req map[string]any
-	_ = readJSON(r, &req)
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"servers": []any{}}})
+	var req domain.McpSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings.MCP = normalizeMcpSettings(req)
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.MCP})
 }
 
 func (s *Server) handleCompatFetchModels(w http.ResponseWriter, r *http.Request) {
@@ -576,7 +659,20 @@ func (s *Server) handleCompatFetchModels(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"models": []map[string]any{{"id": "openai/gpt-5.4", "display_name": "openai/gpt-5.4", "providerName": "openai", "modelId": "gpt-5.4"}}})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	modelID := defaultString(settings.Model.DefaultModel, "openai/gpt-5.4")
+	parts := strings.SplitN(modelID, "/", 2)
+	providerName := settings.Model.ProviderName
+	rawModelID := settings.Model.Model
+	if len(parts) == 2 {
+		providerName = parts[0]
+		rawModelID = parts[1]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": []map[string]any{{"id": modelID, "display_name": modelID, "providerName": providerName, "modelId": rawModelID}}})
 }
 
 func (s *Server) handleCompatAgentOptions(w http.ResponseWriter, r *http.Request) {
@@ -670,6 +766,21 @@ type createRunRequest struct {
 
 type permissionDecisionRequest struct {
 	Reason string `json:"reason"`
+}
+
+type compatSaveModelSettingsRequest struct {
+	ProviderName    string   `json:"provider_name"`
+	BaseURL         string   `json:"base_url"`
+	APIKey          string   `json:"api_key"`
+	Model           string   `json:"model"`
+	Temperature     *float64 `json:"temperature"`
+	MaxOutputTokens *int     `json:"max_output_tokens"`
+}
+
+type compatSaveProxySettingsRequest struct {
+	HTTP    string   `json:"http"`
+	HTTPS   string   `json:"https"`
+	NoProxy []string `json:"no_proxy"`
 }
 
 type compatCreateConversationRequest struct {
@@ -813,17 +924,74 @@ func imageAttachments(blocks []domain.ContentBlock) []map[string]any {
 	return attachments
 }
 
-func modelSettingsPayload() map[string]any {
-	return map[string]any{
-		"providerName":     "openai",
-		"baseUrl":          "",
-		"model":            "gpt-5.4",
-		"defaultModel":     "openai/gpt-5.4",
-		"apiKeyConfigured": false,
-		"temperature":      1.0,
-		"maxOutputTokens":  0,
-		"providers":        []map[string]any{{"name": "openai", "baseUrl": "", "apiKeyConfigured": false, "enabled": true}},
+func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
+	if settings.ProviderName == "" {
+		settings = domain.DefaultSettings().Model
 	}
+	providers := settings.Providers
+	if len(providers) == 0 {
+		providers = []domain.ProviderSettings{{
+			Name:             settings.ProviderName,
+			BaseURL:          settings.BaseURL,
+			APIKeyConfigured: settings.APIKey != "",
+			Enabled:          true,
+		}}
+	}
+	return map[string]any{
+		"providerName":     settings.ProviderName,
+		"baseUrl":          settings.BaseURL,
+		"model":            settings.Model,
+		"defaultModel":     settings.DefaultModel,
+		"apiKeyConfigured": settings.APIKey != "",
+		"temperature":      settings.Temperature,
+		"maxOutputTokens":  settings.MaxOutputTokens,
+		"providers":        providers,
+	}
+}
+
+func mergeProvider(providers []domain.ProviderSettings, next domain.ProviderSettings) []domain.ProviderSettings {
+	out := make([]domain.ProviderSettings, 0, len(providers)+1)
+	found := false
+	for _, provider := range providers {
+		provider.Enabled = provider.Name == next.Name
+		if provider.Name == next.Name {
+			provider = next
+			found = true
+		}
+		out = append(out, provider)
+	}
+	if !found {
+		out = append(out, next)
+	}
+	return out
+}
+
+func cleanStringList(items []string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if cleaned := strings.TrimSpace(item); cleaned != "" {
+			out = append(out, cleaned)
+		}
+	}
+	return out
+}
+
+func normalizeMcpSettings(settings domain.McpSettings) domain.McpSettings {
+	servers := make([]domain.McpServerSettings, 0, len(settings.Servers))
+	for _, server := range settings.Servers {
+		server.Name = strings.TrimSpace(server.Name)
+		if server.Name == "" {
+			continue
+		}
+		server.Type = strings.TrimSpace(server.Type)
+		if server.Type == "" {
+			server.Type = "stdio"
+		}
+		server.Args = cleanStringList(server.Args)
+		server.PassEnv = cleanStringList(server.PassEnv)
+		servers = append(servers, server)
+	}
+	return domain.McpSettings{Servers: servers}
 }
 
 func channelPayload(status string) map[string]any {

@@ -37,4 +37,9 @@ type Store interface {
 	AppendEvent(ctx context.Context, event domain.Event) error
 	// ListRunEvents 按追加顺序返回某个 run 的事件。
 	ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error)
+
+	// GetSettings 读取 Web 设置。
+	GetSettings(ctx context.Context) (domain.Settings, error)
+	// SaveSettings 保存 Web 设置。
+	SaveSettings(ctx context.Context, settings domain.Settings) error
 }

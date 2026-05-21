@@ -14,6 +14,7 @@ type MemoryStore struct {
 	messages      map[domain.ID][]domain.Message
 	runs          map[domain.ID]domain.Run
 	events        map[domain.ID][]domain.Event
+	settings      domain.Settings
 }
 
 // NewMemoryStore 创建一个空的内存 store。
@@ -23,6 +24,7 @@ func NewMemoryStore() *MemoryStore {
 		messages:      make(map[domain.ID][]domain.Message),
 		runs:          make(map[domain.ID]domain.Run),
 		events:        make(map[domain.ID][]domain.Event),
+		settings:      domain.DefaultSettings(),
 	}
 }
 
@@ -199,4 +201,25 @@ func (s *MemoryStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]dom
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]domain.Event(nil), s.events[runID]...), nil
+}
+
+// GetSettings 读取 Web 设置。
+func (s *MemoryStore) GetSettings(ctx context.Context) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings, nil
+}
+
+// SaveSettings 保存 Web 设置。
+func (s *MemoryStore) SaveSettings(ctx context.Context, settings domain.Settings) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings = settings
+	return nil
 }
