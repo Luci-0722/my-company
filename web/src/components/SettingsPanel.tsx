@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
 import type { ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings } from '../types/events';
 
+const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+
 type SettingsTab = 'appearance' | 'model' | 'channels' | 'mcp' | 'proxy';
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
 
@@ -42,7 +44,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
   const [temperature, setTemperature] = useState(0.7);
-  const [maxOutputTokens, setMaxOutputTokens] = useState(4096);
+  const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
@@ -204,7 +206,15 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setMessage('');
     try {
       const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, temperature, maxOutputTokens);
-      setProviders(settings.providers);
+      const nextProviders = settings.providers.length > 0
+        ? settings.providers
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+      setProviders(nextProviders);
+      setProviderName(settings.providerName);
+      setBaseUrl(settings.baseUrl);
+      setModel(settings.model);
+      setTemperature(settings.temperature);
+      setMaxOutputTokens(settings.maxOutputTokens);
       setApiKey('');
       setShowApiKey(false);
       setApiKeyConfigured(settings.apiKeyConfigured);
@@ -259,16 +269,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   }
 
   function updateProviderName(value: string) {
-    const cleaned = value.trim();
     setProviderName(value);
-    if (!cleaned) {
-      return;
-    }
-    setProviders((current) =>
-      current.map((item) =>
-        item.name === selectedProviderName ? { ...item, name: cleaned } : item,
-      ),
-    );
   }
 
   async function submitProxy(event: FormEvent) {

@@ -491,7 +491,7 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Model.Temperature == 0 {
 		settings.Model.Temperature = defaults.Model.Temperature
 	}
-	if settings.Model.MaxOutputTokens == 0 {
+	if settings.Model.MaxOutputTokens == 0 || settings.Model.MaxOutputTokens == 4096 {
 		settings.Model.MaxOutputTokens = defaults.Model.MaxOutputTokens
 	}
 	if settings.Model.Providers == nil {

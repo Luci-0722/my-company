@@ -76,6 +76,9 @@ func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	if settings.Model.ProviderName != "" || settings.Model.Model != "" || settings.Model.DefaultModel != "" || len(settings.Model.Providers) != 0 {
 		t.Fatalf("model settings should start empty, got %#v", settings.Model)
 	}
+	if settings.Model.MaxOutputTokens != 16384 {
+		t.Fatalf("MaxOutputTokens = %d, want 16384", settings.Model.MaxOutputTokens)
+	}
 }
 
 func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *testing.T) {

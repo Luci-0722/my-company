@@ -105,7 +105,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Model: ModelSettings{
 			Temperature:     0.7,
-			MaxOutputTokens: 4096,
+			MaxOutputTokens: 16384,
 			Providers:       []ProviderSettings{},
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},

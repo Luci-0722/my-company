@@ -25,6 +25,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	log.Printf("NoCode config path: %s", cfg.ConfigPath)
+	log.Printf("NoCode workspace state path: %s", cfg.StatePath)
 	bus := events.NewMemoryBus()
 	model := configured.Client{Store: appStore}
 	permissionService := permissions.NewInteractiveService()

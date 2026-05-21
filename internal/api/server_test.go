@@ -399,6 +399,47 @@ func TestCompatDeleteModelProvider(t *testing.T) {
 	}
 }
 
+func TestCompatModelProviderPersistsThroughConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	stateRoot := filepath.Join(dir, "workspaces")
+	configPath := filepath.Join(dir, "config.yaml")
+	fileStore, err := store.NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatalf("NewJSONFileStoreWithConfig() error = %v", err)
+	}
+	server := NewServer(fileStore, events.NewMemoryBus(), &runtime.Runtime{}, permissions.NewInteractiveService())
+	handler := server.Routes()
+
+	saved := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name":     "deepseek",
+		"base_url":          "https://api.deepseek.com/v1",
+		"api_key":           "deepseek-secret",
+		"model":             "deepseek-chat",
+		"temperature":       0.8,
+		"max_output_tokens": 8192,
+	})
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save provider status = %d body=%s", saved.Code, saved.Body.String())
+	}
+
+	reloadedStore, err := store.NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatalf("reload store error = %v", err)
+	}
+	reloadedServer := NewServer(reloadedStore, events.NewMemoryBus(), &runtime.Runtime{}, permissions.NewInteractiveService())
+	loaded := httptest.NewRecorder()
+	reloadedServer.Routes().ServeHTTP(loaded, httptest.NewRequest(http.MethodGet, "/api/settings/model", nil))
+	if loaded.Code != http.StatusOK {
+		t.Fatalf("load provider status = %d body=%s", loaded.Code, loaded.Body.String())
+	}
+	body := loaded.Body.String()
+	for _, want := range []string{`"providerName":"deepseek"`, `"baseUrl":"https://api.deepseek.com/v1"`, `"model":"deepseek-chat"`, `"defaultModel":"deepseek/deepseek-chat"`, `"apiKeyConfigured":true`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("loaded settings missing %s: %s", want, body)
+		}
+	}
+}
+
 func TestCompatRenameModelProviderPreservesKey(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
