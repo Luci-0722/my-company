@@ -118,6 +118,60 @@ func TestRunIgnoresOutboundError(t *testing.T) {
 	}
 }
 
+func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	oldContent := strings.Repeat("old-line\n", 120)
+	recentContent := strings.Repeat("recent-line\n", 120)
+	addToolMessage(t, ctx, store, conversation.ID, "old-tool", "read_file", oldContent)
+	addToolMessage(t, ctx, store, conversation.ID, "recent-tool", "read_file", recentContent)
+	client := &captureClient{}
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+		Microcompact: MicrocompactConfig{
+			Enabled:             true,
+			ContextWindow:       100,
+			TriggerTokenPercent: 0.01,
+			KeepRecentTools:     1,
+			MinReductionPercent: 0.01,
+			CompressibleTools:   []string{"read_file"},
+		},
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) == 0 {
+		t.Fatal("model was not called")
+	}
+	var oldSeen, recentSeen bool
+	for _, message := range client.requests[0].Messages {
+		if message.Role != domain.RoleTool || message.ToolResult == nil {
+			continue
+		}
+		switch message.ToolResult.ToolCallID {
+		case "old-tool":
+			oldSeen = true
+			if !strings.Contains(message.ToolResult.Content, "...[裁剪") {
+				t.Fatalf("old tool was not pruned: %q", message.ToolResult.Content)
+			}
+			if len(message.ToolResult.Content) >= len(oldContent) {
+				t.Fatalf("old tool content length = %d, want < %d", len(message.ToolResult.Content), len(oldContent))
+			}
+		case "recent-tool":
+			recentSeen = true
+			if message.ToolResult.Content != recentContent {
+				t.Fatalf("recent tool changed")
+			}
+		}
+	}
+	if !oldSeen || !recentSeen {
+		t.Fatalf("oldSeen=%v recentSeen=%v messages=%#v", oldSeen, recentSeen, client.requests[0].Messages)
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -525,6 +579,25 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		t.Fatalf("AddMessage() error = %v", err)
 	}
 	return conversation, message
+}
+
+func addToolMessage(t *testing.T, ctx context.Context, s *store.MemoryStore, conversationID domain.ID, toolCallID domain.ID, name string, content string) {
+	t.Helper()
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		Role:           domain.RoleTool,
+		Content:        textContent(content),
+		ToolResult: &domain.ToolResult{
+			ToolCallID: toolCallID,
+			Name:       name,
+			Content:    content,
+		},
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.AddMessage(ctx, message); err != nil {
+		t.Fatalf("AddMessage() error = %v", err)
+	}
 }
 
 func assertEventTypes(t *testing.T, events []domain.Event, want []domain.EventType) {

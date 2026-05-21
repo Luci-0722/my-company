@@ -197,6 +197,8 @@ Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注�
 
 模型调用失败会按 runtime 限制进行轻量重试，并发布旧前端已有的 `run.retrying` 事件，包含 `message`、`attempt`、`maxRetries` 和 `delay`。
 
+Runtime 已接入 Python 版 Layer 1 microcompact 策略：模型调用前会按上下文窗口百分比估算消息规模，裁剪旧的可压缩工具结果内容，保留最近工具结果完整，并在收益不足或没有可裁剪内容时停用当前 runtime 实例的微压缩。裁剪只影响发送给模型的上下文，不改变前端事件协议。
+
 以下工作区接口已经接入真实实现：
 
 ```text

@@ -65,6 +65,9 @@ type Runtime struct {
 	Permissions permissions.Service
 	// Outbound 在 assistant 完成后把消息投递到外部通道。
 	Outbound AssistantOutbound
+	// Microcompact 配置模型调用前的工具结果裁剪。
+	Microcompact         MicrocompactConfig
+	microcompactDisabled bool
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -309,6 +312,7 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 }
 
 func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
+	baseMessages := r.microcompactMessages(state.Messages)
 	systemText := rootAgentPrompt(state.Conversation)
 	if listing := skillListing(state.Conversation.WorkspacePath); listing != "" {
 		if systemText != "" {
@@ -317,9 +321,9 @@ func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
 		systemText += listing
 	}
 	if systemText == "" {
-		return state.Messages
+		return baseMessages
 	}
-	messages := make([]domain.Message, 0, len(state.Messages)+1)
+	messages := make([]domain.Message, 0, len(baseMessages)+1)
 	messages = append(messages, domain.Message{
 		ID:             "system-skills",
 		ConversationID: state.Conversation.ID,
@@ -327,7 +331,7 @@ func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
 		Content:        textContent(systemText),
 		CreatedAt:      time.Now().UTC(),
 	})
-	messages = append(messages, state.Messages...)
+	messages = append(messages, baseMessages...)
 	return messages
 }
 
