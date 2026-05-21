@@ -482,7 +482,19 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call
 	if r.Permissions == nil {
 		return permissions.Decision{Allowed: false, Reason: "缺少权限服务"}, nil
 	}
-	return r.Permissions.Decide(ctx, request)
+	if err := r.setRunStatus(ctx, state, domain.RunWaitingPermission); err != nil {
+		return permissions.Decision{}, err
+	}
+	decision, err := r.Permissions.Decide(ctx, request)
+	if restoreErr := r.setRunStatus(ctx, state, domain.RunRunning); restoreErr != nil && err == nil {
+		err = restoreErr
+	}
+	return decision, err
+}
+
+func (r *Runtime) setRunStatus(ctx context.Context, state *domain.AgentState, status domain.RunStatus) error {
+	state.Run.Status = status
+	return r.Store.UpdateRun(ctx, state.Run)
 }
 
 func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause error) error {

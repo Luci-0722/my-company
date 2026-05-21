@@ -12,6 +12,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/permissions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
@@ -216,6 +217,54 @@ func TestRunPublishesTokenUsage(t *testing.T) {
 	}
 }
 
+func TestRunMarksWaitingPermission(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+				ID:        "tool-1",
+				Name:      "ask_echo",
+				Arguments: map[string]any{"text": "ok"},
+			}},
+			{Type: llm.ChunkDone},
+		}},
+		Tools:       tools.NewStaticRegistry(askEchoTool{}),
+		Store:       store,
+		Events:      bus,
+		Permissions: service,
+		Limits:      Limits{MaxIterations: 1, MaxToolCalls: 4},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+		done <- err
+	}()
+	waitRuntimePermission(t, service)
+	runs, err := store.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil || len(runs) == 0 {
+		t.Fatalf("ListRunsByConversation() error=%v runs=%#v", err, runs)
+	}
+	if runs[0].Status != domain.RunWaitingPermission {
+		t.Fatalf("run.Status = %s, want %s", runs[0].Status, domain.RunWaitingPermission)
+	}
+	for _, pending := range service.List() {
+		service.Resolve(pending.Request.ID, permissions.Decision{Allowed: true})
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatalf("Run() expected max iteration error after approved tool")
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("Run() timed out")
+	}
+}
+
 func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -284,6 +333,19 @@ func (echoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolR
 	}, nil
 }
 
+type askEchoTool struct{}
+
+func (askEchoTool) Spec() tools.Spec {
+	spec := echoTool{}.Spec()
+	spec.Name = "ask_echo"
+	spec.PermissionMode = tools.PermissionAsk
+	return spec
+}
+
+func (askEchoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	return echoTool{}.Execute(ctx, exec)
+}
+
 type scriptedClient struct {
 	streams [][]llm.Chunk
 	calls   int
@@ -322,6 +384,18 @@ func writeRuntimeTestFile(t *testing.T, path string, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
+}
+
+func waitRuntimePermission(t *testing.T, service *permissions.InteractiveService) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if len(service.List()) > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("permission was not created")
 }
 
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
