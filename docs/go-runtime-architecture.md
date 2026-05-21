@@ -63,6 +63,8 @@ internal/permissions 工具授权边界。
 
 主进程不再提供 fake 模型成功路径。没有配置 API key 或 provider 不存在时，run 会明确失败并把错误展示给前端。OpenAI、DeepSeek、GLM/智谱等 OpenAI-compatible provider 都通过前端保存的 provider 配置访问；`baseUrl` 会先裁剪到供应商基地址，再拼接 `/chat/completions`。
 
+OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_content`，将其作为 `assistant.thinking` 推给前端，并保存在 assistant 消息上。后续工具回填或多轮对话会把该字段带回模型，满足 DeepSeek thinking 模式对推理内容回传的要求。
+
 启动时如果 Go JSON 状态仍是全新默认模型配置，后端会尝试导入 Python NoCode 的 `.nocode/config.yaml`，读取 `providers`、`default_model`、`temperature` 和 `max_tokens`。默认发现顺序是当前项目 `.nocode/config.yaml`、相邻的 `../nocode_agent/.nocode/config.yaml`，以及用户目录 `$HOME/.nocode/config.yaml`。导入只发生在默认空配置上，避免覆盖已经在 Go 前端里保存过的设置。
 
 ## 内建工具

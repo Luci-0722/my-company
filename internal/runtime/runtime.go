@@ -80,6 +80,7 @@ type AssistantOutbound interface {
 
 type modelTurn struct {
 	Text      string
+	Thinking  string
 	ToolCalls []domain.ToolCall
 }
 
@@ -120,7 +121,7 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if len(turn.ToolCalls) == 0 {
-			if err := r.completeRun(ctx, state, turn.Text); err != nil {
+			if err := r.completeRun(ctx, state, turn); err != nil {
 				return state.Run, err
 			}
 			return state.Run, nil
@@ -234,6 +235,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	defer stream.Close()
 
 	var text strings.Builder
+	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
 	for {
 		chunk, err := stream.Recv()
@@ -265,6 +267,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 			if chunk.Text == "" {
 				continue
 			}
+			thinking.WriteString(chunk.Text)
 			if err := r.publish(ctx, domain.EventAssistantThinking, state.Run.ID, map[string]any{
 				"text": chunk.Text,
 			}); err != nil {
@@ -275,10 +278,10 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				toolCalls = append(toolCalls, *chunk.ToolCall)
 			}
 		case llm.ChunkDone:
-			return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 		}
 	}
-	return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
 func (r *Runtime) tokenUsagePayload(usage map[string]int64) map[string]any {
@@ -398,14 +401,15 @@ func skillListing(workspacePath string) string {
 	return "The following skills are available. When a user uses /<skill-name> or when you judge a skill is relevant, use the invoke_skill tool to load and apply it.\n\n" + strings.Join(lines, "\n")
 }
 
-func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, assistantText string) error {
+func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
 	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: state.Conversation.ID,
-		Role:           domain.RoleAssistant,
-		Content:        textContent(assistantText),
-		RunID:          state.Run.ID,
-		CreatedAt:      time.Now().UTC(),
+		ID:               domain.NewID("msg"),
+		ConversationID:   state.Conversation.ID,
+		Role:             domain.RoleAssistant,
+		Content:          textContent(turn.Text),
+		ReasoningContent: turn.Thinking,
+		RunID:            state.Run.ID,
+		CreatedAt:        time.Now().UTC(),
 	}
 	if err := r.Store.AddMessage(ctx, message); err != nil {
 		return r.failRun(ctx, state, err)
@@ -416,8 +420,8 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, ass
 	}); err != nil {
 		return r.failRun(ctx, state, err)
 	}
-	if r.Outbound != nil && strings.TrimSpace(assistantText) != "" {
-		_ = r.Outbound.DeliverAssistantMessage(ctx, state.Conversation.ID, message.ID, assistantText)
+	if r.Outbound != nil && strings.TrimSpace(turn.Text) != "" {
+		_ = r.Outbound.DeliverAssistantMessage(ctx, state.Conversation.ID, message.ID, turn.Text)
 	}
 
 	now := time.Now().UTC()
@@ -433,13 +437,14 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, ass
 
 func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
 	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: state.Conversation.ID,
-		Role:           domain.RoleAssistant,
-		Content:        textContent(turn.Text),
-		ToolCalls:      turn.ToolCalls,
-		RunID:          state.Run.ID,
-		CreatedAt:      time.Now().UTC(),
+		ID:               domain.NewID("msg"),
+		ConversationID:   state.Conversation.ID,
+		Role:             domain.RoleAssistant,
+		Content:          textContent(turn.Text),
+		ReasoningContent: turn.Thinking,
+		ToolCalls:        turn.ToolCalls,
+		RunID:            state.Run.ID,
+		CreatedAt:        time.Now().UTC(),
 	}
 	if err := r.Store.AddMessage(ctx, message); err != nil {
 		return err
@@ -612,13 +617,14 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 			summary.WriteString(turn.Text)
 		}
 		assistantMessage := domain.Message{
-			ID:             domain.NewID("msg"),
-			ConversationID: state.Conversation.ID,
-			Role:           domain.RoleAssistant,
-			Content:        textContent(turn.Text),
-			ToolCalls:      turn.ToolCalls,
-			RunID:          state.Run.ID,
-			CreatedAt:      time.Now().UTC(),
+			ID:               domain.NewID("msg"),
+			ConversationID:   state.Conversation.ID,
+			Role:             domain.RoleAssistant,
+			Content:          textContent(turn.Text),
+			ReasoningContent: turn.Thinking,
+			ToolCalls:        turn.ToolCalls,
+			RunID:            state.Run.ID,
+			CreatedAt:        time.Now().UTC(),
 		}
 		messages = append(messages, assistantMessage)
 		if len(turn.ToolCalls) == 0 {
@@ -655,6 +661,7 @@ func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentS
 	defer stream.Close()
 
 	var output strings.Builder
+	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
 	for {
 		chunk, err := stream.Recv()
@@ -679,6 +686,7 @@ func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentS
 			if chunk.Text == "" {
 				continue
 			}
+			thinking.WriteString(chunk.Text)
 			payload := clonePayload(basePayload)
 			payload["text"] = chunk.Text
 			if err := r.publish(ctx, domain.EventSubagentThinking, state.Run.ID, map[string]any{"payload": payload}); err != nil {
@@ -689,10 +697,10 @@ func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentS
 				toolCalls = append(toolCalls, *chunk.ToolCall)
 			}
 		case llm.ChunkDone:
-			return modelTurn{Text: output.String(), ToolCalls: toolCalls}, nil
+			return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 		}
 	}
-	return modelTurn{Text: output.String(), ToolCalls: toolCalls}, nil
+	return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
 func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, call domain.ToolCall) (domain.ToolResult, error) {

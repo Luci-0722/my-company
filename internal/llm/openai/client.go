@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"nocode_go/internal/domain"
@@ -140,11 +141,17 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 	}
 	if len(chunk.Choices) == 0 {
 		if len(chunk.Usage) > 0 {
-			return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage}, true, nil
+			return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage.asMap()}, true, nil
 		}
 		return llm.Chunk{}, false, nil
 	}
 	choice := chunk.Choices[0]
+	if choice.Delta.ReasoningContent != "" {
+		if choice.Delta.Content != "" {
+			s.queue = append(s.queue, llm.Chunk{Type: llm.ChunkText, Text: choice.Delta.Content})
+		}
+		return llm.Chunk{Type: llm.ChunkThinking, Text: choice.Delta.ReasoningContent}, true, nil
+	}
 	if choice.Delta.Content != "" {
 		return llm.Chunk{Type: llm.ChunkText, Text: choice.Delta.Content}, true, nil
 	}
@@ -185,7 +192,7 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 		return chunk, true, nil
 	}
 	if choice.FinishReason != "" {
-		return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage}, true, nil
+		return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage.asMap()}, true, nil
 	}
 	return llm.Chunk{}, false, nil
 }
@@ -224,10 +231,11 @@ type chatStreamOptions struct {
 }
 
 type chatMessage struct {
-	Role       string         `json:"role"`
-	Content    any            `json:"content,omitempty"`
-	ToolCallID string         `json:"tool_call_id,omitempty"`
-	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
+	Role             string         `json:"role"`
+	Content          any            `json:"content,omitempty"`
+	ReasoningContent string         `json:"reasoning_content,omitempty"`
+	ToolCallID       string         `json:"tool_call_id,omitempty"`
+	ToolCalls        []chatToolCall `json:"tool_calls,omitempty"`
 }
 
 type chatToolCall struct {
@@ -253,11 +261,12 @@ type chatToolDefinition struct {
 }
 
 type chatStreamChunk struct {
-	Usage   map[string]int64 `json:"usage,omitempty"`
+	Usage   usageMap `json:"usage,omitempty"`
 	Choices []struct {
 		Delta struct {
-			Content   string `json:"content"`
-			ToolCalls []struct {
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content"`
+			ToolCalls        []struct {
 				Index    int    `json:"index"`
 				ID       string `json:"id"`
 				Type     string `json:"type"`
@@ -271,11 +280,47 @@ type chatStreamChunk struct {
 	} `json:"choices"`
 }
 
+type usageMap map[string]int64
+
+func (u *usageMap) UnmarshalJSON(data []byte) error {
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	out := make(map[string]int64)
+	for key, raw := range fields {
+		var number json.Number
+		if err := json.Unmarshal(raw, &number); err == nil {
+			if value, err := number.Int64(); err == nil {
+				out[key] = value
+				continue
+			}
+			if value, err := strconv.ParseFloat(number.String(), 64); err == nil {
+				out[key] = int64(value)
+			}
+		}
+	}
+	*u = out
+	return nil
+}
+
+func (u usageMap) asMap() map[string]int64 {
+	if len(u) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(u))
+	for key, value := range u {
+		out[key] = value
+	}
+	return out
+}
+
 func convertMessages(messages []domain.Message) []chatMessage {
 	out := make([]chatMessage, 0, len(messages))
 	for _, message := range messages {
 		item := chatMessage{
-			Role: string(message.Role),
+			Role:             string(message.Role),
+			ReasoningContent: message.ReasoningContent,
 		}
 		if message.Role == domain.RoleTool && message.ToolResult != nil {
 			item.Content = message.ToolResult.Content

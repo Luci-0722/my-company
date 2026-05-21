@@ -49,6 +49,8 @@ type Message struct {
 	Role Role `json:"role"`
 	// Content 保存文本、图片或未来扩展的多模态内容块。
 	Content []ContentBlock `json:"content"`
+	// ReasoningContent 保存 reasoning 模型要求回传的推理文本。
+	ReasoningContent string `json:"reasoningContent,omitempty"`
 	// ToolCalls 保存 assistant 在这条消息中请求的工具调用。
 	ToolCalls []ToolCall `json:"toolCalls,omitempty"`
 	// ToolResult 在消息角色为 RoleTool 时保存工具执行结果。
