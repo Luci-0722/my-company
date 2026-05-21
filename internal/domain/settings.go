@@ -64,7 +64,9 @@ type McpServerSettings struct {
 
 // ChannelSettings 保存外部消息通道状态。
 type ChannelSettings struct {
-	Connections []ChannelConnection `json:"connections"`
+	Connections  []ChannelConnection  `json:"connections"`
+	Bindings     []ChannelBinding     `json:"bindings"`
+	SeenMessages []ChannelSeenMessage `json:"seenMessages"`
 }
 
 // ChannelConnection 是旧前端显示的通道连接状态。
@@ -77,6 +79,23 @@ type ChannelConnection struct {
 	QRPayload string         `json:"qrPayload"`
 	UpdatedAt string         `json:"updatedAt"`
 	Session   map[string]any `json:"session,omitempty"`
+}
+
+// ChannelBinding 记录外部聊天和本地会话的绑定关系。
+type ChannelBinding struct {
+	ChannelID      string `json:"channelId"`
+	ExternalChatID string `json:"externalChatId"`
+	ConversationID ID     `json:"conversationId"`
+	WorkspacePath  string `json:"workspacePath"`
+	CreatedAt      string `json:"createdAt"`
+	UpdatedAt      string `json:"updatedAt"`
+}
+
+// ChannelSeenMessage 记录已经处理过的外部消息，用于幂等去重。
+type ChannelSeenMessage struct {
+	ChannelID         string `json:"channelId"`
+	ExternalMessageID string `json:"externalMessageId"`
+	SeenAt            string `json:"seenAt"`
 }
 
 // DefaultSettings 返回默认 Web 配置。
@@ -92,8 +111,12 @@ func DefaultSettings() Settings {
 				{Name: "openai", Enabled: true},
 			},
 		},
-		Proxy:    ProxySettings{NoProxy: []string{}},
-		MCP:      McpSettings{Servers: []McpServerSettings{}},
-		Channels: ChannelSettings{Connections: []ChannelConnection{}},
+		Proxy: ProxySettings{NoProxy: []string{}},
+		MCP:   McpSettings{Servers: []McpServerSettings{}},
+		Channels: ChannelSettings{
+			Connections:  []ChannelConnection{},
+			Bindings:     []ChannelBinding{},
+			SeenMessages: []ChannelSeenMessage{},
+		},
 	}
 }

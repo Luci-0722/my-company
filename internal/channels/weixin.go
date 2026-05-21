@@ -21,6 +21,7 @@ const defaultIlinkBaseURL = "https://ilinkai.weixin.qq.com"
 
 // ListConnections 返回旧前端设置面板展示的通道列表。
 func ListConnections(settings domain.ChannelSettings) []domain.ChannelConnection {
+	settings = NormalizeSettings(settings)
 	return []domain.ChannelConnection{weixinConnection(settings)}
 }
 
@@ -148,6 +149,7 @@ func weixinConnection(settings domain.ChannelSettings) domain.ChannelConnection 
 }
 
 func upsertConnection(settings domain.ChannelSettings, next domain.ChannelConnection) domain.ChannelSettings {
+	settings = NormalizeSettings(settings)
 	next = normalizeWeixin(next)
 	out := make([]domain.ChannelConnection, 0, len(settings.Connections)+1)
 	found := false

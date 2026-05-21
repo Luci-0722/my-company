@@ -217,6 +217,8 @@ POST /api/channels/weixin/poll-login
 
 Go 版当前支持两种微信连接方式：传入 `bot_token` 时直接置为 connected；未传 token 时会调用 iLink `get_bot_qrcode` 获取二维码，前端继续通过 `poll-login` 调用 iLink `get_qrcode_status` 轮询，确认后把返回的 bot token 保存到 JSON store。渠道 API 响应会剥离内部 `session`，不会向前端回显 bot token。
 
+通道状态中已经加入 Python 版 `ChannelStore` 对应的两类持久数据：`bindings` 保存外部聊天和本地 conversation 的绑定，`seenMessages` 保存已处理的外部消息 id 用于去重。后续微信消息轮询接入时，会基于这两个结构把外部消息稳定路由到同一个本地会话，并避免重复触发 run。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
