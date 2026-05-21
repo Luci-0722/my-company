@@ -232,7 +232,7 @@ GET /api/agent-options
 
 `/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
-`/api/agent-options` 会返回默认 `main`，并扫描可选内置 `bundled_agents`、`~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。运行时也会读取 `when_not_to_use`、`allowed_tools` 和 `disallowedTools`，用于控制子代理工具边界。
+`/api/agent-options` 会返回默认 `main`，内置 agents 会直接编译进二进制，同时还会扫描 `~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。运行时也会读取 `when_not_to_use`、`allowed_tools` 和 `disallowedTools`，用于控制子代理工具边界。
 
 当会话 `agentType` 不是 `main` 时，runtime 会查找对应 agent 定义，并把 markdown 正文作为 root agent system prompt 注入模型请求。
 

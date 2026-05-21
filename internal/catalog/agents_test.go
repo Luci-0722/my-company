@@ -42,6 +42,19 @@ func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
+	t.Setenv("NOCODE_BUILTIN_DIR", filepath.Join(t.TempDir(), "missing"))
+	t.Chdir(t.TempDir())
+
+	definition, ok := FindAgentDefinition(t.TempDir(), "Explore")
+	if !ok {
+		t.Fatal("expected embedded Explore definition")
+	}
+	if definition.Source != "builtin" {
+		t.Fatalf("Source = %q, want builtin", definition.Source)
+	}
+}
+
 func TestAgentDefinitionParsesToolRestrictions(t *testing.T) {
 	workspace := t.TempDir()
 	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
