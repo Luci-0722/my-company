@@ -173,6 +173,49 @@ description: 设计技能
 	}
 }
 
+func TestRunPublishesTokenUsage(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "ok"},
+			{Type: llm.ChunkDone, Usage: map[string]int64{"prompt_tokens": 100, "completion_tokens": 20, "cached_tokens": 10}},
+		}},
+		Store:         store,
+		Events:        bus,
+		ContextWindow: 1000,
+		Limits:        Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	found := false
+	for _, event := range bus.Events() {
+		if event.Type != domain.EventRuntimeTokenUsage {
+			continue
+		}
+		found = true
+		payload, ok := event.Payload.(map[string]any)
+		if !ok {
+			t.Fatalf("payload = %#v", event.Payload)
+		}
+		usage, ok := payload["payload"].(map[string]any)
+		if !ok {
+			t.Fatalf("usage payload = %#v", payload["payload"])
+		}
+		if usage["input_tokens"] != int64(100) || usage["output_tokens"] != int64(20) || usage["tokens_left"] != int64(880) {
+			t.Fatalf("usage = %#v", usage)
+		}
+	}
+	if !found {
+		t.Fatalf("token usage event not found: %#v", bus.Events())
+	}
+}
+
 func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
 	t.Helper()
 	now := time.Now().UTC()

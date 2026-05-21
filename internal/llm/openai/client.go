@@ -66,10 +66,11 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 
 func (c Client) buildRequest(req llm.Request) chatRequest {
 	return chatRequest{
-		Model:    req.Model,
-		Stream:   true,
-		Messages: convertMessages(req.Messages),
-		Tools:    convertTools(req.Tools),
+		Model:         req.Model,
+		Stream:        true,
+		StreamOptions: chatStreamOptions{IncludeUsage: true},
+		Messages:      convertMessages(req.Messages),
+		Tools:         convertTools(req.Tools),
 	}
 }
 
@@ -138,6 +139,9 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 		return llm.Chunk{}, false, err
 	}
 	if len(chunk.Choices) == 0 {
+		if len(chunk.Usage) > 0 {
+			return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage}, true, nil
+		}
 		return llm.Chunk{}, false, nil
 	}
 	choice := chunk.Choices[0]
@@ -181,7 +185,7 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 		return chunk, true, nil
 	}
 	if choice.FinishReason != "" {
-		return llm.Chunk{Type: llm.ChunkDone}, true, nil
+		return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage}, true, nil
 	}
 	return llm.Chunk{}, false, nil
 }
@@ -208,10 +212,15 @@ func (a *toolAccumulator) toolCall() (domain.ToolCall, error) {
 }
 
 type chatRequest struct {
-	Model    string        `json:"model"`
-	Stream   bool          `json:"stream"`
-	Messages []chatMessage `json:"messages"`
-	Tools    []chatTool    `json:"tools,omitempty"`
+	Model         string            `json:"model"`
+	Stream        bool              `json:"stream"`
+	StreamOptions chatStreamOptions `json:"stream_options,omitempty"`
+	Messages      []chatMessage     `json:"messages"`
+	Tools         []chatTool        `json:"tools,omitempty"`
+}
+
+type chatStreamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type chatMessage struct {
@@ -244,6 +253,7 @@ type chatToolDefinition struct {
 }
 
 type chatStreamChunk struct {
+	Usage   map[string]int64 `json:"usage,omitempty"`
 	Choices []struct {
 		Delta struct {
 			Content   string `json:"content"`

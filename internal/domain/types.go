@@ -173,6 +173,8 @@ const (
 	EventRunFailed EventType = "run.failed"
 	// EventRunCancelled 在 run 被取消时发出。
 	EventRunCancelled EventType = "run.cancelled"
+	// EventRuntimeTokenUsage 表示当前上下文 token 使用量。
+	EventRuntimeTokenUsage EventType = "runtime.token_usage"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。

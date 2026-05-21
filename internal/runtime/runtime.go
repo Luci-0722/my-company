@@ -57,6 +57,8 @@ type Runtime struct {
 	Limits Limits
 	// DefaultModel 是会话未指定模型时使用的模型。
 	DefaultModel string
+	// ContextWindow 是 token 使用量事件中的上下文窗口大小。
+	ContextWindow int64
 	// Permissions 决定高风险工具调用是否允许执行。
 	Permissions permissions.Service
 }
@@ -191,6 +193,13 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 		if err != nil {
 			return modelTurn{}, err
 		}
+		if len(chunk.Usage) > 0 {
+			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, map[string]any{
+				"payload": r.tokenUsagePayload(chunk.Usage),
+			}); err != nil {
+				return modelTurn{}, err
+			}
+		}
 		switch chunk.Type {
 		case llm.ChunkText:
 			if chunk.Text == "" {
@@ -220,6 +229,43 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 		}
 	}
 	return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+}
+
+func (r *Runtime) tokenUsagePayload(usage map[string]int64) map[string]any {
+	input := firstUsageValue(usage, "input_tokens", "prompt_tokens")
+	output := firstUsageValue(usage, "output_tokens", "completion_tokens")
+	cacheRead := firstUsageValue(usage, "cache_read_input_tokens", "cached_tokens")
+	contextWindow := r.ContextWindow
+	if contextWindow <= 0 {
+		contextWindow = 128000
+	}
+	used := input + output
+	tokensLeft := contextWindow - used
+	if tokensLeft < 0 {
+		tokensLeft = 0
+	}
+	percent := int64(0)
+	if contextWindow > 0 {
+		percent = tokensLeft * 100 / contextWindow
+	}
+	return map[string]any{
+		"type":                    "token_usage",
+		"input_tokens":            input,
+		"output_tokens":           output,
+		"cache_read_input_tokens": cacheRead,
+		"context_window":          contextWindow,
+		"tokens_left":             tokensLeft,
+		"tokens_left_percent":     percent,
+	}
+}
+
+func firstUsageValue(usage map[string]int64, keys ...string) int64 {
+	for _, key := range keys {
+		if value, ok := usage[key]; ok {
+			return value
+		}
+	}
+	return 0
 }
 
 func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
