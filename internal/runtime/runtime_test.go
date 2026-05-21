@@ -2,6 +2,10 @@ package runtime
 
 import (
 	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,6 +130,49 @@ func TestRunExecutesToolAndContinues(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunInjectsSkillListing(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
+name: design
+description: 设计技能
+---
+# Design Skill
+`)
+	client := &captureClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(tools.InvokeSkillTool{}),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d", len(client.requests))
+	}
+	if len(client.requests[0].Messages) == 0 || client.requests[0].Messages[0].Role != domain.RoleSystem {
+		t.Fatalf("first message = %#v", client.requests[0].Messages)
+	}
+	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
+		t.Fatalf("skill listing = %q", got)
+	}
+	if len(client.requests[0].Tools) != 1 || client.requests[0].Tools[0].Name != "invoke_skill" {
+		t.Fatalf("tools = %#v", client.requests[0].Tools)
+	}
+}
+
 func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -197,6 +244,41 @@ func (echoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolR
 type scriptedClient struct {
 	streams [][]llm.Chunk
 	calls   int
+}
+
+type captureClient struct {
+	requests []llm.Request
+}
+
+func (c *captureClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	c.requests = append(c.requests, req)
+	return captureStream{sent: false}, nil
+}
+
+type captureStream struct {
+	sent bool
+}
+
+func (s captureStream) Close() error {
+	return nil
+}
+
+func (s captureStream) Recv() (llm.Chunk, error) {
+	if s.sent {
+		return llm.Chunk{}, io.EOF
+	}
+	s.sent = true
+	return llm.Chunk{Type: llm.ChunkDone}, nil
+}
+
+func writeRuntimeTestFile(t *testing.T, path string, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
 }
 
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {

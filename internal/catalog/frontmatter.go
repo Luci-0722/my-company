@@ -65,6 +65,26 @@ func (fm frontmatter) getBool(defaultValue bool, keys ...string) bool {
 	return value == "true" || value == "yes" || value == "1"
 }
 
+// getList 读取逗号分隔或 YAML 行内数组形式的字符串列表。
+func (fm frontmatter) getList(keys ...string) []string {
+	value := fm.get(keys...)
+	if value == "" {
+		return nil
+	}
+	value = strings.TrimSpace(value)
+	value = strings.TrimPrefix(value, "[")
+	value = strings.TrimSuffix(value, "]")
+	parts := strings.Split(value, ",")
+	items := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := trimYAMLScalar(part)
+		if item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
 func trimYAMLScalar(value string) string {
 	value = strings.TrimSpace(value)
 	value = strings.Trim(value, `"'`)

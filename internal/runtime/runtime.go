@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
@@ -172,7 +173,7 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	stream, err := r.LLM.Stream(ctx, llm.Request{
 		Model:    r.modelName(state),
-		Messages: state.Messages,
+		Messages: r.modelMessages(state),
 		Tools:    r.toolSpecs(),
 	})
 	if err != nil {
@@ -219,6 +220,64 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 		}
 	}
 	return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+}
+
+func (r *Runtime) modelMessages(state *domain.AgentState) []domain.Message {
+	listing := skillListing(state.Conversation.WorkspacePath)
+	if listing == "" {
+		return state.Messages
+	}
+	messages := make([]domain.Message, 0, len(state.Messages)+1)
+	messages = append(messages, domain.Message{
+		ID:             "system-skills",
+		ConversationID: state.Conversation.ID,
+		Role:           domain.RoleSystem,
+		Content:        textContent(listing),
+		CreatedAt:      time.Now().UTC(),
+	})
+	messages = append(messages, state.Messages...)
+	return messages
+}
+
+func skillListing(workspacePath string) string {
+	entries, err := catalog.DiscoverSkillEntries(workspacePath)
+	if err != nil {
+		return ""
+	}
+	skills := catalog.ToolSkills(entries)
+	if len(skills) == 0 {
+		return ""
+	}
+	const maxDescriptionChars = 250
+	const budgetChars = 128000 / 100 * 3
+	lines := make([]string, 0, len(skills))
+	total := 0
+	for _, skill := range skills {
+		description := skill.Description
+		if description == "" {
+			description = skill.Name
+		}
+		if len(description) > maxDescriptionChars {
+			description = description[:maxDescriptionChars] + "..."
+		}
+		line := "- " + skill.Name + ": " + description
+		if skill.WhenToUse != "" {
+			when := skill.WhenToUse
+			if len(when) > 100 {
+				when = when[:100]
+			}
+			line += " — " + when
+		}
+		if total+len(line) > budgetChars {
+			break
+		}
+		lines = append(lines, line)
+		total += len(line)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "The following skills are available. When a user uses /<skill-name> or when you judge a skill is relevant, use the invoke_skill tool to load and apply it.\n\n" + strings.Join(lines, "\n")
 }
 
 func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, assistantText string) error {

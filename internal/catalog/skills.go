@@ -25,14 +25,52 @@ type SkillOption struct {
 	DisableModelInvocation bool `json:"disableModelInvocation"`
 }
 
+// SkillEntry 是运行时可加载的完整技能定义。
+type SkillEntry struct {
+	// Name 是技能的稳定标识。
+	Name string `json:"name"`
+	// Description 是技能用途说明。
+	Description string `json:"description"`
+	// WhenToUse 是更具体的触发建议。
+	WhenToUse string `json:"whenToUse,omitempty"`
+	// AllowedTools 是技能声明允许使用的工具。
+	AllowedTools []string `json:"allowedTools,omitempty"`
+	// UserInvocable 表示用户是否可以显式调用该技能。
+	UserInvocable bool `json:"userInvocable"`
+	// DisableModelInvocation 表示模型是否禁止自行调用该技能。
+	DisableModelInvocation bool `json:"disableModelInvocation"`
+	// MarkdownContent 是去掉 frontmatter 后的 SKILL.md 正文。
+	MarkdownContent string `json:"markdownContent"`
+	// SkillDir 是技能所在目录。
+	SkillDir string `json:"skillDir"`
+	// Source 标识技能来源：project、user 或 builtin。
+	Source string `json:"source"`
+}
+
 // DiscoverSkills 扫描工作区、用户目录和内置目录中的技能定义。
 func DiscoverSkills(workspacePath string) ([]SkillOption, error) {
+	entries, err := DiscoverSkillEntries(workspacePath)
+	if err != nil {
+		return nil, err
+	}
+	skills := make([]SkillOption, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.UserInvocable || entry.DisableModelInvocation {
+			continue
+		}
+		skills = append(skills, entry.Option())
+	}
+	return skills, nil
+}
+
+// DiscoverSkillEntries 扫描工作区、用户目录和内置目录中的完整技能定义。
+func DiscoverSkillEntries(workspacePath string) ([]SkillEntry, error) {
 	workspace, err := resolveWorkspace(workspacePath)
 	if err != nil {
 		return nil, err
 	}
 
-	var skills []SkillOption
+	var skills []SkillEntry
 	seen := map[string]bool{}
 	for _, source := range skillSources(workspace) {
 		items, err := scanSkillDir(source.dir, source.kind)
@@ -49,6 +87,17 @@ func DiscoverSkills(workspacePath string) ([]SkillOption, error) {
 		}
 	}
 	return skills, nil
+}
+
+// ToolSkills 返回模型可以通过 invoke_skill 调用的技能。
+func ToolSkills(entries []SkillEntry) []SkillEntry {
+	out := make([]SkillEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.UserInvocable && !entry.DisableModelInvocation {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 type catalogSource struct {
@@ -70,14 +119,14 @@ func skillSources(workspace string) []catalogSource {
 	return sources
 }
 
-func scanSkillDir(skillsDir string, source string) ([]SkillOption, error) {
+func scanSkillDir(skillsDir string, source string) ([]SkillEntry, error) {
 	entries, err := os.ReadDir(skillsDir)
 	if err != nil {
 		return nil, err
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
-	var skills []SkillOption
+	var skills []SkillEntry
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -88,7 +137,7 @@ func scanSkillDir(skillsDir string, source string) ([]SkillOption, error) {
 		if err != nil {
 			continue
 		}
-		fm, _ := parseFrontmatter(string(raw))
+		fm, markdown := parseFrontmatter(string(raw))
 		name := fm.get("name")
 		if name == "" {
 			name = entry.Name()
@@ -97,15 +146,30 @@ func scanSkillDir(skillsDir string, source string) ([]SkillOption, error) {
 		if name == "" {
 			continue
 		}
-		skills = append(skills, SkillOption{
+		skills = append(skills, SkillEntry{
 			Name:                   name,
-			Label:                  name,
 			Description:            fm.get("description", "when_to_use", "when-to-use"),
+			WhenToUse:              fm.get("when_to_use", "when-to-use"),
+			AllowedTools:           fm.getList("allowed-tools", "allowed_tools", "allowedTools"),
 			Source:                 source,
-			SourceLabel:            sourceLabel(source),
 			UserInvocable:          fm.getBool(true, "user-invocable", "user_invocable", "userInvocable"),
 			DisableModelInvocation: fm.getBool(false, "disable-model-invocation", "disable_model_invocation", "disableModelInvocation"),
+			MarkdownContent:        markdown,
+			SkillDir:               skillDir,
 		})
 	}
 	return skills, nil
+}
+
+// Option 返回旧前端需要的精简技能视图。
+func (entry SkillEntry) Option() SkillOption {
+	return SkillOption{
+		Name:                   entry.Name,
+		Label:                  entry.Name,
+		Description:            entry.Description,
+		Source:                 entry.Source,
+		SourceLabel:            sourceLabel(entry.Source),
+		UserInvocable:          entry.UserInvocable,
+		DisableModelInvocation: entry.DisableModelInvocation,
+	}
 }

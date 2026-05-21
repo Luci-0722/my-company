@@ -263,6 +263,12 @@ disable-model-invocation: true
 ---
 # Code Review
 `)
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
+name: design
+description: 设计技能
+---
+# Design
+`)
 	writeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
 name: Explore
 description: 只读探索代码库。
@@ -286,13 +292,13 @@ description: 只读探索代码库。
 	if len(skillsBody.Skills) != 1 {
 		t.Fatalf("skills length = %d body=%s", len(skillsBody.Skills), skillsResponse.Body.String())
 	}
-	if got := skillsBody.Skills[0]["name"]; got != "code-review" {
+	if got := skillsBody.Skills[0]["name"]; got != "design" {
 		t.Fatalf("skill name = %v", got)
 	}
 	if got := skillsBody.Skills[0]["sourceLabel"]; got != "项目" {
 		t.Fatalf("skill sourceLabel = %v", got)
 	}
-	if got := skillsBody.Skills[0]["userInvocable"]; got != false {
+	if got := skillsBody.Skills[0]["userInvocable"]; got != true {
 		t.Fatalf("skill userInvocable = %v", got)
 	}
 

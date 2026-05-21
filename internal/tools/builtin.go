@@ -20,6 +20,7 @@ func Builtins() []Tool {
 		ReadFileTool{},
 		WriteFileTool{},
 		ShellTool{},
+		InvokeSkillTool{},
 	}
 }
 
