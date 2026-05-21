@@ -89,8 +89,14 @@ func FindAgentDefinition(workspacePath string, id string) (AgentDefinition, bool
 	if err != nil {
 		return AgentDefinition{}, false
 	}
+	id = strings.TrimSpace(id)
 	for _, definition := range definitions {
 		if definition.ID == id {
+			return definition, true
+		}
+	}
+	for _, definition := range definitions {
+		if strings.EqualFold(definition.ID, id) {
 			return definition, true
 		}
 	}
@@ -99,14 +105,14 @@ func FindAgentDefinition(workspacePath string, id string) (AgentDefinition, bool
 
 func agentSources(workspace string) []catalogSource {
 	var sources []catalogSource
-	for _, dir := range builtinDirs("bundled_agents") {
-		sources = append(sources, catalogSource{kind: "builtin", dir: dir})
+	for _, dir := range projectConfigDirs(workspace, "agents") {
+		sources = append(sources, catalogSource{kind: "project", dir: dir})
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		sources = append(sources, catalogSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
 	}
-	for _, dir := range projectConfigDirs(workspace, "agents") {
-		sources = append(sources, catalogSource{kind: "project", dir: dir})
+	for _, dir := range builtinDirs("bundled_agents") {
+		sources = append(sources, catalogSource{kind: "builtin", dir: dir})
 	}
 	return sources
 }

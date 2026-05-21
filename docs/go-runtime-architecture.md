@@ -238,6 +238,8 @@ GET /api/agent-options
 
 Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.thinking`、`subagent.delta`、`subagent.tool_started`、`subagent.tool_completed`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。Go 子代理内部也会运行一个小型 agent loop：模型可以调用只读或低风险工具，工具结果回填给子代理模型继续推理；写文件、shell 等高风险工具不会暴露给子代理。
 
+Go 后端自带 `bundled_agents/Explore` 只读探索子代理。`agent_type` 查找支持大小写不敏感匹配，因此模型传 `Explore` 或 `explore` 都会解析到内置探索代理，除非项目或用户级 agent 定义覆盖了同名 ID。
+
 Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注入一条 system 消息列出技能摘要。内建工具 `invoke_skill` 会按技能名加载 `SKILL.md` 正文，返回 `[skill: name]`、可选 allowed tools 提示、调用参数和技能内容。`/api/skills` 与 runtime 都会过滤 `user_invocable=false` 或 `disable_model_invocation=true` 的技能。
 
 模型适配器会请求流式 usage，runtime 收到 token 统计后会发布 `runtime.token_usage` 事件，payload 使用旧前端已有字段：`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`context_window`、`tokens_left`、`tokens_left_percent`。

@@ -35,7 +35,9 @@ func builtinDirs(name string) []string {
 		candidates = append(candidates, filepath.Join(env, name))
 	}
 	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, name))
+		for _, dir := range ancestorDirs(cwd) {
+			candidates = append(candidates, filepath.Join(dir, name))
+		}
 	}
 	executable, err := os.Executable()
 	if err == nil {
@@ -55,6 +57,19 @@ func builtinDirs(name string) []string {
 		}
 	}
 	return existing
+}
+
+func ancestorDirs(dir string) []string {
+	var dirs []string
+	current := dir
+	for {
+		dirs = append(dirs, current)
+		parent := filepath.Dir(current)
+		if parent == current {
+			return dirs
+		}
+		current = parent
+	}
 }
 
 func sourceLabel(source string) string {
