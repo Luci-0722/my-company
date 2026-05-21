@@ -510,30 +510,37 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
-                    {providers.map((provider) => (
-                      <div className={provider.name === providerName ? 'provider-item active' : 'provider-item'} key={provider.name}>
-                        <button
-                          className="provider-select-button"
-                          type="button"
-                          onClick={() => selectProvider(provider, provider.enabled ? model : '')}
-                        >
-                          <span>{provider.name}</span>
-                          {provider.enabled && <em>启用中</em>}
-                        </button>
-                        <button
-                          className="provider-delete-button"
-                          type="button"
-                          onClick={() => removeProvider(provider.name)}
-                          disabled={providers.length <= 1 || deletingProvider !== ''}
-                          aria-label={`删除 Provider ${provider.name}`}
-                          title="删除 Provider"
-                        >
-                          <svg viewBox="0 0 16 16" aria-hidden="true">
-                            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                          </svg>
-                        </button>
-                      </div>
-                    ))}
+                    {providers.map((provider) => {
+                      const isEditingProvider = provider.name === selectedProviderName;
+                      return (
+                        <div className={isEditingProvider ? 'provider-item active' : 'provider-item'} key={provider.name}>
+                          <button
+                            className="provider-select-button"
+                            type="button"
+                            onClick={() => {
+                              if (!isEditingProvider) {
+                                selectProvider(provider, provider.enabled ? model : '');
+                              }
+                            }}
+                          >
+                            <span>{provider.name}</span>
+                            {provider.enabled && <em>启用中</em>}
+                          </button>
+                          <button
+                            className="provider-delete-button"
+                            type="button"
+                            onClick={() => removeProvider(provider.name)}
+                            disabled={providers.length <= 1 || deletingProvider !== ''}
+                            aria-label={`删除 Provider ${provider.name}`}
+                            title="删除 Provider"
+                          >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                            </svg>
+                          </button>
+                        </div>
+                      );
+                    })}
                     <button className="add-provider-button" type="button" onClick={addProvider}>
                       + 新增 Provider
                     </button>
@@ -605,15 +612,20 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                       </button>
                       <label className="field model-field">
                         <span>启用模型</span>
-                        <select name="model" value={model} onChange={(event) => setModel(event.target.value)} required>
-                          {models.length === 0 && model && <option value={model}>{model}</option>}
-                          {models.length === 0 && !model && <option value="">先拉取模型列表</option>}
+                        <input
+                          name="model"
+                          value={model}
+                          onChange={(event) => setModel(event.target.value)}
+                          list="settings-model-options"
+                          placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                          autoComplete="off"
+                          required
+                        />
+                        <datalist id="settings-model-options">
                           {models.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.display_name || item.id}
-                            </option>
+                            <option key={item.id} value={item.id} label={item.display_name || item.id} />
                           ))}
-                        </select>
+                        </datalist>
                       </label>
                     </div>
 
