@@ -2,34 +2,54 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"nocode_go/internal/domain"
+
+	"gopkg.in/yaml.v3"
 )
 
-// JSONFileStore 使用单个 JSON 文件持久化会话、消息和 run。
+const (
+	conversationFile = "conversation.json"
+	messagesFile     = "messages.json"
+	runsFile         = "runs.json"
+	eventsFile       = "events.json"
+)
+
+// JSONFileStore 将配置写入 YAML，将会话状态按工作区和会话 ID 拆分保存。
 type JSONFileStore struct {
-	mu    sync.RWMutex
-	path  string
-	state jsonState
+	mu         sync.RWMutex
+	path       string
+	configPath string
+	state      jsonState
+	settings   domain.Settings
 }
 
 type jsonState struct {
-	Conversations map[domain.ID]domain.Conversation `json:"conversations"`
-	Messages      map[domain.ID][]domain.Message    `json:"messages"`
-	Runs          map[domain.ID]domain.Run          `json:"runs"`
-	Events        map[domain.ID][]domain.Event      `json:"events"`
-	Settings      domain.Settings                   `json:"settings"`
+	Conversations map[domain.ID]domain.Conversation
+	Messages      map[domain.ID][]domain.Message
+	Runs          map[domain.ID]domain.Run
+	Events        map[domain.ID][]domain.Event
 }
 
-// NewJSONFileStore 创建并加载 JSON 文件 store。
+// NewJSONFileStore 创建并加载目录型 JSON store。
 func NewJSONFileStore(path string) (*JSONFileStore, error) {
+	return NewJSONFileStoreWithConfig(path, "")
+}
+
+// NewJSONFileStoreWithConfig 创建并加载运行状态目录和 YAML 配置文件。
+func NewJSONFileStoreWithConfig(path string, configPath string) (*JSONFileStore, error) {
 	store := &JSONFileStore{
-		path:  path,
-		state: newJSONState(),
+		path:       path,
+		configPath: configPath,
+		state:      newJSONState(),
+		settings:   domain.DefaultSettings(),
 	}
 	if err := store.load(); err != nil {
 		return nil, err
@@ -45,7 +65,7 @@ func (s *JSONFileStore) CreateConversation(ctx context.Context, conversation dom
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Conversations[conversation.ID] = conversation
-	return s.saveLocked()
+	return s.saveConversationLocked(conversation.ID)
 }
 
 // GetConversation 根据 ID 加载一个会话。
@@ -83,11 +103,18 @@ func (s *JSONFileStore) UpdateConversation(ctx context.Context, conversation dom
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.state.Conversations[conversation.ID]; !ok {
+	previous, ok := s.state.Conversations[conversation.ID]
+	if !ok {
 		return ErrNotFound
 	}
 	s.state.Conversations[conversation.ID] = conversation
-	return s.saveLocked()
+	if err := s.saveConversationLocked(conversation.ID); err != nil {
+		return err
+	}
+	if previous.WorkspacePath != conversation.WorkspacePath {
+		_ = os.RemoveAll(s.conversationDir(previous))
+	}
+	return nil
 }
 
 // DeleteConversation 删除会话及其消息。
@@ -97,7 +124,8 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.state.Conversations[id]; !ok {
+	conversation, ok := s.state.Conversations[id]
+	if !ok {
 		return ErrNotFound
 	}
 	delete(s.state.Conversations, id)
@@ -108,7 +136,10 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 			delete(s.state.Events, runID)
 		}
 	}
-	return s.saveLocked()
+	if s.path == "" {
+		return nil
+	}
+	return os.RemoveAll(s.conversationDir(conversation))
 }
 
 // AddMessage 向会话记录追加一条消息。
@@ -122,7 +153,7 @@ func (s *JSONFileStore) AddMessage(ctx context.Context, message domain.Message) 
 		return ErrNotFound
 	}
 	s.state.Messages[message.ConversationID] = append(s.state.Messages[message.ConversationID], message)
-	return s.saveLocked()
+	return s.saveConversationLocked(message.ConversationID)
 }
 
 // ReplaceMessages 用修复后的完整消息列表覆盖会话记录。
@@ -136,7 +167,7 @@ func (s *JSONFileStore) ReplaceMessages(ctx context.Context, conversationID doma
 		return ErrNotFound
 	}
 	s.state.Messages[conversationID] = append([]domain.Message(nil), messages...)
-	return s.saveLocked()
+	return s.saveConversationLocked(conversationID)
 }
 
 // ListMessages 按写入顺序返回某个会话的消息。
@@ -156,8 +187,11 @@ func (s *JSONFileStore) CreateRun(ctx context.Context, run domain.Run) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[run.ConversationID]; !ok {
+		return ErrNotFound
+	}
 	s.state.Runs[run.ID] = run
-	return s.saveLocked()
+	return s.saveConversationLocked(run.ConversationID)
 }
 
 // GetRun 根据 ID 加载一个 run。
@@ -184,8 +218,11 @@ func (s *JSONFileStore) UpdateRun(ctx context.Context, run domain.Run) error {
 	if _, ok := s.state.Runs[run.ID]; !ok {
 		return ErrNotFound
 	}
+	if _, ok := s.state.Conversations[run.ConversationID]; !ok {
+		return ErrNotFound
+	}
 	s.state.Runs[run.ID] = run
-	return s.saveLocked()
+	return s.saveConversationLocked(run.ConversationID)
 }
 
 // ListRunsByConversation 返回某个会话的 run。
@@ -211,8 +248,12 @@ func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	run, ok := s.state.Runs[event.RunID]
+	if !ok {
+		return ErrNotFound
+	}
 	s.state.Events[event.RunID] = append(s.state.Events[event.RunID], event)
-	return s.saveLocked()
+	return s.saveConversationLocked(run.ConversationID)
 }
 
 // ListRunEvents 按追加顺序返回某个 run 的事件。
@@ -232,7 +273,7 @@ func (s *JSONFileStore) GetSettings(ctx context.Context) (domain.Settings, error
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.state.Settings, nil
+	return s.settings, nil
 }
 
 // SaveSettings 保存 Web 设置。
@@ -242,15 +283,22 @@ func (s *JSONFileStore) SaveSettings(ctx context.Context, settings domain.Settin
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.state.Settings = settings
-	return s.saveLocked()
+	s.settings = normalizeSettings(settings)
+	return s.saveSettingsLocked()
 }
 
 func (s *JSONFileStore) load() error {
-	if s.path == "" {
+	if err := s.loadSettings(); err != nil {
+		return err
+	}
+	return s.loadConversations()
+}
+
+func (s *JSONFileStore) loadSettings() error {
+	if s.configPath == "" {
 		return nil
 	}
-	data, err := os.ReadFile(s.path)
+	data, err := os.ReadFile(s.configPath)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -260,41 +308,173 @@ func (s *JSONFileStore) load() error {
 	if len(data) == 0 {
 		return nil
 	}
-	state := newJSONState()
-	if err := json.Unmarshal(data, &state); err != nil {
+	settings := domain.DefaultSettings()
+	if err := yaml.Unmarshal(data, &settings); err != nil {
 		return err
 	}
-	if state.Conversations == nil {
-		state.Conversations = make(map[domain.ID]domain.Conversation)
-	}
-	if state.Messages == nil {
-		state.Messages = make(map[domain.ID][]domain.Message)
-	}
-	if state.Runs == nil {
-		state.Runs = make(map[domain.ID]domain.Run)
-	}
-	if state.Events == nil {
-		state.Events = make(map[domain.ID][]domain.Event)
-	}
-	if state.Settings.Model.ProviderName == "" {
-		state.Settings = domain.DefaultSettings()
-	}
-	s.state = state
+	s.settings = normalizeSettings(settings)
 	return nil
 }
 
-func (s *JSONFileStore) saveLocked() error {
+func (s *JSONFileStore) loadConversations() error {
 	if s.path == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
+	if _, err := os.Stat(s.path); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(s.state, "", "  ")
+	return filepath.WalkDir(s.path, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != conversationFile {
+			return nil
+		}
+		return s.loadConversationDir(filepath.Dir(path))
+	})
+}
+
+func (s *JSONFileStore) loadConversationDir(dir string) error {
+	var conversation domain.Conversation
+	if err := readJSON(filepath.Join(dir, conversationFile), &conversation); err != nil {
+		return err
+	}
+	if conversation.ID == "" {
+		return nil
+	}
+	s.state.Conversations[conversation.ID] = conversation
+
+	var messages []domain.Message
+	if err := readOptionalJSON(filepath.Join(dir, messagesFile), &messages); err != nil {
+		return err
+	}
+	s.state.Messages[conversation.ID] = messages
+
+	var runs []domain.Run
+	if err := readOptionalJSON(filepath.Join(dir, runsFile), &runs); err != nil {
+		return err
+	}
+	for _, run := range runs {
+		s.state.Runs[run.ID] = run
+	}
+
+	events := make(map[domain.ID][]domain.Event)
+	if err := readOptionalJSON(filepath.Join(dir, eventsFile), &events); err != nil {
+		return err
+	}
+	for runID, runEvents := range events {
+		s.state.Events[runID] = runEvents
+	}
+	return nil
+}
+
+func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
+	if s.path == "" {
+		return nil
+	}
+	conversation, ok := s.state.Conversations[conversationID]
+	if !ok {
+		return ErrNotFound
+	}
+	dir := s.conversationDir(conversation)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(dir, conversationFile), conversation); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(dir, messagesFile), s.state.Messages[conversationID]); err != nil {
+		return err
+	}
+	runs := make([]domain.Run, 0)
+	events := make(map[domain.ID][]domain.Event)
+	for runID, run := range s.state.Runs {
+		if run.ConversationID != conversationID {
+			continue
+		}
+		runs = append(runs, run)
+		if runEvents := s.state.Events[runID]; len(runEvents) > 0 {
+			events[runID] = runEvents
+		}
+	}
+	if err := writeJSON(filepath.Join(dir, runsFile), runs); err != nil {
+		return err
+	}
+	return writeJSON(filepath.Join(dir, eventsFile), events)
+}
+
+func (s *JSONFileStore) saveSettingsLocked() error {
+	if s.configPath == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(s.configPath), 0755); err != nil {
+		return err
+	}
+	data, err := yaml.Marshal(s.settings)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.path, data, 0644)
+	return os.WriteFile(s.configPath, data, 0600)
+}
+
+func (s *JSONFileStore) conversationDir(conversation domain.Conversation) string {
+	return filepath.Join(s.path, workspaceKey(conversation.WorkspacePath), string(conversation.ID))
+}
+
+func workspaceKey(workspacePath string) string {
+	cleaned := filepath.Clean(strings.TrimSpace(workspacePath))
+	if cleaned == "." {
+		cleaned = "default"
+	}
+	base := sanitizePathPart(filepath.Base(cleaned))
+	sum := sha256.Sum256([]byte(cleaned))
+	return base + "-" + hex.EncodeToString(sum[:8])
+}
+
+func sanitizePathPart(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "." || value == string(filepath.Separator) {
+		return "workspace"
+	}
+	var builder strings.Builder
+	for _, r := range value {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			builder.WriteRune(r)
+			continue
+		}
+		builder.WriteByte('_')
+	}
+	if builder.Len() == 0 {
+		return "workspace"
+	}
+	return builder.String()
+}
+
+func readJSON(path string, target any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, target)
+}
+
+func readOptionalJSON(path string, target any) error {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return readJSON(path, target)
+}
+
+func writeJSON(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0644)
 }
 
 func newJSONState() jsonState {
@@ -303,6 +483,28 @@ func newJSONState() jsonState {
 		Messages:      make(map[domain.ID][]domain.Message),
 		Runs:          make(map[domain.ID]domain.Run),
 		Events:        make(map[domain.ID][]domain.Event),
-		Settings:      domain.DefaultSettings(),
 	}
+}
+
+func normalizeSettings(settings domain.Settings) domain.Settings {
+	defaults := domain.DefaultSettings()
+	if settings.Model.ProviderName == "" {
+		settings.Model = defaults.Model
+	}
+	if settings.Proxy.NoProxy == nil {
+		settings.Proxy.NoProxy = []string{}
+	}
+	if settings.MCP.Servers == nil {
+		settings.MCP.Servers = []domain.McpServerSettings{}
+	}
+	if settings.Channels.Connections == nil {
+		settings.Channels.Connections = []domain.ChannelConnection{}
+	}
+	if settings.Channels.Bindings == nil {
+		settings.Channels.Bindings = []domain.ChannelBinding{}
+	}
+	if settings.Channels.SeenMessages == nil {
+		settings.Channels.SeenMessages = []domain.ChannelSeenMessage{}
+	}
+	return settings
 }

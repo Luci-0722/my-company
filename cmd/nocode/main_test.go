@@ -6,22 +6,10 @@ import (
 	"nocode_go/internal/domain"
 )
 
-func TestShouldImportModelSettingsOnlyForDefaultState(t *testing.T) {
-	if !shouldImportModelSettings(domain.DefaultSettings().Model) {
-		t.Fatal("expected default settings to import")
-	}
-
-	custom := domain.DefaultSettings().Model
-	custom.ProviderName = "deepseek"
-	custom.Model = "deepseek-chat"
-	custom.DefaultModel = "deepseek/deepseek-chat"
-	if shouldImportModelSettings(custom) {
-		t.Fatal("expected custom settings to be preserved")
-	}
-
-	withKey := domain.DefaultSettings().Model
-	withKey.Providers[0].APIKey = "secret"
-	if shouldImportModelSettings(withKey) {
-		t.Fatal("expected settings with key to be preserved")
+func TestDefaultModelUsesSavedSettings(t *testing.T) {
+	settings := domain.DefaultSettings().Model
+	settings.DefaultModel = "deepseek/deepseek-chat"
+	if got := defaultModel(settings, "openai/gpt-5.4"); got != "deepseek/deepseek-chat" {
+		t.Fatalf("defaultModel() = %q", got)
 	}
 }

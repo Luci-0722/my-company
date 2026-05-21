@@ -43,7 +43,7 @@ http://127.0.0.1:8765/
 http://127.0.0.1:8765/health
 ```
 
-首次运行会在当前目录创建 `.nocode/state.json`，用于保存会话、设置、模型配置和运行状态。
+首次运行会在用户 HOME 目录使用 `.nocode/config.yaml` 和 `.nocode/workspaces/`。其中 `config.yaml` 只保存模型、代理、MCP 和渠道等全局配置；会话、消息、run 和事件会按工作路径和会话 ID 保存到 `.nocode/workspaces/<workspace>/<conversation-id>/`。
 
 ## 配置模型
 
@@ -53,7 +53,7 @@ http://127.0.0.1:8765/health
 
 ```powershell
 $env:NOCODE_PORT="9000"
-$env:NOCODE_STATE_PATH="C:\nocode\.nocode\state.json"
+$env:NOCODE_STATE_PATH="$env:USERPROFILE\.nocode\workspaces"
 .\nocode.exe
 ```
 
@@ -63,8 +63,8 @@ $env:NOCODE_STATE_PATH="C:\nocode\.nocode\state.json"
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
 NOCODE_MODEL             默认模型，默认 openai/gpt-5.4
-NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
-NOCODE_CONFIG_PATH       旧版 NoCode config.yaml 路径，默认自动发现
+NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
+NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces
 NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制
 NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认不限制
 NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制

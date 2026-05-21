@@ -21,7 +21,7 @@ import (
 
 func main() {
 	cfg := config.Load()
-	appStore, err := store.NewJSONFileStore(cfg.StatePath)
+	appStore, err := store.NewJSONFileStoreWithConfig(cfg.StatePath, cfg.ConfigPath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -30,17 +30,6 @@ func main() {
 	permissionService := permissions.NewInteractiveService()
 	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
 	settings, _ := appStore.GetSettings(context.Background())
-	if shouldImportModelSettings(settings.Model) {
-		imported, ok, err := config.LoadModelSettingsFile(cfg.ModelConfig)
-		if err != nil {
-			log.Printf("failed to import model config: %v", err)
-		} else if ok {
-			settings.Model = imported
-			if err := appStore.SaveSettings(context.Background(), settings); err != nil {
-				log.Printf("failed to save imported model config: %v", err)
-			}
-		}
-	}
 	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
 		baseTools = baseTools.With(mcpTools...)
 	}
@@ -75,18 +64,4 @@ func defaultModel(settings domain.ModelSettings, fallback string) string {
 		return settings.DefaultModel
 	}
 	return fallback
-}
-
-func shouldImportModelSettings(settings domain.ModelSettings) bool {
-	defaults := domain.DefaultSettings().Model
-	if settings.ProviderName != defaults.ProviderName ||
-		settings.Model != defaults.Model ||
-		settings.DefaultModel != defaults.DefaultModel ||
-		settings.BaseURL != "" ||
-		settings.APIKey != "" ||
-		len(settings.Providers) != 1 {
-		return false
-	}
-	provider := settings.Providers[0]
-	return provider.Name == "openai" && provider.BaseURL == "" && provider.APIKey == ""
 }

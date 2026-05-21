@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ type Config struct {
 	Port          string
 	DefaultModel  string
 	StatePath     string
-	ModelConfig   string
+	ConfigPath    string
 	MaxIterations int
 	MaxToolCalls  int
 	RunTimeout    time.Duration
@@ -25,8 +26,8 @@ func Load() Config {
 		Host:          envString("NOCODE_HOST", "127.0.0.1"),
 		Port:          envString("NOCODE_PORT", "8765"),
 		DefaultModel:  envString("NOCODE_MODEL", "openai/gpt-5.4"),
-		StatePath:     envString("NOCODE_STATE_PATH", ".nocode/state.json"),
-		ModelConfig:   envString("NOCODE_CONFIG_PATH", ""),
+		StatePath:     envString("NOCODE_STATE_PATH", defaultStatePath()),
+		ConfigPath:    envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
 		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),
 		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 0),
 		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 0),
@@ -44,6 +45,22 @@ func envString(name string, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func defaultStatePath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return filepath.Join(".nocode", "workspaces")
+	}
+	return filepath.Join(home, ".nocode", "workspaces")
+}
+
+func defaultConfigPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return filepath.Join(".nocode", "config.yaml")
+	}
+	return filepath.Join(home, ".nocode", "config.yaml")
 }
 
 func envInt(name string, fallback int) int {

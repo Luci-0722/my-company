@@ -66,7 +66,7 @@ internal/permissions 工具授权边界。
 
 OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_content`，将其作为 `assistant.thinking` 推给前端，并保存在 assistant 消息上。后续工具回填或多轮对话会把该字段带回模型，满足 DeepSeek thinking 模式对推理内容回传的要求。
 
-启动时如果 Go JSON 状态仍是全新默认模型配置，后端会尝试导入 Python NoCode 的 `.nocode/config.yaml`，读取 `providers`、`default_model`、`temperature` 和 `max_tokens`。默认发现顺序是当前项目 `.nocode/config.yaml`、相邻的 `../nocode_agent/.nocode/config.yaml`，以及用户目录 `$HOME/.nocode/config.yaml`。导入只发生在默认空配置上，避免覆盖已经在 Go 前端里保存过的设置。
+配置项统一保存在 `$HOME/.nocode/config.yaml`，包括模型 provider、代理、MCP 和渠道配置。会话、消息、run 和事件等运行状态按工作路径和会话 ID 拆分保存到 `$HOME/.nocode/workspaces/<workspace>/<conversation-id>/`，每个会话目录包含 `conversation.json`、`messages.json`、`runs.json` 和 `events.json`。
 
 ## 内建工具
 
@@ -110,8 +110,8 @@ runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件�
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
 NOCODE_MODEL             默认模型，格式 provider/model，默认 openai/gpt-5.4
-NOCODE_CONFIG_PATH       Python NoCode .nocode/config.yaml 路径，默认自动发现
-NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
+NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
+NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces
 NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制
 NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认不限制
 NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制

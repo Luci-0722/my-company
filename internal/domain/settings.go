@@ -2,102 +2,102 @@ package domain
 
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
-	Model    ModelSettings   `json:"model"`
-	Proxy    ProxySettings   `json:"proxy"`
-	MCP      McpSettings     `json:"mcp"`
-	Channels ChannelSettings `json:"channels"`
+	Model    ModelSettings   `json:"model" yaml:"model"`
+	Proxy    ProxySettings   `json:"proxy" yaml:"proxy"`
+	MCP      McpSettings     `json:"mcp" yaml:"mcp"`
+	Channels ChannelSettings `json:"channels" yaml:"channels"`
 }
 
 // ModelSettings 保存模型供应商和默认模型配置。
 type ModelSettings struct {
-	ProviderName    string             `json:"providerName"`
-	BaseURL         string             `json:"baseUrl"`
-	Model           string             `json:"model"`
-	DefaultModel    string             `json:"defaultModel"`
-	APIKey          string             `json:"apiKey,omitempty"`
-	Temperature     float64            `json:"temperature"`
-	MaxOutputTokens int                `json:"maxOutputTokens"`
-	Providers       []ProviderSettings `json:"providers"`
+	ProviderName    string             `json:"providerName" yaml:"providerName"`
+	BaseURL         string             `json:"baseUrl" yaml:"baseUrl"`
+	Model           string             `json:"model" yaml:"model"`
+	DefaultModel    string             `json:"defaultModel" yaml:"defaultModel"`
+	APIKey          string             `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Temperature     float64            `json:"temperature" yaml:"temperature"`
+	MaxOutputTokens int                `json:"maxOutputTokens" yaml:"maxOutputTokens"`
+	Providers       []ProviderSettings `json:"providers" yaml:"providers"`
 }
 
 // ProviderSettings 保存一个模型供应商的 UI 配置。
 type ProviderSettings struct {
-	Name             string `json:"name"`
-	BaseURL          string `json:"baseUrl"`
-	APIKey           string `json:"apiKey,omitempty"`
-	APIKeyConfigured bool   `json:"apiKeyConfigured"`
-	Enabled          bool   `json:"enabled"`
+	Name             string `json:"name" yaml:"name"`
+	BaseURL          string `json:"baseUrl" yaml:"baseUrl"`
+	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	Enabled          bool   `json:"enabled" yaml:"enabled"`
 }
 
 // ProxySettings 保存代理配置。
 type ProxySettings struct {
-	HTTP    string   `json:"http"`
-	HTTPS   string   `json:"https"`
-	NoProxy []string `json:"noProxy"`
+	HTTP    string   `json:"http" yaml:"http"`
+	HTTPS   string   `json:"https" yaml:"https"`
+	NoProxy []string `json:"noProxy" yaml:"noProxy"`
 }
 
 // McpSettings 保存 MCP server 配置。
 type McpSettings struct {
-	Servers []McpServerSettings `json:"servers"`
+	Servers []McpServerSettings `json:"servers" yaml:"servers"`
 }
 
 // McpEnvItem 是 MCP 环境变量或 header 条目。
 type McpEnvItem struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
+	Name  string `json:"name" yaml:"name"`
+	Value string `json:"value" yaml:"value"`
 }
 
 // McpServerSettings 是旧前端使用的 MCP server 配置结构。
 type McpServerSettings struct {
-	Name           string       `json:"name"`
-	Type           string       `json:"type"`
-	Command        string       `json:"command"`
-	URL            string       `json:"url"`
-	Args           []string     `json:"args"`
-	Env            []McpEnvItem `json:"env"`
-	PassEnv        []string     `json:"passEnv"`
-	BearerTokenEnv string       `json:"bearerTokenEnv"`
-	Headers        []McpEnvItem `json:"headers"`
-	EnvHeaders     []McpEnvItem `json:"envHeaders"`
-	CWD            string       `json:"cwd"`
-	Enabled        bool         `json:"enabled"`
+	Name           string       `json:"name" yaml:"name"`
+	Type           string       `json:"type" yaml:"type"`
+	Command        string       `json:"command" yaml:"command"`
+	URL            string       `json:"url" yaml:"url"`
+	Args           []string     `json:"args" yaml:"args"`
+	Env            []McpEnvItem `json:"env" yaml:"env"`
+	PassEnv        []string     `json:"passEnv" yaml:"passEnv"`
+	BearerTokenEnv string       `json:"bearerTokenEnv" yaml:"bearerTokenEnv"`
+	Headers        []McpEnvItem `json:"headers" yaml:"headers"`
+	EnvHeaders     []McpEnvItem `json:"envHeaders" yaml:"envHeaders"`
+	CWD            string       `json:"cwd" yaml:"cwd"`
+	Enabled        bool         `json:"enabled" yaml:"enabled"`
 }
 
 // ChannelSettings 保存外部消息通道状态。
 type ChannelSettings struct {
-	Connections  []ChannelConnection  `json:"connections"`
-	Bindings     []ChannelBinding     `json:"bindings"`
-	SeenMessages []ChannelSeenMessage `json:"seenMessages"`
+	Connections  []ChannelConnection  `json:"connections" yaml:"connections"`
+	Bindings     []ChannelBinding     `json:"bindings" yaml:"bindings"`
+	SeenMessages []ChannelSeenMessage `json:"seenMessages" yaml:"seenMessages"`
 }
 
 // ChannelConnection 是旧前端显示的通道连接状态。
 type ChannelConnection struct {
-	ID        string         `json:"id"`
-	Label     string         `json:"label"`
-	Status    string         `json:"status"`
-	Detail    string         `json:"detail"`
-	QRURL     string         `json:"qrUrl"`
-	QRPayload string         `json:"qrPayload"`
-	UpdatedAt string         `json:"updatedAt"`
-	Session   map[string]any `json:"session,omitempty"`
+	ID        string         `json:"id" yaml:"id"`
+	Label     string         `json:"label" yaml:"label"`
+	Status    string         `json:"status" yaml:"status"`
+	Detail    string         `json:"detail" yaml:"detail"`
+	QRURL     string         `json:"qrUrl" yaml:"qrUrl"`
+	QRPayload string         `json:"qrPayload" yaml:"qrPayload"`
+	UpdatedAt string         `json:"updatedAt" yaml:"updatedAt"`
+	Session   map[string]any `json:"session,omitempty" yaml:"session,omitempty"`
 }
 
 // ChannelBinding 记录外部聊天和本地会话的绑定关系。
 type ChannelBinding struct {
-	ChannelID      string `json:"channelId"`
-	ExternalChatID string `json:"externalChatId"`
-	ConversationID ID     `json:"conversationId"`
-	WorkspacePath  string `json:"workspacePath"`
-	ContextToken   string `json:"contextToken,omitempty"`
-	CreatedAt      string `json:"createdAt"`
-	UpdatedAt      string `json:"updatedAt"`
+	ChannelID      string `json:"channelId" yaml:"channelId"`
+	ExternalChatID string `json:"externalChatId" yaml:"externalChatId"`
+	ConversationID ID     `json:"conversationId" yaml:"conversationId"`
+	WorkspacePath  string `json:"workspacePath" yaml:"workspacePath"`
+	ContextToken   string `json:"contextToken,omitempty" yaml:"contextToken,omitempty"`
+	CreatedAt      string `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt      string `json:"updatedAt" yaml:"updatedAt"`
 }
 
 // ChannelSeenMessage 记录已经处理过的外部消息，用于幂等去重。
 type ChannelSeenMessage struct {
-	ChannelID         string `json:"channelId"`
-	ExternalMessageID string `json:"externalMessageId"`
-	SeenAt            string `json:"seenAt"`
+	ChannelID         string `json:"channelId" yaml:"channelId"`
+	ExternalMessageID string `json:"externalMessageId" yaml:"externalMessageId"`
+	SeenAt            string `json:"seenAt" yaml:"seenAt"`
 }
 
 // DefaultSettings 返回默认 Web 配置。
