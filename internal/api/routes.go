@@ -1,0 +1,70 @@
+package api
+
+import "net/http"
+
+// Routes 返回 API 路由。
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+	s.registerCoreRoutes(mux)
+	s.registerPermissionRoutes(mux)
+	s.registerSettingsRoutes(mux)
+	s.registerChannelRoutes(mux)
+	s.registerCompatConversationRoutes(mux)
+	return withCORS(mux)
+}
+
+// registerCoreRoutes 注册新 Go runtime 的基础 API。
+func (s *Server) registerCoreRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /v1/conversations", s.handleListConversations)
+	mux.HandleFunc("POST /v1/conversations", s.handleCreateConversation)
+	mux.HandleFunc("GET /v1/conversations/", s.handleConversationAction)
+	mux.HandleFunc("POST /v1/conversations/", s.handleConversationAction)
+	mux.HandleFunc("POST /v1/runs", s.handleCreateRun)
+	mux.HandleFunc("POST /v1/runs/", s.handleRunAction)
+	mux.HandleFunc("GET /v1/runs/", s.handleRunAction)
+}
+
+// registerPermissionRoutes 注册权限审批 API。
+func (s *Server) registerPermissionRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/permissions", s.handleListPermissions)
+	mux.HandleFunc("POST /v1/permissions/", s.handlePermissionAction)
+	mux.HandleFunc("GET /api/permissions", s.handleListPermissions)
+	mux.HandleFunc("POST /api/permissions/", s.handleCompatPermissionAction)
+}
+
+// registerSettingsRoutes 注册旧前端兼容设置 API。
+func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/settings/model", s.handleCompatModelSettings)
+	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
+	mux.HandleFunc("GET /api/settings/proxy", s.handleCompatProxySettings)
+	mux.HandleFunc("PUT /api/settings/proxy", s.handleCompatSaveProxySettings)
+	mux.HandleFunc("GET /api/settings/mcp", s.handleCompatMcpSettings)
+	mux.HandleFunc("PUT /api/settings/mcp", s.handleCompatSaveMcpSettings)
+	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
+	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
+	mux.HandleFunc("GET /api/agent-options", s.handleCompatAgentOptions)
+	mux.HandleFunc("GET /api/skills", s.handleCompatSkills)
+	mux.HandleFunc("GET /api/workspace-options", s.handleCompatWorkspaceOptions)
+	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
+}
+
+// registerChannelRoutes 注册渠道相关兼容 API。
+func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/channels", s.handleCompatChannels)
+	mux.HandleFunc("POST /api/channels/weixin/connect", s.handleCompatWeixin)
+	mux.HandleFunc("POST /api/channels/weixin/disconnect", s.handleCompatWeixin)
+	mux.HandleFunc("POST /api/channels/weixin/poll-login", s.handleCompatWeixinPoll)
+}
+
+// registerCompatConversationRoutes 注册旧前端会话和 run API。
+func (s *Server) registerCompatConversationRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/conversations", s.handleCompatListConversations)
+	mux.HandleFunc("POST /api/conversations", s.handleCompatCreateConversation)
+	mux.HandleFunc("GET /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("POST /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("PATCH /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("DELETE /api/conversations/", s.handleCompatConversationAction)
+	mux.HandleFunc("GET /api/runs/", s.handleCompatRunAction)
+	mux.HandleFunc("POST /api/runs/", s.handleCompatRunAction)
+}

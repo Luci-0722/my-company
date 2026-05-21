@@ -49,6 +49,8 @@ internal/api      HTTP API 和 SSE 输出。
 internal/permissions 工具授权边界。
 ```
 
+`internal/api/server.go` 只保留 Server 状态和构造函数；HTTP 路由集中放在 `routes.go`，具体处理函数按职责拆到 `handlers_*.go`，避免兼容接口继续增长时把入口文件变成巨型文件。
+
 ## 模型适配
 
 `internal/llm` 是 runtime 的模型边界。第一版实现包含：
