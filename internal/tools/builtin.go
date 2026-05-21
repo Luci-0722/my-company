@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,8 +16,14 @@ func Builtins() []Tool {
 	return []Tool{
 		EchoTool{},
 		ListDirTool{},
+		ReadTool{},
 		ReadFileTool{},
+		WriteTool{},
 		WriteFileTool{},
+		EditTool{},
+		GlobTool{},
+		GrepTool{},
+		BashTool{},
 		ShellTool{},
 		InvokeSkillTool{},
 	}
@@ -62,7 +67,9 @@ func (ListDirTool) Spec() Spec {
 		Description:    "列出工作区内某个目录的内容。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"path": map[string]any{"type": "string", "description": "相对工作区的目录路径，默认为当前工作区。"},
+			"path":        map[string]any{"type": "string", "description": "相对工作区的目录路径，默认为当前工作区。"},
+			"recursive":   map[string]any{"type": "boolean", "description": "是否递归列出子目录。"},
+			"max_entries": map[string]any{"type": "integer", "description": "最多返回多少条，默认 200。"},
 		}, nil),
 	}
 }
@@ -76,17 +83,17 @@ func (ListDirTool) Execute(ctx context.Context, exec Execution) (domain.ToolResu
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	entries, err := os.ReadDir(target)
+	lines, err := listWorkspaceEntries(
+		exec.WorkspacePath,
+		target,
+		boolArg(exec.Call.Arguments, "recursive"),
+		intArg(exec.Call.Arguments, "max_entries", 200),
+	)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	lines := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() {
-			name += "/"
-		}
-		lines = append(lines, name)
+	if len(lines) == 0 {
+		lines = append(lines, "目录为空。")
 	}
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
@@ -131,22 +138,7 @@ func (WriteFileTool) Execute(ctx context.Context, exec Execution) (domain.ToolRe
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	target, err := resolveWorkspacePath(exec.WorkspacePath, stringArg(exec.Call.Arguments, "path"))
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	content, _ := exec.Call.Arguments["content"].(string)
-	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-		return domain.ToolResult{}, err
-	}
-	if err := os.WriteFile(target, []byte(content), 0644); err != nil {
-		return domain.ToolResult{}, err
-	}
-	return domain.ToolResult{
-		ToolCallID: exec.Call.ID,
-		Name:       exec.Call.Name,
-		Content:    fmt.Sprintf("已写入 %s (%d bytes)", target, len(content)),
-	}, nil
+	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "path"), stringArg(exec.Call.Arguments, "content"))
 }
 
 // ShellTool 在工作区内执行 shell 命令。
@@ -170,39 +162,13 @@ func (ShellTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolRes
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	workspace, err := resolveWorkspacePath(execCtx.WorkspacePath, "")
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
 	timeout := 30 * time.Second
 	if rawTimeout := stringArg(execCtx.Call.Arguments, "timeout"); rawTimeout != "" {
 		if parsed, err := time.ParseDuration(rawTimeout); err == nil {
 			timeout = parsed
 		}
 	}
-	command := stringArg(execCtx.Call.Arguments, "command")
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(runCtx, "sh", "-lc", command)
-	cmd.Dir = workspace
-	output, err := cmd.CombinedOutput()
-	content := trimToolOutput(string(output), 64*1024)
-	if runCtx.Err() == context.DeadlineExceeded {
-		return domain.ToolResult{}, fmt.Errorf("命令执行超时: %s", timeout)
-	}
-	if err != nil {
-		return domain.ToolResult{
-			ToolCallID: execCtx.Call.ID,
-			Name:       execCtx.Call.Name,
-			Content:    content,
-			IsError:    true,
-		}, nil
-	}
-	return domain.ToolResult{
-		ToolCallID: execCtx.Call.ID,
-		Name:       execCtx.Call.Name,
-		Content:    content,
-	}, nil
+	return runShellCommand(ctx, execCtx, stringArg(execCtx.Call.Arguments, "command"), timeout)
 }
 
 // Execute 执行工具。

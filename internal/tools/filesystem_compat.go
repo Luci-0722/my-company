@@ -1,0 +1,570 @@
+package tools
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+)
+
+// ReadTool 按 Python 后端协议读取文本文件。
+type ReadTool struct{}
+
+// Spec 返回工具规格。
+func (ReadTool) Spec() Spec {
+	return Spec{
+		Name:           "read",
+		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
+		PermissionMode: PermissionReadonly,
+		Parameters: objectSchema(map[string]any{
+			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
+			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+		}, []string{"file_path"}),
+	}
+}
+
+// Execute 执行工具。
+func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	content, err := readWorkspaceFileRange(
+		exec.WorkspacePath,
+		stringArg(exec.Call.Arguments, "file_path"),
+		intArg(exec.Call.Arguments, "offset", 1),
+		intArg(exec.Call.Arguments, "limit", 2000),
+	)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+}
+
+// WriteTool 按 Python 后端协议覆盖写入文本文件。
+type WriteTool struct{}
+
+// Spec 返回工具规格。
+func (WriteTool) Spec() Spec {
+	return Spec{
+		Name:           "write",
+		Description:    "覆盖写入工作区内文本文件。该工具会创建缺失的父目录。",
+		PermissionMode: PermissionAsk,
+		Parameters: objectSchema(map[string]any{
+			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"content":   map[string]any{"type": "string", "description": "完整文件内容。"},
+		}, []string{"file_path", "content"}),
+	}
+}
+
+// Execute 执行工具。
+func (WriteTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "file_path"), stringArg(exec.Call.Arguments, "content"))
+}
+
+// EditTool 基于精确文本匹配编辑文本文件。
+type EditTool struct{}
+
+// Spec 返回工具规格。
+func (EditTool) Spec() Spec {
+	return Spec{
+		Name:           "edit",
+		Description:    "基于精确文本匹配编辑工作区内文本文件。",
+		PermissionMode: PermissionAsk,
+		Parameters: objectSchema(map[string]any{
+			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"old_text":    map[string]any{"type": "string", "description": "要替换的原始文本。"},
+			"new_text":    map[string]any{"type": "string", "description": "替换后的文本。"},
+			"replace_all": map[string]any{"type": "boolean", "description": "是否替换全部匹配。"},
+		}, []string{"file_path", "old_text", "new_text"}),
+	}
+}
+
+// Execute 执行工具。
+func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	target, err := resolveWorkspacePath(exec.WorkspacePath, stringArg(exec.Call.Arguments, "file_path"))
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	oldText := stringArg(exec.Call.Arguments, "old_text")
+	if oldText == "" {
+		return domain.ToolResult{}, fmt.Errorf("old_text 不能为空")
+	}
+	content := string(data)
+	occurrences := strings.Count(content, oldText)
+	if occurrences == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "未找到要替换的文本。", IsError: true}, nil
+	}
+	replaceAll := boolArg(exec.Call.Arguments, "replace_all")
+	if occurrences > 1 && !replaceAll {
+		return domain.ToolResult{
+			ToolCallID: exec.Call.ID,
+			Name:       exec.Call.Name,
+			Content:    fmt.Sprintf("命中 %d 处；如需全部替换，请设置 replace_all=true。", occurrences),
+			IsError:    true,
+		}, nil
+	}
+	count := 1
+	updated := strings.Replace(content, oldText, stringArg(exec.Call.Arguments, "new_text"), 1)
+	if replaceAll {
+		count = occurrences
+		updated = strings.ReplaceAll(content, oldText, stringArg(exec.Call.Arguments, "new_text"))
+	}
+	if err := os.WriteFile(target, []byte(updated), 0644); err != nil {
+		return domain.ToolResult{}, err
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("已更新 %s，替换 %d 处。", target, count)}, nil
+}
+
+// GlobTool 在工作区内执行 glob 搜索。
+type GlobTool struct{}
+
+// Spec 返回工具规格。
+func (GlobTool) Spec() Spec {
+	return Spec{
+		Name:           "glob",
+		Description:    "在工作区内执行 glob 搜索，返回按修改时间降序排列的路径。",
+		PermissionMode: PermissionReadonly,
+		Parameters: objectSchema(map[string]any{
+			"pattern": map[string]any{"type": "string", "description": "glob 模式，例如 **/*.go。"},
+		}, []string{"pattern"}),
+	}
+}
+
+// Execute 执行工具。
+func (GlobTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	matches, err := globWorkspace(exec.WorkspacePath, stringArg(exec.Call.Arguments, "pattern"))
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	content := "未找到匹配。"
+	if len(matches) > 0 {
+		content = trimToolOutput(strings.Join(matches, "\n"), 64*1024)
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+}
+
+// GrepTool 在工作区内搜索文本。
+type GrepTool struct{}
+
+// Spec 返回工具规格。
+func (GrepTool) Spec() Spec {
+	return Spec{
+		Name:           "grep",
+		Description:    "在工作区内搜索文本，支持正则、文件 glob、计数和文件名输出模式。",
+		PermissionMode: PermissionReadonly,
+		Parameters: objectSchema(map[string]any{
+			"pattern":       map[string]any{"type": "string", "description": "正则表达式。"},
+			"path":          map[string]any{"type": "string", "description": "搜索起点目录，默认当前工作区。"},
+			"file_glob":     map[string]any{"type": "string", "description": "文件筛选 glob，例如 *.go。"},
+			"output_mode":   map[string]any{"type": "string", "description": "content、files_with_matches 或 count。"},
+			"context_lines": map[string]any{"type": "integer", "description": "content 模式下的上下文行数。"},
+			"max_matches":   map[string]any{"type": "integer", "description": "最多返回多少条结果，默认 200。"},
+		}, []string{"pattern"}),
+	}
+}
+
+// Execute 执行工具。
+func (GrepTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	content, err := grepWorkspace(ctx, exec.WorkspacePath, grepOptions{
+		Pattern:      stringArg(exec.Call.Arguments, "pattern"),
+		Path:         defaultToolString(stringArg(exec.Call.Arguments, "path"), "."),
+		FileGlob:     defaultToolString(stringArg(exec.Call.Arguments, "file_glob"), "*"),
+		OutputMode:   defaultToolString(stringArg(exec.Call.Arguments, "output_mode"), "content"),
+		ContextLines: intArg(exec.Call.Arguments, "context_lines", 0),
+		MaxMatches:   intArg(exec.Call.Arguments, "max_matches", 200),
+	})
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+}
+
+// BashTool 按 Python 后端协议执行 shell 命令。
+type BashTool struct{}
+
+// Spec 返回工具规格。
+func (BashTool) Spec() Spec {
+	return Spec{
+		Name:           "bash",
+		Description:    "在当前工作区执行 shell 命令并返回输出。",
+		PermissionMode: PermissionAsk,
+		Parameters: objectSchema(map[string]any{
+			"command": map[string]any{"type": "string", "description": "要执行的 shell 命令。"},
+			"timeout": map[string]any{"type": "integer", "description": "超时时间，单位秒，默认 30。"},
+		}, []string{"command"}),
+	}
+}
+
+// Execute 执行工具。
+func (BashTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolResult, error) {
+	return runShellCommand(ctx, execCtx, stringArg(execCtx.Call.Arguments, "command"), time.Duration(intArg(execCtx.Call.Arguments, "timeout", 30))*time.Second)
+}
+
+func writeWorkspaceFile(exec Execution, requested string, content string) (domain.ToolResult, error) {
+	target, err := resolveWorkspacePath(exec.WorkspacePath, requested)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		return domain.ToolResult{}, err
+	}
+	if err := os.WriteFile(target, []byte(content), 0644); err != nil {
+		return domain.ToolResult{}, err
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("已写入 %s (%d bytes)", target, len(content))}, nil
+}
+
+func runShellCommand(ctx context.Context, execCtx Execution, command string, timeout time.Duration) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	workspace, err := resolveWorkspacePath(execCtx.WorkspacePath, "")
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, "sh", "-lc", command)
+	cmd.Dir = workspace
+	output, err := cmd.CombinedOutput()
+	content := trimToolOutput(string(output), 64*1024)
+	if runCtx.Err() == context.DeadlineExceeded {
+		return domain.ToolResult{}, fmt.Errorf("命令执行超时: %s", timeout)
+	}
+	if err != nil {
+		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
+	}
+	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
+}
+
+func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
+	if offset <= 0 {
+		offset = 1
+	}
+	if limit <= 0 {
+		limit = 2000
+	}
+	target, err := resolveWorkspacePath(workspace, requested)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return "", err
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if offset > len(lines) {
+		return "", fmt.Errorf("起始行号 %d 超出总行数 %d", offset, len(lines))
+	}
+	end := offset + limit - 1
+	if end > len(lines) {
+		end = len(lines)
+	}
+	rendered := make([]string, 0, end-offset+2)
+	for lineNo := offset; lineNo <= end; lineNo++ {
+		rendered = append(rendered, fmt.Sprintf("%6d\t%s", lineNo, strings.TrimRight(lines[lineNo-1], "\r\n")))
+	}
+	if offset > 1 || end < len(lines) {
+		rendered = append(rendered, fmt.Sprintf("\n[显示第 %d-%d 行，共 %d 行]", offset, end, len(lines)))
+	}
+	return trimToolOutput(strings.Join(rendered, "\n"), 64*1024), nil
+}
+
+func globWorkspace(workspace string, pattern string) ([]string, error) {
+	root, err := resolveWorkspacePath(workspace, "")
+	if err != nil {
+		return nil, err
+	}
+	pattern = filepath.ToSlash(strings.TrimSpace(pattern))
+	if pattern == "" {
+		return nil, fmt.Errorf("pattern is required")
+	}
+	type match struct {
+		path    string
+		modTime time.Time
+	}
+	matches := []match{}
+	err = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil || path == root {
+			return nil
+		}
+		rel := filepath.ToSlash(renderWorkspacePath(root, path))
+		ok, err := matchWorkspaceGlob(pattern, rel)
+		if err != nil || !ok {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() {
+			rel += "/"
+		}
+		matches = append(matches, match{path: rel, modTime: info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		if matches[i].modTime.Equal(matches[j].modTime) {
+			return matches[i].path < matches[j].path
+		}
+		return matches[i].modTime.After(matches[j].modTime)
+	})
+	out := make([]string, 0, len(matches))
+	for _, match := range matches {
+		out = append(out, match.path)
+	}
+	return out, nil
+}
+
+func listWorkspaceEntries(workspace string, target string, recursive bool, maxEntries int) ([]string, error) {
+	if maxEntries <= 0 {
+		maxEntries = 200
+	}
+	root, err := resolveWorkspacePath(workspace, "")
+	if err != nil {
+		return nil, err
+	}
+	lines := []string{}
+	appendPath := func(path string, isDir bool) {
+		rel := renderWorkspacePath(root, path)
+		if isDir {
+			rel += "/"
+		}
+		lines = append(lines, rel)
+	}
+	if recursive {
+		err := filepath.WalkDir(target, func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil || path == target {
+				return nil
+			}
+			if len(lines) >= maxEntries {
+				return filepath.SkipAll
+			}
+			appendPath(path, entry.IsDir())
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			if len(lines) >= maxEntries {
+				break
+			}
+			appendPath(filepath.Join(target, entry.Name()), entry.IsDir())
+		}
+	}
+	if len(lines) >= maxEntries {
+		lines = append(lines, fmt.Sprintf("\n[结果已截断，最多 %d 条]", maxEntries))
+	}
+	return lines, nil
+}
+
+type grepOptions struct {
+	Pattern      string
+	Path         string
+	FileGlob     string
+	OutputMode   string
+	ContextLines int
+	MaxMatches   int
+}
+
+func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (string, error) {
+	if opts.Pattern == "" {
+		return "", fmt.Errorf("pattern is required")
+	}
+	if opts.MaxMatches <= 0 {
+		opts.MaxMatches = 200
+	}
+	if opts.OutputMode != "content" && opts.OutputMode != "files_with_matches" && opts.OutputMode != "count" {
+		return "错误：output_mode 必须是 content、files_with_matches 或 count。", nil
+	}
+	regex, err := regexp.Compile(opts.Pattern)
+	if err != nil {
+		return fmt.Sprintf("错误：无效正则: %s", err), nil
+	}
+	root, err := resolveWorkspacePath(workspace, "")
+	if err != nil {
+		return "", err
+	}
+	base, err := resolveWorkspacePath(workspace, opts.Path)
+	if err != nil {
+		return "", err
+	}
+	results := []string{}
+	err = filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if walkErr != nil || entry.IsDir() {
+			return nil
+		}
+		if len(results) >= opts.MaxMatches {
+			return filepath.SkipAll
+		}
+		rel := renderWorkspacePath(root, path)
+		nameOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(entry.Name()))
+		relOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(rel))
+		if !nameOK && !relOK {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		lines := strings.Split(string(data), "\n")
+		switch opts.OutputMode {
+		case "files_with_matches":
+			for _, line := range lines {
+				if regex.MatchString(line) {
+					results = append(results, rel)
+					break
+				}
+			}
+		case "count":
+			count := 0
+			for _, line := range lines {
+				if regex.MatchString(line) {
+					count++
+				}
+			}
+			if count > 0 {
+				results = append(results, fmt.Sprintf("%s:%d", rel, count))
+			}
+		default:
+			for lineNo, line := range lines {
+				if !regex.MatchString(line) {
+					continue
+				}
+				if opts.ContextLines > 0 {
+					start := max(0, lineNo-opts.ContextLines)
+					end := min(len(lines)-1, lineNo+opts.ContextLines)
+					results = append(results, fmt.Sprintf("%s-%d-%d:", rel, start+1, end+1))
+					for index := start; index <= end; index++ {
+						prefix := " "
+						if index == lineNo {
+							prefix = ">"
+						}
+						results = append(results, fmt.Sprintf("  %s%d:%s", prefix, index+1, lines[index]))
+					}
+				} else {
+					results = append(results, fmt.Sprintf("%s:%d: %s", rel, lineNo+1, line))
+				}
+				if len(results) >= opts.MaxMatches {
+					results = append(results, fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
+					return filepath.SkipAll
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(results) == 0 {
+		return "未找到匹配内容。", nil
+	}
+	return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
+}
+
+func matchWorkspaceGlob(pattern string, name string) (bool, error) {
+	regex, err := regexp.Compile("^" + globToRegex(pattern) + "$")
+	if err != nil {
+		return false, err
+	}
+	return regex.MatchString(name), nil
+}
+
+func globToRegex(pattern string) string {
+	var builder strings.Builder
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '*':
+			if i+1 < len(pattern) && pattern[i+1] == '*' {
+				builder.WriteString(".*")
+				i++
+			} else {
+				builder.WriteString(`[^/]*`)
+			}
+		case '?':
+			builder.WriteString(`[^/]`)
+		case '.', '+', '(', ')', '|', '^', '$', '{', '}', '[', ']', '\\':
+			builder.WriteByte('\\')
+			builder.WriteByte(pattern[i])
+		default:
+			builder.WriteByte(pattern[i])
+		}
+	}
+	return builder.String()
+}
+
+func renderWorkspacePath(root string, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return path
+	}
+	return filepath.ToSlash(rel)
+}
+
+func boolArg(args map[string]any, name string) bool {
+	value, _ := args[name].(bool)
+	return value
+}
+
+func intArg(args map[string]any, name string, fallback int) int {
+	switch value := args[name].(type) {
+	case int:
+		return value
+	case int64:
+		return int(value)
+	case float64:
+		return int(value)
+	case string:
+		if parsed, err := strconv.Atoi(value); err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func defaultToolString(value string, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}

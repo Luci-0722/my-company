@@ -65,10 +65,16 @@ internal/permissions 工具授权边界。
 第一批内建工具包含：
 
 - `echo`：原样返回文本，用于验证工具链路。
-- `list_dir`：列出工作区内目录。
-- `read_file`：读取工作区内文本文件，并限制输出长度。
-- `write_file`：写入工作区内文本文件，权限模式为 `ask`。
-- `shell`：在工作区执行 shell 命令，权限模式为 `ask`。
+- `list_dir`：列出工作区内目录，支持 `recursive` 和 `max_entries`。
+- `read`：兼容 Python 后端工具名，读取工作区内文本文件并返回带行号的范围。
+- `read_file`：Go 早期工具名，读取工作区内文本文件，并限制输出长度。
+- `write`：兼容 Python 后端工具名，覆盖写入工作区内文本文件，权限模式为 `ask`。
+- `write_file`：Go 早期工具名，写入工作区内文本文件，权限模式为 `ask`。
+- `edit`：兼容 Python 后端工具名，基于精确文本匹配编辑文件，权限模式为 `ask`。
+- `glob`：兼容 Python 后端工具名，在工作区内执行 glob 搜索，按修改时间降序返回路径。
+- `grep`：兼容 Python 后端工具名，在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式。
+- `bash`：兼容 Python 后端工具名，在工作区执行 shell 命令，权限模式为 `ask`。
+- `shell`：Go 早期工具名，在工作区执行 shell 命令，权限模式为 `ask`。
 
 所有文件路径都会被限制在 workspace 内，防止工具越过工作区边界。
 
