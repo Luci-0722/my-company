@@ -183,8 +183,16 @@ const (
 	EventRuntimeAutoCompactFailed EventType = "runtime.auto_compact_failed"
 	// EventSubagentStarted 表示子代理开始执行。
 	EventSubagentStarted EventType = "subagent.started"
+	// EventSubagentThinking 表示子代理输出推理文本增量。
+	EventSubagentThinking EventType = "subagent.thinking"
 	// EventSubagentDelta 表示子代理输出文本增量。
 	EventSubagentDelta EventType = "subagent.delta"
+	// EventSubagentToolStarted 表示子代理开始执行内部工具。
+	EventSubagentToolStarted EventType = "subagent.tool_started"
+	// EventSubagentToolCompleted 表示子代理内部工具执行完成。
+	EventSubagentToolCompleted EventType = "subagent.tool_completed"
+	// EventSubagentToolCancelled 表示子代理内部工具被取消。
+	EventSubagentToolCancelled EventType = "subagent.tool_cancelled"
 	// EventSubagentCompleted 表示子代理执行完成。
 	EventSubagentCompleted EventType = "subagent.completed"
 	// EventSubagentCancelled 表示子代理被取消。

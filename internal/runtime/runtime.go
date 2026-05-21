@@ -565,58 +565,13 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 	if err := r.publish(ctx, domain.EventSubagentStarted, state.Run.ID, map[string]any{"payload": startPayload}); err != nil {
 		return toolError(call, err.Error())
 	}
-	stream, err := r.LLM.Stream(ctx, llm.Request{
-		Model: r.modelName(state),
-		Messages: []domain.Message{
-			{
-				ID:             "subagent-system",
-				ConversationID: state.Conversation.ID,
-				Role:           domain.RoleSystem,
-				Content:        textContent(definition.Prompt),
-				CreatedAt:      time.Now().UTC(),
-			},
-			{
-				ID:             "subagent-task",
-				ConversationID: state.Conversation.ID,
-				Role:           domain.RoleUser,
-				Content:        textContent(task),
-				CreatedAt:      time.Now().UTC(),
-			},
-		},
-		Tools: nil,
-	})
+	summary, err := r.runSubagentLoop(ctx, state, basePayload, definition.Prompt, task)
 	if err != nil {
 		cancelPayload := clonePayload(basePayload)
 		cancelPayload["summary"] = err.Error()
 		_ = r.publish(ctx, domain.EventSubagentCancelled, state.Run.ID, map[string]any{"payload": cancelPayload})
 		return toolError(call, err.Error())
 	}
-	defer stream.Close()
-	var output strings.Builder
-	for {
-		chunk, err := stream.Recv()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			cancelPayload := clonePayload(basePayload)
-			cancelPayload["summary"] = err.Error()
-			_ = r.publish(ctx, domain.EventSubagentCancelled, state.Run.ID, map[string]any{"payload": cancelPayload})
-			return toolError(call, err.Error())
-		}
-		if chunk.Type == llm.ChunkText && chunk.Text != "" {
-			output.WriteString(chunk.Text)
-			payload := clonePayload(basePayload)
-			payload["text"] = chunk.Text
-			if err := r.publish(ctx, domain.EventSubagentDelta, state.Run.ID, map[string]any{"payload": payload}); err != nil {
-				return toolError(call, err.Error())
-			}
-		}
-		if chunk.Type == llm.ChunkDone {
-			break
-		}
-	}
-	summary := output.String()
 	donePayload := clonePayload(basePayload)
 	donePayload["summary"] = summary
 	if err := r.publish(ctx, domain.EventSubagentCompleted, state.Run.ID, map[string]any{"payload": donePayload}); err != nil {
@@ -627,6 +582,163 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 		Name:       call.Name,
 		Content:    summary,
 	}
+}
+
+func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, prompt string, task string) (string, error) {
+	messages := []domain.Message{
+		{
+			ID:             "subagent-system",
+			ConversationID: state.Conversation.ID,
+			Role:           domain.RoleSystem,
+			Content:        textContent(prompt),
+			CreatedAt:      time.Now().UTC(),
+		},
+		{
+			ID:             "subagent-task",
+			ConversationID: state.Conversation.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(task),
+			CreatedAt:      time.Now().UTC(),
+		},
+	}
+	var summary strings.Builder
+	limits := r.limits()
+	for iteration := 0; iteration < limits.MaxIterations; iteration++ {
+		turn, err := r.runSubagentModelTurn(ctx, state, basePayload, messages)
+		if err != nil {
+			return "", err
+		}
+		if turn.Text != "" {
+			summary.WriteString(turn.Text)
+		}
+		assistantMessage := domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: state.Conversation.ID,
+			Role:           domain.RoleAssistant,
+			Content:        textContent(turn.Text),
+			ToolCalls:      turn.ToolCalls,
+			RunID:          state.Run.ID,
+			CreatedAt:      time.Now().UTC(),
+		}
+		messages = append(messages, assistantMessage)
+		if len(turn.ToolCalls) == 0 {
+			return summary.String(), nil
+		}
+		for _, subCall := range turn.ToolCalls {
+			result, err := r.runSubagentTool(ctx, state, basePayload, subCall)
+			if err != nil {
+				return "", err
+			}
+			messages = append(messages, domain.Message{
+				ID:             domain.NewID("msg"),
+				ConversationID: state.Conversation.ID,
+				Role:           domain.RoleTool,
+				Content:        textContent(result.Content),
+				ToolResult:     &result,
+				RunID:          state.Run.ID,
+				CreatedAt:      time.Now().UTC(),
+			})
+		}
+	}
+	return "", ErrMaxIterations
+}
+
+func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, messages []domain.Message) (modelTurn, error) {
+	stream, err := r.LLM.Stream(ctx, llm.Request{
+		Model:    r.modelName(state),
+		Messages: messages,
+		Tools:    r.subagentToolSpecs(),
+	})
+	if err != nil {
+		return modelTurn{}, err
+	}
+	defer stream.Close()
+
+	var output strings.Builder
+	var toolCalls []domain.ToolCall
+	for {
+		chunk, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return modelTurn{}, err
+		}
+		switch chunk.Type {
+		case llm.ChunkText:
+			if chunk.Text == "" {
+				continue
+			}
+			output.WriteString(chunk.Text)
+			payload := clonePayload(basePayload)
+			payload["text"] = chunk.Text
+			if err := r.publish(ctx, domain.EventSubagentDelta, state.Run.ID, map[string]any{"payload": payload}); err != nil {
+				return modelTurn{}, err
+			}
+		case llm.ChunkThinking:
+			if chunk.Text == "" {
+				continue
+			}
+			payload := clonePayload(basePayload)
+			payload["text"] = chunk.Text
+			if err := r.publish(ctx, domain.EventSubagentThinking, state.Run.ID, map[string]any{"payload": payload}); err != nil {
+				return modelTurn{}, err
+			}
+		case llm.ChunkToolCall:
+			if chunk.ToolCall != nil {
+				toolCalls = append(toolCalls, *chunk.ToolCall)
+			}
+		case llm.ChunkDone:
+			return modelTurn{Text: output.String(), ToolCalls: toolCalls}, nil
+		}
+	}
+	return modelTurn{Text: output.String(), ToolCalls: toolCalls}, nil
+}
+
+func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, call domain.ToolCall) (domain.ToolResult, error) {
+	payload := clonePayload(basePayload)
+	payload["tool_call_id"] = call.ID
+	payload["name"] = call.Name
+	payload["args"] = call.Arguments
+	if err := r.publish(ctx, domain.EventSubagentToolStarted, state.Run.ID, map[string]any{"payload": payload}); err != nil {
+		return domain.ToolResult{}, err
+	}
+	result := r.executeReadonlySubagentTool(ctx, state, call)
+	donePayload := clonePayload(basePayload)
+	donePayload["tool_call_id"] = result.ToolCallID
+	donePayload["name"] = result.Name
+	donePayload["output"] = result.Content
+	eventType := domain.EventSubagentToolCompleted
+	if result.IsError {
+		donePayload["is_error"] = true
+	}
+	if err := r.publish(ctx, eventType, state.Run.ID, map[string]any{"payload": donePayload}); err != nil {
+		return domain.ToolResult{}, err
+	}
+	return result, nil
+}
+
+func (r *Runtime) executeReadonlySubagentTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+	if r.Tools == nil {
+		return toolError(call, "没有可用的工具注册表")
+	}
+	tool, ok := r.Tools.Get(call.Name)
+	if !ok {
+		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
+	}
+	spec := tool.Spec()
+	if spec.PermissionMode != tools.PermissionReadonly && spec.PermissionMode != tools.PermissionNone {
+		return toolError(call, fmt.Sprintf("子代理不能执行非只读工具 %q", call.Name))
+	}
+	result, err := tool.Execute(ctx, tools.Execution{
+		Call:          call,
+		WorkspacePath: state.Conversation.WorkspacePath,
+		RunID:         state.Run.ID,
+	})
+	if err != nil {
+		return toolError(call, err.Error())
+	}
+	return result
 }
 
 func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
@@ -727,6 +839,26 @@ func (r *Runtime) toolSpecs() []llm.ToolSpec {
 	if r.Tools != nil {
 		specs = append(specs, r.Tools.List()...)
 	}
+	return llmToolSpecs(specs)
+}
+
+func (r *Runtime) subagentToolSpecs() []llm.ToolSpec {
+	if r.Tools == nil {
+		return nil
+	}
+	specs := []tools.Spec{}
+	for _, spec := range r.Tools.List() {
+		if spec.Name == delegateToolName {
+			continue
+		}
+		if spec.PermissionMode == tools.PermissionReadonly || spec.PermissionMode == tools.PermissionNone {
+			specs = append(specs, spec)
+		}
+	}
+	return llmToolSpecs(specs)
+}
+
+func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 	out := make([]llm.ToolSpec, 0, len(specs))
 	for _, spec := range specs {
 		out = append(out, llm.ToolSpec{

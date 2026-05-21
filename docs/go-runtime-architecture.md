@@ -207,7 +207,7 @@ GET /api/agent-options
 
 当会话 `agentType` 不是 `main` 时，runtime 会查找对应 agent 定义，并把 markdown 正文作为 root agent system prompt 注入模型请求。
 
-Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.delta`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。
+Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.thinking`、`subagent.delta`、`subagent.tool_started`、`subagent.tool_completed`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。Go 子代理内部也会运行一个小型 agent loop：模型可以调用只读或低风险工具，工具结果回填给子代理模型继续推理；写文件、shell 等高风险工具不会暴露给子代理。
 
 Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注入一条 system 消息列出技能摘要。内建工具 `invoke_skill` 会按技能名加载 `SKILL.md` 正文，返回 `[skill: name]`、可选 allowed tools 提示、调用参数和技能内容。`/api/skills` 与 runtime 都会过滤 `user_invocable=false` 或 `disable_model_invocation=true` 的技能。
 

@@ -440,6 +440,89 @@ description: 只读探索 Agent
 	assertEventTypes(t, bus.Events(), want)
 }
 
+func TestSubagentPublishesToolEvents(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
+name: Explore
+description: 只读探索 Agent
+---
+你是探索 Agent。
+`)
+	writeRuntimeTestFile(t, filepath.Join(workspace, "README.md"), "hello from workspace\n")
+	runtime := Runtime{
+		LLM: &scriptedClient{
+			streams: [][]llm.Chunk{
+				{
+					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+						ID:        "delegate-1",
+						Name:      "delegate_agent",
+						Arguments: map[string]any{"agent_type": "Explore", "task": "读取 README"},
+					}},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+						ID:        "sub-read-1",
+						Name:      "read_file",
+						Arguments: map[string]any{"path": "README.md"},
+					}},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "README 写着 hello from workspace"},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "主流程收到总结"},
+					{Type: llm.ChunkDone},
+				},
+			},
+		},
+		Tools:  tools.NewStaticRegistry(tools.Builtins()...),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 4, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	want := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventToolStarted,
+		domain.EventSubagentStarted,
+		domain.EventSubagentToolStarted,
+		domain.EventSubagentToolCompleted,
+		domain.EventSubagentDelta,
+		domain.EventSubagentCompleted,
+		domain.EventToolCompleted,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), want)
+	toolEvent := findEvent(t, bus.Events(), domain.EventSubagentToolCompleted)
+	payload := nestedPayload(t, toolEvent)
+	if fmt.Sprint(payload["tool_call_id"]) != "sub-read-1" || payload["name"] != "read_file" {
+		t.Fatalf("subagent tool payload = %#v", payload)
+	}
+	if output, _ := payload["output"].(string); !strings.Contains(output, "hello from workspace") {
+		t.Fatalf("subagent tool output = %q", output)
+	}
+}
+
 func TestWriteFilePublishesDiff(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -670,6 +753,30 @@ func assertEventTypes(t *testing.T, events []domain.Event, want []domain.EventTy
 			t.Fatalf("events[%d].Type = %s, want %s", i, events[i].Type, want[i])
 		}
 	}
+}
+
+func findEvent(t *testing.T, events []domain.Event, eventType domain.EventType) domain.Event {
+	t.Helper()
+	for _, event := range events {
+		if event.Type == eventType {
+			return event
+		}
+	}
+	t.Fatalf("event %s not found in %#v", eventType, events)
+	return domain.Event{}
+}
+
+func nestedPayload(t *testing.T, event domain.Event) map[string]any {
+	t.Helper()
+	outer, ok := event.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("event payload is %T", event.Payload)
+	}
+	payload, ok := outer["payload"].(map[string]any)
+	if !ok {
+		t.Fatalf("nested payload is %T in %#v", outer["payload"], outer)
+	}
+	return payload
 }
 
 type echoTool struct{}
