@@ -1,6 +1,7 @@
 package channels
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +20,9 @@ import (
 
 const weixinID = "weixin"
 const defaultIlinkBaseURL = "https://ilinkai.weixin.qq.com"
+const errcodeWeixinSessionExpired = -14
+const weixinMessageItemText = 1
+const weixinMessageTypeBot = 2
 
 // ListConnections 返回旧前端设置面板展示的通道列表。
 func ListConnections(settings domain.ChannelSettings) []domain.ChannelConnection {
@@ -88,6 +93,49 @@ func DisconnectWeixin(settings domain.ChannelSettings) domain.ChannelSettings {
 	connection := baseWeixinConnection()
 	connection.Status = "disconnected"
 	connection.Detail = "已断开微信机器人"
+	return upsertConnection(settings, connection)
+}
+
+// WeixinBotToken 返回当前微信连接保存的 bot token。
+func WeixinBotToken(settings domain.ChannelSettings) string {
+	connection := weixinConnection(settings)
+	if connection.Session == nil {
+		return ""
+	}
+	return stringValue(connection.Session["bot_token"])
+}
+
+// WeixinUpdateCursor 返回当前微信 getupdates 游标。
+func WeixinUpdateCursor(settings domain.ChannelSettings) string {
+	connection := weixinConnection(settings)
+	if connection.Session == nil {
+		return ""
+	}
+	return stringValue(connection.Session["get_updates_buf"])
+}
+
+// SaveWeixinUpdateCursor 保存微信 getupdates 游标并保持连接态。
+func SaveWeixinUpdateCursor(settings domain.ChannelSettings, cursor string) domain.ChannelSettings {
+	connection := weixinConnection(settings)
+	session := connection.Session
+	if session == nil {
+		session = map[string]any{}
+	}
+	if token := stringValue(session["bot_token"]); token == "" {
+		return settings
+	}
+	session["get_updates_buf"] = cursor
+	connection.Status = "connected"
+	connection.Detail = "微信机器人已连接，正在监听消息。"
+	connection.Session = session
+	return upsertConnection(settings, connection)
+}
+
+// ExpireWeixinSession 标记微信登录失效。
+func ExpireWeixinSession(settings domain.ChannelSettings) domain.ChannelSettings {
+	connection := baseWeixinConnection()
+	connection.Status = "disconnected"
+	connection.Detail = "微信登录已失效，请重新扫码连接。"
 	return upsertConnection(settings, connection)
 }
 
@@ -224,6 +272,31 @@ type QRCodeStatus struct {
 	BotToken string
 }
 
+// ChannelSource 描述外部通道消息来源。
+type ChannelSource struct {
+	ChannelID         string
+	Label             string
+	ExternalChatID    string
+	ExternalMessageID string
+	SenderID          string
+	SenderName        string
+	ChatType          string
+}
+
+// ChannelMessage 是解析后的外部通道入站消息。
+type ChannelMessage struct {
+	Source       ChannelSource
+	Text         string
+	ContextToken string
+}
+
+// WeixinUpdates 是一次 getupdates 调用结果。
+type WeixinUpdates struct {
+	Messages       []ChannelMessage
+	Cursor         string
+	SessionExpired bool
+}
+
 // Payload 返回兼容旧前端的状态对象。
 func (s QRCodeStatus) Payload() map[string]any {
 	payload := map[string]any{"status": s.Status}
@@ -231,6 +304,52 @@ func (s QRCodeStatus) Payload() map[string]any {
 		payload["message"] = s.Message
 	}
 	return payload
+}
+
+// FetchUpdates 从 iLink 拉取微信入站消息。
+func (c WeixinClient) FetchUpdates(ctx context.Context, botToken string, cursor string) (WeixinUpdates, error) {
+	base, err := url.Parse(c.baseURL())
+	if err != nil {
+		return WeixinUpdates{}, err
+	}
+	base.Path = strings.TrimRight(base.Path, "/") + "/ilink/bot/getupdates"
+	body := map[string]any{
+		"get_updates_buf": cursor,
+		"base_info":       map[string]any{"channel_version": "1.0.0"},
+	}
+	var data map[string]any
+	if err := c.postJSON(ctx, base.String(), botToken, body, &data); err != nil {
+		return WeixinUpdates{}, err
+	}
+	if isCode(data["errcode"], errcodeWeixinSessionExpired) || isCode(data["ret"], errcodeWeixinSessionExpired) {
+		return WeixinUpdates{Cursor: cursor, SessionExpired: true}, nil
+	}
+	if err := ilinkError(data); err != nil {
+		return WeixinUpdates{}, fmt.Errorf("getupdates %w", err)
+	}
+	return WeixinUpdates{
+		Messages: ParseWeixinUpdateMessages(data),
+		Cursor:   firstNonEmpty(stringValue(data["get_updates_buf"]), cursor),
+	}, nil
+}
+
+// ParseWeixinUpdateMessages 提取 iLink getupdates 返回里的用户文本消息。
+func ParseWeixinUpdateMessages(data map[string]any) []ChannelMessage {
+	rawMessages, ok := data["msgs"].([]any)
+	if !ok {
+		return []ChannelMessage{}
+	}
+	messages := make([]ChannelMessage, 0, len(rawMessages))
+	for _, item := range rawMessages {
+		raw, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if message, ok := parseWeixinUpdateMessage(raw); ok {
+			messages = append(messages, message)
+		}
+	}
+	return messages
 }
 
 // FetchQRCode 从 iLink 获取微信登录二维码。
@@ -319,6 +438,33 @@ func (c WeixinClient) getJSON(ctx context.Context, target string, out any) error
 	return json.NewDecoder(response.Body).Decode(out)
 }
 
+func (c WeixinClient) postJSON(ctx context.Context, target string, botToken string, body any, out any) error {
+	client := c.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	for key, value := range weixinHeaders(botToken) {
+		request.Header.Set(key, value)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("ilink http status %d", response.StatusCode)
+	}
+	return json.NewDecoder(response.Body).Decode(out)
+}
+
 func (c WeixinClient) baseURL() string {
 	return strings.TrimRight(firstNonEmpty(c.BaseURL, defaultIlinkBaseURL), "/")
 }
@@ -333,6 +479,62 @@ func ilinkError(data map[string]any) error {
 	}
 	message := firstNonEmpty(stringValue(data["errmsg"]), "unknown")
 	return fmt.Errorf("errcode %v: %s", code, message)
+}
+
+func parseWeixinUpdateMessage(raw map[string]any) (ChannelMessage, bool) {
+	if isCode(raw["message_type"], weixinMessageTypeBot) {
+		return ChannelMessage{}, false
+	}
+	senderID := stringValue(raw["from_user_id"])
+	contextToken := stringValue(raw["context_token"])
+	if senderID == "" || contextToken == "" {
+		return ChannelMessage{}, false
+	}
+	items, ok := raw["item_list"].([]any)
+	if !ok || len(items) == 0 {
+		return ChannelMessage{}, false
+	}
+	first, ok := items[0].(map[string]any)
+	if !ok || !isTextItem(first["type"]) {
+		return ChannelMessage{}, false
+	}
+	textItem, ok := first["text_item"].(map[string]any)
+	if !ok {
+		return ChannelMessage{}, false
+	}
+	text := strings.TrimSpace(stringValue(textItem["text"]))
+	if text == "" {
+		return ChannelMessage{}, false
+	}
+	messageID := stringValue(raw["message_id"])
+	if messageID == "" {
+		messageID = "weixin-" + senderID + "-" + stringValue(raw["create_time_ms"])
+	}
+	if messageID == "" || strings.HasSuffix(messageID, "-") {
+		messageID = "weixin-" + senderID + "-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	}
+	return ChannelMessage{
+		Source: ChannelSource{
+			ChannelID:         weixinID,
+			Label:             "微信机器人",
+			ExternalChatID:    senderID,
+			ExternalMessageID: messageID,
+			SenderID:          senderID,
+			ChatType:          "dm",
+		},
+		Text:         text,
+		ContextToken: contextToken,
+	}, true
+}
+
+func weixinHeaders(botToken string) map[string]string {
+	uin := base64.StdEncoding.EncodeToString([]byte(strconv.FormatInt(time.Now().UnixNano(), 10)))
+	return map[string]string{
+		"Content-Type":      "application/json",
+		"AuthorizationType": "ilink_bot_token",
+		"Authorization":     "Bearer " + botToken,
+		"X-WECHAT-UIN":      uin,
+	}
 }
 
 func qrDataURL(target string) (string, error) {
@@ -356,6 +558,26 @@ func isZeroCode(value any) bool {
 	default:
 		return false
 	}
+}
+
+func isCode(value any, expected int) bool {
+	switch code := value.(type) {
+	case float64:
+		return int(code) == expected
+	case int:
+		return code == expected
+	case string:
+		return code == strconv.Itoa(expected)
+	default:
+		return false
+	}
+}
+
+func isTextItem(value any) bool {
+	if value == nil {
+		return true
+	}
+	return isCode(value, weixinMessageItemText)
 }
 
 func stringValue(value any) string {

@@ -219,9 +219,11 @@ Go 版当前支持两种微信连接方式：传入 `bot_token` 时直接置为 
 
 通道状态中已经加入 Python 版 `ChannelStore` 对应的两类持久数据：`bindings` 保存外部聊天和本地 conversation 的绑定，`seenMessages` 保存已处理的外部消息 id 用于去重。后续微信消息轮询接入时，会基于这两个结构把外部消息稳定路由到同一个本地会话，并避免重复触发 run。
 
+微信 iLink `getupdates` 协议已经接入客户端边界：后端会携带 bot token 和 `get_updates_buf` POST 到 `/ilink/bot/getupdates`，解析用户文本消息，过滤机器人消息，并识别 `errcode=-14` 的登录失效状态。游标会继续保存在微信连接 session 中，供后续轮询循环复用。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-微信消息轮询和会话绑定
+微信消息轮询循环和会话路由
 微信出站回复
 ```
