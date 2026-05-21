@@ -1,0 +1,53 @@
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"nocode_go/internal/api"
+	"nocode_go/internal/config"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	openai "nocode_go/internal/llm/openai"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
+)
+
+func main() {
+	cfg := config.Load()
+	appStore, err := store.NewJSONFileStore(cfg.StatePath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	bus := events.NewMemoryBus()
+	model := llm.Client(llm.FakeClient{Chunks: []llm.Chunk{
+		{Type: llm.ChunkText, Text: "这是 NoCode Go runtime 的 fake 响应。"},
+		{Type: llm.ChunkDone},
+	}})
+	if cfg.OpenAIAPIKey != "" {
+		model = openai.Client{
+			APIKey:  cfg.OpenAIAPIKey,
+			BaseURL: cfg.OpenAIBaseURL,
+		}
+	}
+	permissionService := permissions.NewInteractiveService()
+	rt := &runtime.Runtime{
+		LLM:          model,
+		Tools:        tools.NewStaticRegistry(tools.Builtins()...),
+		Store:        appStore,
+		Events:       bus,
+		EventLog:     appStore,
+		DefaultModel: cfg.DefaultModel,
+		Permissions:  permissionService,
+		Limits: runtime.Limits{
+			MaxIterations: cfg.MaxIterations,
+			MaxToolCalls:  cfg.MaxToolCalls,
+			Timeout:       cfg.RunTimeout,
+		},
+	}
+	server := api.NewServer(appStore, bus, rt, permissionService)
+	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
+	log.Fatal(http.ListenAndServe(cfg.Addr(), server.Routes()))
+}

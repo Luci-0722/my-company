@@ -1,0 +1,145 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+)
+
+func TestHealth(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/health", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	}
+}
+
+func TestConversationMessageAndRun(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	created := performJSON(t, handler, http.MethodPost, "/v1/conversations", map[string]any{
+		"title": "测试会话",
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create conversation status = %d", created.Code)
+	}
+	var createdBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+
+	messageResponse := performJSON(t, handler, http.MethodPost, "/v1/conversations/"+string(createdBody.Conversation.ID)+"/messages", map[string]any{
+		"text": "你好",
+	})
+	if messageResponse.Code != http.StatusCreated {
+		t.Fatalf("create message status = %d", messageResponse.Code)
+	}
+	var messageBody struct {
+		Message domain.Message `json:"message"`
+	}
+	decodeBody(t, messageResponse, &messageBody)
+
+	runResponse := performJSON(t, handler, http.MethodPost, "/v1/runs", map[string]any{
+		"conversationId": createdBody.Conversation.ID,
+		"messageId":      messageBody.Message.ID,
+	})
+	if runResponse.Code != http.StatusAccepted {
+		t.Fatalf("create run status = %d", runResponse.Code)
+	}
+}
+
+func TestPermissionApprove(t *testing.T) {
+	service := permissions.NewInteractiveService()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan permissions.Decision, 1)
+	go func() {
+		decision, _ := service.Decide(ctx, permissions.Request{
+			ID:        "perm-1",
+			RunID:     "run-1",
+			CreatedAt: time.Now().UTC(),
+		})
+		done <- decision
+	}()
+	waitPermission(t, service, "perm-1")
+
+	server := NewServer(store.NewMemoryStore(), events.NewMemoryBus(), &runtime.Runtime{}, service)
+	response := performJSON(t, server.Routes(), http.MethodPost, "/v1/permissions/perm-1/approve", map[string]any{})
+	if response.Code != http.StatusOK {
+		t.Fatalf("approve status = %d", response.Code)
+	}
+	select {
+	case decision := <-done:
+		if !decision.Allowed {
+			t.Fatalf("decision.Allowed = false")
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("permission decision timed out")
+	}
+}
+
+func newTestServer() *Server {
+	memStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "ok"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    memStore,
+		Events:   bus,
+		EventLog: memStore,
+		Limits:   runtime.Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+	return NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+}
+
+func performJSON(t *testing.T, handler http.Handler, method string, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(method, path, bytes.NewReader(data))
+	request.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func decodeBody(t *testing.T, response *httptest.ResponseRecorder, out any) {
+	t.Helper()
+	if err := json.Unmarshal(response.Body.Bytes(), out); err != nil {
+		t.Fatalf("Unmarshal() error = %v body=%s", err, response.Body.String())
+	}
+}
+
+func waitPermission(t *testing.T, service *permissions.InteractiveService, id domain.ID) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, item := range service.List() {
+			if item.Request.ID == id {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("permission %s was not created", id)
+}

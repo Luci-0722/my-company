@@ -1,0 +1,500 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
+)
+
+// Limits 约束一次 agent run，避免循环无限执行。
+type Limits struct {
+	// MaxIterations 是一次 run 中允许的最大 LLM 轮次。
+	MaxIterations int
+	// MaxToolCalls 是一次 run 中允许的最大工具执行次数。
+	MaxToolCalls  int
+	// Timeout 是一次 run 的总墙钟时间预算。
+	Timeout       time.Duration
+}
+
+// RunInput 标识一次 run 使用的用户消息和模型设置。
+type RunInput struct {
+	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
+	RunID          domain.ID `json:"runId"`
+	// ConversationID 标识正在执行的会话。
+	ConversationID  domain.ID `json:"conversationId"`
+	// MessageID 标识启动本次 run 的用户消息。
+	MessageID       domain.ID `json:"messageId"`
+	// ModelName 覆盖或确认本次 run 使用的模型。
+	ModelName       string    `json:"modelName"`
+	// ReasoningEffort 承载供应商相关的推理强度偏好。
+	ReasoningEffort string   `json:"reasoningEffort"`
+}
+
+// Runtime 协调 agent loop 及其适配器依赖。
+type Runtime struct {
+	// LLM 负责流式输出模型结果。
+	LLM       llm.Client
+	// Tools 负责解析并执行 runtime 工具。
+	Tools     tools.Registry
+	// Store 持久化会话、消息和 run。
+	Store     store.Store
+	// Events 发布实时运行时事件。
+	Events    events.Publisher
+	// EventLog 持久化并回放 run 事件。
+	EventLog  events.ReplayStore
+	// Limits 配置 loop 终止条件和安全边界。
+	Limits    Limits
+	// DefaultModel 是会话未指定模型时使用的模型。
+	DefaultModel string
+	// Permissions 决定高风险工具调用是否允许执行。
+	Permissions permissions.Service
+}
+
+type modelTurn struct {
+	Text      string
+	ToolCalls []domain.ToolCall
+}
+
+var (
+	// ErrMissingDependency 表示 runtime 缺少必要适配器。
+	ErrMissingDependency = errors.New("missing runtime dependency")
+	// ErrMaxIterations 表示 agent loop 达到最大轮次限制。
+	ErrMaxIterations = errors.New("max iterations reached")
+	// ErrMaxToolCalls 表示 agent loop 达到最大工具调用限制。
+	ErrMaxToolCalls = errors.New("max tool calls reached")
+)
+
+// Run 从一条用户消息开始执行一次 agent run，直到进入终态。
+func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
+	limits := r.limits()
+	if limits.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limits.Timeout)
+		defer cancel()
+	}
+
+	state, err := r.loadState(ctx, input)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if err := r.startRun(ctx, state); err != nil {
+		return state.Run, err
+	}
+
+	for state.Iteration = 0; state.Iteration < limits.MaxIterations; state.Iteration++ {
+		turn, err := r.runModelTurn(ctx, state)
+		if err != nil {
+			if isContextCancelled(err) {
+				return state.Run, r.cancelRun(context.Background(), state, err)
+			}
+			return state.Run, r.failRun(ctx, state, err)
+		}
+		if len(turn.ToolCalls) == 0 {
+			if err := r.completeRun(ctx, state, turn.Text); err != nil {
+				return state.Run, err
+			}
+			return state.Run, nil
+		}
+		if err := r.persistAssistantTurn(ctx, state, turn); err != nil {
+			return state.Run, r.failRun(ctx, state, err)
+		}
+		if err := r.runTools(ctx, state, turn.ToolCalls); err != nil {
+			if isContextCancelled(err) {
+				return state.Run, r.cancelRun(context.Background(), state, err)
+			}
+			return state.Run, r.failRun(ctx, state, err)
+		}
+	}
+
+	return state.Run, r.failRun(ctx, state, ErrMaxIterations)
+}
+
+func (r *Runtime) loadState(ctx context.Context, input RunInput) (*domain.AgentState, error) {
+	if r.Store == nil || r.LLM == nil {
+		return nil, ErrMissingDependency
+	}
+	conversation, err := r.Store.GetConversation(ctx, input.ConversationID)
+	if err != nil {
+		return nil, err
+	}
+	if input.ModelName != "" {
+		conversation.ModelName = input.ModelName
+	}
+	if input.ReasoningEffort != "" {
+		conversation.ReasoningEffort = input.ReasoningEffort
+	}
+	messages, err := r.Store.ListMessages(ctx, input.ConversationID)
+	if err != nil {
+		return nil, err
+	}
+	run := domain.Run{
+		ID:             input.RunID,
+		ConversationID: input.ConversationID,
+		UserMessageID:  input.MessageID,
+		Status:         domain.RunQueued,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if run.ID == "" {
+		run.ID = domain.NewID("run")
+	}
+	if err := r.Store.CreateRun(ctx, run); err != nil {
+		return nil, err
+	}
+	return &domain.AgentState{
+		Conversation: conversation,
+		Run:          run,
+		Messages:     messages,
+	}, nil
+}
+
+func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error {
+	now := time.Now().UTC()
+	state.Run.Status = domain.RunRunning
+	state.Run.StartedAt = now
+	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+		return err
+	}
+	return r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
+		"runId": state.Run.ID,
+	})
+}
+
+func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
+	stream, err := r.LLM.Stream(ctx, llm.Request{
+		Model:    r.modelName(state),
+		Messages: state.Messages,
+		Tools:    r.toolSpecs(),
+	})
+	if err != nil {
+		return modelTurn{}, err
+	}
+	defer stream.Close()
+
+	var text strings.Builder
+	var toolCalls []domain.ToolCall
+	for {
+		chunk, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return modelTurn{}, err
+		}
+		switch chunk.Type {
+		case llm.ChunkText:
+			if chunk.Text == "" {
+				continue
+			}
+			text.WriteString(chunk.Text)
+			if err := r.publish(ctx, domain.EventAssistantDelta, state.Run.ID, map[string]any{
+				"text": chunk.Text,
+			}); err != nil {
+				return modelTurn{}, err
+			}
+		case llm.ChunkThinking:
+			if chunk.Text == "" {
+				continue
+			}
+			if err := r.publish(ctx, domain.EventAssistantThinking, state.Run.ID, map[string]any{
+				"text": chunk.Text,
+			}); err != nil {
+				return modelTurn{}, err
+			}
+		case llm.ChunkToolCall:
+			if chunk.ToolCall != nil {
+				toolCalls = append(toolCalls, *chunk.ToolCall)
+			}
+		case llm.ChunkDone:
+			return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+		}
+	}
+	return modelTurn{Text: text.String(), ToolCalls: toolCalls}, nil
+}
+
+func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, assistantText string) error {
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		Role:           domain.RoleAssistant,
+		Content:        textContent(assistantText),
+		RunID:          state.Run.ID,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := r.Store.AddMessage(ctx, message); err != nil {
+		return r.failRun(ctx, state, err)
+	}
+	state.Messages = append(state.Messages, message)
+	if err := r.publish(ctx, domain.EventAssistantCompleted, state.Run.ID, map[string]any{
+		"messageId": message.ID,
+	}); err != nil {
+		return r.failRun(ctx, state, err)
+	}
+
+	now := time.Now().UTC()
+	state.Run.Status = domain.RunCompleted
+	state.Run.FinishedAt = now
+	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+		return err
+	}
+	return r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
+		"runId": state.Run.ID,
+	})
+}
+
+func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		Role:           domain.RoleAssistant,
+		Content:        textContent(turn.Text),
+		ToolCalls:      turn.ToolCalls,
+		RunID:          state.Run.ID,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := r.Store.AddMessage(ctx, message); err != nil {
+		return err
+	}
+	state.Messages = append(state.Messages, message)
+	return nil
+}
+
+func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls []domain.ToolCall) error {
+	for _, call := range calls {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if state.ToolCalls >= r.limits().MaxToolCalls {
+			return ErrMaxToolCalls
+		}
+		state.ToolCalls++
+		if err := r.publish(ctx, domain.EventToolStarted, state.Run.ID, map[string]any{
+			"toolCallId": call.ID,
+			"name":       call.Name,
+			"arguments":  call.Arguments,
+		}); err != nil {
+			return err
+		}
+
+		result := r.executeTool(ctx, state, call)
+		message := domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: state.Conversation.ID,
+			Role:           domain.RoleTool,
+			Content:        textContent(result.Content),
+			ToolResult:     &result,
+			RunID:          state.Run.ID,
+			CreatedAt:      time.Now().UTC(),
+		}
+		if err := r.Store.AddMessage(ctx, message); err != nil {
+			return err
+		}
+		state.Messages = append(state.Messages, message)
+
+		eventType := domain.EventToolCompleted
+		if result.IsError {
+			eventType = domain.EventToolFailed
+		}
+		if err := r.publish(ctx, eventType, state.Run.ID, map[string]any{
+			"toolCallId": result.ToolCallID,
+			"name":       result.Name,
+			"content":    result.Content,
+			"isError":    result.IsError,
+		}); err != nil {
+			return err
+		}
+		if !result.IsError && call.Name == "write_file" {
+			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, map[string]any{
+				"path": call.Arguments["path"],
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+	if r.Tools == nil {
+		return toolError(call, "没有可用的工具注册表")
+	}
+	tool, ok := r.Tools.Get(call.Name)
+	if !ok {
+		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
+	}
+	spec := tool.Spec()
+	if spec.PermissionMode == tools.PermissionAsk {
+		decision, err := r.decideTool(ctx, state, call, spec)
+		if err != nil {
+			return toolError(call, err.Error())
+		}
+		if !decision.Allowed {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "工具调用未被授权"
+			}
+			return toolError(call, reason)
+		}
+	}
+	result, err := tool.Execute(ctx, tools.Execution{
+		Call:          call,
+		WorkspacePath: state.Conversation.WorkspacePath,
+		RunID:         state.Run.ID,
+	})
+	if err != nil {
+		return toolError(call, err.Error())
+	}
+	return result
+}
+
+func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
+	request := permissions.Request{
+		ID:            domain.NewID("perm"),
+		RunID:         state.Run.ID,
+		ToolCall:      call,
+		ToolSpec:      spec,
+		WorkspacePath: state.Conversation.WorkspacePath,
+		CreatedAt:     time.Now().UTC(),
+	}
+	if err := r.publish(ctx, domain.EventToolPermissionRequired, state.Run.ID, map[string]any{
+		"permissionId": request.ID,
+		"toolCallId": call.ID,
+		"name":       call.Name,
+		"arguments":  call.Arguments,
+		"toolSpec":   spec,
+	}); err != nil {
+		return permissions.Decision{}, err
+	}
+	if r.Permissions == nil {
+		return permissions.Decision{Allowed: false, Reason: "缺少权限服务"}, nil
+	}
+	return r.Permissions.Decide(ctx, request)
+}
+
+func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause error) error {
+	now := time.Now().UTC()
+	state.Run.Status = domain.RunFailed
+	state.Run.FinishedAt = now
+	state.Run.Error = cause.Error()
+	if r.Store != nil {
+		if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+			return err
+		}
+	}
+	if err := r.publish(ctx, domain.EventRunFailed, state.Run.ID, map[string]any{
+		"error": cause.Error(),
+	}); err != nil {
+		return err
+	}
+	return cause
+}
+
+func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause error) error {
+	now := time.Now().UTC()
+	state.Run.Status = domain.RunCancelled
+	state.Run.FinishedAt = now
+	state.Run.Error = cause.Error()
+	if r.Store != nil {
+		if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+			return err
+		}
+	}
+	if err := r.publish(ctx, domain.EventRunCancelled, state.Run.ID, map[string]any{
+		"error": cause.Error(),
+	}); err != nil {
+		return err
+	}
+	return cause
+}
+
+func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {
+	event := domain.Event{
+		ID:        domain.NewID("evt"),
+		Type:      eventType,
+		RunID:     runID,
+		Payload:   payload,
+		CreatedAt: time.Now().UTC(),
+	}
+	if r.EventLog != nil {
+		if err := r.EventLog.AppendEvent(ctx, event); err != nil {
+			return err
+		}
+	}
+	if r.Events != nil {
+		if err := r.Events.Publish(ctx, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Runtime) toolSpecs() []llm.ToolSpec {
+	if r.Tools == nil {
+		return nil
+	}
+	specs := r.Tools.List()
+	out := make([]llm.ToolSpec, 0, len(specs))
+	for _, spec := range specs {
+		out = append(out, llm.ToolSpec{
+			Name:        spec.Name,
+			Description: spec.Description,
+			Parameters:  spec.Parameters,
+		})
+	}
+	return out
+}
+
+func (r *Runtime) modelName(state *domain.AgentState) string {
+	if state.Conversation.ModelName != "" {
+		return state.Conversation.ModelName
+	}
+	if r.DefaultModel != "" {
+		return r.DefaultModel
+	}
+	return "gpt-5.4"
+}
+
+func (r *Runtime) limits() Limits {
+	limits := r.Limits
+	if limits.MaxIterations <= 0 {
+		limits.MaxIterations = 12
+	}
+	if limits.MaxToolCalls <= 0 {
+		limits.MaxToolCalls = 64
+	}
+	if limits.Timeout <= 0 {
+		limits.Timeout = 10 * time.Minute
+	}
+	return limits
+}
+
+func textContent(text string) []domain.ContentBlock {
+	if text == "" {
+		return nil
+	}
+	return []domain.ContentBlock{
+		{Type: domain.ContentText, Text: text},
+	}
+}
+
+func toolError(call domain.ToolCall, message string) domain.ToolResult {
+	return domain.ToolResult{
+		ToolCallID: call.ID,
+		Name:       call.Name,
+		Content:    message,
+		IsError:    true,
+	}
+}
+
+func isContextCancelled(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}

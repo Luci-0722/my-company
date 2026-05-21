@@ -1,0 +1,165 @@
+package store
+
+import (
+	"context"
+	"sync"
+
+	"nocode_go/internal/domain"
+)
+
+// MemoryStore 是用于开发和测试的内存持久化实现。
+type MemoryStore struct {
+	mu            sync.RWMutex
+	conversations map[domain.ID]domain.Conversation
+	messages      map[domain.ID][]domain.Message
+	runs          map[domain.ID]domain.Run
+	events        map[domain.ID][]domain.Event
+}
+
+// NewMemoryStore 创建一个空的内存 store。
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{
+		conversations: make(map[domain.ID]domain.Conversation),
+		messages:      make(map[domain.ID][]domain.Message),
+		runs:          make(map[domain.ID]domain.Run),
+		events:        make(map[domain.ID][]domain.Event),
+	}
+}
+
+// CreateConversation 持久化一个新会话。
+func (s *MemoryStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.conversations[conversation.ID] = conversation
+	return nil
+}
+
+// GetConversation 根据 ID 加载一个会话。
+func (s *MemoryStore) GetConversation(ctx context.Context, id domain.ID) (domain.Conversation, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Conversation{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	conversation, ok := s.conversations[id]
+	if !ok {
+		return domain.Conversation{}, ErrNotFound
+	}
+	return conversation, nil
+}
+
+// ListConversations 返回所有会话。
+func (s *MemoryStore) ListConversations(ctx context.Context) ([]domain.Conversation, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	conversations := make([]domain.Conversation, 0, len(s.conversations))
+	for _, conversation := range s.conversations {
+		conversations = append(conversations, conversation)
+	}
+	return conversations, nil
+}
+
+// UpdateConversation 持久化会话元数据变更。
+func (s *MemoryStore) UpdateConversation(ctx context.Context, conversation domain.Conversation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[conversation.ID]; !ok {
+		return ErrNotFound
+	}
+	s.conversations[conversation.ID] = conversation
+	return nil
+}
+
+// AddMessage 向会话记录追加一条消息。
+func (s *MemoryStore) AddMessage(ctx context.Context, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[message.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	s.messages[message.ConversationID] = append(s.messages[message.ConversationID], message)
+	return nil
+}
+
+// ListMessages 按写入顺序返回某个会话的消息。
+func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	messages := append([]domain.Message(nil), s.messages[conversationID]...)
+	return messages, nil
+}
+
+// CreateRun 持久化一个新 run。
+func (s *MemoryStore) CreateRun(ctx context.Context, run domain.Run) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runs[run.ID] = run
+	return nil
+}
+
+// GetRun 根据 ID 加载一个 run。
+func (s *MemoryStore) GetRun(ctx context.Context, id domain.ID) (domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Run{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	run, ok := s.runs[id]
+	if !ok {
+		return domain.Run{}, ErrNotFound
+	}
+	return run, nil
+}
+
+// UpdateRun 持久化 run 状态或元数据变更。
+func (s *MemoryStore) UpdateRun(ctx context.Context, run domain.Run) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.runs[run.ID]; !ok {
+		return ErrNotFound
+	}
+	s.runs[run.ID] = run
+	return nil
+}
+
+// AppendEvent 向事件日志追加一个事件。
+func (s *MemoryStore) AppendEvent(ctx context.Context, event domain.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events[event.RunID] = append(s.events[event.RunID], event)
+	return nil
+}
+
+// ListRunEvents 按追加顺序返回某个 run 的事件。
+func (s *MemoryStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]domain.Event(nil), s.events[runID]...), nil
+}

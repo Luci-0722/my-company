@@ -1,0 +1,209 @@
+package runtime
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
+)
+
+func TestRunCompletesTextResponse(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "你好"},
+			{Type: llm.ChunkText, Text: "，世界"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 2 {
+		t.Fatalf("len(messages) = %d, want 2", len(messages))
+	}
+	if got := messages[1].Content[0].Text; got != "你好，世界" {
+		t.Fatalf("assistant text = %q", got)
+	}
+
+	wantEvents := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventAssistantDelta,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), wantEvents)
+}
+
+func TestRunExecutesToolAndContinues(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: &scriptedClient{
+			streams: [][]llm.Chunk{
+				{
+					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+						ID:        "tool-1",
+						Name:      "echo",
+						Arguments: map[string]any{"text": "ok"},
+					}},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "工具返回 ok"},
+					{Type: llm.ChunkDone},
+				},
+			},
+		},
+		Tools:  tools.NewStaticRegistry(echoTool{}),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 4 {
+		t.Fatalf("len(messages) = %d, want 4", len(messages))
+	}
+	if messages[2].Role != domain.RoleTool {
+		t.Fatalf("messages[2].Role = %s, want %s", messages[2].Role, domain.RoleTool)
+	}
+	if got := messages[3].Content[0].Text; got != "工具返回 ok" {
+		t.Fatalf("final assistant text = %q", got)
+	}
+
+	wantEvents := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventToolStarted,
+		domain.EventToolCompleted,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), wantEvents)
+}
+
+func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
+	t.Helper()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            "conv-1",
+		Title:         "测试会话",
+		ThreadID:      "thread-1",
+		AgentType:     "main",
+		WorkspacePath: "/tmp",
+		ModelName:     "fake-model",
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := s.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	message := domain.Message{
+		ID:             "msg-1",
+		ConversationID: conversation.ID,
+		Role:           domain.RoleUser,
+		Content: []domain.ContentBlock{
+			{Type: domain.ContentText, Text: "hello"},
+		},
+		CreatedAt: now,
+	}
+	if err := s.AddMessage(ctx, message); err != nil {
+		t.Fatalf("AddMessage() error = %v", err)
+	}
+	return conversation, message
+}
+
+func assertEventTypes(t *testing.T, events []domain.Event, want []domain.EventType) {
+	t.Helper()
+	if len(events) != len(want) {
+		t.Fatalf("len(events) = %d, want %d; events = %#v", len(events), len(want), events)
+	}
+	for i := range want {
+		if events[i].Type != want[i] {
+			t.Fatalf("events[%d].Type = %s, want %s", i, events[i].Type, want[i])
+		}
+	}
+}
+
+type echoTool struct{}
+
+func (echoTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           "echo",
+		Description:    "返回 text 参数。",
+		PermissionMode: tools.PermissionNone,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"text": map[string]any{"type": "string"},
+			},
+		},
+	}
+}
+
+func (echoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	text, _ := exec.Call.Arguments["text"].(string)
+	return domain.ToolResult{
+		ToolCallID: exec.Call.ID,
+		Name:       exec.Call.Name,
+		Content:    text,
+	}, nil
+}
+
+type scriptedClient struct {
+	streams [][]llm.Chunk
+	calls   int
+}
+
+func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if c.calls >= len(c.streams) {
+		return llm.FakeClient{Chunks: []llm.Chunk{{Type: llm.ChunkDone}}}.Stream(ctx, req)
+	}
+	chunks := c.streams[c.calls]
+	c.calls++
+	return llm.FakeClient{Chunks: chunks}.Stream(ctx, req)
+}

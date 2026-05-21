@@ -1,0 +1,119 @@
+# Go Runtime 架构
+
+## 目标
+
+构建一个小而清晰的 Go agent runtime，不依赖 LangChain 或 LangGraph。核心 runtime 自己负责 agent loop、消息协议、工具执行、权限流、事件生成和持久化边界。
+
+## 非目标
+
+第一阶段不追求兼容旧 Python 后端或旧 Web 前端协议。这个仓库作为新项目推进，优先保证 Go 代码结构、领域模型和 runtime 内核足够干净。
+
+## 边界
+
+核心包不应该依赖 HTTP、SSE、SQLite 或具体 OpenAI SDK 细节。这些都属于适配层。
+
+```text
+HTTP/SSE API
+  -> Runtime
+    -> LLM Client
+    -> Tool Registry
+    -> Event Publisher
+    -> Store
+```
+
+## 第一条运行链路
+
+```text
+加载 conversation 和 messages
+  -> 创建 run
+  -> 发布 run.started
+  -> 流式调用模型
+  -> 发布 assistant.delta
+  -> 如果模型请求工具，执行工具并追加 tool result
+  -> 继续模型循环直到没有工具调用
+  -> 持久化 assistant message
+  -> 发布 assistant.completed
+  -> 发布 run.completed
+```
+
+## 初始包结构
+
+```text
+internal/domain   稳定领域类型。
+internal/runtime  Agent runtime 入口和 loop。
+internal/llm      模型适配器接口。
+internal/tools    工具接口和注册表。
+internal/events   事件发布和回放契约。
+internal/store    持久化契约。
+internal/api      HTTP API 和 SSE 输出。
+internal/permissions 工具授权边界。
+```
+
+## 模型适配
+
+`internal/llm` 是 runtime 的模型边界。第一版实现包含：
+
+- `llm.FakeClient`：用于本地开发和 runtime 测试。
+- `llm/openai.Client`：使用 OpenAI Chat Completions streaming 实现文本流和 function tool calls。
+
+虽然 OpenAI 官方已经提供更高层的 Responses API，但当前 runtime 自己掌控 agent loop 和工具回填，因此先使用更底层、行为更透明的 Chat Completions streaming 适配器。后续可以并行增加 Responses 适配器，不影响 runtime 内核。
+
+## 内建工具
+
+第一批内建工具包含：
+
+- `echo`：原样返回文本，用于验证工具链路。
+- `list_dir`：列出工作区内目录。
+- `read_file`：读取工作区内文本文件，并限制输出长度。
+- `write_file`：写入工作区内文本文件，权限模式为 `ask`。
+- `shell`：在工作区执行 shell 命令，权限模式为 `ask`。
+
+所有文件路径都会被限制在 workspace 内，防止工具越过工作区边界。
+
+## 权限系统
+
+工具通过 `PermissionMode` 声明默认风险级别：
+
+- `none`：无需授权。
+- `readonly`：只读工具，默认允许。
+- `ask`：高风险工具，执行前必须经过 `permissions.Service`。
+
+runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件，事件内包含 `permissionId`，然后调用权限服务阻塞等待审批结果。HTTP API 暴露待审批列表、批准和拒绝操作。
+
+## 环境变量
+
+```text
+NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
+NOCODE_PORT              HTTP 监听端口，默认 8765
+NOCODE_MODEL             默认模型，默认 gpt-5.4
+NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
+NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认 8
+NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认 32
+NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认 10m
+OPENAI_API_KEY           OpenAI API key；为空时使用 fake LLM
+OPENAI_BASE_URL          OpenAI 兼容接口 base URL
+```
+
+## 初始 HTTP 契约
+
+第一版 API 使用新的 `/v1` 契约，不兼容旧 Python 后端。
+
+```text
+GET  /health
+GET  /v1/conversations
+POST /v1/conversations
+GET  /v1/conversations/{conversationId}
+POST /v1/conversations/{conversationId}/messages
+POST /v1/runs
+GET  /v1/runs/{runId}/state
+GET  /v1/runs/{runId}/events
+GET  /v1/runs/{runId}/events?stream=false
+POST /v1/runs/{runId}/cancel
+GET  /v1/permissions
+POST /v1/permissions/{permissionId}/approve
+POST /v1/permissions/{permissionId}/reject
+```
+
+`POST /v1/runs` 会立即返回 `runId`，runtime 在后台执行。客户端随后通过 `/v1/runs/{runId}/events` 订阅 SSE；服务端会先回放已有事件，再推送后续事件。
+
+事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。

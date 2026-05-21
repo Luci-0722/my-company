@@ -1,0 +1,36 @@
+package store
+
+import (
+	"context"
+
+	"nocode_go/internal/domain"
+)
+
+// Store 是会话、消息和 run 的持久化边界。
+type Store interface {
+	// CreateConversation 持久化一个新会话。
+	CreateConversation(ctx context.Context, conversation domain.Conversation) error
+	// GetConversation 根据 ID 加载一个会话。
+	GetConversation(ctx context.Context, id domain.ID) (domain.Conversation, error)
+	// ListConversations 按存储层定义的顺序返回会话列表。
+	ListConversations(ctx context.Context) ([]domain.Conversation, error)
+	// UpdateConversation 持久化会话元数据变更。
+	UpdateConversation(ctx context.Context, conversation domain.Conversation) error
+
+	// AddMessage 向会话记录追加一条消息。
+	AddMessage(ctx context.Context, message domain.Message) error
+	// ListMessages 按对话顺序返回某个会话的消息。
+	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+
+	// CreateRun 持久化一个新 run。
+	CreateRun(ctx context.Context, run domain.Run) error
+	// GetRun 根据 ID 加载一个 run。
+	GetRun(ctx context.Context, id domain.ID) (domain.Run, error)
+	// UpdateRun 持久化 run 状态或元数据变更。
+	UpdateRun(ctx context.Context, run domain.Run) error
+
+	// AppendEvent 向事件日志追加一个事件。
+	AppendEvent(ctx context.Context, event domain.Event) error
+	// ListRunEvents 按追加顺序返回某个 run 的事件。
+	ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error)
+}
