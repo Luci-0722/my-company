@@ -1602,6 +1602,49 @@ body.resizing-sidebar {
   padding: 8px 10px;
 }
 
+.secret-input-wrap {
+  position: relative;
+}
+
+.secret-input-wrap input {
+  padding-right: 42px;
+}
+
+.secret-toggle-button {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #77776f;
+  cursor: pointer;
+  padding: 0;
+  transform: translateY(-50%);
+}
+
+.secret-toggle-button:hover,
+.secret-toggle-button:focus-visible {
+  border-color: #d2d2ca;
+  background: #f4f4f1;
+  color: #363632;
+  outline: 0;
+}
+
+.secret-toggle-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .field-hint {
   margin: 0;
   color: #9a9a92;
@@ -2167,6 +2210,7 @@ body.resizing-sidebar {
 .field input,
 .field select,
 .field textarea,
+.secret-toggle-button,
 .subagent-switcher select {
   border-color: var(--border-strong);
   background: var(--surface);

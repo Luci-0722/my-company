@@ -44,6 +44,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [maxOutputTokens, setMaxOutputTokens] = useState(4096);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingProvider, setDeletingProvider] = useState('');
@@ -64,6 +65,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setProviderName(provider.name);
     setBaseUrl(provider.baseUrl);
     setApiKey('');
+    setShowApiKey(false);
     setApiKeyConfigured(provider.apiKeyConfigured);
     setModel(provider.enabled ? selectedModel : '');
     setModels(provider.enabled && selectedModel ? [{ id: selectedModel, display_name: selectedModel }] : []);
@@ -202,6 +204,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       const settings = await saveModelSettings(providerName, baseUrl, apiKey, model, temperature, maxOutputTokens);
       setProviders(settings.providers);
       setApiKey('');
+      setShowApiKey(false);
       setApiKeyConfigured(settings.apiKeyConfigured);
       onSaved(settings);
       setMessage(`已保存：${settings.defaultModel}`);
@@ -557,14 +560,37 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
 
                     <label className="field">
                       <span>API Key</span>
-                      <input
-                        name="api_key"
-                        value={apiKey}
-                        onChange={(event) => setApiKey(event.target.value)}
-                        placeholder={apiKeyConfigured ? '已保存，留空则继续使用当前密钥' : '输入 API Key'}
-                        autoComplete="current-password"
-                        type="password"
-                      />
+                      <div className="secret-input-wrap">
+                        <input
+                          name="api_key"
+                          value={apiKey}
+                          onChange={(event) => setApiKey(event.target.value)}
+                          placeholder={apiKeyConfigured ? '已保存，留空则继续使用当前密钥' : '输入 API Key'}
+                          autoComplete="current-password"
+                          type={showApiKey ? 'text' : 'password'}
+                        />
+                        <button
+                          className="secret-toggle-button"
+                          type="button"
+                          onClick={() => setShowApiKey((current) => !current)}
+                          aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                          title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                        >
+                          {showApiKey ? (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M3 3l18 18" />
+                              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                              <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                              <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
                     </label>
 
                     <div className="settings-row">
