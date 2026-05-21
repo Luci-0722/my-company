@@ -175,6 +175,14 @@ const (
 	EventRunCancelled EventType = "run.cancelled"
 	// EventRuntimeTokenUsage 表示当前上下文 token 使用量。
 	EventRuntimeTokenUsage EventType = "runtime.token_usage"
+	// EventSubagentStarted 表示子代理开始执行。
+	EventSubagentStarted EventType = "subagent.started"
+	// EventSubagentDelta 表示子代理输出文本增量。
+	EventSubagentDelta EventType = "subagent.delta"
+	// EventSubagentCompleted 表示子代理执行完成。
+	EventSubagentCompleted EventType = "subagent.completed"
+	// EventSubagentCancelled 表示子代理被取消。
+	EventSubagentCancelled EventType = "subagent.cancelled"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。

@@ -68,6 +68,8 @@ type modelTurn struct {
 	ToolCalls []domain.ToolCall
 }
 
+const delegateToolName = "delegate_agent"
+
 var (
 	// ErrMissingDependency 表示 runtime 缺少必要适配器。
 	ErrMissingDependency = errors.New("missing runtime dependency")
@@ -446,6 +448,9 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 }
 
 func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+	if call.Name == delegateToolName {
+		return r.executeDelegateAgent(ctx, state, call)
+	}
 	if r.Tools == nil {
 		return toolError(call, "没有可用的工具注册表")
 	}
@@ -476,6 +481,98 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, cal
 		return toolError(call, err.Error())
 	}
 	return result
+}
+
+func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+	agentType := strings.TrimSpace(stringMapArg(call.Arguments, "agent_type", "agentType", "type"))
+	task := strings.TrimSpace(stringMapArg(call.Arguments, "task", "prompt", "input"))
+	if agentType == "" {
+		return toolError(call, "agent_type is required")
+	}
+	if task == "" {
+		return toolError(call, "task is required")
+	}
+	definition, ok := catalog.FindAgentDefinition(state.Conversation.WorkspacePath, agentType)
+	if !ok {
+		return toolError(call, fmt.Sprintf("unknown agent type: %s", agentType))
+	}
+	subagentID := string(call.ID)
+	if subagentID == "" {
+		subagentID = string(domain.NewID("subagent"))
+	}
+	basePayload := map[string]any{
+		"parent_tool_call_id": call.ID,
+		"subagent_id":         subagentID,
+		"subagent_type":       agentType,
+		"thread_id":           subagentID,
+	}
+	startPayload := clonePayload(basePayload)
+	startPayload["task"] = task
+	if err := r.publish(ctx, domain.EventSubagentStarted, state.Run.ID, map[string]any{"payload": startPayload}); err != nil {
+		return toolError(call, err.Error())
+	}
+	stream, err := r.LLM.Stream(ctx, llm.Request{
+		Model: r.modelName(state),
+		Messages: []domain.Message{
+			{
+				ID:             "subagent-system",
+				ConversationID: state.Conversation.ID,
+				Role:           domain.RoleSystem,
+				Content:        textContent(definition.Prompt),
+				CreatedAt:      time.Now().UTC(),
+			},
+			{
+				ID:             "subagent-task",
+				ConversationID: state.Conversation.ID,
+				Role:           domain.RoleUser,
+				Content:        textContent(task),
+				CreatedAt:      time.Now().UTC(),
+			},
+		},
+		Tools: nil,
+	})
+	if err != nil {
+		cancelPayload := clonePayload(basePayload)
+		cancelPayload["summary"] = err.Error()
+		_ = r.publish(ctx, domain.EventSubagentCancelled, state.Run.ID, map[string]any{"payload": cancelPayload})
+		return toolError(call, err.Error())
+	}
+	defer stream.Close()
+	var output strings.Builder
+	for {
+		chunk, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			cancelPayload := clonePayload(basePayload)
+			cancelPayload["summary"] = err.Error()
+			_ = r.publish(ctx, domain.EventSubagentCancelled, state.Run.ID, map[string]any{"payload": cancelPayload})
+			return toolError(call, err.Error())
+		}
+		if chunk.Type == llm.ChunkText && chunk.Text != "" {
+			output.WriteString(chunk.Text)
+			payload := clonePayload(basePayload)
+			payload["text"] = chunk.Text
+			if err := r.publish(ctx, domain.EventSubagentDelta, state.Run.ID, map[string]any{"payload": payload}); err != nil {
+				return toolError(call, err.Error())
+			}
+		}
+		if chunk.Type == llm.ChunkDone {
+			break
+		}
+	}
+	summary := output.String()
+	donePayload := clonePayload(basePayload)
+	donePayload["summary"] = summary
+	if err := r.publish(ctx, domain.EventSubagentCompleted, state.Run.ID, map[string]any{"payload": donePayload}); err != nil {
+		return toolError(call, err.Error())
+	}
+	return domain.ToolResult{
+		ToolCallID: call.ID,
+		Name:       call.Name,
+		Content:    summary,
+	}
 }
 
 func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
@@ -572,10 +669,10 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 }
 
 func (r *Runtime) toolSpecs() []llm.ToolSpec {
-	if r.Tools == nil {
-		return nil
+	specs := []tools.Spec{delegateToolSpec()}
+	if r.Tools != nil {
+		specs = append(specs, r.Tools.List()...)
 	}
-	specs := r.Tools.List()
 	out := make([]llm.ToolSpec, 0, len(specs))
 	for _, spec := range specs {
 		out = append(out, llm.ToolSpec{
@@ -585,6 +682,22 @@ func (r *Runtime) toolSpecs() []llm.ToolSpec {
 		})
 	}
 	return out
+}
+
+func delegateToolSpec() tools.Spec {
+	return tools.Spec{
+		Name:           delegateToolName,
+		Description:    "把一个明确的子任务委派给指定 agent_type 的子代理，并返回该子代理的总结。",
+		PermissionMode: tools.PermissionNone,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"agent_type": map[string]any{"type": "string", "description": "要委派的 agent 类型，例如 Explore、Plan 或项目自定义 agent。"},
+				"task":       map[string]any{"type": "string", "description": "需要子代理完成的具体任务。"},
+			},
+			"required": []string{"agent_type", "task"},
+		},
+	}
 }
 
 func (r *Runtime) modelName(state *domain.AgentState) string {
@@ -627,6 +740,25 @@ func toolError(call domain.ToolCall, message string) domain.ToolResult {
 		Content:    message,
 		IsError:    true,
 	}
+}
+
+func stringMapArg(values map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := values[key]; ok {
+			if text, ok := value.(string); ok {
+				return text
+			}
+		}
+	}
+	return ""
+}
+
+func clonePayload(payload map[string]any) map[string]any {
+	out := make(map[string]any, len(payload))
+	for key, value := range payload {
+		out[key] = value
+	}
+	return out
 }
 
 func isContextCancelled(err error) bool {

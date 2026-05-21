@@ -169,7 +169,7 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 1 || client.requests[0].Tools[0].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 2 || client.requests[0].Tools[0].Name != "delegate_agent" || client.requests[0].Tools[1].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }
@@ -209,6 +209,69 @@ description: 规划型 Agent
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "你是规划型 Agent") {
 		t.Fatalf("root agent prompt = %q", got)
 	}
+}
+
+func TestRunDelegatesToSubagent(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
+name: Explore
+description: 只读探索 Agent
+---
+你是探索 Agent。
+`)
+	runtime := Runtime{
+		LLM: &scriptedClient{
+			streams: [][]llm.Chunk{
+				{
+					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+						ID:        "delegate-1",
+						Name:      "delegate_agent",
+						Arguments: map[string]any{"agent_type": "Explore", "task": "看一下结构"},
+					}},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "结构清晰"},
+					{Type: llm.ChunkDone},
+				},
+				{
+					{Type: llm.ChunkText, Text: "已委派"},
+					{Type: llm.ChunkDone},
+				},
+			},
+		},
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	want := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventToolStarted,
+		domain.EventSubagentStarted,
+		domain.EventSubagentDelta,
+		domain.EventSubagentCompleted,
+		domain.EventToolCompleted,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), want)
 }
 
 func TestRunPublishesTokenUsage(t *testing.T) {
