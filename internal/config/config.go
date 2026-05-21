@@ -13,6 +13,7 @@ type Config struct {
 	Port          string
 	DefaultModel  string
 	StatePath     string
+	ModelConfig   string
 	MaxIterations int
 	MaxToolCalls  int
 	RunTimeout    time.Duration
@@ -25,6 +26,7 @@ func Load() Config {
 		Port:          envString("NOCODE_PORT", "8765"),
 		DefaultModel:  envString("NOCODE_MODEL", "openai/gpt-5.4"),
 		StatePath:     envString("NOCODE_STATE_PATH", ".nocode/state.json"),
+		ModelConfig:   envString("NOCODE_CONFIG_PATH", ""),
 		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 8),
 		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 32),
 		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 10*time.Minute),

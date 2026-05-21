@@ -63,6 +63,8 @@ internal/permissions 工具授权边界。
 
 主进程不再提供 fake 模型成功路径。没有配置 API key 或 provider 不存在时，run 会明确失败并把错误展示给前端。OpenAI、DeepSeek、GLM/智谱等 OpenAI-compatible provider 都通过前端保存的 provider 配置访问；`baseUrl` 会先裁剪到供应商基地址，再拼接 `/chat/completions`。
 
+启动时如果 Go JSON 状态仍是全新默认模型配置，后端会尝试导入 Python NoCode 的 `.nocode/config.yaml`，读取 `providers`、`default_model`、`temperature` 和 `max_tokens`。默认发现顺序是当前项目 `.nocode/config.yaml`、相邻的 `../nocode_agent/.nocode/config.yaml`，以及用户目录 `$HOME/.nocode/config.yaml`。导入只发生在默认空配置上，避免覆盖已经在 Go 前端里保存过的设置。
+
 ## 内建工具
 
 第一批内建工具包含：
@@ -101,6 +103,7 @@ runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件�
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
 NOCODE_MODEL             默认模型，格式 provider/model，默认 openai/gpt-5.4
+NOCODE_CONFIG_PATH       Python NoCode .nocode/config.yaml 路径，默认自动发现
 NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
 NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认 8
 NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认 32
