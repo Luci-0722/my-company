@@ -18,6 +18,7 @@ import (
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 func TestHealth(t *testing.T) {
@@ -149,6 +150,67 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("compat run did not complete")
+}
+
+func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	rt := &runtime.Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+				ID:        "write-1",
+				Name:      "write",
+				Arguments: map[string]any{"file_path": "permission.txt", "content": "blocked"},
+			}},
+			{Type: llm.ChunkDone},
+		}},
+		Tools:       tools.NewStaticRegistry(tools.WriteTool{}),
+		Store:       memStore,
+		Events:      bus,
+		EventLog:    memStore,
+		Permissions: service,
+		Limits:      runtime.Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+	server := NewServer(memStore, bus, rt, service)
+	handler := server.Routes()
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"agent_type":     "main",
+		"workspace_path": t.TempDir(),
+	})
+	var createdBody struct {
+		Conversation map[string]any `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversationID, _ := createdBody.Conversation["id"].(string)
+	messageResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/messages", map[string]any{
+		"content": "write",
+	})
+	var messageBody struct {
+		Message map[string]any `json:"message"`
+	}
+	decodeBody(t, messageResponse, &messageBody)
+	messageID, _ := messageBody.Message["id"].(string)
+
+	runResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/runs", map[string]any{
+		"message_id": messageID,
+	})
+	if runResponse.Code != http.StatusOK {
+		t.Fatalf("create run status = %d body=%s", runResponse.Code, runResponse.Body.String())
+	}
+	pending := waitPermissionForTool(t, service, "write-1")
+	if items := service.List(); len(items) != 1 {
+		t.Fatalf("pending permissions = %#v", items)
+	}
+	events := bus.Events()
+	if !hasEvent(events, domain.EventToolPermissionRequired) {
+		t.Fatalf("permission event not found: %#v", events)
+	}
+	if hasEvent(events, domain.EventToolCompleted) {
+		t.Fatalf("tool should not complete before approval: %#v", events)
+	}
+	service.Resolve(pending.Request.ID, permissions.Decision{Allowed: false, Reason: "test done"})
 }
 
 func TestPermissionApprove(t *testing.T) {
@@ -574,6 +636,30 @@ func waitPermission(t *testing.T, service *permissions.InteractiveService, id do
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("permission %s was not created", id)
+}
+
+func waitPermissionForTool(t *testing.T, service *permissions.InteractiveService, toolCallID domain.ID) permissions.Pending {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, item := range service.List() {
+			if item.Request.ToolCall.ID == toolCallID {
+				return item
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("permission for tool %s was not created", toolCallID)
+	return permissions.Pending{}
+}
+
+func hasEvent(events []domain.Event, eventType domain.EventType) bool {
+	for _, event := range events {
+		if event.Type == eventType {
+			return true
+		}
+	}
+	return false
 }
 
 func writeTestFile(t *testing.T, path string, content string) {
