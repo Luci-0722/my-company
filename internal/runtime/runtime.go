@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"nocode_go/internal/catalog"
@@ -82,6 +83,16 @@ type modelTurn struct {
 	Text      string
 	Thinking  string
 	ToolCalls []domain.ToolCall
+}
+
+type toolExecutionResult struct {
+	Call   domain.ToolCall
+	Result domain.ToolResult
+}
+
+type toolRunCoordinator struct {
+	mu                 sync.Mutex
+	pendingPermissions int
 }
 
 const delegateToolName = "delegate_agent"
@@ -454,14 +465,17 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 }
 
 func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls []domain.ToolCall) error {
+	if len(calls) == 0 {
+		return nil
+	}
+	if state.ToolCalls+len(calls) > r.limits().MaxToolCalls {
+		return ErrMaxToolCalls
+	}
+	state.ToolCalls += len(calls)
 	for _, call := range calls {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if state.ToolCalls >= r.limits().MaxToolCalls {
-			return ErrMaxToolCalls
-		}
-		state.ToolCalls++
 		if err := r.publish(ctx, domain.EventToolStarted, state.Run.ID, map[string]any{
 			"toolCallId": call.ID,
 			"name":       call.Name,
@@ -469,8 +483,28 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}); err != nil {
 			return err
 		}
+	}
 
-		result := r.executeTool(ctx, state, call)
+	results := make([]toolExecutionResult, len(calls))
+	var wg sync.WaitGroup
+	coordinator := &toolRunCoordinator{}
+	for index, call := range calls {
+		wg.Add(1)
+		go func(index int, call domain.ToolCall) {
+			defer wg.Done()
+			results[index] = toolExecutionResult{
+				Call:   call,
+				Result: r.executeTool(ctx, state, coordinator, call),
+			}
+		}(index, call)
+	}
+	wg.Wait()
+
+	for _, item := range results {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		result := item.Result
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: state.Conversation.ID,
@@ -497,8 +531,8 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}); err != nil {
 			return err
 		}
-		if !result.IsError && call.Name == "write_file" {
-			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, call, result)); err != nil {
+		if !result.IsError && item.Call.Name == "write_file" {
+			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
 				return err
 			}
 		}
@@ -506,7 +540,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 	return nil
 }
 
-func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
+func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall) domain.ToolResult {
 	if call.Name == delegateToolName {
 		return r.executeDelegateAgent(ctx, state, call)
 	}
@@ -519,7 +553,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, cal
 	}
 	spec := tool.Spec()
 	if spec.PermissionMode == tools.PermissionAsk {
-		decision, err := r.decideTool(ctx, state, call, spec)
+		decision, err := r.decideTool(ctx, state, coordinator, call, spec)
 		if err != nil {
 			return toolError(call, err.Error())
 		}
@@ -749,7 +783,7 @@ func (r *Runtime) executeReadonlySubagentTool(ctx context.Context, state *domain
 	return result
 }
 
-func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
+func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
 	request := permissions.Request{
 		ID:            domain.NewID("perm"),
 		RunID:         state.Run.ID,
@@ -770,14 +804,42 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, call
 	if r.Permissions == nil {
 		return permissions.Decision{Allowed: false, Reason: "缺少权限服务"}, nil
 	}
-	if err := r.setRunStatus(ctx, state, domain.RunWaitingPermission); err != nil {
+	if err := r.enterPermissionWait(ctx, state, coordinator); err != nil {
 		return permissions.Decision{}, err
 	}
 	decision, err := r.Permissions.Decide(ctx, request)
-	if restoreErr := r.setRunStatus(ctx, state, domain.RunRunning); restoreErr != nil && err == nil {
+	if restoreErr := r.leavePermissionWait(ctx, state, coordinator); restoreErr != nil && err == nil {
 		err = restoreErr
 	}
 	return decision, err
+}
+
+func (r *Runtime) enterPermissionWait(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator) error {
+	if coordinator == nil {
+		return r.setRunStatus(ctx, state, domain.RunWaitingPermission)
+	}
+	coordinator.mu.Lock()
+	defer coordinator.mu.Unlock()
+	coordinator.pendingPermissions++
+	if coordinator.pendingPermissions == 1 {
+		return r.setRunStatus(ctx, state, domain.RunWaitingPermission)
+	}
+	return nil
+}
+
+func (r *Runtime) leavePermissionWait(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator) error {
+	if coordinator == nil {
+		return r.setRunStatus(ctx, state, domain.RunRunning)
+	}
+	coordinator.mu.Lock()
+	defer coordinator.mu.Unlock()
+	if coordinator.pendingPermissions > 0 {
+		coordinator.pendingPermissions--
+	}
+	if coordinator.pendingPermissions == 0 {
+		return r.setRunStatus(ctx, state, domain.RunRunning)
+	}
+	return nil
 }
 
 func (r *Runtime) setRunStatus(ctx context.Context, state *domain.AgentState, status domain.RunStatus) error {

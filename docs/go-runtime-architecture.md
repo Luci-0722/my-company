@@ -29,7 +29,8 @@ HTTP/SSE API
   -> 发布 run.started
   -> 流式调用模型
   -> 发布 assistant.delta
-  -> 如果模型请求工具，执行工具并追加 tool result
+  -> 如果模型请求工具，并行执行同一轮 tool_calls
+  -> 按模型返回的 tool_calls 顺序追加 tool result
   -> 继续模型循环直到没有工具调用
   -> 持久化 assistant message
   -> 发布 assistant.completed
@@ -98,6 +99,8 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 - `ask`：高风险工具，执行前必须经过 `permissions.Service`。
 
 runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件，事件内包含 `permissionId`，然后调用权限服务阻塞等待审批结果。HTTP API 暴露待审批列表、批准和拒绝操作。
+
+同一轮模型返回的多个工具调用会并行执行，`tool.started` 会按模型返回顺序发布。工具执行完成后，runtime 会按原始 `tool_calls` 顺序写入 tool result 消息，再继续下一轮模型调用，避免并行完成顺序破坏模型协议上下文。
 
 ## 环境变量
 

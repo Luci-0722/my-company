@@ -570,6 +570,79 @@ func TestWriteFilePublishesDiff(t *testing.T) {
 	}
 }
 
+func TestRunExecutesToolCallsInParallel(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-a",
+					Name:      "block_a",
+					Arguments: map[string]any{},
+				}},
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-b",
+					Name:      "block_b",
+					Arguments: map[string]any{},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools: tools.NewStaticRegistry(
+			blockingTool{name: "block_a", started: started, release: release},
+			blockingTool{name: "block_b", started: started, release: release},
+		),
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+		done <- err
+	}()
+
+	seen := map[string]bool{}
+	for len(seen) < 2 {
+		select {
+		case name := <-started:
+			seen[name] = true
+		case <-time.After(time.Second):
+			t.Fatalf("tools did not start in parallel; seen=%#v", seen)
+		}
+	}
+	close(release)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Run() timed out")
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var toolResults []domain.ID
+	for _, message := range messages {
+		if message.Role == domain.RoleTool && message.ToolResult != nil {
+			toolResults = append(toolResults, message.ToolResult.ToolCallID)
+		}
+	}
+	if got, want := fmt.Sprint(toolResults), "[tool-a tool-b]"; got != want {
+		t.Fatalf("tool result order = %s, want %s", got, want)
+	}
+}
+
 func TestRunPublishesTokenUsage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -815,6 +888,36 @@ func (askEchoTool) Spec() tools.Spec {
 
 func (askEchoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
 	return echoTool{}.Execute(ctx, exec)
+}
+
+type blockingTool struct {
+	name    string
+	started chan<- string
+	release <-chan struct{}
+}
+
+func (t blockingTool) Spec() tools.Spec {
+	spec := echoTool{}.Spec()
+	spec.Name = t.name
+	return spec
+}
+
+func (t blockingTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	select {
+	case t.started <- t.name:
+	case <-ctx.Done():
+		return domain.ToolResult{}, ctx.Err()
+	}
+	select {
+	case <-t.release:
+	case <-ctx.Done():
+		return domain.ToolResult{}, ctx.Err()
+	}
+	return domain.ToolResult{
+		ToolCallID: exec.Call.ID,
+		Name:       exec.Call.Name,
+		Content:    t.name + " done",
+	}, nil
 }
 
 type scriptedClient struct {
