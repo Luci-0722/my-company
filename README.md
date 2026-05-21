@@ -140,7 +140,7 @@ NOCODE_CONFIG_PATH=/path/to/.nocode/config.yaml ./scripts/dev.sh
 GO_BIN=/path/to/go ./scripts/dev.sh
 ```
 
-## 构建 Windows 可执行程序
+## 构建可执行程序
 
 先构建前端：
 
@@ -151,16 +151,25 @@ npm run build
 cd ..
 ```
 
-再交叉编译 Windows 64 位程序：
+当前维护的发布平台为 Windows x64 和 macOS Apple Silicon。程序已内置对应平台的 `ripgrep`，无需用户额外安装 `rg`。
+
+构建 Windows x64：
 
 ```bash
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/windows-amd64/nocode.exe ./cmd/nocode
+```
+
+构建 macOS Apple Silicon：
+
+```bash
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/nocode ./cmd/nocode
 ```
 
 生成的程序位于：
 
 ```text
 dist/windows-amd64/nocode.exe
+dist/darwin-arm64/nocode
 ```
 
 ## 项目结构
