@@ -119,25 +119,23 @@ http://127.0.0.1:8765/
 
 ## 本地开发
 
-开发时可以使用脚本同时启动 Go 后端和 Vite 前端：
+开发时直接启动 Go 服务即可，服务会使用已构建的内嵌前端：
 
 ```bash
-./scripts/dev.sh
+go run ./cmd/nocode
 ```
 
 默认地址：
 
 ```text
-后端：http://127.0.0.1:8765
-前端：http://127.0.0.1:5174
+http://127.0.0.1:8765/
 ```
 
 常用覆盖项：
 
 ```bash
-NOCODE_PORT=18765 NOCODE_WEB_PORT=5175 ./scripts/dev.sh
-NOCODE_CONFIG_PATH=/path/to/.nocode/config.yaml ./scripts/dev.sh
-GO_BIN=/path/to/go ./scripts/dev.sh
+NOCODE_PORT=18765 go run ./cmd/nocode
+NOCODE_CONFIG_PATH=/path/to/.nocode/config.yaml go run ./cmd/nocode
 ```
 
 ## 构建可执行程序
