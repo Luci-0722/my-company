@@ -45,6 +45,10 @@ type compatSaveProxySettingsRequest struct {
 	NoProxy []string `json:"no_proxy"`
 }
 
+type compatPickWorkspaceRequest struct {
+	InitialPath string `json:"initial_path"`
+}
+
 type compatCreateConversationRequest struct {
 	Title         string `json:"title"`
 	AgentType     string `json:"agent_type"`

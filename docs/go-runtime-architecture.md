@@ -169,11 +169,18 @@ GET /api/agent-options
 
 `/api/agent-options` 会返回默认 `main`，并扫描可选内置 `bundled_agents`、`~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。
 
+以下工作区接口已经接入真实实现：
+
+```text
+GET  /api/workspace-options
+POST /api/workspace-options/pick-directory
+```
+
+`/api/workspace-options` 会返回当前工作目录和历史会话里出现过的 workspacePath。`pick-directory` 在 macOS 下通过系统目录选择器返回绝对路径；非 macOS 环境返回 `null`。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-GET     /api/workspace-options
-POST    /api/workspace-options/pick-directory
 GET     /api/channels
 POST    /api/channels/weixin/connect
 POST    /api/channels/weixin/disconnect

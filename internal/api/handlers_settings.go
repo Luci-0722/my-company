@@ -8,6 +8,7 @@ import (
 	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/workspaces"
 )
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -186,11 +187,30 @@ func (s *Server) handleCompatSkills(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCompatWorkspaceOptions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"workspaces": []map[string]string{{"path": ".", "label": "."}}})
+	options, err := workspaces.ListOptions(r.Context(), s.store)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspaces": options})
 }
 
 func (s *Server) handleCompatPickWorkspace(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"path": nil})
+	var req compatPickWorkspaceRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	path, err := workspaces.PickDirectory(req.InitialPath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if path == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"path": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": path})
 }
 
 func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {

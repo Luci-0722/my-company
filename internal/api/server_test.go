@@ -280,6 +280,36 @@ description: 只读探索代码库。
 	}
 }
 
+func TestCompatWorkspaceOptions(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	workspace := t.TempDir()
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"workspace_path": workspace,
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create conversation status = %d body=%s", created.Code, created.Body.String())
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/workspace-options", nil)
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("workspace options status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Workspaces []map[string]string `json:"workspaces"`
+	}
+	decodeBody(t, response, &body)
+	if len(body.Workspaces) < 2 {
+		t.Fatalf("workspace options length = %d body=%s", len(body.Workspaces), response.Body.String())
+	}
+	if got := body.Workspaces[1]["path"]; got != workspace {
+		t.Fatalf("workspace path = %q, want %q", got, workspace)
+	}
+}
+
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
