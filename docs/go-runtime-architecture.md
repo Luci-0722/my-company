@@ -80,7 +80,7 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 - `write_file`：Go 早期工具名，写入工作区内文本文件，权限模式为 `ask`。
 - `edit`：兼容 Python 后端工具名，基于精确文本匹配编辑文件，权限模式为 `ask`。
 - `glob`：兼容 Python 后端工具名，在工作区内执行 glob 搜索，按修改时间降序返回路径。
-- `grep`：兼容 Python 后端工具名，在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式。
+- `grep`：兼容 Python 后端工具名，优先调用跨平台的 `ripgrep`/`rg` 在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式；如果本机没有安装 `rg`，会回退到 Go 内置搜索实现。Windows 下会把 `rg` 返回的反斜杠路径规范化为 `/`。
 - `bash`：兼容 Python 后端工具名，在工作区执行 shell 命令，权限模式为 `ask`。
 - `shell`：Go 早期工具名，在工作区执行 shell 命令，权限模式为 `ask`。
 - `web_search`：兼容 Python 后端工具名，通过 DuckDuckGo HTML 搜索返回结果摘要。

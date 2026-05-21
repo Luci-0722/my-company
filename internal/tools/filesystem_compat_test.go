@@ -141,6 +141,59 @@ func TestGlobAndGrepSearchWorkspace(t *testing.T) {
 	if !strings.Contains(grepResult.Content, "src/app.go:2: func main() {}") {
 		t.Fatalf("expected grep match, got %q", grepResult.Content)
 	}
+
+	filesResult, err := GrepTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-files",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern":     "package",
+				"file_glob":   "*.go",
+				"output_mode": "files_with_matches",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(filesResult.Content) != "src/app.go" {
+		t.Fatalf("expected only matching go file, got %q", filesResult.Content)
+	}
+
+	countResult, err := GrepTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-count",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern":     "main",
+				"file_glob":   "*.go",
+				"output_mode": "count",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(countResult.Content, "src/app.go:2") {
+		t.Fatalf("expected count result, got %q", countResult.Content)
+	}
+}
+
+func TestNormalizeRipgrepWindowsPaths(t *testing.T) {
+	if got := normalizeRipgrepLine(`src\app.go:2:func main() {}`, grepOptions{OutputMode: "content"}); got != "src/app.go:2: func main() {}" {
+		t.Fatalf("content line = %q", got)
+	}
+	if got := normalizeRipgrepLine(`src\app.go`, grepOptions{OutputMode: "files_with_matches"}); got != "src/app.go" {
+		t.Fatalf("file line = %q", got)
+	}
+	if got := normalizeRipgrepLine(`src\app.go:2`, grepOptions{OutputMode: "count"}); got != "src/app.go:2" {
+		t.Fatalf("count line = %q", got)
+	}
+	if got := normalizeRipgrepLine(`src\app.go-2-func main() {}`, grepOptions{OutputMode: "content", ContextLines: 1}); got != "src/app.go-2-func main() {}" {
+		t.Fatalf("context line = %q", got)
+	}
 }
 
 func TestListDirSupportsRecursiveAndLimit(t *testing.T) {

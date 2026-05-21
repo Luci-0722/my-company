@@ -414,6 +414,125 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 	if opts.OutputMode != "content" && opts.OutputMode != "files_with_matches" && opts.OutputMode != "count" {
 		return "错误：output_mode 必须是 content、files_with_matches 或 count。", nil
 	}
+	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, opts); ok || err != nil {
+		return content, err
+	}
+	return grepWorkspaceFallback(ctx, workspace, opts)
+}
+
+func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
+	rgPath, err := exec.LookPath("rg")
+	if err != nil {
+		return "", false, nil
+	}
+	root, err := resolveWorkspacePath(workspace, "")
+	if err != nil {
+		return "", true, err
+	}
+	base, err := resolveWorkspacePath(workspace, opts.Path)
+	if err != nil {
+		return "", true, err
+	}
+	target := renderWorkspacePath(root, base)
+	if target == "." {
+		target = "."
+	}
+	args := []string{"--color=never", "--line-number", "--with-filename", "--no-heading"}
+	if opts.FileGlob != "" && opts.FileGlob != "*" {
+		args = append(args, "--glob", filepath.ToSlash(opts.FileGlob))
+	}
+	switch opts.OutputMode {
+	case "files_with_matches":
+		args = append(args, "--files-with-matches")
+	case "count":
+		args = append(args, "--count")
+	default:
+		if opts.ContextLines > 0 {
+			args = append(args, "-C", strconv.Itoa(opts.ContextLines))
+		}
+	}
+	args = append(args, opts.Pattern, target)
+	cmd := exec.CommandContext(ctx, rgPath, args...)
+	cmd.Dir = root
+	output, err := cmd.CombinedOutput()
+	content := strings.TrimRight(string(output), "\n")
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", true, ctxErr
+	}
+	if err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+			return "未找到匹配内容。", true, nil
+		}
+		if strings.TrimSpace(content) == "" {
+			content = err.Error()
+		}
+		return fmt.Sprintf("错误：ripgrep 搜索失败: %s", content), true, nil
+	}
+	if strings.TrimSpace(content) == "" {
+		return "未找到匹配内容。", true, nil
+	}
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		lines[i] = normalizeRipgrepLine(line, opts)
+	}
+	if opts.MaxMatches > 0 && len(lines) > opts.MaxMatches {
+		lines = append(lines[:opts.MaxMatches], fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
+	}
+	return trimToolOutput(strings.Join(lines, "\n"), 64*1024), true, nil
+}
+
+func normalizeRipgrepLine(line string, opts grepOptions) string {
+	switch opts.OutputMode {
+	case "files_with_matches":
+		return slashPath(line)
+	case "count":
+		index := strings.LastIndexByte(line, ':')
+		if index < 0 {
+			return slashPath(line)
+		}
+		return slashPath(line[:index]) + line[index:]
+	default:
+		if opts.ContextLines > 0 {
+			return normalizeRipgrepContextLine(line)
+		}
+		return normalizeRipgrepContentLine(line)
+	}
+}
+
+func normalizeRipgrepContentLine(line string) string {
+	first := strings.IndexByte(line, ':')
+	if first < 0 {
+		return slashPath(line)
+	}
+	second := strings.IndexByte(line[first+1:], ':')
+	if second < 0 {
+		return slashPath(line)
+	}
+	rest := line[first:]
+	second = strings.IndexByte(rest[1:], ':') + 1
+	if second+1 < len(rest) && rest[second+1] == ' ' {
+		return slashPath(line[:first]) + rest
+	}
+	return slashPath(line[:first]) + rest[:second+1] + " " + rest[second+1:]
+}
+
+func normalizeRipgrepContextLine(line string) string {
+	if line == "--" {
+		return line
+	}
+	index := strings.IndexAny(line, ":-")
+	if index < 0 {
+		return slashPath(line)
+	}
+	return slashPath(line[:index]) + line[index:]
+}
+
+func slashPath(path string) string {
+	path = strings.ReplaceAll(filepath.ToSlash(path), `\`, "/")
+	return strings.TrimPrefix(path, "./")
+}
+
+func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptions) (string, error) {
 	regex, err := regexp.Compile(opts.Pattern)
 	if err != nil {
 		return fmt.Sprintf("错误：无效正则: %s", err), nil
