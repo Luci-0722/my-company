@@ -27,9 +27,9 @@ func Load() Config {
 		DefaultModel:  envString("NOCODE_MODEL", "openai/gpt-5.4"),
 		StatePath:     envString("NOCODE_STATE_PATH", ".nocode/state.json"),
 		ModelConfig:   envString("NOCODE_CONFIG_PATH", ""),
-		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 8),
-		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 32),
-		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 10*time.Minute),
+		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),
+		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 0),
+		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 0),
 	}
 }
 

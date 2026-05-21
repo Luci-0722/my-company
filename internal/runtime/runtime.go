@@ -18,13 +18,13 @@ import (
 	"nocode_go/internal/tools"
 )
 
-// Limits 约束一次 agent run，避免循环无限执行。
+// Limits 约束一次 agent run。数值为 0 时表示不限制。
 type Limits struct {
-	// MaxIterations 是一次 run 中允许的最大 LLM 轮次。
+	// MaxIterations 是一次 run 中允许的最大 LLM 轮次；0 表示不限制。
 	MaxIterations int
-	// MaxToolCalls 是一次 run 中允许的最大工具执行次数。
+	// MaxToolCalls 是一次 run 中允许的最大工具执行次数；0 表示不限制。
 	MaxToolCalls int
-	// Timeout 是一次 run 的总墙钟时间预算。
+	// Timeout 是一次 run 的总墙钟时间预算；0 表示不限制。
 	Timeout time.Duration
 	// MaxModelRetries 是单次模型调用失败后的最大重试次数。
 	MaxModelRetries int
@@ -132,7 +132,7 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 		return state.Run, err
 	}
 
-	for state.Iteration = 0; state.Iteration < limits.MaxIterations; state.Iteration++ {
+	for state.Iteration = 0; limits.MaxIterations <= 0 || state.Iteration < limits.MaxIterations; state.Iteration++ {
 		turn, err := r.runModelTurn(ctx, state)
 		if err != nil {
 			if isContextCancelled(err) {
@@ -478,7 +478,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 	if len(calls) == 0 {
 		return nil
 	}
-	if state.ToolCalls+len(calls) > r.limits().MaxToolCalls {
+	if maxToolCalls := r.limits().MaxToolCalls; maxToolCalls > 0 && state.ToolCalls+len(calls) > maxToolCalls {
 		return ErrMaxToolCalls
 	}
 	state.ToolCalls += len(calls)
@@ -661,7 +661,7 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 	}
 	var summary strings.Builder
 	limits := r.limits()
-	for iteration := 0; iteration < limits.MaxIterations; iteration++ {
+	for iteration := 0; limits.MaxIterations <= 0 || iteration < limits.MaxIterations; iteration++ {
 		turn, err := r.runSubagentModelTurn(ctx, state, basePayload, messages)
 		if err != nil {
 			return "", err
@@ -987,15 +987,6 @@ func (r *Runtime) modelName(state *domain.AgentState) string {
 
 func (r *Runtime) limits() Limits {
 	limits := r.Limits
-	if limits.MaxIterations <= 0 {
-		limits.MaxIterations = 12
-	}
-	if limits.MaxToolCalls <= 0 {
-		limits.MaxToolCalls = 64
-	}
-	if limits.Timeout <= 0 {
-		limits.Timeout = 10 * time.Minute
-	}
 	if limits.MaxModelRetries < 0 {
 		limits.MaxModelRetries = 0
 	}

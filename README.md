@@ -65,9 +65,9 @@ NOCODE_PORT              HTTP 监听端口，默认 8765
 NOCODE_MODEL             默认模型，默认 openai/gpt-5.4
 NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
 NOCODE_CONFIG_PATH       旧版 NoCode config.yaml 路径，默认自动发现
-NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认 8
-NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认 32
-NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认 10m
+NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制
+NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认不限制
+NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制
 ```
 
 ## 主要能力
