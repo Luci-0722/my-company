@@ -23,6 +23,7 @@ import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { SettingsPanel } from './components/SettingsPanel';
 import type { AgentEvent, Conversation, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, SubagentView, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import packageInfo from '../package.json';
 
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
 
@@ -1169,6 +1170,7 @@ function App() {
             >{activeConversation?.title ?? '暂无对话'}</h1>
           </div>
           <div className="topbar-actions">
+            <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>
             <div className="subagent-switcher">
               <select id="subagent-view" value={activeSubagentId} onChange={(event) => setActiveSubagentId(event.target.value)}>
                 <option value="main">主会话</option>

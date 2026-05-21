@@ -457,7 +457,7 @@ export function Composer({
                     type="button"
                   >
                     <span className={`permission-glyph ${option.icon}`} aria-hidden="true" />
-                    <span>
+                    <span className="permission-option-copy">
                       <strong>{option.label}</strong>
                       <small>{option.detail}</small>
                     </span>
