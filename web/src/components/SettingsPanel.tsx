@@ -266,7 +266,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     }
     setProviders((current) =>
       current.map((item) =>
-        item.name === providerName ? { ...item, name: cleaned } : item,
+        item.name === selectedProviderName ? { ...item, name: cleaned } : item,
       ),
     );
   }

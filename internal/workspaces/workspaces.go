@@ -2,6 +2,7 @@ package workspaces
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,12 +44,40 @@ func ListOptions(ctx context.Context, store store.Store) ([]Option, error) {
 
 // PickDirectory 打开系统目录选择器；不支持的环境返回空字符串。
 func PickDirectory(initialPath string) (string, error) {
-	if runtime.GOOS != "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
+		return pickDirectoryDarwin(initialPath)
+	case "windows":
+		return pickDirectoryWindows(initialPath)
+	default:
 		return "", nil
 	}
+}
+
+func pickDirectoryDarwin(initialPath string) (string, error) {
 	start := initialPickerPath(initialPath)
 	script := `POSIX path of (choose folder with prompt "选择工作区目录" default location POSIX file "` + escapeAppleScript(start) + `")`
 	output, err := exec.Command("osascript", "-e", script).Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
+func pickDirectoryWindows(initialPath string) (string, error) {
+	start := initialPickerPath(initialPath)
+	script := fmt.Sprintf(`
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = '选择工作区目录'
+$dialog.ShowNewFolderButton = $true
+$dialog.SelectedPath = %s
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  Write-Output $dialog.SelectedPath
+}
+`, powershellString(start))
+	output, err := exec.Command("powershell.exe", "-NoProfile", "-STA", "-Command", script).Output()
 	if err != nil {
 		return "", err
 	}
@@ -67,6 +96,10 @@ func initialPickerPath(initialPath string) string {
 		return home
 	}
 	return "."
+}
+
+func powershellString(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }
 
 func escapeAppleScript(value string) string {
