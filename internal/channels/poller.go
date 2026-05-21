@@ -1,0 +1,205 @@
+package channels
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"nocode_go/internal/store"
+)
+
+const defaultWeixinIdleDelay = time.Second
+const defaultWeixinErrorBackoff = 3 * time.Second
+const defaultWeixinMaxErrorBackoff = time.Minute
+
+// Poller 持续拉取微信入站消息并交给 Router。
+type Poller struct {
+	store           store.Store
+	router          *Router
+	client          WeixinClient
+	workspacePath   string
+	idleDelay       time.Duration
+	errorBackoff    time.Duration
+	maxErrorBackoff time.Duration
+
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	running bool
+}
+
+// PollerOption 调整微信轮询服务配置。
+type PollerOption func(*Poller)
+
+// WithPollerWorkspace 设置新建渠道会话时使用的 workspace。
+func WithPollerWorkspace(workspacePath string) PollerOption {
+	return func(p *Poller) {
+		p.workspacePath = workspacePath
+	}
+}
+
+// WithPollerDelays 设置空轮询和错误退避延迟，主要用于测试。
+func WithPollerDelays(idleDelay time.Duration, errorBackoff time.Duration, maxErrorBackoff time.Duration) PollerOption {
+	return func(p *Poller) {
+		p.idleDelay = idleDelay
+		p.errorBackoff = errorBackoff
+		p.maxErrorBackoff = maxErrorBackoff
+	}
+}
+
+// NewWeixinPoller 创建微信消息轮询服务。
+func NewWeixinPoller(store store.Store, router *Router, client WeixinClient, options ...PollerOption) *Poller {
+	poller := &Poller{
+		store:           store,
+		router:          router,
+		client:          client,
+		idleDelay:       defaultWeixinIdleDelay,
+		errorBackoff:    defaultWeixinErrorBackoff,
+		maxErrorBackoff: defaultWeixinMaxErrorBackoff,
+	}
+	for _, option := range options {
+		option(poller)
+	}
+	return poller
+}
+
+// Start 启动后台轮询；没有 bot token 或已经运行时返回 false。
+func (p *Poller) Start(ctx context.Context) bool {
+	if !p.hasBotToken(ctx) {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.running {
+		return false
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	p.cancel = cancel
+	p.running = true
+	go p.loop(runCtx)
+	return true
+}
+
+// Stop 停止后台轮询。
+func (p *Poller) Stop() {
+	p.mu.Lock()
+	cancel := p.cancel
+	p.cancel = nil
+	p.running = false
+	p.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// Running 返回轮询是否正在运行。
+func (p *Poller) Running() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.running
+}
+
+// FetchOnce 拉取并路由一轮微信更新。
+func (p *Poller) FetchOnce(ctx context.Context) (int, bool, error) {
+	settings, err := p.store.GetSettings(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	botToken := WeixinBotToken(settings.Channels)
+	if botToken == "" {
+		return 0, false, nil
+	}
+	updates, err := p.client.FetchUpdates(ctx, botToken, WeixinUpdateCursor(settings.Channels))
+	if err != nil {
+		return 0, false, err
+	}
+	if updates.SessionExpired {
+		settings.Channels = ExpireWeixinSession(settings.Channels)
+		if err := p.store.SaveSettings(ctx, settings); err != nil {
+			return 0, true, err
+		}
+		return 0, true, nil
+	}
+	settings.Channels = SaveWeixinUpdateCursor(settings.Channels, updates.Cursor)
+	if err := p.store.SaveSettings(ctx, settings); err != nil {
+		return 0, false, err
+	}
+	for _, message := range updates.Messages {
+		if _, err := p.router.RouteMessage(ctx, message, p.workspacePath); err != nil {
+			return 0, false, err
+		}
+	}
+	return len(updates.Messages), false, nil
+}
+
+func (p *Poller) hasBotToken(ctx context.Context) bool {
+	settings, err := p.store.GetSettings(ctx)
+	if err != nil {
+		return false
+	}
+	return WeixinBotToken(settings.Channels) != ""
+}
+
+func (p *Poller) loop(ctx context.Context) {
+	defer p.markStopped()
+	consecutiveErrors := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+		count, expired, err := p.FetchOnce(ctx)
+		if expired {
+			return
+		}
+		if err != nil {
+			consecutiveErrors++
+			if !sleepContext(ctx, p.backoff(consecutiveErrors)) {
+				return
+			}
+			continue
+		}
+		consecutiveErrors = 0
+		if count == 0 && p.idleDelay > 0 {
+			if !sleepContext(ctx, p.idleDelay) {
+				return
+			}
+		}
+	}
+}
+
+func (p *Poller) markStopped() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.running = false
+	p.cancel = nil
+}
+
+func (p *Poller) backoff(consecutiveErrors int) time.Duration {
+	backoff := p.errorBackoff
+	if backoff <= 0 {
+		backoff = defaultWeixinErrorBackoff
+	}
+	for i := 1; i < consecutiveErrors; i++ {
+		backoff *= 2
+	}
+	maxBackoff := p.maxErrorBackoff
+	if maxBackoff <= 0 {
+		maxBackoff = defaultWeixinMaxErrorBackoff
+	}
+	if backoff > maxBackoff {
+		return maxBackoff
+	}
+	return backoff
+}
+
+func sleepContext(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}

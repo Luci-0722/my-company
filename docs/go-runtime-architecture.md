@@ -223,9 +223,10 @@ Go 版当前支持两种微信连接方式：传入 `bot_token` 时直接置为 
 
 通道路由器已经接入 Go runtime：解析后的 `ChannelMessage` 会先用 `seenMessages` 去重；未绑定的外部聊天会创建本地 conversation 并写入 `bindings`；随后写入 user message 并异步启动 runtime run。重复外部聊天会复用同一个本地 conversation。
 
+微信轮询服务已经接入主进程和设置接口：服务启动时如果 JSON store 中已有 bot token，会自动恢复 `getupdates` 监听；微信 connect 或二维码确认登录后会启动轮询；disconnect 会停止轮询。每轮成功拉取后会保存 `get_updates_buf` 游标，登录失效时会把微信连接状态改回 disconnected。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-微信消息轮询循环
 微信出站回复
 ```

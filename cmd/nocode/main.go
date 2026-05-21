@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"nocode_go/internal/api"
+	"nocode_go/internal/channels"
 	"nocode_go/internal/config"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
@@ -55,6 +56,10 @@ func main() {
 		},
 	}
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	channelRouter := channels.NewRouter(appStore, rt)
+	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, channels.NewWeixinClientFromEnv())
+	server.SetWeixinPoller(weixinPoller)
+	_ = weixinPoller.Start(context.Background())
 	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
 	log.Fatal(http.ListenAndServe(cfg.Addr(), server.Routes()))
 }

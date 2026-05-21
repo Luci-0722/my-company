@@ -243,11 +243,15 @@ func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
 		settings.Channels = channels.ConnectWeixin(r.Context(), settings.Channels, req.BotToken)
 	case strings.HasSuffix(r.URL.Path, "/disconnect"):
 		settings.Channels = channels.DisconnectWeixin(settings.Channels)
+		if s.weixinPoller != nil {
+			s.weixinPoller.Stop()
+		}
 	}
 	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.startWeixinPollerIfConnected()
 	connection := channels.PublicConnections(settings.Channels)[0]
 	writeJSON(w, http.StatusOK, map[string]any{"channel": connection})
 }
@@ -264,8 +268,16 @@ func (s *Server) handleCompatWeixinPoll(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.startWeixinPollerIfConnected()
 	connection := channels.PublicConnections(settings.Channels)[0]
 	writeJSON(w, http.StatusOK, map[string]any{"channel": connection, "status": status})
+}
+
+func (s *Server) startWeixinPollerIfConnected() {
+	if s.weixinPoller == nil {
+		return
+	}
+	_ = s.weixinPoller.Start(context.Background())
 }
 
 func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched []modelcatalog.Option) []modelcatalog.Option {
