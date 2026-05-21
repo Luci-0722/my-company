@@ -1,0 +1,889 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { connectWeixin, disconnectWeixin, fetchModelOptions, listChannels, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
+import type { ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings } from '../types/events';
+
+type SettingsTab = 'appearance' | 'model' | 'channels' | 'mcp' | 'proxy';
+type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
+
+const THEME_OPTIONS: Array<{ id: ThemeMode; name: string; description: string; swatches: string[] }> = [
+  { id: 'light', name: '默认浅色', description: '当前浅色工作台', swatches: ['#ffffff', '#f4f4f3', '#1580ff'] },
+  { id: 'light-plus', name: 'Light+', description: 'VS Code 经典浅色', swatches: ['#ffffff', '#f3f3f3', '#006ab1'] },
+  { id: 'dark', name: '默认深色', description: '当前深色工作台', swatches: ['#111316', '#202328', '#4e9bff'] },
+  { id: 'dark-plus', name: 'Dark+', description: 'VS Code 经典深色', swatches: ['#1e1e1e', '#252526', '#007acc'] },
+  { id: 'github-dark', name: 'GitHub Dark', description: '低饱和代码阅读', swatches: ['#0d1117', '#161b22', '#58a6ff'] },
+  { id: 'one-dark-pro', name: 'One Dark Pro', description: '柔和冷色暗面板', swatches: ['#282c34', '#21252b', '#61afef'] },
+  { id: 'monokai', name: 'Monokai', description: '高对比暖色强调', swatches: ['#272822', '#1f201b', '#f92672'] },
+  { id: 'solarized-dark', name: 'Solarized Dark', description: '低对比护眼暗色', swatches: ['#002b36', '#073642', '#268bd2'] },
+];
+
+const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
+  disconnected: '未连接',
+  pending: '待确认',
+  connected: '已连接',
+  error: '异常',
+};
+
+type Props = {
+  open: boolean;
+  theme: ThemeMode;
+  chatFontSize: number;
+  onThemeChange: (theme: ThemeMode) => void;
+  onChatFontSizeChange: (size: number) => void;
+  onClose: () => void;
+  onSaved: (settings: ModelSettings) => void;
+};
+
+export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved }: Props) {
+  const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [providers, setProviders] = useState<ProviderSettings[]>([]);
+  const [providerName, setProviderName] = useState('custom');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [model, setModel] = useState('');
+  const [temperature, setTemperature] = useState(0.7);
+  const [maxOutputTokens, setMaxOutputTokens] = useState(4096);
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [proxyHttp, setProxyHttp] = useState('');
+  const [proxyHttps, setProxyHttps] = useState('');
+  const [proxyNoProxy, setProxyNoProxy] = useState('');
+  const [proxySaving, setProxySaving] = useState(false);
+  const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
+  const [mcpServerName, setMcpServerName] = useState('');
+  const [mcpSaving, setMcpSaving] = useState(false);
+  const [channels, setChannels] = useState<ChannelConnection[]>([]);
+  const [channelLoading, setChannelLoading] = useState(false);
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  function selectProvider(provider: ProviderSettings, selectedModel = '') {
+    setProviderName(provider.name);
+    setBaseUrl(provider.baseUrl);
+    setApiKey('');
+    setApiKeyConfigured(provider.apiKeyConfigured);
+    setModel(provider.enabled ? selectedModel : '');
+    setModels(provider.enabled && selectedModel ? [{ id: selectedModel, display_name: selectedModel }] : []);
+  }
+
+  function activeMcpServer() {
+    return mcpServers.find((server) => server.name === mcpServerName) ?? mcpServers[0];
+  }
+
+  function updateActiveMcpServer(patch: Partial<McpServerSettings>) {
+    const active = activeMcpServer();
+    if (!active) {
+      return;
+    }
+    setMcpServers((current) =>
+      current.map((server) =>
+        server.name === active.name ? { ...server, ...patch } : server,
+      ),
+    );
+    if (patch.name !== undefined) {
+      setMcpServerName(patch.name);
+    }
+  }
+
+  function updateChannel(channel: ChannelConnection) {
+    setChannels((current) => {
+      if (current.some((item) => item.id === channel.id)) {
+        return current.map((item) => item.id === channel.id ? channel : item);
+      }
+      return [...current, channel];
+    });
+  }
+
+  async function refreshChannels() {
+    setChannelLoading(true);
+    try {
+      setChannels(await listChannels());
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setChannelLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setError('');
+    setMessage('');
+    setProxyHttp('');
+    setProxyHttps('');
+    setProxyNoProxy('');
+    loadModelSettings()
+      .then((settings) => {
+        const nextProviders = settings.providers.length > 0
+          ? settings.providers
+          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        setProviders(nextProviders);
+        setTemperature(settings.temperature);
+        setMaxOutputTokens(settings.maxOutputTokens);
+        const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
+        selectProvider(active, settings.model);
+      })
+      .catch((caught) => setError(String(caught)));
+    loadProxySettings()
+      .then((proxy) => {
+        setProxyHttp(proxy.http);
+        setProxyHttps(proxy.https);
+        setProxyNoProxy(proxy.noProxy.join(', '));
+      })
+      .catch(() => {});
+    loadMcpSettings()
+      .then((settings) => {
+        setMcpServers(settings.servers);
+        setMcpServerName(settings.servers[0]?.name ?? '');
+      })
+      .catch(() => {});
+    refreshChannels();
+  }, [open]);
+
+  useEffect(() => {
+    const weixin = channels.find((channel) => channel.id === 'weixin');
+    if (!open || weixin?.status !== 'pending' || !weixin.qrPayload) {
+      return;
+    }
+    let stopped = false;
+    const timer = window.setInterval(() => {
+      pollWeixinLogin()
+        .then((channel) => {
+          if (!stopped) {
+            updateChannel(channel);
+            setError('');
+          }
+        })
+        .catch((caught) => {
+          if (!stopped) {
+            setError(String(caught));
+          }
+        });
+    }, 2500);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [channels, open]);
+
+  if (!open) {
+    return null;
+  }
+
+  async function fetchModels() {
+    setLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      const next = await fetchModelOptions(providerName, baseUrl, apiKey);
+      setModels(next);
+      if (next.length > 0 && !next.some((item) => item.id === model)) {
+        setModel(next[0].id);
+      }
+      setMessage(`已拉取 ${next.length} 个模型`);
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await saveModelSettings(providerName, baseUrl, apiKey, model, temperature, maxOutputTokens);
+      setProviders(settings.providers);
+      setApiKey('');
+      setApiKeyConfigured(settings.apiKeyConfigured);
+      onSaved(settings);
+      setMessage(`已保存：${settings.defaultModel}`);
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function addProvider() {
+    let index = providers.length + 1;
+    let name = `provider${index}`;
+    while (providers.some((item) => item.name === name)) {
+      index += 1;
+      name = `provider${index}`;
+    }
+    const next = { name, baseUrl: '', apiKeyConfigured: false, enabled: false };
+    setProviders((current) => [...current, next]);
+    selectProvider(next);
+    setMessage('');
+    setError('');
+  }
+
+  function updateProviderName(value: string) {
+    const cleaned = value.trim();
+    setProviderName(value);
+    if (!cleaned) {
+      return;
+    }
+    setProviders((current) =>
+      current.map((item) =>
+        item.name === providerName ? { ...item, name: cleaned } : item,
+      ),
+    );
+  }
+
+  async function submitProxy(event: FormEvent) {
+    event.preventDefault();
+    setProxySaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const noProxy = proxyNoProxy.split(',').map((item) => item.trim()).filter(Boolean);
+      const settings = await saveProxySettings(proxyHttp, proxyHttps, noProxy);
+      setProxyHttp(settings.http);
+      setProxyHttps(settings.https);
+      setProxyNoProxy(settings.noProxy.join(', '));
+      setMessage('代理设置已保存');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setProxySaving(false);
+    }
+  }
+
+  function addMcpServer() {
+    let index = mcpServers.length + 1;
+    let name = `mcp${index}`;
+    while (mcpServers.some((server) => server.name === name)) {
+      index += 1;
+      name = `mcp${index}`;
+    }
+    const next: McpServerSettings = {
+      name,
+      type: 'stdio',
+      command: '',
+      url: '',
+      args: [],
+      env: [],
+      passEnv: [],
+      bearerTokenEnv: '',
+      headers: [],
+      envHeaders: [],
+      cwd: '',
+      enabled: true,
+    };
+    setMcpServers((current) => [...current, next]);
+    setMcpServerName(name);
+    setMessage('');
+    setError('');
+  }
+
+  function removeMcpServer(name: string) {
+    setMcpServers((current) => {
+      const next = current.filter((server) => server.name !== name);
+      setMcpServerName(next[0]?.name ?? '');
+      return next;
+    });
+  }
+
+  async function submitMcp(event: FormEvent) {
+    event.preventDefault();
+    setMcpSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await saveMcpSettings(mcpServers);
+      setMcpServers(settings.servers);
+      setMcpServerName(settings.servers[0]?.name ?? '');
+      setMessage('MCP 服务器设置已保存');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setMcpSaving(false);
+    }
+  }
+
+  async function handleConnectWeixin() {
+    setChannelBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const channel = await connectWeixin();
+      updateChannel(channel);
+      setMessage(channel.status === 'pending' ? '请使用微信扫码确认登录' : '微信机器人已连接');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setChannelBusy(false);
+    }
+  }
+
+  async function handleDisconnectWeixin() {
+    setChannelBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const channel = await disconnectWeixin();
+      updateChannel(channel);
+      setMessage('微信机器人已断开');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setChannelBusy(false);
+    }
+  }
+
+  function submitSettingsForm(event: FormEvent) {
+    if (tab === 'proxy') {
+      submitProxy(event);
+      return;
+    }
+    if (tab === 'mcp') {
+      submitMcp(event);
+      return;
+    }
+    if (tab === 'model') {
+      submit(event);
+      return;
+    }
+    event.preventDefault();
+  }
+
+  const activeMcp = activeMcpServer();
+  const weixin = channels.find((channel) => channel.id === 'weixin');
+
+  return (
+    <div className="settings-backdrop">
+      <form className="settings-panel" onSubmit={submitSettingsForm}>
+        <div className="settings-header">
+          <div>
+            <h2>设置</h2>
+          </div>
+          <button className="ghost-button" type="button" onClick={onClose}>
+            关闭
+          </button>
+        </div>
+
+        <div className="settings-body">
+          <nav className="settings-nav">
+            <button
+              className={`settings-nav-item${tab === 'appearance' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('appearance'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" fill="none" stroke="currentColor"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+              <span>外观</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'model' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('model'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>模型</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'proxy' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('proxy'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" fill="currentColor"/></svg>
+              <span>代理</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'channels' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('channels'); setError(''); setMessage(''); refreshChannels(); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M4 10.2c0-3 2.9-5.4 6.5-5.4s6.5 2.4 6.5 5.4-2.9 5.4-6.5 5.4c-.6 0-1.2-.1-1.8-.2L5.6 17l.8-2.8A5 5 0 0 1 4 10.2Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M15.4 13.2c2.1.3 3.6 1.8 3.6 3.5 0 1-.5 1.9-1.2 2.5l.5 1.8-2-1.1c-.5.1-1 .2-1.5.2-2.1 0-3.9-1.1-4.3-2.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>渠道</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'mcp' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('mcp'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>MCP</span>
+            </button>
+          </nav>
+
+          <div className="settings-content">
+            {tab === 'appearance' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">主题</h3>
+                <p className="settings-section-desc">选择界面显示主题。</p>
+                <div className="theme-settings">
+                  <span>VS Code 主题</span>
+                  <div className="theme-grid" role="listbox" aria-label="主题">
+                    {THEME_OPTIONS.map((option) => (
+                      <button
+                        className={theme === option.id ? 'theme-option active' : 'theme-option'}
+                        type="button"
+                        onClick={() => onThemeChange(option.id)}
+                        role="option"
+                        aria-selected={theme === option.id}
+                        key={option.id}
+                      >
+                        <span className="theme-swatch-row" aria-hidden="true">
+                          {option.swatches.map((color) => (
+                            <span className="theme-swatch" style={{ background: color }} key={color} />
+                          ))}
+                        </span>
+                        <span className="theme-option-name">{option.name}</span>
+                        <span className="theme-option-desc">{option.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="appearance-settings">
+                  <div className="appearance-row">
+                    <div>
+                      <span className="appearance-label">会话字体大小</span>
+                      <p className="appearance-hint">调整消息正文、Markdown 和思考内容的显示尺寸。</p>
+                    </div>
+                    <div className="font-size-control">
+                      <input
+                        aria-label="会话字体大小"
+                        type="range"
+                        min="13"
+                        max="20"
+                        step="1"
+                        value={chatFontSize}
+                        onChange={(event) => onChatFontSizeChange(Number(event.target.value))}
+                      />
+                      <output>{chatFontSize}px</output>
+                    </div>
+                  </div>
+                  <div className="font-preview" style={{ fontSize: chatFontSize }}>
+                    <p><strong>预览</strong> Markdown 输出、代码块和列表会按这个字号显示。</p>
+                    <code>const model = "codex";</code>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'model' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">模型配置</h3>
+                <p className="settings-section-desc">配置默认模型和 Provider。</p>
+
+                <div className="provider-settings-layout">
+                  <div className="provider-list">
+                    {providers.map((provider) => (
+                      <button
+                        className={provider.name === providerName ? 'provider-item active' : 'provider-item'}
+                        key={provider.name}
+                        type="button"
+                        onClick={() => selectProvider(provider, provider.enabled ? model : '')}
+                      >
+                        <span>{provider.name}</span>
+                        {provider.enabled && <em>启用中</em>}
+                      </button>
+                    ))}
+                    <button className="add-provider-button" type="button" onClick={addProvider}>
+                      + 新增 Provider
+                    </button>
+                  </div>
+
+                  <div className="provider-editor">
+                    <label className="field">
+                      <span>Provider 名称</span>
+                      <input
+                        name="provider_name"
+                        value={providerName}
+                        onChange={(event) => updateProviderName(event.target.value)}
+                        placeholder="custom"
+                        autoComplete="off"
+                        required
+                      />
+                    </label>
+
+                    <label className="field">
+                      <span>Base URL</span>
+                      <input
+                        name="base_url"
+                        value={baseUrl}
+                        onChange={(event) => setBaseUrl(event.target.value)}
+                        placeholder="https://api.openai.com/v1"
+                        autoComplete="url"
+                        required
+                      />
+                    </label>
+
+                    <label className="field">
+                      <span>API Key</span>
+                      <input
+                        name="api_key"
+                        value={apiKey}
+                        onChange={(event) => setApiKey(event.target.value)}
+                        placeholder={apiKeyConfigured ? '已保存，留空则继续使用当前密钥' : '输入 API Key'}
+                        autoComplete="current-password"
+                        type="password"
+                      />
+                    </label>
+
+                    <div className="settings-row">
+                      <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
+                        {loading ? '拉取中...' : '拉取模型列表'}
+                      </button>
+                      <label className="field model-field">
+                        <span>启用模型</span>
+                        <select name="model" value={model} onChange={(event) => setModel(event.target.value)} required>
+                          {models.length === 0 && model && <option value={model}>{model}</option>}
+                          {models.length === 0 && !model && <option value="">先拉取模型列表</option>}
+                          {models.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.display_name || item.id}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="settings-row">
+                      <label className="field">
+                        <span>热度</span>
+                        <input
+                          name="temperature"
+                          type="number"
+                          min="0"
+                          max="2"
+                          step="0.1"
+                          value={temperature}
+                          onChange={(event) => setTemperature(Number(event.target.value))}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Max Output Tokens</span>
+                        <input
+                          name="max_output_tokens"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={maxOutputTokens}
+                          onChange={(event) => setMaxOutputTokens(Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+
+                <div className="settings-actions">
+                  <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim() || !model.trim()}>
+                    {saving ? '保存中...' : '保存并启用'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === 'channels' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">渠道配置</h3>
+                <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由 Agent 回复到原渠道。</p>
+
+                <article className="settings-channel-card">
+                  <div className="settings-channel-main">
+                    <svg className="channel-card-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4.5 10.2c0-3.1 3-5.6 6.7-5.6s6.7 2.5 6.7 5.6-3 5.6-6.7 5.6c-.7 0-1.3-.1-1.9-.2L6 17.4l.8-3A5.2 5.2 0 0 1 4.5 10.2Z" />
+                      <path d="M15.8 12.8c2.2.4 3.7 1.9 3.7 3.7 0 1-.5 2-1.3 2.7l.5 2-2.2-1.2c-.5.1-1 .2-1.6.2-2.5 0-4.5-1.4-5-3.3" />
+                      <circle cx="9.2" cy="9.8" r=".5" />
+                      <circle cx="13.2" cy="9.8" r=".5" />
+                    </svg>
+                    <div>
+                      <div className="channel-card-title">
+                        <h2>{weixin?.label ?? '微信机器人'}</h2>
+                        <span className={`channel-status ${weixin?.status ?? 'disconnected'}`}>{CHANNEL_STATUS_LABEL[weixin?.status ?? 'disconnected']}</span>
+                      </div>
+                      <p>{channelLoading ? '正在读取连接状态' : weixin?.detail || '尚未连接微信机器人。'}</p>
+                    </div>
+                  </div>
+
+                  {weixin?.qrUrl && (
+                    <div className="channel-qr">
+                      <img src={weixin.qrUrl} alt="微信机器人登录二维码" />
+                      <span>{weixin.qrPayload}</span>
+                    </div>
+                  )}
+
+                  <div className="channel-actions">
+                    <button className="primary-button" type="button" onClick={handleConnectWeixin} disabled={channelBusy}>
+                      {weixin?.status === 'connected' ? '重新连接' : '连接'}
+                    </button>
+                    <button className="secondary-button" type="button" onClick={handleDisconnectWeixin} disabled={channelBusy || weixin?.status === 'disconnected'}>
+                      断开
+                    </button>
+                    <button className="secondary-button" type="button" onClick={refreshChannels} disabled={channelBusy || channelLoading}>
+                      刷新状态
+                    </button>
+                  </div>
+                </article>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+              </div>
+            )}
+
+            {tab === 'proxy' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">网络代理</h3>
+                <p className="settings-section-desc">配置 HTTP/HTTPS 代理，影响模型 API 调用、网页搜索和抓取工具。</p>
+
+                <label className="field">
+                  <span>HTTP 代理</span>
+                  <input
+                    name="proxy_http"
+                    value={proxyHttp}
+                    onChange={(event) => setProxyHttp(event.target.value)}
+                    placeholder="http://127.0.0.1:7890"
+                    autoComplete="url"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>HTTPS 代理</span>
+                  <input
+                    name="proxy_https"
+                    value={proxyHttps}
+                    onChange={(event) => setProxyHttps(event.target.value)}
+                    placeholder="http://127.0.0.1:7890"
+                    autoComplete="url"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>No Proxy</span>
+                  <input
+                    name="proxy_no_proxy"
+                    value={proxyNoProxy}
+                    onChange={(event) => setProxyNoProxy(event.target.value)}
+                    placeholder="localhost, 127.0.0.1, .internal.com"
+                    autoComplete="off"
+                  />
+                  <p className="field-hint">逗号分隔的不走代理的主机列表</p>
+                </label>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+
+                <div className="settings-actions">
+                  <button className="primary-button" type="submit" disabled={proxySaving}>
+                    {proxySaving ? '保存中...' : '保存代理设置'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === 'mcp' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">MCP 服务器</h3>
+                <p className="settings-section-desc">配置 STDIO 或流式 HTTP MCP 服务器。</p>
+
+                <div className="provider-settings-layout">
+                  <div className="provider-list">
+                    {mcpServers.map((server) => (
+                      <button
+                        className={server.name === activeMcp?.name ? 'provider-item active' : 'provider-item'}
+                        key={server.name}
+                        type="button"
+                        onClick={() => setMcpServerName(server.name)}
+                      >
+                        <span>{server.name}</span>
+                        <em>{server.enabled ? server.type.toUpperCase() : '停用'}</em>
+                      </button>
+                    ))}
+                    <button className="add-provider-button" type="button" onClick={addMcpServer}>
+                      + 新增 MCP
+                    </button>
+                  </div>
+
+                  {activeMcp ? (
+                    <div className="provider-editor">
+                      <div className="settings-row mcp-header-row">
+                        <label className="field">
+                          <span>名称</span>
+                          <input
+                            name="mcp_name"
+                            value={activeMcp.name}
+                            onChange={(event) => updateActiveMcpServer({ name: event.target.value.trim() })}
+                            placeholder="sqlite"
+                            autoComplete="off"
+                            required
+                          />
+                        </label>
+                        <label className="field mcp-enabled-field">
+                          <span>启用</span>
+                          <input
+                            type="checkbox"
+                            checked={activeMcp.enabled}
+                            onChange={(event) => updateActiveMcpServer({ enabled: event.target.checked })}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="mcp-segmented" role="tablist" aria-label="MCP 类型">
+                        <button className={activeMcp.type === 'stdio' ? 'active' : ''} type="button" onClick={() => updateActiveMcpServer({ type: 'stdio' })}>
+                          STDIO
+                        </button>
+                        <button className={activeMcp.type === 'http' ? 'active' : ''} type="button" onClick={() => updateActiveMcpServer({ type: 'http' })}>
+                          流式 HTTP
+                        </button>
+                      </div>
+
+                      {activeMcp.type === 'stdio' ? (
+                        <>
+                          <label className="field">
+                            <span>启动命令</span>
+                            <input
+                              name="mcp_command"
+                              value={activeMcp.command}
+                              onChange={(event) => updateActiveMcpServer({ command: event.target.value })}
+                              placeholder="openai-dev-mcp"
+                              autoComplete="off"
+                              required
+                            />
+                          </label>
+
+                          <div className="mcp-repeat-section">
+                            <span className="mcp-repeat-title">参数</span>
+                            {activeMcp.args.map((arg, index) => (
+                              <div className="mcp-list-row" key={`arg-${index}`}>
+                                <input value={arg} onChange={(event) => updateActiveMcpServer({ args: activeMcp.args.map((item, itemIndex) => itemIndex === index ? event.target.value : item) })} />
+                                <button type="button" onClick={() => updateActiveMcpServer({ args: activeMcp.args.filter((_, itemIndex) => itemIndex !== index) })}>删除</button>
+                              </div>
+                            ))}
+                            <button className="secondary-button mcp-add-row" type="button" onClick={() => updateActiveMcpServer({ args: [...activeMcp.args, ''] })}>
+                              + 添加参数
+                            </button>
+                          </div>
+
+                          <div className="mcp-repeat-section">
+                            <span className="mcp-repeat-title">环境变量</span>
+                            {activeMcp.env.map((item, index) => (
+                              <div className="mcp-env-row" key={`env-${index}`}>
+                                <input placeholder="键" value={item.name} onChange={(event) => updateActiveMcpServer({ env: activeMcp.env.map((envItem, itemIndex) => itemIndex === index ? { ...envItem, name: event.target.value } : envItem) })} />
+                                <input placeholder="值" value={item.value} onChange={(event) => updateActiveMcpServer({ env: activeMcp.env.map((envItem, itemIndex) => itemIndex === index ? { ...envItem, value: event.target.value } : envItem) })} />
+                                <button type="button" onClick={() => updateActiveMcpServer({ env: activeMcp.env.filter((_, itemIndex) => itemIndex !== index) })}>删除</button>
+                              </div>
+                            ))}
+                            <button className="secondary-button mcp-add-row" type="button" onClick={() => updateActiveMcpServer({ env: [...activeMcp.env, { name: '', value: '' }] })}>
+                              + 添加环境变量
+                            </button>
+                          </div>
+
+                          <div className="mcp-repeat-section">
+                            <span className="mcp-repeat-title">环境变量传递</span>
+                            {activeMcp.passEnv.map((name, index) => (
+                              <div className="mcp-list-row" key={`pass-${index}`}>
+                                <input value={name} onChange={(event) => updateActiveMcpServer({ passEnv: activeMcp.passEnv.map((item, itemIndex) => itemIndex === index ? event.target.value : item) })} placeholder="GITHUB_TOKEN" />
+                                <button type="button" onClick={() => updateActiveMcpServer({ passEnv: activeMcp.passEnv.filter((_, itemIndex) => itemIndex !== index) })}>删除</button>
+                              </div>
+                            ))}
+                            <button className="secondary-button mcp-add-row" type="button" onClick={() => updateActiveMcpServer({ passEnv: [...activeMcp.passEnv, ''] })}>
+                              + 添加变量
+                            </button>
+                          </div>
+
+                          <label className="field">
+                            <span>工作目录</span>
+                            <input
+                              name="mcp_cwd"
+                              value={activeMcp.cwd}
+                              onChange={(event) => updateActiveMcpServer({ cwd: event.target.value })}
+                              placeholder="~/code"
+                              autoComplete="off"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <>
+                          <label className="field">
+                            <span>URL</span>
+                            <input
+                              name="mcp_url"
+                              value={activeMcp.url}
+                              onChange={(event) => updateActiveMcpServer({ url: event.target.value })}
+                              placeholder="https://mcp.example.com/mcp"
+                              autoComplete="url"
+                              required
+                            />
+                          </label>
+
+                          <label className="field">
+                            <span>Bearer 令牌环境变量</span>
+                            <input
+                              name="mcp_bearer_token_env"
+                              value={activeMcp.bearerTokenEnv}
+                              onChange={(event) => updateActiveMcpServer({ bearerTokenEnv: event.target.value })}
+                              placeholder="MCP_BEARER_TOKEN"
+                              autoComplete="off"
+                            />
+                          </label>
+
+                          <div className="mcp-repeat-section">
+                            <span className="mcp-repeat-title">标头</span>
+                            {activeMcp.headers.map((item, index) => (
+                              <div className="mcp-env-row" key={`header-${index}`}>
+                                <input placeholder="键" value={item.name} onChange={(event) => updateActiveMcpServer({ headers: activeMcp.headers.map((header, itemIndex) => itemIndex === index ? { ...header, name: event.target.value } : header) })} />
+                                <input placeholder="值" value={item.value} onChange={(event) => updateActiveMcpServer({ headers: activeMcp.headers.map((header, itemIndex) => itemIndex === index ? { ...header, value: event.target.value } : header) })} />
+                                <button type="button" onClick={() => updateActiveMcpServer({ headers: activeMcp.headers.filter((_, itemIndex) => itemIndex !== index) })}>删除</button>
+                              </div>
+                            ))}
+                            <button className="secondary-button mcp-add-row" type="button" onClick={() => updateActiveMcpServer({ headers: [...activeMcp.headers, { name: '', value: '' }] })}>
+                              + 添加标头
+                            </button>
+                          </div>
+
+                          <div className="mcp-repeat-section">
+                            <span className="mcp-repeat-title">来自环境变量的标头</span>
+                            {activeMcp.envHeaders.map((item, index) => (
+                              <div className="mcp-env-row" key={`env-header-${index}`}>
+                                <input placeholder="键" value={item.name} onChange={(event) => updateActiveMcpServer({ envHeaders: activeMcp.envHeaders.map((header, itemIndex) => itemIndex === index ? { ...header, name: event.target.value } : header) })} />
+                                <input placeholder="值" value={item.value} onChange={(event) => updateActiveMcpServer({ envHeaders: activeMcp.envHeaders.map((header, itemIndex) => itemIndex === index ? { ...header, value: event.target.value } : header) })} />
+                                <button type="button" onClick={() => updateActiveMcpServer({ envHeaders: activeMcp.envHeaders.filter((_, itemIndex) => itemIndex !== index) })}>删除</button>
+                              </div>
+                            ))}
+                            <button className="secondary-button mcp-add-row" type="button" onClick={() => updateActiveMcpServer({ envHeaders: [...activeMcp.envHeaders, { name: '', value: '' }] })}>
+                              + 添加变量
+                            </button>
+                          </div>
+                        </>
+                      )}
+
+                      <div className="settings-actions split-actions">
+                        <button className="secondary-button" type="button" onClick={() => removeMcpServer(activeMcp.name)}>
+                          删除服务器
+                        </button>
+                        <button className="primary-button" type="submit" disabled={mcpSaving}>
+                          {mcpSaving ? '保存中...' : '保存 MCP 设置'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mcp-empty">
+                      <button className="secondary-button" type="button" onClick={addMcpServer}>
+                        新增 MCP 服务器
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+              </div>
+            )}
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

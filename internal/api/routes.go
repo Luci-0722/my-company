@@ -10,6 +10,7 @@ func (s *Server) Routes() http.Handler {
 	s.registerSettingsRoutes(mux)
 	s.registerChannelRoutes(mux)
 	s.registerCompatConversationRoutes(mux)
+	s.registerStaticRoutes(mux)
 	return withCORS(mux)
 }
 

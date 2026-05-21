@@ -1,0 +1,226 @@
+import type { AgentOption, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProxySettings, RunSnapshot, SkillOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+
+const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'content-type': 'application/json',
+      ...(options?.headers ?? {}),
+    },
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Request failed: ${response.status}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function listConversations(): Promise<Conversation[]> {
+  const payload = await request<{ conversations: Conversation[] }>('/api/conversations');
+  return payload.conversations;
+}
+
+export async function listAgentOptions(): Promise<AgentOption[]> {
+  const payload = await request<{ agents: AgentOption[] }>('/api/agent-options');
+  return payload.agents;
+}
+
+export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
+  const payload = await request<{ workspaces: WorkspaceOption[] }>('/api/workspace-options');
+  return payload.workspaces;
+}
+
+export async function listChannels(): Promise<ChannelConnection[]> {
+  const payload = await request<{ channels: ChannelConnection[] }>('/api/channels');
+  return payload.channels;
+}
+
+export async function connectWeixin(botToken = ''): Promise<ChannelConnection> {
+  const payload = await request<{ channel: ChannelConnection }>('/api/channels/weixin/connect', {
+    method: 'POST',
+    body: JSON.stringify({ bot_token: botToken }),
+  });
+  return payload.channel;
+}
+
+export async function disconnectWeixin(): Promise<ChannelConnection> {
+  const payload = await request<{ channel: ChannelConnection }>('/api/channels/weixin/disconnect', {
+    method: 'POST',
+  });
+  return payload.channel;
+}
+
+export async function pollWeixinLogin(): Promise<ChannelConnection> {
+  const payload = await request<{ channel: ChannelConnection; status: { status: string; message?: string } }>('/api/channels/weixin/poll-login', {
+    method: 'POST',
+  });
+  return payload.channel;
+}
+
+export async function listSkills(workspacePath?: string): Promise<SkillOption[]> {
+  const query = workspacePath ? `?workspace_path=${encodeURIComponent(workspacePath)}` : '';
+  const payload = await request<{ skills: SkillOption[] }>(`/api/skills${query}`);
+  return payload.skills;
+}
+
+export async function pickWorkspaceDirectory(initialPath?: string): Promise<string | null> {
+  const payload = await request<{ path: string | null }>('/api/workspace-options/pick-directory', {
+    method: 'POST',
+    body: JSON.stringify({ initial_path: initialPath }),
+  });
+  return payload.path;
+}
+
+export async function createConversation(agentType = 'main', workspacePath?: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>('/api/conversations', {
+    method: 'POST',
+    body: JSON.stringify({ agent_type: agentType, workspace_path: workspacePath }),
+  });
+  return payload.conversation;
+}
+
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await request<{ status: string }>(`/api/conversations/${conversationId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function renameConversation(conversationId: string, title: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${conversationId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+  return payload.conversation;
+}
+
+export async function loadConversation(conversationId: string): Promise<{ conversation: Conversation; messages: Message[]; runs: RunSnapshot[] }> {
+  return request(`/api/conversations/${conversationId}`);
+}
+
+export async function createMessage(conversationId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
+  const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      content,
+      attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+    }),
+  });
+  return payload.message;
+}
+
+export async function createRun(
+  conversationId: string,
+  messageId: string,
+  modelName = '',
+  reasoningEffort = '',
+  toolPermissionMode: ToolPermissionMode = 'default',
+): Promise<{ id: string; status: string }> {
+  const payload = await request<{ run: { id: string; status: string } }>(`/api/conversations/${conversationId}/runs`, {
+    method: 'POST',
+    body: JSON.stringify({
+      message_id: messageId,
+      model_name: modelName,
+      reasoning_effort: reasoningEffort,
+      tool_permission_mode: toolPermissionMode,
+    }),
+  });
+  return payload.run;
+}
+
+export async function cancelRun(runId: string): Promise<{ id: string; status: string }> {
+  const payload = await request<{ run: { id: string; status: string } }>(`/api/runs/${runId}/cancel`, {
+    method: 'POST',
+  });
+  return payload.run;
+}
+
+export async function listPermissions(): Promise<PendingPermission[]> {
+  const payload = await request<{ permissions: PendingPermission[] }>('/api/permissions');
+  return payload.permissions;
+}
+
+export async function approvePermission(permissionId: string): Promise<void> {
+  await request(`/api/permissions/${permissionId}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function rejectPermission(permissionId: string, reason = '用户拒绝'): Promise<void> {
+  await request(`/api/permissions/${permissionId}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function openRunEvents(runId: string, after = 0): EventSource {
+  return new EventSource(`${API_BASE}/api/runs/${runId}/events?after=${after}`);
+}
+
+export async function loadModelSettings(): Promise<ModelSettings> {
+  const payload = await request<{ settings: ModelSettings }>('/api/settings/model');
+  return payload.settings;
+}
+
+export async function fetchModelOptions(providerName: string, baseUrl: string, apiKey: string): Promise<ModelOption[]> {
+  const payload = await request<{ models: ModelOption[] }>('/api/settings/models/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ provider_name: providerName, base_url: baseUrl, api_key: apiKey }),
+  });
+  return payload.models;
+}
+
+export async function listAllModelOptions(): Promise<ModelOption[]> {
+  const payload = await request<{ models: ModelOption[] }>('/api/settings/models');
+  return payload.models;
+}
+
+export async function saveModelSettings(
+  providerName: string,
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  temperature?: number,
+  maxOutputTokens?: number,
+): Promise<ModelSettings> {
+  const payload = await request<{ settings: ModelSettings }>('/api/settings/model', {
+    method: 'PUT',
+    body: JSON.stringify({
+      provider_name: providerName,
+      base_url: baseUrl,
+      api_key: apiKey,
+      model,
+      temperature,
+      max_output_tokens: maxOutputTokens,
+    }),
+  });
+  return payload.settings;
+}
+
+export async function loadProxySettings(): Promise<ProxySettings> {
+  const payload = await request<{ settings: ProxySettings }>('/api/settings/proxy');
+  return payload.settings;
+}
+
+export async function saveProxySettings(http: string, https: string, noProxy: string[]): Promise<ProxySettings> {
+  const payload = await request<{ settings: ProxySettings }>('/api/settings/proxy', {
+    method: 'PUT',
+    body: JSON.stringify({ http, https, no_proxy: noProxy }),
+  });
+  return payload.settings;
+}
+
+export async function loadMcpSettings(): Promise<McpSettings> {
+  const payload = await request<{ settings: McpSettings }>('/api/settings/mcp');
+  return payload.settings;
+}
+
+export async function saveMcpSettings(servers: McpServerSettings[]): Promise<McpSettings> {
+  const payload = await request<{ settings: McpSettings }>('/api/settings/mcp', {
+    method: 'PUT',
+    body: JSON.stringify({ servers }),
+  });
+  return payload.settings;
+}

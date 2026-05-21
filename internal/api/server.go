@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io/fs"
 	"sync"
 
 	"nocode_go/internal/channels"
@@ -18,6 +19,7 @@ type Server struct {
 	events       *events.MemoryBus
 	permissions  *permissions.InteractiveService
 	runtime      *runtime.Runtime
+	staticFiles  fs.FS
 	weixinPoller *channels.Poller
 	mu           sync.Mutex
 	runCancels   map[domain.ID]context.CancelFunc
@@ -37,4 +39,9 @@ func NewServer(store store.Store, events *events.MemoryBus, runtime *runtime.Run
 // SetWeixinPoller 注入微信消息轮询服务。
 func (s *Server) SetWeixinPoller(poller *channels.Poller) {
 	s.weixinPoller = poller
+}
+
+// SetStaticFiles 注入前端构建产物，用于一体化可执行文件。
+func (s *Server) SetStaticFiles(files fs.FS) {
+	s.staticFiles = files
 }

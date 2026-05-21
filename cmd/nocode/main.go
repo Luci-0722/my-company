@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
+	"nocode_go/web"
 )
 
 func main() {
@@ -60,6 +61,7 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	server.SetStaticFiles(web.Files())
 	channelRouter := channels.NewRouter(appStore, rt)
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
