@@ -23,6 +23,7 @@ const defaultIlinkBaseURL = "https://ilinkai.weixin.qq.com"
 const errcodeWeixinSessionExpired = -14
 const weixinMessageItemText = 1
 const weixinMessageTypeBot = 2
+const weixinMessageStateFinish = 2
 
 // ListConnections 返回旧前端设置面板展示的通道列表。
 func ListConnections(settings domain.ChannelSettings) []domain.ChannelConnection {
@@ -331,6 +332,41 @@ func (c WeixinClient) FetchUpdates(ctx context.Context, botToken string, cursor 
 		Messages: ParseWeixinUpdateMessages(data),
 		Cursor:   firstNonEmpty(stringValue(data["get_updates_buf"]), cursor),
 	}, nil
+}
+
+// SendReply 通过 iLink 把 assistant 文本回复发送到微信聊天。
+func (c WeixinClient) SendReply(ctx context.Context, botToken string, externalChatID string, contextToken string, text string) error {
+	if strings.TrimSpace(botToken) == "" || strings.TrimSpace(externalChatID) == "" || strings.TrimSpace(contextToken) == "" || strings.TrimSpace(text) == "" {
+		return nil
+	}
+	base, err := url.Parse(c.baseURL())
+	if err != nil {
+		return err
+	}
+	base.Path = strings.TrimRight(base.Path, "/") + "/ilink/bot/sendmessage"
+	body := map[string]any{
+		"msg": map[string]any{
+			"from_user_id":  "",
+			"to_user_id":    externalChatID,
+			"client_id":     "nocode-weixin-" + strconv.FormatInt(time.Now().UnixNano(), 16),
+			"message_type":  weixinMessageTypeBot,
+			"context_token": contextToken,
+			"message_state": weixinMessageStateFinish,
+			"item_list": []map[string]any{{
+				"type":      weixinMessageItemText,
+				"text_item": map[string]any{"text": text},
+			}},
+		},
+		"base_info": map[string]any{"channel_version": "1.0.0"},
+	}
+	var data map[string]any
+	if err := c.postJSON(ctx, base.String(), botToken, body, &data); err != nil {
+		return err
+	}
+	if err := ilinkError(data); err != nil {
+		return fmt.Errorf("sendmessage %w", err)
+	}
+	return nil
 }
 
 // ParseWeixinUpdateMessages 提取 iLink getupdates 返回里的用户文本消息。

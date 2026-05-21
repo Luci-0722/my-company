@@ -41,6 +41,7 @@ func main() {
 	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
 		baseTools = baseTools.With(mcpTools...)
 	}
+	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
 		LLM:          model,
 		Tools:        baseTools,
@@ -55,9 +56,10 @@ func main() {
 			Timeout:       cfg.RunTimeout,
 		},
 	}
+	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	channelRouter := channels.NewRouter(appStore, rt)
-	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, channels.NewWeixinClientFromEnv())
+	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
 	_ = weixinPoller.Start(context.Background())
 	log.Println("NoCode Go backend listening on http://" + cfg.Addr())

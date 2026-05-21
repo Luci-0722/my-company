@@ -57,6 +57,9 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	if !ok || binding.ConversationID != result.ConversationID {
 		t.Fatalf("binding = %#v ok=%v", binding, ok)
 	}
+	if binding.ContextToken != "ctx-1" {
+		t.Fatalf("binding context token = %q", binding.ContextToken)
+	}
 	if len(settings.Channels.SeenMessages) != 1 {
 		t.Fatalf("seen messages = %#v", settings.Channels.SeenMessages)
 	}

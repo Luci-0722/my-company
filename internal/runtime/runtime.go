@@ -63,6 +63,13 @@ type Runtime struct {
 	ContextWindow int64
 	// Permissions 决定高风险工具调用是否允许执行。
 	Permissions permissions.Service
+	// Outbound 在 assistant 完成后把消息投递到外部通道。
+	Outbound AssistantOutbound
+}
+
+// AssistantOutbound 接收最终 assistant 消息的外部投递通知。
+type AssistantOutbound interface {
+	DeliverAssistantMessage(ctx context.Context, conversationID domain.ID, messageID domain.ID, text string) error
 }
 
 type modelTurn struct {
@@ -393,6 +400,9 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, ass
 		"messageId": message.ID,
 	}); err != nil {
 		return r.failRun(ctx, state, err)
+	}
+	if r.Outbound != nil && strings.TrimSpace(assistantText) != "" {
+		_ = r.Outbound.DeliverAssistantMessage(ctx, state.Conversation.ID, message.ID, assistantText)
 	}
 
 	now := time.Now().UTC()

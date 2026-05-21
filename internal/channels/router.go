@@ -66,6 +66,7 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		}
 		settings.Channels, binding = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, resolvedWorkspace)
 	}
+	settings.Channels = SaveBindingContextToken(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, message.ContextToken)
 	if err := r.store.SaveSettings(ctx, settings); err != nil {
 		return RouteResult{}, err
 	}

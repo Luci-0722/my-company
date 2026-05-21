@@ -87,6 +87,7 @@ type ChannelBinding struct {
 	ExternalChatID string `json:"externalChatId"`
 	ConversationID ID     `json:"conversationId"`
 	WorkspacePath  string `json:"workspacePath"`
+	ContextToken   string `json:"contextToken,omitempty"`
 	CreatedAt      string `json:"createdAt"`
 	UpdatedAt      string `json:"updatedAt"`
 }

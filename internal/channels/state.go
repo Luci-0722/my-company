@@ -79,6 +79,22 @@ func BindConversation(settings domain.ChannelSettings, channelID string, externa
 	return settings, next
 }
 
+// SaveBindingContextToken 保存外部聊天最近一次入站消息的上下文 token。
+func SaveBindingContextToken(settings domain.ChannelSettings, channelID string, externalChatID string, contextToken string) domain.ChannelSettings {
+	if contextToken == "" {
+		return settings
+	}
+	settings = NormalizeSettings(settings)
+	for i, binding := range settings.Bindings {
+		if binding.ChannelID == channelID && binding.ExternalChatID == externalChatID {
+			settings.Bindings[i].ContextToken = contextToken
+			settings.Bindings[i].UpdatedAt = nowISO()
+			return settings
+		}
+	}
+	return settings
+}
+
 // MarkSeen 记录外部消息已经处理过，返回 false 表示这条消息之前已经处理过。
 func MarkSeen(settings domain.ChannelSettings, channelID string, externalMessageID string) (domain.ChannelSettings, bool) {
 	settings = NormalizeSettings(settings)

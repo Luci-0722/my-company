@@ -32,6 +32,11 @@ func TestChannelBindingLifecycle(t *testing.T) {
 	if updated.ConversationID != "conv-2" || updated.WorkspacePath != "/tmp/b" {
 		t.Fatalf("updated binding = %#v", updated)
 	}
+	settings = SaveBindingContextToken(settings, "weixin", "chat-1", "ctx-1")
+	updated, ok = GetBinding(settings, "weixin", "chat-1")
+	if !ok || updated.ContextToken != "ctx-1" {
+		t.Fatalf("binding context token = %#v ok=%v", updated, ok)
+	}
 
 	byConversation, ok := GetBindingByConversation(settings, "conv-2")
 	if !ok || byConversation.ExternalChatID != "chat-1" {

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -65,6 +66,56 @@ func TestRunCompletesTextResponse(t *testing.T) {
 		domain.EventRunCompleted,
 	}
 	assertEventTypes(t, bus.Events(), wantEvents)
+}
+
+func TestRunDeliversAssistantOutbound(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	hook := &recordingOutbound{}
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "你好"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    store,
+		Events:   bus,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
+		Outbound: hook,
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if hook.conversationID != conversation.ID || hook.text != "你好" || hook.messageID == "" {
+		t.Fatalf("outbound hook = %#v", hook)
+	}
+}
+
+func TestRunIgnoresOutboundError(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "你好"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    store,
+		Events:   bus,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
+		Outbound: failingOutbound{},
+	}
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
 }
 
 func TestRunExecutesToolAndContinues(t *testing.T) {
@@ -558,6 +609,25 @@ func (s captureStream) Recv() (llm.Chunk, error) {
 
 type failingThenSuccessClient struct {
 	calls int
+}
+
+type recordingOutbound struct {
+	conversationID domain.ID
+	messageID      domain.ID
+	text           string
+}
+
+func (h *recordingOutbound) DeliverAssistantMessage(ctx context.Context, conversationID domain.ID, messageID domain.ID, text string) error {
+	h.conversationID = conversationID
+	h.messageID = messageID
+	h.text = text
+	return nil
+}
+
+type failingOutbound struct{}
+
+func (failingOutbound) DeliverAssistantMessage(ctx context.Context, conversationID domain.ID, messageID domain.ID, text string) error {
+	return fmt.Errorf("delivery failed")
 }
 
 func (c *failingThenSuccessClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
