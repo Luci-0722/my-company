@@ -17,6 +17,21 @@ func NewStaticRegistry(items ...Tool) StaticRegistry {
 	return registry
 }
 
+// With 返回追加工具后的新注册表。
+func (r StaticRegistry) With(items ...Tool) StaticRegistry {
+	out := StaticRegistry{tools: make(map[string]Tool, len(r.tools)+len(items))}
+	for name, tool := range r.tools {
+		out.tools[name] = tool
+	}
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		out.tools[item.Spec().Name] = item
+	}
+	return out
+}
+
 // List 返回所有已注册工具的规格。
 func (r StaticRegistry) List() []Spec {
 	specs := make([]Spec, 0, len(r.tools))

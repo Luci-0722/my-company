@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -8,7 +9,9 @@ import (
 	"nocode_go/internal/catalog"
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/mcp"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/tools"
 	"nocode_go/internal/workspaces"
 )
 
@@ -122,6 +125,7 @@ func (s *Server) handleCompatSaveMcpSettings(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.refreshRuntimeTools(r.Context(), settings.MCP)
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.MCP})
 }
 
@@ -290,4 +294,15 @@ func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched 
 		out = append(out, option)
 	}
 	return out
+}
+
+func (s *Server) refreshRuntimeTools(ctx context.Context, mcpSettings domain.McpSettings) {
+	if s.runtime == nil {
+		return
+	}
+	registry := tools.NewStaticRegistry(tools.Builtins()...)
+	if mcpTools, err := mcp.LoadTools(ctx, mcpSettings); err == nil {
+		registry = registry.With(mcpTools...)
+	}
+	s.runtime.Tools = registry
 }

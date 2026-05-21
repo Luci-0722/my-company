@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
@@ -9,6 +10,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	openai "nocode_go/internal/llm/openai"
+	"nocode_go/internal/mcp"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -33,9 +35,14 @@ func main() {
 		}
 	}
 	permissionService := permissions.NewInteractiveService()
+	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
+	settings, _ := appStore.GetSettings(context.Background())
+	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
+		baseTools = baseTools.With(mcpTools...)
+	}
 	rt := &runtime.Runtime{
 		LLM:          model,
-		Tools:        tools.NewStaticRegistry(tools.Builtins()...),
+		Tools:        baseTools,
 		Store:        appStore,
 		Events:       bus,
 		EventLog:     appStore,
