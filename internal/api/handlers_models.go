@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
+	"nocode_go/internal/httpclient"
 	"nocode_go/internal/modelcatalog"
 )
 
@@ -14,7 +17,14 @@ func (s *Server) handleCompatFetchModels(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	providerName := defaultString(req.ProviderName, "custom")
-	models, err := modelcatalog.FetchOptions(r.Context(), providerName, req.BaseURL, req.APIKey)
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	models, err := modelcatalog.FetchOptions(ctx, httpclient.New(settings.Proxy, 15*time.Second), providerName, req.BaseURL, req.APIKey)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -50,7 +60,7 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 		if provider.Name == settings.Model.ProviderName && key == "" {
 			key = settings.Model.APIKey
 		}
-		fetched, err := modelcatalog.FetchOptions(r.Context(), provider.Name, provider.BaseURL, key)
+		fetched, err := modelcatalog.FetchOptions(r.Context(), httpclient.New(settings.Proxy, 15*time.Second), provider.Name, provider.BaseURL, key)
 		if err == nil {
 			models = mergeModelOptions(provider.Name, models, fetched)
 		}

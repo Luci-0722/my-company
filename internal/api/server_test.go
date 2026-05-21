@@ -302,8 +302,8 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if got := modelBody.Settings["defaultModel"]; got != "custom/demo-model" {
 		t.Fatalf("defaultModel = %v", got)
 	}
-	if strings.Contains(modelResponse.Body.String(), "secret") {
-		t.Fatalf("model settings response leaked api key: %s", modelResponse.Body.String())
+	if got := modelBody.Settings["apiKey"]; got != "secret" {
+		t.Fatalf("apiKey = %v", got)
 	}
 	secondModelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
 		"provider_name": "deepseek",

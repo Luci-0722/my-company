@@ -29,7 +29,7 @@ func TestFetchOptionsOllamaCompatible(t *testing.T) {
 	}))
 	defer server.Close()
 
-	models, err := FetchOptions(context.Background(), "ollama", server.URL, "")
+	models, err := FetchOptions(context.Background(), server.Client(), "ollama", server.URL, "")
 	if err != nil {
 		t.Fatalf("FetchOptions() error = %v", err)
 	}

@@ -66,8 +66,8 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setProviderName(provider.name);
     setSelectedProviderName(provider.name);
     setBaseUrl(provider.baseUrl);
-    setApiKey('');
-    setShowApiKey(false);
+    setApiKey(provider.apiKey || '');
+    setShowApiKey(true);
     setApiKeyConfigured(provider.apiKeyConfigured);
     setModel(provider.enabled ? selectedModel : '');
     setModels(provider.enabled && selectedModel ? [{ id: selectedModel, display_name: selectedModel }] : []);
@@ -125,7 +125,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       .then((settings) => {
         const nextProviders = settings.providers.length > 0
           ? settings.providers
-          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
         setProviders(nextProviders);
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
@@ -229,7 +229,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       const settings = await deleteModelProvider(name);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
-        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
       setProviders(nextProviders);
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
@@ -251,7 +251,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       index += 1;
       name = `provider${index}`;
     }
-    const next = { name, baseUrl: '', apiKeyConfigured: false, enabled: false };
+    const next = { name, baseUrl: '', apiKey: '', apiKeyConfigured: false, enabled: false };
     setProviders((current) => [...current, next]);
     selectProvider(next);
     setMessage('');
@@ -570,7 +570,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                           name="api_key"
                           value={apiKey}
                           onChange={(event) => setApiKey(event.target.value)}
-                          placeholder={apiKeyConfigured ? '已保存，留空则继续使用当前密钥' : '输入 API Key'}
+                          placeholder="输入 API Key"
                           autoComplete="current-password"
                           type={showApiKey ? 'text' : 'password'}
                         />

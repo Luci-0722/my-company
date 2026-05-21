@@ -83,6 +83,7 @@ export type Message = {
 export type ProviderSettings = {
   name: string;
   baseUrl: string;
+  apiKey: string;
   apiKeyConfigured: boolean;
   enabled: boolean;
 };
@@ -92,6 +93,7 @@ export type ModelSettings = {
   baseUrl: string;
   model: string;
   defaultModel: string;
+  apiKey: string;
   apiKeyConfigured: boolean;
   providers: ProviderSettings[];
   temperature: number;

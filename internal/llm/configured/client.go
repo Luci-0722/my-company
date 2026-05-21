@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	openai "nocode_go/internal/llm/openai"
 	"nocode_go/internal/modelcatalog"
@@ -38,8 +39,9 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 	}
 	req.Model = resolved.Model
 	return openai.Client{
-		APIKey:  resolved.APIKey,
-		BaseURL: resolved.BaseURL,
+		APIKey:     resolved.APIKey,
+		BaseURL:    resolved.BaseURL,
+		HTTPClient: httpclient.New(settings.Proxy, 0),
 	}.Stream(ctx, req)
 }
 

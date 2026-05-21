@@ -164,6 +164,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		providerPayloads = append(providerPayloads, map[string]any{
 			"name":             provider.Name,
 			"baseUrl":          provider.BaseURL,
+			"apiKey":           provider.APIKey,
 			"apiKeyConfigured": provider.APIKeyConfigured || provider.APIKey != "",
 			"enabled":          provider.Enabled,
 		})
@@ -173,6 +174,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		"baseUrl":          settings.BaseURL,
 		"model":            settings.Model,
 		"defaultModel":     settings.DefaultModel,
+		"apiKey":           settings.APIKey,
 		"apiKeyConfigured": settings.APIKey != "",
 		"temperature":      settings.Temperature,
 		"maxOutputTokens":  settings.MaxOutputTokens,

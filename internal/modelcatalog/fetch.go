@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // Option 是旧前端模型下拉框使用的模型记录。
@@ -19,7 +18,7 @@ type Option struct {
 }
 
 // FetchOptions 从模型供应商接口拉取可用模型列表。
-func FetchOptions(ctx context.Context, providerName string, baseURL string, apiKey string) ([]Option, error) {
+func FetchOptions(ctx context.Context, client *http.Client, providerName string, baseURL string, apiKey string) ([]Option, error) {
 	normalized := NormalizeBaseURL(baseURL)
 	if normalized == "" {
 		return nil, fmt.Errorf("base_url is required")
@@ -45,9 +44,7 @@ func FetchOptions(ctx context.Context, providerName string, baseURL string, apiK
 		}
 	}
 
-	requestCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +54,12 @@ func FetchOptions(ctx context.Context, providerName string, baseURL string, apiK
 		}
 	}
 
-	response, err := http.DefaultClient.Do(request)
+	if client == nil {
+		client = http.DefaultClient
+	}
+	response, err := client.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("fetch models from %s failed: %w", endpoint, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
