@@ -389,6 +389,9 @@ func TestCompatWeixinChannelState(t *testing.T) {
 	if !strings.Contains(connectResponse.Body.String(), `"status":"connected"`) {
 		t.Fatalf("connect response body=%s", connectResponse.Body.String())
 	}
+	if strings.Contains(connectResponse.Body.String(), "token") || strings.Contains(connectResponse.Body.String(), "session") {
+		t.Fatalf("connect response leaked session secret: %s", connectResponse.Body.String())
+	}
 
 	disconnectResponse := performJSON(t, handler, http.MethodPost, "/api/channels/weixin/disconnect", map[string]any{})
 	if disconnectResponse.Code != http.StatusOK {
@@ -396,6 +399,65 @@ func TestCompatWeixinChannelState(t *testing.T) {
 	}
 	if !strings.Contains(disconnectResponse.Body.String(), `"status":"disconnected"`) {
 		t.Fatalf("disconnect response body=%s", disconnectResponse.Body.String())
+	}
+}
+
+func TestCompatWeixinQRCodeLogin(t *testing.T) {
+	var sawFetch bool
+	var sawPoll bool
+	ilink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ilink/bot/get_bot_qrcode":
+			sawFetch = true
+			if r.URL.Query().Get("bot_type") != "3" {
+				t.Fatalf("bot_type = %q", r.URL.Query().Get("bot_type"))
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"errcode":            0,
+				"qrcode_img_content": "https://example.test/login",
+				"qrcode":             "qr-payload",
+			})
+		case "/ilink/bot/get_qrcode_status":
+			sawPoll = true
+			if r.URL.Query().Get("qrcode") != "qr-payload" {
+				t.Fatalf("qrcode = %q", r.URL.Query().Get("qrcode"))
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"errcode":   0,
+				"status":    2,
+				"bot_token": "confirmed-token",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ilink.Close()
+	t.Setenv("ILINK_BASE_URL", ilink.URL)
+
+	server := newTestServer()
+	handler := server.Routes()
+	connectResponse := performJSON(t, handler, http.MethodPost, "/api/channels/weixin/connect", map[string]any{})
+	if connectResponse.Code != http.StatusOK {
+		t.Fatalf("connect weixin status = %d body=%s", connectResponse.Code, connectResponse.Body.String())
+	}
+	body := connectResponse.Body.String()
+	if !sawFetch || !strings.Contains(body, `"status":"pending"`) || !strings.Contains(body, `"qrPayload":"qr-payload"`) {
+		t.Fatalf("connect response body=%s sawFetch=%v", body, sawFetch)
+	}
+	if strings.Contains(body, "session") {
+		t.Fatalf("connect response leaked session: %s", body)
+	}
+
+	pollResponse := performJSON(t, handler, http.MethodPost, "/api/channels/weixin/poll-login", map[string]any{})
+	if pollResponse.Code != http.StatusOK {
+		t.Fatalf("poll weixin status = %d body=%s", pollResponse.Code, pollResponse.Body.String())
+	}
+	body = pollResponse.Body.String()
+	if !sawPoll || !strings.Contains(body, `"status":"confirmed"`) || !strings.Contains(body, `"status":"connected"`) {
+		t.Fatalf("poll response body=%s sawPoll=%v", body, sawPoll)
+	}
+	if strings.Contains(body, "confirmed-token") || strings.Contains(body, "session") {
+		t.Fatalf("poll response leaked session secret: %s", body)
 	}
 }
 

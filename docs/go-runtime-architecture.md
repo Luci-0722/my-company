@@ -215,11 +215,11 @@ POST /api/channels/weixin/disconnect
 POST /api/channels/weixin/poll-login
 ```
 
-Go 版当前支持通过 `bot_token` 将微信通道置为 connected，并把状态保存在 JSON store。二维码登录和消息轮询仍需继续实现。
+Go 版当前支持两种微信连接方式：传入 `bot_token` 时直接置为 connected；未传 token 时会调用 iLink `get_bot_qrcode` 获取二维码，前端继续通过 `poll-login` 调用 iLink `get_qrcode_status` 轮询，确认后把返回的 bot token 保存到 JSON store。渠道 API 响应会剥离内部 `session`，不会向前端回显 bot token。
 
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-微信二维码登录
 微信消息轮询和会话绑定
+微信出站回复
 ```

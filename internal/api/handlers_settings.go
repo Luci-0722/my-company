@@ -224,7 +224,7 @@ func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"channels": channels.ListConnections(settings.Channels)})
+	writeJSON(w, http.StatusOK, map[string]any{"channels": channels.PublicConnections(settings.Channels)})
 }
 
 func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
@@ -240,7 +240,7 @@ func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		settings.Channels = channels.ConnectWeixin(settings.Channels, req.BotToken)
+		settings.Channels = channels.ConnectWeixin(r.Context(), settings.Channels, req.BotToken)
 	case strings.HasSuffix(r.URL.Path, "/disconnect"):
 		settings.Channels = channels.DisconnectWeixin(settings.Channels)
 	}
@@ -248,7 +248,7 @@ func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	connection := channels.ListConnections(settings.Channels)[0]
+	connection := channels.PublicConnections(settings.Channels)[0]
 	writeJSON(w, http.StatusOK, map[string]any{"channel": connection})
 }
 
@@ -258,13 +258,13 @@ func (s *Server) handleCompatWeixinPoll(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	next, status := channels.PollWeixinLogin(settings.Channels)
+	next, status := channels.PollWeixinLogin(r.Context(), settings.Channels)
 	settings.Channels = next
 	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	connection := channels.ListConnections(settings.Channels)[0]
+	connection := channels.PublicConnections(settings.Channels)[0]
 	writeJSON(w, http.StatusOK, map[string]any{"channel": connection, "status": status})
 }
 
