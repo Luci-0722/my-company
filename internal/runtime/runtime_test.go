@@ -215,7 +215,8 @@ func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 	if len(requestMessages) >= 10 {
 		t.Fatalf("messages were not compacted: %d", len(requestMessages))
 	}
-	if got := requestMessages[0].Content[0].Text; !strings.Contains(got, "压缩摘要") {
+	firstConversationMessage := firstNonSystemMessage(t, requestMessages)
+	if got := firstConversationMessage.Content[0].Text; !strings.Contains(got, "压缩摘要") {
 		t.Fatalf("first compacted message = %q", got)
 	}
 	wantEvents := []domain.EventType{
@@ -399,13 +400,14 @@ func TestRunRepairsIncompleteToolResultsBeforeModelRequest(t *testing.T) {
 		t.Fatalf("requests length = %d, want 1", len(client.requests))
 	}
 	requestMessages := client.requests[0].Messages
-	if len(requestMessages) != 3 {
+	if len(requestMessages) != 4 {
 		t.Fatalf("request messages = %#v", requestMessages)
 	}
-	if requestMessages[2].Role != domain.RoleTool || requestMessages[2].ToolResult == nil {
-		t.Fatalf("repaired request message = %#v", requestMessages[2])
+	repairedMessage := requestMessages[len(requestMessages)-1]
+	if repairedMessage.Role != domain.RoleTool || repairedMessage.ToolResult == nil {
+		t.Fatalf("repaired request message = %#v", repairedMessage)
 	}
-	if got := requestMessages[2].ToolResult.ToolCallID; got != "tool-1" {
+	if got := repairedMessage.ToolResult.ToolCallID; got != "tool-1" {
 		t.Fatalf("repaired tool id = %s, want tool-1", got)
 	}
 
@@ -536,6 +538,57 @@ description: 设计技能
 	}
 	if len(client.requests[0].Tools) != 2 || client.requests[0].Tools[0].Name != "delegate_agent" || client.requests[0].Tools[1].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
+	}
+}
+
+func TestRunInjectsAgentListing(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "reviewer.md"), `---
+name: Reviewer
+description: 审查代码变更，寻找回归风险和遗漏测试。
+when_not_to_use: 还没有实现可审查时不要使用。
+---
+你是代码审查子代理。
+`)
+	client := &captureClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d", len(client.requests))
+	}
+	if len(client.requests[0].Messages) == 0 || client.requests[0].Messages[0].Role != domain.RoleSystem {
+		t.Fatalf("first message = %#v", client.requests[0].Messages)
+	}
+	systemText := client.requests[0].Messages[0].Content[0].Text
+	for _, want := range []string{
+		"The following subagents are available",
+		"- Reviewer: 审查代码变更",
+		"- verification: 验证子代理",
+	} {
+		if !strings.Contains(systemText, want) {
+			t.Fatalf("system prompt missing %q in %q", want, systemText)
+		}
+	}
+	if len(client.requests[0].Tools) != 1 || client.requests[0].Tools[0].Name != "delegate_agent" {
+		t.Fatalf("tools = %#v", client.requests[0].Tools)
+	}
+	if strings.Contains(client.requests[0].Tools[0].Parameters["properties"].(map[string]any)["agent_type"].(map[string]any)["description"].(string), "Explore、Plan") {
+		t.Fatalf("delegate schema still contains static agent examples: %#v", client.requests[0].Tools[0])
 	}
 }
 
@@ -1157,6 +1210,17 @@ func findEvent(t *testing.T, events []domain.Event, eventType domain.EventType) 
 	}
 	t.Fatalf("event %s not found in %#v", eventType, events)
 	return domain.Event{}
+}
+
+func firstNonSystemMessage(t *testing.T, messages []domain.Message) domain.Message {
+	t.Helper()
+	for _, message := range messages {
+		if message.Role != domain.RoleSystem {
+			return message
+		}
+	}
+	t.Fatalf("no non-system message in %#v", messages)
+	return domain.Message{}
 }
 
 func nestedPayload(t *testing.T, event domain.Event) map[string]any {

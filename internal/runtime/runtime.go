@@ -374,6 +374,12 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	}
 	baseMessages = r.microcompactMessages(baseMessages)
 	systemText := rootAgentPrompt(state.Conversation)
+	if listing := agentListing(state.Conversation.WorkspacePath); listing != "" {
+		if systemText != "" {
+			systemText += "\n\n"
+		}
+		systemText += listing
+	}
 	if listing := skillListing(state.Conversation.WorkspacePath); listing != "" {
 		if systemText != "" {
 			systemText += "\n\n"
@@ -459,6 +465,28 @@ func rootAgentPrompt(conversation domain.Conversation) string {
 		return ""
 	}
 	return strings.TrimSpace(definition.Prompt)
+}
+
+func agentListing(workspacePath string) string {
+	definitions, err := catalog.DiscoverAgentDefinitions(workspacePath)
+	if err != nil || len(definitions) == 0 {
+		return ""
+	}
+	lines := make([]string, 0, len(definitions))
+	total := 0
+	for _, definition := range definitions {
+		description := strings.TrimSpace(definition.Description)
+		if description == "" {
+			description = definition.ID
+		}
+		line := "- " + definition.ID + ": " + description
+		lines = append(lines, line)
+		total += len(line)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "The following subagents are available. When delegating with delegate_agent, choose an exact agent_type from this list and provide a concrete task.\n\n" + strings.Join(lines, "\n")
 }
 
 func skillListing(workspacePath string) string {
@@ -1139,7 +1167,7 @@ func delegateToolSpec() tools.Spec {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"agent_type": map[string]any{"type": "string", "description": "要委派的 agent 类型，例如 Explore、Plan 或项目自定义 agent。"},
+				"agent_type": map[string]any{"type": "string", "description": "要委派的 agent 类型。必须使用系统提示中可用 subagent 列表里的精确 agent_type。"},
 				"task":       map[string]any{"type": "string", "description": "需要子代理完成的具体任务。"},
 			},
 			"required": []string{"agent_type", "task"},
