@@ -1154,7 +1154,7 @@ func (r *Runtime) modelName(state *domain.AgentState) string {
 	if r.DefaultModel != "" {
 		return r.DefaultModel
 	}
-	return "gpt-5.4"
+	return ""
 }
 
 func (r *Runtime) limits() Limits {

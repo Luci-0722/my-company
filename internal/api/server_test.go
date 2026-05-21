@@ -434,7 +434,7 @@ func TestCompatRenameModelProviderPreservesKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.Model.Providers) != 2 {
+	if len(settings.Model.Providers) != 1 {
 		t.Fatalf("providers after rename = %#v", settings.Model.Providers)
 	}
 	var provider domain.ProviderSettings

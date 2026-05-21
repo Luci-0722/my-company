@@ -20,6 +20,9 @@ func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	if cfg.ConfigPath != wantConfig {
 		t.Fatalf("ConfigPath = %q, want %q", cfg.ConfigPath, wantConfig)
 	}
+	if cfg.DefaultModel != "" {
+		t.Fatalf("DefaultModel = %q, want empty", cfg.DefaultModel)
+	}
 }
 
 func TestLoadAllowsStatePathOverride(t *testing.T) {

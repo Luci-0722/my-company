@@ -151,7 +151,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		settings = domain.DefaultSettings().Model
 	}
 	providers := settings.Providers
-	if len(providers) == 0 {
+	if len(providers) == 0 && settings.ProviderName != "" {
 		providers = []domain.ProviderSettings{{
 			Name:             settings.ProviderName,
 			BaseURL:          settings.BaseURL,

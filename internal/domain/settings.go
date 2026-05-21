@@ -104,14 +104,9 @@ type ChannelSeenMessage struct {
 func DefaultSettings() Settings {
 	return Settings{
 		Model: ModelSettings{
-			ProviderName:    "openai",
-			Model:           "gpt-5.4",
-			DefaultModel:    "openai/gpt-5.4",
 			Temperature:     0.7,
 			MaxOutputTokens: 4096,
-			Providers: []ProviderSettings{
-				{Name: "openai", Enabled: true},
-			},
+			Providers:       []ProviderSettings{},
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},
 		MCP:   McpSettings{Servers: []McpServerSettings{}},

@@ -62,6 +62,22 @@ func TestJSONFileStorePersistsSettingsToConfigYAML(t *testing.T) {
 	}
 }
 
+func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewJSONFileStoreWithConfig(filepath.Join(dir, "workspaces"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewJSONFileStoreWithConfig() error = %v", err)
+	}
+	settings, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings() error = %v", err)
+	}
+	if settings.Model.ProviderName != "" || settings.Model.Model != "" || settings.Model.DefaultModel != "" || len(settings.Model.Providers) != 0 {
+		t.Fatalf("model settings should start empty, got %#v", settings.Model)
+	}
+}
+
 func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

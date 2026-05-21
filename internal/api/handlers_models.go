@@ -38,7 +38,7 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	modelID := defaultString(settings.Model.DefaultModel, "openai/gpt-5.4")
+	modelID := strings.TrimSpace(settings.Model.DefaultModel)
 	parts := strings.SplitN(modelID, "/", 2)
 	providerName := settings.Model.ProviderName
 	rawModelID := settings.Model.Model
@@ -46,12 +46,15 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 		providerName = parts[0]
 		rawModelID = parts[1]
 	}
-	models := []modelcatalog.Option{{
-		ID:           modelID,
-		DisplayName:  modelID,
-		ProviderName: providerName,
-		ModelID:      rawModelID,
-	}}
+	models := []modelcatalog.Option{}
+	if modelID != "" {
+		models = append(models, modelcatalog.Option{
+			ID:           modelID,
+			DisplayName:  modelID,
+			ProviderName: providerName,
+			ModelID:      rawModelID,
+		})
+	}
 	for _, provider := range settings.Model.Providers {
 		if provider.BaseURL == "" {
 			continue

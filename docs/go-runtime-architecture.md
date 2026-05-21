@@ -109,7 +109,7 @@ runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件�
 ```text
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
-NOCODE_MODEL             默认模型，格式 provider/model，默认 openai/gpt-5.4
+NOCODE_MODEL             默认模型，格式 provider/model，默认空，需要在设置中配置
 NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
 NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces
 NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制

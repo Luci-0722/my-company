@@ -25,7 +25,7 @@ func Load() Config {
 	return Config{
 		Host:          envString("NOCODE_HOST", "127.0.0.1"),
 		Port:          envString("NOCODE_PORT", "8765"),
-		DefaultModel:  envString("NOCODE_MODEL", "openai/gpt-5.4"),
+		DefaultModel:  envString("NOCODE_MODEL", ""),
 		StatePath:     envString("NOCODE_STATE_PATH", defaultStatePath()),
 		ConfigPath:    envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
 		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),

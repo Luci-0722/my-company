@@ -488,8 +488,14 @@ func newJSONState() jsonState {
 
 func normalizeSettings(settings domain.Settings) domain.Settings {
 	defaults := domain.DefaultSettings()
-	if settings.Model.ProviderName == "" {
-		settings.Model = defaults.Model
+	if settings.Model.Temperature == 0 {
+		settings.Model.Temperature = defaults.Model.Temperature
+	}
+	if settings.Model.MaxOutputTokens == 0 {
+		settings.Model.MaxOutputTokens = defaults.Model.MaxOutputTokens
+	}
+	if settings.Model.Providers == nil {
+		settings.Model.Providers = []domain.ProviderSettings{}
 	}
 	if settings.Proxy.NoProxy == nil {
 		settings.Proxy.NoProxy = []string{}
