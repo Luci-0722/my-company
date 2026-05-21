@@ -1492,7 +1492,8 @@ body.resizing-sidebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
+  padding: 0 4px 0 0;
 }
 
 .provider-item.active {
@@ -1500,17 +1501,59 @@ body.resizing-sidebar {
   background: #f0f5ef;
 }
 
-.provider-item span {
+.provider-select-button {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 8px 6px 8px 10px;
+  text-align: left;
+}
+
+.provider-select-button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.provider-item em {
+.provider-select-button em {
   flex-shrink: 0;
   color: #276239;
   font-size: 12px;
   font-style: normal;
+}
+
+.provider-delete-button {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #8d5143;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0;
+}
+
+.provider-delete-button:hover:not(:disabled),
+.provider-delete-button:focus-visible {
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+  outline: 0;
+}
+
+.provider-delete-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
 }
 
 .add-provider-button {

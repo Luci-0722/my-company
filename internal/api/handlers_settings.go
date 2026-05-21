@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"nocode_go/internal/domain"
@@ -65,6 +66,71 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
+func (s *Server) handleCompatDeleteModelProvider(w http.ResponseWriter, r *http.Request) {
+	providerName := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/settings/model/providers/"))
+	if decoded, err := url.PathUnescape(providerName); err == nil {
+		providerName = strings.TrimSpace(decoded)
+	}
+	if providerName == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("provider name is required"))
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	providers := settings.Model.Providers
+	if len(providers) == 0 && settings.Model.ProviderName != "" {
+		providers = []domain.ProviderSettings{{
+			Name:             settings.Model.ProviderName,
+			BaseURL:          settings.Model.BaseURL,
+			APIKey:           settings.Model.APIKey,
+			APIKeyConfigured: settings.Model.APIKey != "",
+			Enabled:          true,
+		}}
+	}
+	if len(providers) <= 1 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("at least one provider is required"))
+		return
+	}
+
+	nextProviders := make([]domain.ProviderSettings, 0, len(providers)-1)
+	deletedActive := settings.Model.ProviderName == providerName
+	found := false
+	for _, provider := range providers {
+		if provider.Name == providerName {
+			found = true
+			deletedActive = deletedActive || provider.Enabled
+			continue
+		}
+		nextProviders = append(nextProviders, provider)
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, fmt.Errorf("provider %q not found", providerName))
+		return
+	}
+	if deletedActive || !hasEnabledProvider(nextProviders) {
+		nextProviders[0].Enabled = true
+		settings.Model.ProviderName = nextProviders[0].Name
+		settings.Model.BaseURL = nextProviders[0].BaseURL
+		settings.Model.APIKey = nextProviders[0].APIKey
+		if settings.Model.Model != "" {
+			settings.Model.DefaultModel = nextProviders[0].Name + "/" + settings.Model.Model
+		}
+		for i := 1; i < len(nextProviders); i++ {
+			nextProviders[i].Enabled = false
+		}
+	}
+	settings.Model.Providers = nextProviders
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.runtime.DefaultModel = settings.Model.DefaultModel
+	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
+}
+
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
 	if err != nil {
@@ -72,6 +138,15 @@ func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Proxy})
+}
+
+func hasEnabledProvider(providers []domain.ProviderSettings) bool {
+	for _, provider := range providers {
+		if provider.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 func providerAPIKey(providers []domain.ProviderSettings, providerName string) string {

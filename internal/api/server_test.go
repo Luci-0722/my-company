@@ -356,6 +356,49 @@ func TestCompatSettingsPersist(t *testing.T) {
 	}
 }
 
+func TestCompatDeleteModelProvider(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	first := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "openai",
+		"base_url":      "https://api.openai.com/v1",
+		"api_key":       "openai-secret",
+		"model":         "gpt-test",
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("save first provider status = %d body=%s", first.Code, first.Body.String())
+	}
+	second := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "deepseek",
+		"base_url":      "https://api.deepseek.com/v1",
+		"model":         "deepseek-chat",
+	})
+	if second.Code != http.StatusOK {
+		t.Fatalf("save second provider status = %d body=%s", second.Code, second.Body.String())
+	}
+
+	deleted := performJSON(t, handler, http.MethodDelete, "/api/settings/model/providers/openai", map[string]any{})
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete provider status = %d body=%s", deleted.Code, deleted.Body.String())
+	}
+	if strings.Contains(deleted.Body.String(), "openai-secret") {
+		t.Fatalf("delete provider response leaked api key: %s", deleted.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Model.Providers) != 1 || settings.Model.Providers[0].Name != "deepseek" {
+		t.Fatalf("providers after delete = %#v", settings.Model.Providers)
+	}
+
+	last := performJSON(t, handler, http.MethodDelete, "/api/settings/model/providers/deepseek", map[string]any{})
+	if last.Code != http.StatusBadRequest {
+		t.Fatalf("delete last provider status = %d body=%s", last.Code, last.Body.String())
+	}
+}
+
 func TestCompatCatalogDiscovery(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

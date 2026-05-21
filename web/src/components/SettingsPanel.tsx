@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { connectWeixin, disconnectWeixin, fetchModelOptions, listChannels, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
 import type { ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings } from '../types/events';
 
 type SettingsTab = 'appearance' | 'model' | 'channels' | 'mcp' | 'proxy';
@@ -46,6 +46,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingProvider, setDeletingProvider] = useState('');
   const [proxyHttp, setProxyHttp] = useState('');
   const [proxyHttps, setProxyHttps] = useState('');
   const [proxyNoProxy, setProxyNoProxy] = useState('');
@@ -208,6 +209,32 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       setError(String(caught));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function removeProvider(name: string) {
+    if (providers.length <= 1 || deletingProvider) {
+      return;
+    }
+    setDeletingProvider(name);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await deleteModelProvider(name);
+      const nextProviders = settings.providers.length > 0
+        ? settings.providers
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+      setProviders(nextProviders);
+      setTemperature(settings.temperature);
+      setMaxOutputTokens(settings.maxOutputTokens);
+      const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
+      selectProvider(active, settings.model);
+      onSaved(settings);
+      setMessage(`已删除 Provider：${name}`);
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setDeletingProvider('');
     }
   }
 
@@ -477,15 +504,26 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                 <div className="provider-settings-layout">
                   <div className="provider-list">
                     {providers.map((provider) => (
-                      <button
-                        className={provider.name === providerName ? 'provider-item active' : 'provider-item'}
-                        key={provider.name}
-                        type="button"
-                        onClick={() => selectProvider(provider, provider.enabled ? model : '')}
-                      >
-                        <span>{provider.name}</span>
-                        {provider.enabled && <em>启用中</em>}
-                      </button>
+                      <div className={provider.name === providerName ? 'provider-item active' : 'provider-item'} key={provider.name}>
+                        <button
+                          className="provider-select-button"
+                          type="button"
+                          onClick={() => selectProvider(provider, provider.enabled ? model : '')}
+                        >
+                          <span>{provider.name}</span>
+                          {provider.enabled && <em>启用中</em>}
+                        </button>
+                        <button
+                          className="provider-delete-button"
+                          type="button"
+                          onClick={() => removeProvider(provider.name)}
+                          disabled={providers.length <= 1 || deletingProvider !== ''}
+                          aria-label={`删除 Provider ${provider.name}`}
+                          title="删除 Provider"
+                        >
+                          ×
+                        </button>
+                      </div>
                     ))}
                     <button className="add-provider-button" type="button" onClick={addProvider}>
                       + 新增 Provider

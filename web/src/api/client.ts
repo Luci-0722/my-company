@@ -199,6 +199,13 @@ export async function saveModelSettings(
   return payload.settings;
 }
 
+export async function deleteModelProvider(providerName: string): Promise<ModelSettings> {
+  const payload = await request<{ settings: ModelSettings }>(`/api/settings/model/providers/${encodeURIComponent(providerName)}`, {
+    method: 'DELETE',
+  });
+  return payload.settings;
+}
+
 export async function loadProxySettings(): Promise<ProxySettings> {
   const payload = await request<{ settings: ProxySettings }>('/api/settings/proxy');
   return payload.settings;
