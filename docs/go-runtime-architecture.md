@@ -100,6 +100,8 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 
 runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件，事件内包含 `permissionId`，然后调用权限服务阻塞等待审批结果。HTTP API 暴露待审批列表、批准和拒绝操作。
 
+前端发送 run 时可以携带 `tool_permission_mode`。`default` 会保留人工审批；`full_access` 仅对本次 run 生效，会自动允许 `ask` 工具，适合用户明确希望 Agent 完全访问工作区的场景。
+
 同一轮模型返回的多个工具调用会并行执行，`tool.started` 会按模型返回顺序发布。工具执行完成后，runtime 会按原始 `tool_calls` 顺序写入 tool result 消息，再继续下一轮模型调用，避免并行完成顺序破坏模型协议上下文。
 
 ## 环境变量

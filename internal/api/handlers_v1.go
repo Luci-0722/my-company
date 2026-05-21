@@ -116,11 +116,12 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := domain.NewID("run")
 	input := runtime.RunInput{
-		RunID:           runID,
-		ConversationID:  req.ConversationID,
-		MessageID:       req.MessageID,
-		ModelName:       req.ModelName,
-		ReasoningEffort: req.ReasoningEffort,
+		RunID:              runID,
+		ConversationID:     req.ConversationID,
+		MessageID:          req.MessageID,
+		ModelName:          req.ModelName,
+		ReasoningEffort:    req.ReasoningEffort,
+		ToolPermissionMode: req.ToolPermissionMode,
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	s.setRunCancel(runID, cancel)

@@ -42,6 +42,8 @@ type RunInput struct {
 	ModelName string `json:"modelName"`
 	// ReasoningEffort 承载供应商相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
+	// ToolPermissionMode 控制本次 run 的工具授权策略。
+	ToolPermissionMode string `json:"toolPermissionMode"`
 }
 
 // Runtime 协调 agent loop 及其适配器依赖。
@@ -96,6 +98,13 @@ type toolRunCoordinator struct {
 }
 
 const delegateToolName = "delegate_agent"
+
+const (
+	// ToolPermissionDefault 表示高风险工具需要人工审批。
+	ToolPermissionDefault = "default"
+	// ToolPermissionFullAccess 表示本次 run 自动允许高风险工具。
+	ToolPermissionFullAccess = "full_access"
+)
 
 var (
 	// ErrMissingDependency 表示 runtime 缺少必要适配器。
@@ -183,9 +192,10 @@ func (r *Runtime) loadState(ctx context.Context, input RunInput) (*domain.AgentS
 		return nil, err
 	}
 	return &domain.AgentState{
-		Conversation: conversation,
-		Run:          run,
-		Messages:     messages,
+		Conversation:       conversation,
+		Run:                run,
+		Messages:           messages,
+		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}, nil
 }
 
@@ -552,7 +562,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
 	}
 	spec := tool.Spec()
-	if spec.PermissionMode == tools.PermissionAsk {
+	if spec.PermissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess {
 		decision, err := r.decideTool(ctx, state, coordinator, call, spec)
 		if err != nil {
 			return toolError(call, err.Error())
@@ -574,6 +584,15 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 		return toolError(call, err.Error())
 	}
 	return result
+}
+
+func normalizeToolPermissionMode(mode string) string {
+	switch strings.TrimSpace(mode) {
+	case ToolPermissionFullAccess:
+		return ToolPermissionFullAccess
+	default:
+		return ToolPermissionDefault
+	}
 }
 
 func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {

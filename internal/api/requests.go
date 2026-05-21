@@ -14,10 +14,11 @@ type createMessageRequest struct {
 }
 
 type createRunRequest struct {
-	ConversationID  domain.ID `json:"conversationId"`
-	MessageID       domain.ID `json:"messageId"`
-	ModelName       string    `json:"modelName"`
-	ReasoningEffort string    `json:"reasoningEffort"`
+	ConversationID     domain.ID `json:"conversationId"`
+	MessageID          domain.ID `json:"messageId"`
+	ModelName          string    `json:"modelName"`
+	ReasoningEffort    string    `json:"reasoningEffort"`
+	ToolPermissionMode string    `json:"toolPermissionMode"`
 }
 
 type permissionDecisionRequest struct {
@@ -60,9 +61,10 @@ type compatCreateConversationRequest struct {
 }
 
 type compatCreateRunRequest struct {
-	MessageID       domain.ID `json:"message_id"`
-	ModelName       string    `json:"model_name"`
-	ReasoningEffort string    `json:"reasoning_effort"`
+	MessageID          domain.ID `json:"message_id"`
+	ModelName          string    `json:"model_name"`
+	ReasoningEffort    string    `json:"reasoning_effort"`
+	ToolPermissionMode string    `json:"tool_permission_mode"`
 }
 
 type compatCreateMessageRequest struct {

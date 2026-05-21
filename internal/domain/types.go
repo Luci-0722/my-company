@@ -229,4 +229,6 @@ type AgentState struct {
 	Iteration int `json:"iteration"`
 	// ToolCalls 是本次 run 中累计的工具调用次数。
 	ToolCalls int `json:"toolCalls"`
+	// ToolPermissionMode 控制本次 run 的工具授权策略。
+	ToolPermissionMode string `json:"toolPermissionMode,omitempty"`
 }

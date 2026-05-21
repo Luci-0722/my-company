@@ -206,11 +206,12 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 	_ = s.store.UpdateConversation(r.Context(), conversation)
 	runID := domain.NewID("run")
 	input := runtime.RunInput{
-		RunID:           runID,
-		ConversationID:  conversationID,
-		MessageID:       req.MessageID,
-		ModelName:       req.ModelName,
-		ReasoningEffort: req.ReasoningEffort,
+		RunID:              runID,
+		ConversationID:     conversationID,
+		MessageID:          req.MessageID,
+		ModelName:          req.ModelName,
+		ReasoningEffort:    req.ReasoningEffort,
+		ToolPermissionMode: req.ToolPermissionMode,
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	s.setRunCancel(runID, cancel)

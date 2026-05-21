@@ -766,6 +766,52 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 	}
 }
 
+func TestFullAccessSkipsToolPermission(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "ask_echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(askEchoTool{}),
+		Store:       store,
+		Events:      bus,
+		Permissions: service,
+		Limits:      Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID:     conversation.ID,
+		MessageID:          userMessage.ID,
+		ToolPermissionMode: ToolPermissionFullAccess,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	if pending := service.List(); len(pending) != 0 {
+		t.Fatalf("pending permissions = %#v", pending)
+	}
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventToolPermissionRequired {
+			t.Fatalf("permission event should not be published in full access mode")
+		}
+	}
+}
+
 func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
 	t.Helper()
 	now := time.Now().UTC()
