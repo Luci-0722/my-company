@@ -151,6 +151,8 @@ GET    /api/runs/{runId}/events?after=0
 
 兼容层会把 Go domain payload 转成旧前端需要的字段，例如 `threadId`、`agentType`、`workspacePath`、扁平化的 `assistant.delta.text` 和 `tool.completed.resultSummary`。
 
+`write_file` 成功后会发布 `file.changed`，包含 `toolCallId`、`changeType`、`summary` 和 unified diff 预览，供旧前端文件变更面板展示。
+
 以下 settings 接口已经接入 JSON store 持久化：
 
 ```text

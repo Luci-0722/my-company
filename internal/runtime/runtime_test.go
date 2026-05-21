@@ -274,6 +274,53 @@ description: 只读探索 Agent
 	assertEventTypes(t, bus.Events(), want)
 }
 
+func TestWriteFilePublishesDiff(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	conversation.WorkspacePath = t.TempDir()
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "write-1",
+					Name:      "write_file",
+					Arguments: map[string]any{"path": "notes.txt", "content": "hello\nworld"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(tools.WriteFileTool{}),
+		Store:       store,
+		Events:      bus,
+		Permissions: permissions.AllowAll{},
+		Limits:      Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	var payload map[string]any
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventFileChanged {
+			payload, _ = event.Payload.(map[string]any)
+		}
+	}
+	if payload == nil {
+		t.Fatalf("file changed event not found: %#v", bus.Events())
+	}
+	if payload["toolCallId"] != domain.ID("write-1") || payload["changeType"] != "created_or_modified" {
+		t.Fatalf("payload = %#v", payload)
+	}
+	if diff, _ := payload["diff"].(string); !strings.Contains(diff, "+hello") || !strings.Contains(diff, "diff --git") {
+		t.Fatalf("diff = %q", diff)
+	}
+}
+
 func TestRunPublishesTokenUsage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

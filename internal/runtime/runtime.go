@@ -437,9 +437,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			return err
 		}
 		if !result.IsError && call.Name == "write_file" {
-			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, map[string]any{
-				"path": call.Arguments["path"],
-			}); err != nil {
+			if err := r.publish(ctx, domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, call, result)); err != nil {
 				return err
 			}
 		}
