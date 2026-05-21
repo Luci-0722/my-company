@@ -8,9 +8,9 @@ import (
 	"nocode_go/internal/api"
 	"nocode_go/internal/channels"
 	"nocode_go/internal/config"
+	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
-	"nocode_go/internal/llm"
-	openai "nocode_go/internal/llm/openai"
+	"nocode_go/internal/llm/configured"
 	"nocode_go/internal/mcp"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
@@ -25,16 +25,7 @@ func main() {
 		log.Fatal(err)
 	}
 	bus := events.NewMemoryBus()
-	model := llm.Client(llm.FakeClient{Chunks: []llm.Chunk{
-		{Type: llm.ChunkText, Text: "这是 NoCode Go runtime 的 fake 响应。"},
-		{Type: llm.ChunkDone},
-	}})
-	if cfg.OpenAIAPIKey != "" {
-		model = openai.Client{
-			APIKey:  cfg.OpenAIAPIKey,
-			BaseURL: cfg.OpenAIBaseURL,
-		}
-	}
+	model := configured.Client{Store: appStore}
 	permissionService := permissions.NewInteractiveService()
 	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
 	settings, _ := appStore.GetSettings(context.Background())
@@ -48,7 +39,7 @@ func main() {
 		Store:        appStore,
 		Events:       bus,
 		EventLog:     appStore,
-		DefaultModel: cfg.DefaultModel,
+		DefaultModel: defaultModel(settings.Model, cfg.DefaultModel),
 		Permissions:  permissionService,
 		Limits: runtime.Limits{
 			MaxIterations: cfg.MaxIterations,
@@ -64,4 +55,11 @@ func main() {
 	_ = weixinPoller.Start(context.Background())
 	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
 	log.Fatal(http.ListenAndServe(cfg.Addr(), server.Routes()))
+}
+
+func defaultModel(settings domain.ModelSettings, fallback string) string {
+	if settings.DefaultModel != "" {
+		return settings.DefaultModel
+	}
+	return fallback
 }

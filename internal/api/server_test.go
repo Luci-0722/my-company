@@ -218,6 +218,27 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if got := modelBody.Settings["defaultModel"]; got != "custom/demo-model" {
 		t.Fatalf("defaultModel = %v", got)
 	}
+	if strings.Contains(modelResponse.Body.String(), "secret") {
+		t.Fatalf("model settings response leaked api key: %s", modelResponse.Body.String())
+	}
+	secondModelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "deepseek",
+		"base_url":      "https://api.deepseek.com/chat/completions",
+		"model":         "deepseek-chat",
+	})
+	if secondModelResponse.Code != http.StatusOK {
+		t.Fatalf("save second model settings status = %d body=%s", secondModelResponse.Code, secondModelResponse.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Model.APIKey != "" {
+		t.Fatalf("active provider inherited old api key")
+	}
+	if settings.Model.BaseURL != "https://api.deepseek.com/v1" {
+		t.Fatalf("normalized base url = %q", settings.Model.BaseURL)
+	}
 
 	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{
 		"http":     "http://127.0.0.1:8080",

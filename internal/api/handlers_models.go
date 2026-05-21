@@ -42,10 +42,17 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 		ProviderName: providerName,
 		ModelID:      rawModelID,
 	}}
-	if settings.Model.BaseURL != "" {
-		fetched, err := modelcatalog.FetchOptions(r.Context(), providerName, settings.Model.BaseURL, settings.Model.APIKey)
+	for _, provider := range settings.Model.Providers {
+		if provider.BaseURL == "" {
+			continue
+		}
+		key := provider.APIKey
+		if provider.Name == settings.Model.ProviderName && key == "" {
+			key = settings.Model.APIKey
+		}
+		fetched, err := modelcatalog.FetchOptions(r.Context(), provider.Name, provider.BaseURL, key)
 		if err == nil {
-			models = mergeModelOptions(providerName, models, fetched)
+			models = mergeModelOptions(provider.Name, models, fetched)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"models": models})

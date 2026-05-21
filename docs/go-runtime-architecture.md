@@ -53,12 +53,15 @@ internal/permissions 工具授权边界。
 
 ## 模型适配
 
-`internal/llm` 是 runtime 的模型边界。第一版实现包含：
+`internal/llm` 是 runtime 的模型边界。当前实现包含：
 
-- `llm.FakeClient`：用于本地开发和 runtime 测试。
+- `llm.FakeClient`：仅用于 runtime 单元测试，不作为主进程默认模型。
 - `llm/openai.Client`：使用 OpenAI Chat Completions streaming 实现文本流和 function tool calls。
+- `llm/configured.Client`：主进程使用的模型路由器，每次请求按持久化 settings 中的 `provider/model` 解析 provider、base URL 和 API key，再调用真实 OpenAI-compatible 接口。
 
 虽然 OpenAI 官方已经提供更高层的 Responses API，但当前 runtime 自己掌控 agent loop 和工具回填，因此先使用更底层、行为更透明的 Chat Completions streaming 适配器。后续可以并行增加 Responses 适配器，不影响 runtime 内核。
+
+主进程不再提供 fake 模型成功路径。没有配置 API key 或 provider 不存在时，run 会明确失败并把错误展示给前端。OpenAI、DeepSeek、GLM/智谱等 OpenAI-compatible provider 都通过前端保存的 provider 配置访问；`baseUrl` 会先裁剪到供应商基地址，再拼接 `/chat/completions`。
 
 ## 内建工具
 
@@ -97,13 +100,18 @@ runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件�
 ```text
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
-NOCODE_MODEL             默认模型，默认 gpt-5.4
+NOCODE_MODEL             默认模型，格式 provider/model，默认 openai/gpt-5.4
 NOCODE_STATE_PATH        JSON 状态文件路径，默认 .nocode/state.json
 NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认 8
 NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认 32
 NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认 10m
-OPENAI_API_KEY           OpenAI API key；为空时使用 fake LLM
-OPENAI_BASE_URL          OpenAI 兼容接口 base URL
+NOCODE_API_KEY           通用模型 API key fallback
+OPENAI_API_KEY           OpenAI API key
+DEEPSEEK_API_KEY         DeepSeek API key
+ZHIPU_API_KEY            GLM/智谱 API key
+DASHSCOPE_API_KEY        DashScope API key
+BAILIAN_API_KEY          百炼 API key
+ANTHROPIC_API_KEY        Anthropic API key
 ```
 
 ## 初始 HTTP 契约

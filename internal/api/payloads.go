@@ -152,6 +152,15 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 			Enabled:          true,
 		}}
 	}
+	providerPayloads := make([]map[string]any, 0, len(providers))
+	for _, provider := range providers {
+		providerPayloads = append(providerPayloads, map[string]any{
+			"name":             provider.Name,
+			"baseUrl":          provider.BaseURL,
+			"apiKeyConfigured": provider.APIKeyConfigured || provider.APIKey != "",
+			"enabled":          provider.Enabled,
+		})
+	}
 	return map[string]any{
 		"providerName":     settings.ProviderName,
 		"baseUrl":          settings.BaseURL,
@@ -160,7 +169,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		"apiKeyConfigured": settings.APIKey != "",
 		"temperature":      settings.Temperature,
 		"maxOutputTokens":  settings.MaxOutputTokens,
-		"providers":        providers,
+		"providers":        providerPayloads,
 	}
 }
 
@@ -170,6 +179,10 @@ func mergeProvider(providers []domain.ProviderSettings, next domain.ProviderSett
 	for _, provider := range providers {
 		provider.Enabled = provider.Name == next.Name
 		if provider.Name == next.Name {
+			if next.APIKey == "" {
+				next.APIKey = provider.APIKey
+			}
+			next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
 			provider = next
 			found = true
 		}

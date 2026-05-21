@@ -13,8 +13,6 @@ type Config struct {
 	Port          string
 	DefaultModel  string
 	StatePath     string
-	OpenAIAPIKey  string
-	OpenAIBaseURL string
 	MaxIterations int
 	MaxToolCalls  int
 	RunTimeout    time.Duration
@@ -25,10 +23,8 @@ func Load() Config {
 	return Config{
 		Host:          envString("NOCODE_HOST", "127.0.0.1"),
 		Port:          envString("NOCODE_PORT", "8765"),
-		DefaultModel:  envString("NOCODE_MODEL", "gpt-5.4"),
+		DefaultModel:  envString("NOCODE_MODEL", "openai/gpt-5.4"),
 		StatePath:     envString("NOCODE_STATE_PATH", ".nocode/state.json"),
-		OpenAIAPIKey:  os.Getenv("OPENAI_API_KEY"),
-		OpenAIBaseURL: os.Getenv("OPENAI_BASE_URL"),
 		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 8),
 		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 32),
 		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 10*time.Minute),

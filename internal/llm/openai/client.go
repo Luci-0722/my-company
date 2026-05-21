@@ -15,7 +15,7 @@ import (
 	"nocode_go/internal/llm"
 )
 
-const defaultBaseURL = "https://api.openai.com"
+const defaultBaseURL = "https://api.openai.com/v1"
 
 // Client 是基于 OpenAI Chat Completions streaming 的 LLM 适配器。
 type Client struct {
@@ -33,7 +33,7 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url("/v1/chat/completions"), bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatCompletionsURL(), bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -74,12 +74,12 @@ func (c Client) buildRequest(req llm.Request) chatRequest {
 	}
 }
 
-func (c Client) url(path string) string {
+func (c Client) chatCompletionsURL() string {
 	base := strings.TrimRight(c.BaseURL, "/")
 	if base == "" {
 		base = defaultBaseURL
 	}
-	return base + path
+	return base + "/chat/completions"
 }
 
 type stream struct {

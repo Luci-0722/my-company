@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/modelcatalog"
 )
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +36,7 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		return
 	}
 	settings.Model.ProviderName = providerName
-	settings.Model.BaseURL = strings.TrimSpace(req.BaseURL)
+	settings.Model.BaseURL = modelcatalog.NormalizeBaseURL(req.BaseURL)
 	settings.Model.Model = model
 	settings.Model.DefaultModel = providerName + "/" + model
 	if req.Temperature != nil {
@@ -44,13 +45,16 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if req.MaxOutputTokens != nil {
 		settings.Model.MaxOutputTokens = *req.MaxOutputTokens
 	}
-	if strings.TrimSpace(req.APIKey) != "" {
-		settings.Model.APIKey = strings.TrimSpace(req.APIKey)
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" {
+		apiKey = providerAPIKey(settings.Model.Providers, providerName)
 	}
+	settings.Model.APIKey = apiKey
 	settings.Model.Providers = mergeProvider(settings.Model.Providers, domain.ProviderSettings{
 		Name:             providerName,
 		BaseURL:          settings.Model.BaseURL,
-		APIKeyConfigured: settings.Model.APIKey != "",
+		APIKey:           apiKey,
+		APIKeyConfigured: apiKey != "",
 		Enabled:          true,
 	})
 	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
@@ -68,6 +72,15 @@ func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Proxy})
+}
+
+func providerAPIKey(providers []domain.ProviderSettings, providerName string) string {
+	for _, provider := range providers {
+		if provider.Name == providerName {
+			return strings.TrimSpace(provider.APIKey)
+		}
+	}
+	return ""
 }
 
 func (s *Server) handleCompatSaveProxySettings(w http.ResponseWriter, r *http.Request) {

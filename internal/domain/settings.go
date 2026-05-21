@@ -24,6 +24,7 @@ type ModelSettings struct {
 type ProviderSettings struct {
 	Name             string `json:"name"`
 	BaseURL          string `json:"baseUrl"`
+	APIKey           string `json:"apiKey,omitempty"`
 	APIKeyConfigured bool   `json:"apiKeyConfigured"`
 	Enabled          bool   `json:"enabled"`
 }
