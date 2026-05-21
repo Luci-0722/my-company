@@ -163,7 +163,7 @@ GET/PUT /api/settings/mcp
 
 保存模型设置后，新的默认模型会同步到 runtime 后续 run。模型 API key 只用于判断 `apiKeyConfigured`，兼容层响应不会回显明文 key。
 
-保存 MCP 设置后，Go 后端会加载已启用的 stdio MCP server，执行 `initialize` 和 `tools/list`，并把远端工具按 `{server}__{tool}` 名称加入 runtime 工具表。模型调用 MCP 工具时，后端会通过 stdio JSON-RPC 执行 `tools/call`。HTTP/SSE MCP transport 后续继续补齐。
+保存 MCP 设置后，Go 后端会加载已启用的 stdio 和 HTTP MCP server，执行 `initialize` 和 `tools/list`，并把远端工具按 `{server}__{tool}` 名称加入 runtime 工具表。模型调用 MCP 工具时，后端会通过 stdio framing 或 HTTP JSON-RPC 执行 `tools/call`。SSE MCP transport 后续继续补齐。
 
 以下模型列表接口已经接入 OpenAI-compatible、Anthropic 和本地 Ollama 风格探测：
 

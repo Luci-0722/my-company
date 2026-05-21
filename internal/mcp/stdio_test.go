@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
@@ -47,6 +49,67 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if result.Content != "echo: hello" {
+		t.Fatalf("content = %q", result.Content)
+	}
+}
+
+func TestLoadToolsAndCallHTTPServer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-Test"); got != "ok" {
+			t.Fatalf("X-Test = %q", got)
+		}
+		var request struct {
+			ID     int64           `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		var result any
+		switch request.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{}}
+		case "tools/list":
+			result = map[string]any{"tools": []map[string]any{{
+				"name":        "sum",
+				"description": "Sum values.",
+				"inputSchema": map[string]any{"type": "object"},
+			}}}
+		case "tools/call":
+			result = map[string]any{"content": []map[string]any{{"type": "text", "text": "42"}}}
+		default:
+			result = map[string]any{}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": result})
+	}))
+	defer server.Close()
+
+	settings := domain.McpSettings{Servers: []domain.McpServerSettings{{
+		Name:    "remote",
+		Type:    "http",
+		URL:     server.URL,
+		Enabled: true,
+		Headers: []domain.McpEnvItem{{Name: "X-Test", Value: "ok"}},
+	}}}
+	loaded, err := LoadTools(context.Background(), settings)
+	if err != nil {
+		t.Fatalf("LoadTools() error = %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].Spec().Name != "remote__sum" {
+		t.Fatalf("loaded tools = %#v", loaded)
+	}
+	result, err := loaded[0].Execute(context.Background(), tools.Execution{
+		Call: domain.ToolCall{
+			ID:        "tool-1",
+			Name:      "remote__sum",
+			Arguments: map[string]any{"a": 40, "b": 2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if result.Content != "42" {
 		t.Fatalf("content = %q", result.Content)
 	}
 }
