@@ -32,6 +32,28 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestWriteSSEUsesCompatEventName(t *testing.T) {
+	response := httptest.NewRecorder()
+
+	writeSSE(response, domain.Event{
+		Type:  domain.EventToolFailed,
+		RunID: "run-1",
+		Payload: map[string]any{
+			"toolCallId":    "tool-1",
+			"name":          "read",
+			"resultSummary": "错误：boom",
+		},
+	})
+
+	body := response.Body.String()
+	if !strings.Contains(body, "event: tool.completed") {
+		t.Fatalf("expected compat event name, got %q", body)
+	}
+	if strings.Contains(body, "event: tool.failed") {
+		t.Fatalf("unexpected raw event name, got %q", body)
+	}
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

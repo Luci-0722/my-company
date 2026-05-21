@@ -25,8 +25,15 @@ func writeError(w http.ResponseWriter, status int, err error) {
 }
 
 func writeSSE(w http.ResponseWriter, event domain.Event) {
-	data, _ := json.Marshal(agentEventPayload(event))
-	fmt.Fprintf(w, "event: %s\n", event.Type)
+	payload := agentEventPayload(event)
+	data, _ := json.Marshal(payload)
+	eventName := event.Type
+	if compatType, ok := payload["type"].(domain.EventType); ok {
+		eventName = compatType
+	} else if compatType, ok := payload["type"].(string); ok {
+		eventName = domain.EventType(compatType)
+	}
+	fmt.Fprintf(w, "event: %s\n", eventName)
 	fmt.Fprintf(w, "data: %s\n\n", data)
 }
 
