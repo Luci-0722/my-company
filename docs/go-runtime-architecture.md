@@ -221,9 +221,11 @@ Go 版当前支持两种微信连接方式：传入 `bot_token` 时直接置为 
 
 微信 iLink `getupdates` 协议已经接入客户端边界：后端会携带 bot token 和 `get_updates_buf` POST 到 `/ilink/bot/getupdates`，解析用户文本消息，过滤机器人消息，并识别 `errcode=-14` 的登录失效状态。游标会继续保存在微信连接 session 中，供后续轮询循环复用。
 
+通道路由器已经接入 Go runtime：解析后的 `ChannelMessage` 会先用 `seenMessages` 去重；未绑定的外部聊天会创建本地 conversation 并写入 `bindings`；随后写入 user message 并异步启动 runtime run。重复外部聊天会复用同一个本地 conversation。
+
 以下辅助接口目前仍为兼容占位，后续需要逐步替换为真实实现：
 
 ```text
-微信消息轮询循环和会话路由
+微信消息轮询循环
 微信出站回复
 ```
