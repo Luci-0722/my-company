@@ -31,6 +31,7 @@ type compatSaveModelSettingsRequest struct {
 	BaseURL              string   `json:"base_url"`
 	APIKey               string   `json:"api_key"`
 	Model                string   `json:"model"`
+	Models               []string `json:"models"`
 	Temperature          *float64 `json:"temperature"`
 	MaxOutputTokens      *int     `json:"max_output_tokens"`
 }

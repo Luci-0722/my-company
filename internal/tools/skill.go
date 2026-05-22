@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 )
 
 // InvokeSkillTool 加载并返回技能说明正文。
@@ -34,11 +34,11 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if skillName == "" {
 		return domain.ToolResult{}, fmt.Errorf("skill_name is required")
 	}
-	entries, err := catalog.DiscoverSkillEntries(exec.WorkspacePath)
+	entries, err := resources.DiscoverSkillEntries(exec.WorkspacePath)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	for _, entry := range catalog.ToolSkills(entries) {
+	for _, entry := range resources.ToolSkills(entries) {
 		if entry.Name != skillName {
 			continue
 		}
@@ -50,13 +50,13 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		}, nil
 	}
 	available := make([]string, 0, len(entries))
-	for _, entry := range catalog.ToolSkills(entries) {
+	for _, entry := range resources.ToolSkills(entries) {
 		available = append(available, entry.Name)
 	}
 	return domain.ToolResult{}, fmt.Errorf("skill %q not found; available skills: %s", skillName, strings.Join(available, ", "))
 }
 
-func buildSkillInvocation(entry catalog.SkillEntry, skillArgs string) string {
+func buildSkillInvocation(entry resources.SkillEntry, skillArgs string) string {
 	var builder strings.Builder
 	builder.WriteString("[skill: ")
 	builder.WriteString(entry.Name)

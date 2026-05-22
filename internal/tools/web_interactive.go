@@ -13,9 +13,8 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/httpclient"
 )
-
-var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 // WebSearchTool 执行网页搜索并返回摘要。
 type WebSearchTool struct{}
@@ -42,7 +41,7 @@ func (WebSearchTool) Execute(ctx context.Context, exec Execution) (domain.ToolRe
 	if maxResults > 10 {
 		maxResults = 10
 	}
-	content, err := webSearch(ctx, stringArg(exec.Call.Arguments, "query"), maxResults)
+	content, err := webSearch(ctx, stringArg(exec.Call.Arguments, "query"), maxResults, exec.Proxy)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -74,7 +73,7 @@ func (WebFetchTool) Execute(ctx context.Context, exec Execution) (domain.ToolRes
 	if maxChars > 20000 {
 		maxChars = 20000
 	}
-	body, err := httpGet(ctx, stringArg(exec.Call.Arguments, "url"))
+	body, err := httpGet(ctx, stringArg(exec.Call.Arguments, "url"), exec.Proxy)
 	if err != nil {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("错误：网页抓取失败: %s", err), IsError: true}, nil
 	}
@@ -160,12 +159,12 @@ func (TodoReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolRes
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 }
 
-func webSearch(ctx context.Context, query string, maxResults int) (string, error) {
+func webSearch(ctx context.Context, query string, maxResults int, proxy domain.ProxySettings) (string, error) {
 	if strings.TrimSpace(query) == "" {
 		return "", fmt.Errorf("query is required")
 	}
 	searchURL := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
-	body, err := httpGet(ctx, searchURL)
+	body, err := httpGet(ctx, searchURL, proxy)
 	if err != nil {
 		return fmt.Sprintf("错误：网页搜索失败: %s", err), nil
 	}
@@ -197,14 +196,14 @@ func webSearch(ctx context.Context, query string, maxResults int) (string, error
 	return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
 }
 
-func httpGet(ctx context.Context, rawURL string) (string, error) {
+func httpGet(ctx context.Context, rawURL string, proxy domain.ProxySettings) (string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return "", err
 	}
 	request.Header.Set("User-Agent", "nocode/0.1 (+https://local.workspace)")
 	request.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-	response, err := httpClient.Do(request)
+	response, err := httpclient.New(proxy, 15*time.Second).Do(request)
 	if err != nil {
 		return "", err
 	}

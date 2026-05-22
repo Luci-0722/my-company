@@ -1,4 +1,4 @@
-package catalog
+package resources
 
 import (
 	"os"
@@ -100,21 +100,21 @@ func ToolSkills(entries []SkillEntry) []SkillEntry {
 	return out
 }
 
-type catalogSource struct {
+type resourceSource struct {
 	kind string
 	dir  string
 }
 
-func skillSources(workspace string) []catalogSource {
-	var sources []catalogSource
+func skillSources(workspace string) []resourceSource {
+	var sources []resourceSource
 	for _, dir := range projectConfigDirs(workspace, "skills") {
-		sources = append(sources, catalogSource{kind: "project", dir: dir})
+		sources = append(sources, resourceSource{kind: "project", dir: dir})
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		sources = append(sources, catalogSource{kind: "user", dir: filepath.Join(home, ".nocode", "skills")})
+		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "skills")})
 	}
 	for _, dir := range builtinDirs("bundled_skills") {
-		sources = append(sources, catalogSource{kind: "builtin", dir: dir})
+		sources = append(sources, resourceSource{kind: "builtin", dir: dir})
 	}
 	return sources
 }

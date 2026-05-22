@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/runtime"
 )
 
@@ -266,7 +266,7 @@ func agentTypeExists(workspacePath string, agentType string) bool {
 	if agentType == "" || agentType == "main" {
 		return true
 	}
-	agents, err := catalog.DiscoverAgentOptions(workspacePath)
+	agents, err := resources.DiscoverAgentOptions(workspacePath)
 	if err != nil {
 		return false
 	}

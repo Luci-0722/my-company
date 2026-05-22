@@ -84,6 +84,7 @@ export type ProviderSettings = {
   name: string;
   baseUrl: string;
   apiKey: string;
+  models: string[];
   apiKeyConfigured: boolean;
   enabled: boolean;
 };

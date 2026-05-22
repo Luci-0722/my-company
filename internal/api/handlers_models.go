@@ -38,37 +38,37 @@ func (s *Server) handleCompatListModels(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	modelID := strings.TrimSpace(settings.Model.DefaultModel)
-	parts := strings.SplitN(modelID, "/", 2)
-	providerName := settings.Model.ProviderName
-	rawModelID := settings.Model.Model
-	if len(parts) == 2 {
-		providerName = parts[0]
-		rawModelID = parts[1]
-	}
 	models := []modelcatalog.Option{}
-	if modelID != "" {
-		models = append(models, modelcatalog.Option{
-			ID:           modelID,
-			DisplayName:  modelID,
-			ProviderName: providerName,
-			ModelID:      rawModelID,
-		})
+	if settings.Model.DefaultModel != "" {
+		models = appendModelOption(settings.Model.ProviderName, models, settings.Model.DefaultModel)
 	}
 	for _, provider := range settings.Model.Providers {
-		if provider.BaseURL == "" {
-			continue
-		}
-		key := provider.APIKey
-		if provider.Name == settings.Model.ProviderName && key == "" {
-			key = settings.Model.APIKey
-		}
-		fetched, err := modelcatalog.FetchOptions(r.Context(), httpclient.New(settings.Proxy, 15*time.Second), provider.Name, provider.BaseURL, key)
-		if err == nil {
-			models = mergeModelOptions(provider.Name, models, fetched)
+		for _, model := range provider.Models {
+			models = appendModelOption(provider.Name, models, model)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"models": models})
+}
+
+func appendModelOption(providerName string, base []modelcatalog.Option, model string) []modelcatalog.Option {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return base
+	}
+	rawModelID := model
+	optionID := model
+	if !strings.Contains(optionID, "/") && providerName != "" {
+		optionID = providerName + "/" + optionID
+	} else if parts := strings.SplitN(optionID, "/", 2); len(parts) == 2 {
+		providerName = parts[0]
+		rawModelID = parts[1]
+	}
+	return mergeModelOptions(providerName, base, []modelcatalog.Option{{
+		ID:           optionID,
+		DisplayName:  optionID,
+		ProviderName: providerName,
+		ModelID:      rawModelID,
+	}})
 }
 
 func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched []modelcatalog.Option) []modelcatalog.Option {

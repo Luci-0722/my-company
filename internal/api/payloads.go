@@ -147,7 +147,7 @@ func imageAttachments(blocks []domain.ContentBlock) []map[string]any {
 }
 
 func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
-	if settings.ProviderName == "" {
+	if settings.ProviderName == "" && len(settings.Providers) == 0 {
 		settings = domain.DefaultSettings().Model
 	}
 	providers := settings.Providers
@@ -155,6 +155,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		providers = []domain.ProviderSettings{{
 			Name:             settings.ProviderName,
 			BaseURL:          settings.BaseURL,
+			Models:           cleanStringList([]string{settings.Model}),
 			APIKeyConfigured: settings.APIKey != "",
 			Enabled:          true,
 		}}
@@ -165,6 +166,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 			"name":             provider.Name,
 			"baseUrl":          provider.BaseURL,
 			"apiKey":           provider.APIKey,
+			"models":           cleanStringList(provider.Models),
 			"apiKeyConfigured": provider.APIKeyConfigured || provider.APIKey != "",
 			"enabled":          provider.Enabled,
 		})
@@ -189,6 +191,9 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 		for _, provider := range providers {
 			if previousName != "" && provider.Name == previousName {
 				next.APIKey = provider.APIKey
+				if len(next.Models) == 0 {
+					next.Models = provider.Models
+				}
 				break
 			}
 		}
@@ -197,6 +202,17 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 		for _, provider := range providers {
 			if provider.Name == next.Name {
 				next.APIKey = provider.APIKey
+				if len(next.Models) == 0 {
+					next.Models = provider.Models
+				}
+				break
+			}
+		}
+	}
+	if len(next.Models) == 0 {
+		for _, provider := range providers {
+			if (previousName != "" && provider.Name == previousName) || provider.Name == next.Name {
+				next.Models = provider.Models
 				break
 			}
 		}
@@ -208,11 +224,16 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 			if found {
 				continue
 			}
+			if !next.Enabled {
+				next.Enabled = provider.Enabled
+			}
 			out = append(out, next)
 			found = true
 			continue
 		}
-		provider.Enabled = false
+		if next.Enabled {
+			provider.Enabled = false
+		}
 		out = append(out, provider)
 	}
 	if !found {

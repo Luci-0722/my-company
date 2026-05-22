@@ -22,11 +22,12 @@ type ModelSettings struct {
 
 // ProviderSettings 保存一个模型供应商的 UI 配置。
 type ProviderSettings struct {
-	Name             string `json:"name" yaml:"name"`
-	BaseURL          string `json:"baseUrl" yaml:"baseUrl"`
-	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
-	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
-	Enabled          bool   `json:"enabled" yaml:"enabled"`
+	Name             string   `json:"name" yaml:"name"`
+	BaseURL          string   `json:"baseUrl" yaml:"baseUrl"`
+	APIKey           string   `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Models           []string `json:"models" yaml:"models"`
+	APIKeyConfigured bool     `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	Enabled          bool     `json:"enabled" yaml:"enabled"`
 }
 
 // ProxySettings 保存代理配置。

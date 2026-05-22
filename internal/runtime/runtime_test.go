@@ -592,6 +592,51 @@ when_not_to_use: 还没有实现可审查时不要使用。
 	}
 }
 
+func TestRunInjectsMainSystemPromptAndInstructions(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	workspace := t.TempDir()
+	conversation.WorkspacePath = workspace
+	if err := store.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
+	writeRuntimeTestFile(t, filepath.Join(workspace, "AGENTS.md"), `# 项目指令
+
+注释和文档使用中文。
+`)
+	client := &captureClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d", len(client.requests))
+	}
+	if len(client.requests[0].Messages) == 0 || client.requests[0].Messages[0].Role != domain.RoleSystem {
+		t.Fatalf("first message = %#v", client.requests[0].Messages)
+	}
+	systemText := client.requests[0].Messages[0].Content[0].Text
+	for _, want := range []string{
+		"你是 nocode_agent",
+		"# 环境上下文",
+		"# Claude instructions",
+		"注释和文档使用中文。",
+	} {
+		if !strings.Contains(systemText, want) {
+			t.Fatalf("main system prompt missing %q in %q", want, systemText)
+		}
+	}
+}
+
 func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

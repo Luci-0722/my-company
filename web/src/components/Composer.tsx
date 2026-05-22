@@ -166,7 +166,6 @@ export function Composer({
 
   function openModelPicker() {
     setModelPickerOpen(true);
-    onLoadModelOptions();
   }
 
   function selectModel(option: string) {

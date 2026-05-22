@@ -63,6 +63,23 @@ function defaultSessionModel(settings: ModelSettings | null) {
   return settings?.defaultModel || (settings?.providerName && settings?.model ? `${settings.providerName}/${settings.model}` : '');
 }
 
+function savedSessionModels(settings: ModelSettings | null) {
+  if (!settings) {
+    return [];
+  }
+  const options = new Set<string>();
+  for (const provider of settings.providers) {
+    for (const model of provider.models || []) {
+      const trimmed = model.trim();
+      if (!trimmed) {
+        continue;
+      }
+      options.add(trimmed.includes('/') ? trimmed : `${provider.name}/${trimmed}`);
+    }
+  }
+  return [...options];
+}
+
 function messageToItem(message: Message): TimelineItem {
   return {
     id: message.id,
@@ -1069,6 +1086,9 @@ function App() {
       options.add(sessionModelName);
     }
     for (const option of fetchedModelOptions) {
+      options.add(option);
+    }
+    for (const option of savedSessionModels(modelSettings)) {
       options.add(option);
     }
     for (const conversation of conversations) {

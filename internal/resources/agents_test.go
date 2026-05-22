@@ -1,4 +1,4 @@
-package catalog
+package resources
 
 import (
 	"os"

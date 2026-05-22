@@ -1,4 +1,4 @@
-package catalog
+package resources
 
 import (
 	"embed"
@@ -126,16 +126,16 @@ func FindAgentDefinition(workspacePath string, id string) (AgentDefinition, bool
 	return AgentDefinition{}, false
 }
 
-func agentSources(workspace string) []catalogSource {
-	var sources []catalogSource
+func agentSources(workspace string) []resourceSource {
+	var sources []resourceSource
 	for _, dir := range projectConfigDirs(workspace, "agents") {
-		sources = append(sources, catalogSource{kind: "project", dir: dir})
+		sources = append(sources, resourceSource{kind: "project", dir: dir})
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		sources = append(sources, catalogSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
+		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
 	}
 	for _, dir := range builtinDirs("bundled_agents") {
-		sources = append(sources, catalogSource{kind: "builtin", dir: dir})
+		sources = append(sources, resourceSource{kind: "builtin", dir: dir})
 	}
 	return sources
 }

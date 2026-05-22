@@ -500,6 +500,75 @@ func TestCompatRenameModelProviderPreservesKey(t *testing.T) {
 	}
 }
 
+func TestCompatSaveInactiveProviderModels(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	active := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "glm",
+		"base_url":      "https://open.bigmodel.cn/api/coding/paas/v4",
+		"api_key":       "glm-secret",
+		"model":         "glm-5",
+		"models":        []string{"glm-5"},
+	})
+	if active.Code != http.StatusOK {
+		t.Fatalf("save active provider status = %d body=%s", active.Code, active.Body.String())
+	}
+	inactive := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name":          "deepseek21",
+		"previous_provider_name": "deepseek",
+		"base_url":               "https://api.deepseek.com/v1",
+		"api_key":                "deepseek-secret",
+		"models":                 []string{"deepseek-chat"},
+	})
+	if inactive.Code != http.StatusOK {
+		t.Fatalf("save inactive provider status = %d body=%s", inactive.Code, inactive.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Model.DefaultModel != "glm/glm-5" {
+		t.Fatalf("default model changed = %q", settings.Model.DefaultModel)
+	}
+	var saved domain.ProviderSettings
+	for _, provider := range settings.Model.Providers {
+		if provider.Name == "deepseek21" {
+			saved = provider
+		}
+	}
+	if saved.Name != "deepseek21" || saved.Enabled {
+		t.Fatalf("inactive provider = %#v", saved)
+	}
+	if len(saved.Models) != 1 || saved.Models[0] != "deepseek-chat" {
+		t.Fatalf("inactive provider models = %#v", saved.Models)
+	}
+
+	listed := httptest.NewRecorder()
+	handler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/api/settings/models", nil))
+	if listed.Code != http.StatusOK {
+		t.Fatalf("list models status = %d body=%s", listed.Code, listed.Body.String())
+	}
+	body := listed.Body.String()
+	for _, want := range []string{`"id":"glm/glm-5"`, `"id":"deepseek21/deepseek-chat"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("listed models missing %s: %s", want, body)
+		}
+	}
+
+	payload := modelSettingsPayload(domain.ModelSettings{
+		Providers: []domain.ProviderSettings{{
+			Name:    "custom",
+			BaseURL: "https://api.openai.com/v1",
+			Models:  []string{"glm-5"},
+		}},
+	})
+	providers, ok := payload["providers"].([]map[string]any)
+	if !ok || len(providers) != 1 {
+		t.Fatalf("payload providers = %#v", payload["providers"])
+	}
+}
+
 func TestCompatCatalogDiscovery(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

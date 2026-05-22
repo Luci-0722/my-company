@@ -38,11 +38,13 @@ type Props = {
 export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
+  const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
   const [providerName, setProviderName] = useState('custom');
   const [selectedProviderName, setSelectedProviderName] = useState('custom');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [providerModels, setProviderModels] = useState<string[]>([]);
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
   const [models, setModels] = useState<ModelOption[]>([]);
@@ -72,11 +74,29 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setShowApiKey(true);
     setApiKeyConfigured(provider.apiKeyConfigured);
     setModel(provider.enabled ? selectedModel : '');
-    setModels(provider.enabled && selectedModel ? [{ id: selectedModel, display_name: selectedModel }] : []);
+    setProviderModels(provider.models || []);
+    setModels((provider.models || []).map((item) => ({ id: item, display_name: item })));
   }
 
   function activeMcpServer() {
     return mcpServers.find((server) => server.name === mcpServerName) ?? mcpServers[0];
+  }
+
+  function updateSelectedProviderDraft(patch: Partial<ProviderSettings>) {
+    setProviders((current) =>
+      current.map((provider) =>
+        provider.name === selectedProviderName ? { ...provider, ...patch } : provider,
+      ),
+    );
+  }
+
+  function removeLocalProvider(name: string) {
+    const nextProviders = providers.filter((provider) => provider.name !== name);
+    setProviders(nextProviders);
+    const active = nextProviders.find((provider) => provider.name === selectedProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
+    if (active) {
+      selectProvider(active, active.enabled ? model : '');
+    }
   }
 
   function updateActiveMcpServer(patch: Partial<McpServerSettings>) {
@@ -127,8 +147,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       .then((settings) => {
         const nextProviders = settings.providers.length > 0
           ? settings.providers
-          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
         setProviders(nextProviders);
+        setPersistedProviderNames(nextProviders.map((provider) => provider.name));
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
         const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
@@ -205,22 +226,26 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setError('');
     setMessage('');
     try {
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, temperature, maxOutputTokens);
+      const savedProviderName = providerName.trim();
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, providerModels, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
-        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+      const savedProvider = nextProviders.find((provider) => provider.name === savedProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
       setProviders(nextProviders);
-      setProviderName(settings.providerName);
-      setBaseUrl(settings.baseUrl);
-      setModel(settings.model);
+      setPersistedProviderNames(nextProviders.map((provider) => provider.name));
+      setProviderName(savedProvider.name);
+      setBaseUrl(savedProvider.baseUrl);
+      setModel(savedProvider.enabled ? settings.model : '');
+      setProviderModels(savedProvider.models || []);
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
       setApiKey('');
       setShowApiKey(false);
-      setApiKeyConfigured(settings.apiKeyConfigured);
-      setSelectedProviderName(settings.providerName);
+      setApiKeyConfigured(savedProvider.apiKeyConfigured);
+      setSelectedProviderName(savedProvider.name);
       onSaved(settings);
-      setMessage(`已保存：${settings.defaultModel}`);
+      setMessage(savedProvider.enabled ? `已保存：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -235,12 +260,19 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setDeletingProvider(name);
     setError('');
     setMessage('');
+    if (!persistedProviderNames.includes(name)) {
+      removeLocalProvider(name);
+      setMessage(`已删除 Provider：${name}`);
+      setDeletingProvider('');
+      return;
+    }
     try {
       const settings = await deleteModelProvider(name);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
-        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
       setProviders(nextProviders);
+      setPersistedProviderNames(nextProviders.map((provider) => provider.name));
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
       const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
@@ -248,6 +280,12 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       onSaved(settings);
       setMessage(`已删除 Provider：${name}`);
     } catch (caught) {
+      if (String(caught).includes('not found')) {
+        removeLocalProvider(name);
+        setPersistedProviderNames((current) => current.filter((item) => item !== name));
+        setMessage(`已删除 Provider：${name}`);
+        return;
+      }
       setError(String(caught));
     } finally {
       setDeletingProvider('');
@@ -261,7 +299,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       index += 1;
       name = `provider${index}`;
     }
-    const next = { name, baseUrl: '', apiKey: '', apiKeyConfigured: false, enabled: false };
+    const next = { name, baseUrl: '', apiKey: '', models: [], apiKeyConfigured: false, enabled: false };
     setProviders((current) => [...current, next]);
     selectProvider(next);
     setMessage('');
@@ -270,6 +308,23 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
 
   function updateProviderName(value: string) {
     setProviderName(value);
+  }
+
+  function addProviderModel() {
+    const nextModel = model.trim();
+    if (!nextModel || providerModels.includes(nextModel)) {
+      return;
+    }
+    const nextModels = [...providerModels, nextModel];
+    setProviderModels(nextModels);
+    updateSelectedProviderDraft({ models: nextModels });
+    setModel('');
+  }
+
+  function removeProviderModel(name: string) {
+    const nextModels = providerModels.filter((item) => item !== name);
+    setProviderModels(nextModels);
+    updateSelectedProviderDraft({ models: nextModels });
   }
 
   async function submitProxy(event: FormEvent) {
@@ -606,7 +661,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                       </div>
                     </label>
 
-                    <div className="settings-row">
+                    <div className="settings-row model-picker-row">
                       <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
                         {loading ? '拉取中...' : '拉取模型列表'}
                       </button>
@@ -619,7 +674,6 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                           list="settings-model-options"
                           placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
                           autoComplete="off"
-                          required
                         />
                         <datalist id="settings-model-options">
                           {models.map((item) => (
@@ -627,7 +681,23 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                           ))}
                         </datalist>
                       </label>
+                      <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
+                        添加模型
+                      </button>
                     </div>
+
+                    {providerModels.length > 0 && (
+                      <div className="provider-model-list" aria-label="已添加模型">
+                        {providerModels.map((item) => (
+                          <button className="provider-model-chip" type="button" key={item} onClick={() => removeProviderModel(item)} title="移除模型">
+                            <span>{item}</span>
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                            </svg>
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="settings-row">
                       <label className="field">
@@ -661,8 +731,8 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                 {message && <div className="settings-message">{message}</div>}
 
                 <div className="settings-actions">
-                  <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim() || !model.trim()}>
-                    {saving ? '保存中...' : '保存并启用'}
+                  <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim()}>
+                    {saving ? '保存中...' : (model.trim() ? '保存并启用' : '保存 Provider')}
                   </button>
                 </div>
               </div>

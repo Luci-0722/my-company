@@ -38,6 +38,8 @@ type Execution struct {
 	WorkspacePath string
 	// RunID 将工具事件和输出关联到当前 run。
 	RunID domain.ID
+	// Proxy 保存工具发起网络请求时应使用的应用代理配置。
+	Proxy domain.ProxySettings
 }
 
 // Tool 是 agent 可使用的可执行能力。

@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"nocode_go/internal/catalog"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/permissions"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
@@ -458,9 +458,9 @@ func repairIncompleteToolResults(conversationID domain.ID, messages []domain.Mes
 
 func rootAgentPrompt(conversation domain.Conversation) string {
 	if conversation.AgentType == "" || conversation.AgentType == "main" {
-		return ""
+		return buildMainSystemPrompt(conversation.WorkspacePath)
 	}
-	definition, ok := catalog.FindAgentDefinition(conversation.WorkspacePath, conversation.AgentType)
+	definition, ok := resources.FindAgentDefinition(conversation.WorkspacePath, conversation.AgentType)
 	if !ok {
 		return ""
 	}
@@ -468,7 +468,7 @@ func rootAgentPrompt(conversation domain.Conversation) string {
 }
 
 func agentListing(workspacePath string) string {
-	definitions, err := catalog.DiscoverAgentDefinitions(workspacePath)
+	definitions, err := resources.DiscoverAgentDefinitions(workspacePath)
 	if err != nil || len(definitions) == 0 {
 		return ""
 	}
@@ -490,11 +490,11 @@ func agentListing(workspacePath string) string {
 }
 
 func skillListing(workspacePath string) string {
-	entries, err := catalog.DiscoverSkillEntries(workspacePath)
+	entries, err := resources.DiscoverSkillEntries(workspacePath)
 	if err != nil {
 		return ""
 	}
-	skills := catalog.ToolSkills(entries)
+	skills := resources.ToolSkills(entries)
 	if len(skills) == 0 {
 		return ""
 	}
@@ -727,15 +727,32 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 			return toolError(call, reason)
 		}
 	}
-	result, err := tool.Execute(ctx, tools.Execution{
-		Call:          call,
-		WorkspacePath: state.Conversation.WorkspacePath,
-		RunID:         state.Run.ID,
-	})
+	exec, err := r.toolExecution(ctx, state, call)
+	if err != nil {
+		return toolError(call, err.Error())
+	}
+	result, err := tool.Execute(ctx, exec)
 	if err != nil {
 		return toolError(call, err.Error())
 	}
 	return result
+}
+
+func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, call domain.ToolCall) (tools.Execution, error) {
+	settings := domain.DefaultSettings()
+	if r.Store != nil {
+		loaded, err := r.Store.GetSettings(ctx)
+		if err != nil {
+			return tools.Execution{}, fmt.Errorf("读取设置失败: %w", err)
+		}
+		settings = loaded
+	}
+	return tools.Execution{
+		Call:          call,
+		WorkspacePath: state.Conversation.WorkspacePath,
+		RunID:         state.Run.ID,
+		Proxy:         settings.Proxy,
+	}, nil
 }
 
 func normalizeToolPermissionMode(mode string) string {
@@ -756,7 +773,7 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 	if task == "" {
 		return toolError(call, "task is required")
 	}
-	definition, ok := catalog.FindAgentDefinition(state.Conversation.WorkspacePath, agentType)
+	definition, ok := resources.FindAgentDefinition(state.Conversation.WorkspacePath, agentType)
 	if !ok {
 		return toolError(call, fmt.Sprintf("unknown agent type: %s", agentType))
 	}
@@ -794,7 +811,7 @@ func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentS
 	}
 }
 
-func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, task string) (string, error) {
+func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, task string) (string, error) {
 	messages := []domain.Message{
 		{
 			ID:             "subagent-system",
@@ -854,7 +871,7 @@ func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState,
 	return "", ErrMaxIterations
 }
 
-func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, messages []domain.Message) (modelTurn, error) {
+func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, messages []domain.Message) (modelTurn, error) {
 	stream, err := r.LLM.Stream(ctx, llm.Request{
 		Model:    r.modelName(state),
 		Messages: messages,
@@ -908,7 +925,7 @@ func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentS
 	return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
-func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition catalog.AgentDefinition, call domain.ToolCall) (domain.ToolResult, error) {
+func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, call domain.ToolCall) (domain.ToolResult, error) {
 	payload := clonePayload(basePayload)
 	payload["tool_call_id"] = call.ID
 	payload["name"] = call.Name
@@ -931,7 +948,7 @@ func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState,
 	return result, nil
 }
 
-func (r *Runtime) executeSubagentTool(ctx context.Context, state *domain.AgentState, definition catalog.AgentDefinition, call domain.ToolCall) domain.ToolResult {
+func (r *Runtime) executeSubagentTool(ctx context.Context, state *domain.AgentState, definition resources.AgentDefinition, call domain.ToolCall) domain.ToolResult {
 	if r.Tools == nil {
 		return toolError(call, "没有可用的工具注册表")
 	}
@@ -946,11 +963,11 @@ func (r *Runtime) executeSubagentTool(ctx context.Context, state *domain.AgentSt
 	if spec.PermissionMode != tools.PermissionReadonly && spec.PermissionMode != tools.PermissionNone {
 		return toolError(call, fmt.Sprintf("子代理不能执行需要授权的工具 %q", call.Name))
 	}
-	result, err := tool.Execute(ctx, tools.Execution{
-		Call:          call,
-		WorkspacePath: state.Conversation.WorkspacePath,
-		RunID:         state.Run.ID,
-	})
+	exec, err := r.toolExecution(ctx, state, call)
+	if err != nil {
+		return toolError(call, err.Error())
+	}
+	result, err := tool.Execute(ctx, exec)
 	if err != nil {
 		return toolError(call, err.Error())
 	}
@@ -1086,7 +1103,7 @@ func (r *Runtime) toolSpecs() []llm.ToolSpec {
 	return llmToolSpecs(specs)
 }
 
-func (r *Runtime) subagentToolSpecs(definition catalog.AgentDefinition) []llm.ToolSpec {
+func (r *Runtime) subagentToolSpecs(definition resources.AgentDefinition) []llm.ToolSpec {
 	if r.Tools == nil {
 		return nil
 	}
@@ -1105,7 +1122,7 @@ func (r *Runtime) subagentToolSpecs(definition catalog.AgentDefinition) []llm.To
 	return llmToolSpecs(specs)
 }
 
-func subagentAllowsTool(definition catalog.AgentDefinition, name string) bool {
+func subagentAllowsTool(definition resources.AgentDefinition, name string) bool {
 	if strings.TrimSpace(name) == "" || name == delegateToolName {
 		return false
 	}

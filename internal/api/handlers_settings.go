@@ -36,14 +36,18 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		previousProviderName = providerName
 	}
 	model := strings.TrimSpace(req.Model)
-	if model == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("model is required"))
-		return
+	baseURL := modelcatalog.NormalizeBaseURL(req.BaseURL)
+	models := cleanStringList(req.Models)
+	if model != "" && !containsString(models, model) {
+		models = append(models, model)
 	}
-	settings.Model.ProviderName = providerName
-	settings.Model.BaseURL = modelcatalog.NormalizeBaseURL(req.BaseURL)
-	settings.Model.Model = model
-	settings.Model.DefaultModel = providerName + "/" + model
+	enableProvider := model != ""
+	if enableProvider {
+		settings.Model.ProviderName = providerName
+		settings.Model.BaseURL = baseURL
+		settings.Model.Model = model
+		settings.Model.DefaultModel = providerName + "/" + model
+	}
 	if req.Temperature != nil {
 		settings.Model.Temperature = *req.Temperature
 	}
@@ -57,13 +61,16 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if apiKey == "" {
 		apiKey = providerAPIKey(settings.Model.Providers, providerName)
 	}
-	settings.Model.APIKey = apiKey
+	if enableProvider {
+		settings.Model.APIKey = apiKey
+	}
 	settings.Model.Providers = mergeProvider(settings.Model.Providers, previousProviderName, domain.ProviderSettings{
 		Name:             providerName,
-		BaseURL:          settings.Model.BaseURL,
+		BaseURL:          baseURL,
 		APIKey:           apiKey,
+		Models:           models,
 		APIKeyConfigured: apiKey != "",
-		Enabled:          true,
+		Enabled:          enableProvider,
 	})
 	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -163,6 +170,15 @@ func providerAPIKey(providers []domain.ProviderSettings, providerName string) st
 		}
 	}
 	return ""
+}
+
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleCompatSaveProxySettings(w http.ResponseWriter, r *http.Request) {

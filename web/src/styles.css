@@ -1687,8 +1687,50 @@ body.resizing-sidebar {
   gap: 12px;
 }
 
+.model-picker-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
 .model-field {
   margin-top: 12px;
+}
+
+.provider-model-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.provider-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 34px;
+  border: 1px solid #c9c9c1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #242421;
+  cursor: pointer;
+  padding: 5px 9px;
+}
+
+.provider-model-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-model-chip svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .primary-button,
@@ -1870,7 +1912,8 @@ body.resizing-sidebar {
 
   .mcp-env-row,
   .mcp-list-row,
-  .mcp-header-row {
+  .mcp-header-row,
+  .model-picker-row {
     grid-template-columns: 1fr;
   }
 

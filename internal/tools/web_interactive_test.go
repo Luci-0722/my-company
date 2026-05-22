@@ -35,6 +35,40 @@ func TestWebFetchToolStripsHTML(t *testing.T) {
 	}
 }
 
+func TestWebFetchToolUsesConfiguredProxy(t *testing.T) {
+	proxyHit := false
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHit = true
+		if r.URL.String() != "http://example.test/page" {
+			t.Fatalf("unexpected proxied URL: %s", r.URL.String())
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<html><body><p>Proxy OK</p></body></html>`))
+	}))
+	defer proxy.Close()
+
+	result, err := WebFetchTool{}.Execute(context.Background(), Execution{
+		Call: domain.ToolCall{
+			ID:        "call-web-fetch-proxy",
+			Name:      "web_fetch",
+			Arguments: map[string]any{"url": "http://example.test/page"},
+		},
+		Proxy: domain.ProxySettings{HTTP: proxy.URL},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected fetch success, got %q", result.Content)
+	}
+	if !proxyHit {
+		t.Fatal("expected proxy server to receive request")
+	}
+	if result.Content != "Proxy OK" {
+		t.Fatalf("unexpected content: %q", result.Content)
+	}
+}
+
 func TestTodoToolsShareRunState(t *testing.T) {
 	runID := domain.ID("run-todos")
 	writeResult, err := TodoWriteTool{}.Execute(context.Background(), Execution{

@@ -194,6 +194,7 @@ export async function saveModelSettings(
   baseUrl: string,
   apiKey: string,
   model: string,
+  models: string[],
   temperature?: number,
   maxOutputTokens?: number,
 ): Promise<ModelSettings> {
@@ -205,6 +206,7 @@ export async function saveModelSettings(
       base_url: baseUrl,
       api_key: apiKey,
       model,
+      models,
       temperature,
       max_output_tokens: maxOutputTokens,
     }),
