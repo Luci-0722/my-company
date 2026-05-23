@@ -85,6 +85,7 @@ type Runtime struct {
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
 	runConversationIDs  sync.Map
+	runSnapshots        sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -106,6 +107,23 @@ type toolExecutionResult struct {
 type toolRunCoordinator struct {
 	mu                 sync.Mutex
 	pendingPermissions int
+}
+
+type runSnapshot struct {
+	Settings     domain.Settings
+	EnabledTools map[string]bool
+	ToolSpecs    []llm.ToolSpec
+	SkillListing string
+	TokenLedger  tokenLedger
+}
+
+type tokenLedger struct {
+	InputTokens     int64
+	OutputTokens    int64
+	CacheReadTokens int64
+	ContextWindow   int64
+	Estimated       bool
+	Known           bool
 }
 
 const (
@@ -172,6 +190,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	}
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
+	defer r.runSnapshots.Delete(run.ID)
 	if err := r.Store.CreateRun(durableContext(ctx), run); err != nil {
 		return run, err
 	}
@@ -184,6 +203,9 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	}
 	if err := ctx.Err(); err != nil {
 		return state.Run, r.cancelRun(context.Background(), state, err)
+	}
+	if err := r.prepareRunSnapshot(ctx, state); err != nil {
+		return state.Run, err
 	}
 	r.freezeRunModel(ctx, state)
 	if err := r.startRun(durableContext(ctx), state); err != nil {
@@ -324,6 +346,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 			return modelTurn{}, err
 		}
 		if len(chunk.Usage) > 0 {
+			r.updateTokenLedgerFromUsage(state, chunk.Usage)
 			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(chunk.Usage, state.ContextWindow)); err != nil {
 				return modelTurn{}, err
 			}
@@ -394,6 +417,23 @@ func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64)
 	}
 }
 
+func (r *Runtime) updateTokenLedgerFromUsage(state *domain.AgentState, usage map[string]int64) {
+	if len(usage) == 0 {
+		return
+	}
+	snapshot := r.snapshot(state)
+	if snapshot == nil {
+		return
+	}
+	snapshot.TokenLedger = tokenLedger{
+		InputTokens:     firstUsageValue(usage, "input_tokens", "prompt_tokens"),
+		OutputTokens:    firstUsageValue(usage, "output_tokens", "completion_tokens"),
+		CacheReadTokens: firstUsageValue(usage, "cache_read_input_tokens", "cached_tokens"),
+		ContextWindow:   state.ContextWindow,
+		Known:           true,
+	}
+}
+
 func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 	for _, key := range keys {
 		if value, ok := usage[key]; ok {
@@ -432,13 +472,20 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
 	systemText := buildAgentSystemPrompt(state.Conversation.WorkspacePath, state.AgentConfig)
-	if listing := skillListing(state.Conversation.WorkspacePath, state.AgentConfig); listing != "" {
+	if listing := r.skillListing(state); listing != "" {
 		if systemText != "" {
 			systemText += "\n\n"
 		}
 		systemText += listing
 	}
 	return systemText
+}
+
+func (r *Runtime) skillListing(state *domain.AgentState) string {
+	if snapshot := r.snapshot(state); snapshot != nil {
+		return snapshot.SkillListing
+	}
+	return skillListing(state.Conversation.WorkspacePath, state.AgentConfig)
 }
 
 func skillListing(workspacePath string, config domain.AgentConfig) string {
@@ -668,7 +715,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 	if !ok {
 		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
 	}
-	if !agentAllowsCapability(state.AgentConfig.Toolbox.Tools, call.Name) {
+	if !r.agentAllowsTool(state, call.Name) {
 		return toolError(call, fmt.Sprintf("Agent %s 未启用工具 %q", state.AgentConfig.ID, call.Name))
 	}
 	spec := tool.Spec()
@@ -698,7 +745,9 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 
 func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, call domain.ToolCall) (tools.Execution, error) {
 	settings := domain.DefaultSettings()
-	if r.Store != nil {
+	if snapshot := r.snapshot(state); snapshot != nil {
+		settings = snapshot.Settings
+	} else if r.Store != nil {
 		loaded, err := r.Store.GetSettings(ctx)
 		if err != nil {
 			return tools.Execution{}, fmt.Errorf("读取设置失败: %w", err)
@@ -842,7 +891,7 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 		Payload:        payload,
 		CreatedAt:      time.Now().UTC(),
 	}
-	if r.EventLog != nil {
+	if r.EventLog != nil && persistEvent(eventType) {
 		if err := r.EventLog.AppendEvent(ctx, event); err != nil {
 			return err
 		}
@@ -855,7 +904,19 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 	return nil
 }
 
+func persistEvent(eventType domain.EventType) bool {
+	switch eventType {
+	case domain.EventAssistantDelta, domain.EventAssistantThinking:
+		return false
+	default:
+		return true
+	}
+}
+
 func (r *Runtime) toolSpecs(state *domain.AgentState) []llm.ToolSpec {
+	if snapshot := r.snapshot(state); snapshot != nil {
+		return append([]llm.ToolSpec(nil), snapshot.ToolSpecs...)
+	}
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
@@ -873,6 +934,16 @@ func agentAllowsCapability(enabled []string, name string) bool {
 	}
 	set := normalizeToolSet(enabled)
 	return set["*"] || set[name]
+}
+
+func (r *Runtime) agentAllowsTool(state *domain.AgentState, name string) bool {
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	if snapshot := r.snapshot(state); snapshot != nil {
+		return snapshot.EnabledTools["*"] || snapshot.EnabledTools[name]
+	}
+	return agentAllowsCapability(state.AgentConfig.Toolbox.Tools, name)
 }
 
 func normalizeToolSet(names []string) map[string]bool {
@@ -899,10 +970,53 @@ func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 	return out
 }
 
+func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentState) error {
+	settings := domain.DefaultSettings()
+	if r.Store != nil {
+		loaded, err := r.Store.GetSettings(ctx)
+		if err != nil {
+			return fmt.Errorf("读取设置失败: %w", err)
+		}
+		settings = loaded
+	}
+	enabledTools := normalizeToolSet(state.AgentConfig.Toolbox.Tools)
+	var specs []tools.Spec
+	if r.Tools != nil {
+		for _, spec := range r.Tools.List() {
+			if enabledTools["*"] || enabledTools[spec.Name] {
+				specs = append(specs, spec)
+			}
+		}
+	}
+	r.runSnapshots.Store(state.Run.ID, &runSnapshot{
+		Settings:     settings,
+		EnabledTools: enabledTools,
+		ToolSpecs:    llmToolSpecs(specs),
+		SkillListing: skillListing(state.Conversation.WorkspacePath, state.AgentConfig),
+		TokenLedger:  tokenLedger{ContextWindow: state.ContextWindow},
+	})
+	return nil
+}
+
+func (r *Runtime) snapshot(state *domain.AgentState) *runSnapshot {
+	if state == nil || state.Run.ID == "" {
+		return nil
+	}
+	value, ok := r.runSnapshots.Load(state.Run.ID)
+	if !ok {
+		return nil
+	}
+	snapshot, _ := value.(*runSnapshot)
+	return snapshot
+}
+
 func (r *Runtime) freezeRunModel(ctx context.Context, state *domain.AgentState) {
 	state.ModelName = r.initialModelName(ctx, state)
 	state.ContextWindow = r.initialContextWindow(ctx, state.ModelName)
 	state.ReasoningEffort = r.initialReasoningEffort(ctx, state)
+	if snapshot := r.snapshot(state); snapshot != nil {
+		snapshot.TokenLedger.ContextWindow = state.ContextWindow
+	}
 }
 
 func (r *Runtime) initialContextWindow(ctx context.Context, modelName string) int64 {
@@ -924,10 +1038,8 @@ func (r *Runtime) initialModelName(ctx context.Context, state *domain.AgentState
 	if r.DefaultModel != "" {
 		return r.DefaultModel
 	}
-	if r.Store != nil {
-		if settings, err := r.Store.GetSettings(ctx); err == nil {
-			return settings.Model.DefaultModel
-		}
+	if snapshot := r.snapshot(state); snapshot != nil {
+		return snapshot.Settings.Model.DefaultModel
 	}
 	return ""
 }
@@ -942,10 +1054,8 @@ func (r *Runtime) initialReasoningEffort(ctx context.Context, state *domain.Agen
 	if r.DefaultReasoningEffort != "" {
 		return r.DefaultReasoningEffort
 	}
-	if r.Store != nil {
-		if settings, err := r.Store.GetSettings(ctx); err == nil {
-			return settings.Model.DefaultReasoningEffort
-		}
+	if snapshot := r.snapshot(state); snapshot != nil {
+		return snapshot.Settings.Model.DefaultReasoningEffort
 	}
 	return ""
 }

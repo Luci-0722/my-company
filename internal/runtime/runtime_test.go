@@ -93,6 +93,51 @@ func TestRunDeliversAssistantOutbound(t *testing.T) {
 	}
 }
 
+func TestRunDoesNotPersistStreamingDeltaEvents(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "你"},
+			{Type: llm.ChunkText, Text: "好"},
+			{Type: llm.ChunkThinking, Text: "思考"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    store,
+		Events:   bus,
+		EventLog: store,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if hasEventType(bus.Events(), domain.EventAssistantDelta) == false {
+		t.Fatalf("streaming delta should still be published to live bus")
+	}
+	persisted, err := store.ListRunEvents(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range persisted {
+		if event.Type == domain.EventAssistantDelta || event.Type == domain.EventAssistantThinking {
+			t.Fatalf("streaming event should not be persisted: %#v", event)
+		}
+	}
+}
+
+func hasEventType(events []domain.Event, eventType domain.EventType) bool {
+	for _, event := range events {
+		if event.Type == eventType {
+			return true
+		}
+	}
+	return false
+}
+
 func TestRunIgnoresOutboundError(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
