@@ -151,7 +151,11 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if apiKey == "" {
 		apiKey = providerAPIKey(settings.Model.Providers, providerName)
 	}
-	settings.Model.Providers = mergeProvider(settings.Model.Providers, previousProviderName, domain.ProviderSettings{
+	baseProviders := settings.Model.Providers
+	if req.Providers != nil {
+		baseProviders = cleanProviderSettings(req.Providers)
+	}
+	settings.Model.Providers = mergeProvider(baseProviders, previousProviderName, domain.ProviderSettings{
 		Name:             providerName,
 		BaseURL:          baseURL,
 		APIKey:           apiKey,
@@ -264,6 +268,24 @@ func applyDefaultModelSelection(settings *domain.ModelSettings) {
 			}
 		}
 	}
+}
+
+func cleanProviderSettings(providers []domain.ProviderSettings) []domain.ProviderSettings {
+	out := make([]domain.ProviderSettings, 0, len(providers))
+	seen := map[string]bool{}
+	for _, provider := range providers {
+		provider.Name = strings.TrimSpace(provider.Name)
+		if provider.Name == "" || seen[provider.Name] {
+			continue
+		}
+		seen[provider.Name] = true
+		provider.BaseURL = modelcatalog.NormalizeBaseURL(provider.BaseURL)
+		provider.APIKey = strings.TrimSpace(provider.APIKey)
+		provider.Models = cleanStringList(provider.Models)
+		provider.APIKeyConfigured = provider.APIKeyConfigured || provider.APIKey != ""
+		out = append(out, provider)
+	}
+	return out
 }
 
 func splitDefaultModel(value string) (string, string) {

@@ -128,6 +128,30 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     );
   }
 
+  function currentProviderDraft(): ProviderSettings {
+    return {
+      name: providerName.trim(),
+      baseUrl,
+      apiKey,
+      models: providerModels,
+      apiKeyConfigured: apiKeyConfigured || Boolean(apiKey.trim()),
+      enabled: defaultProviderName === providerName.trim(),
+    };
+  }
+
+  function mergedProviderDrafts() {
+    const draft = currentProviderDraft();
+    const next = providers.map((provider) =>
+      provider.name === selectedProviderName || provider.name === draft.name
+        ? { ...provider, ...draft }
+        : { ...provider, enabled: provider.name === defaultProviderName },
+    );
+    if (!next.some((provider) => provider.name === draft.name)) {
+      next.push(draft);
+    }
+    return next;
+  }
+
   function removeLocalProvider(name: string) {
     const nextProviders = providers.filter((provider) => provider.name !== name);
     setProviders(nextProviders);
@@ -276,7 +300,8 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setMessage('');
     try {
       const savedProviderName = providerName.trim();
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, defaultModel, defaultReasoningEffort, providerModels, temperature, maxOutputTokens);
+      const nextProviderDrafts = mergedProviderDrafts();
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, defaultModel, defaultReasoningEffort, providerModels, nextProviderDrafts, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];

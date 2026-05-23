@@ -566,6 +566,69 @@ func TestCompatSaveInactiveProviderModels(t *testing.T) {
 	}
 }
 
+func TestCompatSaveModelSettingsUsesProviderDraftsForDefaultModel(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	initial := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "glm",
+		"base_url":      "https://open.bigmodel.cn/api/coding/paas/v4",
+		"api_key":       "glm-secret",
+		"model":         "glm-5",
+		"default_model": "glm/glm-5",
+		"models":        []string{"glm-5"},
+	})
+	if initial.Code != http.StatusOK {
+		t.Fatalf("save initial provider status = %d body=%s", initial.Code, initial.Body.String())
+	}
+
+	saved := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name":          "glm",
+		"previous_provider_name": "glm",
+		"base_url":               "https://open.bigmodel.cn/api/coding/paas/v4",
+		"api_key":                "glm-secret",
+		"model":                  "glm-5",
+		"default_model":          "deepseek/deepseek-chat",
+		"models":                 []string{"glm-5"},
+		"providers": []map[string]any{
+			{
+				"name":             "glm",
+				"baseUrl":          "https://open.bigmodel.cn/api/coding/paas/v4",
+				"apiKey":           "glm-secret",
+				"models":           []string{"glm-5"},
+				"apiKeyConfigured": true,
+				"enabled":          false,
+			},
+			{
+				"name":             "deepseek",
+				"baseUrl":          "https://api.deepseek.com/v1",
+				"apiKey":           "deepseek-secret",
+				"models":           []string{"deepseek-chat"},
+				"apiKeyConfigured": true,
+				"enabled":          true,
+			},
+		},
+	})
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save provider drafts status = %d body=%s", saved.Code, saved.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Model.ProviderName != "deepseek" || settings.Model.Model != "deepseek-chat" || settings.Model.DefaultModel != "deepseek/deepseek-chat" {
+		t.Fatalf("default model selection = %#v", settings.Model)
+	}
+	for _, provider := range settings.Model.Providers {
+		if provider.Name == "deepseek" && (!provider.Enabled || len(provider.Models) != 1 || provider.Models[0] != "deepseek-chat") {
+			t.Fatalf("deepseek provider = %#v", provider)
+		}
+		if provider.Name == "glm" && provider.Enabled {
+			t.Fatalf("glm should not stay enabled: %#v", provider)
+		}
+	}
+}
+
 func TestCompatCatalogDiscovery(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

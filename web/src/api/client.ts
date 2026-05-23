@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProxySettings, RunSnapshot, SkillOption, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -237,6 +237,7 @@ export async function saveModelSettings(
   defaultModel: string,
   defaultReasoningEffort: string,
   models: string[],
+  providers: ProviderSettings[],
   temperature?: number,
   maxOutputTokens?: number,
 ): Promise<ModelSettings> {
@@ -251,6 +252,7 @@ export async function saveModelSettings(
       default_model: defaultModel,
       default_reasoning_effort: defaultReasoningEffort,
       models,
+      providers,
       temperature,
       max_output_tokens: maxOutputTokens,
     }),
