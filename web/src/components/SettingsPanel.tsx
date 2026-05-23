@@ -182,6 +182,19 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     return defaultModelForProvider(provider);
   }
 
+  function modelForSave(nextProviders: ProviderSettings[], nextDefaultModel: string) {
+    const explicitModel = model.trim();
+    if (explicitModel) {
+      return explicitModel.includes('/') ? splitModelName(explicitModel).modelName : explicitModel;
+    }
+    const provider = nextProviders.find((item) => item.name === providerName.trim());
+    const { providerName: defaultModelProviderName, modelName: defaultModelName } = splitModelName(nextDefaultModel);
+    if (defaultModelProviderName === providerName.trim() && defaultModelName) {
+      return defaultModelName;
+    }
+    return provider?.models?.[0] || '';
+  }
+
   function removeLocalProvider(name: string) {
     const nextProviders = providers.filter((provider) => provider.name !== name);
     setProviders(nextProviders);
@@ -328,7 +341,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       const savedProviderName = providerName.trim();
       const nextProviderDrafts = mergedProviderDrafts();
       const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts);
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, nextDefaultModel, defaultReasoningEffort, providerModels, nextProviderDrafts, temperature, maxOutputTokens);
+      const nextModel = modelForSave(nextProviderDrafts, nextDefaultModel);
+      const nextProviderModels = nextProviderDrafts.find((provider) => provider.name === savedProviderName)?.models || providerModels;
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
