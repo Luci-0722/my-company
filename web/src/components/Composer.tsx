@@ -116,6 +116,7 @@ export function Composer({
   const [skillTriggerStart, setSkillTriggerStart] = useState<number | null>(null);
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -139,6 +140,19 @@ export function Composer({
     [filteredCommands, filteredSkills],
   );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
+
+  useEffect(() => {
+    if (!previewAttachment) {
+      return;
+    }
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPreviewAttachment(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewAttachment]);
 
   useEffect(() => {
     setActiveSkillIndex((current) => Math.min(current, Math.max(pickerItems.length - 1, 0)));
@@ -421,7 +435,14 @@ export function Composer({
           <div className="composer-attachments">
             {attachments.map((attachment) => (
               <div className="composer-attachment" key={attachment.id}>
-                <img alt={attachment.name || '待发送图片'} src={attachment.dataUrl} />
+                <button
+                  aria-label={`预览${attachment.name || '待发送图片'}`}
+                  className="composer-attachment-preview"
+                  onClick={() => setPreviewAttachment(attachment)}
+                  type="button"
+                >
+                  <img alt={attachment.name || '待发送图片'} src={attachment.dataUrl} />
+                </button>
                 <button
                   aria-label="移除图片"
                   className="composer-remove-image"
@@ -602,6 +623,20 @@ export function Composer({
         type="file"
         multiple
       />
+      {previewAttachment && (
+        <div className="image-preview-backdrop" onClick={() => setPreviewAttachment(null)} role="presentation">
+          <section
+            aria-label="图片预览"
+            className="image-preview-dialog"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button aria-label="关闭图片预览" className="image-preview-close" onClick={() => setPreviewAttachment(null)} type="button">
+              ×
+            </button>
+            <img alt={previewAttachment.name || '图片预览'} className="image-preview-full" src={previewAttachment.dataUrl} />
+          </section>
+        </div>
+      )}
     </form>
   );
 }
