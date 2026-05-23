@@ -81,9 +81,28 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 	if err != nil {
 		return nil, err
 	}
-	config, err := agentmanager.New(m.store).Resolve(ctx, opts.AgentID, session.Conversation.DefaultAgentID)
+	requestedID := opts.AgentID
+	configID := requestedID
+	var participant *domain.ConversationAgent
+	for index := range session.Conversation.Agents {
+		if session.Conversation.Agents[index].ID == requestedID {
+			participant = &session.Conversation.Agents[index]
+			configID = participant.Type
+			break
+		}
+	}
+	config, err := agentmanager.New(m.store).Resolve(ctx, configID, session.Conversation.DefaultAgentID)
 	if err != nil {
 		return nil, err
+	}
+	if participant != nil {
+		config.ID = participant.ID
+		if participant.Name != "" {
+			config.Name = participant.Name
+		}
+		if participant.Description != "" {
+			config.Description = participant.Description
+		}
 	}
 	messages, err := m.store.ListMessages(ctx, conversationID)
 	if err != nil {

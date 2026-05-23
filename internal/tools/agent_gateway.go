@@ -54,11 +54,6 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	for _, participant := range conversation.Agents {
-		if participant.Type == agentType || participant.ID == agentType {
-			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderInvitedAgent(participant, true)}, nil
-		}
-	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
@@ -155,27 +150,26 @@ func (SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentID, InviteAgentToolName)
 	}
 	targetName := targetAgent.Name
-	messageID := domain.NewID("agentmsg")
 	sourceName := exec.AgentConfig.Name
 	if sourceName == "" {
 		sourceName = exec.AgentConfig.ID
 	}
-	notice := fmt.Sprintf("收到来自 %q 的消息。可使用工具 %q 查看消息。message_id=%s", sourceName, ReadAgentMessageToolName, messageID)
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: exec.Conversation.ID,
 		AgentID:        targetAgent.ID,
 		Role:           domain.RoleSystem,
-		Content:        textContent(notice),
 		RunID:          exec.RunID,
 		CreatedAt:      time.Now().UTC(),
 	}
+	notice := fmt.Sprintf("收到来自 %q 的消息。可使用工具 %q 查看消息。message_id=%s", sourceName, ReadAgentMessageToolName, message.ID)
+	message.Content = textContent(notice)
 	if err := exec.Store.AddMessage(ctx, message); err != nil {
 		return domain.ToolResult{}, err
 	}
 	if exec.PublishEvent != nil {
 		if err := exec.PublishEvent(ctx, domain.EventAgentMessageDelivered, exec.RunID, map[string]any{
-			"messageId":     messageID,
+			"messageId":     message.ID,
 			"fromAgentId":   exec.AgentConfig.ID,
 			"fromAgentName": sourceName,
 			"toAgentId":     targetAgent.ID,
@@ -185,7 +179,19 @@ func (SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 			return domain.ToolResult{}, err
 		}
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("已发送给 %s，message_id=%s", targetName, messageID)}, nil
+	startedRunID := domain.ID("")
+	if exec.StartAgentRun != nil {
+		runID, err := exec.StartAgentRun(ctx, exec.Conversation.ID, domain.ID(targetAgent.ID), message.ID)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		startedRunID = runID
+	}
+	summary := fmt.Sprintf("已发送给 %s，message_id=%s", targetName, message.ID)
+	if startedRunID != "" {
+		summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 }
 
 // ReadAgentMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
@@ -213,19 +219,25 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 	if messageID == "" {
 		return domain.ToolResult{}, fmt.Errorf("message_id is required")
 	}
-	events, err := exec.Store.ListRunEvents(ctx, exec.RunID)
+	runs, err := exec.Store.ListRunsByConversation(ctx, exec.Conversation.ID)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	for _, event := range events {
-		if event.Type != domain.EventAgentMessageDelivered {
-			continue
+	for _, run := range runs {
+		events, err := exec.Store.ListRunEvents(ctx, run.ID)
+		if err != nil {
+			return domain.ToolResult{}, err
 		}
-		payload, ok := event.Payload.(map[string]any)
-		if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
-			continue
+		for _, event := range events {
+			if event.Type != domain.EventAgentMessageDelivered {
+				continue
+			}
+			payload, ok := event.Payload.(map[string]any)
+			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
+				continue
+			}
+			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprint(payload["content"])}, nil
 		}
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprint(payload["content"])}, nil
 	}
 	return domain.ToolResult{}, fmt.Errorf("message %s not found for Agent %s", messageID, exec.AgentConfig.ID)
 }
@@ -263,7 +275,7 @@ func ensureConversationAgents(ctx context.Context, exec Execution, conversation 
 
 func conversationAgentFromConfig(config domain.AgentConfig, invitedAt time.Time) domain.ConversationAgent {
 	return domain.ConversationAgent{
-		ID:          config.ID,
+		ID:          string(domain.NewID(config.ID)),
 		Type:        config.ID,
 		Name:        config.Name,
 		Description: config.Description,

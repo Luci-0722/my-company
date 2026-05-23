@@ -148,7 +148,7 @@ function completeSelfReview(items: TimelineItem[], runId: string, text: string, 
   );
 }
 
-function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text: string): string {
+function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text: string, agentId?: string): string {
   const existing = items.find((item) => item.id === targetId && item.kind === 'message');
   if (existing && existing.kind === 'message') {
     existing.thinkingContent = `${existing.thinkingContent || ''}${text}`;
@@ -157,7 +157,7 @@ function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text
       existing.showingThinking = true;
     }
   } else {
-    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true });
+    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, agentId });
   }
   return targetId;
 }
@@ -233,7 +233,7 @@ function replayConversation(
     assistantId = null;
   }
 
-  function apply(event: AgentEvent) {
+  function apply(event: AgentEvent, agentId?: string) {
     if (event.type === 'run.started') {
       resetMessageCursors();
       return;
@@ -246,19 +246,19 @@ function replayConversation(
         existing.content = (existing.showingThinking ? '' : existing.content) + event.text;
         existing.showingThinking = false;
       } else {
-        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text });
+        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId });
       }
       return;
     }
     if (event.type === 'assistant.thinking') {
       const targetId = assistantId ?? assistantTargetMessageId(items, event.runId);
-      assistantId = appendThinkingToAssistant(items, targetId, event.text);
+      assistantId = appendThinkingToAssistant(items, targetId, event.text, agentId);
       return;
     }
     if (event.type === 'tool.started') {
       assistantId = null;
       const toolCallId = event.toolCallId || `${event.runId}-${items.length}`;
-      items.push({ id: toolCallId, kind: 'tool', toolCallId, name: event.name, status: 'running', arguments: event.arguments });
+      items.push({ id: toolCallId, kind: 'tool', toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
       return;
     }
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
@@ -272,12 +272,12 @@ function replayConversation(
     }
     if (event.type === 'file.changed') {
       assistantId = null;
-      items.push({ id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff });
+      items.push({ id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff, agentId });
       return;
     }
     if (event.type === 'agent.message_delivered') {
       assistantId = null;
-      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted' });
+      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId });
       return;
     }
     if (event.type === 'runtime.token_usage') {
@@ -294,7 +294,7 @@ function replayConversation(
     if (event.type === 'self_review.started') {
       resetMessageCursors();
       if (!items.some((item) => item.id === selfReviewItemId(event.runId))) {
-        items.push({ id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running' });
+        items.push({ id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId });
       }
       return;
     }
@@ -313,13 +313,13 @@ function replayConversation(
   }
 
   for (const message of messages) {
-    if (message.role === 'user') {
+    if (message.role === 'user' || message.role === 'system') {
       resetMessageCursors();
       items.push(messageToItem(message));
       const messageRuns = runsByUserMessage.get(message.id) ?? [];
       for (const run of messageRuns) {
         resetMessageCursors();
-        run.events.forEach(apply);
+        run.events.forEach((event) => apply(event, run.agentId));
       }
       continue;
     }
@@ -329,7 +329,7 @@ function replayConversation(
   }
   for (const run of runs.filter((item) => !item.userMessageId)) {
     resetMessageCursors();
-    run.events.forEach(apply);
+    run.events.forEach((event) => apply(event, run.agentId));
   }
   return { items, contextUsage: replayContextUsage };
 }
@@ -358,6 +358,7 @@ function App() {
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const assistantItemId = useRef<string | null>(null);
+  const runAgentIds = useRef<Map<string, string>>(new Map());
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceRunId = useRef<string | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
@@ -469,7 +470,7 @@ function App() {
         if (runningRun) {
           setRunning(true);
           setCancelling(false);
-          connectRunEvents(runningRun.id, conversationId, runningRun.events.length);
+          connectRunEvents(runningRun.id, conversationId, runningRun.events.length, runningRun.agentId);
         } else {
           eventSource.current?.close();
           eventSource.current = null;
@@ -544,7 +545,11 @@ function App() {
     if (conversationId !== activeIdRef.current) {
       return;
     }
+    const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
     if (event.type === 'run.started') {
+      if (event.agentId) {
+        runAgentIds.current.set(event.runId, event.agentId);
+      }
       assistantItemId.current = null;
       return;
     }
@@ -554,7 +559,7 @@ function App() {
         const targetId = assistantItemId.current ?? assistantTargetMessageId(current, event.runId);
         assistantItemId.current = targetId;
         if (!current.some((item) => item.id === targetId)) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId: eventAgentId }];
         }
         return current.map((item) =>
           item.id === targetId && item.kind === 'message'
@@ -569,7 +574,7 @@ function App() {
         const targetId = assistantItemId.current ?? assistantTargetMessageId(current, event.runId);
         assistantItemId.current = targetId;
         if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId }];
         }
         return current.map((item) => {
           if (item.id !== targetId || item.kind !== 'message') {
@@ -603,6 +608,7 @@ function App() {
           name: event.name,
           status: 'running',
           arguments: event.arguments,
+          agentId: eventAgentId,
         },
       ]);
       return;
@@ -635,7 +641,7 @@ function App() {
       assistantItemId.current = null;
       setItems((current) => [
         ...current,
-        { id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff },
+        { id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff, agentId: eventAgentId },
       ]);
       return;
     }
@@ -644,14 +650,14 @@ function App() {
       assistantItemId.current = null;
       setItems((current) => [
         ...current,
-        { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted' },
+        { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId: eventAgentId },
       ]);
       return;
     }
 
     if (event.type === 'runtime.auto_compact_start') {
       setCompressing(true);
-      setItems((current) => [...current, { id: `${event.runId}-compact-start`, kind: 'status', text: '正在压缩上下文...', tone: 'muted' }]);
+      setItems((current) => [...current, { id: `${event.runId}-compact-start`, kind: 'status', text: '正在压缩上下文...', tone: 'muted', agentId: eventAgentId }]);
       return;
     }
 
@@ -677,6 +683,7 @@ function App() {
           kind: 'status',
           text: event.type === 'runtime.auto_compact_done' ? '上下文压缩完成' : '上下文压缩失败',
           tone: event.type === 'runtime.auto_compact_done' ? 'muted' : 'error',
+          agentId: eventAgentId,
         },
       ]);
       return;
@@ -686,7 +693,7 @@ function App() {
       assistantItemId.current = null;
       setItems((current) => [
         ...current,
-        { id: `${event.runId}-retry-${event.attempt}`, kind: 'status', text: `正在重试：${event.message}`, tone: 'muted' },
+        { id: `${event.runId}-retry-${event.attempt}`, kind: 'status', text: `正在重试：${event.message}`, tone: 'muted', agentId: eventAgentId },
       ]);
       return;
     }
@@ -696,7 +703,7 @@ function App() {
       setItems((current) =>
         current.some((item) => item.id === selfReviewItemId(event.runId))
           ? current
-          : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running' }],
+          : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId: eventAgentId }],
       );
       return;
     }
@@ -721,7 +728,7 @@ function App() {
       eventSource.current = null;
       eventSourceRunId.current = null;
       eventSourceConversationId.current = null;
-      setItems((current) => [...current, { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error' }]);
+      setItems((current) => [...current, { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId }]);
       return;
     }
 
@@ -746,7 +753,10 @@ function App() {
     }
   }
 
-  function connectRunEvents(runId: string, conversationId: string, after = 0) {
+  function connectRunEvents(runId: string, conversationId: string, after = 0, agentId = '') {
+    if (agentId) {
+      runAgentIds.current.set(runId, agentId);
+    }
     if (eventSource.current && eventSourceRunId.current === runId && eventSourceConversationId.current === conversationId) {
       return;
     }
@@ -823,7 +833,7 @@ function App() {
     );
     setRunning(true);
     setCancelling(false);
-    connectRunEvents(run.id, conversationId);
+    connectRunEvents(run.id, conversationId, 0, run.agentId);
   }
 
   async function interruptRun() {

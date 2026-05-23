@@ -41,7 +41,7 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(inviteResult.Content, "id: explorer") || !strings.Contains(inviteResult.Content, "type: explorer") {
+	if !strings.Contains(inviteResult.Content, "id: explorer-") || !strings.Contains(inviteResult.Content, "type: explorer") {
 		t.Fatalf("invite result = %q", inviteResult.Content)
 	}
 
@@ -49,10 +49,111 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"id=main; type=main", "id=explorer; type=explorer"} {
+	for _, want := range []string{"id=main; type=main", "type=explorer"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
+	}
+}
+
+func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:             "conv-1",
+		Title:          "测试会话",
+		ThreadID:       "thread-1",
+		DefaultAgentID: "main",
+		Agents: []domain.ConversationAgent{{
+			ID:        "main",
+			Type:      "main",
+			Name:      "Main",
+			InvitedAt: now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	first, err := InviteAgentTool{}.Execute(ctx, withCall(exec, "call-invite-1", InviteAgentToolName, map[string]any{"agent_type": "explorer"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := InviteAgentTool{}.Execute(ctx, withCall(exec, "call-invite-2", InviteAgentToolName, map[string]any{"agent_type": "explorer"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Content == second.Content || strings.Contains(second.Content, "已在当前讨论组") {
+		t.Fatalf("expected two distinct explorer instances, first=%q second=%q", first.Content, second.Content)
+	}
+}
+
+func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:             "conv-1",
+		Title:          "测试会话",
+		ThreadID:       "thread-1",
+		DefaultAgentID: "main",
+		Agents: []domain.ConversationAgent{
+			{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
+			{ID: "explorer-1", Type: "explorer", Name: "Explorer", InvitedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateRun(ctx, domain.Run{ID: "run-1", ConversationID: conversation.ID, AgentID: "main", Status: domain.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	var startedAgentID domain.ID
+	var startedMessageID domain.ID
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+		PublishEvent: func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {
+			return mem.AppendEvent(ctx, domain.Event{ID: domain.NewID("evt"), Type: eventType, RunID: runID, Payload: payload, CreatedAt: time.Now().UTC()})
+		},
+		StartAgentRun: func(ctx context.Context, conversationID domain.ID, agentID domain.ID, messageID domain.ID) (domain.ID, error) {
+			startedAgentID = agentID
+			startedMessageID = messageID
+			return "run-2", nil
+		},
+	}
+	sendResult, err := SendAgentMessageTool{}.Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
+		"target_agent_id": "explorer-1",
+		"content":         "看一下目录",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if startedAgentID != "explorer-1" || startedMessageID == "" || !strings.Contains(sendResult.Content, "run_id=run-2") {
+		t.Fatalf("sendResult=%q startedAgentID=%s startedMessageID=%s", sendResult.Content, startedAgentID, startedMessageID)
+	}
+	readExec := exec
+	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
+	readResult, err := ReadAgentMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadAgentMessageToolName, map[string]any{
+		"message_id": string(startedMessageID),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readResult.Content != "看一下目录" {
+		t.Fatalf("read result = %q", readResult.Content)
 	}
 }
 

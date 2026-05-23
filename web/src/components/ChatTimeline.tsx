@@ -14,8 +14,14 @@ type Props = {
 
 const BOTTOM_THRESHOLD = 16;
 
-function roleLabel(role: 'user' | 'assistant') {
-  return role === 'user' ? '我' : 'Agent';
+function roleLabel(role: 'user' | 'assistant' | 'system') {
+  if (role === 'user') {
+    return '我';
+  }
+  if (role === 'system') {
+    return '系统';
+  }
+  return 'Agent';
 }
 
 function isAtBottom(element: HTMLDivElement) {

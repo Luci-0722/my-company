@@ -76,7 +76,7 @@ export type Message = {
   id: string;
   conversationId: string;
   agentId: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
   attachments: ImageAttachment[];
   createdAt: string;
@@ -179,14 +179,14 @@ export type ModelOption = {
 };
 
 export type AgentEvent =
-  | { type: 'run.started'; runId: string }
-  | { type: 'assistant.thinking'; runId: string; text: string }
-  | { type: 'assistant.delta'; runId: string; text: string }
-  | { type: 'assistant.completed'; runId: string; messageId: string }
-  | { type: 'tool.started'; runId: string; toolCallId: string; name: string; arguments: Record<string, unknown> }
-  | { type: 'tool.completed'; runId: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean }
-  | { type: 'tool.cancelled'; runId: string; toolCallId: string; name: string; resultSummary: string }
-  | { type: 'file.changed'; runId: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string }
+  | { type: 'run.started'; runId: string; agentId?: string }
+  | { type: 'assistant.thinking'; runId: string; text: string; agentId?: string }
+  | { type: 'assistant.delta'; runId: string; text: string; agentId?: string }
+  | { type: 'assistant.completed'; runId: string; messageId: string; agentId?: string }
+  | { type: 'tool.started'; runId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
+  | { type: 'tool.completed'; runId: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
+  | { type: 'tool.cancelled'; runId: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
+  | { type: 'file.changed'; runId: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
   | { type: 'agent.message_delivered'; runId: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId: string; toAgentName: string; content: string }
   | { type: 'runtime.auto_compact_start'; runId: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_done'; runId: string; payload: Record<string, unknown> }
@@ -210,11 +210,11 @@ export type RunSnapshot = {
 };
 
 export type TimelineItem =
-  | { id: string; kind: 'message'; role: 'user' | 'assistant'; content: string; attachments?: ImageAttachment[]; agentId?: string; thinkingContent?: string; showingThinking?: boolean }
-  | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed'; path?: string }
-  | { id: string; kind: 'tool'; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string }
-  | { id: string; kind: 'file'; path: string; summary: string; diff?: string }
-  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' };
+  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; thinkingContent?: string; showingThinking?: boolean }
+  | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed'; path?: string; agentId?: string }
+  | { id: string; kind: 'tool'; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; agentId?: string }
+  | { id: string; kind: 'file'; path: string; summary: string; diff?: string; agentId?: string }
+  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted'; agentId?: string };
 
 export type TokenUsagePayload = {
   input_tokens: number;

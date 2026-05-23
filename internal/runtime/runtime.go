@@ -252,7 +252,8 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 		return err
 	}
 	return r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
-		"runId": state.Run.ID,
+		"runId":   state.Run.ID,
+		"agentId": state.AgentConfig.ID,
 	})
 }
 
@@ -697,6 +698,18 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Proxy:         settings.Proxy,
 		Store:         r.Store,
 		PublishEvent:  r.publish,
+		StartAgentRun: func(ctx context.Context, conversationID domain.ID, agentID domain.ID, messageID domain.ID) (domain.ID, error) {
+			runID := domain.NewID("run")
+			go func() {
+				_, _ = r.Run(context.Background(), RunInput{
+					RunID:          runID,
+					ConversationID: conversationID,
+					AgentID:        agentID,
+					MessageID:      messageID,
+				})
+			}()
+			return runID, nil
+		},
 	}, nil
 }
 

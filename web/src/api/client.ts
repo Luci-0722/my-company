@@ -142,8 +142,8 @@ export async function createRun(
   messageId: string,
   reasoningEffort = '',
   toolPermissionMode: ToolPermissionMode = 'default',
-): Promise<{ id: string; status: string }> {
-  const payload = await request<{ run: { id: string; status: string } }>(`/api/conversations/${conversationId}/runs`, {
+): Promise<{ id: string; status: string; agentId: string }> {
+  const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/runs`, {
     method: 'POST',
     body: JSON.stringify({
       message_id: messageId,

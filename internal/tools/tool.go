@@ -49,6 +49,8 @@ type Execution struct {
 	Store store.Store
 	// PublishEvent 发布工具产生的运行时事件。
 	PublishEvent func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error
+	// StartAgentRun 在工具投递消息后异步触发目标 Agent。
+	StartAgentRun func(ctx context.Context, conversationID domain.ID, agentID domain.ID, messageID domain.ID) (domain.ID, error)
 }
 
 // Tool 是 agent 可使用的可执行能力。
