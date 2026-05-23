@@ -55,6 +55,21 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	}
 }
 
+func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
+	payload := messagePayload(domain.Message{
+		ID:               "msg-1",
+		ConversationID:   "conv-1",
+		AgentID:          "main",
+		Role:             domain.RoleAssistant,
+		Content:          []domain.ContentBlock{{Type: domain.ContentText, Text: "answer"}},
+		ReasoningContent: "thinking details",
+		CreatedAt:        time.Now().UTC(),
+	})
+	if payload["reasoningContent"] != "thinking details" {
+		t.Fatalf("reasoningContent = %#v", payload["reasoningContent"])
+	}
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

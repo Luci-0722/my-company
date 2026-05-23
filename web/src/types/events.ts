@@ -78,6 +78,7 @@ export type Message = {
   agentId: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  reasoningContent?: string;
   attachments: ImageAttachment[];
   createdAt: string;
   runId?: string | null;

@@ -123,6 +123,7 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
 
 function messageToItem(message: Message): TimelineItem {
   const normalized = normalizeMessageForTimeline(message.role, message.content);
+  const thinkingContent = message.role === 'assistant' ? message.reasoningContent || undefined : undefined;
   return {
     id: message.id,
     kind: 'message',
@@ -130,6 +131,7 @@ function messageToItem(message: Message): TimelineItem {
     content: normalized.content,
     attachments: message.attachments,
     agentId: message.agentId,
+    thinkingContent,
   };
 }
 
