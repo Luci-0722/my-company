@@ -241,6 +241,8 @@ type AgentState struct {
 	Messages []Message `json:"messages"`
 	// ModelName 是本次 run 启动时固定的模型名称。
 	ModelName string `json:"modelName,omitempty"`
+	// ContextWindow 是本次 run 使用模型的上下文窗口大小。
+	ContextWindow int64 `json:"contextWindow,omitempty"`
 	// ReasoningEffort 是本次 run 启动时固定的推理强度。
 	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 	// Iteration 是当前 LLM 循环次数。

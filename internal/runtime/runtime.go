@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/session"
@@ -322,7 +324,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 			return modelTurn{}, err
 		}
 		if len(chunk.Usage) > 0 {
-			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(chunk.Usage)); err != nil {
+			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(chunk.Usage, state.ContextWindow)); err != nil {
 				return modelTurn{}, err
 			}
 		}
@@ -362,13 +364,15 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
-func (r *Runtime) tokenUsagePayload(usage map[string]int64) map[string]any {
+func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64) map[string]any {
 	input := firstUsageValue(usage, "input_tokens", "prompt_tokens")
 	output := firstUsageValue(usage, "output_tokens", "completion_tokens")
 	cacheRead := firstUsageValue(usage, "cache_read_input_tokens", "cached_tokens")
-	contextWindow := r.ContextWindow
 	if contextWindow <= 0 {
-		contextWindow = 128000
+		contextWindow = r.ContextWindow
+	}
+	if contextWindow <= 0 {
+		contextWindow = defaultMicrocompactContextWindow
 	}
 	used := input + output
 	tokensLeft := contextWindow - used
@@ -894,7 +898,20 @@ func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 
 func (r *Runtime) freezeRunModel(ctx context.Context, state *domain.AgentState) {
 	state.ModelName = r.initialModelName(ctx, state)
+	state.ContextWindow = r.initialContextWindow(ctx, state.ModelName)
 	state.ReasoningEffort = r.initialReasoningEffort(ctx, state)
+}
+
+func (r *Runtime) initialContextWindow(ctx context.Context, modelName string) int64 {
+	if r.ContextWindow > 0 {
+		return r.ContextWindow
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if contextWindow, ok, err := modelcatalog.LookupContextWindow(lookupCtx, http.DefaultClient, modelName); err == nil && ok {
+		return contextWindow
+	}
+	return 0
 }
 
 func (r *Runtime) initialModelName(ctx context.Context, state *domain.AgentState) string {
