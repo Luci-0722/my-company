@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -20,6 +21,12 @@ import (
 )
 
 const readToolOutputLimit = 64 * 1024
+
+var cachedRipgrepPath struct {
+	once sync.Once
+	path string
+	ok   bool
+}
 
 // ReadTool 按 Python 后端协议读取文本文件。
 type ReadTool struct{}
@@ -620,12 +627,9 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 }
 
 func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
-	rgPath, err := exec.LookPath("rg")
-	if err != nil {
-		rgPath, err = embeddedripgrep.Path()
-		if err != nil {
-			return "", false, nil
-		}
+	rgPath, ok := ripgrepPath()
+	if !ok {
+		return "", false, nil
 	}
 	root, err := resolveWorkspacePath(workspace, "")
 	if err != nil {
@@ -654,33 +658,88 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 		}
 	}
 	args = append(args, opts.Pattern, target)
-	cmd := exec.CommandContext(ctx, rgPath, args...)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, rgPath, args...)
 	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	content := strings.TrimRight(string(output), "\n")
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", true, err
+	}
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return "", true, err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", true, err
+	}
+	stderrCapture := newLimitedOutputCapture(4096)
+	defer stderrCapture.Close()
+	stderrDone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(stderrCapture, stderrPipe)
+		close(stderrDone)
+	}()
+	lines := make([]string, 0, min(opts.MaxMatches, 64))
+	truncated := false
+	outputBytes := 0
+	scanner := bufio.NewScanner(stdoutPipe)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := normalizeRipgrepLine(scanner.Text(), opts)
+		lines = append(lines, line)
+		outputBytes += len(line) + 1
+		if opts.MaxMatches > 0 && len(lines) >= opts.MaxMatches {
+			truncated = true
+			cancel()
+			break
+		}
+		if outputBytes > readToolOutputLimit {
+			truncated = true
+			cancel()
+			break
+		}
+	}
+	scanErr := scanner.Err()
+	waitErr := cmd.Wait()
+	<-stderrDone
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", true, ctxErr
 	}
-	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+	if scanErr != nil && !truncated {
+		return "", true, scanErr
+	}
+	if waitErr != nil && !truncated {
+		if exitErr, ok := waitErr.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return "未找到匹配内容。", true, nil
 		}
-		if strings.TrimSpace(content) == "" {
-			content = err.Error()
+		content := strings.TrimSpace(stderrCapture.Result())
+		if content == "" {
+			content = waitErr.Error()
 		}
 		return fmt.Sprintf("错误：ripgrep 搜索失败: %s", content), true, nil
 	}
-	if strings.TrimSpace(content) == "" {
+	if len(lines) == 0 {
 		return "未找到匹配内容。", true, nil
 	}
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		lines[i] = normalizeRipgrepLine(line, opts)
-	}
-	if opts.MaxMatches > 0 && len(lines) > opts.MaxMatches {
-		lines = append(lines[:opts.MaxMatches], fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
+	if truncated && opts.MaxMatches > 0 && len(lines) >= opts.MaxMatches {
+		lines = append(lines, fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
 	}
 	return trimToolOutput(strings.Join(lines, "\n"), 64*1024), true, nil
+}
+
+func ripgrepPath() (string, bool) {
+	cachedRipgrepPath.once.Do(func() {
+		rgPath, err := exec.LookPath("rg")
+		if err != nil {
+			rgPath, err = embeddedripgrep.Path()
+		}
+		if err == nil && rgPath != "" {
+			cachedRipgrepPath.path = rgPath
+			cachedRipgrepPath.ok = true
+		}
+	})
+	return cachedRipgrepPath.path, cachedRipgrepPath.ok
 }
 
 func normalizeRipgrepLine(line string, opts grepOptions) string {
