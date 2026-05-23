@@ -1506,8 +1506,8 @@ body.resizing-sidebar {
   width: 86px;
   height: 86px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
 }
 
