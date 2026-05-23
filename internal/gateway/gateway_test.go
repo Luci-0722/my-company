@@ -41,6 +41,13 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if len(events) != 1 || events[0].ConversationID != conversation.ID || events[0].Type != domain.EventAgentMessageDelivered {
 		t.Fatalf("events = %#v", events)
 	}
+	payload, ok := events[0].Payload.(map[string]any)
+	if !ok || payload["noticeContent"] == "" || payload["toAgentId"] != "explorer-1" {
+		t.Fatalf("event payload = %#v", events[0].Payload)
+	}
+	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
+		t.Fatalf("event metadata = %#v", payload["metadata"])
+	}
 }
 
 func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
@@ -70,6 +77,32 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	queued := inbox.Drain(conversation.ID, "explorer-1")
 	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
 		t.Fatalf("queued = %#v", queued)
+	}
+}
+
+func TestDeliverAgentMessageWithoutReplyDoesNotStartIdleAgent(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	rt := &runtime.Runtime{Store: mem}
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
+
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-explorer", domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}, "main", "已收到", map[string]any{"need_reply": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" {
+		t.Fatal("expected delivered message id")
+	}
+	if runID != "" {
+		t.Fatalf("need_reply=false should not start target run: %s", runID)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "main" || !strings.Contains(messages[0].Content[0].Text, "need_reply: false") {
+		t.Fatalf("messages = %#v", messages)
 	}
 }
 

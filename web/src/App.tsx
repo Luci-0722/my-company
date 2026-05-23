@@ -651,10 +651,14 @@ function App() {
 
     if (event.type === 'agent.message_delivered') {
       assistantItemId.current = null;
-      setItems((current) => [
-        ...current,
-        { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId: eventAgentId },
-      ]);
+      setItems((current) => {
+        const next = [...current];
+        if (event.noticeContent && !next.some((item) => item.id === event.messageId)) {
+          next.push({ id: event.messageId, kind: 'message', role: 'user', content: event.noticeContent, agentId: event.toAgentId });
+        }
+        next.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId: eventAgentId });
+        return next;
+      });
       return;
     }
 

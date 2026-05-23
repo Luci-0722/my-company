@@ -51,7 +51,7 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode)
+	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, true)
 	if err != nil {
 		return UserMessageResult{}, err
 	}
@@ -95,17 +95,18 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 		Type: domain.ContentText,
 		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, metadata),
 	}}
-	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, metadata); err != nil {
+	noticeContent := message.Content[0].Text
+	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", "")
+	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", "", agentMessageNeedsRun(metadata))
 	if err != nil {
 		return "", "", err
 	}
 	return message.ID, runID, nil
 }
 
-func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
+func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, startRun bool) (domain.ID, error) {
 	if s.agentIsRunning(ctx, conversation.ID, agentID) {
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
@@ -116,7 +117,7 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 	if err := s.Store.AddMessage(ctx, message); err != nil {
 		return "", err
 	}
-	if s.Runtime == nil {
+	if !startRun || s.Runtime == nil {
 		return "", nil
 	}
 	runID := domain.NewID("run")
@@ -131,6 +132,18 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 		})
 	}()
 	return runID, nil
+}
+
+func agentMessageNeedsRun(metadata map[string]any) bool {
+	value, ok := metadata["need_reply"]
+	if !ok {
+		return true
+	}
+	needReply, ok := value.(bool)
+	if !ok {
+		return true
+	}
+	return needReply
 }
 
 func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, agentID string) bool {
@@ -152,7 +165,7 @@ func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, 
 	return false
 }
 
-func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, metadata map[string]any) error {
+func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	sourceName := fromAgent.Name
 	if sourceName == "" {
 		sourceName = fromAgent.ID
@@ -164,6 +177,7 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 		"toAgentId":     target.ID,
 		"toAgentName":   target.Name,
 		"content":       content,
+		"noticeContent": noticeContent,
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
