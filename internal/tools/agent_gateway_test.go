@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(inviteResult.Content, "id: explorer-") || !strings.Contains(inviteResult.Content, "type: explorer") {
+	if !regexp.MustCompile(`id: explorer-[23456789abcdefghijkmnpqrstuvwxyz]{6}`).MatchString(inviteResult.Content) || !strings.Contains(inviteResult.Content, "type: explorer") {
 		t.Fatalf("invite result = %q", inviteResult.Content)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)

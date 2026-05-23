@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
@@ -313,12 +315,31 @@ func ensureConversationAgents(ctx context.Context, exec Execution, conversation 
 
 func conversationAgentFromConfig(config domain.AgentConfig, invitedAt time.Time) domain.ConversationAgent {
 	return domain.ConversationAgent{
-		ID:          string(domain.NewID(config.ID)),
+		ID:          shortConversationAgentID(config.ID),
 		Type:        config.ID,
 		Name:        config.Name,
 		Description: config.Description,
 		InvitedAt:   invitedAt,
 	}
+}
+
+func shortConversationAgentID(agentType string) string {
+	const alphabet = "23456789abcdefghijkmnpqrstuvwxyz"
+	var builder strings.Builder
+	builder.Grow(6)
+	limit := big.NewInt(int64(len(alphabet)))
+	for builder.Len() < 6 {
+		index, err := rand.Int(rand.Reader, limit)
+		if err != nil {
+			panic(err)
+		}
+		builder.WriteByte(alphabet[index.Int64()])
+	}
+	agentType = strings.TrimSpace(agentType)
+	if agentType == "" {
+		return builder.String()
+	}
+	return agentType + "-" + builder.String()
 }
 
 func findConversationAgent(agents []domain.ConversationAgent, id string) (domain.ConversationAgent, bool) {
