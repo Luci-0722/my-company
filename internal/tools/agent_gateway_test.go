@@ -48,7 +48,7 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].Role != domain.RoleSystem || !strings.Contains(messages[0].Content[0].Text, "你已被 Agent") {
+	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被 Agent") {
 		t.Fatalf("invite system messages = %#v", messages)
 	}
 

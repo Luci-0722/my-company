@@ -67,8 +67,8 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		ID:             domain.NewID("msg"),
 		ConversationID: conversation.ID,
 		AgentID:        participant.ID,
-		Role:           domain.RoleSystem,
-		Content:        textContent(fmt.Sprintf("你已被 Agent %q 拉入当前群聊。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
+		Role:           domain.RoleUser,
+		Content:        textContent(fmt.Sprintf("<system message> 你已被 Agent %q 拉入当前群聊。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
 		RunID:          exec.RunID,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {

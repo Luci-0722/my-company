@@ -657,6 +657,55 @@ func TestRunInjectsDefaultAgentPromptAndInstructions(t *testing.T) {
 	}
 }
 
+func TestRunKeepsConversationSystemNoticeAsUserMessage(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	notice := domain.Message{
+		ID:             "msg-notice",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent("<system message> 你已被 Agent \"Main\" 拉入当前群聊。"),
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := store.AddMessage(ctx, notice); err != nil {
+		t.Fatalf("AddMessage() error = %v", err)
+	}
+	client := &captureClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests length = %d", len(client.requests))
+	}
+	systemMessages := 0
+	foundNotice := false
+	for _, message := range client.requests[0].Messages {
+		if message.Role == domain.RoleSystem {
+			systemMessages++
+		}
+		if message.ID == notice.ID {
+			foundNotice = true
+			if message.Role != domain.RoleUser {
+				t.Fatalf("notice role = %s, want %s", message.Role, domain.RoleUser)
+			}
+		}
+	}
+	if systemMessages != 1 || !foundNotice {
+		t.Fatalf("request messages = %#v", client.requests[0].Messages)
+	}
+}
+
 func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

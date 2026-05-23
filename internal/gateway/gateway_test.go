@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,8 +31,11 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "explorer-1" || messages[0].Role != domain.RoleSystem {
+	if len(messages) != 1 || messages[0].AgentID != "explorer-1" || messages[0].Role != domain.RoleUser {
 		t.Fatalf("messages = %#v", messages)
+	}
+	if got := messages[0].Content[0].Text; !strings.HasPrefix(got, "<system message>") {
+		t.Fatalf("message content = %q", got)
 	}
 	events := bus.Events()
 	if len(events) != 1 || events[0].ConversationID != conversation.ID || events[0].Type != domain.EventAgentMessageDelivered {
@@ -64,7 +68,7 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 		t.Fatalf("running agent message should wait in inbox, messages=%#v", messages)
 	}
 	queued := inbox.Drain(conversation.ID, "explorer-1")
-	if len(queued) != 1 || queued[0].Role != domain.RoleSystem {
+	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
 		t.Fatalf("queued = %#v", queued)
 	}
 }
