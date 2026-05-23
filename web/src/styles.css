@@ -1026,7 +1026,7 @@ body.resizing-sidebar {
   max-width: 100%;
   max-height: 96vh;
   border-radius: 12px;
-  background: #111111;
+  background: transparent;
   object-fit: contain;
 }
 
@@ -1506,9 +1506,9 @@ body.resizing-sidebar {
   width: 86px;
   height: 86px;
   overflow: hidden;
-  border: 1px solid #d7d7cf;
-  border-radius: 8px;
-  background: #f2f2ee;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 14px;
+  background: transparent;
 }
 
 .composer-attachment img {
@@ -1525,6 +1525,7 @@ body.resizing-sidebar {
   padding: 0;
   background: transparent;
   cursor: zoom-in;
+  display: block;
 }
 
 .composer-remove-image {
