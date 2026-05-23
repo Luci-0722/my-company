@@ -390,7 +390,7 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [page, setPage] = useState<'chat' | 'settings'>('chat');
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
@@ -1010,6 +1010,25 @@ function App() {
     setSidebarWidth((current) => (current <= SIDEBAR_MIN_WIDTH ? SIDEBAR_DEFAULT_WIDTH : current));
   }
 
+  if (page === 'settings') {
+    return (
+      <SettingsPanel
+        theme={theme}
+        chatFontSize={chatFontSize}
+        onThemeChange={setTheme}
+        onChatFontSizeChange={setChatFontSize}
+        onClose={() => setPage('chat')}
+        onSaved={(settings) => {
+          setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+        }}
+        onAgentsSaved={(settings) => {
+          setDefaultAgentId(settings.defaultAgentId);
+          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.defaultAgentId);
+        }}
+      />
+    );
+  }
+
   return (
     <div className={sidebarCollapsed ? 'app-shell sidebar-collapsed' : 'app-shell'} style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}>
       {!sidebarCollapsed && (
@@ -1020,7 +1039,7 @@ function App() {
           onCreate={() => setNewConversationOpen(true)}
           onSelect={selectConversation}
           onDelete={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => setPage('settings')}
         />
       )}
       {!sidebarCollapsed && (
@@ -1097,21 +1116,6 @@ function App() {
           onSubmit={sendMessage}
         />
       </main>
-      <SettingsPanel
-        open={settingsOpen}
-        theme={theme}
-        chatFontSize={chatFontSize}
-        onThemeChange={setTheme}
-        onChatFontSizeChange={setChatFontSize}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={(settings) => {
-          setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
-        }}
-        onAgentsSaved={(settings) => {
-          setDefaultAgentId(settings.defaultAgentId);
-          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.defaultAgentId);
-        }}
-      />
     </div>
   );
 }

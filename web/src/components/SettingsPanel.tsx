@@ -53,7 +53,6 @@ function splitModelName(value: string) {
 }
 
 type Props = {
-  open: boolean;
   theme: ThemeMode;
   chatFontSize: number;
   onThemeChange: (theme: ThemeMode) => void;
@@ -63,7 +62,7 @@ type Props = {
   onAgentsSaved: (settings: AgentSettings) => void;
 };
 
-export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved }: Props) {
+export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -269,11 +268,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [channels, open]);
-
-  if (!open) {
-    return null;
-  }
+  }, [channels]);
 
   async function fetchModels() {
     setLoading(true);
@@ -692,10 +687,14 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   }
 
   return (
-    <div className="settings-backdrop">
+    <div className="settings-page">
       <form className="settings-panel" onSubmit={submitSettingsForm}>
         <div className="settings-header">
-          <div>
+          <div className="settings-header-left">
+            <button className="back-to-app-button" type="button" onClick={onClose}>
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 4l-6 6 6 6" /></svg>
+              回到应用
+            </button>
             <h2>设置</h2>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>
