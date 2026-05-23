@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveAgentSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, ToolOption } from '../types/events';
 
@@ -94,6 +94,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -118,6 +119,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [channelBusy, setChannelBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const modelPickerRef = useRef<HTMLDivElement | null>(null);
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
     setProviderName(provider.name);
@@ -289,6 +291,16 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   }, [open]);
 
   useEffect(() => {
+    function closeModelMenu(event: MouseEvent) {
+      if (!modelPickerRef.current?.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', closeModelMenu);
+    return () => document.removeEventListener('mousedown', closeModelMenu);
+  }, []);
+
+  useEffect(() => {
     const weixin = channels.find((channel) => channel.id === 'weixin');
     if (!open || weixin?.status !== 'pending' || !weixin.qrPayload) {
       return;
@@ -321,6 +333,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     try {
       const next = await fetchModelOptions(providerName, baseUrl, apiKey);
       setModels(next);
+      setModelMenuOpen(next.length > 0);
       if (next.length > 0 && !next.some((item) => item.id === model)) {
         setModel(next[0].id);
       }
@@ -1008,19 +1021,49 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </button>
                       <label className="field model-field">
                         <span>启用模型</span>
-                        <input
-                          name="model"
-                          value={model}
-                          onChange={(event) => setModel(event.target.value)}
-                          list="settings-model-options"
-                          placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
-                          autoComplete="off"
-                        />
-                        <datalist id="settings-model-options">
-                          {models.map((item) => (
-                            <option key={item.id} value={item.id} label={item.display_name || item.id} />
-                          ))}
-                        </datalist>
+                        <div className="model-combobox" ref={modelPickerRef}>
+                          <input
+                            name="model"
+                            value={model}
+                            onChange={(event) => setModel(event.target.value)}
+                            onFocus={() => setModelMenuOpen(models.length > 0)}
+                            placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                            autoComplete="off"
+                            aria-haspopup="listbox"
+                            aria-expanded={modelMenuOpen}
+                          />
+                          <button
+                            className="model-combobox-toggle"
+                            type="button"
+                            onClick={() => setModelMenuOpen((current) => models.length > 0 && !current)}
+                            disabled={models.length === 0}
+                            aria-label="展开模型列表"
+                          >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <path d="M4 6l4 4 4-4" />
+                            </svg>
+                          </button>
+                          {modelMenuOpen && models.length > 0 && (
+                            <div className="model-option-menu" role="listbox">
+                              {models.map((item) => (
+                                <button
+                                  className={item.id === model ? 'model-option-item active' : 'model-option-item'}
+                                  type="button"
+                                  key={item.id}
+                                  onClick={() => {
+                                    setModel(item.id);
+                                    setModelMenuOpen(false);
+                                  }}
+                                  role="option"
+                                  aria-selected={item.id === model}
+                                >
+                                  <strong>{item.id}</strong>
+                                  {item.display_name && item.display_name !== item.id && <span>{item.display_name}</span>}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </label>
                       <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
                         添加模型
