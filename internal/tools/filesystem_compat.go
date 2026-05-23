@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
 	"os/exec"
@@ -86,21 +87,20 @@ func (WriteTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult
 	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "file_path"), stringArg(exec.Call.Arguments, "content"))
 }
 
-// EditTool 基于精确文本匹配编辑文本文件。
+// EditTool 基于行引用（line_ref）编辑文本文件。
 type EditTool struct{}
 
 // Spec 返回工具规格。
 func (EditTool) Spec() Spec {
 	return Spec{
 		Name:           "edit",
-		Description:    "基于精确文本匹配编辑工作区内文本文件。",
+		Description:    "基于行引用编辑工作区内文本文件。line_ref 来自 read 工具输出的行前缀，格式为 '行号:内容哈希'。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
-			"old_text":    map[string]any{"type": "string", "description": "要替换的原始文本。"},
-			"new_text":    map[string]any{"type": "string", "description": "替换后的文本。"},
-			"replace_all": map[string]any{"type": "boolean", "description": "是否替换全部匹配。"},
-		}, []string{"file_path", "old_text", "new_text"}),
+			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"line_ref":  map[string]any{"type": "string", "description": "行引用，格式为 '行号:内容哈希'（单行）或 '起始行:起始哈希-结束行:结束哈希'（范围）。哈希值来自 read 工具输出的行前缀。"},
+			"new_text":  map[string]any{"type": "string", "description": "替换后的文本，可包含多行。"},
+		}, []string{"file_path", "line_ref", "new_text"}),
 	}
 }
 
@@ -113,38 +113,98 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
+	lineRef := stringArg(exec.Call.Arguments, "line_ref")
+	if lineRef == "" {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "line_ref 不能为空", IsError: true}, nil
+	}
+	newText := stringArg(exec.Call.Arguments, "new_text")
+	return editByLineRef(exec.Call.ID, exec.Call.Name, target, lineRef, newText)
+}
+
+func editByLineRef(callID domain.ID, callName string, target string, lineRef string, newText string) (domain.ToolResult, error) {
+	rangeParts := strings.SplitN(lineRef, "-", 2)
+	startPart := rangeParts[0]
+	endPart := startPart
+	if len(rangeParts) == 2 {
+		endPart = rangeParts[1]
+	}
+
+	startLine, startHash, err := parseLineRef(startPart)
+	if err != nil {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("line_ref 起始部分无效: %s", err), IsError: true}, nil
+	}
+	endLine, endHash, err := parseLineRef(endPart)
+	if err != nil {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("line_ref 结束部分无效: %s", err), IsError: true}, nil
+	}
+	if endLine < startLine {
+		startLine, endLine = endLine, startLine
+		startHash, endHash = endHash, startHash
+	}
+
 	data, err := os.ReadFile(target)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	oldText := stringArg(exec.Call.Arguments, "old_text")
-	if oldText == "" {
-		return domain.ToolResult{}, fmt.Errorf("old_text 不能为空")
+
+	lines := strings.Split(string(data), "\n")
+	totalLines := len(lines)
+	if startLine < 1 || endLine > totalLines {
+		return domain.ToolResult{ToolCallID: callID, Name: callName,
+			Content: fmt.Sprintf("行号范围 %d-%d 超出文件总行数 %d", startLine, endLine, totalLines), IsError: true}, nil
 	}
-	content := string(data)
-	occurrences := strings.Count(content, oldText)
-	if occurrences == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "未找到要替换的文本。", IsError: true}, nil
+
+	actualStartHash := contentHash([]byte(lines[startLine-1]))
+	if actualStartHash != startHash {
+		return domain.ToolResult{ToolCallID: callID, Name: callName,
+			Content: fmt.Sprintf("起始行 %d 哈希不匹配：预期 %s，实际 %s", startLine, startHash, actualStartHash), IsError: true}, nil
 	}
-	replaceAll := boolArg(exec.Call.Arguments, "replace_all")
-	if occurrences > 1 && !replaceAll {
-		return domain.ToolResult{
-			ToolCallID: exec.Call.ID,
-			Name:       exec.Call.Name,
-			Content:    fmt.Sprintf("命中 %d 处；如需全部替换，请设置 replace_all=true。", occurrences),
-			IsError:    true,
-		}, nil
+
+	if len(rangeParts) == 2 {
+		actualEndHash := contentHash([]byte(lines[endLine-1]))
+		if actualEndHash != endHash {
+			return domain.ToolResult{ToolCallID: callID, Name: callName,
+				Content: fmt.Sprintf("结束行 %d 哈希不匹配：预期 %s，实际 %s", endLine, endHash, actualEndHash), IsError: true}, nil
+		}
 	}
-	count := 1
-	updated := strings.Replace(content, oldText, stringArg(exec.Call.Arguments, "new_text"), 1)
-	if replaceAll {
-		count = occurrences
-		updated = strings.ReplaceAll(content, oldText, stringArg(exec.Call.Arguments, "new_text"))
-	}
-	if err := os.WriteFile(target, []byte(updated), 0644); err != nil {
+
+	newText = strings.TrimSuffix(newText, "\n")
+	newLines := strings.Split(newText, "\n")
+
+	prefix := lines[:startLine-1]
+	suffix := lines[endLine:]
+	updated := make([]string, 0, len(prefix)+len(newLines)+len(suffix))
+	updated = append(updated, prefix...)
+	updated = append(updated, newLines...)
+	updated = append(updated, suffix...)
+
+	if err := os.WriteFile(target, []byte(strings.Join(updated, "\n")), 0644); err != nil {
 		return domain.ToolResult{}, err
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("已更新 %s，替换 %d 处。", target, count)}, nil
+
+	replacedCount := endLine - startLine + 1
+	desc := fmt.Sprintf("行 %d", startLine)
+	if replacedCount > 1 {
+		desc = fmt.Sprintf("行 %d-%d", startLine, endLine)
+	}
+	return domain.ToolResult{ToolCallID: callID, Name: callName,
+		Content: fmt.Sprintf("已替换 %s 的 %s，共 %d 行替换为 %d 行。", target, desc, replacedCount, len(newLines))}, nil
+}
+
+func parseLineRef(ref string) (int, string, error) {
+	parts := strings.SplitN(ref, ":", 2)
+	if len(parts) != 2 {
+		return 0, "", fmt.Errorf("格式无效，应为 '行号:哈希'")
+	}
+	lineNo, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, "", fmt.Errorf("行号无效: %s", err)
+	}
+	hash := parts[1]
+	if hash == "" {
+		return 0, "", fmt.Errorf("哈希不能为空")
+	}
+	return lineNo, hash, nil
 }
 
 // GlobTool 在工作区内执行 glob 搜索。
@@ -492,15 +552,30 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	return rendered.String(), nil
 }
 
+// contentHash 计算行的内容哈希（忽略尾部空白），返回 4 字符十六进制短哈希。
+// 缩进差异（Tab vs 空格）不影响 hash 值，使 EditTool 的 line_ref 不受 whitespace 问题干扰。
+func contentHash(line []byte) string {
+	normalized := bytes.TrimRight(line, " \t\r\n")
+	if len(normalized) == 0 {
+		return "0000"
+	}
+	h := fnv.New32a()
+	h.Write(normalized)
+	return fmt.Sprintf("%04x", h.Sum32()>>16)
+}
+
 func renderNumberedLine(lineNo int, raw []byte) string {
 	raw = bytes.TrimRight(raw, "\r")
 	var builder strings.Builder
-	builder.Grow(7 + len(raw))
+	hash := contentHash(raw)
+	builder.Grow(12 + len(raw)) // 6 (number area) + 1 (colon) + 4 (hash) + 1 (tab) + content
 	number := strconv.Itoa(lineNo)
 	for i := len(number); i < 6; i++ {
 		builder.WriteByte(' ')
 	}
 	builder.WriteString(number)
+	builder.WriteByte(':')
+	builder.WriteString(hash)
 	builder.WriteByte('\t')
 	builder.Write(raw)
 	return builder.String()

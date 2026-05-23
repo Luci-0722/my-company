@@ -117,7 +117,7 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Content, "2\tbeta") {
+	if !strings.Contains(result.Content, "\tbeta") {
 		t.Fatalf("expected numbered beta line, got %q", result.Content)
 	}
 	if !strings.Contains(result.Content, "显示第 2-2 行") {
@@ -141,7 +141,7 @@ func TestReadToolAllowsAbsolutePathOutsideWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Content, "1\toutside") {
+	if !strings.Contains(result.Content, "\toutside") {
 		t.Fatalf("expected outside file content, got %q", result.Content)
 	}
 }
@@ -198,6 +198,28 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Read file to get line hashes
+	readResult, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-read",
+			Name: "read",
+			Arguments: map[string]any{
+				"file_path": "src/app.txt",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Parse line 1 hash from read output: "     1:xxxx\thello world"
+	readLines := strings.Split(readResult.Content, "\n")
+	line1Parts := strings.SplitN(readLines[0], "\t", 2)
+	refParts := strings.SplitN(line1Parts[0], ":", 2)
+	hash1 := refParts[1]
+
+	// Edit line 1 using line_ref
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
@@ -205,28 +227,8 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 			Name: "edit",
 			Arguments: map[string]any{
 				"file_path": "src/app.txt",
-				"old_text":  "hello",
-				"new_text":  "hi",
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !result.IsError {
-		t.Fatalf("expected ambiguous edit to be marked error")
-	}
-
-	result, err = EditTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-edit-all",
-			Name: "edit",
-			Arguments: map[string]any{
-				"file_path":   "src/app.txt",
-				"old_text":    "hello",
-				"new_text":    "hi",
-				"replace_all": true,
+				"line_ref":  "1:" + hash1,
+				"new_text":  "hi world",
 			},
 		},
 	})
@@ -240,7 +242,102 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(content); got != "hi world\nhi codex\n" {
+	if got := string(content); got != "hi world\nhello codex\n" {
+		t.Fatalf("unexpected content: %q", got)
+	}
+}
+
+func TestEditToolHashMismatchError(t *testing.T) {
+	workspace := t.TempDir()
+	_, err := WriteTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-write",
+			Name:      "write",
+			Arguments: map[string]any{"file_path": "test.txt", "content": "line one\n"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit-bad",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path": "test.txt",
+				"line_ref":  "1:0000",
+				"new_text":  "changed",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected hash mismatch error")
+	}
+	if !strings.Contains(result.Content, "哈希不匹配") {
+		t.Fatalf("expected mismatch message, got %q", result.Content)
+	}
+}
+
+func TestEditToolRangeRef(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "multi.txt", "a\nb\nc\nd\ne\n")
+
+	// Read to get hashes for lines 2-4
+	readResult, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-read",
+			Name: "read",
+			Arguments: map[string]any{
+				"file_path": "multi.txt",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	readLines := strings.Split(readResult.Content, "\n")
+	getHash := func(lineIdx int) string {
+		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
+		refParts := strings.SplitN(parts[0], ":", 2)
+		return refParts[1]
+	}
+
+	hash2 := getHash(1) // line 2 (0-indexed)
+	hash4 := getHash(3) // line 4
+
+	lineRef := "2:" + hash2 + "-4:" + hash4
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit-range",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path": "multi.txt",
+				"line_ref":  lineRef,
+				"new_text":  "x\ny\nz",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected range edit success, got %q", result.Content)
+	}
+
+	content, err := os.ReadFile(filepath.Join(workspace, "multi.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); got != "a\nx\ny\nz\ne\n" {
 		t.Fatalf("unexpected content: %q", got)
 	}
 }
