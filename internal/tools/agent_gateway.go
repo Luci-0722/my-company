@@ -174,9 +174,11 @@ func (ReadAgentMessageTool) Spec() Spec {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"message_id": map[string]any{"type": "string", "description": "系统通知中的 message_id。"},
+				"message_id":      map[string]any{"type": "string", "description": "系统通知中的 message_id。"},
+				"from_agent_id":   map[string]any{"type": "string", "description": "系统通知中的 from_agent_id，也就是消息来源 Agent ID。"},
+				"source_agent_id": map[string]any{"type": "string", "description": "from_agent_id 的别名。"},
 			},
-			"required": []string{"message_id"},
+			"required": []string{"message_id", "from_agent_id"},
 		},
 	}
 }
@@ -186,6 +188,10 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 	messageID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "message_id", "messageId"))
 	if messageID == "" {
 		return domain.ToolResult{}, fmt.Errorf("message_id is required")
+	}
+	fromAgentID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "from_agent_id", "fromAgentId", "source_agent_id", "sourceAgentId"))
+	if fromAgentID == "" {
+		return domain.ToolResult{}, fmt.Errorf("from_agent_id is required")
 	}
 	runs, err := exec.Store.ListRunsByConversation(ctx, exec.Conversation.ID)
 	if err != nil {
@@ -201,7 +207,7 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 				continue
 			}
 			payload, ok := event.Payload.(map[string]any)
-			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
+			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["fromAgentId"]) != fromAgentID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
 				continue
 			}
 			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprint(payload["content"])}, nil

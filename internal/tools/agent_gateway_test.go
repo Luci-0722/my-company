@@ -160,7 +160,8 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	readExec := exec
 	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
 	readResult, err := ReadAgentMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadAgentMessageToolName, map[string]any{
-		"message_id": string(deliveredMessageID),
+		"message_id":    string(deliveredMessageID),
+		"from_agent_id": "main",
 	}))
 	if err != nil {
 		t.Fatal(err)

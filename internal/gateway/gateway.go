@@ -98,7 +98,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: fmt.Sprintf("收到来自 %q 的消息。可使用工具 %q 查看消息。message_id=%s", sourceName, "read_agent_message", message.ID),
+		Text: fmt.Sprintf("收到来自 %q 的消息。可使用工具 %q 查看消息。from_agent_id=%s message_id=%s", sourceName, "read_agent_message", fromAgent.ID, message.ID),
 	}}
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content); err != nil {
 		return AgentMessageResult{}, err
