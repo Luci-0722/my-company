@@ -21,6 +21,9 @@ func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	sort.Slice(conversations, func(i, j int) bool {
+		return conversations[i].UpdatedAt.After(conversations[j].UpdatedAt)
+	})
 	items := make([]map[string]any, 0, len(conversations))
 	for _, conversation := range conversations {
 		items = append(items, conversationPayload(conversation))
