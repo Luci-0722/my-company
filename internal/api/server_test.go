@@ -566,6 +566,44 @@ func TestCompatSaveInactiveProviderModels(t *testing.T) {
 	}
 }
 
+func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:             "conv-self-review",
+		Title:          "测试会话",
+		ThreadID:       "thread-self-review",
+		DefaultAgentID: "main",
+		WorkspacePath:  t.TempDir(),
+		Agents: []domain.ConversationAgent{
+			{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
+			{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", InvitedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-self-review/self-review", map[string]any{
+		"agent_id": "explorer-abc234",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("self review status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Run struct {
+			AgentID string `json:"agentId"`
+		} `json:"run"`
+	}
+	decodeBody(t, response, &body)
+	if body.Run.AgentID != "explorer-abc234" {
+		t.Fatalf("agent id = %q", body.Run.AgentID)
+	}
+}
+
 func TestCompatSaveModelSettingsUsesProviderDraftsForDefaultModel(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

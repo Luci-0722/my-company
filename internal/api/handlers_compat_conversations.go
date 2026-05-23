@@ -316,10 +316,19 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		conversation.ReasoningEffort = req.ReasoningEffort
 	}
 	_ = s.store.UpdateConversation(r.Context(), conversation)
+	agentID := strings.TrimSpace(req.AgentID)
+	if agentID == "" {
+		agentID = conversation.DefaultAgentID
+	}
+	if !conversationHasAgent(conversation, agentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
+		return
+	}
 	runID := domain.NewID("run")
 	input := selfreview.Input{
 		RunID:           runID,
 		ConversationID:  conversationID,
+		AgentID:         agentID,
 		ReasoningEffort: req.ReasoningEffort,
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -331,6 +340,7 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
 		"conversationId": conversationID,
+		"agentId":        agentID,
 		"status":         string(domain.RunQueued),
 	}})
 }

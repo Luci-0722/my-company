@@ -8,12 +8,12 @@ type Props = {
 
 function statusLabel(status: Extract<TimelineItem, { kind: 'self-review' }>['status']) {
   if (status === 'running') {
-    return '生成中';
+    return 'Running';
   }
   if (status === 'failed') {
-    return '失败';
+    return 'Failed';
   }
-  return '已保存';
+  return 'Saved';
 }
 
 export function SelfReviewCard({ item }: Props) {
@@ -21,14 +21,14 @@ export function SelfReviewCard({ item }: Props) {
     <section className={`self-review-card ${item.status}`}>
       <div className="self-review-header">
         <div>
-          <div className="self-review-title">自审</div>
+          <div className="self-review-title">Self Review</div>
           {item.path && <div className="self-review-path">{item.path}</div>}
         </div>
         <span className={`self-review-status ${item.status}`}>{statusLabel(item.status)}</span>
       </div>
       <div className="self-review-body">
         <ReactMarkdown remarkPlugins={[remarkGfm]}>
-          {item.content || '正在生成自审结果...'}
+          {item.content || 'Generating self review...'}
         </ReactMarkdown>
       </div>
     </section>

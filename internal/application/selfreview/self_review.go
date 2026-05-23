@@ -16,12 +16,14 @@ import (
 type Input struct {
 	RunID           domain.ID `json:"runId"`
 	ConversationID  domain.ID `json:"conversationId"`
+	AgentID         string    `json:"agentId"`
 	ReasoningEffort string    `json:"reasoningEffort"`
 }
 
 // Run 从会话管理器拿到当前 agent，fork 后追加自审消息并运行 fork。
 func Run(ctx context.Context, rt *runtime.Runtime, input Input) (domain.Run, error) {
 	mainAgent, err := rt.SessionManager().GetAgent(ctx, input.ConversationID, agent.Options{
+		AgentID:         input.AgentID,
 		ReasoningEffort: input.ReasoningEffort,
 	})
 	if err != nil {
@@ -43,11 +45,11 @@ func Run(ctx context.Context, rt *runtime.Runtime, input Input) (domain.Run, err
 	})
 }
 
-const selfReviewPrompt = `你运行在我给你创建的 harness 中，你觉得哪些用着不顺手，需要帮你优化的？
+const selfReviewPrompt = `You are running inside the harness I created for you. What feels awkward, inefficient, or worth improving?
 
-请只从 harness、runtime、tools、permissions、context management、workflow 和前端交互角度反馈。
-输出自然语言，不要 JSON。请用中文，内容要具体、可执行，并区分高价值优化和低优先级体验问题。
-不要评价用户需求本身，不要继续执行任务，不要请求或调用工具。每条问题尽量给出证据，例如工具失败、重复尝试、输出缺失、权限限制、上下文压缩、等待时间、文件路径、命令结果或 UI 行为。`
+Only comment on the harness, runtime, tools, permissions, context management, workflow, and frontend interaction.
+Write in natural English, not JSON. Be specific and actionable, and separate high-value improvements from lower-priority experience issues.
+Do not evaluate the user's request itself, do not continue the task, and do not request or call tools. For each issue, include evidence where possible, such as tool failures, repeated attempts, missing output, permission friction, context compaction, waiting time, file paths, command results, or UI behavior.`
 
 type selfReviewState struct {
 	mu             sync.Mutex
@@ -141,7 +143,7 @@ func (s *selfReviewState) translateEvent(ctx context.Context, event domain.Event
 				Type:           domain.EventSelfReviewStarted,
 				RunID:          event.RunID,
 				ConversationID: event.ConversationID,
-				Payload:        map[string]any{"message": "自审已开始"},
+				Payload:        map[string]any{"message": "Self review started"},
 				CreatedAt:      event.CreatedAt,
 			},
 		}

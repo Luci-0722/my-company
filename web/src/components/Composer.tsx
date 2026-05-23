@@ -1,4 +1,4 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { listSkills } from '../api/client';
 import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
 
@@ -68,8 +68,12 @@ const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string;
 ];
 
 const SLASH_COMMANDS = [
-  { name: 'self-review', label: '自审', description: 'fork 当前会话并总结 harness 优化建议' },
+  { name: 'self-review', label: 'Self Review', description: 'fork the current agent conversation and summarize harness improvements' },
 ];
+
+type PickerItem =
+  | { kind: 'command'; command: (typeof SLASH_COMMANDS)[number] }
+  | { kind: 'skill'; skill: SkillOption };
 
 function formatTokenCount(value: number) {
   if (value >= 1_000_000) {
@@ -126,7 +130,18 @@ export function Composer({
       }),
     [skillQuery],
   );
+  const pickerItems = useMemo<PickerItem[]>(
+    () => [
+      ...filteredCommands.map((command) => ({ kind: 'command' as const, command })),
+      ...filteredSkills.map((skill) => ({ kind: 'skill' as const, skill })),
+    ],
+    [filteredCommands, filteredSkills],
+  );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
+
+  useEffect(() => {
+    setActiveSkillIndex((current) => Math.min(current, Math.max(pickerItems.length - 1, 0)));
+  }, [pickerItems.length]);
 
   async function loadSkillOptions() {
     try {
@@ -282,7 +297,7 @@ export function Composer({
       }
       if (event.key === 'ArrowDown') {
         event.preventDefault();
-        setActiveSkillIndex((current) => Math.min(current + 1, Math.max(filteredSkills.length - 1, 0)));
+        setActiveSkillIndex((current) => Math.min(current + 1, Math.max(pickerItems.length - 1, 0)));
         return;
       }
       if (event.key === 'ArrowUp') {
@@ -290,9 +305,14 @@ export function Composer({
         setActiveSkillIndex((current) => Math.max(current - 1, 0));
         return;
       }
-      if ((event.key === 'Enter' || event.key === 'Tab') && filteredSkills[activeSkillIndex]) {
+      const activeItem = pickerItems[activeSkillIndex];
+      if ((event.key === 'Enter' || event.key === 'Tab') && activeItem) {
         event.preventDefault();
-        insertSkill(filteredSkills[activeSkillIndex]);
+        if (activeItem.kind === 'command') {
+          insertSlashCommand(activeItem.command);
+        } else {
+          insertSkill(activeItem.skill);
+        }
         return;
       }
     }
@@ -354,9 +374,9 @@ export function Composer({
         {skillPickerOpen && (
           <div className="skill-picker">
             <div className="skill-picker-title">命令和技能</div>
-            {filteredCommands.map((command) => (
+            {filteredCommands.map((command, index) => (
               <button
-                className="skill-picker-item"
+                className={index === activeSkillIndex ? 'skill-picker-item active' : 'skill-picker-item'}
                 key={command.name}
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -377,7 +397,7 @@ export function Composer({
             {filteredSkills.length > 0 ? (
               filteredSkills.map((skill, index) => (
                 <button
-                  className={index === activeSkillIndex ? 'skill-picker-item active' : 'skill-picker-item'}
+                  className={filteredCommands.length + index === activeSkillIndex ? 'skill-picker-item active' : 'skill-picker-item'}
                   key={`${skill.source}-${skill.name}`}
                   onMouseDown={(event) => {
                     event.preventDefault();

@@ -3,6 +3,7 @@ import {
   cancelRun,
   createConversation,
   createMessage,
+  createPendingInput,
   createSelfReviewRun,
   deleteConversation,
   approvePermission,
@@ -139,10 +140,10 @@ function selfReviewItemId(runId: string) {
   return `self-review-${runId}`;
 }
 
-function appendSelfReviewText(items: TimelineItem[], runId: string, text: string): TimelineItem[] {
+function appendSelfReviewText(items: TimelineItem[], runId: string, text: string, agentId?: string): TimelineItem[] {
   const id = selfReviewItemId(runId);
   if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
-    return [...items, { id, kind: 'self-review', content: text, status: 'running' }];
+    return [...items, { id, kind: 'self-review', content: text, status: 'running', agentId }];
   }
   return items.map((item) =>
     item.id === id && item.kind === 'self-review'
@@ -151,10 +152,10 @@ function appendSelfReviewText(items: TimelineItem[], runId: string, text: string
   );
 }
 
-function completeSelfReview(items: TimelineItem[], runId: string, text: string, path?: string): TimelineItem[] {
+function completeSelfReview(items: TimelineItem[], runId: string, text: string, path?: string, agentId?: string): TimelineItem[] {
   const id = selfReviewItemId(runId);
   if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
-    return [...items, { id, kind: 'self-review', content: text, status: 'completed', path }];
+    return [...items, { id, kind: 'self-review', content: text, status: 'completed', path, agentId }];
   }
   return items.map((item) =>
     item.id === id && item.kind === 'self-review'
@@ -342,13 +343,13 @@ function replayConversation(
     }
     if (event.type === 'self_review.delta') {
       resetMessageCursors();
-      const next = appendSelfReviewText(items, event.runId, event.text);
+      const next = appendSelfReviewText(items, event.runId, event.text, agentId);
       items.splice(0, items.length, ...next);
       return;
     }
     if (event.type === 'self_review.completed') {
       resetMessageCursors();
-      const next = completeSelfReview(items, event.runId, event.text, event.path);
+      const next = completeSelfReview(items, event.runId, event.text, event.path, agentId);
       items.splice(0, items.length, ...next);
       return;
     }
@@ -386,8 +387,8 @@ function App() {
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [items, setItems] = useState<TimelineItem[]>([]);
-  const [running, setRunning] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
+  const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
@@ -406,9 +407,48 @@ function App() {
   const assistantItemId = useRef<string | null>(null);
   const runAgentIds = useRef<Map<string, string>>(new Map());
   const eventSource = useRef<EventSource | null>(null);
-  const eventSourceRunId = useRef<string | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
+
+  function rememberRunningRun(runId: string, agentId: string) {
+    if (!runId || !agentId) {
+      return;
+    }
+    runAgentIds.current.set(runId, agentId);
+    setRunningRunByAgent((current) => ({ ...current, [agentId]: runId }));
+  }
+
+  function forgetRunningRun(runId: string) {
+    const agentId = runAgentIds.current.get(runId);
+    if (agentId) {
+      setRunningRunByAgent((current) => {
+        if (current[agentId] !== runId) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[agentId];
+        return next;
+      });
+    } else {
+      setRunningRunByAgent((current) => {
+        const next = { ...current };
+        for (const [candidateAgentId, candidateRunId] of Object.entries(next)) {
+          if (candidateRunId === runId) {
+            delete next[candidateAgentId];
+          }
+        }
+        return next;
+      });
+    }
+    setCancellingRunIds((current) => {
+      if (!current[runId]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[runId];
+      return next;
+    });
+  }
 
   async function refreshConversations(nextActiveId?: string) {
     const next = await listConversations();
@@ -466,7 +506,8 @@ function App() {
   }, [toolPermissionMode]);
 
   useEffect(() => {
-    if (!running) {
+    const hasRunningRuns = Object.keys(runningRunByAgent).length > 0;
+    if (!hasRunningRuns) {
       setPendingPermissions([]);
       return;
     }
@@ -489,7 +530,7 @@ function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [running]);
+  }, [runningRunByAgent]);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -515,16 +556,14 @@ function App() {
           runAgentIds.current.set(run.id, run.agentId);
         }
         assistantItemId.current = null;
-        const runningRun = [...payload.runs].reverse().find((run) => !TERMINAL_RUN_STATUSES.has(run.status));
-        if (runningRun) {
-          setRunning(true);
-          setCancelling(false);
-          eventSourceRunId.current = runningRun.id;
-        } else {
-          eventSourceRunId.current = null;
-          setRunning(false);
-          setCancelling(false);
+        const nextRunningRunByAgent: Record<string, string> = {};
+        for (const run of payload.runs) {
+          if (!TERMINAL_RUN_STATUSES.has(run.status)) {
+            nextRunningRunByAgent[run.agentId] = run.id;
+          }
         }
+        setRunningRunByAgent(nextRunningRunByAgent);
+        setCancellingRunIds({});
         connectConversationEvents(conversationId, conversationEventCount(payload.runs));
       })
       .catch((caught) => {
@@ -559,10 +598,9 @@ function App() {
     if (conversationId === activeId) {
       eventSource.current?.close();
       eventSource.current = null;
-      eventSourceRunId.current = null;
       eventSourceConversationId.current = null;
-      setRunning(false);
-      setCancelling(false);
+      setRunningRunByAgent({});
+      setCancellingRunIds({});
     }
     setConversations((current) => {
       const next = current.filter((conversation) => conversation.id !== conversationId);
@@ -595,7 +633,7 @@ function App() {
     const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
     if (event.type === 'run.started') {
       if (event.agentId) {
-        runAgentIds.current.set(event.runId, event.agentId);
+        rememberRunningRun(event.runId, event.agentId);
       }
       assistantItemId.current = null;
       return;
@@ -766,23 +804,19 @@ function App() {
 
     if (event.type === 'self_review.delta') {
       assistantItemId.current = null;
-      setItems((current) => appendSelfReviewText(current, event.runId, event.text));
+      setItems((current) => appendSelfReviewText(current, event.runId, event.text, eventAgentId));
       return;
     }
 
     if (event.type === 'self_review.completed') {
       assistantItemId.current = null;
-      setItems((current) => completeSelfReview(current, event.runId, event.text, event.path));
+      setItems((current) => completeSelfReview(current, event.runId, event.text, event.path, eventAgentId));
       return;
     }
 
     if (event.type === 'run.failed') {
       assistantItemId.current = null;
-      if (eventSourceRunId.current === event.runId) {
-        setRunning(false);
-        setCancelling(false);
-        eventSourceRunId.current = null;
-      }
+      forgetRunningRun(event.runId);
       setItems((current) => [
         ...settleRunningToolsForRun(current, event.runId, 'failed', event.error),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
@@ -792,11 +826,7 @@ function App() {
 
     if (event.type === 'run.completed' || event.type === 'run.cancelled') {
       assistantItemId.current = null;
-      if (eventSourceRunId.current === event.runId) {
-        setRunning(false);
-        setCancelling(false);
-        eventSourceRunId.current = null;
-      }
+      forgetRunningRun(event.runId);
       if (event.type === 'run.cancelled') {
         setItems((current) => settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'));
       }
@@ -831,9 +861,10 @@ function App() {
   async function sendMessage(text: string, attachments: ImageAttachment[]) {
     setError(null);
     const command = text.trim().toLowerCase();
-    if (attachments.length === 0 && (command === '/self-review' || command === '/自审')) {
-      if (running) {
-        setError('当前运行结束后再发起自审');
+    const activeRunId = runningRunByAgent[agentSelectValue] || '';
+    if (attachments.length === 0 && command === '/self-review') {
+      if (activeRunId) {
+        setError('Wait for this agent to finish before starting self review');
         return;
       }
       if (!activeId) {
@@ -842,7 +873,8 @@ function App() {
       }
       assistantItemId.current = null;
       const selectedEffort = sessionReasoningEffort.trim();
-      const run = await createSelfReviewRun(activeId, selectedEffort);
+      const run = await createSelfReviewRun(activeId, agentSelectValue, selectedEffort);
+      runAgentIds.current.set(run.id, run.agentId || agentSelectValue);
       setConversations((current) =>
         current.map((conversation) =>
           conversation.id === activeId
@@ -850,9 +882,7 @@ function App() {
             : conversation,
         ),
       );
-      setRunning(true);
-      setCancelling(false);
-      eventSourceRunId.current = run.id;
+      rememberRunningRun(run.id, run.agentId || agentSelectValue);
       connectConversationEvents(activeId);
       return;
     }
@@ -867,6 +897,12 @@ function App() {
     const targetAgentId = agentSelectValue;
     assistantItemId.current = null;
     const selectedEffort = sessionReasoningEffort.trim();
+    if (activeRunId) {
+      const message = await createPendingInput(conversationId, targetAgentId, text, attachments);
+      setItems((current) => [...current, messageToItem(message)]);
+      connectConversationEvents(conversationId);
+      return;
+    }
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
     setItems((current) => [...current, messageToItem(message)]);
@@ -878,25 +914,26 @@ function App() {
         ),
     );
     if (delivery.run) {
-      setRunning(true);
-      setCancelling(false);
-      runAgentIds.current.set(delivery.run.id, delivery.run.agentId);
-      eventSourceRunId.current = delivery.run.id;
+      rememberRunningRun(delivery.run.id, delivery.run.agentId);
     }
     connectConversationEvents(conversationId);
   }
 
   async function interruptRun() {
-    const runId = eventSourceRunId.current;
-    if (!runId || cancelling) {
+    const runId = runningRunByAgent[agentSelectValue] || '';
+    if (!runId || cancellingRunIds[runId]) {
       return;
     }
     setError(null);
-    setCancelling(true);
+    setCancellingRunIds((current) => ({ ...current, [runId]: true }));
     try {
       await cancelRun(runId);
     } catch (caught) {
-      setCancelling(false);
+      setCancellingRunIds((current) => {
+        const next = { ...current };
+        delete next[runId];
+        return next;
+      });
       setError(caught instanceof Error ? caught.message : String(caught));
     }
   }
@@ -934,6 +971,7 @@ function App() {
     () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue),
     [agentSelectValue, items],
   );
+  const activeAgentRunning = Boolean(runningRunByAgent[agentSelectValue] || '');
 
   function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -1013,7 +1051,7 @@ function App() {
             <h1
               className="topbar-title"
               title={activeConversation?.title ?? '暂无对话'}
-              contentEditable={!running && !!activeConversation}
+              contentEditable={!!activeConversation}
               suppressContentEditableWarning
               onBlur={(event) => {
                 const newTitle = event.currentTarget.textContent?.trim();
@@ -1047,7 +1085,7 @@ function App() {
         <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
         <Composer
           disabled={false}
-          running={running}
+          running={activeAgentRunning}
           workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}

@@ -311,7 +311,7 @@ func (s *JSONFileStore) AppendSelfReview(ctx context.Context, conversationID dom
 	}
 	path := filepath.Join(dir, selfReviewFile)
 	trimmed := strings.TrimSpace(content)
-	entry := fmt.Sprintf("## 自审 %s\n\n%s\n\n", time.Now().Format(time.RFC3339), trimmed)
+	entry := fmt.Sprintf("## Self Review %s\n\n%s\n\n", time.Now().Format(time.RFC3339), trimmed)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return path, os.WriteFile(path, []byte("# Self Review\n\n"+entry), 0644)
 	} else if err != nil {
