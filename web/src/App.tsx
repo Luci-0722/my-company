@@ -123,6 +123,7 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
 
 function messageToItem(message: Message): TimelineItem {
   const normalized = normalizeMessageForTimeline(message.role, message.content);
+  const thinkingContent = message.role === 'assistant' ? message.reasoningContent || undefined : undefined;
   return {
     id: message.id,
     kind: 'message',
@@ -130,6 +131,7 @@ function messageToItem(message: Message): TimelineItem {
     content: normalized.content,
     attachments: message.attachments,
     agentId: message.agentId,
+    thinkingContent,
   };
 }
 
@@ -299,8 +301,19 @@ function replayConversation(
   runs: RunSnapshot[],
 ): { items: TimelineItem[]; contextUsage: ContextUsage | null } {
   const items: TimelineItem[] = [];
+  const runsById = new Map(runs.map((run) => [run.id, run]));
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
+  const assistantMessagesByRun = new Map<string, Message[]>();
+  const replayedMessageIds = new Set<string>();
   const unattachedRuns: RunSnapshot[] = [];
+  for (const message of messages) {
+    if (message.role !== 'assistant' || !message.runId) {
+      continue;
+    }
+    const runMessages = assistantMessagesByRun.get(message.runId) ?? [];
+    runMessages.push(message);
+    assistantMessagesByRun.set(message.runId, runMessages);
+  }
   for (const run of runs) {
     if (!run.userMessageId) {
       unattachedRuns.push(run);
@@ -415,8 +428,56 @@ function replayConversation(
     while (unattachedRunIndex < unattachedRuns.length && timeValue(unattachedRuns[unattachedRunIndex].createdAt) <= before) {
       const run = unattachedRuns[unattachedRunIndex];
       resetMessageCursors();
-      run.events.forEach((event) => apply(event, run.agentId));
+      replayRun(run);
       unattachedRunIndex += 1;
+    }
+  }
+
+  function shouldReplaySavedAssistantMessage(message: Message) {
+    if (!message.content.trim() && !message.reasoningContent?.trim()) {
+      return false;
+    }
+    if (!message.runId) {
+      return true;
+    }
+    const run = runsById.get(message.runId);
+    if (!run) {
+      return true;
+    }
+    return !run.events.some((event) => event.type === 'assistant.delta');
+  }
+
+  function replaySavedAssistantMessage(message: Message) {
+    if (!shouldReplaySavedAssistantMessage(message)) {
+      return;
+    }
+    items.push(messageToItem(message));
+    replayedMessageIds.add(message.id);
+    resetMessageCursors();
+  }
+
+  function replayRun(run: RunSnapshot) {
+    const runMessages = assistantMessagesByRun.get(run.id) ?? [];
+    const entries = [
+      ...run.events.map((event, index) => ({ kind: 'event' as const, event, index, createdAt: event.createdAt })),
+      ...runMessages.map((message, index) => ({ kind: 'message' as const, message, index, createdAt: message.createdAt })),
+    ];
+    entries.sort((left, right) => {
+      const delta = timeValue(left.createdAt) - timeValue(right.createdAt);
+      if (delta !== 0) {
+        return delta;
+      }
+      if (left.kind === right.kind) {
+        return left.index - right.index;
+      }
+      return left.kind === 'message' ? -1 : 1;
+    });
+    for (const entry of entries) {
+      if (entry.kind === 'event') {
+        apply(entry.event, run.agentId);
+      } else {
+        replaySavedAssistantMessage(entry.message);
+      }
     }
   }
 
@@ -428,17 +489,21 @@ function replayConversation(
       const messageRuns = runsByUserMessage.get(message.id) ?? [];
       for (const run of messageRuns) {
         resetMessageCursors();
-        run.events.forEach((event) => apply(event, run.agentId));
+        replayRun(run);
       }
       continue;
     }
-    if (!message.runId || !runs.some((run) => run.id === message.runId)) {
+    if (message.role === 'assistant') {
+      if (!replayedMessageIds.has(message.id) && shouldReplaySavedAssistantMessage(message)) {
+        replaySavedAssistantMessage(message);
+      }
+    } else if (!message.runId || !runsById.has(message.runId)) {
       items.push(messageToItem(message));
     }
   }
   for (const run of unattachedRuns.slice(unattachedRunIndex)) {
     resetMessageCursors();
-    run.events.forEach((event) => apply(event, run.agentId));
+    replayRun(run);
   }
   return { items, contextUsage: replayContextUsage };
 }
@@ -658,7 +723,19 @@ function App() {
   }
 
   function selectConversation(conversationId: string) {
+    if (conversationId === activeId) {
+      return;
+    }
+    activeIdRef.current = conversationId;
+    eventSource.current?.close();
+    eventSource.current = null;
+    eventSourceConversationId.current = null;
     setActiveId(conversationId);
+    setItems([]);
+    setContextUsage(null);
+    setRunningRunByAgent({});
+    setCancellingRunIds({});
+    assistantItemId.current = null;
     setScrollToBottomKey((current) => current + 1);
   }
 

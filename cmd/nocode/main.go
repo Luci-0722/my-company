@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"path/filepath"
 
 	"nocode_go/internal/api"
 	"nocode_go/internal/channels"
@@ -21,10 +22,11 @@ import (
 
 func main() {
 	cfg := config.Load()
-	appStore, err := store.NewJSONFileStoreWithConfig(cfg.StatePath, cfg.ConfigPath)
+	appStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(cfg.StatePath, "state.db"), cfg.ConfigPath)
 	if err != nil {
 		log.Fatal(err)
 	}
+	defer appStore.Close()
 	log.Printf("NoCode config path: %s", cfg.ConfigPath)
 	log.Printf("NoCode workspace state path: %s", cfg.StatePath)
 	bus := events.NewMemoryBus()

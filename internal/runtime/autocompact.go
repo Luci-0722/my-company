@@ -35,7 +35,7 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 	if !config.Enabled || r.autoCompactFailures >= config.MaxConsecutiveFailures {
 		return messages, nil
 	}
-	preTokens, err := estimateMessageTokens(ctx, messages)
+	preTokens, err := r.compactionTokenCount(ctx, state, messages)
 	if err != nil {
 		return nil, err
 	}

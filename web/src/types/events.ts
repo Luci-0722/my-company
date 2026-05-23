@@ -78,6 +78,7 @@ export type Message = {
   agentId: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  reasoningContent?: string;
   attachments: ImageAttachment[];
   createdAt: string;
   runId?: string | null;
@@ -178,7 +179,9 @@ export type ModelOption = {
   modelId?: string;
 };
 
-export type AgentEvent =
+type AgentEventBase = { createdAt?: string };
+
+export type AgentEvent = AgentEventBase & (
   | { type: 'run.started'; runId: string; conversationId?: string; agentId?: string }
   | { type: 'assistant.thinking'; runId: string; conversationId?: string; text: string; agentId?: string }
   | { type: 'assistant.delta'; runId: string; conversationId?: string; text: string; agentId?: string }
@@ -198,7 +201,8 @@ export type AgentEvent =
   | { type: 'self_review.completed'; runId: string; conversationId?: string; text: string; path?: string }
   | { type: 'run.completed'; runId: string; conversationId?: string }
   | { type: 'run.cancelled'; runId: string; conversationId?: string }
-  | { type: 'run.failed'; runId: string; conversationId?: string; error: string };
+  | { type: 'run.failed'; runId: string; conversationId?: string; error: string }
+);
 
 export type RunSnapshot = {
   id: string;

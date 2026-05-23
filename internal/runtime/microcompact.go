@@ -40,12 +40,16 @@ type MicrocompactConfig struct {
 	CompressibleTools   []string
 }
 
-func (r *Runtime) microcompactMessages(ctx context.Context, messages []domain.Message, contextWindow int64) ([]domain.Message, error) {
+func (r *Runtime) microcompactMessages(ctx context.Context, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+	contextWindow := int64(0)
+	if state != nil {
+		contextWindow = state.ContextWindow
+	}
 	config := r.microcompactConfig(contextWindow)
 	if !config.Enabled || r.microcompactDisabled {
 		return messages, nil
 	}
-	tokens, err := estimateMessageTokens(ctx, messages)
+	tokens, err := r.compactionTokenCount(ctx, state, messages)
 	if err != nil {
 		return nil, err
 	}

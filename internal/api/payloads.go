@@ -53,14 +53,15 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 
 func messagePayload(message domain.Message) map[string]any {
 	return map[string]any{
-		"id":             message.ID,
-		"conversationId": message.ConversationID,
-		"agentId":        message.AgentID,
-		"role":           message.Role,
-		"content":        contentText(message.Content),
-		"attachments":    imageAttachments(message.Content),
-		"createdAt":      message.CreatedAt,
-		"runId":          emptyIDAsNil(message.RunID),
+		"id":               message.ID,
+		"conversationId":   message.ConversationID,
+		"agentId":          message.AgentID,
+		"role":             message.Role,
+		"content":          contentText(message.Content),
+		"reasoningContent": message.ReasoningContent,
+		"attachments":      imageAttachments(message.Content),
+		"createdAt":        message.CreatedAt,
+		"runId":            emptyIDAsNil(message.RunID),
 	}
 }
 
@@ -85,6 +86,7 @@ func agentEventPayload(event domain.Event) map[string]any {
 		"type":           event.Type,
 		"runId":          event.RunID,
 		"conversationId": event.ConversationID,
+		"createdAt":      event.CreatedAt,
 	}
 	if extra, ok := event.Payload.(map[string]any); ok {
 		if isRuntimePayloadEvent(event.Type) {

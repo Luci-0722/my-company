@@ -48,6 +48,56 @@ func TestBashToolDoesNotWaitForBackgroundChildStdout(t *testing.T) {
 	}
 }
 
+func TestBashToolStoresLargeOutputInTempFile(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (BashTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-bash-large",
+			Name:      "bash",
+			Arguments: map[string]any{"command": "yes large-output | head -n 10000", "timeout": 10},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "完整输出已保存到:") || !strings.Contains(result.Content, "[输出结尾]") {
+		t.Fatalf("expected temp file notice, got %q", result.Content)
+	}
+	path := strings.TrimSpace(result.Content[strings.Index(result.Content, "完整输出已保存到:")+len("完整输出已保存到:"):])
+	if newline := strings.IndexByte(path, '\n'); newline >= 0 {
+		path = strings.TrimSpace(path[:newline])
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read temp output: %v", err)
+	}
+	if len(data) <= readToolOutputLimit {
+		t.Fatalf("temp output too small: %d", len(data))
+	}
+}
+
+func TestBashToolLargeOutputShowsHeadAndTail(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (BashTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-bash-head-tail",
+			Name:      "bash",
+			Arguments: map[string]any{"command": "printf 'FIRST-LINE\\n'; yes middle-output | head -n 10000; printf 'LAST-LINE\\n'", "timeout": 10},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "FIRST-LINE") {
+		t.Fatalf("expected head content, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "LAST-LINE") {
+		t.Fatalf("expected tail content, got %q", result.Content)
+	}
+}
+
 func TestReadToolReturnsNumberedRange(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "notes.txt", "alpha\nbeta\ngamma\n")
@@ -72,6 +122,27 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "显示第 2-2 行") {
 		t.Fatalf("expected range suffix, got %q", result.Content)
+	}
+}
+
+func TestReadToolAllowsAbsolutePathOutsideWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	writeTestFile(t, outside, "notes.txt", "outside\n")
+
+	result, err := (ReadTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-read-outside",
+			Name:      "read",
+			Arguments: map[string]any{"file_path": filepath.Join(outside, "notes.txt")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "1\toutside") {
+		t.Fatalf("expected outside file content, got %q", result.Content)
 	}
 }
 
@@ -260,6 +331,52 @@ func TestNormalizeRipgrepWindowsPaths(t *testing.T) {
 	}
 	if got := normalizeRipgrepLine(`src\app.go-2-func main() {}`, grepOptions{OutputMode: "content", ContextLines: 1}); got != "src/app.go-2-func main() {}" {
 		t.Fatalf("context line = %q", got)
+	}
+}
+
+func TestGrepToolReportsMissingPathBeforeRipgrep(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-missing",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern": "needle",
+				"path":    "missing",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "搜索路径不存在") {
+		t.Fatalf("expected missing path message, got %q", result.Content)
+	}
+}
+
+func TestGrepToolTreatsDashPrefixedPatternAsPattern(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "web/src/styles.css", ":root {\n  --surface: #fff;\n}\n")
+
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-dash-pattern",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern":     "--surface|--canvas|--border|--text|theme|:root|body",
+				"path":        "web/src",
+				"file_glob":   "styles.css",
+				"output_mode": "content",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "web/src/styles.css:2:  --surface: #fff;") {
+		t.Fatalf("expected dash-prefixed pattern match, got %q", result.Content)
 	}
 }
 

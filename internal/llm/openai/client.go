@@ -20,9 +20,10 @@ const defaultBaseURL = "https://api.openai.com/v1"
 
 // Client 是基于 OpenAI Chat Completions streaming 的 LLM 适配器。
 type Client struct {
-	APIKey     string
-	BaseURL    string
-	HTTPClient *http.Client
+	APIKey            string
+	BaseURL           string
+	HTTPClient        *http.Client
+	DisableImageInput bool
 }
 
 // Stream 发起一次 OpenAI 流式请求。
@@ -51,9 +52,15 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		defer resp.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("openai request failed: status=%d body=%s", resp.StatusCode, string(data))
+		resp.Body.Close()
+		bodyText := string(data)
+		if c.shouldRetryWithoutImageInput(resp.StatusCode, bodyText, req) {
+			next := c
+			next.DisableImageInput = true
+			return next.Stream(ctx, req)
+		}
+		return nil, fmt.Errorf("openai request failed: status=%d body=%s", resp.StatusCode, bodyText)
 	}
 
 	scanner := bufio.NewScanner(resp.Body)
@@ -71,9 +78,32 @@ func (c Client) buildRequest(req llm.Request) chatRequest {
 		ReasoningEffort: req.ReasoningEffort,
 		Stream:          true,
 		StreamOptions:   chatStreamOptions{IncludeUsage: true},
-		Messages:        convertMessages(req.Messages),
+		Messages:        convertMessages(req.Messages, c.supportsImageInput()),
 		Tools:           convertTools(req.Tools),
 	}
+}
+
+func (c Client) supportsImageInput() bool {
+	return !c.DisableImageInput
+}
+
+func (c Client) shouldRetryWithoutImageInput(status int, body string, req llm.Request) bool {
+	if c.DisableImageInput || status != http.StatusBadRequest || !requestHasImageInput(req) {
+		return false
+	}
+	lowered := strings.ToLower(body)
+	return strings.Contains(lowered, "image_url") || strings.Contains(lowered, "image input") || strings.Contains(lowered, "multimodal")
+}
+
+func requestHasImageInput(req llm.Request) bool {
+	for _, message := range req.Messages {
+		for _, block := range message.Content {
+			if block.Type == domain.ContentImageURL {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c Client) chatCompletionsURL() string {
@@ -317,7 +347,7 @@ func (u usageMap) asMap() map[string]int64 {
 	return out
 }
 
-func convertMessages(messages []domain.Message) []chatMessage {
+func convertMessages(messages []domain.Message, supportsImageInput bool) []chatMessage {
 	out := make([]chatMessage, 0, len(messages))
 	for _, message := range messages {
 		item := chatMessage{
@@ -328,7 +358,7 @@ func convertMessages(messages []domain.Message) []chatMessage {
 			item.Content = message.ToolResult.Content
 			item.ToolCallID = string(message.ToolResult.ToolCallID)
 		} else {
-			item.Content = convertContent(message.Content)
+			item.Content = convertContent(message.Content, supportsImageInput)
 		}
 		for _, call := range message.ToolCalls {
 			args, _ := json.Marshal(call.Arguments)
@@ -346,19 +376,30 @@ func convertMessages(messages []domain.Message) []chatMessage {
 	return out
 }
 
-func convertContent(blocks []domain.ContentBlock) any {
+func convertContent(blocks []domain.ContentBlock, supportsImageInput bool) any {
 	parts := make([]map[string]any, 0, len(blocks))
 	var text strings.Builder
+	imageCount := 0
 	for _, block := range blocks {
 		switch block.Type {
 		case domain.ContentText:
 			text.WriteString(block.Text)
 		case domain.ContentImageURL:
+			imageCount++
+			if !supportsImageInput {
+				continue
+			}
 			parts = append(parts, map[string]any{
 				"type":      "image_url",
 				"image_url": map[string]any{"url": block.ImageURL},
 			})
 		}
+	}
+	if imageCount > 0 && !supportsImageInput {
+		if text.Len() > 0 {
+			text.WriteString("\n\n")
+		}
+		text.WriteString(fmt.Sprintf("（此处有 %d 张图片，当前模型不支持图片输入，已省略。）", imageCount))
 	}
 	if len(parts) == 0 {
 		return text.String()

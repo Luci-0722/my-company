@@ -1,6 +1,11 @@
 package openai
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"nocode_go/internal/domain"
@@ -93,7 +98,7 @@ func TestConvertMessagesIncludesReasoningContent(t *testing.T) {
 				Arguments: map[string]any{"path": "."},
 			}},
 		},
-	})
+	}, true)
 
 	if len(messages) != 1 {
 		t.Fatalf("messages = %d", len(messages))
@@ -101,4 +106,80 @@ func TestConvertMessagesIncludesReasoningContent(t *testing.T) {
 	if messages[0].ReasoningContent != "内部推理" {
 		t.Fatalf("reasoning content = %q", messages[0].ReasoningContent)
 	}
+}
+
+func TestStreamRetriesWithoutImageInputWhenProviderRejectsImageURL(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasImageURL := strings.Contains(string(data), `"image_url"`)
+		switch requests {
+		case 1:
+			if !hasImageURL {
+				t.Fatalf("first request should include image_url: %s", string(data))
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"unknown variant image_url, expected text"}}`))
+		case 2:
+			if hasImageURL {
+				t.Fatalf("retry request should omit image_url: %s", string(data))
+			}
+			var body map[string]any
+			if err := json.Unmarshal(data, &body); err != nil {
+				t.Fatal(err)
+			}
+			messages, ok := body["messages"].([]any)
+			if !ok || len(messages) != 1 {
+				t.Fatalf("messages = %#v", body["messages"])
+			}
+			message, ok := messages[0].(map[string]any)
+			if !ok || !strings.Contains(toString(message["content"]), "当前模型不支持图片输入") {
+				t.Fatalf("retry content = %#v", message["content"])
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		default:
+			t.Fatalf("unexpected request count %d", requests)
+		}
+	}))
+	defer server.Close()
+
+	stream, err := (Client{APIKey: "key", BaseURL: server.URL}).Stream(t.Context(), llm.Request{
+		Model: "chat",
+		Messages: []domain.Message{{
+			Role: domain.RoleUser,
+			Content: []domain.ContentBlock{
+				{Type: domain.ContentText, Text: "看图"},
+				{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+
+	chunk, err := stream.Recv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chunk.Type != llm.ChunkText || chunk.Text != "ok" {
+		t.Fatalf("chunk = %#v", chunk)
+	}
+	if requests != 2 {
+		t.Fatalf("requests = %d", requests)
+	}
+}
+
+func toString(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	data, _ := json.Marshal(value)
+	return string(data)
 }

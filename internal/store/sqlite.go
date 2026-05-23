@@ -1,0 +1,512 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+
+	"gopkg.in/yaml.v3"
+	_ "modernc.org/sqlite"
+)
+
+// SQLiteStore 使用本地 SQLite 文件保存运行时状态，配置仍保存到 YAML。
+type SQLiteStore struct {
+	db         *sql.DB
+	configPath string
+	settings   domain.Settings
+}
+
+// NewSQLiteStoreWithConfig 创建 SQLite store。
+func NewSQLiteStoreWithConfig(path string, configPath string) (*SQLiteStore, error) {
+	if strings.TrimSpace(path) == "" {
+		path = "state.db"
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	store := &SQLiteStore{
+		db:         db,
+		configPath: configPath,
+		settings:   domain.DefaultSettings(),
+	}
+	if err := store.init(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := store.loadSettings(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return store, nil
+}
+
+// Close 关闭数据库连接。
+func (s *SQLiteStore) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+func (s *SQLiteStore) init() error {
+	statements := []string{
+		`PRAGMA journal_mode = WAL`,
+		`PRAGMA synchronous = NORMAL`,
+		`CREATE TABLE IF NOT EXISTS conversations (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			workspace_path TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS messages (
+			id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			run_id TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS runs (
+			id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS events (
+			id TEXT PRIMARY KEY,
+			run_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			type TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
+	}
+	for _, statement := range statements {
+		if _, err := s.db.Exec(statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *SQLiteStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(conversation)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO conversations(id, value_json, workspace_path, updated_at, created_at) VALUES (?, ?, ?, ?, ?)`,
+		conversation.ID, value, conversation.WorkspacePath, timeString(conversation.UpdatedAt), timeString(conversation.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) GetConversation(ctx context.Context, id domain.ID) (domain.Conversation, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Conversation{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM conversations WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.Conversation{}, sqliteNotFound(err)
+	}
+	var conversation domain.Conversation
+	if err := json.Unmarshal([]byte(value), &conversation); err != nil {
+		return domain.Conversation{}, err
+	}
+	return conversation, nil
+}
+
+func (s *SQLiteStore) ListConversations(ctx context.Context) ([]domain.Conversation, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM conversations ORDER BY updated_at DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var conversations []domain.Conversation
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var conversation domain.Conversation
+		if err := json.Unmarshal([]byte(value), &conversation); err != nil {
+			return nil, err
+		}
+		conversations = append(conversations, conversation)
+	}
+	return conversations, rows.Err()
+}
+
+func (s *SQLiteStore) UpdateConversation(ctx context.Context, conversation domain.Conversation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(conversation)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE conversations SET value_json = ?, workspace_path = ?, updated_at = ?, created_at = ? WHERE id = ?`,
+		value, conversation.WorkspacePath, timeString(conversation.UpdatedAt), timeString(conversation.CreatedAt), conversation.ID)
+	return sqliteRequireAffected(result, err)
+}
+
+func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id)
+	if err := sqliteRequireAffected(result, err); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, message.ConversationID); err != nil {
+		return err
+	}
+	value, err := marshalJSON(message)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, message := range messages {
+		value, err := marshalJSON(message)
+		if err != nil {
+			return err
+		}
+		if _, err := stmt.ExecContext(ctx, message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM messages WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var messages []domain.Message
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var message domain.Message
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+func (s *SQLiteStore) CreateRun(ctx context.Context, run domain.Run) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, run.ConversationID); err != nil {
+		return err
+	}
+	value, err := marshalJSON(run)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO runs(id, conversation_id, agent_id, status, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		run.ID, run.ConversationID, run.AgentID, run.Status, value, timeString(run.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) GetRun(ctx context.Context, id domain.ID) (domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Run{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM runs WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.Run{}, sqliteNotFound(err)
+	}
+	var run domain.Run
+	if err := json.Unmarshal([]byte(value), &run); err != nil {
+		return domain.Run{}, err
+	}
+	return run, nil
+}
+
+func (s *SQLiteStore) UpdateRun(ctx context.Context, run domain.Run) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(run)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE runs SET conversation_id = ?, agent_id = ?, status = ?, value_json = ?, created_at = ? WHERE id = ?`,
+		run.ConversationID, run.AgentID, run.Status, value, timeString(run.CreatedAt), run.ID)
+	return sqliteRequireAffected(result, err)
+}
+
+func (s *SQLiteStore) ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM runs WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var runs []domain.Run
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var run domain.Run
+		if err := json.Unmarshal([]byte(value), &run); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	run, err := s.GetRun(ctx, event.RunID)
+	if err != nil {
+		return err
+	}
+	if event.ConversationID == "" {
+		event.ConversationID = run.ConversationID
+	}
+	value, err := marshalJSON(event)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO events(id, run_id, conversation_id, type, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		event.ID, event.RunID, event.ConversationID, event.Type, value, timeString(event.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM events WHERE run_id = ? ORDER BY created_at, id`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var events []domain.Event
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var event domain.Event
+		if err := json.Unmarshal([]byte(value), &event); err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
+func (s *SQLiteStore) GetSettings(ctx context.Context) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	return normalizeSettings(s.settings), nil
+}
+
+func (s *SQLiteStore) SaveSettings(ctx context.Context, settings domain.Settings) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.settings = normalizeSettings(settings)
+	return s.saveSettings()
+}
+
+func (s *SQLiteStore) UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	next, err := update(normalizeSettings(s.settings))
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	s.settings = normalizeSettings(next)
+	if err := s.saveSettings(); err != nil {
+		return domain.Settings{}, err
+	}
+	return s.settings, nil
+}
+
+func (s *SQLiteStore) AppendSelfReview(ctx context.Context, conversationID domain.ID, content string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", nil
+	}
+	path := filepath.Join(filepath.Dir(s.configPath), "self-review-"+string(conversationID)+".md")
+	entry := fmt.Sprintf("## Self Review %s\n\n%s\n\n", time.Now().Format(time.RFC3339), strings.TrimSpace(content))
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return path, os.WriteFile(path, []byte("# Self Review\n\n"+entry), 0644)
+	} else if err != nil {
+		return "", err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	_, err = file.WriteString(entry)
+	return path, err
+}
+
+func (s *SQLiteStore) loadSettings() error {
+	if s.configPath == "" {
+		return nil
+	}
+	data, err := os.ReadFile(s.configPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	settings := domain.DefaultSettings()
+	if err := yaml.Unmarshal(data, &settings); err != nil {
+		return err
+	}
+	s.settings = normalizeSettings(settings)
+	return nil
+}
+
+func (s *SQLiteStore) saveSettings() error {
+	if s.configPath == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(s.configPath), 0755); err != nil {
+		return err
+	}
+	data, err := yaml.Marshal(s.settings)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(s.configPath, data, 0600)
+}
+
+func marshalJSON(value any) (string, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func timeString(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339Nano)
+}
+
+func sqliteNotFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func sqliteRequireAffected(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

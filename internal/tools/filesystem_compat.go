@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -19,6 +21,12 @@ import (
 )
 
 const readToolOutputLimit = 64 * 1024
+
+var cachedRipgrepPath struct {
+	once sync.Once
+	path string
+	ok   bool
+}
 
 // ReadTool 按 Python 后端协议读取文本文件。
 type ReadTool struct{}
@@ -257,7 +265,6 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	cmd := exec.Command("sh", "-lc", command)
 	cmd.Dir = workspace
 	configureShellCommand(cmd)
-	var stdoutBuf bytes.Buffer
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("创建 stdout pipe 失败: %w", err)
@@ -266,19 +273,11 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	if err := cmd.Start(); err != nil {
 		return domain.ToolResult{}, fmt.Errorf("启动命令失败: %w", err)
 	}
-	// 用 bufio.Scanner 逐行读取，context 取消后 Read 会返回错误。
+	capture := newLimitedOutputCapture(readToolOutputLimit)
+	defer capture.Close()
 	done := make(chan struct{})
 	go func() {
-		scanner := bufio.NewReader(stdoutPipe)
-		for {
-			line, err := scanner.ReadString('\n')
-			if line != "" {
-				stdoutBuf.WriteString(line)
-			}
-			if err != nil {
-				break
-			}
-		}
+		_, _ = io.Copy(capture, stdoutPipe)
 		close(done)
 	}()
 	waitCh := make(chan error, 1)
@@ -295,7 +294,7 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	}
 	_ = stdoutPipe.Close()
 	<-done
-	content := trimToolOutput(stdoutBuf.String(), 64*1024)
+	content := capture.Result()
 	if runCtx.Err() == context.DeadlineExceeded {
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content + "\n\n[命令执行超时: " + timeout.String() + "]", IsError: true}, nil
 	}
@@ -303,6 +302,115 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
 	}
 	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
+}
+
+type limitedOutputCapture struct {
+	limit     int
+	headLimit int
+	tailLimit int
+	total     int
+	full      bytes.Buffer
+	head      bytes.Buffer
+	tail      []byte
+	temp      *os.File
+	tempPath  string
+}
+
+func newLimitedOutputCapture(limit int) *limitedOutputCapture {
+	if limit <= 0 {
+		limit = readToolOutputLimit
+	}
+	headLimit := limit / 2
+	return &limitedOutputCapture{
+		limit:     limit,
+		headLimit: headLimit,
+		tailLimit: limit - headLimit,
+	}
+}
+
+func (c *limitedOutputCapture) Write(p []byte) (int, error) {
+	c.total += len(p)
+	if c.temp != nil {
+		if _, err := c.temp.Write(p); err != nil {
+			return 0, err
+		}
+		c.writeTail(p)
+		return len(p), nil
+	}
+	if c.total <= c.limit {
+		_, _ = c.full.Write(p)
+		return len(p), nil
+	}
+	if err := c.openTemp(); err != nil {
+		_, _ = c.full.Write(p)
+		return len(p), nil
+	}
+	existing := c.full.Bytes()
+	if _, err := c.temp.Write(existing); err != nil {
+		return 0, err
+	}
+	if _, err := c.temp.Write(p); err != nil {
+		return 0, err
+	}
+	c.writeHead(existing)
+	c.writeHead(p)
+	c.writeTail(existing)
+	c.writeTail(p)
+	c.full.Reset()
+	return len(p), nil
+}
+
+func (c *limitedOutputCapture) openTemp() error {
+	file, err := os.CreateTemp("", "nocode-bash-*.log")
+	if err != nil {
+		return err
+	}
+	c.temp = file
+	c.tempPath = file.Name()
+	return nil
+}
+
+func (c *limitedOutputCapture) writeHead(p []byte) {
+	remaining := c.headLimit - c.head.Len()
+	if remaining <= 0 {
+		return
+	}
+	if len(p) > remaining {
+		p = p[:remaining]
+	}
+	_, _ = c.head.Write(p)
+}
+
+func (c *limitedOutputCapture) writeTail(p []byte) {
+	if c.tailLimit <= 0 || len(p) == 0 {
+		return
+	}
+	if len(p) >= c.tailLimit {
+		c.tail = append(c.tail[:0], p[len(p)-c.tailLimit:]...)
+		return
+	}
+	c.tail = append(c.tail, p...)
+	if len(c.tail) > c.tailLimit {
+		c.tail = append(c.tail[:0], c.tail[len(c.tail)-c.tailLimit:]...)
+	}
+}
+
+func (c *limitedOutputCapture) Result() string {
+	if c.temp == nil {
+		return c.full.String()
+	}
+	if err := c.temp.Sync(); err != nil {
+		return c.head.String()
+	}
+	return fmt.Sprintf("命令输出过大，仅显示前 %d bytes 和后 %d bytes；完整输出已保存到: %s\n\n[输出开头]\n%s\n\n[中间输出已省略]\n\n[输出结尾]\n%s\n\n[原始输出大小 %d bytes]",
+		c.headLimit, c.tailLimit, c.tempPath, c.head.String(), string(c.tail), c.total)
+}
+
+func (c *limitedOutputCapture) Close() error {
+	if c.temp == nil {
+		return nil
+	}
+	return c.temp.Close()
 }
 
 func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
@@ -316,53 +424,86 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(target)
+	file, err := os.Open(target)
 	if err != nil {
 		return "", err
 	}
-	lines := strings.SplitAfter(string(data), "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if offset > len(lines) {
-		return "", fmt.Errorf("起始行号 %d 超出总行数 %d", offset, len(lines))
-	}
-	end := offset + limit - 1
-	if end > len(lines) {
-		end = len(lines)
-	}
-	requestedEnd := end
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	requestedEnd := offset + limit - 1
 	truncated := false
-	rendered := make([]string, 0, requestedEnd-offset+2)
+	var rendered strings.Builder
 	displayedEnd := offset - 1
-	for lineNo := offset; lineNo <= end; lineNo++ {
-		line := fmt.Sprintf("%6d\t%s", lineNo, strings.TrimRight(lines[lineNo-1], "\r\n"))
-		footerBudget := readRangeFooterBudget(offset, lineNo, requestedEnd, len(lines), limit, true)
-		nextSize := len(strings.Join(append(rendered, line), "\n")) + footerBudget
-		if len(rendered) > 0 && nextSize > readToolOutputLimit {
-			truncated = true
-			break
+	totalLines := 0
+	outputStopped := false
+	for scanner.Scan() {
+		totalLines++
+		lineNo := totalLines
+		if lineNo < offset || lineNo > requestedEnd || outputStopped {
+			continue
 		}
-		if nextSize > readToolOutputLimit {
-			available := readToolOutputLimit - footerBudget
+		line := renderNumberedLine(lineNo, scanner.Bytes())
+		separatorSize := 0
+		if rendered.Len() > 0 {
+			separatorSize = 1
+		}
+		footerBudget := readRangeFooterBudget(offset, lineNo, requestedEnd, totalLines, limit, true)
+		nextSize := rendered.Len() + separatorSize + len(line) + footerBudget
+		if rendered.Len() > 0 && nextSize > readToolOutputLimit {
+			truncated = true
+			outputStopped = true
+		} else if nextSize > readToolOutputLimit {
+			available := readToolOutputLimit - footerBudget - separatorSize
 			if available < 0 {
 				available = 0
 			}
-			rendered = append(rendered, trimLineToBytes(line, available))
+			if separatorSize > 0 {
+				rendered.WriteByte('\n')
+			}
+			rendered.WriteString(trimLineToBytes(line, available))
 			displayedEnd = lineNo
 			truncated = true
-			break
+			outputStopped = true
+		} else {
+			if separatorSize > 0 {
+				rendered.WriteByte('\n')
+			}
+			rendered.WriteString(line)
+			displayedEnd = lineNo
 		}
-		rendered = append(rendered, line)
-		displayedEnd = lineNo
+	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
+	if offset > totalLines {
+		return "", fmt.Errorf("起始行号 %d 超出总行数 %d", offset, totalLines)
+	}
+	if requestedEnd > totalLines {
+		requestedEnd = totalLines
 	}
 	if displayedEnd < requestedEnd {
 		truncated = true
 	}
-	if offset > 1 || displayedEnd < len(lines) || truncated {
-		rendered = append(rendered, renderReadRangeFooter(offset, displayedEnd, requestedEnd, len(lines), limit, truncated))
+	if offset > 1 || displayedEnd < totalLines || truncated {
+		rendered.WriteString(renderReadRangeFooter(offset, displayedEnd, requestedEnd, totalLines, limit, truncated))
 	}
-	return strings.Join(rendered, "\n"), nil
+	return rendered.String(), nil
+}
+
+func renderNumberedLine(lineNo int, raw []byte) string {
+	raw = bytes.TrimRight(raw, "\r")
+	var builder strings.Builder
+	builder.Grow(7 + len(raw))
+	number := strconv.Itoa(lineNo)
+	for i := len(number); i < 6; i++ {
+		builder.WriteByte(' ')
+	}
+	builder.WriteString(number)
+	builder.WriteByte('\t')
+	builder.Write(raw)
+	return builder.String()
 }
 
 func readRangeFooterBudget(offset int, displayedEnd int, requestedEnd int, totalLines int, limit int, truncated bool) int {
@@ -400,6 +541,10 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 	if pattern == "" {
 		return nil, fmt.Errorf("pattern is required")
 	}
+	regex, err := compileWorkspaceGlob(pattern)
+	if err != nil {
+		return nil, err
+	}
 	type match struct {
 		path    string
 		modTime time.Time
@@ -410,9 +555,8 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 			return nil
 		}
 		rel := filepath.ToSlash(renderWorkspacePath(root, path))
-		ok, err := matchWorkspaceGlob(pattern, rel)
-		if err != nil || !ok {
-			return err
+		if !regex.MatchString(rel) {
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
@@ -514,12 +658,9 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 }
 
 func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
-	rgPath, err := exec.LookPath("rg")
-	if err != nil {
-		rgPath, err = embeddedripgrep.Path()
-		if err != nil {
-			return "", false, nil
-		}
+	rgPath, ok := ripgrepPath()
+	if !ok {
+		return "", false, nil
 	}
 	root, err := resolveWorkspacePath(workspace, "")
 	if err != nil {
@@ -527,6 +668,12 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 	}
 	base, err := resolveWorkspacePath(workspace, opts.Path)
 	if err != nil {
+		return "", true, err
+	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), true, nil
+		}
 		return "", true, err
 	}
 	target := renderWorkspacePath(root, base)
@@ -547,34 +694,89 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 			args = append(args, "-C", strconv.Itoa(opts.ContextLines))
 		}
 	}
-	args = append(args, opts.Pattern, target)
-	cmd := exec.CommandContext(ctx, rgPath, args...)
+	args = append(args, "-e", opts.Pattern, target)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, rgPath, args...)
 	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	content := strings.TrimRight(string(output), "\n")
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", true, err
+	}
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return "", true, err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", true, err
+	}
+	stderrCapture := newLimitedOutputCapture(4096)
+	defer stderrCapture.Close()
+	stderrDone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(stderrCapture, stderrPipe)
+		close(stderrDone)
+	}()
+	lines := make([]string, 0, min(opts.MaxMatches, 64))
+	truncated := false
+	outputBytes := 0
+	scanner := bufio.NewScanner(stdoutPipe)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := normalizeRipgrepLine(scanner.Text(), opts)
+		lines = append(lines, line)
+		outputBytes += len(line) + 1
+		if opts.MaxMatches > 0 && len(lines) >= opts.MaxMatches {
+			truncated = true
+			cancel()
+			break
+		}
+		if outputBytes > readToolOutputLimit {
+			truncated = true
+			cancel()
+			break
+		}
+	}
+	scanErr := scanner.Err()
+	waitErr := cmd.Wait()
+	<-stderrDone
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", true, ctxErr
 	}
-	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+	if scanErr != nil && !truncated {
+		return "", true, scanErr
+	}
+	if waitErr != nil && !truncated {
+		if exitErr, ok := waitErr.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return "未找到匹配内容。", true, nil
 		}
-		if strings.TrimSpace(content) == "" {
-			content = err.Error()
+		content := strings.TrimSpace(stderrCapture.Result())
+		if content == "" {
+			content = waitErr.Error()
 		}
 		return fmt.Sprintf("错误：ripgrep 搜索失败: %s", content), true, nil
 	}
-	if strings.TrimSpace(content) == "" {
+	if len(lines) == 0 {
 		return "未找到匹配内容。", true, nil
 	}
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		lines[i] = normalizeRipgrepLine(line, opts)
-	}
-	if opts.MaxMatches > 0 && len(lines) > opts.MaxMatches {
-		lines = append(lines[:opts.MaxMatches], fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
+	if truncated && opts.MaxMatches > 0 && len(lines) >= opts.MaxMatches {
+		lines = append(lines, fmt.Sprintf("\n[结果已截断，最多 %d 条]", opts.MaxMatches))
 	}
 	return trimToolOutput(strings.Join(lines, "\n"), 64*1024), true, nil
+}
+
+func ripgrepPath() (string, bool) {
+	cachedRipgrepPath.once.Do(func() {
+		rgPath, err := exec.LookPath("rg")
+		if err != nil {
+			rgPath, err = embeddedripgrep.Path()
+		}
+		if err == nil && rgPath != "" {
+			cachedRipgrepPath.path = rgPath
+			cachedRipgrepPath.ok = true
+		}
+	})
+	return cachedRipgrepPath.path, cachedRipgrepPath.ok
 }
 
 func normalizeRipgrepLine(line string, opts grepOptions) string {
@@ -641,7 +843,17 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 	if err != nil {
 		return "", err
 	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), nil
+		}
+		return "", err
+	}
 	results := []string{}
+	nameGlob, err := compileWorkspaceGlob(filepath.ToSlash(opts.FileGlob))
+	if err != nil {
+		return fmt.Sprintf("错误：无效文件 glob: %s", err), nil
+	}
 	err = filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -653,8 +865,8 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 			return filepath.SkipAll
 		}
 		rel := renderWorkspacePath(root, path)
-		nameOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(entry.Name()))
-		relOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(rel))
+		nameOK := nameGlob.MatchString(filepath.ToSlash(entry.Name()))
+		relOK := nameGlob.MatchString(filepath.ToSlash(rel))
 		if !nameOK && !relOK {
 			return nil
 		}
@@ -718,11 +930,15 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 }
 
 func matchWorkspaceGlob(pattern string, name string) (bool, error) {
-	regex, err := regexp.Compile("^" + globToRegex(pattern) + "$")
+	regex, err := compileWorkspaceGlob(pattern)
 	if err != nil {
 		return false, err
 	}
 	return regex.MatchString(name), nil
+}
+
+func compileWorkspaceGlob(pattern string) (*regexp.Regexp, error) {
+	return regexp.Compile("^" + globToRegex(pattern) + "$")
 }
 
 func globToRegex(pattern string) string {
