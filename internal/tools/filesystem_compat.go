@@ -9,11 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -256,10 +254,7 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	defer cancel()
 	cmd := exec.Command("sh", "-lc", command)
 	cmd.Dir = workspace
-	// 在新进程组中启动，超时后可以 kill 整个进程组。
-	if runtime.GOOS != "windows" {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	}
+	configureShellCommand(cmd)
 	var stdoutBuf bytes.Buffer
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -306,18 +301,6 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
 	}
 	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
-}
-
-func killShellCommand(cmd *exec.Cmd) {
-	if cmd == nil || cmd.Process == nil {
-		return
-	}
-	if runtime.GOOS != "windows" {
-		// shell 命令可能启动后台子进程，必须终止整个进程组。
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		return
-	}
-	_ = cmd.Process.Kill()
 }
 
 func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
