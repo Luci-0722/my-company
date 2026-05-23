@@ -65,12 +65,29 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
   return agents[0]?.id || preferredId;
 }
 
+const SYSTEM_MESSAGE_PREFIX = '<system message>';
+
+function normalizeMessageForTimeline(role: Message['role'], content: string) {
+  const trimmed = content.trimStart();
+  if (role === 'system') {
+    return { role: 'system' as const, content };
+  }
+  if (role === 'user' && trimmed.startsWith(SYSTEM_MESSAGE_PREFIX)) {
+    return {
+      role: 'system' as const,
+      content: trimmed.slice(SYSTEM_MESSAGE_PREFIX.length).trimStart(),
+    };
+  }
+  return { role, content };
+}
+
 function messageToItem(message: Message): TimelineItem {
+  const normalized = normalizeMessageForTimeline(message.role, message.content);
   return {
     id: message.id,
     kind: 'message',
-    role: message.role,
-    content: message.content,
+    role: normalized.role,
+    content: normalized.content,
     attachments: message.attachments,
     agentId: message.agentId,
   };
@@ -160,9 +177,9 @@ function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text
   return targetId;
 }
 
-function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string) {
+function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string, runId?: string) {
   const matchesScope = (candidate: TimelineItem) => {
-    return candidate.kind === 'tool';
+    return candidate.kind === 'tool' && (!runId || !candidate.runId || candidate.runId === runId);
   };
 
   if (toolCallId) {
@@ -181,6 +198,14 @@ function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined
     }
   }
   return -1;
+}
+
+function settleRunningToolsForRun(items: TimelineItem[], runId: string, status: 'completed' | 'failed' | 'cancelled', resultSummary: string) {
+  return items.map((item) =>
+    item.kind === 'tool' && item.status === 'running' && item.runId === runId
+      ? { ...item, status, resultSummary: item.resultSummary || resultSummary }
+      : item,
+  );
 }
 
 const RUN_EVENT_NAMES = [
@@ -256,12 +281,12 @@ function replayConversation(
     if (event.type === 'tool.started') {
       assistantId = null;
       const toolCallId = event.toolCallId || `${event.runId}-${items.length}`;
-      items.push({ id: toolCallId, kind: 'tool', toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
+      items.push({ id: toolCallId, kind: 'tool', runId: event.runId, toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
       return;
     }
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
       assistantId = null;
-      const item = items[findToolItemIndex(items, event.toolCallId, event.name)];
+      const item = items[findToolItemIndex(items, event.toolCallId, event.name, event.runId)];
       if (item && item.kind === 'tool') {
         item.status = event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError);
         item.resultSummary = event.resultSummary;
@@ -276,6 +301,25 @@ function replayConversation(
     if (event.type === 'agent.message_delivered') {
       assistantId = null;
       items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId });
+      return;
+    }
+    if (event.type === 'run.failed') {
+      resetMessageCursors();
+      const next = settleRunningToolsForRun(items, event.runId, 'failed', event.error);
+      items.splice(0, items.length, ...next);
+      items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId });
+      return;
+    }
+    if (event.type === 'run.cancelled') {
+      resetMessageCursors();
+      const next = settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断');
+      items.splice(0, items.length, ...next);
+      return;
+    }
+    if (event.type === 'run.completed') {
+      resetMessageCursors();
+      const next = settleRunningToolsForRun(items, event.runId, 'completed', '运行已结束');
+      items.splice(0, items.length, ...next);
       return;
     }
     if (event.type === 'runtime.token_usage') {
@@ -602,25 +646,29 @@ function App() {
 
     if (event.type === 'tool.started') {
       assistantItemId.current = null;
-      setItems((current) => [
-        ...current,
-        {
-          id: event.toolCallId || `${event.runId}-${current.length}`,
-          kind: 'tool',
-          toolCallId: event.toolCallId || `${event.runId}-${current.length}`,
-          name: event.name,
-          status: 'running',
-          arguments: event.arguments,
-          agentId: eventAgentId,
-        },
-      ]);
+      setItems((current) => {
+        const toolCallId = event.toolCallId || `${event.runId}-${current.length}`;
+        return [
+          ...current,
+          {
+            id: toolCallId,
+            kind: 'tool',
+            runId: event.runId,
+            toolCallId,
+            name: event.name,
+            status: 'running',
+            arguments: event.arguments,
+            agentId: eventAgentId,
+          },
+        ];
+      });
       return;
     }
 
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
       assistantItemId.current = null;
       setItems((current) => {
-        const targetIndex = findToolItemIndex(current, event.toolCallId, event.name);
+        const targetIndex = findToolItemIndex(current, event.toolCallId, event.name, event.runId);
         if (targetIndex < 0) {
           return current;
         }
@@ -654,7 +702,8 @@ function App() {
       setItems((current) => {
         const next = [...current];
         if (event.noticeContent && !next.some((item) => item.id === event.messageId)) {
-          next.push({ id: event.messageId, kind: 'message', role: 'user', content: event.noticeContent, agentId: event.toAgentId });
+          const normalized = normalizeMessageForTimeline('user', event.noticeContent);
+          next.push({ id: event.messageId, kind: 'message', role: normalized.role, content: normalized.content, agentId: event.toAgentId });
         }
         next.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId: eventAgentId });
         return next;
@@ -734,7 +783,10 @@ function App() {
         setCancelling(false);
         eventSourceRunId.current = null;
       }
-      setItems((current) => [...current, { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId }]);
+      setItems((current) => [
+        ...settleRunningToolsForRun(current, event.runId, 'failed', event.error),
+        { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
+      ]);
       return;
     }
 
@@ -746,13 +798,10 @@ function App() {
         eventSourceRunId.current = null;
       }
       if (event.type === 'run.cancelled') {
-        setItems((current) =>
-          current.map((item) =>
-            item.kind === 'tool' && item.status === 'running'
-              ? { ...item, status: 'cancelled', resultSummary: item.resultSummary || '已中断' }
-              : item,
-          ),
-        );
+        setItems((current) => settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'));
+      }
+      if (event.type === 'run.completed') {
+        setItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
       }
       refreshConversations().catch(() => undefined);
     }

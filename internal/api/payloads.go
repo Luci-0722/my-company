@@ -104,6 +104,10 @@ func agentEventPayload(event domain.Event) map[string]any {
 		if _, ok := payload["resultSummary"]; !ok {
 			payload["resultSummary"] = payload["content"]
 		}
+	case domain.EventToolCancelled:
+		if _, ok := payload["resultSummary"]; !ok {
+			payload["resultSummary"] = payload["content"]
+		}
 	case domain.EventFileChanged:
 		payload["changeType"] = "modified"
 		payload["summary"] = "文件已修改"
