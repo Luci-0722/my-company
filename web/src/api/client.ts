@@ -45,6 +45,21 @@ export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
   return payload.workspaces;
 }
 
+export type ChannelSettings = {
+  defaultWorkspacePath: string;
+};
+
+export async function loadChannelSettings(): Promise<ChannelSettings> {
+  return await request<ChannelSettings>('/api/channels/settings');
+}
+
+export async function saveChannelSettings(settings: ChannelSettings): Promise<ChannelSettings> {
+  return await request<ChannelSettings>('/api/channels/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+}
+
 export async function listChannels(): Promise<ChannelConnection[]> {
   const payload = await request<{ channels: ChannelConnection[] }>('/api/channels');
   return payload.channels;

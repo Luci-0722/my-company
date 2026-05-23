@@ -102,9 +102,10 @@ type McpServerSettings struct {
 
 // ChannelSettings 保存外部消息通道状态。
 type ChannelSettings struct {
-	Connections  []ChannelConnection  `json:"connections" yaml:"connections"`
-	Bindings     []ChannelBinding     `json:"bindings" yaml:"bindings"`
-	SeenMessages []ChannelSeenMessage `json:"seenMessages" yaml:"seenMessages"`
+	Connections          []ChannelConnection  `json:"connections" yaml:"connections"`
+	Bindings             []ChannelBinding     `json:"bindings" yaml:"bindings"`
+	SeenMessages         []ChannelSeenMessage `json:"seenMessages" yaml:"seenMessages"`
+	DefaultWorkspacePath string               `json:"defaultWorkspacePath,omitempty" yaml:"defaultWorkspacePath,omitempty"`
 }
 
 // ChannelConnection 是旧前端显示的通道连接状态。

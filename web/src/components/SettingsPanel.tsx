@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveAgentSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pickWorkspaceDirectory, pollWeixinLogin, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, ToolOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
@@ -117,6 +117,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
+  const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
+  const [channelSaving, setChannelSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +290,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     listToolOptions().then(setToolOptions).catch(() => {});
     listSkills().then(setSkillOptions).catch(() => {});
     refreshChannels();
+    loadChannelSettings()
+      .then((settings) => setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || ''))
+      .catch(() => {});
   }, [open]);
 
   useEffect(() => {
@@ -678,7 +683,27 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     }
   }
 
+  async function submitChannel(event: FormEvent) {
+    event.preventDefault();
+    setChannelSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await saveChannelSettings({ defaultWorkspacePath: channelDefaultWorkspacePath });
+      setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
+      setMessage('渠道设置已保存');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setChannelSaving(false);
+    }
+  }
+
   function submitSettingsForm(event: FormEvent) {
+    if (tab === 'channels') {
+      submitChannel(event);
+      return;
+    }
     if (tab === 'proxy') {
       submitProxy(event);
       return;
@@ -1283,6 +1308,30 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     <button className="secondary-button" type="button" onClick={refreshChannels} disabled={channelBusy || channelLoading}>
                       刷新状态
                     </button>
+                  </div>
+
+                  <div className="field" style={{ marginTop: '12px' }}>
+                    <span>默认工作路径</span>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <input
+                        name="channel_default_workspace"
+                        value={channelDefaultWorkspacePath}
+                        onChange={(event) => setChannelDefaultWorkspacePath(event.target.value)}
+                        placeholder="/Users/xxx/projects"
+                        autoComplete="off"
+                      />
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={async () => {
+                          const path = await pickWorkspaceDirectory(channelDefaultWorkspacePath || undefined);
+                          if (path) setChannelDefaultWorkspacePath(path);
+                        }}
+                      >
+                        选择
+                      </button>
+                    </div>
+                    <p className="field-hint">在微信中通过 /new 创建会话时的默认工作区目录。留空则使用当前目录。</p>
                   </div>
                 </article>
 

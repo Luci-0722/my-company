@@ -73,3 +73,37 @@ func (s *Server) startWeixinPollerIfConnected() {
 	}
 	_ = s.weixinPoller.Start(context.Background())
 }
+
+type compatChannelSettingsRequest struct {
+	DefaultWorkspacePath string `json:"defaultWorkspacePath"`
+}
+
+func (s *Server) handleCompatChannelSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"defaultWorkspacePath": settings.Channels.DefaultWorkspacePath,
+	})
+}
+
+func (s *Server) handleCompatSaveChannelSettings(w http.ResponseWriter, r *http.Request) {
+	var req compatChannelSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Channels.DefaultWorkspacePath = strings.TrimSpace(req.DefaultWorkspacePath)
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"defaultWorkspacePath": settings.Channels.DefaultWorkspacePath,
+	})
+}

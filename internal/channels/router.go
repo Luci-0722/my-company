@@ -3,6 +3,7 @@ package channels
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type RouteResult struct {
 	ConversationID domain.ID
 	MessageID      domain.ID
 	RunID          domain.ID
+	ReplyText      string
 }
 
 // Router 把外部通道消息路由成本地 conversation、message 和 run。
@@ -40,6 +42,7 @@ func NewRouter(store store.Store, runtime *runtime.Runtime) *Router {
 }
 
 // RouteMessage 按外部聊天绑定路由消息，并异步启动 agent run。
+// 消息以 "/" 开头时按斜杠命令处理，不触发 agent run。
 func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, workspacePath string) (RouteResult, error) {
 	lock := r.chatLock(message.Source.ChannelID, message.Source.ExternalChatID)
 	lock.Lock()
@@ -53,6 +56,11 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		return RouteResult{Kind: "skipped", Reason: "duplicate"}, nil
 	}
 
+	// 斜杠命令处理：/new, /list, /switch
+	if cmd, args, isSlash := parseSlashCommand(message.Text); isSlash {
+		return r.handleSlashCommand(ctx, message, cmd, args, workspacePath, &initialSettings)
+	}
+
 	binding, ok := GetBinding(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID)
 	if ok {
 		exists, err := r.conversationExists(ctx, binding.ConversationID)
@@ -62,7 +70,7 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		ok = exists
 	}
 	if !ok {
-		resolvedWorkspace, err := resolveWorkspace(workspacePath)
+		resolvedWorkspace, err := resolveWorkspace(resolveWorkspacePath(workspacePath, initialSettings.Channels.DefaultWorkspacePath))
 		if err != nil {
 			return RouteResult{}, err
 		}
@@ -96,9 +104,10 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 			return
 		}
 		_, _ = r.runtime.Run(context.Background(), runtime.RunInput{
-			RunID:          runID,
-			ConversationID: binding.ConversationID,
-			MessageID:      userMessage.ID,
+			RunID:            runID,
+			ConversationID:   binding.ConversationID,
+			MessageID:        userMessage.ID,
+			ToolPermissionMode: runtime.ToolPermissionFullAccess,
 		})
 	}()
 	return RouteResult{
@@ -107,6 +116,173 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		MessageID:      userMessage.ID,
 		RunID:          runID,
 	}, nil
+}
+
+// resolveWorkspacePath 按优先级返回工作区路径：显式值 > 渠道默认值 > "."
+func resolveWorkspacePath(explicit, defaultPath string) string {
+	if explicit = strings.TrimSpace(explicit); explicit != "" {
+		return explicit
+	}
+	if defaultPath = strings.TrimSpace(defaultPath); defaultPath != "" {
+		return defaultPath
+	}
+	return "."
+}
+
+// parseSlashCommand 解析斜杠命令，返回命令名和参数字符串。
+func parseSlashCommand(text string) (command string, args string, ok bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "/") {
+		return "", "", false
+	}
+	parts := strings.Fields(t)
+	if len(parts) == 0 {
+		return "", "", false
+	}
+	command = strings.ToLower(parts[0])
+	if len(parts) > 1 {
+		args = strings.Join(parts[1:], " ")
+	}
+	return command, args, true
+}
+
+// handleSlashCommand 执行斜杠命令并返回路由结果。
+func (r *Router) handleSlashCommand(ctx context.Context, message ChannelMessage, cmd, args, workspacePath string, settings *domain.Settings) (RouteResult, error) {
+	var replyText string
+	var cmdErr error
+
+	switch cmd {
+	case "/new":
+		replyText, cmdErr = r.cmdNew(ctx, message, args, workspacePath, settings)
+	case "/list":
+		replyText, cmdErr = r.cmdList(ctx, message, settings)
+	case "/switch":
+		replyText, cmdErr = r.cmdSwitch(ctx, message, args, settings)
+	default:
+		replyText = fmt.Sprintf("未知命令: %s\n支持的命令: /new, /list, /switch", cmd)
+	}
+
+	// 标记已读并保存上下文 Token
+	settings.Channels, _ = MarkSeen(settings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
+	settings.Channels = SaveBindingContextToken(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, message.ContextToken)
+	if saveErr := r.store.SaveSettings(ctx, *settings); saveErr != nil {
+		return RouteResult{}, saveErr
+	}
+
+	if cmdErr != nil {
+		return RouteResult{Kind: "command_error", ReplyText: replyText}, cmdErr
+	}
+	return RouteResult{Kind: "command", ReplyText: replyText}, nil
+}
+
+// cmdNew 处理 /new [path] — 新建会话并切换到该会话。
+func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, workspacePath string, settings *domain.Settings) (string, error) {
+	wsPath := strings.TrimSpace(args)
+	if wsPath == "" {
+		wsPath = resolveWorkspacePath(workspacePath, settings.Channels.DefaultWorkspacePath)
+	}
+	resolvedWorkspace, err := resolveWorkspace(wsPath)
+	if err != nil {
+		return fmt.Sprintf("工作区路径无法解析: %s", err), nil
+	}
+
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:                domain.NewID("conv"),
+		Title:             channelConversationTitle(message),
+		ThreadID:          domain.NewID("thread"),
+		DefaultAgentID:    "main",
+		WorkspacePath:     resolvedWorkspace,
+		Agents: []domain.ConversationAgent{{
+			ID:        "main",
+			Type:      "main",
+			Name:      "Main",
+			InvitedAt: now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := r.store.CreateConversation(ctx, conversation); err != nil {
+		return "", fmt.Errorf("创建会话失败: %w", err)
+	}
+
+	settings.Channels, _ = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, resolvedWorkspace)
+	return fmt.Sprintf("已创建新会话 %s 并切换到该会话。\n工作区: %s", conversation.ID, resolvedWorkspace), nil
+}
+
+// cmdList 处理 /list — 列出所有会话。
+func (r *Router) cmdList(ctx context.Context, message ChannelMessage, settings *domain.Settings) (string, error) {
+	conversations, err := r.store.ListConversations(ctx)
+	if err != nil {
+		return "", fmt.Errorf("获取会话列表失败: %w", err)
+	}
+
+	if len(conversations) == 0 {
+		return "当前没有会话。使用 /new 创建一个新会话。", nil
+	}
+
+	curBinding, curBindingOk := GetBinding(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID)
+
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("你的会话列表 (共 %d 个):\n", len(conversations)))
+	for i, conv := range conversations {
+		current := ""
+		if curBindingOk && conv.ID == curBinding.ConversationID {
+			current = " (当前)"
+		}
+		workspace := conv.WorkspacePath
+		if workspace == "" {
+			workspace = "."
+		}
+		updated := conv.UpdatedAt.Format("01-02 15:04")
+		b.WriteString(fmt.Sprintf("%d. %s    %s    %s%s\n", i+1, conv.ID, updated, workspace, current))
+	}
+	b.WriteString("\n使用 /switch <序号或ID> 切换会话")
+	return b.String(), nil
+}
+
+// cmdSwitch 处理 /switch <序号或ID> — 切换当前绑定到另一个会话。
+func (r *Router) cmdSwitch(ctx context.Context, message ChannelMessage, arg string, settings *domain.Settings) (string, error) {
+	arg = strings.TrimSpace(arg)
+	if arg == "" {
+		return "请指定会话 ID 或序号。\n使用 /list 查看所有会话。", nil
+	}
+
+	conversations, err := r.store.ListConversations(ctx)
+	if err != nil {
+		return "", fmt.Errorf("获取会话列表失败: %w", err)
+	}
+
+	var targetConv *domain.Conversation
+
+	// 先按 ID 匹配
+	for i, conv := range conversations {
+		if string(conv.ID) == arg {
+			targetConv = &conversations[i]
+			break
+		}
+	}
+
+	// 再按序号匹配
+	if targetConv == nil {
+		for i := range conversations {
+			if fmt.Sprintf("%d", i+1) == arg {
+				targetConv = &conversations[i]
+				break
+			}
+		}
+	}
+
+	if targetConv == nil {
+		return fmt.Sprintf("未找到会话: %s\n使用 /list 查看所有会话。", arg), nil
+	}
+
+	settings.Channels, _ = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, targetConv.ID, targetConv.WorkspacePath)
+	wp := targetConv.WorkspacePath
+	if wp == "" {
+		wp = "."
+	}
+	return fmt.Sprintf("已切换到会话 %s\n工作区: %s", targetConv.ID, wp), nil
 }
 
 func (r *Router) conversationExists(ctx context.Context, conversationID domain.ID) (bool, error) {

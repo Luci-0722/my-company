@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>架构变更报告 - 微信渠道斜杠命令</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; padding: 24px; line-height: 1.6; }
+.container { max-width: 960px; margin: 0 auto; }
+h1 { font-size: 1.5rem; margin-bottom: 8px; }
+h2 { font-size: 1.15rem; margin: 24px 0 12px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+h3 { font-size: 1rem; margin: 16px 0 8px; }
+.badge { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; background: #e8e8e8; margin-left: 6px; vertical-align: middle; }
+.badge-new { background: #d4edda; color: #155724; }
+.badge-modified { background: #fff3cd; color: #856404; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th, td { text-align: left; padding: 8px 12px; border: 1px solid #ddd; }
+th { background: #f0f0f0; font-weight: 600; }
+.code { font-family: 'SFMono-Regular', 'Consolas', monospace; font-size: 0.85rem; background: #eee; padding: 1px 4px; border-radius: 3px; }
+.tree { font-family: 'SFMono-Regular', 'Consolas', monospace; font-size: 0.85rem; padding: 12px 16px; background: #fff; border: 1px solid #ddd; border-radius: 6px; line-height: 1.9; }
+.tree .file { color: #0066cc; }
+.tree .dir { color: #8b4513; font-weight: 600; }
+.tree .new { color: #28a745; }
+.flow { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 16px; margin: 12px 0; }
+.flow-step { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.flow-arrow { color: #999; font-size: 1.2rem; }
+.card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 16px; margin: 12px 0; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>架构变更报告</h1>
+<p>微信渠道斜杠命令 + 默认工作路径 ｜ 2026-05-23</p>
+
+<h2>一、总体说明</h2>
+<p>本变更为微信渠道新增 3 个斜杠命令（/new、/list、/switch），支持用户直接在微信中管理会话。同时新增默认工作路径配置项，让渠道创建的会话自动使用指定工作区。</p>
+<p>所有渠道触发的 agent run 默认使用 <span class="code">full_access</span> 工具权限模式，无需人工审批。</p>
+
+<h2>二、新增/变更的模块</h2>
+<table>
+<thead>
+<tr><th>文件</th><th>变更类型</th><th>说明</th></tr>
+</thead>
+<tbody>
+<tr><td class="code">internal/domain/settings.go</td><td><span class="badge badge-modified">修改</span></td><td>ChannelSettings 新增 DefaultWorkspacePath 字段</td></tr>
+<tr><td class="code">internal/channels/router.go</td><td><span class="badge badge-modified">修改</span></td><td>核心变更：斜杠命令解析 + 3 个命令处理器 + RunInput full_access</td></tr>
+<tr><td class="code">internal/channels/poller.go</td><td><span class="badge badge-modified">修改</span></td><td>FetchOnce 处理命令回复回调</td></tr>
+<tr><td class="code">internal/api/routes.go</td><td><span class="badge badge-modified">修改</span></td><td>注册渠道设置 API 路由</td></tr>
+<tr><td class="code">internal/api/handlers_channels.go</td><td><span class="badge badge-modified">修改</span></td><td>新增渠道设置读取/保存 handler</td></tr>
+<tr><td class="code">web/src/api/client.ts</td><td><span class="badge badge-modified">修改</span></td><td>新增 loadChannelSettings / saveChannelSettings</td></tr>
+<tr><td class="code">web/src/components/SettingsPanel.tsx</td><td><span class="badge badge-modified">修改</span></td><td>渠道设置页新增默认工作路径输入框</td></tr>
+</tbody>
+</table>
+
+<h2>三、新增类与方法</h2>
+<table>
+<thead>
+<tr><th>文件</th><th>方法/函数</th><th>可见性</th><th>说明</th></tr>
+</thead>
+<tbody>
+<tr><td class="code">router.go</td><td>parseSlashCommand()</td><td>包级函数</td><td>解析消息中的斜杠命令，返回命令名和参数</td></tr>
+<tr><td class="code">router.go</td><td>handleSlashCommand()</td><td>Router 方法</td><td>命令分发器，根据 cmd switch 到具体处理器</td></tr>
+<tr><td class="code">router.go</td><td>cmdNew()</td><td>Router 方法</td><td>/new [path] — 新建会话并绑定</td></tr>
+<tr><td class="code">router.go</td><td>cmdList()</td><td>Router 方法</td><td>/list — 列出所有会话</td></tr>
+<tr><td class="code">router.go</td><td>cmdSwitch()</td><td>Router 方法</td><td>/switch &lt;id|idx&gt; — 切换绑定</td></tr>
+<tr><td class="code">router.go</td><td>resolveWorkspacePath()</td><td>包级函数</td><td>三级优先级解析工作区路径</td></tr>
+<tr><td class="code">handlers_channels.go</td><td>handleCompatChannelSettings()</td><td>Server 方法</td><td>GET — 读取渠道设置</td></tr>
+<tr><td class="code">handlers_channels.go</td><td>handleCompatSaveChannelSettings()</td><td>Server 方法</td><td>PUT — 保存渠道设置</td></tr>
+</tbody>
+</table>
+
+<h2>四、类间关系变化</h2>
+<div class="tree">
+<span class="dir">Router</span> 新增 5 个方法，依赖不变（store, runtime）<br>
+<span class="dir">Poller</span> 回调处理逻辑扩展：RouteResult.ReplyText → SendReply<br>
+<span class="dir">Server</span> 新增 2 个 HTTP handler（GET/PUT /api/channels/settings）<br>
+<span class="dir">RouteResult</span> 新增 <span class="new">ReplyText string</span> 字段
+</div>
+
+<h2>五、数据流变化</h2>
+
+<h3>5.1 斜杠命令流程</h3>
+<div class="flow">
+<div class="flow-step">微信消息 "/new /tmp/proj"</div>
+<div class="flow-step"><span class="flow-arrow">→</span> Poller.FetchOnce</div>
+<div class="flow-step"><span class="flow-arrow">→</span> Router.RouteMessage</div>
+<div class="flow-step"><span class="flow-arrow">→</span> detectSlashCommand → dispatch cmdNew</div>
+<div class="flow-step"><span class="flow-arrow">→</span> store.CreateConversation(workspace=/tmp/proj, full_access)</div>
+<div class="flow-step"><span class="flow-arrow">→</span> BindConversation → MarkSeen → SaveSettings</div>
+<div class="flow-step"><span class="flow-arrow">→</span> RouteResult{Kind:"command", ReplyText:"已创建..."}</div>
+<div class="flow-step"><span class="flow-arrow">→</span> <strong>Poller 新增：</strong>result.ReplyText != "" → WeixinClient.SendReply</div>
+</div>
+
+<h3>5.2 普通消息流程（full_access）</h3>
+<div class="flow">
+<div class="flow-step">微信消息 "hello"</div>
+<div class="flow-step"><span class="flow-arrow">→</span> RouteMessage（跳过斜杠检查）</div>
+<div class="flow-step"><span class="flow-arrow">→</span> 正常路由（创建/复用 binding）</div>
+<div class="flow-step"><span class="flow-arrow">→</span> r.runtime.Run(<span class="new">ToolPermissionMode: "full_access"</span>)</div>
+</div>
+
+<h3>5.3 默认工作路径优先级</h3>
+<div style="background:#fff; border:1px solid #ddd; border-radius:6px; padding:12px; margin:12px 0;">
+<ol style="margin-left:20px;">
+<li><strong>显式路径</strong> — /new /absolute/path 中的参数</li>
+<li><strong>Poller 配置路径</strong> — Poller.workspacePath（来自启动配置）</li>
+<li><strong>渠道默认路径</strong> — ChannelSettings.DefaultWorkspacePath（UI 配置）</li>
+<li><strong>兜底</strong> — "."（当前目录）</li>
+</ol>
+</div>
+
+<h2>六、配置变更</h2>
+<div class="card">
+<strong>ChannelSettings 新增字段：</strong><br><br>
+<span class="code">DefaultWorkspacePath string</span> — 在设置 UI "渠道配置" 中配置，通过 PUT /api/channels/settings 保存。<br><br>
+<strong>前端 UI：</strong><br>
+设置面板 → 渠道配置 → "默认工作路径" 输入框 + "选择" 按钮（调用 pickWorkspaceDirectory）
+</div>
+
+</div>
+</body>
+</html>

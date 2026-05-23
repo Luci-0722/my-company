@@ -129,8 +129,12 @@ func (p *Poller) FetchOnce(ctx context.Context) (int, bool, error) {
 		return 0, false, err
 	}
 	for _, message := range updates.Messages {
-		if _, err := p.router.RouteMessage(ctx, message, p.workspacePath); err != nil {
+		result, err := p.router.RouteMessage(ctx, message, p.workspacePath)
+		if err != nil {
 			return 0, false, err
+		}
+		if result.ReplyText != "" {
+			_ = p.client.SendReply(ctx, botToken, message.Source.ExternalChatID, message.ContextToken, result.ReplyText)
 		}
 	}
 	return len(updates.Messages), false, nil
