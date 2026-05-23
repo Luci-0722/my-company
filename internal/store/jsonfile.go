@@ -291,6 +291,24 @@ func (s *JSONFileStore) SaveSettings(ctx context.Context, settings domain.Settin
 	return s.saveSettingsLocked()
 }
 
+// UpdateSettings 在锁内读取最新设置并写回修改后的设置，避免并发读改写互相覆盖。
+func (s *JSONFileStore) UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := update(normalizeSettings(s.settings))
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	s.settings = normalizeSettings(next)
+	if err := s.saveSettingsLocked(); err != nil {
+		return domain.Settings{}, err
+	}
+	return s.settings, nil
+}
+
 // AppendSelfReview 将自审结果追加到会话目录中的 self-review.md。
 func (s *JSONFileStore) AppendSelfReview(ctx context.Context, conversationID domain.ID, content string) (string, error) {
 	if err := ctx.Err(); err != nil {

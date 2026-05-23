@@ -42,6 +42,8 @@ type Store interface {
 	GetSettings(ctx context.Context) (domain.Settings, error)
 	// SaveSettings 保存 Web 设置。
 	SaveSettings(ctx context.Context, settings domain.Settings) error
+	// UpdateSettings 在存储锁内基于最新设置做原子修改。
+	UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error)
 }
 
 // SelfReviewStore 是支持把自审结果落盘到会话目录的可选 store 能力。

@@ -69,13 +69,11 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, fmt.Errorf("default Agent not found: %s", req.DefaultAgentID))
 		return
 	}
-	settings, err := s.store.GetSettings(r.Context())
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Agents = req
+		return settings, nil
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	settings.Agents = req
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -115,11 +113,6 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	settings, err := s.store.GetSettings(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
 	providerName := strings.TrimSpace(defaultString(req.ProviderName, "custom"))
 	previousProviderName := strings.TrimSpace(req.PreviousProviderName)
 	if previousProviderName == "" {
@@ -137,39 +130,42 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		defaultModel = strings.TrimSpace(*req.DefaultModel)
 	}
 	enableProvider := model != ""
-	if req.Temperature != nil {
-		settings.Model.Temperature = *req.Temperature
-	}
-	if req.MaxOutputTokens != nil {
-		settings.Model.MaxOutputTokens = *req.MaxOutputTokens
-	}
-	settings.Model.DefaultReasoningEffort = normalizeReasoningEffort(req.DefaultReasoningEffort)
-	apiKey := strings.TrimSpace(req.APIKey)
-	if apiKey == "" && previousProviderName != providerName {
-		apiKey = providerAPIKey(settings.Model.Providers, previousProviderName)
-	}
-	if apiKey == "" {
-		apiKey = providerAPIKey(settings.Model.Providers, providerName)
-	}
-	baseProviders := settings.Model.Providers
-	if req.Providers != nil {
-		baseProviders = cleanProviderSettings(req.Providers)
-	}
-	settings.Model.Providers = mergeProvider(baseProviders, previousProviderName, domain.ProviderSettings{
-		Name:             providerName,
-		BaseURL:          baseURL,
-		APIKey:           apiKey,
-		Models:           models,
-		APIKeyConfigured: apiKey != "",
-		Enabled:          enableProvider,
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if req.Temperature != nil {
+			settings.Model.Temperature = *req.Temperature
+		}
+		if req.MaxOutputTokens != nil {
+			settings.Model.MaxOutputTokens = *req.MaxOutputTokens
+		}
+		settings.Model.DefaultReasoningEffort = normalizeReasoningEffort(req.DefaultReasoningEffort)
+		apiKey := strings.TrimSpace(req.APIKey)
+		if apiKey == "" && previousProviderName != providerName {
+			apiKey = providerAPIKey(settings.Model.Providers, previousProviderName)
+		}
+		if apiKey == "" {
+			apiKey = providerAPIKey(settings.Model.Providers, providerName)
+		}
+		baseProviders := settings.Model.Providers
+		if req.Providers != nil {
+			baseProviders = cleanProviderSettings(req.Providers)
+		}
+		settings.Model.Providers = mergeProvider(baseProviders, previousProviderName, domain.ProviderSettings{
+			Name:             providerName,
+			BaseURL:          baseURL,
+			APIKey:           apiKey,
+			Models:           models,
+			APIKeyConfigured: apiKey != "",
+			Enabled:          enableProvider,
+		})
+		if defaultModelProvided {
+			settings.Model.DefaultModel = defaultModel
+		} else if enableProvider {
+			settings.Model.DefaultModel = providerName + "/" + model
+		}
+		applyDefaultModelSelection(&settings.Model)
+		return settings, nil
 	})
-	if defaultModelProvided {
-		settings.Model.DefaultModel = defaultModel
-	} else if enableProvider {
-		settings.Model.DefaultModel = providerName + "/" + model
-	}
-	applyDefaultModelSelection(&settings.Model)
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -187,64 +183,68 @@ func (s *Server) handleCompatDeleteModelProvider(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, fmt.Errorf("provider name is required"))
 		return
 	}
-	settings, err := s.store.GetSettings(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	providers := settings.Model.Providers
-	if len(providers) == 0 && settings.Model.ProviderName != "" {
-		providers = []domain.ProviderSettings{{
-			Name:             settings.Model.ProviderName,
-			BaseURL:          settings.Model.BaseURL,
-			APIKey:           settings.Model.APIKey,
-			APIKeyConfigured: settings.Model.APIKey != "",
-			Enabled:          true,
-		}}
-	}
-	if len(providers) <= 1 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("at least one provider is required"))
-		return
-	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		providers := settings.Model.Providers
+		if len(providers) == 0 && settings.Model.ProviderName != "" {
+			providers = []domain.ProviderSettings{{
+				Name:             settings.Model.ProviderName,
+				BaseURL:          settings.Model.BaseURL,
+				APIKey:           settings.Model.APIKey,
+				APIKeyConfigured: settings.Model.APIKey != "",
+				Enabled:          true,
+			}}
+		}
+		if len(providers) <= 1 {
+			return domain.Settings{}, fmt.Errorf("at least one provider is required")
+		}
 
-	nextProviders := make([]domain.ProviderSettings, 0, len(providers)-1)
-	deletedActive := settings.Model.ProviderName == providerName
-	found := false
-	for _, provider := range providers {
-		if provider.Name == providerName {
-			found = true
-			deletedActive = deletedActive || provider.Enabled
-			continue
+		nextProviders := make([]domain.ProviderSettings, 0, len(providers)-1)
+		deletedActive := settings.Model.ProviderName == providerName
+		found := false
+		for _, provider := range providers {
+			if provider.Name == providerName {
+				found = true
+				deletedActive = deletedActive || provider.Enabled
+				continue
+			}
+			nextProviders = append(nextProviders, provider)
 		}
-		nextProviders = append(nextProviders, provider)
-	}
-	if !found {
-		writeError(w, http.StatusNotFound, fmt.Errorf("provider %q not found", providerName))
+		if !found {
+			return domain.Settings{}, fmt.Errorf("provider %q not found", providerName)
+		}
+		if deletedActive || !hasEnabledProvider(nextProviders) {
+			nextProviders[0].Enabled = true
+			settings.Model.ProviderName = nextProviders[0].Name
+			settings.Model.BaseURL = nextProviders[0].BaseURL
+			settings.Model.APIKey = nextProviders[0].APIKey
+			if len(nextProviders[0].Models) > 0 {
+				settings.Model.Model = nextProviders[0].Models[0]
+				settings.Model.DefaultModel = nextProviders[0].Name + "/" + settings.Model.Model
+			} else {
+				settings.Model.Model = ""
+				settings.Model.DefaultModel = ""
+			}
+			for i := 1; i < len(nextProviders); i++ {
+				nextProviders[i].Enabled = false
+			}
+		}
+		settings.Model.Providers = nextProviders
+		return settings, nil
+	})
+	if err != nil {
+		status := http.StatusInternalServerError
+		if strings.Contains(err.Error(), "not found") {
+			status = http.StatusNotFound
+		} else if strings.Contains(err.Error(), "at least one provider") {
+			status = http.StatusBadRequest
+		}
+		writeError(w, status, err)
 		return
 	}
-	if deletedActive || !hasEnabledProvider(nextProviders) {
-		nextProviders[0].Enabled = true
-		settings.Model.ProviderName = nextProviders[0].Name
-		settings.Model.BaseURL = nextProviders[0].BaseURL
-		settings.Model.APIKey = nextProviders[0].APIKey
-		if len(nextProviders[0].Models) > 0 {
-			settings.Model.Model = nextProviders[0].Models[0]
-			settings.Model.DefaultModel = nextProviders[0].Name + "/" + settings.Model.Model
-		} else {
-			settings.Model.Model = ""
-			settings.Model.DefaultModel = ""
-		}
-		for i := 1; i < len(nextProviders); i++ {
-			nextProviders[i].Enabled = false
-		}
+	if s.runtime != nil {
+		s.runtime.DefaultModel = settings.Model.DefaultModel
+		s.runtime.DefaultReasoningEffort = settings.Model.DefaultReasoningEffort
 	}
-	settings.Model.Providers = nextProviders
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	s.runtime.DefaultModel = settings.Model.DefaultModel
-	s.runtime.DefaultReasoningEffort = settings.Model.DefaultReasoningEffort
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
@@ -347,17 +347,16 @@ func (s *Server) handleCompatSaveProxySettings(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	settings, err := s.store.GetSettings(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	settings.Proxy = domain.ProxySettings{
+	nextProxy := domain.ProxySettings{
 		HTTP:    strings.TrimSpace(req.HTTP),
 		HTTPS:   strings.TrimSpace(req.HTTPS),
 		NoProxy: cleanStringList(req.NoProxy),
 	}
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Proxy = nextProxy
+		return settings, nil
+	})
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

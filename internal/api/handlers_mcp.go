@@ -24,13 +24,12 @@ func (s *Server) handleCompatSaveMcpSettings(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	settings, err := s.store.GetSettings(r.Context())
+	nextMCP := normalizeMcpSettings(req)
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.MCP = nextMCP
+		return settings, nil
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	settings.MCP = normalizeMcpSettings(req)
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

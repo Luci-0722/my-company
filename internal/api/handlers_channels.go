@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/channels"
+	"nocode_go/internal/domain"
 )
 
 func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {
@@ -18,28 +19,31 @@ func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
-	settings, err := s.store.GetSettings(r.Context())
+	var connectRequest compatConnectWeixinRequest
+	isConnect := strings.HasSuffix(r.URL.Path, "/connect")
+	isDisconnect := strings.HasSuffix(r.URL.Path, "/disconnect")
+	switch {
+	case isConnect:
+		if err := readJSON(r, &connectRequest); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		switch {
+		case isConnect:
+			settings.Channels = channels.ConnectWeixin(r.Context(), settings.Channels, connectRequest.BotToken)
+		case isDisconnect:
+			settings.Channels = channels.DisconnectWeixin(settings.Channels)
+		}
+		return settings, nil
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	switch {
-	case strings.HasSuffix(r.URL.Path, "/connect"):
-		var req compatConnectWeixinRequest
-		if err := readJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		settings.Channels = channels.ConnectWeixin(r.Context(), settings.Channels, req.BotToken)
-	case strings.HasSuffix(r.URL.Path, "/disconnect"):
-		settings.Channels = channels.DisconnectWeixin(settings.Channels)
-		if s.weixinPoller != nil {
-			s.weixinPoller.Stop()
-		}
-	}
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+	if isDisconnect && s.weixinPoller != nil {
+		s.weixinPoller.Stop()
 	}
 	s.startWeixinPollerIfConnected()
 	connection := channels.PublicConnections(settings.Channels)[0]
@@ -47,14 +51,14 @@ func (s *Server) handleCompatWeixin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCompatWeixinPoll(w http.ResponseWriter, r *http.Request) {
-	settings, err := s.store.GetSettings(r.Context())
+	var status map[string]any
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		var next domain.ChannelSettings
+		next, status = channels.PollWeixinLogin(r.Context(), settings.Channels)
+		settings.Channels = next
+		return settings, nil
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	next, status := channels.PollWeixinLogin(r.Context(), settings.Channels)
-	settings.Channels = next
-	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

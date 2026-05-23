@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
 
@@ -113,14 +114,18 @@ func (p *Poller) FetchOnce(ctx context.Context) (int, bool, error) {
 		return 0, false, err
 	}
 	if updates.SessionExpired {
-		settings.Channels = ExpireWeixinSession(settings.Channels)
-		if err := p.store.SaveSettings(ctx, settings); err != nil {
+		if _, err := p.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+			settings.Channels = ExpireWeixinSession(settings.Channels)
+			return settings, nil
+		}); err != nil {
 			return 0, true, err
 		}
 		return 0, true, nil
 	}
-	settings.Channels = SaveWeixinUpdateCursor(settings.Channels, updates.Cursor)
-	if err := p.store.SaveSettings(ctx, settings); err != nil {
+	if _, err := p.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		settings.Channels = SaveWeixinUpdateCursor(settings.Channels, updates.Cursor)
+		return settings, nil
+	}); err != nil {
 		return 0, false, err
 	}
 	for _, message := range updates.Messages {

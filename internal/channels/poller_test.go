@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -82,6 +83,59 @@ func TestPollerFetchOnceRoutesMessagesAndSavesCursor(t *testing.T) {
 	}
 	if len(messages) != 1 || messages[0].Content[0].Text != "hello" {
 		t.Fatalf("messages = %#v", messages)
+	}
+}
+
+func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	settings, err := memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Channels = ConnectWeixinWithClient(t.Context(), settings.Channels, "token-1", WeixinClient{})
+	settings.Agents.DefaultAgentID = "main"
+	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+
+	requestStarted := make(chan struct{})
+	allowResponse := make(chan struct{})
+	var once sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() { close(requestStarted) })
+		<-allowResponse
+		writeTestJSON(w, http.StatusOK, map[string]any{"errcode": 0, "get_updates_buf": "cursor-2"})
+	}))
+	defer server.Close()
+
+	poller := NewWeixinPoller(memStore, NewRouter(memStore, nil), WeixinClient{BaseURL: server.URL, HTTPClient: server.Client()})
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := poller.FetchOnce(t.Context())
+		done <- err
+	}()
+	<-requestStarted
+	settings, err = memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Agents.DefaultAgentID = "explorer"
+	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	close(allowResponse)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	settings, err = memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Agents.DefaultAgentID != "explorer" {
+		t.Fatalf("default agent overwritten = %q", settings.Agents.DefaultAgentID)
+	}
+	if got := WeixinUpdateCursor(settings.Channels); got != "cursor-2" {
+		t.Fatalf("cursor = %q", got)
 	}
 }
 

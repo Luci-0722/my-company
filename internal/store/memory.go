@@ -240,6 +240,21 @@ func (s *MemoryStore) SaveSettings(ctx context.Context, settings domain.Settings
 	return nil
 }
 
+// UpdateSettings 在锁内读取最新设置并写回修改后的设置，避免并发读改写互相覆盖。
+func (s *MemoryStore) UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Settings{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := update(normalizeSettings(s.settings))
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	s.settings = normalizeSettings(next)
+	return s.settings, nil
+}
+
 // AppendSelfReview 在内存 store 中记录自审结果，测试环境不写文件。
 func (s *MemoryStore) AppendSelfReview(ctx context.Context, conversationID domain.ID, content string) (string, error) {
 	if err := ctx.Err(); err != nil {
