@@ -212,7 +212,7 @@ export type RunSnapshot = {
 
 export type TimelineItem =
   | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; thinkingContent?: string; showingThinking?: boolean }
-  | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed'; path?: string; agentId?: string }
+  | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string }
   | { id: string; kind: 'tool'; runId?: string; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; diff?: string; agentId?: string }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted'; agentId?: string };

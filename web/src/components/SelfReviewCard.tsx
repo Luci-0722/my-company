@@ -13,6 +13,9 @@ function statusLabel(status: Extract<TimelineItem, { kind: 'self-review' }>['sta
   if (status === 'failed') {
     return 'Failed';
   }
+  if (status === 'interrupted') {
+    return 'Interrupted';
+  }
   return 'Saved';
 }
 

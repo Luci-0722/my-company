@@ -248,6 +248,15 @@ function settleRunningToolsForRun(items: TimelineItem[], runId: string, status: 
   );
 }
 
+function settleSelfReviewForRun(items: TimelineItem[], runId: string, status: 'interrupted' | 'failed'): TimelineItem[] {
+  const targetId = selfReviewItemId(runId);
+  return items.map((item) =>
+    item.id === targetId && item.kind === 'self-review' && item.status === 'running'
+      ? { ...item, status }
+      : item,
+  );
+}
+
 const RUN_EVENT_NAMES = [
   'run.started',
   'assistant.thinking',
@@ -360,14 +369,14 @@ function replayConversation(
     }
     if (event.type === 'run.failed') {
       resetMessageCursors();
-      const next = settleRunningToolsForRun(items, event.runId, 'failed', event.error);
+      const next = settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed');
       items.splice(0, items.length, ...next);
       items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId });
       return;
     }
     if (event.type === 'run.cancelled') {
       resetMessageCursors();
-      const next = settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断');
+      const next = settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted');
       items.splice(0, items.length, ...next);
       return;
     }
@@ -882,7 +891,7 @@ function App() {
       assistantItemId.current = null;
       forgetRunningRun(event.runId);
       setItems((current) => [
-        ...settleRunningToolsForRun(current, event.runId, 'failed', event.error),
+        ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
       ]);
       return;
@@ -892,7 +901,7 @@ function App() {
       assistantItemId.current = null;
       forgetRunningRun(event.runId);
       if (event.type === 'run.cancelled') {
-        setItems((current) => settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'));
+        setItems((current) => settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'));
       }
       if (event.type === 'run.completed') {
         setItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
