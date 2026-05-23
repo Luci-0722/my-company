@@ -434,6 +434,45 @@ func (r *Runtime) updateTokenLedgerFromUsage(state *domain.AgentState, usage map
 	}
 }
 
+func (r *Runtime) addMessageToTokenLedger(ctx context.Context, state *domain.AgentState, message domain.Message) {
+	if message.Role != domain.RoleTool && message.Role != domain.RoleUser {
+		return
+	}
+	snapshot := r.snapshot(state)
+	if snapshot == nil || !snapshot.TokenLedger.Known {
+		return
+	}
+	tokens, err := estimateMessageTokens(ctx, []domain.Message{message})
+	if err != nil {
+		return
+	}
+	snapshot.TokenLedger.InputTokens += int64(tokens)
+	snapshot.TokenLedger.Estimated = true
+}
+
+func (r *Runtime) compactionTokenCount(ctx context.Context, state *domain.AgentState, messages []domain.Message) (int, error) {
+	if snapshot := r.snapshot(state); snapshot != nil && snapshot.TokenLedger.Known {
+		used := snapshot.TokenLedger.InputTokens + snapshot.TokenLedger.OutputTokens
+		if used > 0 {
+			if used > int64(^uint(0)>>1) {
+				return int(^uint(0) >> 1), nil
+			}
+			return int(used), nil
+		}
+	}
+	tokens, err := estimateMessageTokens(ctx, messages)
+	if err != nil {
+		return 0, err
+	}
+	if snapshot := r.snapshot(state); snapshot != nil {
+		snapshot.TokenLedger.InputTokens = int64(tokens)
+		snapshot.TokenLedger.ContextWindow = state.ContextWindow
+		snapshot.TokenLedger.Estimated = true
+		snapshot.TokenLedger.Known = true
+	}
+	return tokens, nil
+}
+
 func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 	for _, key := range keys {
 		if value, ok := usage[key]; ok {
@@ -448,7 +487,7 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	if err != nil {
 		return nil, err
 	}
-	baseMessages, err = r.microcompactMessages(ctx, baseMessages, state.ContextWindow)
+	baseMessages, err = r.microcompactMessages(ctx, state, baseMessages)
 	if err != nil {
 		return nil, err
 	}
@@ -587,6 +626,7 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 			return 0, err
 		}
 		state.Messages = append(state.Messages, message)
+		r.addMessageToTokenLedger(ctx, state, message)
 	}
 	return len(messages), nil
 }
@@ -672,6 +712,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			return err
 		}
 		state.Messages = append(state.Messages, message)
+		r.addMessageToTokenLedger(ctx, state, message)
 
 		eventType := domain.EventToolCompleted
 		if result.IsError {

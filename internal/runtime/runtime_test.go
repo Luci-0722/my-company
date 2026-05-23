@@ -247,7 +247,8 @@ func TestMicrocompactUsesRunContextWindow(t *testing.T) {
 			CompressibleTools:   []string{"read"},
 		},
 	}
-	compressed, err := runtime.microcompactMessages(context.Background(), messages, 100)
+	state := &domain.AgentState{ContextWindow: 100}
+	compressed, err := runtime.microcompactMessages(context.Background(), state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,6 +260,41 @@ func TestMicrocompactUsesRunContextWindow(t *testing.T) {
 	}
 }
 
+func TestMicrocompactPrefersTokenLedgerUsage(t *testing.T) {
+	messages := make([]domain.Message, 0, 10)
+	for i := 0; i < 10; i++ {
+		content := strings.Repeat("old-line\n", 200)
+		messages = append(messages, domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: domain.ID(fmt.Sprintf("tool-%d", i)), Name: "read", Content: content},
+			Content:        textContent(content),
+		})
+	}
+	runtime := Runtime{
+		Microcompact: MicrocompactConfig{
+			Enabled:             true,
+			TriggerTokenPercent: 0.5,
+			KeepRecentTools:     1,
+			MinReductionPercent: 0.01,
+			CompressibleTools:   []string{"read"},
+		},
+	}
+	state := &domain.AgentState{Run: domain.Run{ID: "run-ledger"}, ContextWindow: 100}
+	runtime.runSnapshots.Store(state.Run.ID, &runSnapshot{
+		TokenLedger: tokenLedger{InputTokens: 1, ContextWindow: 100, Known: true},
+	})
+	compressed, err := runtime.microcompactMessages(context.Background(), state, messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compressed[0].ToolResult == nil || compressed[0].ToolResult.Content != messages[0].ToolResult.Content {
+		t.Fatalf("ledger below threshold should avoid full-estimate compaction")
+	}
+}
+
 func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -267,13 +303,13 @@ func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 		ContextWindow:       100,
 		TriggerTokenPercent: 0.01,
 	}}
-	_, err := runtime.microcompactMessages(ctx, []domain.Message{{
+	_, err := runtime.microcompactMessages(ctx, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
 		ID:             domain.NewID("msg"),
 		ConversationID: "conv-1",
 		AgentID:        "main",
 		Role:           domain.RoleUser,
 		Content:        textContent(strings.Repeat("large ", 1000)),
-	}}, 100)
+	}})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context canceled", err)
 	}
