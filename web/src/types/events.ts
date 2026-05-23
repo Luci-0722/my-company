@@ -179,26 +179,26 @@ export type ModelOption = {
 };
 
 export type AgentEvent =
-  | { type: 'run.started'; runId: string; agentId?: string }
-  | { type: 'assistant.thinking'; runId: string; text: string; agentId?: string }
-  | { type: 'assistant.delta'; runId: string; text: string; agentId?: string }
-  | { type: 'assistant.completed'; runId: string; messageId: string; agentId?: string }
-  | { type: 'tool.started'; runId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
-  | { type: 'tool.completed'; runId: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
-  | { type: 'tool.cancelled'; runId: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
-  | { type: 'file.changed'; runId: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
-  | { type: 'agent.message_delivered'; runId: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId: string; toAgentName: string; content: string }
-  | { type: 'runtime.auto_compact_start'; runId: string; payload: Record<string, unknown> }
-  | { type: 'runtime.auto_compact_done'; runId: string; payload: Record<string, unknown> }
-  | { type: 'runtime.auto_compact_failed'; runId: string; payload: Record<string, unknown> }
-  | { type: 'runtime.token_usage'; runId: string; payload: TokenUsagePayload }
-  | { type: 'run.retrying'; runId: string; message: string; attempt: number; maxRetries: number; delay: number }
-  | { type: 'self_review.started'; runId: string; message?: string }
-  | { type: 'self_review.delta'; runId: string; text: string }
-  | { type: 'self_review.completed'; runId: string; text: string; path?: string }
-  | { type: 'run.completed'; runId: string }
-  | { type: 'run.cancelled'; runId: string }
-  | { type: 'run.failed'; runId: string; error: string };
+  | { type: 'run.started'; runId: string; conversationId?: string; agentId?: string }
+  | { type: 'assistant.thinking'; runId: string; conversationId?: string; text: string; agentId?: string }
+  | { type: 'assistant.delta'; runId: string; conversationId?: string; text: string; agentId?: string }
+  | { type: 'assistant.completed'; runId: string; conversationId?: string; messageId: string; agentId?: string }
+  | { type: 'tool.started'; runId: string; conversationId?: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
+  | { type: 'tool.completed'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
+  | { type: 'tool.cancelled'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
+  | { type: 'file.changed'; runId: string; conversationId?: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
+  | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId: string; toAgentName: string; content: string }
+  | { type: 'runtime.auto_compact_start'; runId: string; conversationId?: string; payload: Record<string, unknown> }
+  | { type: 'runtime.auto_compact_done'; runId: string; conversationId?: string; payload: Record<string, unknown> }
+  | { type: 'runtime.auto_compact_failed'; runId: string; conversationId?: string; payload: Record<string, unknown> }
+  | { type: 'runtime.token_usage'; runId: string; conversationId?: string; payload: TokenUsagePayload }
+  | { type: 'run.retrying'; runId: string; conversationId?: string; message: string; attempt: number; maxRetries: number; delay: number }
+  | { type: 'self_review.started'; runId: string; conversationId?: string; message?: string }
+  | { type: 'self_review.delta'; runId: string; conversationId?: string; text: string }
+  | { type: 'self_review.completed'; runId: string; conversationId?: string; text: string; path?: string }
+  | { type: 'run.completed'; runId: string; conversationId?: string }
+  | { type: 'run.cancelled'; runId: string; conversationId?: string }
+  | { type: 'run.failed'; runId: string; conversationId?: string; error: string };
 
 export type RunSnapshot = {
   id: string;

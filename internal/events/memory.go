@@ -9,15 +9,17 @@ import (
 
 // MemoryBus 是用于开发和测试的内存事件总线。
 type MemoryBus struct {
-	mu          sync.RWMutex
-	events      []domain.Event
-	subscribers map[domain.ID]map[chan domain.Event]struct{}
+	mu                      sync.RWMutex
+	events                  []domain.Event
+	runSubscribers          map[domain.ID]map[chan domain.Event]struct{}
+	conversationSubscribers map[domain.ID]map[chan domain.Event]struct{}
 }
 
 // NewMemoryBus 创建一个空的内存事件总线。
 func NewMemoryBus() *MemoryBus {
 	return &MemoryBus{
-		subscribers: make(map[domain.ID]map[chan domain.Event]struct{}),
+		runSubscribers:          make(map[domain.ID]map[chan domain.Event]struct{}),
+		conversationSubscribers: make(map[domain.ID]map[chan domain.Event]struct{}),
 	}
 }
 
@@ -33,9 +35,14 @@ func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 	}
 	b.mu.Lock()
 	b.events = append(b.events, event)
-	subscribers := make([]chan domain.Event, 0, len(b.subscribers[event.RunID]))
-	for subscriber := range b.subscribers[event.RunID] {
+	subscribers := make([]chan domain.Event, 0, len(b.runSubscribers[event.RunID])+len(b.conversationSubscribers[event.ConversationID]))
+	for subscriber := range b.runSubscribers[event.RunID] {
 		subscribers = append(subscribers, subscriber)
+	}
+	if event.ConversationID != "" {
+		for subscriber := range b.conversationSubscribers[event.ConversationID] {
+			subscribers = append(subscribers, subscriber)
+		}
 	}
 	b.mu.Unlock()
 
@@ -75,22 +82,48 @@ func (b *MemoryBus) Events() []domain.Event {
 func (b *MemoryBus) Subscribe(runID domain.ID) (<-chan domain.Event, func()) {
 	ch := make(chan domain.Event, 32)
 	b.mu.Lock()
-	if b.subscribers == nil {
-		b.subscribers = make(map[domain.ID]map[chan domain.Event]struct{})
+	if b.runSubscribers == nil {
+		b.runSubscribers = make(map[domain.ID]map[chan domain.Event]struct{})
 	}
-	if b.subscribers[runID] == nil {
-		b.subscribers[runID] = make(map[chan domain.Event]struct{})
+	if b.runSubscribers[runID] == nil {
+		b.runSubscribers[runID] = make(map[chan domain.Event]struct{})
 	}
-	b.subscribers[runID][ch] = struct{}{}
+	b.runSubscribers[runID][ch] = struct{}{}
 	b.mu.Unlock()
 
 	cancel := func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		if subscribers := b.subscribers[runID]; subscribers != nil {
+		if subscribers := b.runSubscribers[runID]; subscribers != nil {
 			delete(subscribers, ch)
 			if len(subscribers) == 0 {
-				delete(b.subscribers, runID)
+				delete(b.runSubscribers, runID)
+			}
+		}
+	}
+	return ch, cancel
+}
+
+// SubscribeConversation 订阅指定会话的后续事件。
+func (b *MemoryBus) SubscribeConversation(conversationID domain.ID) (<-chan domain.Event, func()) {
+	ch := make(chan domain.Event, 128)
+	b.mu.Lock()
+	if b.conversationSubscribers == nil {
+		b.conversationSubscribers = make(map[domain.ID]map[chan domain.Event]struct{})
+	}
+	if b.conversationSubscribers[conversationID] == nil {
+		b.conversationSubscribers[conversationID] = make(map[chan domain.Event]struct{})
+	}
+	b.conversationSubscribers[conversationID][ch] = struct{}{}
+	b.mu.Unlock()
+
+	cancel := func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if subscribers := b.conversationSubscribers[conversationID]; subscribers != nil {
+			delete(subscribers, ch)
+			if len(subscribers) == 0 {
+				delete(b.conversationSubscribers, conversationID)
 			}
 		}
 	}

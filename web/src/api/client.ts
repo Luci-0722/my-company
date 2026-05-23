@@ -198,6 +198,10 @@ export function openRunEvents(runId: string, after = 0): EventSource {
   return new EventSource(`${API_BASE}/api/runs/${runId}/events?after=${after}`);
 }
 
+export function openConversationEvents(conversationId: string, after = 0): EventSource {
+  return new EventSource(`${API_BASE}/api/conversations/${conversationId}/events?after=${after}`);
+}
+
 export async function loadModelSettings(): Promise<ModelSettings> {
   const payload = await request<{ settings: ModelSettings }>('/api/settings/model');
   return payload.settings;

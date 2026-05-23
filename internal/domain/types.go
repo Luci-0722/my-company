@@ -221,6 +221,8 @@ type Event struct {
 	Type EventType `json:"type"`
 	// RunID 将事件关联到所属 run。
 	RunID ID `json:"runId"`
+	// ConversationID 将事件关联到所属会话事件流。
+	ConversationID ID `json:"conversationId"`
 	// Payload 承载事件类型相关的数据。
 	Payload any `json:"payload,omitempty"`
 	// CreatedAt 记录事件发出时间。

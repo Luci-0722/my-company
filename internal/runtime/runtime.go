@@ -82,6 +82,7 @@ type Runtime struct {
 	// AutoCompact 配置模型调用前的自动摘要压缩。
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
+	runConversationIDs  sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -167,6 +168,8 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if run.ID == "" {
 		run.ID = domain.NewID("run")
 	}
+	r.runConversationIDs.Store(run.ID, conversation.ID)
+	defer r.runConversationIDs.Delete(run.ID)
 	if err := r.Store.CreateRun(ctx, run); err != nil {
 		return run, err
 	}
@@ -822,12 +825,19 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 }
 
 func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {
+	conversationID := domain.ID("")
+	if value, ok := r.runConversationIDs.Load(runID); ok {
+		if id, ok := value.(domain.ID); ok {
+			conversationID = id
+		}
+	}
 	event := domain.Event{
-		ID:        domain.NewID("evt"),
-		Type:      eventType,
-		RunID:     runID,
-		Payload:   payload,
-		CreatedAt: time.Now().UTC(),
+		ID:             domain.NewID("evt"),
+		Type:           eventType,
+		RunID:          runID,
+		ConversationID: conversationID,
+		Payload:        payload,
+		CreatedAt:      time.Now().UTC(),
 	}
 	if r.EventLog != nil {
 		if err := r.EventLog.AppendEvent(ctx, event); err != nil {

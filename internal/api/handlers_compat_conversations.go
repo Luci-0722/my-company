@@ -77,6 +77,9 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 1:
 		s.handleCompatGetConversation(w, r, conversationID)
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "events":
+		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		s.streamConversationEvents(w, r, conversationID, after)
 	case r.Method == http.MethodDelete && len(parts) == 1:
 		s.handleCompatDeleteConversation(w, r, conversationID)
 	case r.Method == http.MethodPatch && len(parts) == 1:

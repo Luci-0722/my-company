@@ -137,11 +137,12 @@ func (s *selfReviewState) translateEvent(ctx context.Context, event domain.Event
 		return []domain.Event{
 			event,
 			{
-				ID:        domain.NewID("evt"),
-				Type:      domain.EventSelfReviewStarted,
-				RunID:     event.RunID,
-				Payload:   map[string]any{"message": "自审已开始"},
-				CreatedAt: event.CreatedAt,
+				ID:             domain.NewID("evt"),
+				Type:           domain.EventSelfReviewStarted,
+				RunID:          event.RunID,
+				ConversationID: event.ConversationID,
+				Payload:        map[string]any{"message": "自审已开始"},
+				CreatedAt:      event.CreatedAt,
 			},
 		}
 	case domain.EventAssistantDelta:
@@ -152,19 +153,21 @@ func (s *selfReviewState) translateEvent(ctx context.Context, event domain.Event
 		text, path, err := s.complete(ctx)
 		if err != nil {
 			return []domain.Event{{
-				ID:        domain.NewID("evt"),
-				Type:      domain.EventRunFailed,
-				RunID:     event.RunID,
-				Payload:   map[string]any{"error": err.Error()},
-				CreatedAt: event.CreatedAt,
+				ID:             domain.NewID("evt"),
+				Type:           domain.EventRunFailed,
+				RunID:          event.RunID,
+				ConversationID: event.ConversationID,
+				Payload:        map[string]any{"error": err.Error()},
+				CreatedAt:      event.CreatedAt,
 			}}
 		}
 		return []domain.Event{{
-			ID:        domain.NewID("evt"),
-			Type:      domain.EventSelfReviewCompleted,
-			RunID:     event.RunID,
-			Payload:   map[string]any{"path": path, "text": text},
-			CreatedAt: event.CreatedAt,
+			ID:             domain.NewID("evt"),
+			Type:           domain.EventSelfReviewCompleted,
+			RunID:          event.RunID,
+			ConversationID: event.ConversationID,
+			Payload:        map[string]any{"path": path, "text": text},
+			CreatedAt:      event.CreatedAt,
 		}}
 	default:
 		return []domain.Event{event}

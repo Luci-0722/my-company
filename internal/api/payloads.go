@@ -81,8 +81,9 @@ func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
 
 func agentEventPayload(event domain.Event) map[string]any {
 	payload := map[string]any{
-		"type":  event.Type,
-		"runId": event.RunID,
+		"type":           event.Type,
+		"runId":          event.RunID,
+		"conversationId": event.ConversationID,
 	}
 	if extra, ok := event.Payload.(map[string]any); ok {
 		if isRuntimePayloadEvent(event.Type) {

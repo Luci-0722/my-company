@@ -14,7 +14,7 @@ import {
   listPermissions,
   listWorkspaceOptions,
   loadConversation,
-  openRunEvents,
+  openConversationEvents,
   pickWorkspaceDirectory,
   rejectPermission,
   renameConversation,
@@ -334,6 +334,10 @@ function replayConversation(
   return { items, contextUsage: replayContextUsage };
 }
 
+function conversationEventCount(runs: RunSnapshot[]) {
+  return runs.reduce((total, run) => total + run.events.length, 0);
+}
+
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
@@ -465,20 +469,21 @@ function App() {
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
         setActiveAgentId(selectConversationAgent(payload.conversation.agents || [], payload.conversation.defaultAgentId || defaultAgentId));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
+        for (const run of payload.runs) {
+          runAgentIds.current.set(run.id, run.agentId);
+        }
         assistantItemId.current = null;
         const runningRun = [...payload.runs].reverse().find((run) => !TERMINAL_RUN_STATUSES.has(run.status));
         if (runningRun) {
           setRunning(true);
           setCancelling(false);
-          connectRunEvents(runningRun.id, conversationId, runningRun.events.length, runningRun.agentId);
+          eventSourceRunId.current = runningRun.id;
         } else {
-          eventSource.current?.close();
-          eventSource.current = null;
           eventSourceRunId.current = null;
-          eventSourceConversationId.current = null;
           setRunning(false);
           setCancelling(false);
         }
+        connectConversationEvents(conversationId, conversationEventCount(payload.runs));
       })
       .catch((caught) => {
         if (activeIdRef.current === conversationId) {
@@ -722,24 +727,22 @@ function App() {
 
     if (event.type === 'run.failed') {
       assistantItemId.current = null;
-      setRunning(false);
-      setCancelling(false);
-      eventSource.current?.close();
-      eventSource.current = null;
-      eventSourceRunId.current = null;
-      eventSourceConversationId.current = null;
+      if (eventSourceRunId.current === event.runId) {
+        setRunning(false);
+        setCancelling(false);
+        eventSourceRunId.current = null;
+      }
       setItems((current) => [...current, { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId }]);
       return;
     }
 
     if (event.type === 'run.completed' || event.type === 'run.cancelled') {
       assistantItemId.current = null;
-      setRunning(false);
-      setCancelling(false);
-      eventSource.current?.close();
-      eventSource.current = null;
-      eventSourceRunId.current = null;
-      eventSourceConversationId.current = null;
+      if (eventSourceRunId.current === event.runId) {
+        setRunning(false);
+        setCancelling(false);
+        eventSourceRunId.current = null;
+      }
       if (event.type === 'run.cancelled') {
         setItems((current) =>
           current.map((item) =>
@@ -753,18 +756,14 @@ function App() {
     }
   }
 
-  function connectRunEvents(runId: string, conversationId: string, after = 0, agentId = '') {
-    if (agentId) {
-      runAgentIds.current.set(runId, agentId);
-    }
-    if (eventSource.current && eventSourceRunId.current === runId && eventSourceConversationId.current === conversationId) {
+  function connectConversationEvents(conversationId: string, after = 0) {
+    if (eventSource.current && eventSourceConversationId.current === conversationId) {
       return;
     }
 
     eventSource.current?.close();
-    const source = openRunEvents(runId, after);
+    const source = openConversationEvents(conversationId, after);
     eventSource.current = source;
-    eventSourceRunId.current = runId;
     eventSourceConversationId.current = conversationId;
 
     RUN_EVENT_NAMES.forEach((name) => {
@@ -802,7 +801,8 @@ function App() {
       );
       setRunning(true);
       setCancelling(false);
-      connectRunEvents(run.id, activeId);
+      eventSourceRunId.current = run.id;
+      connectConversationEvents(activeId);
       return;
     }
     let conversationId = activeId;
@@ -835,7 +835,9 @@ function App() {
     );
     setRunning(true);
     setCancelling(false);
-    connectRunEvents(run.id, conversationId, 0, run.agentId);
+    runAgentIds.current.set(run.id, run.agentId);
+    eventSourceRunId.current = run.id;
+    connectConversationEvents(conversationId);
   }
 
   async function interruptRun() {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -283,4 +284,65 @@ func (s *Server) streamRunEvents(w http.ResponseWriter, r *http.Request, runID d
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request, conversationID domain.ID, after int) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming unsupported"))
+		return
+	}
+
+	replay, err := s.conversationEvents(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if after > len(replay) {
+		after = len(replay)
+	}
+	for _, event := range replay[after:] {
+		writeSSE(w, event)
+	}
+	flusher.Flush()
+
+	ch, cancel := s.events.SubscribeConversation(conversationID)
+	defer cancel()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case event := <-ch:
+			writeSSE(w, event)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) conversationEvents(ctx context.Context, conversationID domain.ID) ([]domain.Event, error) {
+	runs, err := s.store.ListRunsByConversation(ctx, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Event, 0)
+	for _, run := range runs {
+		events, err := s.store.ListRunEvents(ctx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, event := range events {
+			if event.ConversationID == "" {
+				event.ConversationID = conversationID
+			}
+			out = append(out, event)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out, nil
 }
