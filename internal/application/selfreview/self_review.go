@@ -176,6 +176,21 @@ func (s *selfReviewState) translateEvent(ctx context.Context, event domain.Event
 			Payload:        map[string]any{"path": path, "text": text},
 			CreatedAt:      event.CreatedAt,
 		}}
+	case domain.EventRunCancelled, domain.EventRunFailed:
+		s.mu.Lock()
+		text := s.text
+		s.mu.Unlock()
+		return []domain.Event{
+			{
+				ID:             domain.NewID("evt"),
+				Type:           domain.EventSelfReviewCompleted,
+				RunID:          event.RunID,
+				ConversationID: event.ConversationID,
+				Payload:        map[string]any{"path": "", "text": text},
+				CreatedAt:      event.CreatedAt,
+			},
+			event,
+		}
 	default:
 		return []domain.Event{event}
 	}
