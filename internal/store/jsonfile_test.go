@@ -111,6 +111,31 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "explorer", Name: "Explorer", BuiltIn: true, BuiltInKey: "explorer", Enabled: true},
+	}
+
+	got := normalizeSettings(settings)
+	var explorer domain.AgentConfig
+	for _, agent := range got.Agents.Items {
+		if agent.ID == "explorer" {
+			explorer = agent
+			break
+		}
+	}
+	if len(explorer.Toolbox.Tools) == 0 {
+		t.Fatalf("Explorer tools should be filled from bundled metadata: %#v", explorer)
+	}
+	if containsString(explorer.Toolbox.Tools, "write") {
+		t.Fatalf("Explorer should not enable write by default: %#v", explorer.Toolbox.Tools)
+	}
+	if !containsString(explorer.Toolbox.Tools, "read") {
+		t.Fatalf("Explorer should keep read from bundled metadata: %#v", explorer.Toolbox.Tools)
+	}
+}
+
 func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -196,4 +221,13 @@ func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *tes
 	if len(events) != 1 || events[0].ID != event.ID {
 		t.Fatalf("events = %#v", events)
 	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }

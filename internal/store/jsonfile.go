@@ -581,19 +581,49 @@ func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	if len(items) == 0 {
 		return defaults
 	}
+	defaultByKey := make(map[string]domain.AgentConfig, len(defaults))
+	for _, item := range defaults {
+		defaultByKey[item.BuiltInKey] = item
+		defaultByKey[item.ID] = item
+	}
 	seen := make(map[string]bool, len(items))
-	for _, item := range items {
+	out := append([]domain.AgentConfig(nil), items...)
+	for index, item := range out {
 		if item.BuiltInKey != "" {
 			seen[item.BuiltInKey] = true
 		}
 		seen[item.ID] = true
+		if defaultAgent, ok := defaultByKey[item.BuiltInKey]; ok {
+			out[index].Toolbox = fillMissingBuiltinToolbox(item.Toolbox, defaultAgent.Toolbox)
+		}
 	}
-	out := append([]domain.AgentConfig(nil), items...)
 	for _, item := range defaults {
 		if seen[item.BuiltInKey] || seen[item.ID] {
 			continue
 		}
 		out = append(out, item)
 	}
+	return out
+}
+
+func fillMissingBuiltinToolbox(current domain.AgentToolboxConfig, defaults domain.AgentToolboxConfig) domain.AgentToolboxConfig {
+	if len(current.Tools) == 0 {
+		current.Tools = cloneStrings(defaults.Tools)
+	}
+	if len(current.Skills) == 0 {
+		current.Skills = cloneStrings(defaults.Skills)
+	}
+	if len(current.MCPServers) == 0 {
+		current.MCPServers = cloneStrings(defaults.MCPServers)
+	}
+	return current
+}
+
+func cloneStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]string, len(values))
+	copy(out, values)
 	return out
 }

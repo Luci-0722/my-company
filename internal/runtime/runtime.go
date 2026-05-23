@@ -864,7 +864,7 @@ func agentAllowsCapability(enabled []string, name string) bool {
 		return false
 	}
 	set := normalizeToolSet(enabled)
-	return len(set) == 0 || set["*"] || set[name]
+	return set["*"] || set[name]
 }
 
 func normalizeToolSet(names []string) map[string]bool {

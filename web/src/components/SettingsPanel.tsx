@@ -624,7 +624,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       return;
     }
     const all = key === 'tools' ? toolOptions.map((item) => item.name) : key === 'skills' ? skillOptions.map((item) => item.name) : mcpServers.map((item) => item.name);
-    const current = (active.toolbox[key] || []).length === 0 ? all : active.toolbox[key] || [];
+    const current = (active.toolbox[key] || []).includes('*') ? all : active.toolbox[key] || [];
     const next = enabled ? [...new Set([...current, value])] : current.filter((item) => item !== value);
     updateActiveAgent({ toolbox: { ...active.toolbox, [key]: next } });
   }
@@ -739,14 +739,19 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const toolboxRows: Array<{ key: AgentToolboxTab; label: string; total: number; selected: number }> = activeAgentConfig ? [
     { key: 'tools', label: 'Tools', total: toolOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.tools, toolOptions.length) },
     { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
-    { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length, false) },
+    { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length) },
   ] : [];
 
-  function enabledCapabilityCount(values: string[] | undefined, total: number, emptyMeansAll = true) {
-    if (!values || values.length === 0) {
-      return emptyMeansAll ? total : 0;
+  function capabilityEnabled(values: string[] | undefined, name: string) {
+    const enabled = values || [];
+    return enabled.includes('*') || enabled.includes(name);
+  }
+
+  function enabledCapabilityCount(values: string[] | undefined, total: number) {
+    if ((values || []).includes('*')) {
+      return total;
     }
-    return values.length;
+    return values?.length || 0;
   }
 
   return (
@@ -1571,13 +1576,13 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
               </div>
               <div className="agent-check-list agent-check-list-wide toolbox-dialog-list">
                 {agentToolboxDialog === 'tools' && toolOptions.map((tool) => (
-                  <label key={tool.name}><input type="checkbox" checked={tool.name === 'list_agents' || (activeAgentConfig.toolbox.tools || []).includes(tool.name) || (activeAgentConfig.toolbox.tools || []).length === 0} disabled={tool.name === 'list_agents'} onChange={(event) => updateActiveAgentToolbox('tools', tool.name, event.target.checked)} />{tool.name}</label>
+                  <label key={tool.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.tools, tool.name)} onChange={(event) => updateActiveAgentToolbox('tools', tool.name, event.target.checked)} />{tool.name}</label>
                 ))}
                 {agentToolboxDialog === 'skills' && skillOptions.map((skill) => (
-                  <label key={skill.name}><input type="checkbox" checked={(activeAgentConfig.toolbox.skills || []).includes(skill.name) || (activeAgentConfig.toolbox.skills || []).length === 0} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
+                  <label key={skill.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.skills, skill.name)} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
                 ))}
                 {agentToolboxDialog === 'mcpServers' && mcpServers.map((server) => (
-                  <label key={server.name}><input type="checkbox" checked={(activeAgentConfig.toolbox.mcpServers || []).includes(server.name)} onChange={(event) => updateActiveAgentToolbox('mcpServers', server.name, event.target.checked)} />{server.name}</label>
+                  <label key={server.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.mcpServers, server.name)} onChange={(event) => updateActiveAgentToolbox('mcpServers', server.name, event.target.checked)} />{server.name}</label>
                 ))}
                 {agentToolboxDialog === 'mcpServers' && mcpServers.length === 0 && (
                   <span className="agent-check-empty">暂无已配置 MCP 服务器</span>
