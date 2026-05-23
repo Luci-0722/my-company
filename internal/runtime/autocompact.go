@@ -31,7 +31,7 @@ type AutoCompactConfig struct {
 }
 
 func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
-	config := r.autoCompactConfig()
+	config := r.autoCompactConfig(state.ContextWindow)
 	if !config.Enabled || r.autoCompactFailures >= config.MaxConsecutiveFailures {
 		return messages, nil
 	}
@@ -63,8 +63,11 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 	return compacted, nil
 }
 
-func (r *Runtime) autoCompactConfig() AutoCompactConfig {
+func (r *Runtime) autoCompactConfig(contextWindow int64) AutoCompactConfig {
 	config := r.AutoCompact
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = int(contextWindow)
+	}
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = int(r.ContextWindow)
 	}

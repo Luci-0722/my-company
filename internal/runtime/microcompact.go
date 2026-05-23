@@ -39,8 +39,8 @@ type MicrocompactConfig struct {
 	CompressibleTools   []string
 }
 
-func (r *Runtime) microcompactMessages(messages []domain.Message) []domain.Message {
-	config := r.microcompactConfig()
+func (r *Runtime) microcompactMessages(messages []domain.Message, contextWindow int64) []domain.Message {
+	config := r.microcompactConfig(contextWindow)
 	if !config.Enabled || r.microcompactDisabled {
 		return messages
 	}
@@ -64,10 +64,13 @@ func (r *Runtime) microcompactMessages(messages []domain.Message) []domain.Messa
 	return compressed
 }
 
-func (r *Runtime) microcompactConfig() MicrocompactConfig {
+func (r *Runtime) microcompactConfig(contextWindow int64) MicrocompactConfig {
 	config := r.Microcompact
 	if !config.Enabled {
 		config.Enabled = true
+	}
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = int(contextWindow)
 	}
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = int(r.ContextWindow)

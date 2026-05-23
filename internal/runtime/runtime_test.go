@@ -174,6 +174,43 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 	}
 }
 
+func TestMicrocompactUsesRunContextWindow(t *testing.T) {
+	messages := []domain.Message{
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: "old-tool", Name: "read", Content: strings.Repeat("old-line\n", 120)},
+			Content:        textContent(strings.Repeat("old-line\n", 120)),
+		},
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: "recent-tool", Name: "read", Content: strings.Repeat("recent-line\n", 120)},
+			Content:        textContent(strings.Repeat("recent-line\n", 120)),
+		},
+	}
+	runtime := Runtime{
+		Microcompact: MicrocompactConfig{
+			Enabled:             true,
+			TriggerTokenPercent: 0.5,
+			KeepRecentTools:     1,
+			MinReductionPercent: 0.01,
+			CompressibleTools:   []string{"read"},
+		},
+	}
+	compressed := runtime.microcompactMessages(messages, 100)
+	if compressed[0].ToolResult == nil || !strings.Contains(compressed[0].ToolResult.Content, "...[裁剪") {
+		t.Fatalf("old tool was not pruned with run context window: %#v", compressed[0].ToolResult)
+	}
+	if compressed[1].ToolResult == nil || strings.Contains(compressed[1].ToolResult.Content, "...[裁剪") {
+		t.Fatalf("recent tool should not be pruned: %#v", compressed[1].ToolResult)
+	}
+}
+
 func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -233,6 +270,41 @@ func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 	donePayload, ok := bus.Events()[2].Payload.(map[string]any)
 	if !ok || donePayload["strategy"] != "heuristic_summary" {
 		t.Fatalf("done payload = %#v", bus.Events()[2].Payload)
+	}
+}
+
+func TestAutoCompactUsesRunContextWindow(t *testing.T) {
+	ctx := context.Background()
+	conversation := domain.Conversation{ID: "conv-1"}
+	messages := []domain.Message{}
+	for i := 0; i < 10; i++ {
+		messages = append(messages, domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: conversation.ID,
+			AgentID:        "main",
+			Role:           domain.RoleUser,
+			Content:        textContent(strings.Repeat(fmt.Sprintf("old message %d ", i), 80)),
+			CreatedAt:      time.Now().UTC(),
+		})
+	}
+	runtime := Runtime{AutoCompact: AutoCompactConfig{
+		Enabled:              true,
+		TriggerPercent:       0.01,
+		ReservedOutputTokens: 1,
+		BufferTokens:         1,
+		KeepRecentMessages:   2,
+	}}
+	state := &domain.AgentState{
+		Conversation:  conversation,
+		Run:           domain.Run{ID: "run-1"},
+		ContextWindow: 100,
+	}
+	compacted, err := runtime.autoCompactMessages(ctx, state, messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compacted) >= len(messages) {
+		t.Fatalf("messages were not compacted with run context window: %d >= %d", len(compacted), len(messages))
 	}
 }
 

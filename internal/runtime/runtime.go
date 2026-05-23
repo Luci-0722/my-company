@@ -408,7 +408,7 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	if err != nil {
 		return nil, err
 	}
-	baseMessages = r.microcompactMessages(baseMessages)
+	baseMessages = r.microcompactMessages(baseMessages, state.ContextWindow)
 	baseMessages = sanitizeToolMessageSequence(baseMessages)
 	systemText := r.systemPrompt(state)
 	if systemText == "" {
