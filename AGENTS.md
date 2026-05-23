@@ -37,6 +37,7 @@
 
 4. 编译发布产物
    - 先确保前端已经构建完成，因为 Go 程序会内嵌 `web/dist`。
+   - 本机命令行的 `nocode` 指向 `dist/darwin-arm64/nocode`，需要在命令行验证最新版本时，编译到这个位置，不要只编译到项目根目录的 `nocode`。
    - Windows x64：
      ```bash
      GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/windows-amd64/nocode.exe ./cmd/nocode
