@@ -12,6 +12,7 @@ import (
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 // Server 承载 NoCode Go 后端的 HTTP API。
@@ -32,10 +33,9 @@ type Server struct {
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
 	inbox := newAgentInbox(rt)
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt}
-	if rt != nil {
-		rt.DeliverAgentMessage = func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string) (domain.ID, domain.ID, error) {
-			result, err := messageGateway.DeliverAgentMessage(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content)
-			return result.MessageID, result.RunID, err
+	if rt != nil && rt.Tools != nil {
+		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
+			rt.Tools = registry.With(tools.SendAgentMessageTool{Gateway: messageGateway})
 		}
 	}
 	return &Server{

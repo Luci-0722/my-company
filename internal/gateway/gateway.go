@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,12 +19,6 @@ type Service struct {
 	Events  events.Publisher
 	Inbox   runtime.AgentInbox
 	Runtime *runtime.Runtime
-}
-
-// AgentMessageResult 描述 Agent 间消息的投递结果。
-type AgentMessageResult struct {
-	MessageID domain.ID
-	RunID     domain.ID
 }
 
 // UserMessageResult 描述用户消息的投递结果。
@@ -64,25 +59,25 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
-func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string) (AgentMessageResult, error) {
+func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
-		return AgentMessageResult{}, fmt.Errorf("missing conversation gateway")
+		return "", "", fmt.Errorf("missing conversation gateway")
 	}
 	targetAgentID = strings.TrimSpace(targetAgentID)
 	content = strings.TrimSpace(content)
 	if targetAgentID == "" {
-		return AgentMessageResult{}, fmt.Errorf("target_agent_id is required")
+		return "", "", fmt.Errorf("target_agent_id is required")
 	}
 	if content == "" {
-		return AgentMessageResult{}, fmt.Errorf("content is required")
+		return "", "", fmt.Errorf("content is required")
 	}
 	conversation, err := s.Store.GetConversation(ctx, conversationID)
 	if err != nil {
-		return AgentMessageResult{}, err
+		return "", "", err
 	}
 	target, ok := findConversationAgent(conversation.Agents, targetAgentID)
 	if !ok {
-		return AgentMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
+		return "", "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}
 	sourceName := fromAgent.Name
 	if sourceName == "" {
@@ -98,16 +93,16 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: fmt.Sprintf("<system message> 收到来自 %q 的消息。可使用工具 %q 查看消息。from_agent_id=%s message_id=%s", sourceName, "read_agent_message", fromAgent.ID, message.ID),
+		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, metadata),
 	}}
-	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content); err != nil {
-		return AgentMessageResult{}, err
+	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, metadata); err != nil {
+		return "", "", err
 	}
 	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", "")
 	if err != nil {
-		return AgentMessageResult{}, err
+		return "", "", err
 	}
-	return AgentMessageResult{MessageID: message.ID, RunID: runID}, nil
+	return message.ID, runID, nil
 }
 
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
@@ -157,25 +152,29 @@ func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, 
 	return false
 }
 
-func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string) error {
+func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, metadata map[string]any) error {
 	sourceName := fromAgent.Name
 	if sourceName == "" {
 		sourceName = fromAgent.ID
+	}
+	payload := map[string]any{
+		"messageId":     messageID,
+		"fromAgentId":   fromAgent.ID,
+		"fromAgentName": sourceName,
+		"toAgentId":     target.ID,
+		"toAgentName":   target.Name,
+		"content":       content,
+	}
+	if len(metadata) > 0 {
+		payload["metadata"] = cloneMetadata(metadata)
 	}
 	event := domain.Event{
 		ID:             domain.NewID("evt"),
 		Type:           domain.EventAgentMessageDelivered,
 		RunID:          sourceRunID,
 		ConversationID: conversationID,
-		Payload: map[string]any{
-			"messageId":     messageID,
-			"fromAgentId":   fromAgent.ID,
-			"fromAgentName": sourceName,
-			"toAgentId":     target.ID,
-			"toAgentName":   target.Name,
-			"content":       content,
-		},
-		CreatedAt: time.Now().UTC(),
+		Payload:        payload,
+		CreatedAt:      time.Now().UTC(),
 	}
 	if err := s.Store.AppendEvent(ctx, event); err != nil {
 		return err
@@ -184,6 +183,38 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 		return s.Events.Publish(ctx, event)
 	}
 	return nil
+}
+
+func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID domain.ID, metadata map[string]any) string {
+	notice := fmt.Sprintf("<system message> 收到来自 %q 的消息。可使用工具 %q 查看消息。from_agent_id=%s message_id=%s", sourceName, "read_agent_message", fromAgentID, messageID)
+	if len(metadata) == 0 {
+		return notice
+	}
+	return notice + "\nmetadata:\n" + renderMetadataLines(metadata)
+}
+
+func renderMetadataLines(metadata map[string]any) string {
+	keys := make([]string, 0, len(metadata))
+	for key := range metadata {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	lines := make([]string, 0, len(keys))
+	for _, key := range keys {
+		lines = append(lines, fmt.Sprintf("- %s: %v", key, metadata[key]))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func cloneMetadata(metadata map[string]any) map[string]any {
+	if len(metadata) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(metadata))
+	for key, value := range metadata {
+		out[key] = value
+	}
+	return out
 }
 
 func findConversationAgent(agents []domain.ConversationAgent, id string) (domain.ConversationAgent, bool) {

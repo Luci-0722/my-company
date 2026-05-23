@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -119,7 +120,14 @@ func (ListAgentsTool) Execute(ctx context.Context, exec Execution) (domain.ToolR
 }
 
 // SendAgentMessageTool 向同一会话中的另一个 Agent 投递消息通知。
-type SendAgentMessageTool struct{}
+type SendAgentMessageTool struct {
+	Gateway AgentMessageGateway
+}
+
+// AgentMessageGateway 投递同一会话内的 Agent 间消息。
+type AgentMessageGateway interface {
+	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error)
+}
 
 // Spec 返回工具规格。
 func (SendAgentMessageTool) Spec() Spec {
@@ -132,6 +140,7 @@ func (SendAgentMessageTool) Spec() Spec {
 			"properties": map[string]any{
 				"target_agent_id": map[string]any{"type": "string", "description": "目标 Agent ID。"},
 				"content":         map[string]any{"type": "string", "description": "要发送的消息正文。"},
+				"need_reply":      map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
 			},
 			"required": []string{"target_agent_id", "content"},
 		},
@@ -139,7 +148,7 @@ func (SendAgentMessageTool) Spec() Spec {
 }
 
 // Execute 执行工具。
-func (SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	targetAgentID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_id", "targetAgentId", "agent_id", "agentId"))
 	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
 	if targetAgentID == "" {
@@ -159,10 +168,11 @@ func (SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 	if _, ok := findConversationAgent(conversation.Agents, targetAgentID); !ok {
 		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentID, InviteAgentToolName)
 	}
-	if exec.DeliverAgentMessage == nil {
+	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
-	messageID, startedRunID, err := exec.DeliverAgentMessage(ctx, targetAgentID, content)
+	metadata := agentMessageMetadata(exec.Call.Arguments)
+	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgentID, content, metadata)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -221,10 +231,59 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["fromAgentId"]) != fromAgentID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
 				continue
 			}
-			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprint(payload["content"])}, nil
+			content := fmt.Sprint(payload["content"])
+			if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
+				content += "\n\nmetadata:\n" + renderMetadataLines(metadata)
+			}
+			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 		}
 	}
 	return domain.ToolResult{}, fmt.Errorf("message %s not found for Agent %s", messageID, exec.AgentConfig.ID)
+}
+
+func agentMessageMetadata(values map[string]any) map[string]any {
+	out := map[string]any{}
+	if value, ok := boolArgAny(values, "need_reply", "needReply"); ok {
+		out["need_reply"] = value
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func boolArgAny(values map[string]any, keys ...string) (bool, bool) {
+	for _, key := range keys {
+		value, ok := values[key]
+		if !ok {
+			continue
+		}
+		switch typed := value.(type) {
+		case bool:
+			return typed, true
+		case string:
+			switch strings.ToLower(strings.TrimSpace(typed)) {
+			case "true", "1", "yes", "y":
+				return true, true
+			case "false", "0", "no", "n":
+				return false, true
+			}
+		}
+	}
+	return false, false
+}
+
+func renderMetadataLines(metadata map[string]any) string {
+	keys := make([]string, 0, len(metadata))
+	for key := range metadata {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	lines := make([]string, 0, len(keys))
+	for _, key := range keys {
+		lines = append(lines, fmt.Sprintf("- %s: %v", key, metadata[key]))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func stringArgAny(values map[string]any, keys ...string) string {

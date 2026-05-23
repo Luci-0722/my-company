@@ -127,15 +127,13 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	}
 	var deliveredTarget string
 	var deliveredContent string
+	var deliveredMetadata map[string]any
 	deliveredMessageID := domain.ID("msg-delivered")
-	exec := Execution{
-		Conversation: conversation,
-		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
-		RunID:        "run-1",
-		Store:        mem,
-		DeliverAgentMessage: func(ctx context.Context, targetAgentID string, content string) (domain.ID, domain.ID, error) {
+	gateway := fakeAgentMessageGateway{
+		deliver: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
 			deliveredTarget = targetAgentID
 			deliveredContent = content
+			deliveredMetadata = metadata
 			if err := mem.AppendEvent(ctx, domain.Event{
 				ID:             domain.NewID("evt"),
 				Type:           domain.EventAgentMessageDelivered,
@@ -146,6 +144,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 					"toAgentId":   targetAgentID,
 					"fromAgentId": "main",
 					"content":     content,
+					"metadata":    metadata,
 				},
 				CreatedAt: time.Now().UTC(),
 			}); err != nil {
@@ -154,15 +153,22 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 			return deliveredMessageID, "run-2", nil
 		},
 	}
-	sendResult, err := SendAgentMessageTool{}.Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	sendResult, err := (SendAgentMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
 		"target_agent_id": "explorer-1",
 		"content":         "看一下目录",
+		"need_reply":      true,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deliveredTarget != "explorer-1" || deliveredContent != "看一下目录" || !strings.Contains(sendResult.Content, "run_id=run-2") {
-		t.Fatalf("sendResult=%q deliveredTarget=%s deliveredContent=%s", sendResult.Content, deliveredTarget, deliveredContent)
+	if deliveredTarget != "explorer-1" || deliveredContent != "看一下目录" || deliveredMetadata["need_reply"] != true || !strings.Contains(sendResult.Content, "run_id=run-2") {
+		t.Fatalf("sendResult=%q deliveredTarget=%s deliveredContent=%s metadata=%#v", sendResult.Content, deliveredTarget, deliveredContent, deliveredMetadata)
 	}
 	readExec := exec
 	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
@@ -173,7 +179,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if readResult.Content != "看一下目录" {
+	if !strings.Contains(readResult.Content, "看一下目录") || !strings.Contains(readResult.Content, "need_reply: true") {
 		t.Fatalf("read result = %q", readResult.Content)
 	}
 }
@@ -205,13 +211,24 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	_, err := SendAgentMessageTool{}.Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
+	_, err := (SendAgentMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
 		"target_agent_id": "explorer",
 		"content":         "看一下这里",
 	}))
 	if err == nil || !strings.Contains(err.Error(), "not in the current discussion") {
 		t.Fatalf("expected uninvited target error, got %v", err)
 	}
+}
+
+type fakeAgentMessageGateway struct {
+	deliver func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error)
+}
+
+func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
+	if g.deliver == nil {
+		return "", "", nil
+	}
+	return g.deliver(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content, metadata)
 }
 
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {

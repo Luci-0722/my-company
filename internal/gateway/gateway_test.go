@@ -20,12 +20,12 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	rt := &runtime.Runtime{Store: mem}
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
 
-	result, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "探索目录")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "探索目录", map[string]any{"need_reply": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.MessageID == "" || result.RunID == "" {
-		t.Fatalf("result = %#v", result)
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {
@@ -34,7 +34,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if len(messages) != 1 || messages[0].AgentID != "explorer-1" || messages[0].Role != domain.RoleUser {
 		t.Fatalf("messages = %#v", messages)
 	}
-	if got := messages[0].Content[0].Text; !strings.HasPrefix(got, "<system message>") {
+	if got := messages[0].Content[0].Text; !strings.HasPrefix(got, "<system message>") || !strings.Contains(got, "need_reply: true") {
 		t.Fatalf("message content = %q", got)
 	}
 	events := bus.Events()
@@ -53,12 +53,12 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "继续探索")
+	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "继续探索", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.RunID != "" {
-		t.Fatalf("running agent should not start another run: %#v", result)
+	if runID != "" {
+		t.Fatalf("running agent should not start another run: %s", runID)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {
