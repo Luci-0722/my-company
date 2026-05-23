@@ -121,6 +121,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [channelSaving, setChannelSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const savedAgentRef = useRef('');
+  const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
@@ -284,6 +286,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     loadAgentSettings()
       .then((settings) => {
         setAgentSettings(settings);
+        savedAgentRef.current = JSON.stringify(settings);
         setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
       })
       .catch((caught) => setError(String(caught)));
@@ -663,6 +666,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     try {
       const settings = await saveAgentSettings(withDefaultAgentPromptSource(agentSettings));
       setAgentSettings(settings);
+      savedAgentRef.current = JSON.stringify(settings);
       const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.defaultAgentId || settings.items[0]?.id || 'main';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
@@ -686,6 +690,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     try {
       const settings = await resetAgentSettings();
       setAgentSettings(settings);
+      savedAgentRef.current = JSON.stringify(settings);
       setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
       onAgentsSaved(settings);
       setMessage('Agent 配置已恢复为默认');
@@ -1318,7 +1323,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </div>
 
                       <div className="settings-actions">
-                        <button className="primary-button" type="submit" disabled={agentSaving}>
+                        <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
                           {agentSaving ? '保存中...' : '保存 Agent 设置'}
                         </button>
                       </div>

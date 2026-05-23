@@ -621,6 +621,11 @@ body.resizing-sidebar {
   opacity: 0.48;
 }
 
+.primary-button.dirty {
+  border-color: #3276c4;
+  box-shadow: 0 0 0 1px #3276c4;
+}
+
 .secondary-button {
   border: 1px solid #cfcfc7;
   background: #ffffff;

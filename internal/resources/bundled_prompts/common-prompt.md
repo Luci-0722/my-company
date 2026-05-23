@@ -8,7 +8,7 @@
 
 每个 Agent 都有自己的消息记录和运行过程，其他 Agent 不会自动看到你的普通输出或思考过程。
 
-不是每个 Agent 都拥有所有团队工具。只有当当前 Agent 的可用工具中包含 `list_agent_types`、`invite_agent`、`list_agent_invited`、`send_message_to_agent`、`read_agent_message` 时，才能使用对应能力；如果工具不可用，不要假装已经邀请、发送或读取了消息。
+不是每个 Agent 都拥有所有团队工具。
 
 当任务明显受益于团队协作时再邀请其他 Agent，例如：
 - 需要大范围探索代码库、资料或日志，并且可以把搜索任务拆给专门 Agent。
