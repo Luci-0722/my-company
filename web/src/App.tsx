@@ -447,19 +447,11 @@ function replayConversation(
     return !run.events.some((event) => event.type === 'assistant.delta');
   }
 
-  function savedAssistantMessageToItem(message: Message): TimelineItem {
-    const item = messageToItem(message);
-    if (item.kind === 'message' && !item.content.trim() && item.thinkingContent?.trim()) {
-      return { ...item, content: item.thinkingContent, thinkingContent: undefined, showingThinking: false };
-    }
-    return item;
-  }
-
   function replaySavedAssistantMessage(message: Message) {
     if (!shouldReplaySavedAssistantMessage(message)) {
       return;
     }
-    items.push(savedAssistantMessageToItem(message));
+    items.push(messageToItem(message));
     replayedMessageIds.add(message.id);
     resetMessageCursors();
   }
