@@ -225,34 +225,6 @@ func TestNormalizeRipgrepWindowsPaths(t *testing.T) {
 	}
 }
 
-func TestListDirSupportsRecursiveAndLimit(t *testing.T) {
-	workspace := t.TempDir()
-	writeTestFile(t, workspace, "src/app.go", "package main\n")
-	writeTestFile(t, workspace, "src/nested/lib.go", "package nested\n")
-
-	result, err := ListDirTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-list",
-			Name: "list_dir",
-			Arguments: map[string]any{
-				"path":        ".",
-				"recursive":   true,
-				"max_entries": float64(2),
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "src/") {
-		t.Fatalf("expected recursive listing to include src directory, got %q", result.Content)
-	}
-	if !strings.Contains(result.Content, "结果已截断") {
-		t.Fatalf("expected limit suffix, got %q", result.Content)
-	}
-}
-
 func writeTestFile(t *testing.T, workspace string, rel string, content string) {
 	t.Helper()
 	path := filepath.Join(workspace, rel)

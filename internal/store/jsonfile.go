@@ -31,7 +31,6 @@ var settingsToolNames = []string{
 	"list_agents",
 	"send_message_to_agent",
 	"read_agent_message",
-	"list_dir",
 	"read",
 	"write",
 	"edit",

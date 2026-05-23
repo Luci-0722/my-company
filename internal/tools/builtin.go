@@ -17,7 +17,6 @@ func Builtins() []Tool {
 		ListAgentsTool{},
 		SendAgentMessageTool{},
 		ReadAgentMessageTool{},
-		ListDirTool{},
 		ReadTool{},
 		WriteTool{},
 		EditTool{},
@@ -57,51 +56,6 @@ func (EchoTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
 		Content:    text,
-	}, nil
-}
-
-// ListDirTool 列出工作区内目录内容。
-type ListDirTool struct{}
-
-// Spec 返回工具规格。
-func (ListDirTool) Spec() Spec {
-	return Spec{
-		Name:           "list_dir",
-		Description:    "列出工作区内某个目录的内容。",
-		PermissionMode: PermissionReadonly,
-		Parameters: objectSchema(map[string]any{
-			"path":        map[string]any{"type": "string", "description": "相对工作区的目录路径，默认为当前工作区。"},
-			"recursive":   map[string]any{"type": "boolean", "description": "是否递归列出子目录。"},
-			"max_entries": map[string]any{"type": "integer", "description": "最多返回多少条，默认 200。"},
-		}, nil),
-	}
-}
-
-// Execute 执行工具。
-func (ListDirTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	target, err := resolveWorkspacePath(exec.WorkspacePath, stringArg(exec.Call.Arguments, "path"))
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	lines, err := listWorkspaceEntries(
-		exec.WorkspacePath,
-		target,
-		boolArg(exec.Call.Arguments, "recursive"),
-		intArg(exec.Call.Arguments, "max_entries", 200),
-	)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "目录为空。")
-	}
-	return domain.ToolResult{
-		ToolCallID: exec.Call.ID,
-		Name:       exec.Call.Name,
-		Content:    strings.Join(lines, "\n"),
 	}, nil
 }
 

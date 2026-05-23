@@ -75,7 +75,6 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 第一批内建工具包含：
 
 - `echo`：原样返回文本，用于验证工具链路。
-- `list_dir`：列出工作区内目录，支持 `recursive` 和 `max_entries`。
 - `read`：读取工作区内文本文件并返回带行号的范围。
 - `write`：覆盖写入工作区内文本文件，权限模式为 `ask`。
 - `edit`：基于精确文本匹配编辑文件，权限模式为 `ask`。

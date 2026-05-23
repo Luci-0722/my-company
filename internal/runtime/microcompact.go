@@ -19,7 +19,6 @@ const (
 
 var defaultCompressibleTools = []string{
 	"glob",
-	"list_dir",
 	"grep",
 	"edit",
 	"web_search",

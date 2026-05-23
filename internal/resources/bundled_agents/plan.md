@@ -9,7 +9,6 @@ tools:
   - read
   - glob
   - grep
-  - list_dir
   - bash
   - web_search
   - web_fetch

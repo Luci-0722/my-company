@@ -89,7 +89,7 @@ func TestConvertMessagesIncludesReasoningContent(t *testing.T) {
 			ReasoningContent: "内部推理",
 			ToolCalls: []domain.ToolCall{{
 				ID:        "tool-1",
-				Name:      "list_dir",
+				Name:      "read",
 				Arguments: map[string]any{"path": "."},
 			}},
 		},
