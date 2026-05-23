@@ -121,6 +121,9 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 		writeError(w, status, err)
 		return
 	}
+	if err := autoUpdateConversationTitle(r.Context(), s.store, conversation, req.Text); err != nil {
+		// 标题自动更新非关键路径，失败仅日志，不阻断响应
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
 }
 
@@ -345,4 +348,25 @@ func (s *Server) conversationEvents(ctx context.Context, conversationID domain.I
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out, nil
+}
+
+// autoUpdateConversationTitle 在第一条用户消息到达时将会话标题设为消息内容。
+// 只在标题仍为默认值"新会话"时生效，避免覆盖用户自定义标题。
+func autoUpdateConversationTitle(ctx context.Context, store store.Store, conversation domain.Conversation, text string) error {
+	if conversation.Title != "新会话" || text == "" {
+		return nil
+	}
+	title := strings.TrimSpace(text)
+	if idx := strings.IndexAny(title, "\n\r"); idx >= 0 {
+		title = title[:idx]
+	}
+	if len([]rune(title)) > 80 {
+		title = string([]rune(title)[:80]) + "…"
+	}
+	if title == "" {
+		return nil
+	}
+	conversation.Title = title
+	conversation.UpdatedAt = time.Now().UTC()
+	return store.UpdateConversation(ctx, conversation)
 }

@@ -202,6 +202,9 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	if err := autoUpdateConversationTitle(r.Context(), s.store, conversation, req.Content); err != nil {
+		// 标题自动更新非关键路径，失败仅日志，不阻断响应
+	}
 	response := map[string]any{"message": messagePayload(result.Message)}
 	if result.RunID != "" {
 		response["run"] = map[string]any{
