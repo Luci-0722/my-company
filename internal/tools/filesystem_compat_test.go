@@ -48,6 +48,35 @@ func TestBashToolDoesNotWaitForBackgroundChildStdout(t *testing.T) {
 	}
 }
 
+func TestBashToolStoresLargeOutputInTempFile(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (BashTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-bash-large",
+			Name:      "bash",
+			Arguments: map[string]any{"command": "yes large-output | head -n 10000", "timeout": 10},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "完整输出已保存到:") {
+		t.Fatalf("expected temp file notice, got %q", result.Content)
+	}
+	path := strings.TrimSpace(result.Content[strings.Index(result.Content, "完整输出已保存到:")+len("完整输出已保存到:"):])
+	if newline := strings.IndexByte(path, '\n'); newline >= 0 {
+		path = strings.TrimSpace(path[:newline])
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read temp output: %v", err)
+	}
+	if len(data) <= readToolOutputLimit {
+		t.Fatalf("temp output too small: %d", len(data))
+	}
+}
+
 func TestReadToolReturnsNumberedRange(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "notes.txt", "alpha\nbeta\ngamma\n")

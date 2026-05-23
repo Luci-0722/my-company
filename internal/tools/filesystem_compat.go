@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -257,7 +258,6 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	cmd := exec.Command("sh", "-lc", command)
 	cmd.Dir = workspace
 	configureShellCommand(cmd)
-	var stdoutBuf bytes.Buffer
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("创建 stdout pipe 失败: %w", err)
@@ -266,19 +266,11 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	if err := cmd.Start(); err != nil {
 		return domain.ToolResult{}, fmt.Errorf("启动命令失败: %w", err)
 	}
-	// 用 bufio.Scanner 逐行读取，context 取消后 Read 会返回错误。
+	capture := newLimitedOutputCapture(readToolOutputLimit)
+	defer capture.Close()
 	done := make(chan struct{})
 	go func() {
-		scanner := bufio.NewReader(stdoutPipe)
-		for {
-			line, err := scanner.ReadString('\n')
-			if line != "" {
-				stdoutBuf.WriteString(line)
-			}
-			if err != nil {
-				break
-			}
-		}
+		_, _ = io.Copy(capture, stdoutPipe)
 		close(done)
 	}()
 	waitCh := make(chan error, 1)
@@ -295,7 +287,7 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	}
 	_ = stdoutPipe.Close()
 	<-done
-	content := trimToolOutput(stdoutBuf.String(), 64*1024)
+	content := capture.Result()
 	if runCtx.Err() == context.DeadlineExceeded {
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content + "\n\n[命令执行超时: " + timeout.String() + "]", IsError: true}, nil
 	}
@@ -303,6 +295,87 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
 	}
 	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
+}
+
+type limitedOutputCapture struct {
+	limit    int
+	total    int
+	head     bytes.Buffer
+	temp     *os.File
+	tempPath string
+}
+
+func newLimitedOutputCapture(limit int) *limitedOutputCapture {
+	if limit <= 0 {
+		limit = readToolOutputLimit
+	}
+	return &limitedOutputCapture{limit: limit}
+}
+
+func (c *limitedOutputCapture) Write(p []byte) (int, error) {
+	c.total += len(p)
+	if c.temp != nil {
+		if _, err := c.temp.Write(p); err != nil {
+			return 0, err
+		}
+		c.writeHead(p)
+		return len(p), nil
+	}
+	if c.head.Len()+len(p) <= c.limit {
+		_, _ = c.head.Write(p)
+		return len(p), nil
+	}
+	if err := c.openTemp(); err != nil {
+		c.writeHead(p)
+		return len(p), nil
+	}
+	if _, err := c.temp.Write(c.head.Bytes()); err != nil {
+		return 0, err
+	}
+	if _, err := c.temp.Write(p); err != nil {
+		return 0, err
+	}
+	c.writeHead(p)
+	return len(p), nil
+}
+
+func (c *limitedOutputCapture) openTemp() error {
+	file, err := os.CreateTemp("", "nocode-bash-*.log")
+	if err != nil {
+		return err
+	}
+	c.temp = file
+	c.tempPath = file.Name()
+	return nil
+}
+
+func (c *limitedOutputCapture) writeHead(p []byte) {
+	remaining := c.limit - c.head.Len()
+	if remaining <= 0 {
+		return
+	}
+	if len(p) > remaining {
+		p = p[:remaining]
+	}
+	_, _ = c.head.Write(p)
+}
+
+func (c *limitedOutputCapture) Result() string {
+	if c.temp == nil {
+		return c.head.String()
+	}
+	if err := c.temp.Sync(); err != nil {
+		return c.head.String()
+	}
+	return fmt.Sprintf("命令输出过大，仅显示前 %d bytes；完整输出已保存到: %s\n\n%s\n\n[原始输出大小 %d bytes]",
+		c.limit, c.tempPath, c.head.String(), c.total)
+}
+
+func (c *limitedOutputCapture) Close() error {
+	if c.temp == nil {
+		return nil
+	}
+	return c.temp.Close()
 }
 
 func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
