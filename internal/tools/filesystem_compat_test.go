@@ -61,7 +61,7 @@ func TestBashToolStoresLargeOutputInTempFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Content, "完整输出已保存到:") {
+	if !strings.Contains(result.Content, "完整输出已保存到:") || !strings.Contains(result.Content, "[输出结尾]") {
 		t.Fatalf("expected temp file notice, got %q", result.Content)
 	}
 	path := strings.TrimSpace(result.Content[strings.Index(result.Content, "完整输出已保存到:")+len("完整输出已保存到:"):])
@@ -74,6 +74,27 @@ func TestBashToolStoresLargeOutputInTempFile(t *testing.T) {
 	}
 	if len(data) <= readToolOutputLimit {
 		t.Fatalf("temp output too small: %d", len(data))
+	}
+}
+
+func TestBashToolLargeOutputShowsHeadAndTail(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (BashTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-bash-head-tail",
+			Name:      "bash",
+			Arguments: map[string]any{"command": "printf 'FIRST-LINE\\n'; yes middle-output | head -n 10000; printf 'LAST-LINE\\n'", "timeout": 10},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "FIRST-LINE") {
+		t.Fatalf("expected head content, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "LAST-LINE") {
+		t.Fatalf("expected tail content, got %q", result.Content)
 	}
 }
 

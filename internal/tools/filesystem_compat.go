@@ -305,18 +305,27 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 }
 
 type limitedOutputCapture struct {
-	limit    int
-	total    int
-	head     bytes.Buffer
-	temp     *os.File
-	tempPath string
+	limit     int
+	headLimit int
+	tailLimit int
+	total     int
+	full      bytes.Buffer
+	head      bytes.Buffer
+	tail      []byte
+	temp      *os.File
+	tempPath  string
 }
 
 func newLimitedOutputCapture(limit int) *limitedOutputCapture {
 	if limit <= 0 {
 		limit = readToolOutputLimit
 	}
-	return &limitedOutputCapture{limit: limit}
+	headLimit := limit / 2
+	return &limitedOutputCapture{
+		limit:     limit,
+		headLimit: headLimit,
+		tailLimit: limit - headLimit,
+	}
 }
 
 func (c *limitedOutputCapture) Write(p []byte) (int, error) {
@@ -325,24 +334,29 @@ func (c *limitedOutputCapture) Write(p []byte) (int, error) {
 		if _, err := c.temp.Write(p); err != nil {
 			return 0, err
 		}
-		c.writeHead(p)
+		c.writeTail(p)
 		return len(p), nil
 	}
-	if c.head.Len()+len(p) <= c.limit {
-		_, _ = c.head.Write(p)
+	if c.total <= c.limit {
+		_, _ = c.full.Write(p)
 		return len(p), nil
 	}
 	if err := c.openTemp(); err != nil {
-		c.writeHead(p)
+		_, _ = c.full.Write(p)
 		return len(p), nil
 	}
-	if _, err := c.temp.Write(c.head.Bytes()); err != nil {
+	existing := c.full.Bytes()
+	if _, err := c.temp.Write(existing); err != nil {
 		return 0, err
 	}
 	if _, err := c.temp.Write(p); err != nil {
 		return 0, err
 	}
+	c.writeHead(existing)
 	c.writeHead(p)
+	c.writeTail(existing)
+	c.writeTail(p)
+	c.full.Reset()
 	return len(p), nil
 }
 
@@ -357,7 +371,7 @@ func (c *limitedOutputCapture) openTemp() error {
 }
 
 func (c *limitedOutputCapture) writeHead(p []byte) {
-	remaining := c.limit - c.head.Len()
+	remaining := c.headLimit - c.head.Len()
 	if remaining <= 0 {
 		return
 	}
@@ -367,15 +381,29 @@ func (c *limitedOutputCapture) writeHead(p []byte) {
 	_, _ = c.head.Write(p)
 }
 
+func (c *limitedOutputCapture) writeTail(p []byte) {
+	if c.tailLimit <= 0 || len(p) == 0 {
+		return
+	}
+	if len(p) >= c.tailLimit {
+		c.tail = append(c.tail[:0], p[len(p)-c.tailLimit:]...)
+		return
+	}
+	c.tail = append(c.tail, p...)
+	if len(c.tail) > c.tailLimit {
+		c.tail = append(c.tail[:0], c.tail[len(c.tail)-c.tailLimit:]...)
+	}
+}
+
 func (c *limitedOutputCapture) Result() string {
 	if c.temp == nil {
-		return c.head.String()
+		return c.full.String()
 	}
 	if err := c.temp.Sync(); err != nil {
 		return c.head.String()
 	}
-	return fmt.Sprintf("命令输出过大，仅显示前 %d bytes；完整输出已保存到: %s\n\n%s\n\n[原始输出大小 %d bytes]",
-		c.limit, c.tempPath, c.head.String(), c.total)
+	return fmt.Sprintf("命令输出过大，仅显示前 %d bytes 和后 %d bytes；完整输出已保存到: %s\n\n[输出开头]\n%s\n\n[中间输出已省略]\n\n[输出结尾]\n%s\n\n[原始输出大小 %d bytes]",
+		c.headLimit, c.tailLimit, c.tempPath, c.head.String(), string(c.tail), c.total)
 }
 
 func (c *limitedOutputCapture) Close() error {
