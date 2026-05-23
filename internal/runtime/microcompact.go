@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -39,29 +40,42 @@ type MicrocompactConfig struct {
 	CompressibleTools   []string
 }
 
-func (r *Runtime) microcompactMessages(messages []domain.Message, contextWindow int64) []domain.Message {
+func (r *Runtime) microcompactMessages(ctx context.Context, messages []domain.Message, contextWindow int64) ([]domain.Message, error) {
 	config := r.microcompactConfig(contextWindow)
 	if !config.Enabled || r.microcompactDisabled {
-		return messages
+		return messages, nil
 	}
-	if estimateMessageTokens(messages) < int(float64(config.ContextWindow)*config.TriggerTokenPercent) {
-		return messages
+	tokens, err := estimateMessageTokens(ctx, messages)
+	if err != nil {
+		return nil, err
 	}
-	ids := collectToolIDsToPrune(messages, config.compressibleToolSet(), config.KeepRecentTools)
+	if tokens < int(float64(config.ContextWindow)*config.TriggerTokenPercent) {
+		return messages, nil
+	}
+	ids, err := collectToolIDsToPrune(ctx, messages, config.compressibleToolSet(), config.KeepRecentTools)
+	if err != nil {
+		return nil, err
+	}
 	if len(ids) == 0 {
 		r.microcompactDisabled = true
-		return messages
+		return messages, nil
 	}
-	preTokens := estimateMessageTokens(messages)
-	compressed := pruneToolResults(messages, ids)
-	postTokens := estimateMessageTokens(compressed)
+	preTokens := tokens
+	compressed, err := pruneToolResults(ctx, messages, ids)
+	if err != nil {
+		return nil, err
+	}
+	postTokens, err := estimateMessageTokens(ctx, compressed)
+	if err != nil {
+		return nil, err
+	}
 	if preTokens > 0 {
 		reduction := float64(preTokens-postTokens) / float64(preTokens)
 		if reduction < config.MinReductionPercent {
 			r.microcompactDisabled = true
 		}
 	}
-	return compressed
+	return compressed, nil
 }
 
 func (r *Runtime) microcompactConfig(contextWindow int64) MicrocompactConfig {
@@ -104,9 +118,12 @@ func (c MicrocompactConfig) compressibleToolSet() map[string]bool {
 	return out
 }
 
-func collectToolIDsToPrune(messages []domain.Message, compressible map[string]bool, keepRecent int) map[domain.ID]bool {
+func collectToolIDsToPrune(ctx context.Context, messages []domain.Message, compressible map[string]bool, keepRecent int) (map[domain.ID]bool, error) {
 	ids := make([]domain.ID, 0)
 	for _, message := range messages {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if message.Role != domain.RoleTool || message.ToolResult == nil {
 			continue
 		}
@@ -115,20 +132,26 @@ func collectToolIDsToPrune(messages []domain.Message, compressible map[string]bo
 		}
 	}
 	if keepRecent >= len(ids) {
-		return map[domain.ID]bool{}
+		return map[domain.ID]bool{}, nil
 	}
 	cutoff := len(ids) - keepRecent
 	out := make(map[domain.ID]bool, cutoff)
 	for _, id := range ids[:cutoff] {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		out[id] = true
 	}
-	return out
+	return out, nil
 }
 
-func pruneToolResults(messages []domain.Message, ids map[domain.ID]bool) []domain.Message {
+func pruneToolResults(ctx context.Context, messages []domain.Message, ids map[domain.ID]bool) ([]domain.Message, error) {
 	out := make([]domain.Message, len(messages))
 	copy(out, messages)
 	for i, message := range out {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if message.Role != domain.RoleTool || message.ToolResult == nil || !ids[message.ToolResult.ToolCallID] {
 			continue
 		}
@@ -144,7 +167,7 @@ func pruneToolResults(messages []domain.Message, ids map[domain.ID]bool) []domai
 		next.Content = textContent(truncated)
 		out[i] = next
 	}
-	return out
+	return out, nil
 }
 
 func truncateToolContent(content string) string {
@@ -165,9 +188,12 @@ func truncateToolContent(content string) string {
 	return head + marker + tail
 }
 
-func estimateMessageTokens(messages []domain.Message) int {
+func estimateMessageTokens(ctx context.Context, messages []domain.Message) (int, error) {
 	chars := 0
 	for _, message := range messages {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		for _, block := range message.Content {
 			chars += len(block.Text) + len(block.ImageURL)
 		}
@@ -175,14 +201,20 @@ func estimateMessageTokens(messages []domain.Message) int {
 			chars += len(message.ToolResult.Content)
 		}
 		for _, call := range message.ToolCalls {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
 			chars += len(call.Name)
 			for key, value := range call.Arguments {
+				if err := ctx.Err(); err != nil {
+					return 0, err
+				}
 				chars += len(key) + len(fmt.Sprint(value))
 			}
 		}
 	}
 	if chars == 0 {
-		return 0
+		return 0, nil
 	}
-	return chars/4 + 1
+	return chars/4 + 1, nil
 }

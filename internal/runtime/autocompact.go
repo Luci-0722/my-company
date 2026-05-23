@@ -35,7 +35,10 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 	if !config.Enabled || r.autoCompactFailures >= config.MaxConsecutiveFailures {
 		return messages, nil
 	}
-	preTokens := estimateMessageTokens(messages)
+	preTokens, err := estimateMessageTokens(ctx, messages)
+	if err != nil {
+		return nil, err
+	}
 	if preTokens < config.threshold() {
 		return messages, nil
 	}
@@ -50,7 +53,10 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 		}
 		return messages, nil
 	}
-	postTokens := estimateMessageTokens(compacted)
+	postTokens, err := estimateMessageTokens(ctx, compacted)
+	if err != nil {
+		return nil, err
+	}
 	r.autoCompactFailures = 0
 	if err := r.publish(ctx, domain.EventRuntimeAutoCompactDone, state.Run.ID, map[string]any{
 		"strategy":       "heuristic_summary",

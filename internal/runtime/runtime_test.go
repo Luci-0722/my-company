@@ -202,12 +202,35 @@ func TestMicrocompactUsesRunContextWindow(t *testing.T) {
 			CompressibleTools:   []string{"read"},
 		},
 	}
-	compressed := runtime.microcompactMessages(messages, 100)
+	compressed, err := runtime.microcompactMessages(context.Background(), messages, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if compressed[0].ToolResult == nil || !strings.Contains(compressed[0].ToolResult.Content, "...[裁剪") {
 		t.Fatalf("old tool was not pruned with run context window: %#v", compressed[0].ToolResult)
 	}
 	if compressed[1].ToolResult == nil || strings.Contains(compressed[1].ToolResult.Content, "...[裁剪") {
 		t.Fatalf("recent tool should not be pruned: %#v", compressed[1].ToolResult)
+	}
+}
+
+func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	runtime := Runtime{Microcompact: MicrocompactConfig{
+		Enabled:             true,
+		ContextWindow:       100,
+		TriggerTokenPercent: 0.01,
+	}}
+	_, err := runtime.microcompactMessages(ctx, []domain.Message{{
+		ID:             domain.NewID("msg"),
+		ConversationID: "conv-1",
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent(strings.Repeat("large ", 1000)),
+	}}, 100)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context canceled", err)
 	}
 }
 
