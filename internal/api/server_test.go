@@ -186,15 +186,12 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	})
 	var messageBody struct {
 		Message map[string]any `json:"message"`
+		Run     map[string]any `json:"run"`
 	}
 	decodeBody(t, messageResponse, &messageBody)
-	messageID, _ := messageBody.Message["id"].(string)
-
-	runResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/runs", map[string]any{
-		"message_id": messageID,
-	})
-	if runResponse.Code != http.StatusOK {
-		t.Fatalf("create run status = %d body=%s", runResponse.Code, runResponse.Body.String())
+	runID, _ := messageBody.Run["id"].(string)
+	if runID == "" {
+		t.Fatalf("message did not start run: %s", messageResponse.Body.String())
 	}
 	pending := waitPermissionForTool(t, service, "write-1")
 	if items := service.List(); len(items) != 1 {
@@ -208,6 +205,65 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 		t.Fatalf("tool should not complete before approval: %#v", events)
 	}
 	service.Resolve(pending.Request.ID, permissions.Decision{Allowed: false, Reason: "test done"})
+}
+
+func TestCompatMessageStartedRunCanBeCancelled(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{
+		LLM:      blockingClient{},
+		Store:    memStore,
+		Events:   bus,
+		EventLog: memStore,
+		Limits:   runtime.Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+	handler := server.Routes()
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{})
+	var createdBody struct {
+		Conversation map[string]any `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversationID, _ := createdBody.Conversation["id"].(string)
+
+	messageResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/messages", map[string]any{
+		"content": "开始一个长任务",
+	})
+	if messageResponse.Code != http.StatusOK {
+		t.Fatalf("create message status = %d body=%s", messageResponse.Code, messageResponse.Body.String())
+	}
+	var messageBody struct {
+		Run map[string]any `json:"run"`
+	}
+	decodeBody(t, messageResponse, &messageBody)
+	runID, _ := messageBody.Run["id"].(string)
+	if runID == "" {
+		t.Fatalf("run id is empty")
+	}
+	waitRun(t, memStore, domain.ID(runID))
+
+	cancelResponse := performJSON(t, handler, http.MethodPost, "/api/runs/"+runID+"/cancel", map[string]any{})
+	if cancelResponse.Code != http.StatusOK {
+		t.Fatalf("cancel status = %d body=%s", cancelResponse.Code, cancelResponse.Body.String())
+	}
+	if !strings.Contains(cancelResponse.Body.String(), `"status":"cancelling"`) {
+		t.Fatalf("cancel body = %s", cancelResponse.Body.String())
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		events, err := memStore.ListRunEvents(context.Background(), domain.ID(runID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasEvent(events, domain.EventRunCancelled) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	events, _ := memStore.ListRunEvents(context.Background(), domain.ID(runID))
+	t.Fatalf("run %s was not cancelled, events=%#v", runID, events)
 }
 
 func TestPermissionApprove(t *testing.T) {
@@ -843,6 +899,28 @@ func TestCompatRuntimeEventsUsePayloadField(t *testing.T) {
 	}
 }
 
+func TestCompatTokenUsagePayloadIsNotDoubleWrapped(t *testing.T) {
+	event := agentEventPayload(domain.Event{
+		Type:  domain.EventRuntimeTokenUsage,
+		RunID: "run-1",
+		Payload: map[string]any{
+			"input_tokens":  100,
+			"output_tokens": 20,
+			"tokens_left":   880,
+		},
+	})
+	payload, ok := event["payload"].(map[string]any)
+	if !ok {
+		t.Fatalf("payload missing: %#v", event)
+	}
+	if payload["input_tokens"] != 100 || payload["output_tokens"] != 20 || payload["tokens_left"] != 880 {
+		t.Fatalf("payload = %#v", payload)
+	}
+	if _, ok := payload["payload"]; ok {
+		t.Fatalf("token usage was double wrapped: %#v", payload)
+	}
+}
+
 func TestCompatWeixinQRCodeLogin(t *testing.T) {
 	var sawFetch bool
 	var sawPoll bool
@@ -967,6 +1045,20 @@ func waitPermissionForTool(t *testing.T, service *permissions.InteractiveService
 	return permissions.Pending{}
 }
 
+func waitRun(t *testing.T, memStore *store.MemoryStore, runID domain.ID) domain.Run {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		run, err := memStore.GetRun(context.Background(), runID)
+		if err == nil {
+			return run
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("run %s was not created", runID)
+	return domain.Run{}
+}
+
 func hasEvent(events []domain.Event, eventType domain.EventType) bool {
 	for _, event := range events {
 		if event.Type == eventType {
@@ -974,6 +1066,28 @@ func hasEvent(events []domain.Event, eventType domain.EventType) bool {
 		}
 	}
 	return false
+}
+
+type blockingClient struct{}
+
+func (blockingClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return blockingStream{ctx: ctx}, nil
+}
+
+type blockingStream struct {
+	ctx context.Context
+}
+
+func (s blockingStream) Recv() (llm.Chunk, error) {
+	<-s.ctx.Done()
+	return llm.Chunk{}, s.ctx.Err()
+}
+
+func (s blockingStream) Close() error {
+	return nil
 }
 
 func writeTestFile(t *testing.T, path string, content string) {

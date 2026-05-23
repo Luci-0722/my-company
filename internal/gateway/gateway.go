@@ -15,10 +15,11 @@ import (
 
 // Service 是会话内消息网关，统一处理用户消息和 Agent 间消息投递。
 type Service struct {
-	Store   store.Store
-	Events  events.Publisher
-	Inbox   runtime.AgentInbox
-	Runtime *runtime.Runtime
+	Store    store.Store
+	Events   events.Publisher
+	Inbox    runtime.AgentInbox
+	Runtime  *runtime.Runtime
+	StartRun func(runID domain.ID, input runtime.RunInput)
 }
 
 // UserMessageResult 描述用户消息的投递结果。
@@ -121,16 +122,21 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 		return "", nil
 	}
 	runID := domain.NewID("run")
-	go func() {
-		_, _ = s.Runtime.Run(context.Background(), runtime.RunInput{
-			RunID:              runID,
-			ConversationID:     conversation.ID,
-			AgentID:            domain.ID(agentID),
-			MessageID:          message.ID,
-			ReasoningEffort:    reasoningEffort,
-			ToolPermissionMode: toolPermissionMode,
-		})
-	}()
+	input := runtime.RunInput{
+		RunID:              runID,
+		ConversationID:     conversation.ID,
+		AgentID:            domain.ID(agentID),
+		MessageID:          message.ID,
+		ReasoningEffort:    reasoningEffort,
+		ToolPermissionMode: toolPermissionMode,
+	}
+	if s.StartRun != nil {
+		s.StartRun(runID, input)
+	} else {
+		go func() {
+			_, _ = s.Runtime.Run(context.Background(), input)
+		}()
+	}
 	return runID, nil
 }
 

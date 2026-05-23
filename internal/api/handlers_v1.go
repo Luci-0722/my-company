@@ -173,12 +173,7 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	s.setRunCancel(runID, cancel)
-	go func() {
-		defer s.clearRunCancel(runID)
-		_, _ = s.runtime.Run(runCtx, input)
-	}()
+	s.startTrackedRun(runID, input)
 	writeJSON(w, http.StatusAccepted, map[string]any{"runId": runID})
 }
 

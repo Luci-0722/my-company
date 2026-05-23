@@ -290,12 +290,7 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	s.setRunCancel(runID, cancel)
-	go func() {
-		defer s.clearRunCancel(runID)
-		_, _ = s.runtime.Run(runCtx, input)
-	}()
+	s.startTrackedRun(runID, input)
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
 		"conversationId": conversationID,
@@ -360,6 +355,8 @@ func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {
 		cancel := s.getRunCancel(domain.ID(id))
 		if cancel != nil {
 			cancel()
+			writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{"id": id, "status": string(domain.RunCancelling)}})
+			return
 		}
 		run, err := s.store.GetRun(r.Context(), domain.ID(id))
 		if err != nil {

@@ -124,7 +124,7 @@ var (
 
 // Run 从一条用户消息开始执行一次 agent run，直到进入终态。
 func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
-	runAgent, err := r.SessionManager().GetAgent(ctx, input.ConversationID, agent.Options{
+	runAgent, err := r.SessionManager().GetAgent(durableContext(ctx), input.ConversationID, agent.Options{
 		AgentID:         string(input.AgentID),
 		ReasoningEffort: input.ReasoningEffort,
 	})
@@ -170,7 +170,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	}
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
-	if err := r.Store.CreateRun(ctx, run); err != nil {
+	if err := r.Store.CreateRun(durableContext(ctx), run); err != nil {
 		return run, err
 	}
 	state := &domain.AgentState{
@@ -180,8 +180,11 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		Messages:           append([]domain.Message(nil), messages...),
 		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
+	if err := ctx.Err(); err != nil {
+		return state.Run, r.cancelRun(context.Background(), state, err)
+	}
 	r.freezeRunModel(ctx, state)
-	if err := r.startRun(ctx, state); err != nil {
+	if err := r.startRun(durableContext(ctx), state); err != nil {
 		return state.Run, err
 	}
 

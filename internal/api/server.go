@@ -33,12 +33,7 @@ type Server struct {
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
 	inbox := newAgentInbox(rt)
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt}
-	if rt != nil && rt.Tools != nil {
-		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
-			rt.Tools = registry.With(tools.SendAgentMessageTool{Gateway: messageGateway})
-		}
-	}
-	return &Server{
+	server := &Server{
 		store:       store,
 		events:      events,
 		permissions: permissions,
@@ -47,6 +42,13 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		gateway:     messageGateway,
 		runCancels:  make(map[domain.ID]context.CancelFunc),
 	}
+	messageGateway.StartRun = server.startTrackedRun
+	if rt != nil && rt.Tools != nil {
+		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
+			rt.Tools = registry.With(tools.SendAgentMessageTool{Gateway: messageGateway})
+		}
+	}
+	return server
 }
 
 func newAgentInbox(rt *runtime.Runtime) *runtime.MemoryAgentInbox {
@@ -65,4 +67,19 @@ func (s *Server) SetWeixinPoller(poller *channels.Poller) {
 // SetStaticFiles 注入前端构建产物，用于一体化可执行文件。
 func (s *Server) SetStaticFiles(files fs.FS) {
 	s.staticFiles = files
+}
+
+func (s *Server) startTrackedRun(runID domain.ID, input runtime.RunInput) {
+	if s == nil || s.runtime == nil {
+		return
+	}
+	if input.RunID == "" {
+		input.RunID = runID
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(input.RunID, cancel)
+	go func() {
+		defer s.clearRunCancel(input.RunID)
+		_, _ = s.runtime.Run(runCtx, input)
+	}()
 }
