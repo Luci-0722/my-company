@@ -239,6 +239,10 @@ type AgentState struct {
 	Run Run `json:"run"`
 	// Messages 是模型可见的对话记录。
 	Messages []Message `json:"messages"`
+	// ModelName 是本次 run 启动时固定的模型名称。
+	ModelName string `json:"modelName,omitempty"`
+	// ReasoningEffort 是本次 run 启动时固定的推理强度。
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 	// Iteration 是当前 LLM 循环次数。
 	Iteration int `json:"iteration"`
 	// ToolCalls 是本次 run 中累计的工具调用次数。

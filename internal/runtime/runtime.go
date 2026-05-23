@@ -180,6 +180,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		Messages:           append([]domain.Message(nil), messages...),
 		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
+	r.freezeRunModel(ctx, state)
 	if err := r.startRun(ctx, state); err != nil {
 		return state.Run, err
 	}
@@ -890,7 +891,48 @@ func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 	return out
 }
 
+func (r *Runtime) freezeRunModel(ctx context.Context, state *domain.AgentState) {
+	state.ModelName = r.initialModelName(ctx, state)
+	state.ReasoningEffort = r.initialReasoningEffort(ctx, state)
+}
+
+func (r *Runtime) initialModelName(ctx context.Context, state *domain.AgentState) string {
+	if state.AgentConfig.ModelName != "" {
+		return state.AgentConfig.ModelName
+	}
+	if r.DefaultModel != "" {
+		return r.DefaultModel
+	}
+	if r.Store != nil {
+		if settings, err := r.Store.GetSettings(ctx); err == nil {
+			return settings.Model.DefaultModel
+		}
+	}
+	return ""
+}
+
+func (r *Runtime) initialReasoningEffort(ctx context.Context, state *domain.AgentState) string {
+	if state.AgentConfig.ReasoningEffort != "" {
+		return state.AgentConfig.ReasoningEffort
+	}
+	if state.Conversation.ReasoningEffort != "" {
+		return state.Conversation.ReasoningEffort
+	}
+	if r.DefaultReasoningEffort != "" {
+		return r.DefaultReasoningEffort
+	}
+	if r.Store != nil {
+		if settings, err := r.Store.GetSettings(ctx); err == nil {
+			return settings.Model.DefaultReasoningEffort
+		}
+	}
+	return ""
+}
+
 func (r *Runtime) modelName(state *domain.AgentState) string {
+	if state.ModelName != "" {
+		return state.ModelName
+	}
 	if state.AgentConfig.ModelName != "" {
 		return state.AgentConfig.ModelName
 	}
@@ -901,6 +943,9 @@ func (r *Runtime) modelName(state *domain.AgentState) string {
 }
 
 func (r *Runtime) reasoningEffort(state *domain.AgentState) string {
+	if state.ReasoningEffort != "" {
+		return state.ReasoningEffort
+	}
 	if state.AgentConfig.ReasoningEffort != "" {
 		return state.AgentConfig.ReasoningEffort
 	}

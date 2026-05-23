@@ -301,6 +301,63 @@ func TestRunExecutesToolAndContinues(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunKeepsInitialModelAcrossToolIterations(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	settings, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings() error = %v", err)
+	}
+	for index := range settings.Agents.Items {
+		if settings.Agents.Items[index].ID == "main" {
+			settings.Agents.Items[index].ModelName = ""
+		}
+	}
+	if err := store.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "switch_model",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "done"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+	runtime := Runtime{
+		LLM:          client,
+		Store:        store,
+		DefaultModel: "first-model",
+		Limits:       Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+	runtime.Tools = tools.NewStaticRegistry(switchModelTool{runtime: &runtime})
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 2 {
+		t.Fatalf("model calls = %d, want 2", len(client.requests))
+	}
+	for index, req := range client.requests {
+		if req.Model != "first-model" {
+			t.Fatalf("request %d model = %q, want first-model", index, req.Model)
+		}
+	}
+	if runtime.DefaultModel != "second-model" {
+		t.Fatalf("DefaultModel = %q, want second-model", runtime.DefaultModel)
+	}
+}
+
 func TestRunPersistsToolResultWhenCancelledAfterToolExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1238,6 +1295,23 @@ func (askEchoTool) Spec() tools.Spec {
 }
 
 func (askEchoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	return echoTool{}.Execute(ctx, exec)
+}
+
+type switchModelTool struct {
+	runtime *Runtime
+}
+
+func (switchModelTool) Spec() tools.Spec {
+	spec := echoTool{}.Spec()
+	spec.Name = "switch_model"
+	return spec
+}
+
+func (t switchModelTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	if t.runtime != nil {
+		t.runtime.DefaultModel = "second-model"
+	}
 	return echoTool{}.Execute(ctx, exec)
 }
 
