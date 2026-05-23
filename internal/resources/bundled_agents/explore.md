@@ -15,6 +15,7 @@ tools:
   - web_fetch
   - invoke_skill
   - todo_read
+  - todo_write
 skills:
   - agent-browser
   - find-skills

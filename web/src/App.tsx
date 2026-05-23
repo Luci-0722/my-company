@@ -476,12 +476,14 @@ function App() {
     });
   }
 
-  async function refreshConversations(nextActiveId?: string) {
+  async function refreshConversations(nextActiveId?: string, options: { selectFallback?: boolean } = {}) {
     const next = await listConversations();
     setConversations(next);
     if (nextActiveId) {
+      activeIdRef.current = nextActiveId;
       setActiveId(nextActiveId);
-    } else if (!activeId && next[0]) {
+    } else if ((options.selectFallback ?? true) && !activeId && next[0]) {
+      activeIdRef.current = next[0].id;
       setActiveId(next[0].id);
     }
   }
@@ -912,15 +914,17 @@ function App() {
       connectConversationEvents(activeId);
       return;
     }
+    const isNewConversation = !activeId;
     let conversationId = activeId;
+    let targetAgentId = agentSelectValue;
     if (!conversationId) {
       const conversation = await createConversation(defaultWorkspacePath, defaultAgentId);
       conversationId = conversation.id;
-      await refreshConversations(conversation.id);
+      await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
-      setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
+      targetAgentId = selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId);
+      setActiveAgentId(targetAgentId);
     }
-    const targetAgentId = agentSelectValue;
     assistantItemId.current = null;
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
@@ -932,6 +936,10 @@ function App() {
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
     setItems((current) => [...current, messageToItem(message)]);
+    if (isNewConversation) {
+      const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;
+      renameConversationById(conversationId, autoTitle).catch(() => {});
+    }
     setConversations((current) =>
       current.map((conversation) =>
         conversation.id === conversationId
@@ -941,6 +949,10 @@ function App() {
     );
     if (delivery.run) {
       rememberRunningRun(delivery.run.id, delivery.run.agentId);
+    }
+    if (isNewConversation) {
+      activeIdRef.current = conversationId;
+      setActiveId(conversationId);
     }
     connectConversationEvents(conversationId);
   }
