@@ -513,6 +513,10 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 	if pattern == "" {
 		return nil, fmt.Errorf("pattern is required")
 	}
+	regex, err := compileWorkspaceGlob(pattern)
+	if err != nil {
+		return nil, err
+	}
 	type match struct {
 		path    string
 		modTime time.Time
@@ -523,9 +527,8 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 			return nil
 		}
 		rel := filepath.ToSlash(renderWorkspacePath(root, path))
-		ok, err := matchWorkspaceGlob(pattern, rel)
-		if err != nil || !ok {
-			return err
+		if !regex.MatchString(rel) {
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
@@ -807,6 +810,10 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 		return "", err
 	}
 	results := []string{}
+	nameGlob, err := compileWorkspaceGlob(filepath.ToSlash(opts.FileGlob))
+	if err != nil {
+		return fmt.Sprintf("错误：无效文件 glob: %s", err), nil
+	}
 	err = filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -818,8 +825,8 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 			return filepath.SkipAll
 		}
 		rel := renderWorkspacePath(root, path)
-		nameOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(entry.Name()))
-		relOK, _ := matchWorkspaceGlob(filepath.ToSlash(opts.FileGlob), filepath.ToSlash(rel))
+		nameOK := nameGlob.MatchString(filepath.ToSlash(entry.Name()))
+		relOK := nameGlob.MatchString(filepath.ToSlash(rel))
 		if !nameOK && !relOK {
 			return nil
 		}
@@ -883,11 +890,15 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 }
 
 func matchWorkspaceGlob(pattern string, name string) (bool, error) {
-	regex, err := regexp.Compile("^" + globToRegex(pattern) + "$")
+	regex, err := compileWorkspaceGlob(pattern)
 	if err != nil {
 		return false, err
 	}
 	return regex.MatchString(name), nil
+}
+
+func compileWorkspaceGlob(pattern string) (*regexp.Regexp, error) {
+	return regexp.Compile("^" + globToRegex(pattern) + "$")
 }
 
 func globToRegex(pattern string) string {
