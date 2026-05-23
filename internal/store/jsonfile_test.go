@@ -136,6 +136,37 @@ func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsRemovesLegacyToolAliases(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{
+			ID:         "plan",
+			Name:       "Plan",
+			BuiltIn:    true,
+			BuiltInKey: "plan",
+			Enabled:    true,
+			Toolbox: domain.AgentToolboxConfig{
+				Tools: []string{"list_agents", "read_file", "shell", "grep"},
+			},
+		},
+	}
+
+	got := normalizeSettings(settings)
+	var plan domain.AgentConfig
+	for _, agent := range got.Agents.Items {
+		if agent.ID == "plan" {
+			plan = agent
+			break
+		}
+	}
+	if containsString(plan.Toolbox.Tools, "read_file") || containsString(plan.Toolbox.Tools, "shell") {
+		t.Fatalf("legacy aliases should be removed: %#v", plan.Toolbox.Tools)
+	}
+	if !containsString(plan.Toolbox.Tools, "read") || !containsString(plan.Toolbox.Tools, "bash") {
+		t.Fatalf("builtin defaults should fill current tool names: %#v", plan.Toolbox.Tools)
+	}
+}
+
 func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

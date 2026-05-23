@@ -26,6 +26,25 @@ const (
 	selfReviewFile   = "self-review.md"
 )
 
+var settingsToolNames = []string{
+	"invite_agent",
+	"list_agents",
+	"send_message_to_agent",
+	"read_agent_message",
+	"list_dir",
+	"read",
+	"write",
+	"edit",
+	"glob",
+	"grep",
+	"bash",
+	"web_search",
+	"web_fetch",
+	"todo_read",
+	"todo_write",
+	"invoke_skill",
+}
+
 // JSONFileStore 将配置写入 YAML，将会话状态按工作区和会话 ID 拆分保存。
 type JSONFileStore struct {
 	mu         sync.RWMutex
@@ -593,9 +612,11 @@ func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
 			seen[item.BuiltInKey] = true
 		}
 		seen[item.ID] = true
+		defaultToolbox := domain.AgentToolboxConfig{}
 		if defaultAgent, ok := defaultByKey[item.BuiltInKey]; ok {
-			out[index].Toolbox = fillMissingBuiltinToolbox(item.Toolbox, defaultAgent.Toolbox)
+			defaultToolbox = defaultAgent.Toolbox
 		}
+		out[index].Toolbox = normalizeAgentToolbox(item.Toolbox, defaultToolbox)
 	}
 	for _, item := range defaults {
 		if seen[item.BuiltInKey] || seen[item.ID] {
@@ -606,7 +627,12 @@ func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	return out
 }
 
-func fillMissingBuiltinToolbox(current domain.AgentToolboxConfig, defaults domain.AgentToolboxConfig) domain.AgentToolboxConfig {
+func normalizeAgentToolbox(current domain.AgentToolboxConfig, defaults domain.AgentToolboxConfig) domain.AgentToolboxConfig {
+	var removedUnknownTools bool
+	current.Tools, removedUnknownTools = filterRegisteredTools(current.Tools)
+	if removedUnknownTools && len(defaults.Tools) > 0 {
+		current.Tools = appendMissingStrings(current.Tools, defaults.Tools)
+	}
 	if len(current.Tools) == 0 {
 		current.Tools = cloneStrings(defaults.Tools)
 	}
@@ -617,6 +643,54 @@ func fillMissingBuiltinToolbox(current domain.AgentToolboxConfig, defaults domai
 		current.MCPServers = cloneStrings(defaults.MCPServers)
 	}
 	return current
+}
+
+func filterRegisteredTools(values []string) ([]string, bool) {
+	valid := registeredToolNames()
+	out := make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
+	removed := false
+	for _, raw := range values {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			removed = true
+			continue
+		}
+		if name != "*" && !valid[name] {
+			removed = true
+			continue
+		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out, removed
+}
+
+func registeredToolNames() map[string]bool {
+	names := make(map[string]bool, len(settingsToolNames))
+	for _, name := range settingsToolNames {
+		names[name] = true
+	}
+	return names
+}
+
+func appendMissingStrings(values []string, defaults []string) []string {
+	seen := make(map[string]bool, len(values)+len(defaults))
+	for _, value := range values {
+		seen[value] = true
+	}
+	out := append([]string(nil), values...)
+	for _, value := range defaults {
+		if seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
 }
 
 func cloneStrings(values []string) []string {
