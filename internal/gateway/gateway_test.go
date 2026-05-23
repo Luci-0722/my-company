@@ -80,7 +80,7 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	}
 }
 
-func TestDeliverAgentMessageWithoutReplyDoesNotStartIdleAgent(t *testing.T) {
+func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -94,8 +94,8 @@ func TestDeliverAgentMessageWithoutReplyDoesNotStartIdleAgent(t *testing.T) {
 	if messageID == "" {
 		t.Fatal("expected delivered message id")
 	}
-	if runID != "" {
-		t.Fatalf("need_reply=false should not start target run: %s", runID)
+	if runID == "" {
+		t.Fatal("need_reply=false should still start target run")
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {

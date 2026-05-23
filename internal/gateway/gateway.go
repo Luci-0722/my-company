@@ -51,7 +51,7 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, true)
+	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode)
 	if err != nil {
 		return UserMessageResult{}, err
 	}
@@ -99,14 +99,14 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode, agentMessageNeedsRun(metadata))
+	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode)
 	if err != nil {
 		return "", "", err
 	}
 	return message.ID, runID, nil
 }
 
-func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, startRun bool) (domain.ID, error) {
+func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
 	if s.agentIsRunning(ctx, conversation.ID, agentID) {
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
@@ -117,7 +117,7 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 	if err := s.Store.AddMessage(ctx, message); err != nil {
 		return "", err
 	}
-	if !startRun || s.Runtime == nil {
+	if s.Runtime == nil {
 		return "", nil
 	}
 	runID := domain.NewID("run")
@@ -132,18 +132,6 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 		})
 	}()
 	return runID, nil
-}
-
-func agentMessageNeedsRun(metadata map[string]any) bool {
-	value, ok := metadata["need_reply"]
-	if !ok {
-		return true
-	}
-	needReply, ok := value.(bool)
-	if !ok {
-		return true
-	}
-	return needReply
 }
 
 func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, agentID string) bool {
