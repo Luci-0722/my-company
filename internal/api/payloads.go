@@ -86,6 +86,7 @@ func agentEventPayload(event domain.Event) map[string]any {
 		"type":           event.Type,
 		"runId":          event.RunID,
 		"conversationId": event.ConversationID,
+		"createdAt":      event.CreatedAt,
 	}
 	if extra, ok := event.Payload.(map[string]any); ok {
 		if isRuntimePayloadEvent(event.Type) {

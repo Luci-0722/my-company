@@ -110,6 +110,10 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
       <div className="timeline" ref={timelineRef}>
         {items.map((item) => {
           if (item.kind === 'message') {
+            const hasContent = item.content.trim() !== '';
+            const hasAttachments = Boolean(item.attachments?.length);
+            const hasCollapsedThinking = item.role === 'assistant' && Boolean(item.thinkingContent) && !item.showingThinking;
+            const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
             return (
               <div className={`message ${item.role}`} key={item.id}>
                 <div className="message-role">{roleLabel(item.role)}</div>
@@ -132,12 +136,12 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
                     ))}
                   </div>
                 )}
-                {(item.content || !item.attachments?.length) && (
+                {(hasContent || shouldShowPlaceholder) && (
                   <div className="message-content">
-                    <MarkdownContent content={item.content || '...'} />
+                    <MarkdownContent content={hasContent ? item.content : '...'} />
                   </div>
                 )}
-                {item.role === 'assistant' && item.thinkingContent && !item.showingThinking && (
+                {hasCollapsedThinking && (
                   <details className="message-thinking">
                     <summary>显示思考过程</summary>
                     <div className="message-thinking-content">{item.thinkingContent}</div>
