@@ -52,6 +52,22 @@ function splitModelName(value: string) {
   return { providerName, modelName };
 }
 
+function qualifyModelName(providerName: string, modelName: string) {
+  const cleanedProviderName = providerName.trim();
+  const cleanedModelName = modelName.trim();
+  if (!cleanedProviderName || !cleanedModelName) {
+    return '';
+  }
+  return cleanedModelName.includes('/') ? cleanedModelName : `${cleanedProviderName}/${cleanedModelName}`;
+}
+
+function defaultModelForProvider(provider?: ProviderSettings) {
+  if (!provider) {
+    return '';
+  }
+  return qualifyModelName(provider.name, provider.models?.[0] || '');
+}
+
 type Props = {
   theme: ThemeMode;
   chatFontSize: number;
@@ -149,6 +165,21 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       next.push(draft);
     }
     return next;
+  }
+
+  function normalizedDefaultModel(nextProviders: ProviderSettings[]) {
+    const provider = nextProviders.find((item) => item.name === defaultProviderName);
+    if (!provider) {
+      return '';
+    }
+    if (defaultModel.trim() && !defaultModel.includes('/')) {
+      return qualifyModelName(provider.name, defaultModel);
+    }
+    const { providerName: modelProviderName, modelName } = splitModelName(defaultModel);
+    if (modelProviderName === provider.name && modelName) {
+      return defaultModel.trim();
+    }
+    return defaultModelForProvider(provider);
   }
 
   function removeLocalProvider(name: string) {
@@ -296,7 +327,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     try {
       const savedProviderName = providerName.trim();
       const nextProviderDrafts = mergedProviderDrafts();
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, defaultModel, defaultReasoningEffort, providerModels, nextProviderDrafts, temperature, maxOutputTokens);
+      const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts);
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, nextDefaultModel, defaultReasoningEffort, providerModels, nextProviderDrafts, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
@@ -827,7 +859,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                         onChange={(event) => {
                           const provider = providers.find((item) => item.name === event.target.value);
                           setDefaultProviderName(event.target.value);
-                          setDefaultModel(provider?.models?.[0] ? `${provider.name}/${provider.models[0]}` : '');
+                          setDefaultModel(defaultModelForProvider(provider));
                         }}
                       >
                         {providers.map((provider) => (
