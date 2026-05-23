@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -191,8 +192,8 @@ func scanEmbeddedSkillDir(files fs.FS, skillsDir string, source string) ([]Skill
 		if !entry.IsDir() {
 			continue
 		}
-		skillDir := filepath.Join(skillsDir, entry.Name())
-		skillPath := filepath.Join(skillDir, "SKILL.md")
+			skillDir := path.Join(skillsDir, entry.Name())
+			skillPath := path.Join(skillDir, "SKILL.md")
 		raw, err := fs.ReadFile(files, skillPath)
 		if err != nil {
 			continue
