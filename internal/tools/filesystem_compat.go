@@ -1,15 +1,19 @@
 package tools
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -250,17 +254,70 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "sh", "-lc", command)
+	cmd := exec.Command("sh", "-lc", command)
 	cmd.Dir = workspace
-	output, err := cmd.CombinedOutput()
-	content := trimToolOutput(string(output), 64*1024)
-	if runCtx.Err() == context.DeadlineExceeded {
-		return domain.ToolResult{}, fmt.Errorf("命令执行超时: %s", timeout)
+	// 在新进程组中启动，超时后可以 kill 整个进程组。
+	if runtime.GOOS != "windows" {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
+	var stdoutBuf bytes.Buffer
+	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
+		return domain.ToolResult{}, fmt.Errorf("创建 stdout pipe 失败: %w", err)
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		return domain.ToolResult{}, fmt.Errorf("启动命令失败: %w", err)
+	}
+	// 用 bufio.Scanner 逐行读取，context 取消后 Read 会返回错误。
+	done := make(chan struct{})
+	go func() {
+		scanner := bufio.NewReader(stdoutPipe)
+		for {
+			line, err := scanner.ReadString('\n')
+			if line != "" {
+				stdoutBuf.WriteString(line)
+			}
+			if err != nil {
+				break
+			}
+		}
+		close(done)
+	}()
+	waitCh := make(chan error, 1)
+	go func() {
+		waitCh <- cmd.Wait()
+	}()
+
+	var waitErr error
+	select {
+	case waitErr = <-waitCh:
+	case <-runCtx.Done():
+		killShellCommand(cmd)
+		waitErr = <-waitCh
+	}
+	_ = stdoutPipe.Close()
+	<-done
+	content := trimToolOutput(stdoutBuf.String(), 64*1024)
+	if runCtx.Err() == context.DeadlineExceeded {
+		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content + "\n\n[命令执行超时: " + timeout.String() + "]", IsError: true}, nil
+	}
+	if waitErr != nil {
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
 	}
 	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
+}
+
+func killShellCommand(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	if runtime.GOOS != "windows" {
+		// shell 命令可能启动后台子进程，必须终止整个进程组。
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return
+	}
+	_ = cmd.Process.Kill()
 }
 
 func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {

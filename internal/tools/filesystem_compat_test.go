@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -21,6 +22,29 @@ func TestBuiltinsIncludePythonToolNames(t *testing.T) {
 		if _, ok := registry.Get(name); ok {
 			t.Fatalf("unexpected legacy builtin tool %q", name)
 		}
+	}
+}
+
+func TestBashToolDoesNotWaitForBackgroundChildStdout(t *testing.T) {
+	workspace := t.TempDir()
+	started := time.Now()
+
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-bash",
+			Name:      "bash",
+			Arguments: map[string]any{"command": "sleep 5 & echo done", "timeout": 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Fatalf("bash tool waited for background child stdout, elapsed=%s result=%q", elapsed, result.Content)
+	}
+	if !strings.Contains(result.Content, "done") {
+		t.Fatalf("expected command output, got %q", result.Content)
 	}
 }
 
