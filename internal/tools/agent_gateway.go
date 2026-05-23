@@ -145,49 +145,17 @@ func (SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	targetAgent, ok := findConversationAgent(conversation.Agents, targetAgentID)
-	if !ok {
+	if _, ok := findConversationAgent(conversation.Agents, targetAgentID); !ok {
 		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentID, InviteAgentToolName)
 	}
-	targetName := targetAgent.Name
-	sourceName := exec.AgentConfig.Name
-	if sourceName == "" {
-		sourceName = exec.AgentConfig.ID
+	if exec.DeliverAgentMessage == nil {
+		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: exec.Conversation.ID,
-		AgentID:        targetAgent.ID,
-		Role:           domain.RoleSystem,
-		RunID:          exec.RunID,
-		CreatedAt:      time.Now().UTC(),
-	}
-	notice := fmt.Sprintf("收到来自 %q 的消息。可使用工具 %q 查看消息。message_id=%s", sourceName, ReadAgentMessageToolName, message.ID)
-	message.Content = textContent(notice)
-	if err := exec.Store.AddMessage(ctx, message); err != nil {
+	messageID, startedRunID, err := exec.DeliverAgentMessage(ctx, targetAgentID, content)
+	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if exec.PublishEvent != nil {
-		if err := exec.PublishEvent(ctx, domain.EventAgentMessageDelivered, exec.RunID, map[string]any{
-			"messageId":     message.ID,
-			"fromAgentId":   exec.AgentConfig.ID,
-			"fromAgentName": sourceName,
-			"toAgentId":     targetAgent.ID,
-			"toAgentName":   targetName,
-			"content":       content,
-		}); err != nil {
-			return domain.ToolResult{}, err
-		}
-	}
-	startedRunID := domain.ID("")
-	if exec.StartAgentRun != nil {
-		runID, err := exec.StartAgentRun(ctx, exec.Conversation.ID, domain.ID(targetAgent.ID), message.ID)
-		if err != nil {
-			return domain.ToolResult{}, err
-		}
-		startedRunID = runID
-	}
-	summary := fmt.Sprintf("已发送给 %s，message_id=%s", targetName, message.ID)
+	summary := fmt.Sprintf("已发送给 %s，message_id=%s", targetAgentID, messageID)
 	if startedRunID != "" {
 		summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 	}

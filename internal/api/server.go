@@ -8,6 +8,7 @@ import (
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/gateway"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -20,6 +21,7 @@ type Server struct {
 	permissions  *permissions.InteractiveService
 	runtime      *runtime.Runtime
 	inbox        *runtime.MemoryAgentInbox
+	gateway      *gateway.Service
 	staticFiles  fs.FS
 	weixinPoller *channels.Poller
 	mu           sync.Mutex
@@ -29,12 +31,20 @@ type Server struct {
 // NewServer 创建 HTTP API server。
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
 	inbox := newAgentInbox(rt)
+	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt}
+	if rt != nil {
+		rt.DeliverAgentMessage = func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string) (domain.ID, domain.ID, error) {
+			result, err := messageGateway.DeliverAgentMessage(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content)
+			return result.MessageID, result.RunID, err
+		}
+	}
 	return &Server{
 		store:       store,
 		events:      events,
 		permissions: permissions,
 		runtime:     rt,
 		inbox:       inbox,
+		gateway:     messageGateway,
 		runCancels:  make(map[domain.ID]context.CancelFunc),
 	}
 }

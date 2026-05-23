@@ -118,20 +118,33 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	if err := mem.CreateRun(ctx, domain.Run{ID: "run-1", ConversationID: conversation.ID, AgentID: "main", Status: domain.RunRunning}); err != nil {
 		t.Fatal(err)
 	}
-	var startedAgentID domain.ID
-	var startedMessageID domain.ID
+	var deliveredTarget string
+	var deliveredContent string
+	deliveredMessageID := domain.ID("msg-delivered")
 	exec := Execution{
 		Conversation: conversation,
 		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
 		RunID:        "run-1",
 		Store:        mem,
-		PublishEvent: func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {
-			return mem.AppendEvent(ctx, domain.Event{ID: domain.NewID("evt"), Type: eventType, RunID: runID, Payload: payload, CreatedAt: time.Now().UTC()})
-		},
-		StartAgentRun: func(ctx context.Context, conversationID domain.ID, agentID domain.ID, messageID domain.ID) (domain.ID, error) {
-			startedAgentID = agentID
-			startedMessageID = messageID
-			return "run-2", nil
+		DeliverAgentMessage: func(ctx context.Context, targetAgentID string, content string) (domain.ID, domain.ID, error) {
+			deliveredTarget = targetAgentID
+			deliveredContent = content
+			if err := mem.AppendEvent(ctx, domain.Event{
+				ID:             domain.NewID("evt"),
+				Type:           domain.EventAgentMessageDelivered,
+				RunID:          "run-1",
+				ConversationID: conversation.ID,
+				Payload: map[string]any{
+					"messageId":   deliveredMessageID,
+					"toAgentId":   targetAgentID,
+					"fromAgentId": "main",
+					"content":     content,
+				},
+				CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return "", "", err
+			}
+			return deliveredMessageID, "run-2", nil
 		},
 	}
 	sendResult, err := SendAgentMessageTool{}.Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
@@ -141,13 +154,13 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if startedAgentID != "explorer-1" || startedMessageID == "" || !strings.Contains(sendResult.Content, "run_id=run-2") {
-		t.Fatalf("sendResult=%q startedAgentID=%s startedMessageID=%s", sendResult.Content, startedAgentID, startedMessageID)
+	if deliveredTarget != "explorer-1" || deliveredContent != "看一下目录" || !strings.Contains(sendResult.Content, "run_id=run-2") {
+		t.Fatalf("sendResult=%q deliveredTarget=%s deliveredContent=%s", sendResult.Content, deliveredTarget, deliveredContent)
 	}
 	readExec := exec
 	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
 	readResult, err := ReadAgentMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadAgentMessageToolName, map[string]any{
-		"message_id": string(startedMessageID),
+		"message_id": string(deliveredMessageID),
 	}))
 	if err != nil {
 		t.Fatal(err)

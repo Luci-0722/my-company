@@ -74,6 +74,8 @@ type Runtime struct {
 	Outbound AssistantOutbound
 	// Inbox 保存运行中追加、等待安全点插入的用户输入。
 	Inbox AgentInbox
+	// DeliverAgentMessage 将 Agent 间消息交给会话网关投递。
+	DeliverAgentMessage func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string) (domain.ID, domain.ID, error)
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// Microcompact 配置模型调用前的工具结果裁剪。
@@ -700,17 +702,11 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Proxy:         settings.Proxy,
 		Store:         r.Store,
 		PublishEvent:  r.publish,
-		StartAgentRun: func(ctx context.Context, conversationID domain.ID, agentID domain.ID, messageID domain.ID) (domain.ID, error) {
-			runID := domain.NewID("run")
-			go func() {
-				_, _ = r.Run(context.Background(), RunInput{
-					RunID:          runID,
-					ConversationID: conversationID,
-					AgentID:        agentID,
-					MessageID:      messageID,
-				})
-			}()
-			return runID, nil
+		DeliverAgentMessage: func(ctx context.Context, targetAgentID string, content string) (domain.ID, domain.ID, error) {
+			if r.DeliverAgentMessage == nil {
+				return "", "", fmt.Errorf("missing conversation gateway")
+			}
+			return r.DeliverAgentMessage(ctx, state.Conversation.ID, state.Run.ID, state.AgentConfig, targetAgentID, content)
 		},
 	}, nil
 }
