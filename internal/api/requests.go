@@ -74,6 +74,7 @@ type compatCreateRunRequest struct {
 type compatCreateSelfReviewRequest struct {
 	AgentID         string `json:"agent_id"`
 	ReasoningEffort string `json:"reasoning_effort"`
+	Prompt          string `json:"prompt"`
 }
 
 type compatCreateMessageRequest struct {

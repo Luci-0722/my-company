@@ -890,7 +890,7 @@ function App() {
     setError(null);
     const command = text.trim().toLowerCase();
     const activeRunId = runningRunByAgent[agentSelectValue] || '';
-    if (attachments.length === 0 && command === '/self-review') {
+    if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
         setError('Wait for this agent to finish before starting self review');
         return;
@@ -901,7 +901,9 @@ function App() {
       }
       assistantItemId.current = null;
       const selectedEffort = sessionReasoningEffort.trim();
-      const run = await createSelfReviewRun(activeId, agentSelectValue, selectedEffort);
+      // 提取 /self-review 后面的文字作为自审提示词
+      const prompt = text.trim().length > '/self-review'.length ? text.trim().slice('/self-review'.length).trim() : '';
+      const run = await createSelfReviewRun(activeId, agentSelectValue, selectedEffort, prompt);
       runAgentIds.current.set(run.id, run.agentId || agentSelectValue);
       setConversations((current) =>
         current.map((conversation) =>

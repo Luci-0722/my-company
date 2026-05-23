@@ -189,12 +189,14 @@ export async function createSelfReviewRun(
   conversationId: string,
   agentId: string,
   reasoningEffort = '',
+  prompt = '',
 ): Promise<{ id: string; status: string; agentId: string }> {
   const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/self-review`, {
     method: 'POST',
     body: JSON.stringify({
       agent_id: agentId,
       reasoning_effort: reasoningEffort,
+      prompt: prompt,
     }),
   });
   return payload.run;

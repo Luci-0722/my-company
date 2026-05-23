@@ -18,6 +18,7 @@ type Input struct {
 	ConversationID  domain.ID `json:"conversationId"`
 	AgentID         string    `json:"agentId"`
 	ReasoningEffort string    `json:"reasoningEffort"`
+	Prompt          string    `json:"prompt"`
 }
 
 // Run 从会话管理器拿到当前 agent，fork 后追加自审消息并运行 fork。
@@ -30,7 +31,11 @@ func Run(ctx context.Context, rt *runtime.Runtime, input Input) (domain.Run, err
 		return domain.Run{}, err
 	}
 	reviewer := mainAgent.Fork()
-	reviewer.AppendUserText("self-review-user", selfReviewPrompt)
+	prompt := selfReviewPrompt
+	if input.Prompt != "" {
+		prompt += "\n\n用户在本次自审中额外要求关注以下问题：\n" + input.Prompt
+	}
+	reviewer.AppendUserText("self-review-user", prompt)
 	reviewState := &selfReviewState{conversationID: input.ConversationID, store: rt.Store}
 	reviewRuntime := *rt
 	reviewRuntime.LLM = selfReviewLLM{Client: rt.LLM}

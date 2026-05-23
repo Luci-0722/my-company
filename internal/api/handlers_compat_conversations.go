@@ -333,6 +333,7 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		ConversationID:  conversationID,
 		AgentID:         agentID,
 		ReasoningEffort: req.ReasoningEffort,
+		Prompt:          req.Prompt,
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	s.setRunCancel(runID, cancel)
