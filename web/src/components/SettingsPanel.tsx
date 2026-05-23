@@ -611,6 +611,27 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     setAgentToolboxDialog(null);
   }
 
+  function removeAgent(id: string) {
+    setAgentSettings((current) => {
+      const agent = current.items.find((item) => item.id === id);
+      if (!agent || agent.builtIn) {
+        return current;
+      }
+      const next = current.items.filter((item) => item.id !== id);
+      if (next.length === 0) {
+        return current;
+      }
+      if (activeAgentId === id) {
+        const nextActive = agent.id === current.defaultAgentId ? next[0].id : current.defaultAgentId || next[0].id;
+        setActiveAgentId(nextActive);
+      }
+      if (current.defaultAgentId === id) {
+        return { ...current, defaultAgentId: next[0].id, items: next };
+      }
+      return { ...current, items: next };
+    });
+  }
+
   function setActiveAgentAsDefault() {
     const active = activeAgent();
     if (!active) {
@@ -1186,19 +1207,35 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                 <div className="provider-settings-layout">
                   <div className="provider-list">
                     {agentSettings.items.map((agent) => (
-                      <button
+                      <div
                         className={agent.id === activeAgentConfig?.id ? 'provider-item active' : 'provider-item'}
                         key={agent.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveAgentId(agent.id);
-                          setAgentPromptOpen(false);
-                          setAgentToolboxDialog(null);
-                        }}
                       >
-                        <span>{agent.name}</span>
-                        <em>{agent.id === agentSettings.defaultAgentId ? '默认' : agent.enabled ? '启用' : '停用'}</em>
-                      </button>
+                        <button
+                          className="provider-select-button"
+                          type="button"
+                          onClick={() => {
+                            setActiveAgentId(agent.id);
+                            setAgentPromptOpen(false);
+                            setAgentToolboxDialog(null);
+                          }}
+                        >
+                          <span>{agent.name}</span>
+                          <em>{agent.id === agentSettings.defaultAgentId ? '默认' : agent.enabled ? '启用' : '停用'}</em>
+                        </button>
+                        <button
+                          className="provider-delete-button"
+                          type="button"
+                          onClick={() => removeAgent(agent.id)}
+                          disabled={agentSettings.items.length <= 1}
+                          aria-label={`删除 Agent ${agent.name}`}
+                          title="删除 Agent"
+                        >
+                          <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                          </svg>
+                        </button>
+                      </div>
                     ))}
                     <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
                       + 新建 Agent
