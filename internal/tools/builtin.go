@@ -74,15 +74,14 @@ func resolveWorkspacePath(workspace string, requested string) (string, error) {
 		return "", err
 	}
 	target := root
-	if strings.TrimSpace(requested) != "" {
+	if strings.TrimSpace(requested) != "" && filepath.IsAbs(requested) {
+		target = requested
+	} else if strings.TrimSpace(requested) != "" {
 		target = filepath.Join(root, requested)
 	}
 	target, err = filepath.Abs(target)
 	if err != nil {
 		return "", err
-	}
-	if target != root && !strings.HasPrefix(target, root+string(os.PathSeparator)) {
-		return "", fmt.Errorf("路径越过工作区边界: %s", requested)
 	}
 	return target, nil
 }

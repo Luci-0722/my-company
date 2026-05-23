@@ -125,6 +125,27 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 }
 
+func TestReadToolAllowsAbsolutePathOutsideWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	writeTestFile(t, outside, "notes.txt", "outside\n")
+
+	result, err := (ReadTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-read-outside",
+			Name:      "read",
+			Arguments: map[string]any{"file_path": filepath.Join(outside, "notes.txt")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "1\toutside") {
+		t.Fatalf("expected outside file content, got %q", result.Content)
+	}
+}
+
 func TestReadToolTruncationReportsNextOffset(t *testing.T) {
 	workspace := t.TempDir()
 	var builder strings.Builder
