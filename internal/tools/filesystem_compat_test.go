@@ -355,6 +355,31 @@ func TestGrepToolReportsMissingPathBeforeRipgrep(t *testing.T) {
 	}
 }
 
+func TestGrepToolTreatsDashPrefixedPatternAsPattern(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "web/src/styles.css", ":root {\n  --surface: #fff;\n}\n")
+
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-dash-pattern",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern":     "--surface|--canvas|--border|--text|theme|:root|body",
+				"path":        "web/src",
+				"file_glob":   "styles.css",
+				"output_mode": "content",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "web/src/styles.css:2:  --surface: #fff;") {
+		t.Fatalf("expected dash-prefixed pattern match, got %q", result.Content)
+	}
+}
+
 func writeTestFile(t *testing.T, workspace string, rel string, content string) {
 	t.Helper()
 	path := filepath.Join(workspace, rel)

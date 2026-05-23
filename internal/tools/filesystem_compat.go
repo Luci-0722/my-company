@@ -694,7 +694,7 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 			args = append(args, "-C", strconv.Itoa(opts.ContextLines))
 		}
 	}
-	args = append(args, opts.Pattern, target)
+	args = append(args, "-e", opts.Pattern, target)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, rgPath, args...)
