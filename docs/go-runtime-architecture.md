@@ -76,19 +76,16 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 
 - `echo`：原样返回文本，用于验证工具链路。
 - `list_dir`：列出工作区内目录，支持 `recursive` 和 `max_entries`。
-- `read`：兼容 Python 后端工具名，读取工作区内文本文件并返回带行号的范围。
-- `read_file`：Go 早期工具名，读取工作区内文本文件，并限制输出长度。
-- `write`：兼容 Python 后端工具名，覆盖写入工作区内文本文件，权限模式为 `ask`。
-- `write_file`：Go 早期工具名，写入工作区内文本文件，权限模式为 `ask`。
-- `edit`：兼容 Python 后端工具名，基于精确文本匹配编辑文件，权限模式为 `ask`。
-- `glob`：兼容 Python 后端工具名，在工作区内执行 glob 搜索，按修改时间降序返回路径。
-- `grep`：兼容 Python 后端工具名，优先调用跨平台的 `ripgrep`/`rg` 在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式；如果本机没有安装 `rg`，会回退到 Go 内置搜索实现。Windows 下会把 `rg` 返回的反斜杠路径规范化为 `/`。
-- `bash`：兼容 Python 后端工具名，在工作区执行 shell 命令，权限模式为 `ask`。
-- `shell`：Go 早期工具名，在工作区执行 shell 命令，权限模式为 `ask`。
-- `web_search`：兼容 Python 后端工具名，通过 DuckDuckGo HTML 搜索返回结果摘要。
-- `web_fetch`：兼容 Python 后端工具名，抓取网页并清理为纯文本。
-- `todo_write`：兼容 Python 后端工具名，更新当前 run 的待办列表。
-- `todo_read`：兼容 Python 后端工具名，读取当前 run 的待办列表。
+- `read`：读取工作区内文本文件并返回带行号的范围。
+- `write`：覆盖写入工作区内文本文件，权限模式为 `ask`。
+- `edit`：基于精确文本匹配编辑文件，权限模式为 `ask`。
+- `glob`：在工作区内执行 glob 搜索，按修改时间降序返回路径。
+- `grep`：优先调用跨平台的 `ripgrep`/`rg` 在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式；如果本机没有安装 `rg`，会回退到 Go 内置搜索实现。Windows 下会把 `rg` 返回的反斜杠路径规范化为 `/`。
+- `bash`：在工作区执行 shell 命令，权限模式为 `ask`。
+- `web_search`：通过 DuckDuckGo HTML 搜索返回结果摘要。
+- `web_fetch`：抓取网页并清理为纯文本。
+- `todo_write`：更新当前 run 的待办列表。
+- `todo_read`：读取当前 run 的待办列表。
 
 所有文件路径都会被限制在 workspace 内，防止工具越过工作区边界。
 
@@ -202,7 +199,7 @@ GET    /api/runs/{runId}/events?after=0
 
 SSE 推送使用兼容后的事件名和 payload。比如 runtime 内部的 `tool.failed` 会以旧前端已监听的 `tool.completed` 事件推送，并通过 `resultSummary` 标记错误，避免前端工具卡片停留在运行态。
 
-`write_file` 成功后会发布 `file.changed`，包含 `toolCallId`、`changeType`、`summary` 和 unified diff 预览，供旧前端文件变更面板展示。
+`write` 成功后会发布 `file.changed`，包含 `toolCallId`、`changeType`、`summary` 和 unified diff 预览，供前端文件变更面板展示。
 
 以下 settings 接口已经接入 JSON store 持久化：
 

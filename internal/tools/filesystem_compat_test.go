@@ -12,14 +12,14 @@ import (
 
 func TestBuiltinsIncludePythonToolNames(t *testing.T) {
 	registry := NewStaticRegistry(Builtins()...)
-	for _, name := range []string{"invite_agent", "list_agents", "send_message_to_agent", "read_agent_message", "edit", "glob", "grep", "read_file", "write_file", "shell"} {
+	for _, name := range []string{"invite_agent", "list_agents", "send_message_to_agent", "read_agent_message", "read", "write", "edit", "glob", "grep", "bash"} {
 		if _, ok := registry.Get(name); !ok {
 			t.Fatalf("expected builtin tool %q", name)
 		}
 	}
-	for _, name := range []string{"read", "write", "bash"} {
+	for _, name := range []string{"read_file", "write_file", "shell"} {
 		if _, ok := registry.Get(name); ok {
-			t.Fatalf("unexpected duplicate builtin tool %q", name)
+			t.Fatalf("unexpected legacy builtin tool %q", name)
 		}
 	}
 }

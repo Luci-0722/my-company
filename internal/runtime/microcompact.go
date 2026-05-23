@@ -25,9 +25,9 @@ var defaultCompressibleTools = []string{
 	"web_search",
 	"web_fetch",
 	"delegate_code",
-	"read_file",
-	"write_file",
-	"shell",
+	"read",
+	"write",
+	"bash",
 }
 
 // MicrocompactConfig 配置模型调用前的工具结果裁剪。

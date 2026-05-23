@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -19,12 +18,12 @@ func Builtins() []Tool {
 		SendAgentMessageTool{},
 		ReadAgentMessageTool{},
 		ListDirTool{},
-		ReadFileTool{},
-		WriteFileTool{},
+		ReadTool{},
+		WriteTool{},
 		EditTool{},
 		GlobTool{},
 		GrepTool{},
-		ShellTool{},
+		BashTool{},
 		WebSearchTool{},
 		WebFetchTool{},
 		TodoReadTool{},
@@ -103,95 +102,6 @@ func (ListDirTool) Execute(ctx context.Context, exec Execution) (domain.ToolResu
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
 		Content:    strings.Join(lines, "\n"),
-	}, nil
-}
-
-// ReadFileTool 读取工作区内文本文件。
-type ReadFileTool struct{}
-
-// Spec 返回工具规格。
-func (ReadFileTool) Spec() Spec {
-	return Spec{
-		Name:           "read_file",
-		Description:    "读取工作区内的文本文件。",
-		PermissionMode: PermissionReadonly,
-		Parameters: objectSchema(map[string]any{
-			"path": map[string]any{"type": "string", "description": "相对工作区的文件路径。"},
-		}, []string{"path"}),
-	}
-}
-
-// WriteFileTool 写入工作区内文本文件。
-type WriteFileTool struct{}
-
-// Spec 返回工具规格。
-func (WriteFileTool) Spec() Spec {
-	return Spec{
-		Name:           "write_file",
-		Description:    "写入工作区内文本文件。该工具会创建缺失的父目录并覆盖已有文件。",
-		PermissionMode: PermissionAsk,
-		Parameters: objectSchema(map[string]any{
-			"path":    map[string]any{"type": "string", "description": "相对工作区的文件路径。"},
-			"content": map[string]any{"type": "string", "description": "要写入的完整文件内容。"},
-		}, []string{"path", "content"}),
-	}
-}
-
-// Execute 执行工具。
-func (WriteFileTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "path"), stringArg(exec.Call.Arguments, "content"))
-}
-
-// ShellTool 在工作区内执行 shell 命令。
-type ShellTool struct{}
-
-// Spec 返回工具规格。
-func (ShellTool) Spec() Spec {
-	return Spec{
-		Name:           "shell",
-		Description:    "在工作区内执行 shell 命令，并返回 stdout/stderr。适合运行测试、构建或只读诊断命令。",
-		PermissionMode: PermissionAsk,
-		Parameters: objectSchema(map[string]any{
-			"command": map[string]any{"type": "string", "description": "要执行的 shell 命令。"},
-			"timeout": map[string]any{"type": "string", "description": "超时时间，例如 30s、2m；默认 30s。"},
-		}, []string{"command"}),
-	}
-}
-
-// Execute 执行工具。
-func (ShellTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	timeout := 30 * time.Second
-	if rawTimeout := stringArg(execCtx.Call.Arguments, "timeout"); rawTimeout != "" {
-		if parsed, err := time.ParseDuration(rawTimeout); err == nil {
-			timeout = parsed
-		}
-	}
-	return runShellCommand(ctx, execCtx, stringArg(execCtx.Call.Arguments, "command"), timeout)
-}
-
-// Execute 执行工具。
-func (ReadFileTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	target, err := resolveWorkspacePath(exec.WorkspacePath, stringArg(exec.Call.Arguments, "path"))
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	data, err := os.ReadFile(target)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	return domain.ToolResult{
-		ToolCallID: exec.Call.ID,
-		Name:       exec.Call.Name,
-		Content:    trimToolOutput(string(data), 64*1024),
 	}, nil
 }
 

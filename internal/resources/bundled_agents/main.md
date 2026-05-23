@@ -7,12 +7,12 @@ tools:
   - send_message_to_agent
   - read_agent_message
   - list_dir
-  - read_file
-  - write_file
+  - read
+  - write
   - edit
   - glob
   - grep
-  - shell
+  - bash
   - web_search
   - web_fetch
   - todo_read

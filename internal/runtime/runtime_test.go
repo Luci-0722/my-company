@@ -124,10 +124,10 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 	conversation, userMessage := seedConversation(t, ctx, store)
 	oldContent := strings.Repeat("old-line\n", 120)
 	recentContent := strings.Repeat("recent-line\n", 120)
-	addAssistantToolCall(t, ctx, store, conversation.ID, "old-tool", "read_file")
-	addToolMessage(t, ctx, store, conversation.ID, "old-tool", "read_file", oldContent)
-	addAssistantToolCall(t, ctx, store, conversation.ID, "recent-tool", "read_file")
-	addToolMessage(t, ctx, store, conversation.ID, "recent-tool", "read_file", recentContent)
+	addAssistantToolCall(t, ctx, store, conversation.ID, "old-tool", "read")
+	addToolMessage(t, ctx, store, conversation.ID, "old-tool", "read", oldContent)
+	addAssistantToolCall(t, ctx, store, conversation.ID, "recent-tool", "read")
+	addToolMessage(t, ctx, store, conversation.ID, "recent-tool", "read", recentContent)
 	client := &captureClient{}
 	runtime := Runtime{
 		LLM:    client,
@@ -139,7 +139,7 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 			TriggerTokenPercent: 0.01,
 			KeepRecentTools:     1,
 			MinReductionPercent: 0.01,
-			CompressibleTools:   []string{"read_file"},
+			CompressibleTools:   []string{"read"},
 		},
 	}
 	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
@@ -768,14 +768,14 @@ func TestWriteFilePublishesDiff(t *testing.T) {
 			{
 				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 					ID:        "write-1",
-					Name:      "write_file",
-					Arguments: map[string]any{"path": "notes.txt", "content": "hello\nworld"},
+					Name:      "write",
+					Arguments: map[string]any{"file_path": "notes.txt", "content": "hello\nworld"},
 				}},
 				{Type: llm.ChunkDone},
 			},
 			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
 		}},
-		Tools:       tools.NewStaticRegistry(tools.WriteFileTool{}),
+		Tools:       tools.NewStaticRegistry(tools.WriteTool{}),
 		Store:       store,
 		Events:      bus,
 		Permissions: permissions.AllowAll{},

@@ -6,11 +6,11 @@ tools:
   - list_agents
   - send_message_to_agent
   - read_agent_message
-  - read_file
+  - read
   - glob
   - grep
   - list_dir
-  - shell
+  - bash
   - web_search
   - web_fetch
   - invoke_skill
@@ -42,7 +42,7 @@ mcp:
    - 理解当前架构
    - 寻找类似功能作为参考
    - 追踪相关的代码路径
-   - shell 仅用于只读操作
+   - bash 仅用于只读操作
 3. **设计方案**：基于你的探索创建实施方案，考虑权衡和架构决策。
 4. **细化计划**：提供分步实施策略，识别依赖关系和顺序，预判潜在挑战。
 

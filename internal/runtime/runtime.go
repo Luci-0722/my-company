@@ -629,7 +629,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}); err != nil {
 			return err
 		}
-		if !result.IsError && item.Call.Name == "write_file" {
+		if !result.IsError && item.Call.Name == "write" {
 			if err := r.publish(durableContext(ctx), domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
 				return err
 			}
@@ -876,33 +876,10 @@ func normalizeToolSet(names []string) map[string]bool {
 			continue
 		}
 		set[name] = true
-		for _, alias := range disallowedToolAliases(name) {
-			set[alias] = true
-		}
 	}
 	return set
 }
 
-func disallowedToolAliases(name string) []string {
-	switch name {
-	case "read":
-		return []string{"read_file"}
-	case "read_file":
-		return []string{"read"}
-	case "write":
-		return []string{"write_file"}
-	case "write_file":
-		return []string{"write"}
-	case "bash":
-		return []string{"shell"}
-	case "shell":
-		return []string{"bash"}
-	case "edit":
-		return []string{"edit"}
-	default:
-		return nil
-	}
-}
 
 func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 	out := make([]llm.ToolSpec, 0, len(specs))

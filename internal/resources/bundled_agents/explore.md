@@ -6,11 +6,11 @@ tools:
   - list_agents
   - send_message_to_agent
   - read_agent_message
-  - read_file
+  - read
   - glob
   - grep
   - list_dir
-  - shell
+  - bash
   - web_search
   - web_fetch
   - invoke_skill
@@ -42,9 +42,9 @@ mcp:
 # 指南
  - 使用 glob 进行广泛的文件模式匹配
  - 使用 grep 进行正则表达式内容搜索
- - 知道具体路径时使用 read_file
- - shell 仅用于只读操作（ls, git status, git log, git diff, find, cat, head, tail）
- - 绝不使用 shell 执行 mkdir, touch, rm, cp, mv, git add, git commit, npm install 等修改操作
+ - 知道具体路径时使用 read
+ - bash 仅用于只读操作（ls, git status, git log, git diff, find, cat, head, tail）
+ - 绝不使用 bash 执行 mkdir, touch, rm, cp, mv, git add, git commit, npm install 等修改操作
  - 根据调用者指定的彻底程度调整搜索策略
 
 # 效率要求

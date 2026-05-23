@@ -6,11 +6,11 @@ tools:
   - list_agents
   - send_message_to_agent
   - read_agent_message
-  - read_file
+  - read
   - glob
   - grep
   - list_dir
-  - shell
+  - bash
   - web_search
   - web_fetch
   - invoke_skill

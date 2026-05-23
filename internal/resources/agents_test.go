@@ -48,8 +48,8 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 		if agent.ID != "main" && len(agent.Toolbox.Tools) == 0 {
 			t.Fatalf("%s should have explicit tools from metadata", agent.ID)
 		}
-		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "write_file") {
-			t.Fatalf("%s should not enable write_file by default", agent.ID)
+		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "write") {
+			t.Fatalf("%s should not enable write by default", agent.ID)
 		}
 		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "edit") {
 			t.Fatalf("%s should not enable edit by default", agent.ID)
@@ -103,7 +103,7 @@ name: Worker
 description: 执行任务
 when_not_to_use: 不适合规划任务
 tools:
-  - read_file
+  - read
   - grep
 skills:
   - agent-browser
@@ -123,7 +123,7 @@ mcp:
 	if definition.WhenNotToUse != "不适合规划任务" {
 		t.Fatalf("WhenNotToUse = %q", definition.WhenNotToUse)
 	}
-	if got := definition.Tools; len(got) != 2 || got[0] != "read_file" || got[1] != "grep" {
+	if got := definition.Tools; len(got) != 2 || got[0] != "read" || got[1] != "grep" {
 		t.Fatalf("Tools = %#v", got)
 	}
 	if got := definition.Skills; len(got) != 2 || got[0] != "agent-browser" || got[1] != "frontend-design" {

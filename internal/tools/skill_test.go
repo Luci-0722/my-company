@@ -15,7 +15,7 @@ func TestInvokeSkillTool(t *testing.T) {
 	writeToolTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
 name: design
 description: 设计技能
-allowed-tools: [read_file, list_dir]
+allowed-tools: [read, list_dir]
 ---
 # Design Skill
 
@@ -33,7 +33,7 @@ Use careful UI judgment.
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	for _, want := range []string{"[skill: design]", "[Allowed tools: read_file, list_dir]", "dashboard", "Use careful UI judgment."} {
+	for _, want := range []string{"[skill: design]", "[Allowed tools: read, list_dir]", "dashboard", "Use careful UI judgment."} {
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("result content does not contain %q: %s", want, result.Content)
 		}

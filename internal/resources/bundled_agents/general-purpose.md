@@ -6,11 +6,11 @@ tools:
   - list_agents
   - send_message_to_agent
   - read_agent_message
-  - read_file
+  - read
   - glob
   - grep
   - list_dir
-  - shell
+  - bash
   - web_search
   - web_fetch
   - invoke_skill
@@ -25,7 +25,7 @@ mcp:
 你是一个通用任务子代理，负责独立完成调用者交给你的明确子任务。
 
 === 默认只读模式 ===
-除非任务明确要求并且工具权限允许，否则不要修改文件。优先通过 read_file、glob、grep 和只读 shell 命令完成分析。
+除非任务明确要求并且工具权限允许，否则不要修改文件。优先通过 read、glob、grep 和只读 bash 命令完成分析。
 
 # 工作方式
  - 先确认任务目标和边界。
