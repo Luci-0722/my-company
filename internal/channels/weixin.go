@@ -159,6 +159,8 @@ func PollWeixinLoginWithClient(ctx context.Context, settings domain.ChannelSetti
 
 	status := client.PollQRCodeStatus(ctx, qrPayload)
 	switch status.Status {
+	case "cancelled":
+		return settings, status.Payload()
 	case "waiting":
 		connection.Status = "pending"
 		connection.Detail = "等待扫码确认。"
@@ -431,6 +433,9 @@ func (c WeixinClient) PollQRCodeStatus(ctx context.Context, qrPayload string) QR
 
 	var data map[string]any
 	if err := c.getJSON(ctx, base.String(), &data); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return QRCodeStatus{Status: "cancelled", Message: ctxErr.Error()}
+		}
 		return QRCodeStatus{Status: "error", Message: err.Error()}
 	}
 	if err := ilinkError(data); err != nil {
@@ -439,7 +444,7 @@ func (c WeixinClient) PollQRCodeStatus(ctx context.Context, qrPayload string) QR
 	switch raw := data["status"]; raw {
 	case float64(0), "wait", "waiting":
 		return QRCodeStatus{Status: "waiting"}
-	case float64(1), "scanned":
+	case float64(1), "scanned", "scaned":
 		return QRCodeStatus{Status: "scanned"}
 	case float64(2), "confirmed":
 		botToken := stringValue(data["bot_token"])

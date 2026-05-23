@@ -1,6 +1,7 @@
 package channels
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -93,6 +94,46 @@ func TestWeixinFetchUpdatesDetectsSessionExpired(t *testing.T) {
 	}
 	if !updates.SessionExpired || updates.Cursor != "cursor-1" || len(updates.Messages) != 0 {
 		t.Fatalf("updates = %#v", updates)
+	}
+}
+
+func TestWeixinPollQRCodeStatusAcceptsScaned(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/ilink/bot/get_qrcode_status" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		writeTestJSON(w, http.StatusOK, map[string]any{"errcode": 0, "status": "scaned"})
+	}))
+	defer server.Close()
+
+	client := WeixinClient{BaseURL: server.URL, HTTPClient: server.Client()}
+	status := client.PollQRCodeStatus(t.Context(), "qr-payload")
+	if status.Status != "scanned" {
+		t.Fatalf("status = %#v", status)
+	}
+}
+
+func TestPollWeixinLoginKeepsConnectionWhenRequestCancelled(t *testing.T) {
+	settings := domain.DefaultSettings().Channels
+	settings = upsertConnection(settings, domain.ChannelConnection{
+		ID:     weixinID,
+		Status: "pending",
+		Detail: "等待扫码确认。",
+		Session: map[string]any{
+			"qr_payload": "qr-payload",
+		},
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	next, status := PollWeixinLoginWithClient(ctx, settings, WeixinClient{})
+	connection := PublicConnections(next)[0]
+	if status["status"] != "cancelled" {
+		t.Fatalf("status = %#v", status)
+	}
+	if connection.Status != "pending" || connection.Detail != "等待扫码确认。" {
+		t.Fatalf("connection = %#v", connection)
 	}
 }
 
