@@ -61,41 +61,6 @@ func (EchoTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 }
 
 func resolveWorkspacePath(workspace string, requested string) (string, error) {
-	root, err := resolveWorkspaceRoot(workspace)
-	if err != nil {
-		return "", err
-	}
-	target, err := resolvePathFromRoot(root, requested)
-	if err != nil {
-		return "", err
-	}
-	if !pathWithinRoot(root, target) {
-		return "", fmt.Errorf("路径越过工作区边界: %s", requested)
-	}
-	return target, nil
-}
-
-func resolveWorkspacePathAllowOutside(workspace string, requested string) (string, error) {
-	root, err := resolveWorkspaceRoot(workspace)
-	if err != nil {
-		return "", err
-	}
-	return resolvePathFromRoot(root, requested)
-}
-
-func workspacePathOutside(workspace string, requested string) (bool, error) {
-	root, err := resolveWorkspaceRoot(workspace)
-	if err != nil {
-		return false, err
-	}
-	target, err := resolvePathFromRoot(root, requested)
-	if err != nil {
-		return false, err
-	}
-	return !pathWithinRoot(root, target), nil
-}
-
-func resolveWorkspaceRoot(workspace string) (string, error) {
 	root := workspace
 	if strings.TrimSpace(root) == "" {
 		var err error
@@ -104,23 +69,22 @@ func resolveWorkspaceRoot(workspace string) (string, error) {
 			return "", err
 		}
 	}
-	return filepath.Abs(root)
-}
-
-func resolvePathFromRoot(root string, requested string) (string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
 	target := root
 	if strings.TrimSpace(requested) != "" {
-		if filepath.IsAbs(requested) {
-			target = requested
-		} else {
-			target = filepath.Join(root, requested)
-		}
+		target = filepath.Join(root, requested)
 	}
-	return filepath.Abs(target)
-}
-
-func pathWithinRoot(root string, target string) bool {
-	return target == root || strings.HasPrefix(target, root+string(os.PathSeparator))
+	target, err = filepath.Abs(target)
+	if err != nil {
+		return "", err
+	}
+	if target != root && !strings.HasPrefix(target, root+string(os.PathSeparator)) {
+		return "", fmt.Errorf("路径越过工作区边界: %s", requested)
+	}
+	return target, nil
 }
 
 func stringArg(args map[string]any, name string) string {
