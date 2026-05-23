@@ -316,53 +316,86 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(target)
+	file, err := os.Open(target)
 	if err != nil {
 		return "", err
 	}
-	lines := strings.SplitAfter(string(data), "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if offset > len(lines) {
-		return "", fmt.Errorf("起始行号 %d 超出总行数 %d", offset, len(lines))
-	}
-	end := offset + limit - 1
-	if end > len(lines) {
-		end = len(lines)
-	}
-	requestedEnd := end
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	requestedEnd := offset + limit - 1
 	truncated := false
-	rendered := make([]string, 0, requestedEnd-offset+2)
+	var rendered strings.Builder
 	displayedEnd := offset - 1
-	for lineNo := offset; lineNo <= end; lineNo++ {
-		line := fmt.Sprintf("%6d\t%s", lineNo, strings.TrimRight(lines[lineNo-1], "\r\n"))
-		footerBudget := readRangeFooterBudget(offset, lineNo, requestedEnd, len(lines), limit, true)
-		nextSize := len(strings.Join(append(rendered, line), "\n")) + footerBudget
-		if len(rendered) > 0 && nextSize > readToolOutputLimit {
-			truncated = true
-			break
+	totalLines := 0
+	outputStopped := false
+	for scanner.Scan() {
+		totalLines++
+		lineNo := totalLines
+		if lineNo < offset || lineNo > requestedEnd || outputStopped {
+			continue
 		}
-		if nextSize > readToolOutputLimit {
-			available := readToolOutputLimit - footerBudget
+		line := renderNumberedLine(lineNo, scanner.Bytes())
+		separatorSize := 0
+		if rendered.Len() > 0 {
+			separatorSize = 1
+		}
+		footerBudget := readRangeFooterBudget(offset, lineNo, requestedEnd, totalLines, limit, true)
+		nextSize := rendered.Len() + separatorSize + len(line) + footerBudget
+		if rendered.Len() > 0 && nextSize > readToolOutputLimit {
+			truncated = true
+			outputStopped = true
+		} else if nextSize > readToolOutputLimit {
+			available := readToolOutputLimit - footerBudget - separatorSize
 			if available < 0 {
 				available = 0
 			}
-			rendered = append(rendered, trimLineToBytes(line, available))
+			if separatorSize > 0 {
+				rendered.WriteByte('\n')
+			}
+			rendered.WriteString(trimLineToBytes(line, available))
 			displayedEnd = lineNo
 			truncated = true
-			break
+			outputStopped = true
+		} else {
+			if separatorSize > 0 {
+				rendered.WriteByte('\n')
+			}
+			rendered.WriteString(line)
+			displayedEnd = lineNo
 		}
-		rendered = append(rendered, line)
-		displayedEnd = lineNo
+	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
+	if offset > totalLines {
+		return "", fmt.Errorf("起始行号 %d 超出总行数 %d", offset, totalLines)
+	}
+	if requestedEnd > totalLines {
+		requestedEnd = totalLines
 	}
 	if displayedEnd < requestedEnd {
 		truncated = true
 	}
-	if offset > 1 || displayedEnd < len(lines) || truncated {
-		rendered = append(rendered, renderReadRangeFooter(offset, displayedEnd, requestedEnd, len(lines), limit, truncated))
+	if offset > 1 || displayedEnd < totalLines || truncated {
+		rendered.WriteString(renderReadRangeFooter(offset, displayedEnd, requestedEnd, totalLines, limit, truncated))
 	}
-	return strings.Join(rendered, "\n"), nil
+	return rendered.String(), nil
+}
+
+func renderNumberedLine(lineNo int, raw []byte) string {
+	raw = bytes.TrimRight(raw, "\r")
+	var builder strings.Builder
+	builder.Grow(7 + len(raw))
+	number := strconv.Itoa(lineNo)
+	for i := len(number); i < 6; i++ {
+		builder.WriteByte(' ')
+	}
+	builder.WriteString(number)
+	builder.WriteByte('\t')
+	builder.Write(raw)
+	return builder.String()
 }
 
 func readRangeFooterBudget(offset int, displayedEnd int, requestedEnd int, totalLines int, limit int, truncated bool) int {
