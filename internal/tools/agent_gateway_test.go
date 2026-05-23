@@ -44,6 +44,13 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if !strings.Contains(inviteResult.Content, "id: explorer-") || !strings.Contains(inviteResult.Content, "type: explorer") {
 		t.Fatalf("invite result = %q", inviteResult.Content)
 	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].Role != domain.RoleSystem || !strings.Contains(messages[0].Content[0].Text, "你已被 Agent") {
+		t.Fatalf("invite system messages = %#v", messages)
+	}
 
 	listResult, err := ListAgentsTool{}.Execute(ctx, withCall(exec, "call-list", ListAgentsToolName, map[string]any{}))
 	if err != nil {

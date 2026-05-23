@@ -63,6 +63,17 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return domain.ToolResult{}, err
 	}
+	if err := exec.Store.AddMessage(ctx, domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        participant.ID,
+		Role:           domain.RoleSystem,
+		Content:        textContent(fmt.Sprintf("你已被 Agent %q 拉入当前群聊。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
+		RunID:          exec.RunID,
+		CreatedAt:      time.Now().UTC(),
+	}); err != nil {
+		return domain.ToolResult{}, err
+	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderInvitedAgent(participant, false)}, nil
 }
 
