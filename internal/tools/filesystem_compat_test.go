@@ -313,6 +313,79 @@ func TestNormalizeRipgrepWindowsPaths(t *testing.T) {
 	}
 }
 
+func TestGrepToolRequiresPermissionOutsideWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	writeTestFile(t, outside, "outside.txt", "needle\n")
+
+	mode, err := (GrepTool{}).PermissionMode(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-permission",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern": "needle",
+				"path":    outside,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode != PermissionAsk {
+		t.Fatalf("permission mode = %s, want %s", mode, PermissionAsk)
+	}
+}
+
+func TestGrepToolAllowsOutsideWorkspaceWithFullAccess(t *testing.T) {
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	writeTestFile(t, outside, "outside.txt", "needle\n")
+
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: "full_access",
+		Call: domain.ToolCall{
+			ID:   "call-grep-outside",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern":     "needle",
+				"path":        outside,
+				"file_glob":   "*.txt",
+				"output_mode": "content",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "outside.txt:1: needle") {
+		t.Fatalf("expected outside match, got %q", result.Content)
+	}
+}
+
+func TestGrepToolReportsMissingPathBeforeRipgrep(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: "full_access",
+		Call: domain.ToolCall{
+			ID:   "call-grep-missing",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern": "needle",
+				"path":    filepath.Join(workspace, "missing"),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "搜索路径不存在") {
+		t.Fatalf("expected missing path message, got %q", result.Content)
+	}
+}
+
 func writeTestFile(t *testing.T, workspace string, rel string, content string) {
 	t.Helper()
 	path := filepath.Join(workspace, rel)

@@ -61,6 +61,11 @@ type Tool interface {
 	Execute(ctx context.Context, exec Execution) (domain.ToolResult, error)
 }
 
+// DynamicPermissionTool 可根据本次调用参数提升授权要求。
+type DynamicPermissionTool interface {
+	PermissionMode(ctx context.Context, exec Execution) (PermissionMode, error)
+}
+
 // Registry 保存 runtime 可用的全部工具。
 type Registry interface {
 	// List 返回所有已注册工具的规格。

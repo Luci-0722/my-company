@@ -760,7 +760,20 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 		return toolError(call, fmt.Sprintf("Agent %s 未启用工具 %q", state.AgentConfig.ID, call.Name))
 	}
 	spec := tool.Spec()
-	if spec.PermissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess {
+	exec, err := r.toolExecution(ctx, state, call)
+	if err != nil {
+		return toolError(call, err.Error())
+	}
+	permissionMode := spec.PermissionMode
+	if dynamic, ok := tool.(tools.DynamicPermissionTool); ok {
+		mode, err := dynamic.PermissionMode(ctx, exec)
+		if err != nil {
+			return toolError(call, err.Error())
+		}
+		permissionMode = mode
+		spec.PermissionMode = mode
+	}
+	if permissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess {
 		decision, err := r.decideTool(ctx, state, coordinator, call, spec)
 		if err != nil {
 			return toolError(call, err.Error())
@@ -772,10 +785,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 			}
 			return toolError(call, reason)
 		}
-	}
-	exec, err := r.toolExecution(ctx, state, call)
-	if err != nil {
-		return toolError(call, err.Error())
+		exec.ToolPermissionMode = ToolPermissionFullAccess
 	}
 	result, err := tool.Execute(ctx, exec)
 	if err != nil {

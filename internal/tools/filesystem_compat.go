@@ -203,7 +203,7 @@ func (GrepTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	content, err := grepWorkspace(ctx, exec.WorkspacePath, grepOptions{
+	content, err := grepWorkspace(ctx, exec.WorkspacePath, exec.ToolPermissionMode == "full_access", grepOptions{
 		Pattern:      stringArg(exec.Call.Arguments, "pattern"),
 		Path:         defaultToolString(stringArg(exec.Call.Arguments, "path"), "."),
 		FileGlob:     defaultToolString(stringArg(exec.Call.Arguments, "file_glob"), "*"),
@@ -215,6 +215,22 @@ func (GrepTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		return domain.ToolResult{}, err
 	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+}
+
+// PermissionMode 在默认模式下访问工作区外搜索路径时要求用户授权。
+func (GrepTool) PermissionMode(ctx context.Context, exec Execution) (PermissionMode, error) {
+	if err := ctx.Err(); err != nil {
+		return PermissionReadonly, err
+	}
+	path := defaultToolString(stringArg(exec.Call.Arguments, "path"), ".")
+	outside, err := workspacePathOutside(exec.WorkspacePath, path)
+	if err != nil {
+		return PermissionReadonly, err
+	}
+	if outside {
+		return PermissionAsk, nil
+	}
+	return PermissionReadonly, nil
 }
 
 // BashTool 按 Python 后端协议执行 shell 命令。
@@ -641,7 +657,7 @@ type grepOptions struct {
 	MaxMatches   int
 }
 
-func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (string, error) {
+func grepWorkspace(ctx context.Context, workspace string, allowOutside bool, opts grepOptions) (string, error) {
 	if opts.Pattern == "" {
 		return "", fmt.Errorf("pattern is required")
 	}
@@ -651,13 +667,20 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 	if opts.OutputMode != "content" && opts.OutputMode != "files_with_matches" && opts.OutputMode != "count" {
 		return "错误：output_mode 必须是 content、files_with_matches 或 count。", nil
 	}
-	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, opts); ok || err != nil {
+	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, allowOutside, opts); ok || err != nil {
 		return content, err
 	}
-	return grepWorkspaceFallback(ctx, workspace, opts)
+	return grepWorkspaceFallback(ctx, workspace, allowOutside, opts)
 }
 
-func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
+func resolveGrepBasePath(workspace string, path string, allowOutside bool) (string, error) {
+	if allowOutside {
+		return resolveWorkspacePathAllowOutside(workspace, path)
+	}
+	return resolveWorkspacePath(workspace, path)
+}
+
+func grepWorkspaceRipgrep(ctx context.Context, workspace string, allowOutside bool, opts grepOptions) (string, bool, error) {
 	rgPath, ok := ripgrepPath()
 	if !ok {
 		return "", false, nil
@@ -666,8 +689,14 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 	if err != nil {
 		return "", true, err
 	}
-	base, err := resolveWorkspacePath(workspace, opts.Path)
+	base, err := resolveGrepBasePath(workspace, opts.Path, allowOutside)
 	if err != nil {
+		return "", true, err
+	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), true, nil
+		}
 		return "", true, err
 	}
 	target := renderWorkspacePath(root, base)
@@ -824,7 +853,7 @@ func slashPath(path string) string {
 	return strings.TrimPrefix(path, "./")
 }
 
-func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptions) (string, error) {
+func grepWorkspaceFallback(ctx context.Context, workspace string, allowOutside bool, opts grepOptions) (string, error) {
 	regex, err := regexp.Compile(opts.Pattern)
 	if err != nil {
 		return fmt.Sprintf("错误：无效正则: %s", err), nil
@@ -833,8 +862,14 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 	if err != nil {
 		return "", err
 	}
-	base, err := resolveWorkspacePath(workspace, opts.Path)
+	base, err := resolveGrepBasePath(workspace, opts.Path, allowOutside)
 	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), nil
+		}
 		return "", err
 	}
 	results := []string{}
