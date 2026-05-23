@@ -258,6 +258,44 @@ read_agent_message
 
 每个 `Conversation` 保存一个讨论组参与者列表。新会话只包含默认 Agent；`invite_agent` 根据全局 Agent 配置把一个 Agent 实例拉入当前讨论组，并返回实例 `id`、`type` 和介绍；`list_agents` 只列当前讨论组中已经被邀请的 Agent 实例。发送工具只能给已邀请实例发送消息，会向目标 Agent 的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标 Agent 可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
+### 会话群聊权限规划
+
+会话内 Agent 不能默认拥有群主级权限。后续需要在 `ConversationAgent` 上保存邀请关系和会话权限，例如：
+
+```text
+ConversationAgent {
+  id
+  type
+  name
+  invitedByAgentId
+  permissions
+}
+
+AgentPermissions {
+  canInviteAgents
+  canMessageKnownAgents
+  canMessageUnknownAgents
+  allowedInviteTypes
+  maxInvites
+  tools
+  skills
+  mcpServers
+}
+```
+
+“认识的人”定义为：A 邀请了 B、B 邀请了 A、用户显式授权 A 联系 B，或双方都是会话初始成员并被标记为互相可见。除此之外都是陌生 Agent。
+
+默认规则应保持保守：
+
+- 默认 Agent 可以邀请成员；普通 Agent 默认不能邀请，除非 `canInviteAgents=true`。
+- 邀请时必须检查 `allowedInviteTypes`、会话最大成员数和单 Agent 最大邀请数。
+- Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
+- 每次邀请新成员时，必须给被邀请 Agent 写入一条 system message：`你已被 "{inviterId}" 拉入当前群聊。邀请者 ID: ...，你的实例 ID: ...`。
+- `send_message_to_agent` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标。
+- 为防止爆发，gateway 还需要限制单个 run 的邀请次数、发消息次数和同一 causation 链的最大转发深度。
+
+前端 Agent 设置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许邀请、可邀请的 Agent 类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大邀请数等。
+
 Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注入一条 system 消息列出技能摘要。内建工具 `invoke_skill` 会按技能名加载 `SKILL.md` 正文，返回 `[skill: name]`、可选 allowed tools 提示、调用参数和技能内容。`/api/skills` 与 runtime 都会过滤 `user_invocable=false` 或 `disable_model_invocation=true` 的技能。
 
 前端支持 `/self-review` 自审命令。该命令不会写入普通用户消息，而是通过 `POST /api/conversations/{conversationId}/self-review` 启动一个只读自审 run；`application/selfreview` 会从 `SessionManager` 获取当前会话的主 `Agent`，调用 `Agent.Fork()` 后追加一条自审用户消息，让 fork 从 harness、工具、权限、上下文管理和工作流角度输出自然语言反馈。自审过程通过 `self_review.started`、`self_review.delta`、`self_review.completed` 事件流式展示，前端以独立自审卡片呈现；完成后结果会追加保存到当前会话目录的 `self-review.md`。
