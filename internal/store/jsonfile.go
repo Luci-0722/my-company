@@ -588,6 +588,9 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Channels.SeenMessages == nil {
 		settings.Channels.SeenMessages = []domain.ChannelSeenMessage{}
 	}
+	if strings.TrimSpace(settings.Channels.DefaultWorkspacePath) == "" {
+		settings.Channels.DefaultWorkspacePath = defaults.Channels.DefaultWorkspacePath
+	}
 	settings.Agents.Items = mergeDefaultAgents(settings.Agents.Items)
 	if settings.Agents.DefaultAgentID == "" {
 		settings.Agents.DefaultAgentID = "main"

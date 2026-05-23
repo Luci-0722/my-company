@@ -1,5 +1,7 @@
 package domain
 
+import "os"
+
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
 	Model    ModelSettings   `json:"model" yaml:"model"`
@@ -149,13 +151,22 @@ func DefaultSettings() Settings {
 		Proxy: ProxySettings{NoProxy: []string{}},
 		MCP:   McpSettings{Servers: []McpServerSettings{}},
 		Channels: ChannelSettings{
-			Connections:  []ChannelConnection{},
-			Bindings:     []ChannelBinding{},
-			SeenMessages: []ChannelSeenMessage{},
+			Connections:          []ChannelConnection{},
+			Bindings:             []ChannelBinding{},
+			SeenMessages:         []ChannelSeenMessage{},
+			DefaultWorkspacePath: defaultWorkspacePath(),
 		},
 		Agents: AgentSettings{
 			DefaultAgentID: "main",
 			Items:          []AgentConfig{},
 		},
 	}
+}
+
+func defaultWorkspacePath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "."
+	}
+	return home
 }

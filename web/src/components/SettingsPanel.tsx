@@ -747,26 +747,6 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     }
   }
 
-  async function pickAndSaveChannelWorkspace() {
-    setError('');
-    setMessage('');
-    const path = await pickWorkspaceDirectory(channelDefaultWorkspacePath || undefined);
-    if (!path) {
-      return;
-    }
-    setChannelDefaultWorkspacePath(path);
-    setChannelSaving(true);
-    try {
-      const settings = await saveChannelSettings({ defaultWorkspacePath: path });
-      setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
-      setMessage('渠道设置已保存');
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setChannelSaving(false);
-    }
-  }
-
   function submitSettingsForm(event: FormEvent) {
     if (tab === 'channels') {
       submitChannel(event);
@@ -1410,13 +1390,21 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       <button
                         className="secondary-button"
                         type="button"
-                        onClick={pickAndSaveChannelWorkspace}
-                        disabled={channelSaving}
+                        onClick={async () => {
+                          const path = await pickWorkspaceDirectory(channelDefaultWorkspacePath || undefined);
+                          if (path) setChannelDefaultWorkspacePath(path);
+                        }}
                       >
-                        {channelSaving ? '保存中...' : '选择'}
+                        选择
                       </button>
                     </div>
-                    <p className="field-hint">在微信中通过 /new 创建会话时的默认工作区目录。留空则使用当前目录。</p>
+                    <p className="field-hint">在微信中通过 /new 创建会话时的默认工作区目录。默认使用用户 Home 目录。</p>
+                  </div>
+
+                  <div className="channel-actions">
+                    <button className="primary-button" type="submit" disabled={channelSaving}>
+                      {channelSaving ? '保存中...' : '保存配置'}
+                    </button>
                   </div>
                 </article>
 
