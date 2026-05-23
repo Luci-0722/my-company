@@ -723,7 +723,19 @@ function App() {
   }
 
   function selectConversation(conversationId: string) {
+    if (conversationId === activeId) {
+      return;
+    }
+    activeIdRef.current = conversationId;
+    eventSource.current?.close();
+    eventSource.current = null;
+    eventSourceConversationId.current = null;
     setActiveId(conversationId);
+    setItems([]);
+    setContextUsage(null);
+    setRunningRunByAgent({});
+    setCancellingRunIds({});
+    assistantItemId.current = null;
     setScrollToBottomKey((current) => current + 1);
   }
 
