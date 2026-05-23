@@ -9,11 +9,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
-)
-
-const (
-	maxInstructionFileChars  = 4000
-	maxTotalInstructionChars = 12000
+	"nocode_go/internal/resources"
 )
 
 type instructionFile struct {
@@ -22,7 +18,9 @@ type instructionFile struct {
 }
 
 func buildAgentSystemPrompt(workspacePath string, config domain.AgentConfig) string {
-	sections := []string{strings.TrimSpace(config.SystemPrompt), buildEnvironmentSection(workspacePath)}
+	sections := []string{strings.TrimSpace(config.SystemPrompt)}
+	sections = append(sections, resources.CommonAgentPromptSections()...)
+	sections = append(sections, buildEnvironmentSection(workspacePath))
 	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))
 	}
@@ -99,15 +97,8 @@ func discoverInstructionFiles(workspacePath string) []instructionFile {
 
 func renderInstructionFiles(files []instructionFile) string {
 	sections := []string{"# Claude instructions"}
-	remaining := maxTotalInstructionChars
 	for _, file := range files {
-		if remaining <= 0 {
-			sections = append(sections, "_Additional instruction content omitted after reaching the prompt budget._")
-			break
-		}
-		rendered := truncatePromptText(collapseBlankLines(file.content), min(maxInstructionFileChars, remaining))
-		remaining -= len(rendered)
-		sections = append(sections, "## "+filepath.Base(file.path), rendered)
+		sections = append(sections, "## "+filepath.Base(file.path), collapseBlankLines(file.content))
 	}
 	return strings.Join(sections, "\n\n")
 }
@@ -140,14 +131,6 @@ func collapseBlankLines(content string) string {
 		previousBlank = blank
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
-}
-
-func truncatePromptText(content string, limit int) string {
-	content = strings.TrimSpace(content)
-	if len(content) <= limit {
-		return content
-	}
-	return strings.TrimRight(content[:limit], " \t\r\n") + "\n\n[truncated]"
 }
 
 func nonEmptySections(sections []string) []string {
