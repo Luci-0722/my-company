@@ -26,6 +26,43 @@ type AgentMessageResult struct {
 	RunID     domain.ID
 }
 
+// UserMessageResult 描述用户消息的投递结果。
+type UserMessageResult struct {
+	Message domain.Message
+	RunID   domain.ID
+}
+
+// DeliverUserMessage 将用户消息投递给会话内指定 Agent。
+func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+	if s == nil || s.Store == nil {
+		return UserMessageResult{}, fmt.Errorf("missing conversation gateway")
+	}
+	targetAgentID = strings.TrimSpace(targetAgentID)
+	if targetAgentID == "" {
+		return UserMessageResult{}, fmt.Errorf("target_agent_id is required")
+	}
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	if _, ok := findConversationAgent(conversation.Agents, targetAgentID); !ok {
+		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        targetAgentID,
+		Role:           domain.RoleUser,
+		Content:        content,
+		CreatedAt:      time.Now().UTC(),
+	}
+	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	return UserMessageResult{Message: message, RunID: runID}, nil
+}
+
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
 func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string) (AgentMessageResult, error) {
 	if s == nil || s.Store == nil {
@@ -66,14 +103,14 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content); err != nil {
 		return AgentMessageResult{}, err
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message)
+	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", "")
 	if err != nil {
 		return AgentMessageResult{}, err
 	}
 	return AgentMessageResult{MessageID: message.ID, RunID: runID}, nil
 }
 
-func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message) (domain.ID, error) {
+func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
 	if s.agentIsRunning(ctx, conversation.ID, agentID) {
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
@@ -90,10 +127,12 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 	runID := domain.NewID("run")
 	go func() {
 		_, _ = s.Runtime.Run(context.Background(), runtime.RunInput{
-			RunID:          runID,
-			ConversationID: conversation.ID,
-			AgentID:        domain.ID(agentID),
-			MessageID:      message.ID,
+			RunID:              runID,
+			ConversationID:     conversation.ID,
+			AgentID:            domain.ID(agentID),
+			MessageID:          message.ID,
+			ReasoningEffort:    reasoningEffort,
+			ToolPermissionMode: toolPermissionMode,
 		})
 	}()
 	return runID, nil

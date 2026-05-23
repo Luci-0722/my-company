@@ -3,8 +3,6 @@ import {
   cancelRun,
   createConversation,
   createMessage,
-  createPendingInput,
-  createRun,
   createSelfReviewRun,
   deleteConversation,
   approvePermission,
@@ -814,29 +812,24 @@ function App() {
       setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
     }
     const targetAgentId = agentSelectValue;
-    const runningAgentId = eventSourceRunId.current ? runAgentIds.current.get(eventSourceRunId.current) : '';
-    const shouldQueuePendingInput = running && runningAgentId === targetAgentId;
-    const message = shouldQueuePendingInput
-      ? await createPendingInput(conversationId, targetAgentId, text, attachments)
-      : await createMessage(conversationId, targetAgentId, text, attachments);
-    setItems((current) => [...current, messageToItem(message)]);
-    if (shouldQueuePendingInput) {
-      return;
-    }
     assistantItemId.current = null;
     const selectedEffort = sessionReasoningEffort.trim();
-    const run = await createRun(conversationId, targetAgentId, message.id, selectedEffort, toolPermissionMode);
+    const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
+    const message = delivery.message;
+    setItems((current) => [...current, messageToItem(message)]);
     setConversations((current) =>
       current.map((conversation) =>
         conversation.id === conversationId
           ? { ...conversation, reasoningEffort: selectedEffort }
           : conversation,
-      ),
+        ),
     );
-    setRunning(true);
-    setCancelling(false);
-    runAgentIds.current.set(run.id, run.agentId);
-    eventSourceRunId.current = run.id;
+    if (delivery.run) {
+      setRunning(true);
+      setCancelling(false);
+      runAgentIds.current.set(delivery.run.id, delivery.run.agentId);
+      eventSourceRunId.current = delivery.run.id;
+    }
     connectConversationEvents(conversationId);
   }
 

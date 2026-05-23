@@ -188,7 +188,6 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
 		return
 	}
-	now := time.Now().UTC()
 	content := []domain.ContentBlock{}
 	if req.Content != "" {
 		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
@@ -198,19 +197,21 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
 		}
 	}
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversationID,
-		AgentID:        agentID,
-		Role:           domain.RoleUser,
-		Content:        content,
-		CreatedAt:      now,
-	}
-	if err := s.store.AddMessage(r.Context(), message); err != nil {
+	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, content, req.ReasoningEffort, req.ToolPermissionMode)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
+	response := map[string]any{"message": messagePayload(result.Message)}
+	if result.RunID != "" {
+		response["run"] = map[string]any{
+			"id":             result.RunID,
+			"conversationId": conversationID,
+			"agentId":        agentID,
+			"status":         string(domain.RunQueued),
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {

@@ -112,16 +112,24 @@ export async function loadConversation(conversationId: string): Promise<{ conver
   return request(`/api/conversations/${conversationId}`);
 }
 
-export async function createMessage(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
-  const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/messages`, {
+export async function createMessage(
+  conversationId: string,
+  agentId: string,
+  content: string,
+  attachments: ImageAttachment[] = [],
+  reasoningEffort = '',
+  toolPermissionMode: ToolPermissionMode = 'default',
+): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
+  return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: JSON.stringify({
       content,
       agent_id: agentId,
+      reasoning_effort: reasoningEffort,
+      tool_permission_mode: toolPermissionMode,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });
-  return payload.message;
 }
 
 export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
