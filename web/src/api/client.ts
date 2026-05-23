@@ -35,6 +35,13 @@ export async function saveAgentSettings(settings: AgentSettings): Promise<AgentS
   return payload.settings;
 }
 
+export async function resetAgentSettings(): Promise<AgentSettings> {
+  const payload = await request<{ settings: AgentSettings }>('/api/settings/agents/reset', {
+    method: 'POST',
+  });
+  return payload.settings;
+}
+
 export async function listToolOptions(): Promise<ToolOption[]> {
   const payload = await request<{ tools: ToolOption[] }>('/api/tools');
   return payload.tools;

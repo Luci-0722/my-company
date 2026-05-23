@@ -9,6 +9,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/tools"
 )
 
@@ -23,6 +24,22 @@ func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func (s *Server) handleResetAgentSettings(w http.ResponseWriter, r *http.Request) {
+	defaults := resources.DefaultAgentConfigs()
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Agents = domain.AgentSettings{
+			DefaultAgentID: "main",
+			Items:          defaults,
+		}
+		return settings, nil
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

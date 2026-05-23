@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pickWorkspaceDirectory, pollWeixinLogin, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pickWorkspaceDirectory, pollWeixinLogin, resetAgentSettings, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, ToolOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
@@ -653,6 +653,28 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     }
   }
 
+  const [resettingAgents, setResettingAgents] = useState(false);
+
+  async function handleResetAgents() {
+    if (!window.confirm('确定要恢复默认 Agent 配置吗？这将覆盖所有对内置 Agent 的修改。')) {
+      return;
+    }
+    setResettingAgents(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await resetAgentSettings();
+      setAgentSettings(settings);
+      setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
+      onAgentsSaved(settings);
+      setMessage('Agent 配置已恢复为默认');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setResettingAgents(false);
+    }
+  }
+
   async function handleConnectWeixin() {
     setChannelBusy(true);
     setError('');
@@ -1180,6 +1202,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     ))}
                     <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
                       + 新建 Agent
+                    </button>
+                    <button className="add-provider-button agent-reset-button" type="button" onClick={handleResetAgents}>
+                      恢复默认配置
                     </button>
                   </div>
 

@@ -1702,6 +1702,23 @@ body.resizing-sidebar {
   color: var(--text);
 }
 
+.agent-reset-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  border-color: #d98080;
+  color: #c0392b;
+  font-weight: 650;
+  text-align: center;
+  margin-top: 4px;
+}
+
+.agent-reset-button:hover {
+  border-color: #c0392b;
+  color: #a93226;
+}
+
 .provider-select-button {
   display: flex;
   min-width: 0;
