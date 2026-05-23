@@ -825,6 +825,19 @@ body.resizing-sidebar {
   width: min(900px, 92%);
 }
 
+.message.system {
+  align-self: center;
+  width: min(840px, 88%);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+  color: var(--text-soft);
+}
+
+.message.system .message-role {
+  color: var(--muted);
+  font-weight: 650;
+}
+
 .message-role {
   margin-bottom: 6px;
   color: #77776f;
