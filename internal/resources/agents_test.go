@@ -8,6 +8,7 @@ import (
 
 func TestBuiltinAgentsAvailable(t *testing.T) {
 	want := map[string]bool{
+		"Main":            false,
 		"Explore":         false,
 		"Plan":            false,
 		"general-purpose": false,
@@ -30,6 +31,42 @@ func TestBuiltinAgentsAvailable(t *testing.T) {
 			t.Fatalf("expected builtin agent %q in %#v", id, definitions)
 		}
 	}
+}
+
+func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
+	want := map[string]bool{
+		"main":            false,
+		"explorer":        false,
+		"plan":            false,
+		"general-purpose": false,
+		"verification":    false,
+	}
+	for _, agent := range DefaultAgentConfigs() {
+		if _, ok := want[agent.ID]; ok {
+			want[agent.ID] = true
+		}
+		if agent.ID != "main" && len(agent.Toolbox.Tools) == 0 {
+			t.Fatalf("%s should have explicit tools from metadata", agent.ID)
+		}
+		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "write_file") {
+			t.Fatalf("%s should not enable write_file by default", agent.ID)
+		}
+		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "edit") {
+			t.Fatalf("%s should not enable edit by default", agent.ID)
+		}
+		if agent.ID != "main" && !containsString(agent.Toolbox.Skills, "agent-browser") {
+			t.Fatalf("%s should have skills from metadata", agent.ID)
+		}
+		if agent.ID != "main" && agent.SystemPrompt == "" {
+			t.Fatalf("%s should have bundled prompt", agent.ID)
+		}
+	}
+	for id, found := range want {
+		if !found {
+			t.Fatalf("expected default Agent %q", id)
+		}
+	}
+
 }
 
 func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
@@ -55,7 +92,7 @@ func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
 	}
 }
 
-func TestAgentDefinitionParsesToolRestrictions(t *testing.T) {
+func TestAgentDefinitionParsesToolboxMetadata(t *testing.T) {
 	workspace := t.TempDir()
 	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -65,8 +102,14 @@ func TestAgentDefinitionParsesToolRestrictions(t *testing.T) {
 name: Worker
 description: 执行任务
 when_not_to_use: 不适合规划任务
-allowed_tools: [read, grep]
-disallowedTools: [write, edit, delegate_code]
+tools:
+  - read_file
+  - grep
+skills:
+  - agent-browser
+  - frontend-design
+mcp:
+  - filesystem
 ---
 你是 Worker。
 `), 0o644); err != nil {
@@ -80,10 +123,22 @@ disallowedTools: [write, edit, delegate_code]
 	if definition.WhenNotToUse != "不适合规划任务" {
 		t.Fatalf("WhenNotToUse = %q", definition.WhenNotToUse)
 	}
-	if got := definition.AllowedTools; len(got) != 2 || got[0] != "read" || got[1] != "grep" {
-		t.Fatalf("AllowedTools = %#v", got)
+	if got := definition.Tools; len(got) != 2 || got[0] != "read_file" || got[1] != "grep" {
+		t.Fatalf("Tools = %#v", got)
 	}
-	if got := definition.DisallowedTools; len(got) != 3 || got[0] != "write" || got[1] != "edit" || got[2] != "delegate_code" {
-		t.Fatalf("DisallowedTools = %#v", got)
+	if got := definition.Skills; len(got) != 2 || got[0] != "agent-browser" || got[1] != "frontend-design" {
+		t.Fatalf("Skills = %#v", got)
 	}
+	if got := definition.MCPServers; len(got) != 1 || got[0] != "filesystem" {
+		t.Fatalf("MCPServers = %#v", got)
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }

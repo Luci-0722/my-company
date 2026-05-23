@@ -6,18 +6,20 @@ type Settings struct {
 	Proxy    ProxySettings   `json:"proxy" yaml:"proxy"`
 	MCP      McpSettings     `json:"mcp" yaml:"mcp"`
 	Channels ChannelSettings `json:"channels" yaml:"channels"`
+	Agents   AgentSettings   `json:"agents" yaml:"agents"`
 }
 
 // ModelSettings 保存模型供应商和默认模型配置。
 type ModelSettings struct {
-	ProviderName    string             `json:"providerName" yaml:"providerName"`
-	BaseURL         string             `json:"baseUrl" yaml:"baseUrl"`
-	Model           string             `json:"model" yaml:"model"`
-	DefaultModel    string             `json:"defaultModel" yaml:"defaultModel"`
-	APIKey          string             `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
-	Temperature     float64            `json:"temperature" yaml:"temperature"`
-	MaxOutputTokens int                `json:"maxOutputTokens" yaml:"maxOutputTokens"`
-	Providers       []ProviderSettings `json:"providers" yaml:"providers"`
+	ProviderName           string             `json:"providerName" yaml:"providerName"`
+	BaseURL                string             `json:"baseUrl" yaml:"baseUrl"`
+	Model                  string             `json:"model" yaml:"model"`
+	DefaultModel           string             `json:"defaultModel" yaml:"defaultModel"`
+	DefaultReasoningEffort string             `json:"defaultReasoningEffort" yaml:"defaultReasoningEffort"`
+	APIKey                 string             `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Temperature            float64            `json:"temperature" yaml:"temperature"`
+	MaxOutputTokens        int                `json:"maxOutputTokens" yaml:"maxOutputTokens"`
+	Providers              []ProviderSettings `json:"providers" yaml:"providers"`
 }
 
 // ProviderSettings 保存一个模型供应商的 UI 配置。
@@ -40,6 +42,40 @@ type ProxySettings struct {
 // McpSettings 保存 MCP server 配置。
 type McpSettings struct {
 	Servers []McpServerSettings `json:"servers" yaml:"servers"`
+}
+
+// AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
+type AgentSettings struct {
+	DefaultAgentID string        `json:"defaultAgentId" yaml:"defaultAgentId"`
+	Items          []AgentConfig `json:"items" yaml:"items"`
+}
+
+// AgentConfig 是一个可配置、平级的 Agent。
+type AgentConfig struct {
+	ID              string             `json:"id" yaml:"id"`
+	Name            string             `json:"name" yaml:"name"`
+	Description     string             `json:"description" yaml:"description"`
+	BuiltIn         bool               `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey      string             `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled         bool               `json:"enabled" yaml:"enabled"`
+	SystemPrompt    string             `json:"systemPrompt" yaml:"systemPrompt"`
+	PromptSources   []PromptSource     `json:"promptSources" yaml:"promptSources"`
+	Toolbox         AgentToolboxConfig `json:"toolbox" yaml:"toolbox"`
+	ModelName       string             `json:"modelName" yaml:"modelName"`
+	ReasoningEffort string             `json:"reasoningEffort" yaml:"reasoningEffort"`
+}
+
+// PromptSource 描述需要合并进系统提示词的 Markdown 文件。
+type PromptSource struct {
+	Path    string `json:"path" yaml:"path"`
+	Enabled bool   `json:"enabled" yaml:"enabled"`
+}
+
+// AgentToolboxConfig 保存 Agent 自己启用的工具箱能力。
+type AgentToolboxConfig struct {
+	Tools      []string `json:"tools" yaml:"tools"`
+	Skills     []string `json:"skills" yaml:"skills"`
+	MCPServers []string `json:"mcpServers" yaml:"mcpServers"`
 }
 
 // McpEnvItem 是 MCP 环境变量或 header 条目。
@@ -115,6 +151,10 @@ func DefaultSettings() Settings {
 			Connections:  []ChannelConnection{},
 			Bindings:     []ChannelBinding{},
 			SeenMessages: []ChannelSeenMessage{},
+		},
+		Agents: AgentSettings{
+			DefaultAgentID: "main",
+			Items:          []AgentConfig{},
 		},
 	}
 }

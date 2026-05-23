@@ -81,6 +81,36 @@ func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "Custom Main", BuiltIn: true, BuiltInKey: "main", Enabled: true, SystemPrompt: "custom"},
+		{ID: "explorer", Name: "Custom Explorer", BuiltIn: true, BuiltInKey: "explorer", Enabled: true, SystemPrompt: "custom explorer"},
+	}
+
+	got := normalizeSettings(settings)
+	wantIDs := map[string]bool{
+		"main":            false,
+		"explorer":        false,
+		"plan":            false,
+		"general-purpose": false,
+		"verification":    false,
+	}
+	for _, agent := range got.Agents.Items {
+		if _, ok := wantIDs[agent.ID]; ok {
+			wantIDs[agent.ID] = true
+		}
+	}
+	for id, found := range wantIDs {
+		if !found {
+			t.Fatalf("expected normalized settings to contain Agent %q: %#v", id, got.Agents.Items)
+		}
+	}
+	if got.Agents.Items[0].Name != "Custom Main" || got.Agents.Items[1].Name != "Custom Explorer" {
+		t.Fatalf("existing Agent configs should be preserved: %#v", got.Agents.Items[:2])
+	}
+}
+
 func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

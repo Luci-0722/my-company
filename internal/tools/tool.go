@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // PermissionMode 描述工具默认的授权要求。
@@ -34,12 +35,20 @@ type Spec struct {
 type Execution struct {
 	// Call 是模型请求的工具调用。
 	Call domain.ToolCall
+	// Conversation 是本次工具调用所在会话。
+	Conversation domain.Conversation
+	// AgentConfig 是发起工具调用的 Agent 配置。
+	AgentConfig domain.AgentConfig
 	// WorkspacePath 是工具可以操作的根目录。
 	WorkspacePath string
 	// RunID 将工具事件和输出关联到当前 run。
 	RunID domain.ID
 	// Proxy 保存工具发起网络请求时应使用的应用代理配置。
 	Proxy domain.ProxySettings
+	// Store 提供需要访问会话、消息和设置的工具使用。
+	Store store.Store
+	// PublishEvent 发布工具产生的运行时事件。
+	PublishEvent func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error
 }
 
 // Tool 是 agent 可使用的可执行能力。

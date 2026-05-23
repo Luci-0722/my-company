@@ -31,18 +31,20 @@ export type Conversation = {
   id: string;
   title: string;
   threadId: string;
-  agentType: string;
+  defaultAgentId: string;
   workspacePath: string;
-  modelName: string;
   reasoningEffort: string;
+  agents: ConversationAgent[];
   createdAt: string;
   updatedAt: string;
 };
 
-export type AgentOption = {
+export type ConversationAgent = {
   id: string;
-  label: string;
-  description: string;
+  type: string;
+  name: string;
+  description?: string;
+  invitedAt: string;
 };
 
 export type WorkspaceOption = {
@@ -73,6 +75,7 @@ export type SkillOption = {
 export type Message = {
   id: string;
   conversationId: string;
+  agentId: string;
   role: 'user' | 'assistant';
   content: string;
   attachments: ImageAttachment[];
@@ -94,6 +97,7 @@ export type ModelSettings = {
   baseUrl: string;
   model: string;
   defaultModel: string;
+  defaultReasoningEffort: string;
   apiKey: string;
   apiKeyConfigured: boolean;
   providers: ProviderSettings[];
@@ -131,6 +135,42 @@ export type McpSettings = {
   servers: McpServerSettings[];
 };
 
+export type PromptSource = {
+  path: string;
+  enabled: boolean;
+};
+
+export type AgentToolboxConfig = {
+  tools: string[];
+  skills: string[];
+  mcpServers: string[];
+};
+
+export type AgentConfig = {
+  id: string;
+  name: string;
+  description: string;
+  builtIn: boolean;
+  builtInKey?: string;
+  enabled: boolean;
+  systemPrompt: string;
+  promptSources: PromptSource[];
+  toolbox: AgentToolboxConfig;
+  modelName: string;
+  reasoningEffort: string;
+};
+
+export type AgentSettings = {
+  defaultAgentId: string;
+  items: AgentConfig[];
+};
+
+export type ToolOption = {
+  name: string;
+  description: string;
+  permissionMode: string;
+};
+
 export type ModelOption = {
   id: string;
   display_name: string;
@@ -147,55 +187,34 @@ export type AgentEvent =
   | { type: 'tool.completed'; runId: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean }
   | { type: 'tool.cancelled'; runId: string; toolCallId: string; name: string; resultSummary: string }
   | { type: 'file.changed'; runId: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string }
-  | { type: 'subagent.started'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.thinking'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.delta'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.tool_started'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.tool_completed'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.tool_cancelled'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.completed'; runId: string; payload: SubagentPayload }
-  | { type: 'subagent.cancelled'; runId: string; payload: SubagentPayload }
+  | { type: 'agent.message_delivered'; runId: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId: string; toAgentName: string; content: string }
   | { type: 'runtime.auto_compact_start'; runId: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_done'; runId: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_failed'; runId: string; payload: Record<string, unknown> }
   | { type: 'runtime.token_usage'; runId: string; payload: TokenUsagePayload }
   | { type: 'run.retrying'; runId: string; message: string; attempt: number; maxRetries: number; delay: number }
+  | { type: 'self_review.started'; runId: string; message?: string }
+  | { type: 'self_review.delta'; runId: string; text: string }
+  | { type: 'self_review.completed'; runId: string; text: string; path?: string }
   | { type: 'run.completed'; runId: string }
   | { type: 'run.cancelled'; runId: string }
   | { type: 'run.failed'; runId: string; error: string };
 
-export type SubagentPayload = {
-  parent_tool_call_id?: string;
-  subagent_id?: string;
-  subagent_type?: string;
-  thread_id?: string;
-  task?: string;
-  name?: string;
-  args?: Record<string, unknown>;
-  output?: string;
-  summary?: string;
-  text?: string;
-  tool_call_id?: string;
-};
-
 export type RunSnapshot = {
   id: string;
   conversationId: string;
+  agentId: string;
   userMessageId: string;
   status: string;
   events: AgentEvent[];
 };
 
-export type SubagentView = {
-  id: string;
-  label: string;
-};
-
 export type TimelineItem =
-  | { id: string; kind: 'message'; role: 'user' | 'assistant'; content: string; attachments?: ImageAttachment[]; subagentId?: string; thinkingContent?: string; showingThinking?: boolean }
-  | { id: string; kind: 'tool'; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; subagentId?: string }
-  | { id: string; kind: 'file'; path: string; summary: string; diff?: string; subagentId?: string }
-  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted'; subagentId?: string };
+  | { id: string; kind: 'message'; role: 'user' | 'assistant'; content: string; attachments?: ImageAttachment[]; agentId?: string; thinkingContent?: string; showingThinking?: boolean }
+  | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed'; path?: string }
+  | { id: string; kind: 'tool'; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string }
+  | { id: string; kind: 'file'; path: string; summary: string; diff?: string }
+  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' };
 
 export type TokenUsagePayload = {
   input_tokens: number;

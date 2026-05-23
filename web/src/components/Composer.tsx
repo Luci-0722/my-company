@@ -6,16 +6,9 @@ type Props = {
   disabled: boolean;
   running: boolean;
   workspacePath?: string;
-  modelName: string;
-  reasoningEffort: string;
   toolPermissionMode: ToolPermissionMode;
   pendingPermissions: PendingPermission[];
   contextUsage: ContextUsage | null;
-  modelOptions: string[];
-  modelOptionsLoading: boolean;
-  onModelChange: (modelName: string) => void;
-  onLoadModelOptions: () => void;
-  onReasoningEffortChange: (effort: string) => void;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onApprovePermission: (permissionId: string) => void;
   onRejectPermission: (permissionId: string) => void;
@@ -69,16 +62,13 @@ function matchesSkill(skill: SkillOption, query: string) {
   return [skill.name, skill.label, skill.description].some((value) => value.toLowerCase().includes(normalized));
 }
 
-const REASONING_OPTIONS = [
-  { value: '', label: '默认' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-];
-
 const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string; detail: string; icon: string }> = [
   { value: 'default', label: '默认权限', detail: '写文件、Shell 等高风险工具需要批准', icon: 'hand' },
   { value: 'full_access', label: '完全访问权限', detail: '本次运行自动允许所有工具调用', icon: 'shield' },
+];
+
+const SLASH_COMMANDS = [
+  { name: 'self-review', label: '自审', description: 'fork 当前会话并总结 harness 优化建议' },
 ];
 
 function formatTokenCount(value: number) {
@@ -103,16 +93,9 @@ export function Composer({
   disabled,
   running,
   workspacePath,
-  modelName,
-  reasoningEffort,
   toolPermissionMode,
   pendingPermissions,
   contextUsage,
-  modelOptions,
-  modelOptionsLoading,
-  onModelChange,
-  onLoadModelOptions,
-  onReasoningEffortChange,
   onToolPermissionModeChange,
   onApprovePermission,
   onRejectPermission,
@@ -127,7 +110,6 @@ export function Composer({
   const [skillQuery, setSkillQuery] = useState('');
   const [skillTriggerStart, setSkillTriggerStart] = useState<number | null>(null);
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -135,6 +117,14 @@ export function Composer({
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
     [skillQuery, skills],
+  );
+  const filteredCommands = useMemo(
+    () =>
+      SLASH_COMMANDS.filter((command) => {
+        const query = skillQuery.trim().toLowerCase();
+        return !query || command.name.includes(query) || command.label.toLowerCase().includes(query);
+      }),
+    [skillQuery],
   );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
 
@@ -162,15 +152,6 @@ export function Composer({
     setSkillQuery('');
     setSkillTriggerStart(null);
     setActiveSkillIndex(0);
-  }
-
-  function openModelPicker() {
-    setModelPickerOpen(true);
-  }
-
-  function selectModel(option: string) {
-    onModelChange(option);
-    setModelPickerOpen(false);
   }
 
   function selectToolPermissionMode(mode: ToolPermissionMode) {
@@ -204,6 +185,29 @@ export function Composer({
     const prefix = text.slice(0, start).replace(/[ \t]*$/, '');
     const suffix = text.slice(end);
     const insertion = `${prefix ? ' ' : ''}使用skill /${skill.name}`;
+    const needsTrailingSpace = suffix.length > 0 && !/^\s/.test(suffix);
+    const nextText = `${prefix}${insertion}${needsTrailingSpace ? ' ' : ''}${suffix}`;
+    const nextCursor = prefix.length + insertion.length + (needsTrailingSpace ? 1 : 0);
+    setText(nextText);
+    closeSkillPicker();
+    requestAnimationFrame(() => {
+      if (!textarea) {
+        return;
+      }
+      textarea.focus();
+      textarea.selectionStart = nextCursor;
+      textarea.selectionEnd = nextCursor;
+    });
+  }
+
+  function insertSlashCommand(command: (typeof SLASH_COMMANDS)[number]) {
+    const textarea = textareaRef.current;
+    const cursor = textarea?.selectionStart ?? text.length;
+    const start = skillTriggerStart ?? cursor;
+    const end = cursor;
+    const prefix = text.slice(0, start).replace(/[ \t]*$/, '');
+    const suffix = text.slice(end);
+    const insertion = `${prefix ? ' ' : ''}/${command.name}`;
     const needsTrailingSpace = suffix.length > 0 && !/^\s/.test(suffix);
     const nextText = `${prefix}${insertion}${needsTrailingSpace ? ' ' : ''}${suffix}`;
     const nextCursor = prefix.length + insertion.length + (needsTrailingSpace ? 1 : 0);
@@ -349,7 +353,27 @@ export function Composer({
       <div className="composer-input">
         {skillPickerOpen && (
           <div className="skill-picker">
-            <div className="skill-picker-title">技能</div>
+            <div className="skill-picker-title">命令和技能</div>
+            {filteredCommands.map((command) => (
+              <button
+                className="skill-picker-item"
+                key={command.name}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  insertSlashCommand(command);
+                }}
+                type="button"
+              >
+                <span className="skill-picker-icon">/</span>
+                <span className="skill-picker-name">{command.label}</span>
+                <span className="skill-picker-description">
+                  <strong>/{command.name}</strong>
+                  {' · '}
+                  {command.description}
+                </span>
+                <span className="skill-picker-source skill-picker-source-command">命令</span>
+              </button>
+            ))}
             {filteredSkills.length > 0 ? (
               filteredSkills.map((skill, index) => (
                 <button
@@ -367,9 +391,9 @@ export function Composer({
                   <span className={`skill-picker-source skill-picker-source-${skill.source}`}>{skill.sourceLabel}</span>
                 </button>
               ))
-            ) : (
-              <div className="skill-picker-empty">没有匹配的技能</div>
-            )}
+            ) : filteredCommands.length === 0 ? (
+              <div className="skill-picker-empty">没有匹配的命令或技能</div>
+            ) : null}
           </div>
         )}
         {attachments.length > 0 && (
@@ -521,59 +545,6 @@ export function Composer({
             </div>
           )}
           <div className="composer-spacer" />
-          <label className="composer-model-control" title="当前会话模型">
-            <span>模型</span>
-            <button
-              className="composer-model-trigger"
-              aria-label="当前会话模型"
-              aria-expanded={modelPickerOpen}
-              onBlur={() => setTimeout(() => setModelPickerOpen(false), 120)}
-              onClick={openModelPicker}
-              disabled={running}
-              type="button"
-            >
-              <span>{modelName || '默认模型'}</span>
-              <span className="composer-model-caret">⌄</span>
-            </button>
-            {modelPickerOpen && (
-              <div className="composer-model-menu" role="listbox">
-                {modelOptionsLoading ? (
-                  <div className="composer-model-loading">
-                    <span className="composer-model-spinner" />
-                    正在加载模型...
-                  </div>
-                ) : modelOptions.length > 0 ? (
-                  modelOptions.map((option) => (
-                    <button
-                      className={option === modelName ? 'composer-model-option active' : 'composer-model-option'}
-                      key={option}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        selectModel(option);
-                      }}
-                      role="option"
-                      aria-selected={option === modelName}
-                      type="button"
-                    >
-                      {option}
-                    </button>
-                  ))
-                ) : (
-                  <div className="composer-model-empty">正在拉取模型...</div>
-                )}
-              </div>
-            )}
-          </label>
-          <label className="composer-reasoning-control" title="当前会话思考强度">
-            <span>思考</span>
-            <select value={reasoningEffort} onChange={(event) => onReasoningEffortChange(event.target.value)} disabled={running}>
-              {REASONING_OPTIONS.map((option) => (
-                <option key={option.value || 'default'} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
           {running && (
             <button
               className="composer-stop"

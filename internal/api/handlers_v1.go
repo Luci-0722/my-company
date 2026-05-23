@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -19,15 +20,21 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	now := time.Now().UTC()
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	defaultAgentID := defaultString(req.DefaultAgentID, settings.Agents.DefaultAgentID)
 	conversation := domain.Conversation{
-		ID:            domain.NewID("conv"),
-		Title:         defaultString(req.Title, "新会话"),
-		ThreadID:      domain.NewID("thread"),
-		AgentType:     defaultString(req.AgentType, "main"),
-		WorkspacePath: req.WorkspacePath,
-		ModelName:     req.ModelName,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:             domain.NewID("conv"),
+		Title:          defaultString(req.Title, "新会话"),
+		ThreadID:       domain.NewID("thread"),
+		DefaultAgentID: defaultAgentID,
+		WorkspacePath:  req.WorkspacePath,
+		Agents:         []domain.ConversationAgent{conversationAgentFromConfig(agentmanager.New(s.store), r.Context(), defaultAgentID, now)},
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -91,10 +98,16 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
 	now := time.Now().UTC()
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        conversation.DefaultAgentID,
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      now,
@@ -120,7 +133,8 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 		writeError(w, http.StatusBadRequest, fmt.Errorf("message text is required"))
 		return
 	}
-	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
 		status := http.StatusInternalServerError
 		if err == store.ErrNotFound {
 			status = http.StatusNotFound
@@ -131,6 +145,7 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        conversation.DefaultAgentID,
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      time.Now().UTC(),
@@ -149,8 +164,8 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	input := runtime.RunInput{
 		RunID:              runID,
 		ConversationID:     req.ConversationID,
+		AgentID:            req.AgentID,
 		MessageID:          req.MessageID,
-		ModelName:          req.ModelName,
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}

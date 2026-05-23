@@ -9,11 +9,13 @@ import (
 	"sync"
 	"time"
 
+	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
+	"nocode_go/internal/session"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
@@ -36,10 +38,10 @@ type RunInput struct {
 	RunID domain.ID `json:"runId"`
 	// ConversationID 标识正在执行的会话。
 	ConversationID domain.ID `json:"conversationId"`
+	// AgentID 标识本次运行的目标平级 Agent。
+	AgentID domain.ID `json:"agentId"`
 	// MessageID 标识启动本次 run 的用户消息。
 	MessageID domain.ID `json:"messageId"`
-	// ModelName 覆盖或确认本次 run 使用的模型。
-	ModelName string `json:"modelName"`
 	// ReasoningEffort 承载供应商相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
 	// ToolPermissionMode 控制本次 run 的工具授权策略。
@@ -62,6 +64,8 @@ type Runtime struct {
 	Limits Limits
 	// DefaultModel 是会话未指定模型时使用的模型。
 	DefaultModel string
+	// DefaultReasoningEffort 是 Agent 和会话未指定时使用的推理强度。
+	DefaultReasoningEffort string
 	// ContextWindow 是 token 使用量事件中的上下文窗口大小。
 	ContextWindow int64
 	// Permissions 决定高风险工具调用是否允许执行。
@@ -70,6 +74,8 @@ type Runtime struct {
 	Outbound AssistantOutbound
 	// UserInputs 保存运行中追加、等待安全点插入的用户输入。
 	UserInputs UserInputBuffer
+	// Sessions 管理会话级对象和主 agent。
+	Sessions *session.SessionManager
 	// Microcompact 配置模型调用前的工具结果裁剪。
 	Microcompact         MicrocompactConfig
 	microcompactDisabled bool
@@ -99,12 +105,6 @@ type toolRunCoordinator struct {
 	pendingPermissions int
 }
 
-type messageReplacer interface {
-	ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error
-}
-
-const delegateToolName = "delegate_agent"
-
 const (
 	// ToolPermissionDefault 表示高风险工具需要人工审批。
 	ToolPermissionDefault = "default"
@@ -123,6 +123,32 @@ var (
 
 // Run 从一条用户消息开始执行一次 agent run，直到进入终态。
 func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
+	runAgent, err := r.SessionManager().GetAgent(ctx, input.ConversationID, agent.Options{
+		AgentID:         string(input.AgentID),
+		ReasoningEffort: input.ReasoningEffort,
+	})
+	if err != nil {
+		return domain.Run{}, err
+	}
+	return runAgent.Run(ctx, agent.RunInput{
+		RunID:              input.RunID,
+		UserMessageID:      input.MessageID,
+		ToolPermissionMode: input.ToolPermissionMode,
+	})
+}
+
+// RunAgent 执行指定 agent 的 loop。Agent.Run 是业务门面，实际执行由这里负责。
+func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input agent.RunInput) (domain.Run, error) {
+	if r == nil || r.Store == nil || r.LLM == nil || runAgent == nil {
+		return domain.Run{}, ErrMissingDependency
+	}
+	conversation, agentConfig, messages, finishAgentRun := runAgent.BeginRun()
+	defer func() {
+		if finishAgentRun != nil {
+			finishAgentRun(messages)
+		}
+	}()
+
 	limits := r.limits()
 	if limits.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -130,9 +156,26 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 		defer cancel()
 	}
 
-	state, err := r.loadState(ctx, input)
-	if err != nil {
-		return domain.Run{}, err
+	run := domain.Run{
+		ID:             input.RunID,
+		ConversationID: conversation.ID,
+		AgentID:        agentConfig.ID,
+		UserMessageID:  input.UserMessageID,
+		Status:         domain.RunQueued,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if run.ID == "" {
+		run.ID = domain.NewID("run")
+	}
+	if err := r.Store.CreateRun(ctx, run); err != nil {
+		return run, err
+	}
+	state := &domain.AgentState{
+		Conversation:       conversation,
+		AgentConfig:        agentConfig,
+		Run:                run,
+		Messages:           append([]domain.Message(nil), messages...),
+		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
 	if err := r.startRun(ctx, state); err != nil {
 		return state.Run, err
@@ -141,6 +184,7 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 	for state.Iteration = 0; limits.MaxIterations <= 0 || state.Iteration < limits.MaxIterations; state.Iteration++ {
 		turn, err := r.runModelTurn(ctx, state)
 		if err != nil {
+			messages = state.Messages
 			if isContextCancelled(err) {
 				return state.Run, r.cancelRun(context.Background(), state, err)
 			}
@@ -148,80 +192,56 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 		}
 		if len(turn.ToolCalls) == 0 {
 			if err := r.persistCompletedAssistantTurn(ctx, state, turn); err != nil {
+				messages = state.Messages
 				return state.Run, err
 			}
 			if appended, err := r.appendPendingUserInputs(ctx, state); err != nil {
+				messages = state.Messages
 				return state.Run, r.failRun(ctx, state, err)
 			} else if appended > 0 {
 				continue
 			}
 			if err := r.finishRun(ctx, state); err != nil {
+				messages = state.Messages
 				return state.Run, err
 			}
+			messages = state.Messages
 			return state.Run, nil
 		}
 		if err := r.persistAssistantTurn(ctx, state, turn); err != nil {
+			messages = state.Messages
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if err := r.runTools(ctx, state, turn.ToolCalls); err != nil {
+			messages = state.Messages
 			if isContextCancelled(err) {
 				return state.Run, r.cancelRun(context.Background(), state, err)
 			}
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if _, err := r.appendPendingUserInputs(ctx, state); err != nil {
+			messages = state.Messages
 			return state.Run, r.failRun(ctx, state, err)
 		}
 	}
 
+	messages = state.Messages
 	return state.Run, r.failRun(ctx, state, ErrMaxIterations)
 }
 
-func (r *Runtime) loadState(ctx context.Context, input RunInput) (*domain.AgentState, error) {
-	if r.Store == nil || r.LLM == nil {
-		return nil, ErrMissingDependency
+// SessionManager 返回 runtime 持有的会话管理器。
+func (r *Runtime) SessionManager() *session.SessionManager {
+	if r.Sessions == nil {
+		r.Sessions = session.NewSessionManager(r.Store, r)
 	}
-	conversation, err := r.Store.GetConversation(ctx, input.ConversationID)
-	if err != nil {
-		return nil, err
+	return r.Sessions
+}
+
+// DeleteSession 从会话管理器中移除内存会话对象。
+func (r *Runtime) DeleteSession(conversationID domain.ID) {
+	if r.Sessions != nil {
+		r.Sessions.DeleteSession(conversationID)
 	}
-	if input.ModelName != "" {
-		conversation.ModelName = input.ModelName
-	}
-	if input.ReasoningEffort != "" {
-		conversation.ReasoningEffort = input.ReasoningEffort
-	}
-	messages, err := r.Store.ListMessages(ctx, input.ConversationID)
-	if err != nil {
-		return nil, err
-	}
-	if repairedMessages, repaired := repairIncompleteToolResults(conversation.ID, messages); repaired {
-		messages = repairedMessages
-		if replacer, ok := r.Store.(messageReplacer); ok {
-			if err := replacer.ReplaceMessages(ctx, conversation.ID, messages); err != nil {
-				return nil, err
-			}
-		}
-	}
-	run := domain.Run{
-		ID:             input.RunID,
-		ConversationID: input.ConversationID,
-		UserMessageID:  input.MessageID,
-		Status:         domain.RunQueued,
-		CreatedAt:      time.Now().UTC(),
-	}
-	if run.ID == "" {
-		run.ID = domain.NewID("run")
-	}
-	if err := r.Store.CreateRun(ctx, run); err != nil {
-		return nil, err
-	}
-	return &domain.AgentState{
-		Conversation:       conversation,
-		Run:                run,
-		Messages:           messages,
-		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
-	}, nil
 }
 
 func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error {
@@ -271,9 +291,10 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 		return modelTurn{}, err
 	}
 	stream, err := r.LLM.Stream(ctx, llm.Request{
-		Model:    r.modelName(state),
-		Messages: messages,
-		Tools:    r.toolSpecs(),
+		Model:           r.modelName(state),
+		ReasoningEffort: r.reasoningEffort(state),
+		Messages:        messages,
+		Tools:           r.toolSpecs(state),
 	})
 	if err != nil {
 		return modelTurn{}, err
@@ -373,19 +394,8 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 		return nil, err
 	}
 	baseMessages = r.microcompactMessages(baseMessages)
-	systemText := rootAgentPrompt(state.Conversation)
-	if listing := agentListing(state.Conversation.WorkspacePath); listing != "" {
-		if systemText != "" {
-			systemText += "\n\n"
-		}
-		systemText += listing
-	}
-	if listing := skillListing(state.Conversation.WorkspacePath); listing != "" {
-		if systemText != "" {
-			systemText += "\n\n"
-		}
-		systemText += listing
-	}
+	baseMessages = sanitizeToolMessageSequence(baseMessages)
+	systemText := r.systemPrompt(state)
 	if systemText == "" {
 		return baseMessages, nil
 	}
@@ -393,6 +403,7 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	messages = append(messages, domain.Message{
 		ID:             "system-skills",
 		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
 		Role:           domain.RoleSystem,
 		Content:        textContent(systemText),
 		CreatedAt:      time.Now().UTC(),
@@ -401,95 +412,18 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	return messages, nil
 }
 
-func repairIncompleteToolResults(conversationID domain.ID, messages []domain.Message) ([]domain.Message, bool) {
-	repaired := false
-	out := make([]domain.Message, 0, len(messages))
-	for i := 0; i < len(messages); {
-		message := messages[i]
-		out = append(out, message)
-		i++
-		if message.Role != domain.RoleAssistant || len(message.ToolCalls) == 0 {
-			continue
+func (r *Runtime) systemPrompt(state *domain.AgentState) string {
+	systemText := buildAgentSystemPrompt(state.Conversation.WorkspacePath, state.AgentConfig)
+	if listing := skillListing(state.Conversation.WorkspacePath, state.AgentConfig); listing != "" {
+		if systemText != "" {
+			systemText += "\n\n"
 		}
-
-		expected := make(map[domain.ID]domain.ToolCall, len(message.ToolCalls))
-		seen := make(map[domain.ID]bool, len(message.ToolCalls))
-		for _, call := range message.ToolCalls {
-			expected[call.ID] = call
-		}
-		for i < len(messages) && messages[i].Role == domain.RoleTool {
-			toolMessage := messages[i]
-			out = append(out, toolMessage)
-			i++
-			if toolMessage.ToolResult == nil {
-				continue
-			}
-			if _, ok := expected[toolMessage.ToolResult.ToolCallID]; ok {
-				seen[toolMessage.ToolResult.ToolCallID] = true
-			}
-		}
-		for _, call := range message.ToolCalls {
-			if seen[call.ID] {
-				continue
-			}
-			repaired = true
-			result := domain.ToolResult{
-				ToolCallID: call.ID,
-				Name:       call.Name,
-				Content:    "工具调用因上次运行中断没有结果，已自动补齐为取消结果。",
-				IsError:    true,
-			}
-			out = append(out, domain.Message{
-				ID:             domain.NewID("msg"),
-				ConversationID: conversationID,
-				Role:           domain.RoleTool,
-				Content:        textContent(result.Content),
-				ToolResult:     &result,
-				RunID:          message.RunID,
-				CreatedAt:      time.Now().UTC(),
-			})
-		}
+		systemText += listing
 	}
-	if !repaired {
-		return messages, false
-	}
-	return out, true
+	return systemText
 }
 
-func rootAgentPrompt(conversation domain.Conversation) string {
-	if conversation.AgentType == "" || conversation.AgentType == "main" {
-		return buildMainSystemPrompt(conversation.WorkspacePath)
-	}
-	definition, ok := resources.FindAgentDefinition(conversation.WorkspacePath, conversation.AgentType)
-	if !ok {
-		return ""
-	}
-	return strings.TrimSpace(definition.Prompt)
-}
-
-func agentListing(workspacePath string) string {
-	definitions, err := resources.DiscoverAgentDefinitions(workspacePath)
-	if err != nil || len(definitions) == 0 {
-		return ""
-	}
-	lines := make([]string, 0, len(definitions))
-	total := 0
-	for _, definition := range definitions {
-		description := strings.TrimSpace(definition.Description)
-		if description == "" {
-			description = definition.ID
-		}
-		line := "- " + definition.ID + ": " + description
-		lines = append(lines, line)
-		total += len(line)
-	}
-	if len(lines) == 0 {
-		return ""
-	}
-	return "The following subagents are available. When delegating with delegate_agent, choose an exact agent_type from this list and provide a concrete task.\n\n" + strings.Join(lines, "\n")
-}
-
-func skillListing(workspacePath string) string {
+func skillListing(workspacePath string, config domain.AgentConfig) string {
 	entries, err := resources.DiscoverSkillEntries(workspacePath)
 	if err != nil {
 		return ""
@@ -503,6 +437,9 @@ func skillListing(workspacePath string) string {
 	lines := make([]string, 0, len(skills))
 	total := 0
 	for _, skill := range skills {
+		if !agentAllowsCapability(config.Toolbox.Skills, skill.Name) {
+			continue
+		}
 		description := skill.Description
 		if description == "" {
 			description = skill.Name
@@ -527,7 +464,7 @@ func skillListing(workspacePath string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "The following skills are available. When a user uses /<skill-name> or when you judge a skill is relevant, use the invoke_skill tool to load and apply it.\n\n" + strings.Join(lines, "\n")
+	return "The following skills are enabled for this Agent. When a user uses /<skill-name> or when you judge a skill is relevant, use the invoke_skill tool to load and apply it.\n\n" + strings.Join(lines, "\n")
 }
 
 func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
@@ -541,6 +478,7 @@ func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *doma
 	message := domain.Message{
 		ID:               domain.NewID("msg"),
 		ConversationID:   state.Conversation.ID,
+		AgentID:          state.AgentConfig.ID,
 		Role:             domain.RoleAssistant,
 		Content:          textContent(turn.Text),
 		ReasoningContent: turn.Thinking,
@@ -580,6 +518,7 @@ func (r *Runtime) appendPendingUserInputs(ctx context.Context, state *domain.Age
 	}
 	messages := r.UserInputs.Drain(state.Conversation.ID)
 	for _, message := range messages {
+		message.AgentID = state.AgentConfig.ID
 		if err := r.Store.AddMessage(ctx, message); err != nil {
 			return 0, err
 		}
@@ -592,6 +531,7 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 	message := domain.Message{
 		ID:               domain.NewID("msg"),
 		ConversationID:   state.Conversation.ID,
+		AgentID:          state.AgentConfig.ID,
 		Role:             domain.RoleAssistant,
 		Content:          textContent(turn.Text),
 		ReasoningContent: turn.Thinking,
@@ -657,6 +597,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: state.Conversation.ID,
+			AgentID:        state.AgentConfig.ID,
 			Role:           domain.RoleTool,
 			Content:        textContent(result.Content),
 			ToolResult:     &result,
@@ -703,15 +644,15 @@ func durableContext(ctx context.Context) context.Context {
 }
 
 func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall) domain.ToolResult {
-	if call.Name == delegateToolName {
-		return r.executeDelegateAgent(ctx, state, call)
-	}
 	if r.Tools == nil {
 		return toolError(call, "没有可用的工具注册表")
 	}
 	tool, ok := r.Tools.Get(call.Name)
 	if !ok {
 		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
+	}
+	if !agentAllowsCapability(state.AgentConfig.Toolbox.Tools, call.Name) {
+		return toolError(call, fmt.Sprintf("Agent %s 未启用工具 %q", state.AgentConfig.ID, call.Name))
 	}
 	spec := tool.Spec()
 	if spec.PermissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess {
@@ -749,9 +690,13 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 	}
 	return tools.Execution{
 		Call:          call,
+		Conversation:  state.Conversation,
+		AgentConfig:   state.AgentConfig,
 		WorkspacePath: state.Conversation.WorkspacePath,
 		RunID:         state.Run.ID,
 		Proxy:         settings.Proxy,
+		Store:         r.Store,
+		PublishEvent:  r.publish,
 	}, nil
 }
 
@@ -762,216 +707,6 @@ func normalizeToolPermissionMode(mode string) string {
 	default:
 		return ToolPermissionDefault
 	}
-}
-
-func (r *Runtime) executeDelegateAgent(ctx context.Context, state *domain.AgentState, call domain.ToolCall) domain.ToolResult {
-	agentType := strings.TrimSpace(stringMapArg(call.Arguments, "agent_type", "agentType", "type"))
-	task := strings.TrimSpace(stringMapArg(call.Arguments, "task", "prompt", "input"))
-	if agentType == "" {
-		return toolError(call, "agent_type is required")
-	}
-	if task == "" {
-		return toolError(call, "task is required")
-	}
-	definition, ok := resources.FindAgentDefinition(state.Conversation.WorkspacePath, agentType)
-	if !ok {
-		return toolError(call, fmt.Sprintf("unknown agent type: %s", agentType))
-	}
-	subagentID := string(call.ID)
-	if subagentID == "" {
-		subagentID = string(domain.NewID("subagent"))
-	}
-	basePayload := map[string]any{
-		"parent_tool_call_id": call.ID,
-		"subagent_id":         subagentID,
-		"subagent_type":       agentType,
-		"thread_id":           subagentID,
-	}
-	startPayload := clonePayload(basePayload)
-	startPayload["task"] = task
-	if err := r.publish(ctx, domain.EventSubagentStarted, state.Run.ID, map[string]any{"payload": startPayload}); err != nil {
-		return toolError(call, err.Error())
-	}
-	summary, err := r.runSubagentLoop(ctx, state, basePayload, definition, task)
-	if err != nil {
-		cancelPayload := clonePayload(basePayload)
-		cancelPayload["summary"] = err.Error()
-		_ = r.publish(ctx, domain.EventSubagentCancelled, state.Run.ID, map[string]any{"payload": cancelPayload})
-		return toolError(call, err.Error())
-	}
-	donePayload := clonePayload(basePayload)
-	donePayload["summary"] = summary
-	if err := r.publish(ctx, domain.EventSubagentCompleted, state.Run.ID, map[string]any{"payload": donePayload}); err != nil {
-		return toolError(call, err.Error())
-	}
-	return domain.ToolResult{
-		ToolCallID: call.ID,
-		Name:       call.Name,
-		Content:    summary,
-	}
-}
-
-func (r *Runtime) runSubagentLoop(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, task string) (string, error) {
-	messages := []domain.Message{
-		{
-			ID:             "subagent-system",
-			ConversationID: state.Conversation.ID,
-			Role:           domain.RoleSystem,
-			Content:        textContent(definition.Prompt),
-			CreatedAt:      time.Now().UTC(),
-		},
-		{
-			ID:             "subagent-task",
-			ConversationID: state.Conversation.ID,
-			Role:           domain.RoleUser,
-			Content:        textContent(task),
-			CreatedAt:      time.Now().UTC(),
-		},
-	}
-	var summary strings.Builder
-	limits := r.limits()
-	for iteration := 0; limits.MaxIterations <= 0 || iteration < limits.MaxIterations; iteration++ {
-		turn, err := r.runSubagentModelTurn(ctx, state, basePayload, definition, messages)
-		if err != nil {
-			return "", err
-		}
-		if turn.Text != "" {
-			summary.WriteString(turn.Text)
-		}
-		assistantMessage := domain.Message{
-			ID:               domain.NewID("msg"),
-			ConversationID:   state.Conversation.ID,
-			Role:             domain.RoleAssistant,
-			Content:          textContent(turn.Text),
-			ReasoningContent: turn.Thinking,
-			ToolCalls:        turn.ToolCalls,
-			RunID:            state.Run.ID,
-			CreatedAt:        time.Now().UTC(),
-		}
-		messages = append(messages, assistantMessage)
-		if len(turn.ToolCalls) == 0 {
-			return summary.String(), nil
-		}
-		for _, subCall := range turn.ToolCalls {
-			result, err := r.runSubagentTool(ctx, state, basePayload, definition, subCall)
-			if err != nil {
-				return "", err
-			}
-			messages = append(messages, domain.Message{
-				ID:             domain.NewID("msg"),
-				ConversationID: state.Conversation.ID,
-				Role:           domain.RoleTool,
-				Content:        textContent(result.Content),
-				ToolResult:     &result,
-				RunID:          state.Run.ID,
-				CreatedAt:      time.Now().UTC(),
-			})
-		}
-	}
-	return "", ErrMaxIterations
-}
-
-func (r *Runtime) runSubagentModelTurn(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, messages []domain.Message) (modelTurn, error) {
-	stream, err := r.LLM.Stream(ctx, llm.Request{
-		Model:    r.modelName(state),
-		Messages: messages,
-		Tools:    r.subagentToolSpecs(definition),
-	})
-	if err != nil {
-		return modelTurn{}, err
-	}
-	defer stream.Close()
-
-	var output strings.Builder
-	var thinking strings.Builder
-	var toolCalls []domain.ToolCall
-	for {
-		chunk, err := stream.Recv()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return modelTurn{}, err
-		}
-		switch chunk.Type {
-		case llm.ChunkText:
-			if chunk.Text == "" {
-				continue
-			}
-			output.WriteString(chunk.Text)
-			payload := clonePayload(basePayload)
-			payload["text"] = chunk.Text
-			if err := r.publish(ctx, domain.EventSubagentDelta, state.Run.ID, map[string]any{"payload": payload}); err != nil {
-				return modelTurn{}, err
-			}
-		case llm.ChunkThinking:
-			if chunk.Text == "" {
-				continue
-			}
-			thinking.WriteString(chunk.Text)
-			payload := clonePayload(basePayload)
-			payload["text"] = chunk.Text
-			if err := r.publish(ctx, domain.EventSubagentThinking, state.Run.ID, map[string]any{"payload": payload}); err != nil {
-				return modelTurn{}, err
-			}
-		case llm.ChunkToolCall:
-			if chunk.ToolCall != nil {
-				toolCalls = append(toolCalls, *chunk.ToolCall)
-			}
-		case llm.ChunkDone:
-			return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
-		}
-	}
-	return modelTurn{Text: output.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
-}
-
-func (r *Runtime) runSubagentTool(ctx context.Context, state *domain.AgentState, basePayload map[string]any, definition resources.AgentDefinition, call domain.ToolCall) (domain.ToolResult, error) {
-	payload := clonePayload(basePayload)
-	payload["tool_call_id"] = call.ID
-	payload["name"] = call.Name
-	payload["args"] = call.Arguments
-	if err := r.publish(ctx, domain.EventSubagentToolStarted, state.Run.ID, map[string]any{"payload": payload}); err != nil {
-		return domain.ToolResult{}, err
-	}
-	result := r.executeSubagentTool(ctx, state, definition, call)
-	donePayload := clonePayload(basePayload)
-	donePayload["tool_call_id"] = result.ToolCallID
-	donePayload["name"] = result.Name
-	donePayload["output"] = result.Content
-	eventType := domain.EventSubagentToolCompleted
-	if result.IsError {
-		donePayload["is_error"] = true
-	}
-	if err := r.publish(ctx, eventType, state.Run.ID, map[string]any{"payload": donePayload}); err != nil {
-		return domain.ToolResult{}, err
-	}
-	return result, nil
-}
-
-func (r *Runtime) executeSubagentTool(ctx context.Context, state *domain.AgentState, definition resources.AgentDefinition, call domain.ToolCall) domain.ToolResult {
-	if r.Tools == nil {
-		return toolError(call, "没有可用的工具注册表")
-	}
-	tool, ok := r.Tools.Get(call.Name)
-	if !ok {
-		return toolError(call, fmt.Sprintf("工具 %q 未注册", call.Name))
-	}
-	spec := tool.Spec()
-	if !subagentAllowsTool(definition, spec.Name) {
-		return toolError(call, fmt.Sprintf("子代理 %s 不能执行工具 %q", definition.ID, call.Name))
-	}
-	if spec.PermissionMode != tools.PermissionReadonly && spec.PermissionMode != tools.PermissionNone {
-		return toolError(call, fmt.Sprintf("子代理不能执行需要授权的工具 %q", call.Name))
-	}
-	exec, err := r.toolExecution(ctx, state, call)
-	if err != nil {
-		return toolError(call, err.Error())
-	}
-	result, err := tool.Execute(ctx, exec)
-	if err != nil {
-		return toolError(call, err.Error())
-	}
-	return result
 }
 
 func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
@@ -1095,43 +830,24 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 	return nil
 }
 
-func (r *Runtime) toolSpecs() []llm.ToolSpec {
-	specs := []tools.Spec{delegateToolSpec()}
+func (r *Runtime) toolSpecs(state *domain.AgentState) []llm.ToolSpec {
+	var specs []tools.Spec
 	if r.Tools != nil {
-		specs = append(specs, r.Tools.List()...)
-	}
-	return llmToolSpecs(specs)
-}
-
-func (r *Runtime) subagentToolSpecs(definition resources.AgentDefinition) []llm.ToolSpec {
-	if r.Tools == nil {
-		return nil
-	}
-	specs := []tools.Spec{}
-	for _, spec := range r.Tools.List() {
-		if spec.Name == delegateToolName {
-			continue
-		}
-		if !subagentAllowsTool(definition, spec.Name) {
-			continue
-		}
-		if spec.PermissionMode == tools.PermissionReadonly || spec.PermissionMode == tools.PermissionNone {
-			specs = append(specs, spec)
+		for _, spec := range r.Tools.List() {
+			if agentAllowsCapability(state.AgentConfig.Toolbox.Tools, spec.Name) {
+				specs = append(specs, spec)
+			}
 		}
 	}
 	return llmToolSpecs(specs)
 }
 
-func subagentAllowsTool(definition resources.AgentDefinition, name string) bool {
-	if strings.TrimSpace(name) == "" || name == delegateToolName {
+func agentAllowsCapability(enabled []string, name string) bool {
+	if strings.TrimSpace(name) == "" {
 		return false
 	}
-	allowed := normalizeToolSet(definition.AllowedTools)
-	if len(allowed) > 0 && !allowed["*"] && !allowed[name] {
-		return false
-	}
-	disallowed := normalizeToolSet(definition.DisallowedTools)
-	return !disallowed[name]
+	set := normalizeToolSet(enabled)
+	return len(set) == 0 || set["*"] || set[name]
 }
 
 func normalizeToolSet(names []string) map[string]bool {
@@ -1151,14 +867,20 @@ func normalizeToolSet(names []string) map[string]bool {
 
 func disallowedToolAliases(name string) []string {
 	switch name {
+	case "read":
+		return []string{"read_file"}
+	case "read_file":
+		return []string{"read"}
 	case "write":
 		return []string{"write_file"}
 	case "write_file":
 		return []string{"write"}
+	case "bash":
+		return []string{"shell"}
+	case "shell":
+		return []string{"bash"}
 	case "edit":
 		return []string{"edit"}
-	case "delegate_code", "delegate_agent":
-		return []string{delegateToolName}
 	default:
 		return nil
 	}
@@ -1176,30 +898,24 @@ func llmToolSpecs(specs []tools.Spec) []llm.ToolSpec {
 	return out
 }
 
-func delegateToolSpec() tools.Spec {
-	return tools.Spec{
-		Name:           delegateToolName,
-		Description:    "把一个明确的子任务委派给指定 agent_type 的子代理，并返回该子代理的总结。",
-		PermissionMode: tools.PermissionNone,
-		Parameters: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"agent_type": map[string]any{"type": "string", "description": "要委派的 agent 类型。必须使用系统提示中可用 subagent 列表里的精确 agent_type。"},
-				"task":       map[string]any{"type": "string", "description": "需要子代理完成的具体任务。"},
-			},
-			"required": []string{"agent_type", "task"},
-		},
-	}
-}
-
 func (r *Runtime) modelName(state *domain.AgentState) string {
-	if state.Conversation.ModelName != "" {
-		return state.Conversation.ModelName
+	if state.AgentConfig.ModelName != "" {
+		return state.AgentConfig.ModelName
 	}
 	if r.DefaultModel != "" {
 		return r.DefaultModel
 	}
 	return ""
+}
+
+func (r *Runtime) reasoningEffort(state *domain.AgentState) string {
+	if state.AgentConfig.ReasoningEffort != "" {
+		return state.AgentConfig.ReasoningEffort
+	}
+	if state.Conversation.ReasoningEffort != "" {
+		return state.Conversation.ReasoningEffort
+	}
+	return r.DefaultReasoningEffort
 }
 
 func (r *Runtime) limits() Limits {

@@ -124,7 +124,9 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 	conversation, userMessage := seedConversation(t, ctx, store)
 	oldContent := strings.Repeat("old-line\n", 120)
 	recentContent := strings.Repeat("recent-line\n", 120)
+	addAssistantToolCall(t, ctx, store, conversation.ID, "old-tool", "read_file")
 	addToolMessage(t, ctx, store, conversation.ID, "old-tool", "read_file", oldContent)
+	addAssistantToolCall(t, ctx, store, conversation.ID, "recent-tool", "read_file")
 	addToolMessage(t, ctx, store, conversation.ID, "recent-tool", "read_file", recentContent)
 	client := &captureClient{}
 	runtime := Runtime{
@@ -181,6 +183,7 @@ func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: conversation.ID,
+			AgentID:        "main",
 			Role:           domain.RoleUser,
 			Content:        textContent(strings.Repeat(fmt.Sprintf("old message %d ", i), 80)),
 			CreatedAt:      time.Now().UTC(),
@@ -368,6 +371,7 @@ func TestRunRepairsIncompleteToolResultsBeforeModelRequest(t *testing.T) {
 	assistant := domain.Message{
 		ID:             "msg-assistant-tools",
 		ConversationID: conversation.ID,
+		AgentID:        "main",
 		Role:           domain.RoleAssistant,
 		ToolCalls: []domain.ToolCall{
 			{ID: "tool-1", Name: "echo", Arguments: map[string]any{"text": "ok"}},
@@ -517,8 +521,14 @@ description: 设计技能
 	client := &captureClient{}
 
 	runtime := Runtime{
-		LLM:    client,
-		Tools:  tools.NewStaticRegistry(tools.InvokeSkillTool{}),
+		LLM: client,
+		Tools: tools.NewStaticRegistry(
+			tools.InviteAgentTool{},
+			tools.ListAgentsTool{},
+			tools.SendAgentMessageTool{},
+			tools.ReadAgentMessageTool{},
+			tools.InvokeSkillTool{},
+		),
 		Store:  store,
 		Events: bus,
 		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
@@ -536,63 +546,12 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 2 || client.requests[0].Tools[0].Name != "delegate_agent" || client.requests[0].Tools[1].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 5 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agents" || client.requests[0].Tools[2].Name != "send_message_to_agent" || client.requests[0].Tools[3].Name != "read_agent_message" || client.requests[0].Tools[4].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }
 
-func TestRunInjectsAgentListing(t *testing.T) {
-	ctx := context.Background()
-	store := store.NewMemoryStore()
-	conversation, userMessage := seedConversation(t, ctx, store)
-	workspace := t.TempDir()
-	conversation.WorkspacePath = workspace
-	if err := store.UpdateConversation(ctx, conversation); err != nil {
-		t.Fatalf("UpdateConversation() error = %v", err)
-	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "reviewer.md"), `---
-name: Reviewer
-description: 审查代码变更，寻找回归风险和遗漏测试。
-when_not_to_use: 还没有实现可审查时不要使用。
----
-你是代码审查子代理。
-`)
-	client := &captureClient{}
-
-	runtime := Runtime{
-		LLM:    client,
-		Store:  store,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
-	}
-
-	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if len(client.requests) != 1 {
-		t.Fatalf("requests length = %d", len(client.requests))
-	}
-	if len(client.requests[0].Messages) == 0 || client.requests[0].Messages[0].Role != domain.RoleSystem {
-		t.Fatalf("first message = %#v", client.requests[0].Messages)
-	}
-	systemText := client.requests[0].Messages[0].Content[0].Text
-	for _, want := range []string{
-		"The following subagents are available",
-		"- Reviewer: 审查代码变更",
-		"- verification: 验证子代理",
-	} {
-		if !strings.Contains(systemText, want) {
-			t.Fatalf("system prompt missing %q in %q", want, systemText)
-		}
-	}
-	if len(client.requests[0].Tools) != 1 || client.requests[0].Tools[0].Name != "delegate_agent" {
-		t.Fatalf("tools = %#v", client.requests[0].Tools)
-	}
-	if strings.Contains(client.requests[0].Tools[0].Parameters["properties"].(map[string]any)["agent_type"].(map[string]any)["description"].(string), "Explore、Plan") {
-		t.Fatalf("delegate schema still contains static agent examples: %#v", client.requests[0].Tools[0])
-	}
-}
-
-func TestRunInjectsMainSystemPromptAndInstructions(t *testing.T) {
+func TestRunInjectsDefaultAgentPromptAndInstructions(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -632,7 +591,7 @@ func TestRunInjectsMainSystemPromptAndInstructions(t *testing.T) {
 		"注释和文档使用中文。",
 	} {
 		if !strings.Contains(systemText, want) {
-			t.Fatalf("main system prompt missing %q in %q", want, systemText)
+			t.Fatalf("default agent prompt missing %q in %q", want, systemText)
 		}
 	}
 }
@@ -644,16 +603,25 @@ func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	conversation, userMessage := seedConversation(t, ctx, store)
 	workspace := t.TempDir()
 	conversation.WorkspacePath = workspace
-	conversation.AgentType = "Plan"
+	conversation.DefaultAgentID = "plan"
 	if err := store.UpdateConversation(ctx, conversation); err != nil {
 		t.Fatalf("UpdateConversation() error = %v", err)
 	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "plan.md"), `---
-name: Plan
-description: 规划型 Agent
----
-你是规划型 Agent，只做方案设计。
-`)
+	settings, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings() error = %v", err)
+	}
+	settings.Agents.DefaultAgentID = "plan"
+	for index := range settings.Agents.Items {
+		if settings.Agents.Items[index].ID == "plan" {
+			settings.Agents.Items[index].Description = "规划型 Agent"
+			settings.Agents.Items[index].Enabled = true
+			settings.Agents.Items[index].SystemPrompt = "你是规划型 Agent，只做方案设计。"
+		}
+	}
+	if err := store.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
 	client := &captureClient{}
 
 	runtime := Runtime{
@@ -671,227 +639,6 @@ description: 规划型 Agent
 	}
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "你是规划型 Agent") {
 		t.Fatalf("root agent prompt = %q", got)
-	}
-}
-
-func TestRunDelegatesToSubagent(t *testing.T) {
-	ctx := context.Background()
-	store := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, store)
-	workspace := t.TempDir()
-	conversation.WorkspacePath = workspace
-	if err := store.UpdateConversation(ctx, conversation); err != nil {
-		t.Fatalf("UpdateConversation() error = %v", err)
-	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
-name: Explore
-description: 只读探索 Agent
----
-你是探索 Agent。
-`)
-	runtime := Runtime{
-		LLM: &scriptedClient{
-			streams: [][]llm.Chunk{
-				{
-					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-						ID:        "delegate-1",
-						Name:      "delegate_agent",
-						Arguments: map[string]any{"agent_type": "Explore", "task": "看一下结构"},
-					}},
-					{Type: llm.ChunkDone},
-				},
-				{
-					{Type: llm.ChunkText, Text: "结构清晰"},
-					{Type: llm.ChunkDone},
-				},
-				{
-					{Type: llm.ChunkText, Text: "已委派"},
-					{Type: llm.ChunkDone},
-				},
-			},
-		},
-		Store:  store,
-		Events: bus,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
-	}
-
-	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if run.Status != domain.RunCompleted {
-		t.Fatalf("run.Status = %s", run.Status)
-	}
-	want := []domain.EventType{
-		domain.EventRunStarted,
-		domain.EventToolStarted,
-		domain.EventSubagentStarted,
-		domain.EventSubagentDelta,
-		domain.EventSubagentCompleted,
-		domain.EventToolCompleted,
-		domain.EventAssistantDelta,
-		domain.EventAssistantCompleted,
-		domain.EventRunCompleted,
-	}
-	assertEventTypes(t, bus.Events(), want)
-}
-
-func TestSubagentPublishesToolEvents(t *testing.T) {
-	ctx := context.Background()
-	store := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, store)
-	workspace := t.TempDir()
-	conversation.WorkspacePath = workspace
-	if err := store.UpdateConversation(ctx, conversation); err != nil {
-		t.Fatalf("UpdateConversation() error = %v", err)
-	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
-name: Explore
-description: 只读探索 Agent
----
-你是探索 Agent。
-`)
-	writeRuntimeTestFile(t, filepath.Join(workspace, "README.md"), "hello from workspace\n")
-	runtime := Runtime{
-		LLM: &scriptedClient{
-			streams: [][]llm.Chunk{
-				{
-					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-						ID:        "delegate-1",
-						Name:      "delegate_agent",
-						Arguments: map[string]any{"agent_type": "Explore", "task": "读取 README"},
-					}},
-					{Type: llm.ChunkDone},
-				},
-				{
-					{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-						ID:        "sub-read-1",
-						Name:      "read_file",
-						Arguments: map[string]any{"path": "README.md"},
-					}},
-					{Type: llm.ChunkDone},
-				},
-				{
-					{Type: llm.ChunkText, Text: "README 写着 hello from workspace"},
-					{Type: llm.ChunkDone},
-				},
-				{
-					{Type: llm.ChunkText, Text: "主流程收到总结"},
-					{Type: llm.ChunkDone},
-				},
-			},
-		},
-		Tools:  tools.NewStaticRegistry(tools.Builtins()...),
-		Store:  store,
-		Events: bus,
-		Limits: Limits{MaxIterations: 4, MaxToolCalls: 4},
-	}
-
-	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if run.Status != domain.RunCompleted {
-		t.Fatalf("run.Status = %s", run.Status)
-	}
-	want := []domain.EventType{
-		domain.EventRunStarted,
-		domain.EventToolStarted,
-		domain.EventSubagentStarted,
-		domain.EventSubagentToolStarted,
-		domain.EventSubagentToolCompleted,
-		domain.EventSubagentDelta,
-		domain.EventSubagentCompleted,
-		domain.EventToolCompleted,
-		domain.EventAssistantDelta,
-		domain.EventAssistantCompleted,
-		domain.EventRunCompleted,
-	}
-	assertEventTypes(t, bus.Events(), want)
-	toolEvent := findEvent(t, bus.Events(), domain.EventSubagentToolCompleted)
-	payload := nestedPayload(t, toolEvent)
-	if fmt.Sprint(payload["tool_call_id"]) != "sub-read-1" || payload["name"] != "read_file" {
-		t.Fatalf("subagent tool payload = %#v", payload)
-	}
-	if output, _ := payload["output"].(string); !strings.Contains(output, "hello from workspace") {
-		t.Fatalf("subagent tool output = %q", output)
-	}
-}
-
-func TestSubagentRejectsAskPermissionTool(t *testing.T) {
-	ctx := context.Background()
-	store := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, store)
-	workspace := t.TempDir()
-	conversation.WorkspacePath = workspace
-	if err := store.UpdateConversation(ctx, conversation); err != nil {
-		t.Fatalf("UpdateConversation() error = %v", err)
-	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "worker.md"), `---
-name: Worker
-description: 执行 Agent
----
-你是执行 Agent。
-`)
-	client := &scriptedClient{
-		streams: [][]llm.Chunk{
-			{
-				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-					ID:        "delegate-1",
-					Name:      "delegate_agent",
-					Arguments: map[string]any{"agent_type": "Worker", "task": "尝试执行需要授权的工具"},
-				}},
-				{Type: llm.ChunkDone},
-			},
-			{
-				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-					ID:        "sub-ask-1",
-					Name:      "ask_echo",
-					Arguments: map[string]any{"text": "ok"},
-				}},
-				{Type: llm.ChunkDone},
-			},
-			{
-				{Type: llm.ChunkText, Text: "子代理收到拒绝"},
-				{Type: llm.ChunkDone},
-			},
-			{
-				{Type: llm.ChunkText, Text: "主流程收到总结"},
-				{Type: llm.ChunkDone},
-			},
-		},
-	}
-	runtime := Runtime{
-		LLM:    client,
-		Tools:  tools.NewStaticRegistry(askEchoTool{}),
-		Store:  store,
-		Events: bus,
-		Limits: Limits{MaxIterations: 4, MaxToolCalls: 4},
-	}
-
-	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if run.Status != domain.RunCompleted {
-		t.Fatalf("run.Status = %s", run.Status)
-	}
-	if len(client.requests) < 2 {
-		t.Fatalf("model calls = %d, want at least 2", len(client.requests))
-	}
-	for _, spec := range client.requests[1].Tools {
-		if spec.Name == "ask_echo" {
-			t.Fatalf("subagent exposed ask tool: %#v", client.requests[1].Tools)
-		}
-	}
-	toolEvent := findEvent(t, bus.Events(), domain.EventSubagentToolCompleted)
-	payload := nestedPayload(t, toolEvent)
-	output := fmt.Sprint(payload["output"])
-	if fmt.Sprint(payload["tool_call_id"]) != "sub-ask-1" || !strings.Contains(output, "需要授权") {
-		t.Fatalf("subagent tool payload = %#v", payload)
 	}
 }
 
@@ -1188,21 +935,35 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 	t.Helper()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
-		ID:            "conv-1",
-		Title:         "测试会话",
-		ThreadID:      "thread-1",
-		AgentType:     "main",
-		WorkspacePath: "/tmp",
-		ModelName:     "fake-model",
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:             "conv-1",
+		Title:          "测试会话",
+		ThreadID:       "thread-1",
+		DefaultAgentID: "main",
+		WorkspacePath:  "/tmp",
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	if err := s.CreateConversation(ctx, conversation); err != nil {
 		t.Fatalf("CreateConversation() error = %v", err)
 	}
+	settings, err := s.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings() error = %v", err)
+	}
+	for index := range settings.Agents.Items {
+		if settings.Agents.Items[index].ID == "main" {
+			settings.Agents.Items[index].ModelName = "fake-model"
+			settings.Agents.Items[index].Toolbox.Tools = []string{"*"}
+			settings.Agents.Items[index].Toolbox.Skills = []string{"*"}
+		}
+	}
+	if err := s.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
 	message := domain.Message{
 		ID:             "msg-1",
 		ConversationID: conversation.ID,
+		AgentID:        "main",
 		Role:           domain.RoleUser,
 		Content: []domain.ContentBlock{
 			{Type: domain.ContentText, Text: "hello"},
@@ -1220,6 +981,7 @@ func addToolMessage(t *testing.T, ctx context.Context, s *store.MemoryStore, con
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        "main",
 		Role:           domain.RoleTool,
 		Content:        textContent(content),
 		ToolResult: &domain.ToolResult{
@@ -1227,6 +989,25 @@ func addToolMessage(t *testing.T, ctx context.Context, s *store.MemoryStore, con
 			Name:       name,
 			Content:    content,
 		},
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.AddMessage(ctx, message); err != nil {
+		t.Fatalf("AddMessage() error = %v", err)
+	}
+}
+
+func addAssistantToolCall(t *testing.T, ctx context.Context, s *store.MemoryStore, conversationID domain.ID, toolCallID domain.ID, name string) {
+	t.Helper()
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		AgentID:        "main",
+		Role:           domain.RoleAssistant,
+		ToolCalls: []domain.ToolCall{{
+			ID:        toolCallID,
+			Name:      name,
+			Arguments: map[string]any{},
+		}},
 		CreatedAt: time.Now().UTC(),
 	}
 	if err := s.AddMessage(ctx, message); err != nil {

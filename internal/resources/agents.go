@@ -14,20 +14,6 @@ import (
 //go:embed bundled_agents/*.md
 var embeddedBundledAgents embed.FS
 
-// AgentOption 是前端 agent 类型选择器使用的定义。
-type AgentOption struct {
-	// ID 是创建会话时提交的 agent_type。
-	ID string `json:"id"`
-	// Label 是界面展示名称。
-	Label string `json:"label"`
-	// Description 是该 Agent 的使用场景说明。
-	Description string `json:"description"`
-	// Source 标识来源：builtin、user 或 project。
-	Source string `json:"source,omitempty"`
-	// SourceLabel 是来源的中文展示名。
-	SourceLabel string `json:"sourceLabel,omitempty"`
-}
-
 // AgentDefinition 是运行时可使用的完整 agent 定义。
 type AgentDefinition struct {
 	// ID 是 agent 类型名。
@@ -36,38 +22,16 @@ type AgentDefinition struct {
 	Description string `json:"description"`
 	// WhenNotToUse 是不适合使用该 agent 的场景说明。
 	WhenNotToUse string `json:"whenNotToUse,omitempty"`
-	// AllowedTools 是该 agent 显式允许使用的工具名；为空表示未限制允许列表。
-	AllowedTools []string `json:"allowedTools,omitempty"`
-	// DisallowedTools 是该 agent 显式禁止使用的工具名。
-	DisallowedTools []string `json:"disallowedTools,omitempty"`
+	// Tools 是该 agent 默认启用的工具名。
+	Tools []string `json:"tools,omitempty"`
+	// Skills 是该 agent 默认启用的技能名。
+	Skills []string `json:"skills,omitempty"`
+	// MCPServers 是该 agent 默认启用的 MCP 服务名。
+	MCPServers []string `json:"mcpServers,omitempty"`
 	// Prompt 是 markdown 正文中的系统提示。
 	Prompt string `json:"prompt"`
 	// Source 标识来源：builtin、user 或 project。
 	Source string `json:"source"`
-}
-
-// DiscoverAgentOptions 扫描内置、用户级和项目级 agent 定义。
-func DiscoverAgentOptions(workspacePath string) ([]AgentOption, error) {
-	definitions, err := DiscoverAgentDefinitions(workspacePath)
-	if err != nil {
-		return nil, err
-	}
-	agents := []AgentOption{{
-		ID:          "main",
-		Label:       "主 Agent",
-		Description: "默认编码 Agent，支持规划、工具调用和多轮任务执行。",
-		Source:      "builtin",
-		SourceLabel: sourceLabel("builtin"),
-	}}
-	seen := map[string]bool{"main": true}
-	for _, definition := range definitions {
-		if seen[definition.ID] {
-			continue
-		}
-		seen[definition.ID] = true
-		agents = append(agents, definition.Option())
-	}
-	return agents, nil
 }
 
 // DiscoverAgentDefinitions 扫描内置、用户级和项目级 agent 定义。
@@ -168,14 +132,16 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 		if strings.TrimSpace(body) == "" || strings.TrimSpace(description) == "" {
 			continue
 		}
+		tools := fm.getList("tools")
 		agents = append(agents, AgentDefinition{
-			ID:              id,
-			Description:     description,
-			WhenNotToUse:    fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			AllowedTools:    fm.getList("tools", "allowed_tools", "allowed-tools", "allowedTools"),
-			DisallowedTools: fm.getList("disallowedTools", "disallowed_tools", "disallowed-tools"),
-			Prompt:          body,
-			Source:          source,
+			ID:           id,
+			Description:  description,
+			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:        tools,
+			Skills:       fm.getList("skills"),
+			MCPServers:   fm.getList("mcp"),
+			Prompt:       body,
+			Source:       source,
 		})
 	}
 	return agents, nil
@@ -209,26 +175,17 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 		if strings.TrimSpace(body) == "" || strings.TrimSpace(description) == "" {
 			continue
 		}
+		tools := fm.getList("tools")
 		agents = append(agents, AgentDefinition{
-			ID:              id,
-			Description:     description,
-			WhenNotToUse:    fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			AllowedTools:    fm.getList("tools", "allowed_tools", "allowed-tools", "allowedTools"),
-			DisallowedTools: fm.getList("disallowedTools", "disallowed_tools", "disallowed-tools"),
-			Prompt:          body,
-			Source:          source,
+			ID:           id,
+			Description:  description,
+			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:        tools,
+			Skills:       fm.getList("skills"),
+			MCPServers:   fm.getList("mcp"),
+			Prompt:       body,
+			Source:       source,
 		})
 	}
 	return agents, nil
-}
-
-// Option 返回旧前端需要的 agent 精简视图。
-func (definition AgentDefinition) Option() AgentOption {
-	return AgentOption{
-		ID:          definition.ID,
-		Label:       definition.ID,
-		Description: definition.Description,
-		Source:      definition.Source,
-		SourceLabel: sourceLabel(definition.Source),
-	}
 }

@@ -9,8 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/agentmanager"
+	"nocode_go/internal/application/selfreview"
 	"nocode_go/internal/domain"
-	"nocode_go/internal/resources"
 	"nocode_go/internal/runtime"
 )
 
@@ -33,21 +34,30 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	agentType := defaultString(req.AgentType, "main")
 	workspacePath := defaultString(req.WorkspacePath, ".")
-	if !agentTypeExists(workspacePath, agentType) {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown agent type: %s", agentType))
+	defaultAgentID := req.DefaultAgentID
+	if defaultAgentID == "" {
+		settings, err := s.store.GetSettings(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		defaultAgentID = settings.Agents.DefaultAgentID
+	}
+	if !agentmanager.New(s.store).ExistsEnabled(r.Context(), defaultAgentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Agent: %s", defaultAgentID))
 		return
 	}
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
-		ID:            domain.NewID("conv"),
-		Title:         defaultString(req.Title, "新会话"),
-		ThreadID:      domain.NewID("thread"),
-		AgentType:     agentType,
-		WorkspacePath: workspacePath,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:             domain.NewID("conv"),
+		Title:          defaultString(req.Title, "新会话"),
+		ThreadID:       domain.NewID("thread"),
+		DefaultAgentID: defaultAgentID,
+		WorkspacePath:  workspacePath,
+		Agents:         []domain.ConversationAgent{conversationAgentFromConfig(agentmanager.New(s.store), r.Context(), defaultAgentID, now)},
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -77,6 +87,8 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.handleCompatCreatePendingInput(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "runs":
 		s.handleCompatCreateRun(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "self-review":
+		s.handleCompatCreateSelfReview(w, r, conversationID)
 	default:
 		http.NotFound(w, r)
 	}
@@ -125,6 +137,9 @@ func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
+	if s.runtime != nil {
+		s.runtime.DeleteSession(conversationID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted"})
 }
 
@@ -156,8 +171,14 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
 		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	agentID := defaultString(req.AgentID, conversation.DefaultAgentID)
+	if !conversationHasAgent(conversation, agentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
@@ -177,6 +198,7 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        agentID,
 		Role:           domain.RoleUser,
 		Content:        content,
 		CreatedAt:      now,
@@ -194,8 +216,14 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.store.GetConversation(r.Context(), conversationID); err != nil {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
 		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	agentID := defaultString(req.AgentID, conversation.DefaultAgentID)
+	if !conversationHasAgent(conversation, agentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
@@ -214,6 +242,7 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        agentID,
 		Role:           domain.RoleUser,
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
@@ -233,19 +262,24 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	if req.ModelName != "" {
-		conversation.ModelName = req.ModelName
-	}
 	if req.ReasoningEffort != "" {
 		conversation.ReasoningEffort = req.ReasoningEffort
 	}
 	_ = s.store.UpdateConversation(r.Context(), conversation)
 	runID := domain.NewID("run")
+	agentID := req.AgentID
+	if agentID == "" {
+		agentID = domain.ID(conversation.DefaultAgentID)
+	}
+	if !conversationHasAgent(conversation, string(agentID)) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
+		return
+	}
 	input := runtime.RunInput{
 		RunID:              runID,
 		ConversationID:     conversationID,
+		AgentID:            agentID,
 		MessageID:          req.MessageID,
-		ModelName:          req.ModelName,
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}
@@ -258,24 +292,43 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
 		"conversationId": conversationID,
+		"agentId":        agentID,
 		"status":         string(domain.RunQueued),
 	}})
 }
 
-func agentTypeExists(workspacePath string, agentType string) bool {
-	if agentType == "" || agentType == "main" {
-		return true
+func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateSelfReviewRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
-	agents, err := resources.DiscoverAgentOptions(workspacePath)
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
-		return false
+		writeError(w, http.StatusNotFound, err)
+		return
 	}
-	for _, agent := range agents {
-		if agent.ID == agentType {
-			return true
-		}
+	if req.ReasoningEffort != "" {
+		conversation.ReasoningEffort = req.ReasoningEffort
 	}
-	return false
+	_ = s.store.UpdateConversation(r.Context(), conversation)
+	runID := domain.NewID("run")
+	input := selfreview.Input{
+		RunID:           runID,
+		ConversationID:  conversationID,
+		ReasoningEffort: req.ReasoningEffort,
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(runID, cancel)
+	go func() {
+		defer s.clearRunCancel(runID)
+		_, _ = selfreview.Run(runCtx, s.runtime, input)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
+		"id":             runID,
+		"conversationId": conversationID,
+		"status":         string(domain.RunQueued),
+	}})
 }
 
 func (s *Server) handleCompatRunAction(w http.ResponseWriter, r *http.Request) {

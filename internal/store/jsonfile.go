@@ -5,12 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 
 	"gopkg.in/yaml.v3"
 )
@@ -20,6 +23,7 @@ const (
 	messagesFile     = "messages.json"
 	runsFile         = "runs.json"
 	eventsFile       = "events.json"
+	selfReviewFile   = "self-review.md"
 )
 
 // JSONFileStore 将配置写入 YAML，将会话状态按工作区和会话 ID 拆分保存。
@@ -273,7 +277,7 @@ func (s *JSONFileStore) GetSettings(ctx context.Context) (domain.Settings, error
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.settings, nil
+	return normalizeSettings(s.settings), nil
 }
 
 // SaveSettings 保存 Web 设置。
@@ -285,6 +289,41 @@ func (s *JSONFileStore) SaveSettings(ctx context.Context, settings domain.Settin
 	defer s.mu.Unlock()
 	s.settings = normalizeSettings(settings)
 	return s.saveSettingsLocked()
+}
+
+// AppendSelfReview 将自审结果追加到会话目录中的 self-review.md。
+func (s *JSONFileStore) AppendSelfReview(ctx context.Context, conversationID domain.ID, content string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	conversation, ok := s.state.Conversations[conversationID]
+	if !ok {
+		return "", ErrNotFound
+	}
+	if s.path == "" {
+		return "", nil
+	}
+	dir := s.conversationDir(conversation)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, selfReviewFile)
+	trimmed := strings.TrimSpace(content)
+	entry := fmt.Sprintf("## 自审 %s\n\n%s\n\n", time.Now().Format(time.RFC3339), trimmed)
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return path, os.WriteFile(path, []byte("# Self Review\n\n"+entry), 0644)
+	} else if err != nil {
+		return "", err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	_, err = file.WriteString(entry)
+	return path, err
 }
 
 func (s *JSONFileStore) load() error {
@@ -512,5 +551,31 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Channels.SeenMessages == nil {
 		settings.Channels.SeenMessages = []domain.ChannelSeenMessage{}
 	}
+	settings.Agents.Items = mergeDefaultAgents(settings.Agents.Items)
+	if settings.Agents.DefaultAgentID == "" {
+		settings.Agents.DefaultAgentID = "main"
+	}
 	return settings
+}
+
+func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
+	defaults := resources.DefaultAgentConfigs()
+	if len(items) == 0 {
+		return defaults
+	}
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if item.BuiltInKey != "" {
+			seen[item.BuiltInKey] = true
+		}
+		seen[item.ID] = true
+	}
+	out := append([]domain.AgentConfig(nil), items...)
+	for _, item := range defaults {
+		if seen[item.BuiltInKey] || seen[item.ID] {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 
 import type { TimelineItem } from '../types/events';
 import { FileChangeCard } from './FileChangeCard';
+import { SelfReviewCard } from './SelfReviewCard';
 import { ToolCallCard } from './ToolCallCard';
 
 type Props = {
@@ -101,6 +102,9 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
         }
         if (item.kind === 'file') {
           return <FileChangeCard key={item.id} item={item} />;
+        }
+        if (item.kind === 'self-review') {
+          return <SelfReviewCard key={item.id} item={item} />;
         }
         return (
           <div className={`status-line ${item.tone ?? ''}`} key={item.id}>

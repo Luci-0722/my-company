@@ -28,20 +28,41 @@ func parseFrontmatter(raw string) (frontmatter, string) {
 // parseSimpleYAML 解析项目配置中常用的 key: value 形式。
 func parseSimpleYAML(raw string) frontmatter {
 	values := frontmatter{}
+	currentListKey := ""
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		if strings.HasPrefix(line, "- ") && currentListKey != "" {
+			item := trimYAMLScalar(strings.TrimSpace(strings.TrimPrefix(line, "- ")))
+			if item == "" {
+				continue
+			}
+			if values[currentListKey] == "" {
+				values[currentListKey] = item
+			} else {
+				values[currentListKey] += "," + item
+			}
+			continue
+		}
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
+			currentListKey = ""
 			continue
 		}
 		key = strings.TrimSpace(key)
 		if key == "" {
+			currentListKey = ""
 			continue
 		}
-		values[key] = trimYAMLScalar(value)
+		value = trimYAMLScalar(value)
+		values[key] = value
+		if value == "" {
+			currentListKey = key
+		} else {
+			currentListKey = ""
+		}
 	}
 	return values
 }

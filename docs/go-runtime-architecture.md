@@ -4,6 +4,8 @@
 
 构建一个小而清晰的 Go agent runtime，不依赖 LangChain 或 LangGraph。核心 runtime 自己负责 agent loop、消息协议、工具执行、权限流、事件生成和持久化边界。
 
+代码按层级拆分：`internal/agent` 是底层 agent 状态和记忆层，包含 agent 自身的消息记忆、fork、临时消息追加和 runner 接口；`internal/runtime` 是执行引擎，实现 agent runner，负责模型输入组装、system prompt、skill 注入、工具执行、权限、事件、上下文压缩和持久化；`internal/session` 是会话层，按 conversation ID 管理 `Session`，保存会话级模型配置、工作区位置和会话内平级 Agent；`internal/application` 是业务用例层，当前的 self-review 作为应用业务放在 `internal/application/selfreview`，通过会话管理器拿到 agent、fork 后追加业务提示词，再交给 runtime 执行。
+
 ## 非目标
 
 第一阶段不追求兼容旧 Python 后端或旧 Web 前端协议。这个仓库作为新项目推进，优先保证 Go 代码结构、领域模型和 runtime 内核足够干净。
@@ -14,11 +16,11 @@
 
 ```text
 HTTP/SSE API
-  -> Runtime
-    -> LLM Client
-    -> Tool Registry
-    -> Event Publisher
-    -> Store
+  -> application use cases
+  -> session manager
+  -> agent
+  -> runtime
+    -> LLM Client / Tool Registry / Event Publisher / Store
 ```
 
 ## 第一条运行链路
@@ -178,7 +180,7 @@ POST /api/permissions/{permissionId}/reject
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
 
-旧前端创建会话时会校验 `agent_type`：`main` 永远可用，其他类型必须能从工作区、用户或内置 agent 定义中发现。
+前端创建会话时使用 `defaultAgentId` 指定默认 Agent。默认 Agent 必须存在于 `Settings.Agents.items` 中并处于启用状态。
 
 ## 旧前端兼容层
 
@@ -227,20 +229,38 @@ POST /api/settings/models/fetch
 
 ```text
 GET /api/skills
-GET /api/agent-options
 ```
 
 `/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
-`/api/agent-options` 会返回默认 `main`，内置 agents 会直接编译进二进制，同时还会扫描 `~/.nocode/agents/**/*.md` 和工作区向上的 `.nocode/agents/**/*.md`。Agent markdown 需要 frontmatter 中的 `name` 和 `description`，正文为空的定义会被忽略。运行时也会读取 `allowed_tools` 和 `disallowedTools`，用于控制子代理工具边界。
+Agent 架构已经改为会话内平级 Agent。`Conversation.defaultAgentId` 只表示前端默认对话入口，不表达主从关系；每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标 Agent 读取自己的消息记忆和配置。内置 Agent 是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
 
-当会话 `agentType` 不是 `main` 时，runtime 会查找对应 agent 定义，并把 markdown 正文作为 root agent system prompt 注入模型请求。
+内置和文件型 Agent 使用同一种 Markdown 定义格式。frontmatter 只保留正向配置：`name`、`description`、`tools`、`skills`、`mcp`；正文就是系统提示词。`disallowedTools` 和独立的 main prompt 文件已经移除，默认限制通过 `tools` 白名单表达。
 
-Runtime 内建 `delegate_agent` 工具，主模型可以传入 `agent_type` 和 `task` 启动一个子代理模型调用。执行过程会发布旧前端已支持的 `subagent.started`、`subagent.thinking`、`subagent.delta`、`subagent.tool_started`、`subagent.tool_completed`、`subagent.completed` 或 `subagent.cancelled` 事件，并把子代理总结作为工具结果返回主 agent。Go 子代理内部也会运行一个小型 agent loop：模型只能调用 `none` 或 `readonly` 工具，工具结果回填给子代理模型继续推理；`ask`/高风险工具不会暴露给子代理，即便模型强行请求也会被 runtime 拒绝。
+Agent 设置接口：
 
-Go 后端自带 Python 版迁移过来的内置子代理：`Explore`、`Plan`、`general-purpose` 和 `verification`。`agent_type` 查找支持大小写不敏感匹配，因此模型传 `Explore` 或 `explore` 都会解析到内置探索代理，除非项目或用户级 agent 定义覆盖了同名 ID。
+```text
+GET /api/settings/agents
+PUT /api/settings/agents
+GET /api/tools
+```
+
+系统提示词由 `AgentConfig.systemPrompt`、工作区内的 `AGENTS.md` 和运行时环境上下文组合。默认 Agent 在设置页手动选择，新会话和未指定 Agent 的消息会进入这个 Agent。
+
+`delegate_agent` 和 `subagent.*` 事件已经移除。Agent 间通信改为 MessageGateway 风格的工具：
+
+```text
+invite_agent
+list_agents
+send_message_to_agent
+read_agent_message
+```
+
+每个 `Conversation` 保存一个讨论组参与者列表。新会话只包含默认 Agent；`invite_agent` 根据全局 Agent 配置把一个 Agent 实例拉入当前讨论组，并返回实例 `id`、`type` 和介绍；`list_agents` 只列当前讨论组中已经被邀请的 Agent 实例。发送工具只能给已邀请实例发送消息，会向目标 Agent 的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标 Agent 可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注入一条 system 消息列出技能摘要。内建工具 `invoke_skill` 会按技能名加载 `SKILL.md` 正文，返回 `[skill: name]`、可选 allowed tools 提示、调用参数和技能内容。`/api/skills` 与 runtime 都会过滤 `user_invocable=false` 或 `disable_model_invocation=true` 的技能。
+
+前端支持 `/self-review` 自审命令。该命令不会写入普通用户消息，而是通过 `POST /api/conversations/{conversationId}/self-review` 启动一个只读自审 run；`application/selfreview` 会从 `SessionManager` 获取当前会话的主 `Agent`，调用 `Agent.Fork()` 后追加一条自审用户消息，让 fork 从 harness、工具、权限、上下文管理和工作流角度输出自然语言反馈。自审过程通过 `self_review.started`、`self_review.delta`、`self_review.completed` 事件流式展示，前端以独立自审卡片呈现；完成后结果会追加保存到当前会话目录的 `self-review.md`。
 
 模型适配器会请求流式 usage，runtime 收到 token 统计后会发布 `runtime.token_usage` 事件，payload 使用旧前端已有字段：`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`context_window`、`tokens_left`、`tokens_left_percent`。
 

@@ -109,13 +109,19 @@ func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {
 func newChannelConversation(message ChannelMessage, workspacePath string) domain.Conversation {
 	now := time.Now().UTC()
 	return domain.Conversation{
-		ID:            domain.NewID("conv"),
-		Title:         channelConversationTitle(message),
-		ThreadID:      domain.NewID("thread"),
-		AgentType:     "main",
-		WorkspacePath: workspacePath,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:             domain.NewID("conv"),
+		Title:          channelConversationTitle(message),
+		ThreadID:       domain.NewID("thread"),
+		DefaultAgentID: "main",
+		WorkspacePath:  workspacePath,
+		Agents: []domain.ConversationAgent{{
+			ID:        "main",
+			Type:      "main",
+			Name:      "Main",
+			InvitedAt: now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 }
 
@@ -123,6 +129,7 @@ func newChannelUserMessage(conversationID domain.ID, text string) domain.Message
 	return domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
+		AgentID:        "main",
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
 		CreatedAt:      time.Now().UTC(),

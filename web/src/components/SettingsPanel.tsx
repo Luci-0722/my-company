@@ -1,10 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
-import type { ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings } from '../types/events';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pollWeixinLogin, saveAgentSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, ToolOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 
-type SettingsTab = 'appearance' | 'model' | 'channels' | 'mcp' | 'proxy';
+type SettingsTab = 'appearance' | 'model' | 'agents' | 'channels' | 'mcp' | 'proxy';
+type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
 
 const THEME_OPTIONS: Array<{ id: ThemeMode; name: string; description: string; swatches: string[] }> = [
@@ -25,6 +26,32 @@ const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   error: '异常',
 };
 
+const AGENT_REASONING_OPTIONS = [
+  { value: '', label: '默认' },
+  { value: 'low', label: '低' },
+  { value: 'medium', label: '中' },
+  { value: 'high', label: '高' },
+];
+
+function slugifyAgentId(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+}
+
+function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
+  return {
+    ...settings,
+    items: settings.items.map((agent) => ({
+      ...agent,
+      promptSources: [{ path: 'AGENTS.md', enabled: true }],
+    })),
+  };
+}
+
+function splitModelName(value: string) {
+  const [providerName = '', modelName = ''] = value.split('/', 2);
+  return { providerName, modelName };
+}
+
 type Props = {
   open: boolean;
   theme: ThemeMode;
@@ -33,9 +60,10 @@ type Props = {
   onChatFontSizeChange: (size: number) => void;
   onClose: () => void;
   onSaved: (settings: ModelSettings) => void;
+  onAgentsSaved: (settings: AgentSettings) => void;
 };
 
-export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved }: Props) {
+export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -44,6 +72,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [defaultProviderName, setDefaultProviderName] = useState('');
+  const [defaultModel, setDefaultModel] = useState('');
+  const [defaultReasoningEffort, setDefaultReasoningEffort] = useState('');
   const [providerModels, setProviderModels] = useState<string[]>([]);
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
@@ -60,6 +91,13 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
+  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ defaultAgentId: 'main', items: [] });
+  const [activeAgentId, setActiveAgentId] = useState('main');
+  const [agentSaving, setAgentSaving] = useState(false);
+  const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
+  const [agentPromptOpen, setAgentPromptOpen] = useState(false);
+  const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
+  const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
@@ -152,6 +190,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
         setPersistedProviderNames(nextProviders.map((provider) => provider.name));
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
+        setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
+        setDefaultModel(settings.defaultModel);
+        setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
         const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
         selectProvider(active, settings.model);
       })
@@ -169,6 +210,14 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
         setMcpServerName(settings.servers[0]?.name ?? '');
       })
       .catch(() => {});
+    loadAgentSettings()
+      .then((settings) => {
+        setAgentSettings(settings);
+        setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
+      })
+      .catch((caught) => setError(String(caught)));
+    listToolOptions().then(setToolOptions).catch(() => {});
+    listSkills().then(setSkillOptions).catch(() => {});
     refreshChannels();
   }, [open]);
 
@@ -227,7 +276,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     setMessage('');
     try {
       const savedProviderName = providerName.trim();
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, providerModels, temperature, maxOutputTokens);
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, model, defaultModel, defaultReasoningEffort, providerModels, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
@@ -240,12 +289,15 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       setProviderModels(savedProvider.models || []);
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
+      setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
+      setDefaultModel(settings.defaultModel);
+      setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
       setApiKey('');
       setShowApiKey(false);
       setApiKeyConfigured(savedProvider.apiKeyConfigured);
       setSelectedProviderName(savedProvider.name);
       onSaved(settings);
-      setMessage(savedProvider.enabled ? `已保存：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
+      setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -275,6 +327,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       setPersistedProviderNames(nextProviders.map((provider) => provider.name));
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
+      setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
+      setDefaultModel(settings.defaultModel);
+      setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
       const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
       selectProvider(active, settings.model);
       onSaved(settings);
@@ -307,6 +362,12 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   }
 
   function updateProviderName(value: string) {
+    const nextName = value.trim();
+    if (selectedProviderName === defaultProviderName) {
+      setDefaultProviderName(nextName);
+      const modelName = splitModelName(defaultModel).modelName;
+      setDefaultModel(nextName && modelName ? `${nextName}/${modelName}` : '');
+    }
     setProviderName(value);
   }
 
@@ -318,6 +379,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     const nextModels = [...providerModels, nextModel];
     setProviderModels(nextModels);
     updateSelectedProviderDraft({ models: nextModels });
+    if (providerName === defaultProviderName && !defaultModel) {
+      setDefaultModel(`${providerName}/${nextModel}`);
+    }
     setModel('');
   }
 
@@ -325,6 +389,9 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     const nextModels = providerModels.filter((item) => item !== name);
     setProviderModels(nextModels);
     updateSelectedProviderDraft({ models: nextModels });
+    if (defaultModel === `${providerName}/${name}`) {
+      setDefaultModel(nextModels[0] ? `${providerName}/${nextModels[0]}` : '');
+    }
   }
 
   async function submitProxy(event: FormEvent) {
@@ -398,6 +465,106 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
     }
   }
 
+  function activeAgent() {
+    return agentSettings.items.find((agent) => agent.id === activeAgentId) ?? agentSettings.items[0];
+  }
+
+  function updateActiveAgent(patch: Partial<AgentConfig>) {
+    const active = activeAgent();
+    if (!active) {
+      return;
+    }
+    const previousID = active.id;
+    setAgentSettings((current) => ({
+      ...current,
+      defaultAgentId: patch.id !== undefined && current.defaultAgentId === previousID ? patch.id : current.defaultAgentId,
+      items: current.items.map((agent) => agent.id === previousID ? { ...agent, ...patch } : agent),
+    }));
+    if (patch.id !== undefined) {
+      setActiveAgentId(patch.id);
+    }
+  }
+
+  function nextAgentId(base: string) {
+    const root = slugifyAgentId(base);
+    const used = new Set(agentSettings.items.map((agent) => agent.id));
+    if (!used.has(root)) {
+      return root;
+    }
+    for (let index = 2; ; index += 1) {
+      const candidate = `${root}-${index}`;
+      if (!used.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  function createAgent() {
+    const id = nextAgentId('agent');
+    const next: AgentConfig = {
+      id,
+      name: 'New Agent',
+      description: '',
+      builtIn: false,
+      enabled: true,
+      systemPrompt: '',
+      promptSources: [{ path: 'AGENTS.md', enabled: true }],
+      toolbox: {
+        tools: ['list_agents', 'send_message_to_agent', 'read_agent_message'],
+        skills: [],
+        mcpServers: [],
+      },
+      modelName: '',
+      reasoningEffort: '',
+    };
+    setAgentSettings((current) => ({ ...current, items: [...current.items, next] }));
+    setActiveAgentId(id);
+    setAgentPromptOpen(false);
+    setAgentToolboxDialog(null);
+  }
+
+  function setActiveAgentAsDefault() {
+    const active = activeAgent();
+    if (!active) {
+      return;
+    }
+    setAgentSettings((current) => ({
+      ...current,
+      defaultAgentId: active.id,
+      items: current.items.map((agent) => agent.id === active.id ? { ...agent, enabled: true } : agent),
+    }));
+  }
+
+  function updateActiveAgentToolbox(key: keyof AgentConfig['toolbox'], value: string, enabled: boolean) {
+    const active = activeAgent();
+    if (!active) {
+      return;
+    }
+    const all = key === 'tools' ? toolOptions.map((item) => item.name) : key === 'skills' ? skillOptions.map((item) => item.name) : mcpServers.map((item) => item.name);
+    const current = (active.toolbox[key] || []).length === 0 ? all : active.toolbox[key] || [];
+    const next = enabled ? [...new Set([...current, value])] : current.filter((item) => item !== value);
+    updateActiveAgent({ toolbox: { ...active.toolbox, [key]: next } });
+  }
+
+  async function submitAgents(event: FormEvent) {
+    event.preventDefault();
+    setAgentSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await saveAgentSettings(withDefaultAgentPromptSource(agentSettings));
+      setAgentSettings(settings);
+      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.defaultAgentId || settings.items[0]?.id || 'main';
+      setActiveAgentId(nextActive);
+      onAgentsSaved(settings);
+      setMessage('Agent 设置已保存');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setAgentSaving(false);
+    }
+  }
+
   async function handleConnectWeixin() {
     setChannelBusy(true);
     setError('');
@@ -437,6 +604,10 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
       submitMcp(event);
       return;
     }
+    if (tab === 'agents') {
+      submitAgents(event);
+      return;
+    }
     if (tab === 'model') {
       submit(event);
       return;
@@ -445,7 +616,55 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
   }
 
   const activeMcp = activeMcpServer();
+  const activeAgentConfig = activeAgent();
   const weixin = channels.find((channel) => channel.id === 'weixin');
+  const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
+  const defaultProviderModelOptions = (() => {
+    const provider = defaultProvider;
+    if (!provider) {
+      return [];
+    }
+    const options = new Set<string>();
+    for (const item of provider.models || []) {
+      const name = item.trim();
+      if (!name) {
+        continue;
+      }
+      options.add(name.includes('/') ? name : `${provider.name}/${name}`);
+    }
+    if (splitModelName(defaultModel).providerName === provider.name) {
+      options.add(defaultModel.trim());
+    }
+    return [...options];
+  })();
+  const agentModelOptions = (() => {
+    const options = new Set<string>();
+    for (const provider of providers) {
+      for (const item of provider.models || []) {
+        const name = item.trim();
+        if (!name) {
+          continue;
+        }
+        options.add(name.includes('/') ? name : `${provider.name}/${name}`);
+      }
+    }
+    if (activeAgentConfig?.modelName) {
+      options.add(activeAgentConfig.modelName);
+    }
+    return [...options];
+  })();
+  const toolboxRows: Array<{ key: AgentToolboxTab; label: string; total: number; selected: number }> = activeAgentConfig ? [
+    { key: 'tools', label: 'Tools', total: toolOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.tools, toolOptions.length) },
+    { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
+    { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length, false) },
+  ] : [];
+
+  function enabledCapabilityCount(values: string[] | undefined, total: number, emptyMeansAll = true) {
+    if (!values || values.length === 0) {
+      return emptyMeansAll ? total : 0;
+    }
+    return values.length;
+  }
 
   return (
     <div className="settings-backdrop">
@@ -476,6 +695,14 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
               <span>模型</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'agents' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('agents'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+              <span>Agent</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'proxy' ? ' active' : ''}`}
@@ -561,7 +788,50 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
             {tab === 'model' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">模型配置</h3>
-                <p className="settings-section-desc">配置默认模型和 Provider。</p>
+                <p className="settings-section-desc">配置全局默认模型，并管理模型 Provider。</p>
+
+                <section className="model-default-section" aria-label="全局默认模型">
+                  <div>
+                    <h4>全局默认</h4>
+                    <p>Agent 未单独配置模型或思考时使用这里的设置。</p>
+                  </div>
+                  <div className="model-default-controls">
+                    <label className="field">
+                      <span>默认 Provider</span>
+                      <select
+                        value={defaultProvider?.name ?? ''}
+                        onChange={(event) => {
+                          const provider = providers.find((item) => item.name === event.target.value);
+                          setDefaultProviderName(event.target.value);
+                          setDefaultModel(provider?.models?.[0] ? `${provider.name}/${provider.models[0]}` : '');
+                        }}
+                      >
+                        {providers.map((provider) => (
+                          <option key={provider.name} value={provider.name}>{provider.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>默认模型</span>
+                      <select value={defaultModel} onChange={(event) => setDefaultModel(event.target.value)} disabled={defaultProviderModelOptions.length === 0}>
+                        {defaultProviderModelOptions.length === 0 && <option value="">请先添加模型</option>}
+                        {defaultProviderModelOptions.map((option) => (
+                          <option key={option} value={option}>{splitModelName(option).modelName || option}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>默认思考</span>
+                      <select value={defaultReasoningEffort} onChange={(event) => setDefaultReasoningEffort(event.target.value)}>
+                        {AGENT_REASONING_OPTIONS.map((option) => (
+                          <option key={option.value || 'default'} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </section>
+
+                <h4 className="settings-subsection-title">Provider 管理</h4>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -579,7 +849,7 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
                             }}
                           >
                             <span>{provider.name}</span>
-                            {provider.enabled && <em>启用中</em>}
+                            {provider.name === defaultProvider?.name && <em>默认</em>}
                           </button>
                           <button
                             className="provider-delete-button"
@@ -732,9 +1002,122 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
 
                 <div className="settings-actions">
                   <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim()}>
-                    {saving ? '保存中...' : (model.trim() ? '保存并启用' : '保存 Provider')}
+                    {saving ? '保存中...' : '保存模型设置'}
                   </button>
                 </div>
+              </div>
+            )}
+
+            {tab === 'agents' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">Agent 配置</h3>
+                <p className="settings-section-desc">管理会话内平级 Agent 的提示词、模型和工具箱。</p>
+
+                <div className="provider-settings-layout">
+                  <div className="provider-list">
+                    {agentSettings.items.map((agent) => (
+                      <button
+                        className={agent.id === activeAgentConfig?.id ? 'provider-item active' : 'provider-item'}
+                        key={agent.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveAgentId(agent.id);
+                          setAgentPromptOpen(false);
+                          setAgentToolboxDialog(null);
+                        }}
+                      >
+                        <span>{agent.name}</span>
+                        <em>{agent.id === agentSettings.defaultAgentId ? '默认' : agent.enabled ? '启用' : '停用'}</em>
+                      </button>
+                    ))}
+                    <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
+                      + 新建 Agent
+                    </button>
+                  </div>
+
+                  {activeAgentConfig && (
+                    <div className="provider-editor agent-editor">
+                      <div className="settings-row">
+                        <label className="field">
+                          <span>名称</span>
+                          <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} />
+                        </label>
+                        <label className="field mcp-enabled-field">
+                          <span>启用</span>
+                          <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.id === agentSettings.defaultAgentId} />
+                        </label>
+                      </div>
+
+                      <div className="agent-default-row">
+                        <div>
+                          <strong>{activeAgentConfig.id === agentSettings.defaultAgentId ? '当前默认 Agent' : '可设为默认 Agent'}</strong>
+                          <span>新会话和未指定 Agent 的消息会发送给默认 Agent。</span>
+                        </div>
+                        <button className="secondary-button" type="button" onClick={setActiveAgentAsDefault} disabled={activeAgentConfig.id === agentSettings.defaultAgentId}>
+                          设为默认
+                        </button>
+                      </div>
+
+                      <label className="field">
+                        <span>描述</span>
+                        <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} />
+                      </label>
+
+                      <div className="settings-row agent-model-row">
+                        <label className="field">
+                          <span>模型</span>
+                          <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })}>
+                            <option value="">使用全局默认模型</option>
+                            {agentModelOptions.map((option) => (
+                              <option key={option} value={option}>{option}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>思考</span>
+                          <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })}>
+                            {AGENT_REASONING_OPTIONS.map((option) => (
+                              <option key={option.value || 'default'} value={option.value}>{option.label}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="field">
+                        <span>系统提示词</span>
+                        <div className="agent-prompt-config">
+                          <pre>{activeAgentConfig.systemPrompt || '未配置系统提示词'}</pre>
+                          <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)}>
+                            配置
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="agent-toolbox-panel">
+                        {toolboxRows.map((row) => (
+                          <div className="agent-toolbox-row" key={row.key}>
+                            <div>
+                              <span>{row.label}</span>
+                              <em>{row.total > 0 ? `${row.selected}/${row.total} 已启用` : '暂无可配置项'}</em>
+                            </div>
+                            <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)}>
+                              配置
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="settings-actions">
+                        <button className="primary-button" type="submit" disabled={agentSaving}>
+                          {agentSaving ? '保存中...' : '保存 Agent 设置'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
               </div>
             )}
 
@@ -1035,6 +1418,61 @@ export function SettingsPanel({ open, theme, chatFontSize, onThemeChange, onChat
             )}
           </div>
         </div>
+        {activeAgentConfig && agentPromptOpen && (
+          <div className="prompt-editor-backdrop">
+            <section className="prompt-editor-dialog" aria-label="配置系统提示词">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>系统提示词</h3>
+                  <span>{activeAgentConfig.name} · {activeAgentConfig.id}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setAgentPromptOpen(false)}>
+                  关闭
+                </button>
+              </div>
+              <textarea className="agent-prompt-editor-textarea" value={activeAgentConfig.systemPrompt} onChange={(event) => updateActiveAgent({ systemPrompt: event.target.value })} />
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setAgentPromptOpen(false)}>
+                  完成
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {activeAgentConfig && agentToolboxDialog && (
+          <div className="prompt-editor-backdrop">
+            <section className="toolbox-editor-dialog" aria-label="配置工具箱">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>配置 {agentToolboxDialog === 'mcpServers' ? 'MCP' : agentToolboxDialog === 'tools' ? 'Tools' : 'Skills'}</h3>
+                  <span>{activeAgentConfig.name}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setAgentToolboxDialog(null)}>
+                  关闭
+                </button>
+              </div>
+              <div className="agent-check-list agent-check-list-wide toolbox-dialog-list">
+                {agentToolboxDialog === 'tools' && toolOptions.map((tool) => (
+                  <label key={tool.name}><input type="checkbox" checked={tool.name === 'list_agents' || (activeAgentConfig.toolbox.tools || []).includes(tool.name) || (activeAgentConfig.toolbox.tools || []).length === 0} disabled={tool.name === 'list_agents'} onChange={(event) => updateActiveAgentToolbox('tools', tool.name, event.target.checked)} />{tool.name}</label>
+                ))}
+                {agentToolboxDialog === 'skills' && skillOptions.map((skill) => (
+                  <label key={skill.name}><input type="checkbox" checked={(activeAgentConfig.toolbox.skills || []).includes(skill.name) || (activeAgentConfig.toolbox.skills || []).length === 0} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
+                ))}
+                {agentToolboxDialog === 'mcpServers' && mcpServers.map((server) => (
+                  <label key={server.name}><input type="checkbox" checked={(activeAgentConfig.toolbox.mcpServers || []).includes(server.name)} onChange={(event) => updateActiveAgentToolbox('mcpServers', server.name, event.target.checked)} />{server.name}</label>
+                ))}
+                {agentToolboxDialog === 'mcpServers' && mcpServers.length === 0 && (
+                  <span className="agent-check-empty">暂无已配置 MCP 服务器</span>
+                )}
+              </div>
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setAgentToolboxDialog(null)}>
+                  完成
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
       </form>
     </div>
   );

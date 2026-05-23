@@ -1,11 +1,18 @@
 package resources
 
 import (
+	"embed"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+// embeddedBundledSkills 保存内置技能，确保发布版二进制不依赖外部 bundled_skills 目录。
+//
+//go:embed bundled_skills/* bundled_skills/*/* bundled_skills/*/*/*
+var embeddedBundledSkills embed.FS
 
 // SkillOption 是前端技能选择器需要的精简视图。
 type SkillOption struct {
@@ -86,6 +93,17 @@ func DiscoverSkillEntries(workspacePath string) ([]SkillEntry, error) {
 			skills = append(skills, item)
 		}
 	}
+	items, err := scanEmbeddedSkillDir(embeddedBundledSkills, "bundled_skills", "builtin")
+	if err == nil {
+		for _, item := range items {
+			key := item.Source + ":" + item.Name
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			skills = append(skills, item)
+		}
+	}
 	return skills, nil
 }
 
@@ -134,6 +152,48 @@ func scanSkillDir(skillsDir string, source string) ([]SkillEntry, error) {
 		skillDir := filepath.Join(skillsDir, entry.Name())
 		skillPath := filepath.Join(skillDir, "SKILL.md")
 		raw, err := os.ReadFile(skillPath)
+		if err != nil {
+			continue
+		}
+		fm, markdown := parseFrontmatter(string(raw))
+		name := fm.get("name")
+		if name == "" {
+			name = entry.Name()
+		}
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		skills = append(skills, SkillEntry{
+			Name:                   name,
+			Description:            fm.get("description", "when_to_use", "when-to-use"),
+			WhenToUse:              fm.get("when_to_use", "when-to-use"),
+			AllowedTools:           fm.getList("allowed-tools", "allowed_tools", "allowedTools"),
+			Source:                 source,
+			UserInvocable:          fm.getBool(true, "user-invocable", "user_invocable", "userInvocable"),
+			DisableModelInvocation: fm.getBool(false, "disable-model-invocation", "disable_model_invocation", "disableModelInvocation"),
+			MarkdownContent:        markdown,
+			SkillDir:               skillDir,
+		})
+	}
+	return skills, nil
+}
+
+func scanEmbeddedSkillDir(files fs.FS, skillsDir string, source string) ([]SkillEntry, error) {
+	entries, err := fs.ReadDir(files, skillsDir)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+
+	var skills []SkillEntry
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		skillDir := filepath.Join(skillsDir, entry.Name())
+		skillPath := filepath.Join(skillDir, "SKILL.md")
+		raw, err := fs.ReadFile(files, skillPath)
 		if err != nil {
 			continue
 		}

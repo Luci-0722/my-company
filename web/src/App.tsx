@@ -5,13 +5,14 @@ import {
   createMessage,
   createPendingInput,
   createRun,
+  createSelfReviewRun,
   deleteConversation,
   approvePermission,
   listConversations,
-  listAllModelOptions,
+  loadAgentSettings,
+  loadModelSettings,
   listPermissions,
   listWorkspaceOptions,
-  loadModelSettings,
   loadConversation,
   openRunEvents,
   pickWorkspaceDirectory,
@@ -23,7 +24,7 @@ import { Composer, type ContextUsage } from './components/Composer';
 import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { SettingsPanel } from './components/SettingsPanel';
-import type { AgentEvent, Conversation, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, SubagentView, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
 
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
@@ -59,25 +60,11 @@ function readInitialToolPermissionMode(): ToolPermissionMode {
   return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'full_access' ? 'full_access' : 'default';
 }
 
-function defaultSessionModel(settings: ModelSettings | null) {
-  return settings?.defaultModel || (settings?.providerName && settings?.model ? `${settings.providerName}/${settings.model}` : '');
-}
-
-function savedSessionModels(settings: ModelSettings | null) {
-  if (!settings) {
-    return [];
+function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
+  if (agents.some((agent) => agent.id === preferredId)) {
+    return preferredId;
   }
-  const options = new Set<string>();
-  for (const provider of settings.providers) {
-    for (const model of provider.models || []) {
-      const trimmed = model.trim();
-      if (!trimmed) {
-        continue;
-      }
-      options.add(trimmed.includes('/') ? trimmed : `${provider.name}/${trimmed}`);
-    }
-  }
-  return [...options];
+  return agents[0]?.id || preferredId;
 }
 
 function messageToItem(message: Message): TimelineItem {
@@ -87,15 +74,16 @@ function messageToItem(message: Message): TimelineItem {
     role: message.role,
     content: message.content,
     attachments: message.attachments,
+    agentId: message.agentId,
   };
 }
 
-function assistantMessageId(runId: string, subagentId?: string) {
-  return subagentId ? `assistant-${runId}-${subagentId}` : `assistant-${runId}`;
+function assistantMessageId(runId: string) {
+  return `assistant-${runId}`;
 }
 
-function nextAssistantMessageId(items: TimelineItem[], runId: string, subagentId?: string) {
-  const baseId = assistantMessageId(runId, subagentId);
+function nextAssistantMessageId(items: TimelineItem[], runId: string) {
+  const baseId = assistantMessageId(runId);
   const usedIds = new Set(items.map((item) => item.id));
   if (!usedIds.has(baseId)) {
     return baseId;
@@ -107,14 +95,13 @@ function nextAssistantMessageId(items: TimelineItem[], runId: string, subagentId
   return `${baseId}-${index}`;
 }
 
-function reusableAssistantMessageId(items: TimelineItem[], runId: string, subagentId?: string) {
-  const baseId = assistantMessageId(runId, subagentId);
+function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
+  const baseId = assistantMessageId(runId);
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
     if (
       item.kind === 'message' &&
       item.role === 'assistant' &&
-      item.subagentId === subagentId &&
       (item.id === baseId || item.id.startsWith(`${baseId}-`))
     ) {
       return item.id;
@@ -129,11 +116,39 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string, subage
   return null;
 }
 
-function assistantTargetMessageId(items: TimelineItem[], runId: string, subagentId?: string) {
-  return reusableAssistantMessageId(items, runId, subagentId) ?? nextAssistantMessageId(items, runId, subagentId);
+function assistantTargetMessageId(items: TimelineItem[], runId: string) {
+  return reusableAssistantMessageId(items, runId) ?? nextAssistantMessageId(items, runId);
 }
 
-function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text: string, subagentId?: string): string {
+function selfReviewItemId(runId: string) {
+  return `self-review-${runId}`;
+}
+
+function appendSelfReviewText(items: TimelineItem[], runId: string, text: string): TimelineItem[] {
+  const id = selfReviewItemId(runId);
+  if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
+    return [...items, { id, kind: 'self-review', content: text, status: 'running' }];
+  }
+  return items.map((item) =>
+    item.id === id && item.kind === 'self-review'
+      ? { ...item, content: item.content + text, status: 'running' }
+      : item,
+  );
+}
+
+function completeSelfReview(items: TimelineItem[], runId: string, text: string, path?: string): TimelineItem[] {
+  const id = selfReviewItemId(runId);
+  if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
+    return [...items, { id, kind: 'self-review', content: text, status: 'completed', path }];
+  }
+  return items.map((item) =>
+    item.id === id && item.kind === 'self-review'
+      ? { ...item, content: text || item.content, status: 'completed', path: path || item.path }
+      : item,
+  );
+}
+
+function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text: string): string {
   const existing = items.find((item) => item.id === targetId && item.kind === 'message');
   if (existing && existing.kind === 'message') {
     existing.thinkingContent = `${existing.thinkingContent || ''}${text}`;
@@ -142,25 +157,14 @@ function appendThinkingToAssistant(items: TimelineItem[], targetId: string, text
       existing.showingThinking = true;
     }
   } else {
-    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, subagentId });
+    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true });
   }
   return targetId;
 }
 
-type ToolScope = 'main' | { subagentId: string } | 'any';
-
-function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string, scope: ToolScope = 'main') {
+function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string) {
   const matchesScope = (candidate: TimelineItem) => {
-    if (candidate.kind !== 'tool') {
-      return false;
-    }
-    if (scope === 'any') {
-      return true;
-    }
-    if (scope === 'main') {
-      return !candidate.subagentId;
-    }
-    return candidate.subagentId === scope.subagentId;
+    return candidate.kind === 'tool';
   };
 
   if (toolCallId) {
@@ -181,22 +185,6 @@ function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined
   return -1;
 }
 
-function subagentId(event: AgentEvent): string | undefined {
-  if (
-    event.type === 'subagent.started' ||
-    event.type === 'subagent.thinking' ||
-    event.type === 'subagent.delta' ||
-    event.type === 'subagent.tool_started' ||
-    event.type === 'subagent.tool_completed' ||
-    event.type === 'subagent.tool_cancelled' ||
-    event.type === 'subagent.completed' ||
-    event.type === 'subagent.cancelled'
-  ) {
-    return event.payload.subagent_id || event.payload.thread_id;
-  }
-  return undefined;
-}
-
 const RUN_EVENT_NAMES = [
   'run.started',
   'assistant.thinking',
@@ -206,19 +194,15 @@ const RUN_EVENT_NAMES = [
   'tool.completed',
   'tool.cancelled',
   'file.changed',
-  'subagent.started',
-  'subagent.thinking',
-  'subagent.delta',
-  'subagent.tool_started',
-  'subagent.tool_completed',
-  'subagent.tool_cancelled',
-  'subagent.completed',
-  'subagent.cancelled',
+  'agent.message_delivered',
   'runtime.auto_compact_start',
   'runtime.auto_compact_done',
   'runtime.auto_compact_failed',
   'runtime.token_usage',
   'run.retrying',
+  'self_review.started',
+  'self_review.delta',
+  'self_review.completed',
   'run.completed',
   'run.cancelled',
   'run.failed',
@@ -233,9 +217,8 @@ function toolStatusFromResult(result: string | undefined, isError = false): 'com
 function replayConversation(
   messages: Message[],
   runs: RunSnapshot[],
-): { items: TimelineItem[]; subagents: SubagentView[]; contextUsage: ContextUsage | null } {
+): { items: TimelineItem[]; contextUsage: ContextUsage | null } {
   const items: TimelineItem[] = [];
-  const subagents: SubagentView[] = [];
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
   for (const run of runs) {
     const userRuns = runsByUserMessage.get(run.userMessageId) ?? [];
@@ -243,21 +226,11 @@ function replayConversation(
     runsByUserMessage.set(run.userMessageId, userRuns);
   }
   let assistantId: string | null = null;
-  const subagentAssistantIds = new Map<string, string>();
-  const subagentAssistantSeen = new Set<string>();
-
-  function addSubagent(id: string, label: string) {
-    if (!subagents.some((item) => item.id === id)) {
-      subagents.push({ id, label });
-    }
-  }
 
   let replayContextUsage: ContextUsage | null = null;
 
   function resetMessageCursors() {
     assistantId = null;
-    subagentAssistantIds.clear();
-    subagentAssistantSeen.clear();
   }
 
   function apply(event: AgentEvent) {
@@ -302,100 +275,10 @@ function replayConversation(
       items.push({ id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff });
       return;
     }
-    if (event.type === 'subagent.started') {
+    if (event.type === 'agent.message_delivered') {
       assistantId = null;
-      const id = subagentId(event);
-      if (id) {
-        addSubagent(id, event.payload.subagent_type || id);
-        if (event.payload.task) {
-          items.push({ id: `${event.runId}-${id}-task`, kind: 'message', role: 'user', content: event.payload.task, subagentId: id });
-        }
-        items.push({ id: `${event.runId}-${id}-start`, kind: 'status', text: `Subagent 启动：${event.payload.subagent_type || id}`, subagentId: id });
-      }
+      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted' });
       return;
-    }
-    if (event.type === 'subagent.thinking') {
-      assistantId = null;
-      const id = subagentId(event);
-      const text = event.payload.text || '';
-      if (!id || !text) {
-        return;
-      }
-      addSubagent(id, event.payload.subagent_type || id);
-      const key = `${event.runId}:${id}`;
-      const targetId = subagentAssistantIds.get(key) ?? assistantTargetMessageId(items, event.runId, id);
-      subagentAssistantIds.set(key, appendThinkingToAssistant(items, targetId, text, id));
-      subagentAssistantSeen.add(key);
-      return;
-    }
-    if (event.type === 'subagent.delta') {
-      assistantId = null;
-      const id = subagentId(event);
-      const text = event.payload.text || '';
-      if (!id || !text) {
-        return;
-      }
-      addSubagent(id, event.payload.subagent_type || id);
-      const key = `${event.runId}:${id}`;
-      const targetId = subagentAssistantIds.get(key) ?? assistantTargetMessageId(items, event.runId, id);
-      subagentAssistantIds.set(key, targetId);
-      subagentAssistantSeen.add(key);
-      const existing = items.find((item) => item.id === targetId && item.kind === 'message');
-      if (existing && existing.kind === 'message') {
-        existing.content = (existing.showingThinking ? '' : existing.content) + text;
-        existing.showingThinking = false;
-      } else {
-        items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, subagentId: id });
-      }
-      return;
-    }
-    if (event.type === 'subagent.tool_started') {
-      assistantId = null;
-      const id = subagentId(event);
-      if (id) {
-        subagentAssistantIds.delete(`${event.runId}:${id}`);
-      }
-      items.push({
-        id: event.payload.tool_call_id || `${event.runId}-${items.length}`,
-        kind: 'tool',
-        toolCallId: event.payload.tool_call_id || `${event.runId}-${items.length}`,
-        name: event.payload.name || 'tool',
-        status: 'running',
-        arguments: event.payload.args || {},
-        subagentId: id,
-      });
-      return;
-    }
-    if (event.type === 'subagent.tool_completed' || event.type === 'subagent.tool_cancelled') {
-      assistantId = null;
-      const id = subagentId(event);
-      if (id) {
-        subagentAssistantIds.delete(`${event.runId}:${id}`);
-      }
-      const item = id ? items[findToolItemIndex(items, event.payload.tool_call_id, event.payload.name, { subagentId: id })] : undefined;
-      if (item && item.kind === 'tool') {
-        item.status = event.type === 'subagent.tool_cancelled' ? 'cancelled' : toolStatusFromResult(event.payload.output);
-        item.resultSummary = event.payload.output;
-        item.subagentId = id;
-      }
-      return;
-    }
-    if (event.type === 'subagent.completed' || event.type === 'subagent.cancelled') {
-      assistantId = null;
-      const id = subagentId(event);
-      if (id && event.payload.summary) {
-        const key = `${event.runId}:${id}`;
-        if (!subagentAssistantSeen.has(key)) {
-          items.push({ id: `assistant-${event.runId}-${id}-summary`, kind: 'message', role: 'assistant', content: event.payload.summary, subagentId: id });
-        }
-      }
-      items.push({
-        id: `${event.runId}-${id}-${event.type === 'subagent.cancelled' ? 'cancelled' : 'done'}`,
-        kind: 'status',
-        text: event.type === 'subagent.cancelled' ? 'Subagent 已中断' : 'Subagent 已完成',
-        tone: event.type === 'subagent.cancelled' ? 'error' : undefined,
-        subagentId: id,
-      });
     }
     if (event.type === 'runtime.token_usage') {
       const p = (event as { type: 'runtime.token_usage'; runId: string; payload: TokenUsagePayload }).payload;
@@ -407,6 +290,25 @@ function replayConversation(
         tokensLeft: p.tokens_left || 0,
         tokensLeftPercent: p.tokens_left_percent || 0,
       };
+    }
+    if (event.type === 'self_review.started') {
+      resetMessageCursors();
+      if (!items.some((item) => item.id === selfReviewItemId(event.runId))) {
+        items.push({ id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running' });
+      }
+      return;
+    }
+    if (event.type === 'self_review.delta') {
+      resetMessageCursors();
+      const next = appendSelfReviewText(items, event.runId, event.text);
+      items.splice(0, items.length, ...next);
+      return;
+    }
+    if (event.type === 'self_review.completed') {
+      resetMessageCursors();
+      const next = completeSelfReview(items, event.runId, event.text, event.path);
+      items.splice(0, items.length, ...next);
+      return;
     }
   }
 
@@ -425,7 +327,11 @@ function replayConversation(
       items.push(messageToItem(message));
     }
   }
-  return { items, subagents, contextUsage: replayContextUsage };
+  for (const run of runs.filter((item) => !item.userMessageId)) {
+    resetMessageCursors();
+    run.events.forEach(apply);
+  }
+  return { items, contextUsage: replayContextUsage };
 }
 
 function App() {
@@ -442,22 +348,16 @@ function App() {
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readInitialSidebarCollapsed());
-  const [modelSettings, setModelSettings] = useState<ModelSettings | null>(null);
-  const [sessionModelName, setSessionModelName] = useState('');
   const [sessionReasoningEffort, setSessionReasoningEffort] = useState('');
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
-  const [fetchedModelOptions, setFetchedModelOptions] = useState<string[]>([]);
-  const [modelOptionsLoading, setModelOptionsLoading] = useState(false);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
-  const [subagents, setSubagents] = useState<SubagentView[]>([]);
-  const [activeSubagentId, setActiveSubagentId] = useState<string>('main');
+  const [defaultAgentId, setDefaultAgentId] = useState('main');
+  const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const assistantItemId = useRef<string | null>(null);
-  const subagentAssistantItemIds = useRef<Map<string, string>>(new Map());
-  const subagentAssistantItemSeen = useRef<Set<string>>(new Set());
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceRunId = useRef<string | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
@@ -484,11 +384,14 @@ function App() {
   useEffect(() => {
     refreshConversations().catch((caught) => setError(String(caught)));
     refreshWorkspaceOptions().catch((caught) => setError(String(caught)));
-    loadModelSettings()
+    loadAgentSettings()
       .then((settings) => {
-        setModelSettings(settings);
-        setSessionModelName((current) => current || defaultSessionModel(settings));
+        setDefaultAgentId(settings.defaultAgentId);
+        setActiveAgentId(settings.defaultAgentId);
       })
+      .catch((caught) => setError(String(caught)));
+    loadModelSettings()
+      .then((settings) => setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || ''))
       .catch((caught) => setError(String(caught)));
     return () => eventSource.current?.close();
   }, []);
@@ -557,14 +460,11 @@ function App() {
         }
         const replayed = replayConversation(payload.messages, payload.runs);
         setItems(replayed.items);
-        setSubagents(replayed.subagents);
         setContextUsage(replayed.contextUsage);
-        setActiveSubagentId('main');
-        setSessionModelName(payload.conversation.modelName || defaultSessionModel(modelSettings));
+        setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
+        setActiveAgentId(selectConversationAgent(payload.conversation.agents || [], payload.conversation.defaultAgentId || defaultAgentId));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         assistantItemId.current = null;
-        subagentAssistantItemIds.current.clear();
-        subagentAssistantItemSeen.current.clear();
         const runningRun = [...payload.runs].reverse().find((run) => !TERMINAL_RUN_STATUSES.has(run.status));
         if (runningRun) {
           setRunning(true);
@@ -584,19 +484,16 @@ function App() {
           setError(String(caught));
         }
       });
-  }, [activeId, modelSettings]);
+  }, [activeId, defaultAgentId]);
 
   async function startConversation(workspacePath: string) {
-    const conversation = await createConversation('main', workspacePath);
+    const conversation = await createConversation(workspacePath, defaultAgentId);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
-    setSubagents([]);
-    setActiveSubagentId('main');
+    setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
     setScrollToBottomKey((current) => current + 1);
     assistantItemId.current = null;
-    subagentAssistantItemIds.current.clear();
-    subagentAssistantItemSeen.current.clear();
     setNewConversationOpen(false);
   }
 
@@ -626,11 +523,8 @@ function App() {
         setActiveId(nextActive);
         if (!nextActive) {
           setItems([]);
-          setSubagents([]);
-          setActiveSubagentId('main');
+          setActiveAgentId(defaultAgentId);
           assistantItemId.current = null;
-          subagentAssistantItemIds.current.clear();
-          subagentAssistantItemSeen.current.clear();
         }
       }
       return next;
@@ -652,8 +546,6 @@ function App() {
     }
     if (event.type === 'run.started') {
       assistantItemId.current = null;
-      subagentAssistantItemIds.current.clear();
-      subagentAssistantItemSeen.current.clear();
       return;
     }
 
@@ -729,6 +621,13 @@ function App() {
             : item,
         );
       });
+      if (event.type === 'tool.completed' && event.name === 'invite_agent' && conversationId) {
+        loadConversation(conversationId)
+          .then((payload) => {
+            setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
+          })
+          .catch(() => undefined);
+      }
       return;
     }
 
@@ -741,154 +640,11 @@ function App() {
       return;
     }
 
-    if (event.type === 'subagent.started') {
+    if (event.type === 'agent.message_delivered') {
       assistantItemId.current = null;
-      const id = subagentId(event);
-      if (id) {
-        setSubagents((current) =>
-          current.some((item) => item.id === id)
-            ? current
-            : [...current, { id, label: event.payload.subagent_type || id }],
-        );
-        setItems((current) => [
-          ...current,
-          ...(event.payload.task
-            ? [{ id: `${event.runId}-${id}-task`, kind: 'message' as const, role: 'user' as const, content: event.payload.task, subagentId: id }]
-            : []),
-          { id: `${event.runId}-${id}-start`, kind: 'status' as const, text: `Subagent 启动：${event.payload.subagent_type || id}`, subagentId: id },
-        ]);
-      }
-      return;
-    }
-
-    if (event.type === 'subagent.thinking') {
-      assistantItemId.current = null;
-      const id = subagentId(event);
-      const text = event.payload.text || '';
-      if (!id || !text) {
-        return;
-      }
-      setSubagents((current) =>
-        current.some((item) => item.id === id)
-          ? current
-          : [...current, { id, label: event.payload.subagent_type || id }],
-      );
-      setItems((current) => {
-        const key = `${event.runId}:${id}`;
-        const targetId = subagentAssistantItemIds.current.get(key) ?? assistantTargetMessageId(current, event.runId, id);
-        subagentAssistantItemIds.current.set(key, targetId);
-        subagentAssistantItemSeen.current.add(key);
-        if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, subagentId: id }];
-        }
-        return current.map((item) => {
-          if (item.id !== targetId || item.kind !== 'message') {
-            return item;
-          }
-          const thinkingContent = `${item.thinkingContent || ''}${text}`;
-          return {
-            ...item,
-            thinkingContent,
-            content: item.showingThinking || !item.content ? thinkingContent : item.content,
-            showingThinking: item.showingThinking || !item.content,
-          };
-        });
-      });
-      return;
-    }
-
-    if (event.type === 'subagent.delta') {
-      assistantItemId.current = null;
-      const id = subagentId(event);
-      const text = event.payload.text || '';
-      if (!id || !text) {
-        return;
-      }
-      setSubagents((current) =>
-        current.some((item) => item.id === id)
-          ? current
-          : [...current, { id, label: event.payload.subagent_type || id }],
-      );
-      setItems((current) => {
-        const key = `${event.runId}:${id}`;
-        const targetId = subagentAssistantItemIds.current.get(key) ?? assistantTargetMessageId(current, event.runId, id);
-        subagentAssistantItemIds.current.set(key, targetId);
-        subagentAssistantItemSeen.current.add(key);
-        if (!current.some((item) => item.id === targetId)) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: text, subagentId: id }];
-        }
-        return current.map((item) =>
-          item.id === targetId && item.kind === 'message'
-            ? { ...item, content: (item.showingThinking ? '' : item.content) + text, showingThinking: false }
-            : item,
-        );
-      });
-      return;
-    }
-
-    if (event.type === 'subagent.tool_started') {
-      assistantItemId.current = null;
-      const id = subagentId(event);
-      if (id) {
-        subagentAssistantItemIds.current.delete(`${event.runId}:${id}`);
-      }
       setItems((current) => [
         ...current,
-        {
-          id: event.payload.tool_call_id || `${event.runId}-${current.length}`,
-          kind: 'tool',
-          toolCallId: event.payload.tool_call_id || `${event.runId}-${current.length}`,
-          name: event.payload.name || 'tool',
-          status: 'running',
-          arguments: event.payload.args || {},
-          subagentId: id,
-        },
-      ]);
-      return;
-    }
-
-    if (event.type === 'subagent.tool_completed' || event.type === 'subagent.tool_cancelled') {
-      assistantItemId.current = null;
-      const id = subagentId(event);
-      if (!id) {
-        return;
-      }
-      subagentAssistantItemIds.current.delete(`${event.runId}:${id}`);
-      setItems((current) => {
-        const targetIndex = findToolItemIndex(current, event.payload.tool_call_id, event.payload.name, { subagentId: id });
-        if (targetIndex < 0) {
-          return current;
-        }
-        return current.map((item, index) =>
-          index === targetIndex && item.kind === 'tool'
-            ? { ...item, status: event.type === 'subagent.tool_cancelled' ? 'cancelled' : toolStatusFromResult(event.payload.output), resultSummary: event.payload.output, subagentId: id }
-            : item,
-        );
-      });
-      return;
-    }
-
-    if (event.type === 'subagent.completed' || event.type === 'subagent.cancelled') {
-      assistantItemId.current = null;
-      const id = subagentId(event);
-      const summary = event.payload.summary || '';
-      const hadSubagentAssistant = id ? subagentAssistantItemSeen.current.has(`${event.runId}:${id}`) : false;
-      if (id) {
-        subagentAssistantItemIds.current.delete(`${event.runId}:${id}`);
-        subagentAssistantItemSeen.current.delete(`${event.runId}:${id}`);
-      }
-      setItems((current) => [
-        ...current,
-        ...(id && summary && !hadSubagentAssistant
-          ? [{ id: `assistant-${event.runId}-${id}-summary`, kind: 'message' as const, role: 'assistant' as const, content: summary, subagentId: id }]
-          : []),
-        {
-          id: `${event.runId}-${id}-${event.type === 'subagent.cancelled' ? 'cancelled' : 'done'}`,
-          kind: 'status',
-          text: event.type === 'subagent.cancelled' ? 'Subagent 已中断' : 'Subagent 已完成',
-          tone: event.type === 'subagent.cancelled' ? 'error' : undefined,
-          subagentId: id,
-        },
+        { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted' },
       ]);
       return;
     }
@@ -932,6 +688,28 @@ function App() {
         ...current,
         { id: `${event.runId}-retry-${event.attempt}`, kind: 'status', text: `正在重试：${event.message}`, tone: 'muted' },
       ]);
+      return;
+    }
+
+    if (event.type === 'self_review.started') {
+      assistantItemId.current = null;
+      setItems((current) =>
+        current.some((item) => item.id === selfReviewItemId(event.runId))
+          ? current
+          : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running' }],
+      );
+      return;
+    }
+
+    if (event.type === 'self_review.delta') {
+      assistantItemId.current = null;
+      setItems((current) => appendSelfReviewText(current, event.runId, event.text));
+      return;
+    }
+
+    if (event.type === 'self_review.completed') {
+      assistantItemId.current = null;
+      setItems((current) => completeSelfReview(current, event.runId, event.text, event.path));
       return;
     }
 
@@ -992,30 +770,54 @@ function App() {
 
   async function sendMessage(text: string, attachments: ImageAttachment[]) {
     setError(null);
+    const command = text.trim().toLowerCase();
+    if (attachments.length === 0 && (command === '/self-review' || command === '/自审')) {
+      if (running) {
+        setError('当前运行结束后再发起自审');
+        return;
+      }
+      if (!activeId) {
+        setError('请先选择或创建一个会话');
+        return;
+      }
+      assistantItemId.current = null;
+      const selectedEffort = sessionReasoningEffort.trim();
+      const run = await createSelfReviewRun(activeId, selectedEffort);
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === activeId
+            ? { ...conversation, reasoningEffort: selectedEffort }
+            : conversation,
+        ),
+      );
+      setRunning(true);
+      setCancelling(false);
+      connectRunEvents(run.id, activeId);
+      return;
+    }
     let conversationId = activeId;
     if (!conversationId) {
-      const conversation = await createConversation('main', defaultWorkspacePath);
+      const conversation = await createConversation(defaultWorkspacePath, defaultAgentId);
       conversationId = conversation.id;
       await refreshConversations(conversation.id);
       await refreshWorkspaceOptions();
+      setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
     }
+    const targetAgentId = agentSelectValue;
     const message = running
-      ? await createPendingInput(conversationId, text, attachments)
-      : await createMessage(conversationId, text, attachments);
+      ? await createPendingInput(conversationId, targetAgentId, text, attachments)
+      : await createMessage(conversationId, targetAgentId, text, attachments);
     setItems((current) => [...current, messageToItem(message)]);
     if (running) {
       return;
     }
     assistantItemId.current = null;
-    subagentAssistantItemIds.current.clear();
-    subagentAssistantItemSeen.current.clear();
-    const selectedModel = sessionModelName.trim();
     const selectedEffort = sessionReasoningEffort.trim();
-    const run = await createRun(conversationId, message.id, selectedModel, selectedEffort, toolPermissionMode);
+    const run = await createRun(conversationId, targetAgentId, message.id, selectedEffort, toolPermissionMode);
     setConversations((current) =>
       current.map((conversation) =>
         conversation.id === conversationId
-          ? { ...conversation, modelName: selectedModel, reasoningEffort: selectedEffort }
+          ? { ...conversation, reasoningEffort: selectedEffort }
           : conversation,
       ),
     );
@@ -1057,53 +859,20 @@ function App() {
     }
   }
 
-  async function loadAllModels() {
-    if (modelOptionsLoading) {
-      return;
-    }
-    setModelOptionsLoading(true);
-    try {
-      const models = await listAllModelOptions();
-      setFetchedModelOptions(models.map((model) => model.id).filter(Boolean));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setModelOptionsLoading(false);
-    }
-  }
-
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
     [activeId, conversations],
   );
-  const modelOptions = useMemo(() => {
-    const options = new Set<string>();
-    const defaultModel = defaultSessionModel(modelSettings);
-    if (defaultModel) {
-      options.add(defaultModel);
+  const conversationAgents = activeConversation?.agents || [];
+  const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
+  useEffect(() => {
+    if (activeConversation && agentSelectValue !== activeAgentId) {
+      setActiveAgentId(agentSelectValue);
     }
-    if (sessionModelName) {
-      options.add(sessionModelName);
-    }
-    for (const option of fetchedModelOptions) {
-      options.add(option);
-    }
-    for (const option of savedSessionModels(modelSettings)) {
-      options.add(option);
-    }
-    for (const conversation of conversations) {
-      if (conversation.modelName) {
-        options.add(conversation.modelName);
-      }
-    }
-    return [...options];
-  }, [conversations, fetchedModelOptions, modelSettings, sessionModelName]);
+  }, [activeAgentId, activeConversation, agentSelectValue]);
   const visibleItems = useMemo(
-    () =>
-      activeSubagentId === 'main'
-        ? items.filter((item) => !('subagentId' in item) || !item.subagentId)
-        : items.filter((item) => 'subagentId' in item && item.subagentId === activeSubagentId),
-    [activeSubagentId, items],
+    () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue),
+    [agentSelectValue, items],
   );
 
   function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
@@ -1202,12 +971,11 @@ function App() {
           </div>
           <div className="topbar-actions">
             <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>
-            <div className="subagent-switcher">
-              <select id="subagent-view" value={activeSubagentId} onChange={(event) => setActiveSubagentId(event.target.value)}>
-                <option value="main">主会话</option>
-                {subagents.map((subagent) => (
-                  <option key={subagent.id} value={subagent.id}>
-                    {subagent.label} · {subagent.id}
+            <div className="agent-switcher">
+              <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
+                {conversationAgents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name} · {agent.id}
                   </option>
                 ))}
               </select>
@@ -1221,16 +989,9 @@ function App() {
           disabled={false}
           running={running}
           workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
-          modelName={sessionModelName}
-          reasoningEffort={sessionReasoningEffort}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}
           contextUsage={contextUsage}
-          modelOptions={modelOptions}
-          modelOptionsLoading={modelOptionsLoading}
-          onModelChange={setSessionModelName}
-          onLoadModelOptions={loadAllModels}
-          onReasoningEffortChange={setSessionReasoningEffort}
           onToolPermissionModeChange={setToolPermissionMode}
           onApprovePermission={approveToolPermission}
           onRejectPermission={rejectToolPermission}
@@ -1246,8 +1007,11 @@ function App() {
         onChatFontSizeChange={setChatFontSize}
         onClose={() => setSettingsOpen(false)}
         onSaved={(settings) => {
-          setModelSettings(settings);
-          setSessionModelName((current) => current || defaultSessionModel(settings));
+          setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+        }}
+        onAgentsSaved={(settings) => {
+          setDefaultAgentId(settings.defaultAgentId);
+          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.defaultAgentId);
         }}
       />
     </div>

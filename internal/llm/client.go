@@ -20,6 +20,8 @@ type ToolSpec struct {
 type Request struct {
 	// Model 是供应商侧的模型 ID。
 	Model string `json:"model"`
+	// ReasoningEffort 是供应商侧可选的推理强度。
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 	// Messages 是模型可见的对话记录。
 	Messages []domain.Message `json:"messages"`
 	// Tools 是本次请求可用的工具规格列表。

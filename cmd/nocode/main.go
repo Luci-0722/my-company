@@ -37,13 +37,14 @@ func main() {
 	}
 	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
-		LLM:          model,
-		Tools:        baseTools,
-		Store:        appStore,
-		Events:       bus,
-		EventLog:     appStore,
-		DefaultModel: defaultModel(settings.Model, cfg.DefaultModel),
-		Permissions:  permissionService,
+		LLM:                    model,
+		Tools:                  baseTools,
+		Store:                  appStore,
+		Events:                 bus,
+		EventLog:               appStore,
+		DefaultModel:           defaultModel(settings.Model, cfg.DefaultModel),
+		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
+		Permissions:            permissionService,
 		Limits: runtime.Limits{
 			MaxIterations: cfg.MaxIterations,
 			MaxToolCalls:  cfg.MaxToolCalls,

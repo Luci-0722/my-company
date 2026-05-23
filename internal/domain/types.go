@@ -45,6 +45,8 @@ type Message struct {
 	ID ID `json:"id"`
 	// ConversationID 将消息关联到所属会话。
 	ConversationID ID `json:"conversationId"`
+	// AgentID 标识这条消息所属的平级 Agent。
+	AgentID string `json:"agentId"`
 	// Role 标识消息的生产者。
 	Role Role `json:"role"`
 	// Content 保存文本、图片或未来扩展的多模态内容块。
@@ -69,18 +71,32 @@ type Conversation struct {
 	Title string `json:"title"`
 	// ThreadID 是运行时 checkpoint 使用的可恢复执行标识。
 	ThreadID ID `json:"threadId"`
-	// AgentType 选择根 agent 配置。
-	AgentType string `json:"agentType"`
+	// DefaultAgentID 是前端默认对话入口，不表示主从关系。
+	DefaultAgentID string `json:"defaultAgentId"`
 	// WorkspacePath 是工具执行所在的项目根目录。
 	WorkspacePath string `json:"workspacePath"`
-	// ModelName 是当前会话选择的模型名称。
-	ModelName string `json:"modelName"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
+	// Agents 保存已经拉入当前讨论组的 Agent 实例。
+	Agents []ConversationAgent `json:"agents,omitempty"`
 	// CreatedAt 记录会话创建时间。
 	CreatedAt time.Time `json:"createdAt"`
 	// UpdatedAt 记录最近一次用户可见的会话活动时间。
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// ConversationAgent 是某个会话讨论组里的 Agent 实例。
+type ConversationAgent struct {
+	// ID 是会话内发送消息和运行时选择使用的 Agent 实例 ID。
+	ID string `json:"id"`
+	// Type 是该实例来源的全局 Agent 配置 ID。
+	Type string `json:"type"`
+	// Name 是该实例的显示名称。
+	Name string `json:"name"`
+	// Description 是该实例的能力说明。
+	Description string `json:"description,omitempty"`
+	// InvitedAt 记录该 Agent 被拉入讨论组的时间。
+	InvitedAt time.Time `json:"invitedAt"`
 }
 
 // RunStatus 表示一次 agent 执行的生命周期状态。
@@ -109,6 +125,8 @@ type Run struct {
 	ID ID `json:"id"`
 	// ConversationID 将 run 关联到所属会话。
 	ConversationID ID `json:"conversationId"`
+	// AgentID 标识本次运行的目标 Agent。
+	AgentID string `json:"agentId"`
 	// UserMessageID 是触发这次 run 的用户消息。
 	UserMessageID ID `json:"userMessageId"`
 	// Status 是当前生命周期状态。
@@ -183,24 +201,16 @@ const (
 	EventRuntimeAutoCompactDone EventType = "runtime.auto_compact_done"
 	// EventRuntimeAutoCompactFailed 表示自动上下文压缩失败。
 	EventRuntimeAutoCompactFailed EventType = "runtime.auto_compact_failed"
-	// EventSubagentStarted 表示子代理开始执行。
-	EventSubagentStarted EventType = "subagent.started"
-	// EventSubagentThinking 表示子代理输出推理文本增量。
-	EventSubagentThinking EventType = "subagent.thinking"
-	// EventSubagentDelta 表示子代理输出文本增量。
-	EventSubagentDelta EventType = "subagent.delta"
-	// EventSubagentToolStarted 表示子代理开始执行内部工具。
-	EventSubagentToolStarted EventType = "subagent.tool_started"
-	// EventSubagentToolCompleted 表示子代理内部工具执行完成。
-	EventSubagentToolCompleted EventType = "subagent.tool_completed"
-	// EventSubagentToolCancelled 表示子代理内部工具被取消。
-	EventSubagentToolCancelled EventType = "subagent.tool_cancelled"
-	// EventSubagentCompleted 表示子代理执行完成。
-	EventSubagentCompleted EventType = "subagent.completed"
-	// EventSubagentCancelled 表示子代理被取消。
-	EventSubagentCancelled EventType = "subagent.cancelled"
+	// EventAgentMessageDelivered 表示 MessageGateway 已投递 Agent 间消息通知。
+	EventAgentMessageDelivered EventType = "agent.message_delivered"
 	// EventRunRetrying 表示模型调用失败后准备重试。
 	EventRunRetrying EventType = "run.retrying"
+	// EventSelfReviewStarted 表示会话自审开始。
+	EventSelfReviewStarted EventType = "self_review.started"
+	// EventSelfReviewDelta 表示会话自审文本增量。
+	EventSelfReviewDelta EventType = "self_review.delta"
+	// EventSelfReviewCompleted 表示会话自审完成并已保存。
+	EventSelfReviewCompleted EventType = "self_review.completed"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。
@@ -221,6 +231,8 @@ type Event struct {
 type AgentState struct {
 	// Conversation 是当前活动会话的元数据。
 	Conversation Conversation `json:"conversation"`
+	// AgentConfig 是当前平级 Agent 的真实配置。
+	AgentConfig AgentConfig `json:"agentConfig"`
 	// Run 是当前活动的执行记录。
 	Run Run `json:"run"`
 	// Messages 是模型可见的对话记录。

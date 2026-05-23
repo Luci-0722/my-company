@@ -3,10 +3,9 @@ package api
 import "nocode_go/internal/domain"
 
 type createConversationRequest struct {
-	Title         string `json:"title"`
-	AgentType     string `json:"agentType"`
-	WorkspacePath string `json:"workspacePath"`
-	ModelName     string `json:"modelName"`
+	Title          string `json:"title"`
+	DefaultAgentID string `json:"defaultAgentId"`
+	WorkspacePath  string `json:"workspacePath"`
 }
 
 type createMessageRequest struct {
@@ -15,8 +14,8 @@ type createMessageRequest struct {
 
 type createRunRequest struct {
 	ConversationID     domain.ID `json:"conversationId"`
+	AgentID            domain.ID `json:"agentId"`
 	MessageID          domain.ID `json:"messageId"`
-	ModelName          string    `json:"modelName"`
 	ReasoningEffort    string    `json:"reasoningEffort"`
 	ToolPermissionMode string    `json:"toolPermissionMode"`
 }
@@ -26,14 +25,16 @@ type permissionDecisionRequest struct {
 }
 
 type compatSaveModelSettingsRequest struct {
-	ProviderName         string   `json:"provider_name"`
-	PreviousProviderName string   `json:"previous_provider_name"`
-	BaseURL              string   `json:"base_url"`
-	APIKey               string   `json:"api_key"`
-	Model                string   `json:"model"`
-	Models               []string `json:"models"`
-	Temperature          *float64 `json:"temperature"`
-	MaxOutputTokens      *int     `json:"max_output_tokens"`
+	ProviderName           string   `json:"provider_name"`
+	PreviousProviderName   string   `json:"previous_provider_name"`
+	BaseURL                string   `json:"base_url"`
+	APIKey                 string   `json:"api_key"`
+	Model                  string   `json:"model"`
+	DefaultModel           *string  `json:"default_model"`
+	DefaultReasoningEffort string   `json:"default_reasoning_effort"`
+	Models                 []string `json:"models"`
+	Temperature            *float64 `json:"temperature"`
+	MaxOutputTokens        *int     `json:"max_output_tokens"`
 }
 
 type compatFetchModelsRequest struct {
@@ -57,24 +58,30 @@ type compatConnectWeixinRequest struct {
 }
 
 type compatCreateConversationRequest struct {
-	Title         string `json:"title"`
-	AgentType     string `json:"agent_type"`
-	WorkspacePath string `json:"workspace_path"`
+	Title          string `json:"title"`
+	DefaultAgentID string `json:"default_agent_id"`
+	WorkspacePath  string `json:"workspace_path"`
 }
 
 type compatCreateRunRequest struct {
+	AgentID            domain.ID `json:"agent_id"`
 	MessageID          domain.ID `json:"message_id"`
-	ModelName          string    `json:"model_name"`
 	ReasoningEffort    string    `json:"reasoning_effort"`
 	ToolPermissionMode string    `json:"tool_permission_mode"`
 }
 
+type compatCreateSelfReviewRequest struct {
+	ReasoningEffort string `json:"reasoning_effort"`
+}
+
 type compatCreateMessageRequest struct {
+	AgentID     string                  `json:"agent_id"`
 	Content     string                  `json:"content"`
 	Attachments []compatImageAttachment `json:"attachments"`
 }
 
 type compatCreatePendingInputRequest struct {
+	AgentID     string                  `json:"agent_id"`
 	Content     string                  `json:"content"`
 	Attachments []compatImageAttachment `json:"attachments"`
 }

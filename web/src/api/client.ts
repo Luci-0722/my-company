@@ -1,4 +1,4 @@
-import type { AgentOption, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProxySettings, RunSnapshot, SkillOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProxySettings, RunSnapshot, SkillOption, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -22,9 +22,22 @@ export async function listConversations(): Promise<Conversation[]> {
   return payload.conversations;
 }
 
-export async function listAgentOptions(): Promise<AgentOption[]> {
-  const payload = await request<{ agents: AgentOption[] }>('/api/agent-options');
-  return payload.agents;
+export async function loadAgentSettings(): Promise<AgentSettings> {
+  const payload = await request<{ settings: AgentSettings }>('/api/settings/agents');
+  return payload.settings;
+}
+
+export async function saveAgentSettings(settings: AgentSettings): Promise<AgentSettings> {
+  const payload = await request<{ settings: AgentSettings }>('/api/settings/agents', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+  return payload.settings;
+}
+
+export async function listToolOptions(): Promise<ToolOption[]> {
+  const payload = await request<{ tools: ToolOption[] }>('/api/tools');
+  return payload.tools;
 }
 
 export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
@@ -73,10 +86,10 @@ export async function pickWorkspaceDirectory(initialPath?: string): Promise<stri
   return payload.path;
 }
 
-export async function createConversation(agentType = 'main', workspacePath?: string): Promise<Conversation> {
+export async function createConversation(workspacePath?: string, defaultAgentId?: string): Promise<Conversation> {
   const payload = await request<{ conversation: Conversation }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ agent_type: agentType, workspace_path: workspacePath }),
+    body: JSON.stringify({ default_agent_id: defaultAgentId, workspace_path: workspacePath }),
   });
   return payload.conversation;
 }
@@ -99,22 +112,24 @@ export async function loadConversation(conversationId: string): Promise<{ conver
   return request(`/api/conversations/${conversationId}`);
 }
 
-export async function createMessage(conversationId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
+export async function createMessage(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: JSON.stringify({
       content,
+      agent_id: agentId,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });
   return payload.message;
 }
 
-export async function createPendingInput(conversationId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
+export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
     body: JSON.stringify({
       content,
+      agent_id: agentId,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });
@@ -123,8 +138,8 @@ export async function createPendingInput(conversationId: string, content: string
 
 export async function createRun(
   conversationId: string,
+  agentId: string,
   messageId: string,
-  modelName = '',
   reasoningEffort = '',
   toolPermissionMode: ToolPermissionMode = 'default',
 ): Promise<{ id: string; status: string }> {
@@ -132,9 +147,22 @@ export async function createRun(
     method: 'POST',
     body: JSON.stringify({
       message_id: messageId,
-      model_name: modelName,
+      agent_id: agentId,
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
+    }),
+  });
+  return payload.run;
+}
+
+export async function createSelfReviewRun(
+  conversationId: string,
+  reasoningEffort = '',
+): Promise<{ id: string; status: string }> {
+  const payload = await request<{ run: { id: string; status: string } }>(`/api/conversations/${conversationId}/self-review`, {
+    method: 'POST',
+    body: JSON.stringify({
+      reasoning_effort: reasoningEffort,
     }),
   });
   return payload.run;
@@ -194,6 +222,8 @@ export async function saveModelSettings(
   baseUrl: string,
   apiKey: string,
   model: string,
+  defaultModel: string,
+  defaultReasoningEffort: string,
   models: string[],
   temperature?: number,
   maxOutputTokens?: number,
@@ -206,6 +236,8 @@ export async function saveModelSettings(
       base_url: baseUrl,
       api_key: apiKey,
       model,
+      default_model: defaultModel,
+      default_reasoning_effort: defaultReasoningEffort,
       models,
       temperature,
       max_output_tokens: maxOutputTokens,

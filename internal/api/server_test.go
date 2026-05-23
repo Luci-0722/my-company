@@ -94,9 +94,7 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
 
-	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"agent_type": "main",
-	})
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{})
 	if created.Code != http.StatusOK {
 		t.Fatalf("create compat conversation status = %d", created.Code)
 	}
@@ -176,7 +174,6 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"agent_type":     "main",
 		"workspace_path": t.TempDir(),
 	})
 	var createdBody struct {
@@ -607,57 +604,53 @@ description: 只读探索代码库。
 		Skills []map[string]any `json:"skills"`
 	}
 	decodeBody(t, skillsResponse, &skillsBody)
-	if len(skillsBody.Skills) != 1 {
-		t.Fatalf("skills length = %d body=%s", len(skillsBody.Skills), skillsResponse.Body.String())
+	var projectSkill map[string]any
+	var builtinSkill map[string]any
+	for _, skill := range skillsBody.Skills {
+		if skill["name"] == "design" {
+			projectSkill = skill
+		}
+		if skill["sourceLabel"] == "系统" {
+			builtinSkill = skill
+		}
 	}
-	if got := skillsBody.Skills[0]["name"]; got != "design" {
-		t.Fatalf("skill name = %v", got)
+	if projectSkill == nil {
+		t.Fatalf("project skill missing: %s", skillsResponse.Body.String())
 	}
-	if got := skillsBody.Skills[0]["sourceLabel"]; got != "项目" {
+	if got := projectSkill["sourceLabel"]; got != "项目" {
 		t.Fatalf("skill sourceLabel = %v", got)
 	}
-	if got := skillsBody.Skills[0]["userInvocable"]; got != true {
+	if got := projectSkill["userInvocable"]; got != true {
 		t.Fatalf("skill userInvocable = %v", got)
+	}
+	if builtinSkill == nil {
+		t.Fatalf("builtin skill missing: %s", skillsResponse.Body.String())
 	}
 
 	agentsResponse := httptest.NewRecorder()
-	agentsRequest := httptest.NewRequest(http.MethodGet, "/api/agent-options?workspace_path="+workspace, nil)
+	agentsRequest := httptest.NewRequest(http.MethodGet, "/api/settings/agents", nil)
 	handler.ServeHTTP(agentsResponse, agentsRequest)
 	if agentsResponse.Code != http.StatusOK {
 		t.Fatalf("agents status = %d body=%s", agentsResponse.Code, agentsResponse.Body.String())
 	}
-	var agentsBody struct {
-		Agents []map[string]any `json:"agents"`
-	}
-	decodeBody(t, agentsResponse, &agentsBody)
-	if len(agentsBody.Agents) != 5 {
-		t.Fatalf("agents length = %d body=%s", len(agentsBody.Agents), agentsResponse.Body.String())
-	}
-	agentsByID := map[string]map[string]any{}
-	for _, agent := range agentsBody.Agents {
-		id, _ := agent["id"].(string)
-		agentsByID[id] = agent
-	}
-	if got := agentsByID["Explore"]["source"]; got != "project" {
-		t.Fatalf("agent Explore source = %v", got)
-	}
-	for _, id := range []string{"general-purpose", "Plan", "verification"} {
-		if got := agentsByID[id]["source"]; got != "builtin" {
-			t.Fatalf("agent %s source = %v", id, got)
-		}
+	toolsResponse := httptest.NewRecorder()
+	toolsRequest := httptest.NewRequest(http.MethodGet, "/api/tools", nil)
+	handler.ServeHTTP(toolsResponse, toolsRequest)
+	if toolsResponse.Code != http.StatusOK || !strings.Contains(toolsResponse.Body.String(), `"name":"list_agents"`) {
+		t.Fatalf("tools status = %d body=%s", toolsResponse.Code, toolsResponse.Body.String())
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"agent_type":     "Explore",
-		"workspace_path": workspace,
+		"default_agent_id": "main",
+		"workspace_path":   workspace,
 	})
 	if createResponse.Code != http.StatusOK {
-		t.Fatalf("create conversation with custom agent status = %d body=%s", createResponse.Code, createResponse.Body.String())
+		t.Fatalf("create conversation status = %d body=%s", createResponse.Code, createResponse.Body.String())
 	}
 
 	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"agent_type":     "Missing",
-		"workspace_path": workspace,
+		"default_agent_id": "Missing",
+		"workspace_path":   workspace,
 	})
 	if rejectResponse.Code != http.StatusBadRequest {
 		t.Fatalf("create conversation with missing agent status = %d body=%s", rejectResponse.Code, rejectResponse.Body.String())

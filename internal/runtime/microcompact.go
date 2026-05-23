@@ -18,17 +18,15 @@ const (
 )
 
 var defaultCompressibleTools = []string{
-	"read",
-	"bash",
 	"glob",
 	"list_dir",
 	"grep",
-	"write",
 	"edit",
 	"web_search",
 	"web_fetch",
 	"delegate_code",
 	"read_file",
+	"write_file",
 	"shell",
 }
 

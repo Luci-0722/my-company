@@ -43,3 +43,9 @@ type Store interface {
 	// SaveSettings 保存 Web 设置。
 	SaveSettings(ctx context.Context, settings domain.Settings) error
 }
+
+// SelfReviewStore 是支持把自审结果落盘到会话目录的可选 store 能力。
+type SelfReviewStore interface {
+	// AppendSelfReview 将一次自审结果追加到当前会话的 self-review.md。
+	AppendSelfReview(ctx context.Context, conversationID domain.ID, content string) (string, error)
+}

@@ -14,16 +14,16 @@ import (
 // Builtins 返回第一批安全内建工具。
 func Builtins() []Tool {
 	return []Tool{
-		EchoTool{},
+		InviteAgentTool{},
+		ListAgentsTool{},
+		SendAgentMessageTool{},
+		ReadAgentMessageTool{},
 		ListDirTool{},
-		ReadTool{},
 		ReadFileTool{},
-		WriteTool{},
 		WriteFileTool{},
 		EditTool{},
 		GlobTool{},
 		GrepTool{},
-		BashTool{},
 		ShellTool{},
 		WebSearchTool{},
 		WebFetchTool{},

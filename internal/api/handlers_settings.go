@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/tools"
 )
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -17,6 +19,94 @@ func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
+}
+
+func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request) {
+	var req domain.AgentSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.DefaultAgentID) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("defaultAgentId is required"))
+		return
+	}
+	if len(req.Items) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("at least one Agent is required"))
+		return
+	}
+	seen := map[string]bool{}
+	hasDefault := false
+	for index := range req.Items {
+		item := &req.Items[index]
+		item.ID = strings.TrimSpace(item.ID)
+		item.Name = strings.TrimSpace(item.Name)
+		if item.ID == "" || item.Name == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Agent id and name are required"))
+			return
+		}
+		if seen[item.ID] {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Agent id: %s", item.ID))
+			return
+		}
+		seen[item.ID] = true
+		if item.ID == req.DefaultAgentID {
+			hasDefault = true
+			item.Enabled = true
+		}
+		item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
+	}
+	if !hasDefault {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("default Agent not found: %s", req.DefaultAgentID))
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings.Agents = req
+	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
+	type toolOption struct {
+		Name           string `json:"name"`
+		Description    string `json:"description"`
+		PermissionMode string `json:"permissionMode"`
+	}
+	var items []toolOption
+	if s.runtime != nil && s.runtime.Tools != nil {
+		specs := s.runtime.Tools.List()
+		sort.Slice(specs, func(i, j int) bool {
+			return specs[i].Name < specs[j].Name
+		})
+		for _, spec := range specs {
+			items = append(items, toolOption{Name: spec.Name, Description: spec.Description, PermissionMode: string(spec.PermissionMode)})
+		}
+	} else {
+		specs := tools.NewStaticRegistry(tools.Builtins()...).List()
+		sort.Slice(specs, func(i, j int) bool {
+			return specs[i].Name < specs[j].Name
+		})
+		for _, spec := range specs {
+			items = append(items, toolOption{Name: spec.Name, Description: spec.Description, PermissionMode: string(spec.PermissionMode)})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tools": items})
 }
 
 func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -41,28 +131,25 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if model != "" && !containsString(models, model) {
 		models = append(models, model)
 	}
-	enableProvider := model != ""
-	if enableProvider {
-		settings.Model.ProviderName = providerName
-		settings.Model.BaseURL = baseURL
-		settings.Model.Model = model
-		settings.Model.DefaultModel = providerName + "/" + model
+	defaultModelProvided := req.DefaultModel != nil
+	defaultModel := ""
+	if req.DefaultModel != nil {
+		defaultModel = strings.TrimSpace(*req.DefaultModel)
 	}
+	enableProvider := model != ""
 	if req.Temperature != nil {
 		settings.Model.Temperature = *req.Temperature
 	}
 	if req.MaxOutputTokens != nil {
 		settings.Model.MaxOutputTokens = *req.MaxOutputTokens
 	}
+	settings.Model.DefaultReasoningEffort = normalizeReasoningEffort(req.DefaultReasoningEffort)
 	apiKey := strings.TrimSpace(req.APIKey)
 	if apiKey == "" && previousProviderName != providerName {
 		apiKey = providerAPIKey(settings.Model.Providers, previousProviderName)
 	}
 	if apiKey == "" {
 		apiKey = providerAPIKey(settings.Model.Providers, providerName)
-	}
-	if enableProvider {
-		settings.Model.APIKey = apiKey
 	}
 	settings.Model.Providers = mergeProvider(settings.Model.Providers, previousProviderName, domain.ProviderSettings{
 		Name:             providerName,
@@ -72,11 +159,18 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		APIKeyConfigured: apiKey != "",
 		Enabled:          enableProvider,
 	})
+	if defaultModelProvided {
+		settings.Model.DefaultModel = defaultModel
+	} else if enableProvider {
+		settings.Model.DefaultModel = providerName + "/" + model
+	}
+	applyDefaultModelSelection(&settings.Model)
 	if err := s.store.SaveSettings(r.Context(), settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	s.runtime.DefaultModel = settings.Model.DefaultModel
+	s.runtime.DefaultReasoningEffort = settings.Model.DefaultReasoningEffort
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
@@ -129,8 +223,12 @@ func (s *Server) handleCompatDeleteModelProvider(w http.ResponseWriter, r *http.
 		settings.Model.ProviderName = nextProviders[0].Name
 		settings.Model.BaseURL = nextProviders[0].BaseURL
 		settings.Model.APIKey = nextProviders[0].APIKey
-		if settings.Model.Model != "" {
+		if len(nextProviders[0].Models) > 0 {
+			settings.Model.Model = nextProviders[0].Models[0]
 			settings.Model.DefaultModel = nextProviders[0].Name + "/" + settings.Model.Model
+		} else {
+			settings.Model.Model = ""
+			settings.Model.DefaultModel = ""
 		}
 		for i := 1; i < len(nextProviders); i++ {
 			nextProviders[i].Enabled = false
@@ -142,7 +240,47 @@ func (s *Server) handleCompatDeleteModelProvider(w http.ResponseWriter, r *http.
 		return
 	}
 	s.runtime.DefaultModel = settings.Model.DefaultModel
+	s.runtime.DefaultReasoningEffort = settings.Model.DefaultReasoningEffort
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
+}
+
+func applyDefaultModelSelection(settings *domain.ModelSettings) {
+	if settings == nil {
+		return
+	}
+	providerName, modelName := splitDefaultModel(settings.DefaultModel)
+	if providerName == "" || modelName == "" {
+		return
+	}
+	for index := range settings.Providers {
+		settings.Providers[index].Enabled = settings.Providers[index].Name == providerName
+		if settings.Providers[index].Name == providerName {
+			settings.ProviderName = providerName
+			settings.BaseURL = settings.Providers[index].BaseURL
+			settings.Model = modelName
+			settings.APIKey = settings.Providers[index].APIKey
+			if !containsString(settings.Providers[index].Models, modelName) {
+				settings.Providers[index].Models = append(settings.Providers[index].Models, modelName)
+			}
+		}
+	}
+}
+
+func splitDefaultModel(value string) (string, string) {
+	parts := strings.SplitN(strings.TrimSpace(value), "/", 2)
+	if len(parts) != 2 {
+		return "", ""
+	}
+	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+}
+
+func normalizeReasoningEffort(value string) string {
+	switch strings.TrimSpace(value) {
+	case "low", "medium", "high":
+		return strings.TrimSpace(value)
+	default:
+		return ""
+	}
 }
 
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {

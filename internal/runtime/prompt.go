@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/resources"
+	"nocode_go/internal/domain"
 )
 
 const (
@@ -21,12 +21,29 @@ type instructionFile struct {
 	content string
 }
 
-func buildMainSystemPrompt(workspacePath string) string {
-	sections := []string{resources.MainSystemPrompt(), buildEnvironmentSection(workspacePath)}
-	if files := discoverInstructionFiles(workspacePath); len(files) > 0 {
+func buildAgentSystemPrompt(workspacePath string, config domain.AgentConfig) string {
+	sections := []string{strings.TrimSpace(config.SystemPrompt), buildEnvironmentSection(workspacePath)}
+	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func loadAgentPromptSources(workspacePath string) []instructionFile {
+	workspace, err := filepath.Abs(workspacePath)
+	if err != nil || strings.TrimSpace(workspacePath) == "" {
+		workspace, _ = os.Getwd()
+	}
+	path := filepath.Join(workspace, "AGENTS.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	content := strings.TrimSpace(string(data))
+	if content == "" {
+		return nil
+	}
+	return []instructionFile{{path: path, content: content}}
 }
 
 func buildEnvironmentSection(workspacePath string) string {

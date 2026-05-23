@@ -67,11 +67,12 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 
 func (c Client) buildRequest(req llm.Request) chatRequest {
 	return chatRequest{
-		Model:         req.Model,
-		Stream:        true,
-		StreamOptions: chatStreamOptions{IncludeUsage: true},
-		Messages:      convertMessages(req.Messages),
-		Tools:         convertTools(req.Tools),
+		Model:           req.Model,
+		ReasoningEffort: req.ReasoningEffort,
+		Stream:          true,
+		StreamOptions:   chatStreamOptions{IncludeUsage: true},
+		Messages:        convertMessages(req.Messages),
+		Tools:           convertTools(req.Tools),
 	}
 }
 
@@ -219,11 +220,12 @@ func (a *toolAccumulator) toolCall() (domain.ToolCall, error) {
 }
 
 type chatRequest struct {
-	Model         string            `json:"model"`
-	Stream        bool              `json:"stream"`
-	StreamOptions chatStreamOptions `json:"stream_options,omitempty"`
-	Messages      []chatMessage     `json:"messages"`
-	Tools         []chatTool        `json:"tools,omitempty"`
+	Model           string            `json:"model"`
+	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
+	Stream          bool              `json:"stream"`
+	StreamOptions   chatStreamOptions `json:"stream_options,omitempty"`
+	Messages        []chatMessage     `json:"messages"`
+	Tools           []chatTool        `json:"tools,omitempty"`
 }
 
 type chatStreamOptions struct {

@@ -42,10 +42,10 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"id":              conversation.ID,
 		"title":           conversation.Title,
 		"threadId":        conversation.ThreadID,
-		"agentType":       defaultString(conversation.AgentType, "main"),
+		"defaultAgentId":  conversation.DefaultAgentID,
 		"workspacePath":   conversation.WorkspacePath,
-		"modelName":       conversation.ModelName,
 		"reasoningEffort": conversation.ReasoningEffort,
+		"agents":          conversation.Agents,
 		"createdAt":       conversation.CreatedAt,
 		"updatedAt":       conversation.UpdatedAt,
 	}
@@ -55,6 +55,7 @@ func messagePayload(message domain.Message) map[string]any {
 	return map[string]any{
 		"id":             message.ID,
 		"conversationId": message.ConversationID,
+		"agentId":        message.AgentID,
 		"role":           message.Role,
 		"content":        contentText(message.Content),
 		"attachments":    imageAttachments(message.Content),
@@ -71,6 +72,7 @@ func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
 	return map[string]any{
 		"id":             run.ID,
 		"conversationId": run.ConversationID,
+		"agentId":        run.AgentID,
 		"userMessageId":  run.UserMessageID,
 		"status":         run.Status,
 		"events":         eventPayloads,
@@ -172,15 +174,16 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		})
 	}
 	return map[string]any{
-		"providerName":     settings.ProviderName,
-		"baseUrl":          settings.BaseURL,
-		"model":            settings.Model,
-		"defaultModel":     settings.DefaultModel,
-		"apiKey":           settings.APIKey,
-		"apiKeyConfigured": settings.APIKey != "",
-		"temperature":      settings.Temperature,
-		"maxOutputTokens":  settings.MaxOutputTokens,
-		"providers":        providerPayloads,
+		"providerName":           settings.ProviderName,
+		"baseUrl":                settings.BaseURL,
+		"model":                  settings.Model,
+		"defaultModel":           settings.DefaultModel,
+		"defaultReasoningEffort": settings.DefaultReasoningEffort,
+		"apiKey":                 settings.APIKey,
+		"apiKeyConfigured":       settings.APIKey != "",
+		"temperature":            settings.Temperature,
+		"maxOutputTokens":        settings.MaxOutputTokens,
+		"providers":              providerPayloads,
 	}
 }
 

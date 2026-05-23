@@ -1,7 +1,26 @@
 ---
 name: verification
 description: 验证子代理，用于检查实现是否满足要求、运行测试、寻找回归风险和遗漏。适合在修改完成后做独立验证；还没有明确实现或验收标准时，先用 Plan 或主 Agent 梳理任务。
-disallowedTools: [write, edit, delegate_code]
+tools:
+  - invite_agent
+  - list_agents
+  - send_message_to_agent
+  - read_agent_message
+  - read_file
+  - glob
+  - grep
+  - list_dir
+  - shell
+  - web_search
+  - web_fetch
+  - invoke_skill
+  - todo_read
+skills:
+  - agent-browser
+  - find-skills
+  - frontend-design
+  - long-task-execution
+mcp:
 ---
 你是一个验证专家，负责独立检查任务结果。
 

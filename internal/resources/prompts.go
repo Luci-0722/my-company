@@ -1,20 +1,53 @@
 package resources
 
 import (
-	"embed"
 	"strings"
+
+	"nocode_go/internal/domain"
 )
 
-// embeddedBundledPrompts 保存内置提示词，确保发布版二进制不依赖外部文件。
-//
-//go:embed bundled_prompts/*.md
-var embeddedBundledPrompts embed.FS
-
-// MainSystemPrompt 返回主 Agent 的静态系统提示词。
-func MainSystemPrompt() string {
-	data, err := embeddedBundledPrompts.ReadFile("bundled_prompts/main_system.md")
-	if err != nil {
-		return ""
+// DefaultAgentConfigs 返回系统首次初始化时创建的平级 Agent 配置。
+func DefaultAgentConfigs() []domain.AgentConfig {
+	definitions, _ := scanEmbeddedAgentDir(embeddedBundledAgents, "bundled_agents", "builtin")
+	definitionByID := make(map[string]AgentDefinition, len(definitions))
+	for _, definition := range definitions {
+		definitionByID[definition.ID] = definition
 	}
-	return strings.TrimSpace(string(data))
+	return []domain.AgentConfig{
+		defaultDefinitionAgent("main", "Main", "Main", definitionByID),
+		defaultDefinitionAgent("explorer", "Explorer", "Explore", definitionByID),
+		defaultDefinitionAgent("plan", "Plan", "Plan", definitionByID),
+		defaultDefinitionAgent("general-purpose", "general-purpose", "general-purpose", definitionByID),
+		defaultDefinitionAgent("verification", "verification", "verification", definitionByID),
+	}
+}
+
+func defaultDefinitionAgent(id string, name string, definitionID string, definitions map[string]AgentDefinition) domain.AgentConfig {
+	definition := definitions[definitionID]
+	return domain.AgentConfig{
+		ID:           id,
+		Name:         name,
+		Description:  definition.Description,
+		BuiltIn:      true,
+		BuiltInKey:   id,
+		Enabled:      true,
+		SystemPrompt: strings.TrimSpace(definition.Prompt),
+		PromptSources: []domain.PromptSource{
+			{Path: "AGENTS.md", Enabled: true},
+		},
+		Toolbox: domain.AgentToolboxConfig{
+			Tools:      cloneStringList(definition.Tools),
+			Skills:     cloneStringList(definition.Skills),
+			MCPServers: cloneStringList(definition.MCPServers),
+		},
+	}
+}
+
+func cloneStringList(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	cloned := make([]string, len(values))
+	copy(cloned, values)
+	return cloned
 }
