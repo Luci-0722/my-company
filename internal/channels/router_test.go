@@ -142,6 +142,56 @@ func TestRouterReusesExistingBinding(t *testing.T) {
 	}
 }
 
+func TestRouterRebindsMissingConversation(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Channels, _ = BindConversation(settings.Channels, "weixin", "chat-1", "conv-missing", "/tmp/missing")
+	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(memStore, testRuntime(memStore))
+	message := ChannelMessage{
+		Source: ChannelSource{
+			ChannelID:         "weixin",
+			Label:             "微信机器人",
+			ExternalChatID:    "chat-1",
+			ExternalMessageID: "msg-external-1",
+			SenderID:          "chat-1",
+		},
+		Text:         "重新绑定",
+		ContextToken: "ctx-1",
+	}
+
+	result, err := router.RouteMessage(t.Context(), message, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ConversationID == "" || result.ConversationID == "conv-missing" {
+		t.Fatalf("result = %#v", result)
+	}
+	if _, err := memStore.GetConversation(t.Context(), result.ConversationID); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := memStore.ListMessages(t.Context(), result.ConversationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].Content[0].Text != "重新绑定" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	nextSettings, err := memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, ok := GetBinding(nextSettings.Channels, "weixin", "chat-1")
+	if !ok || binding.ConversationID != result.ConversationID || binding.ContextToken != "ctx-1" {
+		t.Fatalf("binding = %#v ok=%v", binding, ok)
+	}
+	if !IsSeen(nextSettings.Channels, "weixin", "msg-external-1") {
+		t.Fatalf("seen messages = %#v", nextSettings.Channels.SeenMessages)
+	}
+}
+
 func testRuntime(store store.Store) *runtime.Runtime {
 	bus := events.NewMemoryBus()
 	return &runtime.Runtime{

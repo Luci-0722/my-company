@@ -2,6 +2,7 @@ package channels
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -44,17 +45,22 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 	lock.Lock()
 	defer lock.Unlock()
 
-	settings, err := r.store.GetSettings(ctx)
+	initialSettings, err := r.store.GetSettings(ctx)
 	if err != nil {
 		return RouteResult{}, err
 	}
-	var isNew bool
-	settings.Channels, isNew = MarkSeen(settings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
-	if !isNew {
+	if IsSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID) {
 		return RouteResult{Kind: "skipped", Reason: "duplicate"}, nil
 	}
 
-	binding, ok := GetBinding(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID)
+	binding, ok := GetBinding(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID)
+	if ok {
+		exists, err := r.conversationExists(ctx, binding.ConversationID)
+		if err != nil {
+			return RouteResult{}, err
+		}
+		ok = exists
+	}
 	if !ok {
 		resolvedWorkspace, err := resolveWorkspace(workspacePath)
 		if err != nil {
@@ -64,15 +70,24 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		if err := r.store.CreateConversation(ctx, conversation); err != nil {
 			return RouteResult{}, err
 		}
-		settings.Channels, binding = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, resolvedWorkspace)
-	}
-	settings.Channels = SaveBindingContextToken(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, message.ContextToken)
-	if err := r.store.SaveSettings(ctx, settings); err != nil {
-		return RouteResult{}, err
+		binding = domain.ChannelBinding{
+			ChannelID:      message.Source.ChannelID,
+			ExternalChatID: message.Source.ExternalChatID,
+			ConversationID: conversation.ID,
+			WorkspacePath:  resolvedWorkspace,
+			CreatedAt:      conversation.CreatedAt.Format(time.RFC3339Nano),
+			UpdatedAt:      conversation.UpdatedAt.Format(time.RFC3339Nano),
+		}
 	}
 
 	userMessage := newChannelUserMessage(binding.ConversationID, message.Text)
 	if err := r.store.AddMessage(ctx, userMessage); err != nil {
+		return RouteResult{}, err
+	}
+	initialSettings.Channels, binding = BindConversation(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, binding.ConversationID, binding.WorkspacePath)
+	initialSettings.Channels = SaveBindingContextToken(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, message.ContextToken)
+	initialSettings.Channels, _ = MarkSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
+	if err := r.store.SaveSettings(ctx, initialSettings); err != nil {
 		return RouteResult{}, err
 	}
 	runID := domain.NewID("run")
@@ -92,6 +107,19 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		MessageID:      userMessage.ID,
 		RunID:          runID,
 	}, nil
+}
+
+func (r *Router) conversationExists(ctx context.Context, conversationID domain.ID) (bool, error) {
+	if conversationID == "" {
+		return false, nil
+	}
+	if _, err := r.store.GetConversation(ctx, conversationID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {

@@ -46,6 +46,20 @@ func GetBindingByConversation(settings domain.ChannelSettings, conversationID do
 	return selected, found
 }
 
+// IsSeen 判断外部消息是否已经处理过。
+func IsSeen(settings domain.ChannelSettings, channelID string, externalMessageID string) bool {
+	settings = NormalizeSettings(settings)
+	if channelID == "" || externalMessageID == "" {
+		return true
+	}
+	for _, seen := range settings.SeenMessages {
+		if seen.ChannelID == channelID && seen.ExternalMessageID == externalMessageID {
+			return true
+		}
+	}
+	return false
+}
+
 // BindConversation 绑定外部聊天和本地会话；重复绑定会保留创建时间并更新会话信息。
 func BindConversation(settings domain.ChannelSettings, channelID string, externalChatID string, conversationID domain.ID, workspacePath string) (domain.ChannelSettings, domain.ChannelBinding) {
 	settings = NormalizeSettings(settings)
