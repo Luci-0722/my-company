@@ -56,9 +56,9 @@ func main() {
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetStaticFiles(web.Files())
-		channelRouter := channels.NewRouter(appStore, rt)
-		channelRouter.StartRun = server.StartTrackedRun
-		weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
+	channelRouter := channels.NewRouter(appStore, rt)
+	channelRouter.StartRun = server.StartTrackedRun
+	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
 	_ = weixinPoller.Start(context.Background())
 	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
