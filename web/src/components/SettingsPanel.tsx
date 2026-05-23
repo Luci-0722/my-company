@@ -145,23 +145,23 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     );
   }
 
-  function currentProviderDraft(): ProviderSettings {
+  function currentProviderDraft(nextDefaultProviderName = defaultProviderName): ProviderSettings {
     return {
       name: providerName.trim(),
       baseUrl,
       apiKey,
       models: providerModels,
       apiKeyConfigured: apiKeyConfigured || Boolean(apiKey.trim()),
-      enabled: defaultProviderName === providerName.trim(),
+      enabled: nextDefaultProviderName === providerName.trim(),
     };
   }
 
-  function mergedProviderDrafts() {
-    const draft = currentProviderDraft();
+  function mergedProviderDrafts(nextDefaultProviderName = defaultProviderName) {
+    const draft = currentProviderDraft(nextDefaultProviderName);
     const next = providers.map((provider) =>
       provider.name === selectedProviderName || provider.name === draft.name
         ? { ...provider, ...draft }
-        : { ...provider, enabled: provider.name === defaultProviderName },
+        : { ...provider, enabled: provider.name === nextDefaultProviderName },
     );
     if (!next.some((provider) => provider.name === draft.name)) {
       next.push(draft);
@@ -169,17 +169,17 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     return next;
   }
 
-  function normalizedDefaultModel(nextProviders: ProviderSettings[]) {
-    const provider = nextProviders.find((item) => item.name === defaultProviderName);
+  function normalizedDefaultModel(nextProviders: ProviderSettings[], nextDefaultProviderName = defaultProviderName, nextDefaultModel = defaultModel) {
+    const provider = nextProviders.find((item) => item.name === nextDefaultProviderName);
     if (!provider) {
       return '';
     }
-    if (defaultModel.trim() && !defaultModel.includes('/')) {
-      return qualifyModelName(provider.name, defaultModel);
+    if (nextDefaultModel.trim() && !nextDefaultModel.includes('/')) {
+      return qualifyModelName(provider.name, nextDefaultModel);
     }
-    const { providerName: modelProviderName, modelName } = splitModelName(defaultModel);
+    const { providerName: modelProviderName, modelName } = splitModelName(nextDefaultModel);
     if (modelProviderName === provider.name && modelName) {
-      return defaultModel.trim();
+      return nextDefaultModel.trim();
     }
     return defaultModelForProvider(provider);
   }
@@ -351,9 +351,12 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     setError('');
     setMessage('');
     try {
+      const formData = new FormData(event.currentTarget as HTMLFormElement);
+      const submittedDefaultProviderName = String(formData.get('default_provider') || defaultProviderName).trim();
+      const submittedDefaultModel = String(formData.get('default_model') || defaultModel).trim();
       const savedProviderName = providerName.trim();
-      const nextProviderDrafts = mergedProviderDrafts();
-      const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts);
+      const nextProviderDrafts = mergedProviderDrafts(submittedDefaultProviderName);
+      const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts, submittedDefaultProviderName, submittedDefaultModel);
       const nextModel = modelForSave(nextProviderDrafts, nextDefaultModel);
       const nextProviderModels = nextProviderDrafts.find((provider) => provider.name === savedProviderName)?.models || providerModels;
       const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens);
@@ -883,6 +886,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     <label className="field">
                       <span>默认 Provider</span>
                       <select
+                        name="default_provider"
                         value={defaultProvider?.name ?? ''}
                         onChange={(event) => {
                           const provider = providers.find((item) => item.name === event.target.value);
@@ -897,7 +901,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     </label>
                     <label className="field">
                       <span>默认模型</span>
-                      <select value={defaultModel} onChange={(event) => setDefaultModel(event.target.value)} disabled={defaultProviderModelOptions.length === 0}>
+                      <select name="default_model" value={defaultModel} onChange={(event) => setDefaultModel(event.target.value)} disabled={defaultProviderModelOptions.length === 0}>
                         {defaultProviderModelOptions.length === 0 && <option value="">请先添加模型</option>}
                         {defaultProviderModelOptions.map((option) => (
                           <option key={option} value={option}>{splitModelName(option).modelName || option}</option>
