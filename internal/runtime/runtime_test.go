@@ -432,8 +432,8 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
-	pendingInputs := NewPendingUserInputs()
-	pendingInputs.Add(domain.Message{
+	inbox := NewMemoryAgentInbox()
+	inbox.Add(domain.Message{
 		ID:             "msg-pending",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
@@ -459,12 +459,12 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	}
 
 	runtime := Runtime{
-		LLM:        client,
-		Tools:      tools.NewStaticRegistry(echoTool{}),
-		Store:      store,
-		Events:     bus,
-		UserInputs: pendingInputs,
-		Limits:     Limits{MaxIterations: 3, MaxToolCalls: 4},
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(echoTool{}),
+		Store:  store,
+		Events: bus,
+		Inbox:  inbox,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
 	}
 
 	run, err := runtime.Run(ctx, RunInput{
@@ -508,8 +508,8 @@ func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
-	pendingInputs := NewPendingUserInputs()
-	pendingInputs.Add(domain.Message{
+	inbox := NewMemoryAgentInbox()
+	inbox.Add(domain.Message{
 		ID:             "msg-other-agent",
 		ConversationID: conversation.ID,
 		AgentID:        "explorer-1",
@@ -534,12 +534,12 @@ func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 		},
 	}
 	runtime := Runtime{
-		LLM:        client,
-		Tools:      tools.NewStaticRegistry(echoTool{}),
-		Store:      store,
-		Events:     bus,
-		UserInputs: pendingInputs,
-		Limits:     Limits{MaxIterations: 3, MaxToolCalls: 4},
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(echoTool{}),
+		Store:  store,
+		Events: bus,
+		Inbox:  inbox,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
 	}
 
 	run, err := runtime.Run(ctx, RunInput{

@@ -36,7 +36,7 @@ func Run(ctx context.Context, rt *runtime.Runtime, input Input) (domain.Run, err
 	reviewRuntime.EventLog = selfReviewReplayStore{ReplayStore: rt.EventLog, state: reviewState}
 	reviewRuntime.Events = selfReviewPublisher{Publisher: rt.Events, state: reviewState}
 	reviewRuntime.Outbound = nil
-	reviewRuntime.UserInputs = nil
+	reviewRuntime.Inbox = nil
 	reviewer.WithRunner(&reviewRuntime)
 	return reviewer.Run(ctx, agent.RunInput{
 		RunID: input.RunID,

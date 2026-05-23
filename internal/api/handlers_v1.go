@@ -151,7 +151,7 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      time.Now().UTC(),
 	}
-	s.pendingInput.Add(message)
+	s.inbox.Add(message)
 	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
 }
 

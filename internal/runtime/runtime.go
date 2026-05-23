@@ -72,8 +72,8 @@ type Runtime struct {
 	Permissions permissions.Service
 	// Outbound 在 assistant 完成后把消息投递到外部通道。
 	Outbound AssistantOutbound
-	// UserInputs 保存运行中追加、等待安全点插入的用户输入。
-	UserInputs UserInputBuffer
+	// Inbox 保存运行中追加、等待安全点插入的用户输入。
+	Inbox AgentInbox
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// Microcompact 配置模型调用前的工具结果裁剪。
@@ -198,7 +198,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 				messages = state.Messages
 				return state.Run, err
 			}
-			if appended, err := r.appendPendingUserInputs(ctx, state); err != nil {
+			if appended, err := r.drainInboxMessages(ctx, state); err != nil {
 				messages = state.Messages
 				return state.Run, r.failRun(ctx, state, err)
 			} else if appended > 0 {
@@ -222,7 +222,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 			}
 			return state.Run, r.failRun(ctx, state, err)
 		}
-		if _, err := r.appendPendingUserInputs(ctx, state); err != nil {
+		if _, err := r.drainInboxMessages(ctx, state); err != nil {
 			messages = state.Messages
 			return state.Run, r.failRun(ctx, state, err)
 		}
@@ -516,11 +516,11 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 	})
 }
 
-func (r *Runtime) appendPendingUserInputs(ctx context.Context, state *domain.AgentState) (int, error) {
-	if r.UserInputs == nil {
+func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
+	if r.Inbox == nil {
 		return 0, nil
 	}
-	messages := r.UserInputs.Drain(state.Conversation.ID, state.AgentConfig.ID)
+	messages := r.Inbox.Drain(state.Conversation.ID, state.AgentConfig.ID)
 	for _, message := range messages {
 		if err := r.Store.AddMessage(ctx, message); err != nil {
 			return 0, err

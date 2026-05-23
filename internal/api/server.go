@@ -19,7 +19,7 @@ type Server struct {
 	events       *events.MemoryBus
 	permissions  *permissions.InteractiveService
 	runtime      *runtime.Runtime
-	pendingInput *runtime.PendingUserInputs
+	inbox        *runtime.MemoryAgentInbox
 	staticFiles  fs.FS
 	weixinPoller *channels.Poller
 	mu           sync.Mutex
@@ -28,23 +28,23 @@ type Server struct {
 
 // NewServer 创建 HTTP API server。
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
-	pendingInput := newPendingInputBuffer(rt)
+	inbox := newAgentInbox(rt)
 	return &Server{
-		store:        store,
-		events:       events,
-		permissions:  permissions,
-		runtime:      rt,
-		pendingInput: pendingInput,
-		runCancels:   make(map[domain.ID]context.CancelFunc),
+		store:       store,
+		events:      events,
+		permissions: permissions,
+		runtime:     rt,
+		inbox:       inbox,
+		runCancels:  make(map[domain.ID]context.CancelFunc),
 	}
 }
 
-func newPendingInputBuffer(rt *runtime.Runtime) *runtime.PendingUserInputs {
-	pendingInput := runtime.NewPendingUserInputs()
+func newAgentInbox(rt *runtime.Runtime) *runtime.MemoryAgentInbox {
+	inbox := runtime.NewMemoryAgentInbox()
 	if rt != nil {
-		rt.UserInputs = pendingInput
+		rt.Inbox = inbox
 	}
-	return pendingInput
+	return inbox
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

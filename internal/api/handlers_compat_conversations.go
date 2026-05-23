@@ -250,7 +250,7 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	s.pendingInput.Add(message)
+	s.inbox.Add(message)
 	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
 }
 
