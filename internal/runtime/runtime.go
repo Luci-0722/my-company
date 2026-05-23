@@ -633,7 +633,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}); err != nil {
 			return err
 		}
-		if !result.IsError && item.Call.Name == "write" {
+		if !result.IsError && (item.Call.Name == "write" || item.Call.Name == "edit") {
 			if err := r.publish(durableContext(ctx), domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
 				return err
 			}
