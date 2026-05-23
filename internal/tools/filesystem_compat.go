@@ -18,6 +18,8 @@ import (
 	embeddedripgrep "nocode_go/third_party/ripgrep"
 )
 
+const readToolOutputLimit = 64 * 1024
+
 // ReadTool 按 Python 后端协议读取文本文件。
 type ReadTool struct{}
 
@@ -329,14 +331,64 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	if end > len(lines) {
 		end = len(lines)
 	}
-	rendered := make([]string, 0, end-offset+2)
+	requestedEnd := end
+	truncated := false
+	rendered := make([]string, 0, requestedEnd-offset+2)
+	displayedEnd := offset - 1
 	for lineNo := offset; lineNo <= end; lineNo++ {
-		rendered = append(rendered, fmt.Sprintf("%6d\t%s", lineNo, strings.TrimRight(lines[lineNo-1], "\r\n")))
+		line := fmt.Sprintf("%6d\t%s", lineNo, strings.TrimRight(lines[lineNo-1], "\r\n"))
+		footerBudget := readRangeFooterBudget(offset, lineNo, requestedEnd, len(lines), limit, true)
+		nextSize := len(strings.Join(append(rendered, line), "\n")) + footerBudget
+		if len(rendered) > 0 && nextSize > readToolOutputLimit {
+			truncated = true
+			break
+		}
+		if nextSize > readToolOutputLimit {
+			available := readToolOutputLimit - footerBudget
+			if available < 0 {
+				available = 0
+			}
+			rendered = append(rendered, trimLineToBytes(line, available))
+			displayedEnd = lineNo
+			truncated = true
+			break
+		}
+		rendered = append(rendered, line)
+		displayedEnd = lineNo
 	}
-	if offset > 1 || end < len(lines) {
-		rendered = append(rendered, fmt.Sprintf("\n[显示第 %d-%d 行，共 %d 行]", offset, end, len(lines)))
+	if displayedEnd < requestedEnd {
+		truncated = true
 	}
-	return trimToolOutput(strings.Join(rendered, "\n"), 64*1024), nil
+	if offset > 1 || displayedEnd < len(lines) || truncated {
+		rendered = append(rendered, renderReadRangeFooter(offset, displayedEnd, requestedEnd, len(lines), limit, truncated))
+	}
+	return strings.Join(rendered, "\n"), nil
+}
+
+func readRangeFooterBudget(offset int, displayedEnd int, requestedEnd int, totalLines int, limit int, truncated bool) int {
+	return len("\n") + len(renderReadRangeFooter(offset, displayedEnd, requestedEnd, totalLines, limit, truncated)) + 128
+}
+
+func renderReadRangeFooter(offset int, displayedEnd int, requestedEnd int, totalLines int, limit int, truncated bool) string {
+	if displayedEnd < offset {
+		displayedEnd = offset
+	}
+	if truncated {
+		nextOffset := displayedEnd + 1
+		return fmt.Sprintf("\n[输出已截断，已显示第 %d-%d 行；原请求第 %d-%d 行，共 %d 行。继续读取请设置 offset=%d, limit=%d]",
+			offset, displayedEnd, offset, requestedEnd, totalLines, nextOffset, limit)
+	}
+	return fmt.Sprintf("\n[显示第 %d-%d 行，共 %d 行]", offset, displayedEnd, totalLines)
+}
+
+func trimLineToBytes(line string, limit int) string {
+	if len(line) <= limit {
+		return line
+	}
+	if limit <= 0 {
+		return ""
+	}
+	return line[:limit]
 }
 
 func globWorkspace(workspace string, pattern string) ([]string, error) {

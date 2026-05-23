@@ -75,6 +75,44 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 }
 
+func TestReadToolTruncationReportsNextOffset(t *testing.T) {
+	workspace := t.TempDir()
+	var builder strings.Builder
+	for i := 1; i <= 300; i++ {
+		builder.WriteString(strings.Repeat("x", 400))
+		builder.WriteByte('\n')
+	}
+	writeTestFile(t, workspace, "large.txt", builder.String())
+
+	result, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-read-large",
+			Name: "read",
+			Arguments: map[string]any{
+				"file_path": "large.txt",
+				"offset":    float64(1),
+				"limit":     float64(300),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "输出已截断") {
+		t.Fatalf("expected truncation notice, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "继续读取请设置 offset=") {
+		t.Fatalf("expected next offset hint, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "原请求第 1-300 行，共 300 行") {
+		t.Fatalf("expected requested range metadata, got %q", result.Content)
+	}
+	if len(result.Content) > readToolOutputLimit+256 {
+		t.Fatalf("result too large: %d", len(result.Content))
+	}
+}
+
 func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 	workspace := t.TempDir()
 	_, err := WriteTool{}.Execute(context.Background(), Execution{
