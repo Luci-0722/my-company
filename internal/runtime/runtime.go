@@ -308,6 +308,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	var text strings.Builder
 	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
+	seenDone := false
 	for {
 		chunk, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -349,7 +350,11 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				toolCalls = append(toolCalls, *chunk.ToolCall)
 			}
 		case llm.ChunkDone:
-			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+			// 第一次结束信号后再读取一次，捕获 OpenAI finish_reason 之后的 usage chunk。
+			if seenDone {
+				return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+			}
+			seenDone = true
 		}
 	}
 	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil

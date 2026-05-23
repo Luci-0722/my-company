@@ -917,6 +917,35 @@ func TestRunPublishesTokenUsage(t *testing.T) {
 	}
 }
 
+func TestRunPublishesTokenUsageAfterDoneChunk(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "ok"},
+			{Type: llm.ChunkDone},
+			{Type: llm.ChunkDone, Usage: map[string]int64{"prompt_tokens": 100, "completion_tokens": 20}},
+		}},
+		Store:         store,
+		Events:        bus,
+		ContextWindow: 1000,
+		Limits:        Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventRuntimeTokenUsage {
+			return
+		}
+	}
+	t.Fatalf("token usage event not found after done chunk: %#v", bus.Events())
+}
+
 func TestRunRetriesModelTurn(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
