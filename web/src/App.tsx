@@ -301,6 +301,7 @@ function replayConversation(
   runs: RunSnapshot[],
 ): { items: TimelineItem[]; contextUsage: ContextUsage | null } {
   const items: TimelineItem[] = [];
+  const runsById = new Map(runs.map((run) => [run.id, run]));
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
   const unattachedRuns: RunSnapshot[] = [];
   for (const run of runs) {
@@ -422,6 +423,20 @@ function replayConversation(
     }
   }
 
+  function shouldReplaySavedAssistantMessage(message: Message) {
+    if (!message.content.trim() && !message.reasoningContent?.trim()) {
+      return false;
+    }
+    if (!message.runId) {
+      return true;
+    }
+    const run = runsById.get(message.runId);
+    if (!run) {
+      return true;
+    }
+    return !run.events.some((event) => event.type === 'assistant.delta');
+  }
+
   for (const message of messages) {
     applyUnattachedRunsBefore(message.createdAt);
     if (message.role === 'user' || message.role === 'system') {
@@ -434,7 +449,7 @@ function replayConversation(
       }
       continue;
     }
-    if (!message.runId || !runs.some((run) => run.id === message.runId)) {
+    if (message.role === 'assistant' ? shouldReplaySavedAssistantMessage(message) : !message.runId || !runsById.has(message.runId)) {
       items.push(messageToItem(message));
     }
   }
