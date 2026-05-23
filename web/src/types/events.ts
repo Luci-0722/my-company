@@ -206,6 +206,7 @@ export type RunSnapshot = {
   agentId: string;
   userMessageId: string;
   status: string;
+  createdAt: string;
   events: AgentEvent[];
 };
 

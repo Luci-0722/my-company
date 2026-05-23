@@ -238,17 +238,32 @@ function toolStatusFromResult(result: string | undefined, isError = false): 'com
   return isError || (result || '').trim().startsWith('错误') ? 'failed' : 'completed';
 }
 
+function timeValue(value?: string) {
+  if (!value) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
 function replayConversation(
   messages: Message[],
   runs: RunSnapshot[],
 ): { items: TimelineItem[]; contextUsage: ContextUsage | null } {
   const items: TimelineItem[] = [];
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
+  const unattachedRuns: RunSnapshot[] = [];
   for (const run of runs) {
+    if (!run.userMessageId) {
+      unattachedRuns.push(run);
+      continue;
+    }
     const userRuns = runsByUserMessage.get(run.userMessageId) ?? [];
     userRuns.push(run);
     runsByUserMessage.set(run.userMessageId, userRuns);
   }
+  unattachedRuns.sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
+  let unattachedRunIndex = 0;
   let assistantId: string | null = null;
 
   let replayContextUsage: ContextUsage | null = null;
@@ -355,7 +370,18 @@ function replayConversation(
     }
   }
 
+  function applyUnattachedRunsBefore(timestamp: string) {
+    const before = timeValue(timestamp);
+    while (unattachedRunIndex < unattachedRuns.length && timeValue(unattachedRuns[unattachedRunIndex].createdAt) <= before) {
+      const run = unattachedRuns[unattachedRunIndex];
+      resetMessageCursors();
+      run.events.forEach((event) => apply(event, run.agentId));
+      unattachedRunIndex += 1;
+    }
+  }
+
   for (const message of messages) {
+    applyUnattachedRunsBefore(message.createdAt);
     if (message.role === 'user' || message.role === 'system') {
       resetMessageCursors();
       items.push(messageToItem(message));
@@ -370,7 +396,7 @@ function replayConversation(
       items.push(messageToItem(message));
     }
   }
-  for (const run of runs.filter((item) => !item.userMessageId)) {
+  for (const run of unattachedRuns.slice(unattachedRunIndex)) {
     resetMessageCursors();
     run.events.forEach((event) => apply(event, run.agentId));
   }

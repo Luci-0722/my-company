@@ -75,6 +75,7 @@ func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
 		"agentId":        run.AgentID,
 		"userMessageId":  run.UserMessageID,
 		"status":         run.Status,
+		"createdAt":      run.CreatedAt,
 		"events":         eventPayloads,
 	}
 }
