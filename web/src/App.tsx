@@ -814,11 +814,13 @@ function App() {
       setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
     }
     const targetAgentId = agentSelectValue;
-    const message = running
+    const runningAgentId = eventSourceRunId.current ? runAgentIds.current.get(eventSourceRunId.current) : '';
+    const shouldQueuePendingInput = running && runningAgentId === targetAgentId;
+    const message = shouldQueuePendingInput
       ? await createPendingInput(conversationId, targetAgentId, text, attachments)
       : await createMessage(conversationId, targetAgentId, text, attachments);
     setItems((current) => [...current, messageToItem(message)]);
-    if (running) {
+    if (shouldQueuePendingInput) {
       return;
     }
     assistantItemId.current = null;

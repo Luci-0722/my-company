@@ -8,7 +8,7 @@ import (
 
 // UserInputBuffer 暂存运行中追加的用户输入，runtime 会在安全点消费。
 type UserInputBuffer interface {
-	Drain(conversationID domain.ID) []domain.Message
+	Drain(conversationID domain.ID, agentID string) []domain.Message
 }
 
 // PendingUserInputs 按会话保存运行中的追加用户输入。
@@ -28,14 +28,19 @@ func NewPendingUserInputs() *PendingUserInputs {
 func (p *PendingUserInputs) Add(message domain.Message) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.messages[message.ConversationID] = append(p.messages[message.ConversationID], message)
+	p.messages[p.key(message.ConversationID, message.AgentID)] = append(p.messages[p.key(message.ConversationID, message.AgentID)], message)
 }
 
 // Drain 取出并清空某个会话的全部待处理用户输入。
-func (p *PendingUserInputs) Drain(conversationID domain.ID) []domain.Message {
+func (p *PendingUserInputs) Drain(conversationID domain.ID, agentID string) []domain.Message {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	messages := append([]domain.Message(nil), p.messages[conversationID]...)
-	delete(p.messages, conversationID)
+	key := p.key(conversationID, agentID)
+	messages := append([]domain.Message(nil), p.messages[key]...)
+	delete(p.messages, key)
 	return messages
+}
+
+func (p *PendingUserInputs) key(conversationID domain.ID, agentID string) domain.ID {
+	return domain.ID(string(conversationID) + ":" + agentID)
 }

@@ -517,9 +517,8 @@ func (r *Runtime) appendPendingUserInputs(ctx context.Context, state *domain.Age
 	if r.UserInputs == nil {
 		return 0, nil
 	}
-	messages := r.UserInputs.Drain(state.Conversation.ID)
+	messages := r.UserInputs.Drain(state.Conversation.ID, state.AgentConfig.ID)
 	for _, message := range messages {
-		message.AgentID = state.AgentConfig.ID
 		if err := r.Store.AddMessage(ctx, message); err != nil {
 			return 0, err
 		}

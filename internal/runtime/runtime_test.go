@@ -436,6 +436,7 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	pendingInputs.Add(domain.Message{
 		ID:             "msg-pending",
 		ConversationID: conversation.ID,
+		AgentID:        "main",
 		Role:           domain.RoleUser,
 		Content:        textContent("顺便更新标题"),
 		CreatedAt:      time.Now().UTC(),
@@ -499,6 +500,66 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	}
 	if got := secondRequest[len(secondRequest)-1].Content[0].Text; got != "顺便更新标题" {
 		t.Fatalf("second request last message = %q", got)
+	}
+}
+
+func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	pendingInputs := NewPendingUserInputs()
+	pendingInputs.Add(domain.Message{
+		ID:             "msg-other-agent",
+		ConversationID: conversation.ID,
+		AgentID:        "explorer-1",
+		Role:           domain.RoleUser,
+		Content:        textContent("给 explorer 的消息"),
+		CreatedAt:      time.Now().UTC(),
+	})
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "main 完成"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+	runtime := Runtime{
+		LLM:        client,
+		Tools:      tools.NewStaticRegistry(echoTool{}),
+		Store:      store,
+		Events:     bus,
+		UserInputs: pendingInputs,
+		Limits:     Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	for _, message := range messages {
+		if message.ID == "msg-other-agent" {
+			t.Fatalf("other agent pending input was appended to main run")
+		}
 	}
 }
 
