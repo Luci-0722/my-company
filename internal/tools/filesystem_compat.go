@@ -670,6 +670,12 @@ func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOption
 	if err != nil {
 		return "", true, err
 	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), true, nil
+		}
+		return "", true, err
+	}
 	target := renderWorkspacePath(root, base)
 	if target == "." {
 		target = "."
@@ -835,6 +841,12 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 	}
 	base, err := resolveWorkspacePath(workspace, opts.Path)
 	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Sprintf("错误：搜索路径不存在: %s", opts.Path), nil
+		}
 		return "", err
 	}
 	results := []string{}

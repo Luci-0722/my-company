@@ -313,6 +313,27 @@ func TestNormalizeRipgrepWindowsPaths(t *testing.T) {
 	}
 }
 
+func TestGrepToolReportsMissingPathBeforeRipgrep(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := (GrepTool{}).Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-grep-missing",
+			Name: "grep",
+			Arguments: map[string]any{
+				"pattern": "needle",
+				"path":    "missing",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "搜索路径不存在") {
+		t.Fatalf("expected missing path message, got %q", result.Content)
+	}
+}
+
 func writeTestFile(t *testing.T, workspace string, rel string, content string) {
 	t.Helper()
 	path := filepath.Join(workspace, rel)
