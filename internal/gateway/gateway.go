@@ -59,7 +59,7 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
-func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
+func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
 	}
@@ -99,7 +99,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", "", agentMessageNeedsRun(metadata))
+	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode, agentMessageNeedsRun(metadata))
 	if err != nil {
 		return "", "", err
 	}

@@ -128,12 +128,14 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	var deliveredTarget string
 	var deliveredContent string
 	var deliveredMetadata map[string]any
+	var deliveredPermissionMode string
 	deliveredMessageID := domain.ID("msg-delivered")
 	gateway := fakeAgentMessageGateway{
-		deliver: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
+		deliver: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 			deliveredTarget = targetAgentID
 			deliveredContent = content
 			deliveredMetadata = metadata
+			deliveredPermissionMode = toolPermissionMode
 			if err := mem.AppendEvent(ctx, domain.Event{
 				ID:             domain.NewID("evt"),
 				Type:           domain.EventAgentMessageDelivered,
@@ -154,10 +156,11 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		},
 	}
 	exec := Execution{
-		Conversation: conversation,
-		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
-		RunID:        "run-1",
-		Store:        mem,
+		Conversation:       conversation,
+		AgentConfig:        domain.AgentConfig{ID: "main", Name: "Main"},
+		ToolPermissionMode: "full_access",
+		RunID:              "run-1",
+		Store:              mem,
 	}
 	sendResult, err := (SendAgentMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
 		"target_agent_id": "explorer-1",
@@ -169,6 +172,9 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	}
 	if deliveredTarget != "explorer-1" || deliveredContent != "看一下目录" || deliveredMetadata["need_reply"] != true || !strings.Contains(sendResult.Content, "run_id=run-2") {
 		t.Fatalf("sendResult=%q deliveredTarget=%s deliveredContent=%s metadata=%#v", sendResult.Content, deliveredTarget, deliveredContent, deliveredMetadata)
+	}
+	if deliveredPermissionMode != "full_access" {
+		t.Fatalf("tool permission mode = %q, want full_access", deliveredPermissionMode)
 	}
 	readExec := exec
 	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
@@ -220,14 +226,14 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 }
 
 type fakeAgentMessageGateway struct {
-	deliver func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error)
+	deliver func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
-func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error) {
+func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if g.deliver == nil {
 		return "", "", nil
 	}
-	return g.deliver(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content, metadata)
+	return g.deliver(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content, metadata, toolPermissionMode)
 }
 
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {

@@ -41,6 +41,8 @@ type Execution struct {
 	AgentConfig domain.AgentConfig
 	// WorkspacePath 是工具可以操作的根目录。
 	WorkspacePath string
+	// ToolPermissionMode 是当前 run 的工具授权策略，供工具启动后续 run 时继承。
+	ToolPermissionMode string
 	// RunID 将工具事件和输出关联到当前 run。
 	RunID domain.ID
 	// Proxy 保存工具发起网络请求时应使用的应用代理配置。

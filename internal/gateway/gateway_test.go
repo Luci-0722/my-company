@@ -20,7 +20,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	rt := &runtime.Runtime{Store: mem}
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "探索目录", map[string]any{"need_reply": true})
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "探索目录", map[string]any{"need_reply": true}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "继续探索", nil)
+	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "继续探索", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestDeliverAgentMessageWithoutReplyDoesNotStartIdleAgent(t *testing.T) {
 	rt := &runtime.Runtime{Store: mem}
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-explorer", domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}, "main", "已收到", map[string]any{"need_reply": false})
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-explorer", domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}, "main", "已收到", map[string]any{"need_reply": false}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

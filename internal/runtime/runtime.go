@@ -692,14 +692,15 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		settings = loaded
 	}
 	return tools.Execution{
-		Call:          call,
-		Conversation:  state.Conversation,
-		AgentConfig:   state.AgentConfig,
-		WorkspacePath: state.Conversation.WorkspacePath,
-		RunID:         state.Run.ID,
-		Proxy:         settings.Proxy,
-		Store:         r.Store,
-		PublishEvent:  r.publish,
+		Call:               call,
+		Conversation:       state.Conversation,
+		AgentConfig:        state.AgentConfig,
+		WorkspacePath:      state.Conversation.WorkspacePath,
+		ToolPermissionMode: state.ToolPermissionMode,
+		RunID:              state.Run.ID,
+		Proxy:              settings.Proxy,
+		Store:              r.Store,
+		PublishEvent:       r.publish,
 	}, nil
 }
 

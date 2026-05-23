@@ -126,7 +126,7 @@ type SendAgentMessageTool struct {
 
 // AgentMessageGateway 投递同一会话内的 Agent 间消息。
 type AgentMessageGateway interface {
-	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any) (domain.ID, domain.ID, error)
+	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
 // Spec 返回工具规格。
@@ -172,7 +172,7 @@ func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (doma
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
-	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgentID, content, metadata)
+	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgentID, content, metadata, exec.ToolPermissionMode)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
