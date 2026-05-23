@@ -472,6 +472,10 @@ func (s *SQLiteStore) saveSettings() error {
 	if err != nil {
 		return err
 	}
+	// Windows: 确保文件可写，避免因只读属性导致写入失败
+	if _, err := os.Stat(s.configPath); err == nil {
+		os.Chmod(s.configPath, 0600)
+	}
 	return os.WriteFile(s.configPath, data, 0600)
 }
 
