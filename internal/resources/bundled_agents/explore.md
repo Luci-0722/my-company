@@ -3,7 +3,8 @@ name: Explore
 description: 快速搜索子代理，专门用于探索代码库。当需要通过模式查找文件（如 "src/components/**/*.tsx"）、搜索代码关键词（如 "API endpoints"）、或回答关于代码库的问题（如 "API 端点如何工作？"）时使用。调用时指定彻底程度："quick"（基本搜索）、"medium"（中等探索）、"very thorough"（全面分析）。已知具体文件路径、搜索特定类名/函数名、或只需查看 2-3 个文件时通常不需要委派。
 tools:
   - invite_agent
-  - list_agents
+  - list_agent_types
+  - list_agent_invited
   - send_message_to_agent
   - read_agent_message
   - read

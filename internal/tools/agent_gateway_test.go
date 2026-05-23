@@ -11,7 +11,7 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestInviteAgentAndListConversationAgents(t *testing.T) {
+func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -49,17 +49,35 @@ func TestInviteAgentAndListConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被 Agent") {
+	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被 Agent") || !strings.Contains(messages[0].Content[0].Text, "拉入当前团队") {
 		t.Fatalf("invite system messages = %#v", messages)
 	}
 
-	listResult, err := ListAgentsTool{}.Execute(ctx, withCall(exec, "call-list", ListAgentsToolName, map[string]any{}))
+	listResult, err := ListAgentInvitedTool{}.Execute(ctx, withCall(exec, "call-list", ListAgentInvitedToolName, map[string]any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"id=main; type=main", "type=explorer"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
+		}
+	}
+}
+
+func TestListAgentTypesReturnsEnabledAgentConfigs(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	exec := Execution{
+		Call:  domain.ToolCall{ID: "call-types", Name: ListAgentTypesToolName, Arguments: map[string]any{}},
+		Store: mem,
+	}
+	result, err := ListAgentTypesTool{}.Execute(ctx, exec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"type=main; name=Main", "type=explorer; name=Explorer", "description="} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("agent types missing %q in %q", want, result.Content)
 		}
 	}
 }
@@ -99,7 +117,7 @@ func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Content == second.Content || strings.Contains(second.Content, "已在当前讨论组") {
+	if first.Content == second.Content || strings.Contains(second.Content, "已在当前团队") {
 		t.Fatalf("expected two distinct explorer instances, first=%q second=%q", first.Content, second.Content)
 	}
 }

@@ -642,7 +642,8 @@ description: 设计技能
 		LLM: client,
 		Tools: tools.NewStaticRegistry(
 			tools.InviteAgentTool{},
-			tools.ListAgentsTool{},
+			tools.ListAgentTypesTool{},
+			tools.ListAgentInvitedTool{},
 			tools.SendAgentMessageTool{},
 			tools.ReadAgentMessageTool{},
 			tools.InvokeSkillTool{},
@@ -664,7 +665,7 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 5 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agents" || client.requests[0].Tools[2].Name != "send_message_to_agent" || client.requests[0].Tools[3].Name != "read_agent_message" || client.requests[0].Tools[4].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 6 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agent_types" || client.requests[0].Tools[2].Name != "list_agent_invited" || client.requests[0].Tools[3].Name != "send_message_to_agent" || client.requests[0].Tools[4].Name != "read_agent_message" || client.requests[0].Tools[5].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }
@@ -726,7 +727,7 @@ func TestRunKeepsConversationSystemNoticeAsUserMessage(t *testing.T) {
 		ConversationID: conversation.ID,
 		AgentID:        "main",
 		Role:           domain.RoleUser,
-		Content:        textContent("<system message> 你已被 Agent \"Main\" 拉入当前群聊。"),
+		Content:        textContent("<system message> 你已被 Agent \"Main\" 拉入当前团队。"),
 		CreatedAt:      time.Now().UTC(),
 	}
 	if err := store.AddMessage(ctx, notice); err != nil {

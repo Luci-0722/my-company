@@ -3,7 +3,8 @@ name: general-purpose
 description: 通用子代理，用于处理复杂但不需要特殊角色的任务。适合跨文件调查、整理信息、执行中等规模的只读分析。
 tools:
   - invite_agent
-  - list_agents
+  - list_agent_types
+  - list_agent_invited
   - send_message_to_agent
   - read_agent_message
   - read

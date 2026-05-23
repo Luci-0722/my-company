@@ -598,7 +598,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       systemPrompt: '',
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
       toolbox: {
-        tools: ['list_agents', 'send_message_to_agent', 'read_agent_message'],
+        tools: ['list_agent_types', 'list_agent_invited', 'send_message_to_agent', 'read_agent_message'],
         skills: [],
         mcpServers: [],
       },

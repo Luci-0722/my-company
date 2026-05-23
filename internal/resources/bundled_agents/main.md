@@ -3,7 +3,8 @@ name: Main
 description: 默认对话 Agent，负责帮助用户完成软件工程任务。
 tools:
   - invite_agent
-  - list_agents
+  - list_agent_types
+  - list_agent_invited
   - send_message_to_agent
   - read_agent_message
   - read
@@ -86,4 +87,3 @@ mcp:
 | 系统/终端命令 | bash | — |
 
 **并行调用**：无依赖关系的多个工具调用并行发出。有依赖时串行执行。
-

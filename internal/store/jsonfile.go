@@ -28,7 +28,8 @@ const (
 
 var settingsToolNames = []string{
 	"invite_agent",
-	"list_agents",
+	"list_agent_types",
+	"list_agent_invited",
 	"send_message_to_agent",
 	"read_agent_message",
 	"read",

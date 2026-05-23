@@ -247,14 +247,15 @@ GET /api/tools
 
 ```text
 invite_agent
-list_agents
+list_agent_types
+list_agent_invited
 send_message_to_agent
 read_agent_message
 ```
 
-每个 `Conversation` 保存一个讨论组参与者列表。新会话只包含默认 Agent；`invite_agent` 根据全局 Agent 配置把一个 Agent 实例拉入当前讨论组，并返回实例 `id`、`type` 和介绍；`list_agents` 只列当前讨论组中已经被邀请的 Agent 实例。发送工具只能给已邀请实例发送消息，会向目标 Agent 的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标 Agent 可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存一个团队参与者列表。新会话只包含默认 Agent；系统提示词不注入完整 Agent 配置列表。Agent 需要了解可邀请类型时调用 `list_agent_types`；`invite_agent` 根据全局 Agent 配置把一个 Agent 实例拉入当前团队，并返回实例 `id`、`type` 和介绍；`list_agent_invited` 只列当前团队中已经被邀请的 Agent 实例。发送工具只能给已邀请实例发送消息，会向目标 Agent 的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标 Agent 可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
-### 会话群聊权限规划
+### 团队权限规划
 
 会话内 Agent 不能默认拥有群主级权限。后续需要在 `ConversationAgent` 上保存邀请关系和会话权限，例如：
 
@@ -286,7 +287,7 @@ AgentPermissions {
 - 默认 Agent 可以邀请成员；普通 Agent 默认不能邀请，除非 `canInviteAgents=true`。
 - 邀请时必须检查 `allowedInviteTypes`、会话最大成员数和单 Agent 最大邀请数。
 - Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
-- 每次邀请新成员时，必须给被邀请 Agent 写入一条 system message：`你已被 "{inviterId}" 拉入当前群聊。邀请者 ID: ...，你的实例 ID: ...`。
+- 每次邀请新成员时，必须给被邀请 Agent 写入一条 system message：`你已被 "{inviterId}" 拉入当前团队。邀请者 ID: ...，你的实例 ID: ...`。
 - `send_message_to_agent` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标。
 - 为防止爆发，gateway 还需要限制单个 run 的邀请次数、发消息次数和同一 causation 链的最大转发深度。
 

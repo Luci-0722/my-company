@@ -14,7 +14,8 @@ import (
 func Builtins() []Tool {
 	return []Tool{
 		InviteAgentTool{},
-		ListAgentsTool{},
+		ListAgentTypesTool{},
+		ListAgentInvitedTool{},
 		SendAgentMessageTool{},
 		ReadAgentMessageTool{},
 		ReadTool{},

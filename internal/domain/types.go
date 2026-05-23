@@ -77,7 +77,7 @@ type Conversation struct {
 	WorkspacePath string `json:"workspacePath"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
-	// Agents 保存已经拉入当前讨论组的 Agent 实例。
+	// Agents 保存已经拉入当前团队的 Agent 实例。
 	Agents []ConversationAgent `json:"agents,omitempty"`
 	// CreatedAt 记录会话创建时间。
 	CreatedAt time.Time `json:"createdAt"`
@@ -85,7 +85,7 @@ type Conversation struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// ConversationAgent 是某个会话讨论组里的 Agent 实例。
+// ConversationAgent 是某个会话团队里的 Agent 实例。
 type ConversationAgent struct {
 	// ID 是会话内发送消息和运行时选择使用的 Agent 实例 ID。
 	ID string `json:"id"`
@@ -95,7 +95,7 @@ type ConversationAgent struct {
 	Name string `json:"name"`
 	// Description 是该实例的能力说明。
 	Description string `json:"description,omitempty"`
-	// InvitedAt 记录该 Agent 被拉入讨论组的时间。
+	// InvitedAt 记录该 Agent 被拉入团队的时间。
 	InvitedAt time.Time `json:"invitedAt"`
 }
 

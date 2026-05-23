@@ -14,24 +14,26 @@ import (
 )
 
 const (
-	// InviteAgentToolName 是把 Agent 拉入当前讨论组的工具名。
+	// InviteAgentToolName 是把 Agent 拉入当前团队的工具名。
 	InviteAgentToolName = "invite_agent"
-	// ListAgentsToolName 是查看当前启用平级 Agent 的工具名。
-	ListAgentsToolName = "list_agents"
+	// ListAgentTypesToolName 是列出可邀请 Agent 类型的工具名。
+	ListAgentTypesToolName = "list_agent_types"
+	// ListAgentInvitedToolName 是查看当前团队已邀请 Agent 实例的工具名。
+	ListAgentInvitedToolName = "list_agent_invited"
 	// SendAgentMessageToolName 是向另一个 Agent 投递消息通知的工具名。
 	SendAgentMessageToolName = "send_message_to_agent"
 	// ReadAgentMessageToolName 是读取投递消息正文的工具名。
 	ReadAgentMessageToolName = "read_agent_message"
 )
 
-// InviteAgentTool 把一个全局 Agent 配置实例化到当前会话讨论组。
+// InviteAgentTool 把一个全局 Agent 配置实例化到当前会话团队。
 type InviteAgentTool struct{}
 
 // Spec 返回工具规格。
 func (InviteAgentTool) Spec() Spec {
 	return Spec{
 		Name:           InviteAgentToolName,
-		Description:    "把一个 Agent 拉入当前讨论组。传入 agent_type 后返回该 Agent 实例的 id、类型和介绍。",
+		Description:    "把一个 Agent 拉入当前团队。传入 agent_type 后返回该 Agent 实例的 id、类型和介绍。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -71,7 +73,7 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		ConversationID: conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
-		Content:        textContent(fmt.Sprintf("<system message> 你已被 Agent %q 拉入当前群聊。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
+		Content:        textContent(fmt.Sprintf("<system message> 你已被 Agent %q 拉入当前团队。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
 		RunID:          exec.RunID,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
@@ -80,14 +82,14 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderInvitedAgent(participant, false)}, nil
 }
 
-// ListAgentsTool 列出当前讨论组里已经被邀请的 Agent 实例。
-type ListAgentsTool struct{}
+// ListAgentTypesTool 列出当前设置中可邀请的 Agent 类型。
+type ListAgentTypesTool struct{}
 
 // Spec 返回工具规格。
-func (ListAgentsTool) Spec() Spec {
+func (ListAgentTypesTool) Spec() Spec {
 	return Spec{
-		Name:           ListAgentsToolName,
-		Description:    "列出当前讨论组里已经被邀请的 Agent 实例，包含实例 ID、类型、名称和描述。给其他 Agent 发消息前先用它确认目标实例 ID。",
+		Name:           ListAgentTypesToolName,
+		Description:    "列出当前设置中已启用、可通过 invite_agent 邀请的 Agent 类型，包含类型 ID、名称和描述。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":       "object",
@@ -97,7 +99,44 @@ func (ListAgentsTool) Spec() Spec {
 }
 
 // Execute 执行工具。
-func (ListAgentsTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+func (ListAgentTypesTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	agents, err := agentmanager.New(exec.Store).EnabledAgents(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if len(agents) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可邀请的 Agent 类型。"}, nil
+	}
+	lines := make([]string, 0, len(agents))
+	for _, agent := range agents {
+		description := strings.TrimSpace(agent.Description)
+		if description != "" {
+			lines = append(lines, fmt.Sprintf("- type=%s; name=%s; description=%s", agent.ID, agent.Name, description))
+		} else {
+			lines = append(lines, fmt.Sprintf("- type=%s; name=%s", agent.ID, agent.Name))
+		}
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
+// ListAgentInvitedTool 列出当前团队里已经被邀请的 Agent 实例。
+type ListAgentInvitedTool struct{}
+
+// Spec 返回工具规格。
+func (ListAgentInvitedTool) Spec() Spec {
+	return Spec{
+		Name:           ListAgentInvitedToolName,
+		Description:    "列出当前团队里已经被邀请的 Agent 实例，包含实例 ID、类型、名称和描述。给其他 Agent 发消息前先用它确认目标实例 ID。",
+		PermissionMode: PermissionNone,
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		},
+	}
+}
+
+// Execute 执行工具。
+func (ListAgentInvitedTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
 	if err != nil {
 		return domain.ToolResult{}, err
@@ -107,7 +146,7 @@ func (ListAgentsTool) Execute(ctx context.Context, exec Execution) (domain.ToolR
 		return domain.ToolResult{}, err
 	}
 	if len(conversation.Agents) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前讨论组里没有 Agent。"}, nil
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前团队里没有 Agent。"}, nil
 	}
 	lines := make([]string, 0, len(conversation.Agents))
 	for _, agent := range conversation.Agents {
@@ -355,7 +394,7 @@ func findConversationAgent(agents []domain.ConversationAgent, id string) (domain
 func renderInvitedAgent(agent domain.ConversationAgent, alreadyInvited bool) string {
 	prefix := "已邀请 Agent"
 	if alreadyInvited {
-		prefix = "Agent 已在当前讨论组中"
+		prefix = "Agent 已在当前团队中"
 	}
 	lines := []string{
 		prefix,
