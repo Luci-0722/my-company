@@ -961,12 +961,8 @@ func TestRunPublishesTokenUsage(t *testing.T) {
 		if !ok {
 			t.Fatalf("payload = %#v", event.Payload)
 		}
-		usage, ok := payload["payload"].(map[string]any)
-		if !ok {
-			t.Fatalf("usage payload = %#v", payload["payload"])
-		}
-		if usage["input_tokens"] != int64(100) || usage["output_tokens"] != int64(20) || usage["tokens_left"] != int64(880) {
-			t.Fatalf("usage = %#v", usage)
+		if payload["input_tokens"] != int64(100) || payload["output_tokens"] != int64(20) || payload["tokens_left"] != int64(880) {
+			t.Fatalf("usage = %#v", payload)
 		}
 	}
 	if !found {

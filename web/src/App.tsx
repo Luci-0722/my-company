@@ -32,6 +32,7 @@ const THEME_MODES = new Set<ThemeMode>(['light', 'light-plus', 'dark', 'dark-plu
 const SIDEBAR_WIDTH_KEY = 'nocode-sidebar-width';
 const SIDEBAR_COLLAPSED_KEY = 'nocode-sidebar-collapsed';
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
+const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MAX_WIDTH = 520;
@@ -57,6 +58,44 @@ function readInitialSidebarCollapsed() {
 
 function readInitialToolPermissionMode(): ToolPermissionMode {
   return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'full_access' ? 'full_access' : 'default';
+}
+
+function normalizeContextUsage(payload: unknown): ContextUsage | null {
+  const raw = payload && typeof payload === 'object' && 'payload' in payload
+    ? (payload as { payload?: unknown }).payload
+    : payload;
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const value = raw as Partial<TokenUsagePayload>;
+  return {
+    input: Number(value.input_tokens) || 0,
+    output: Number(value.output_tokens) || 0,
+    cacheRead: Number(value.cache_read_input_tokens) || 0,
+    contextWindow: Number(value.context_window) || 0,
+    tokensLeft: Number(value.tokens_left) || 0,
+    tokensLeftPercent: Number(value.tokens_left_percent) || 0,
+  };
+}
+
+function contextUsageCacheKey(conversationId: string) {
+  return `${CONTEXT_USAGE_CACHE_PREFIX}${conversationId}`;
+}
+
+function readCachedContextUsage(conversationId: string): ContextUsage | null {
+  try {
+    const cached = localStorage.getItem(contextUsageCacheKey(conversationId));
+    return cached ? normalizeContextUsage(JSON.parse(cached)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedContextUsage(conversationId: string, usage: ContextUsage) {
+  if (!conversationId || usage.contextWindow <= 0) {
+    return;
+  }
+  localStorage.setItem(contextUsageCacheKey(conversationId), JSON.stringify(usage));
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
@@ -339,15 +378,7 @@ function replayConversation(
       return;
     }
     if (event.type === 'runtime.token_usage') {
-      const p = (event as { type: 'runtime.token_usage'; runId: string; payload: TokenUsagePayload }).payload;
-      replayContextUsage = {
-        input: p.input_tokens || 0,
-        output: p.output_tokens || 0,
-        cacheRead: p.cache_read_input_tokens || 0,
-        contextWindow: p.context_window || 0,
-        tokensLeft: p.tokens_left || 0,
-        tokensLeftPercent: p.tokens_left_percent || 0,
-      };
+      replayContextUsage = normalizeContextUsage((event as { type: 'runtime.token_usage'; runId: string; payload: unknown }).payload);
     }
     if (event.type === 'self_review.started') {
       resetMessageCursors();
@@ -576,7 +607,11 @@ function App() {
         }
         const replayed = replayConversation(payload.messages, payload.runs);
         setItems(replayed.items);
-        setContextUsage(replayed.contextUsage);
+        const nextContextUsage = replayed.contextUsage ?? readCachedContextUsage(conversationId);
+        setContextUsage(nextContextUsage);
+        if (replayed.contextUsage) {
+          writeCachedContextUsage(conversationId, replayed.contextUsage);
+        }
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
         setActiveAgentId(selectConversationAgent(payload.conversation.agents || [], payload.conversation.defaultAgentId || defaultAgentId));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
@@ -606,6 +641,7 @@ function App() {
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
+    setContextUsage(null);
     setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
     setScrollToBottomKey((current) => current + 1);
     assistantItemId.current = null;
@@ -623,6 +659,7 @@ function App() {
     }
     setError(null);
     await deleteConversation(conversationId);
+    localStorage.removeItem(contextUsageCacheKey(conversationId));
     if (conversationId === activeId) {
       eventSource.current?.close();
       eventSource.current = null;
@@ -637,6 +674,7 @@ function App() {
         setActiveId(nextActive);
         if (!nextActive) {
           setItems([]);
+          setContextUsage(null);
           setActiveAgentId(defaultAgentId);
           assistantItemId.current = null;
         }
@@ -784,15 +822,13 @@ function App() {
     }
 
     if (event.type === 'runtime.token_usage') {
-      const p = event.payload as TokenUsagePayload;
-      setContextUsage({
-        input: p.input_tokens || 0,
-        output: p.output_tokens || 0,
-        cacheRead: p.cache_read_input_tokens || 0,
-        contextWindow: p.context_window || 0,
-        tokensLeft: p.tokens_left || 0,
-        tokensLeftPercent: p.tokens_left_percent || 0,
-      });
+      const nextContextUsage = normalizeContextUsage(event.payload);
+      if (nextContextUsage) {
+        setContextUsage(nextContextUsage);
+        if (conversationId) {
+          writeCachedContextUsage(conversationId, nextContextUsage);
+        }
+      }
       return;
     }
 

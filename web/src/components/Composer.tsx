@@ -88,9 +88,10 @@ function formatTokenCount(value: number) {
 function usageFromContext(contextUsage: ContextUsage) {
   const usedPercent = Math.max(0, Math.min(100, 100 - contextUsage.tokensLeftPercent));
   const usedTokens = Math.max(0, contextUsage.contextWindow - contextUsage.tokensLeft);
+  const totalTokens = Math.max(0, contextUsage.input + contextUsage.output);
   const circumference = 2 * Math.PI * 9;
   const dashOffset = circumference * (1 - usedPercent / 100);
-  return { circumference, dashOffset, usedPercent, usedTokens };
+  return { circumference, dashOffset, usedPercent, usedTokens, totalTokens };
 }
 
 export function Composer({
@@ -537,24 +538,28 @@ export function Composer({
                       </div>
                       <div className="context-usage-popover-row">
                         <span>已用</span>
-                        <strong>{formatTokenCount(usage.usedTokens)} 标记</strong>
+                        <strong>{formatTokenCount(usage.usedTokens)} token</strong>
                       </div>
                       <div className="context-usage-popover-row">
                         <span>窗口</span>
-                        <strong>{formatTokenCount(contextUsage.contextWindow)} 标记</strong>
+                        <strong>{formatTokenCount(contextUsage.contextWindow)} token</strong>
+                      </div>
+                      <div className="context-usage-popover-row">
+                        <span>输入+输出</span>
+                        <strong>{formatTokenCount(usage.totalTokens)} token</strong>
                       </div>
                       <div className="context-usage-popover-row">
                         <span>本轮输入</span>
-                        <strong>{formatTokenCount(contextUsage.input)} 标记</strong>
+                        <strong>{formatTokenCount(contextUsage.input)} token</strong>
                       </div>
                       <div className="context-usage-popover-row">
                         <span>本轮输出</span>
-                        <strong>{formatTokenCount(contextUsage.output)} 标记</strong>
+                        <strong>{formatTokenCount(contextUsage.output)} token</strong>
                       </div>
                       {contextUsage.cacheRead > 0 && (
                         <div className="context-usage-popover-row">
                           <span>缓存命中</span>
-                          <strong>{formatTokenCount(contextUsage.cacheRead)} 标记</strong>
+                          <strong>{formatTokenCount(contextUsage.cacheRead)} token</strong>
                         </div>
                       )}
                       <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>

@@ -322,9 +322,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 			return modelTurn{}, err
 		}
 		if len(chunk.Usage) > 0 {
-			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, map[string]any{
-				"payload": r.tokenUsagePayload(chunk.Usage),
-			}); err != nil {
+			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(chunk.Usage)); err != nil {
 				return modelTurn{}, err
 			}
 		}
