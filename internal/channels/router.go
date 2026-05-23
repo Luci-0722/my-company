@@ -30,6 +30,8 @@ type Router struct {
 	runtime *runtime.Runtime
 	mu      sync.Mutex
 	locks   map[string]*sync.Mutex
+	// StartRun 用于启动带取消注册的 run；为 nil 时直接起 goroutine 调用 runtime.Run。
+	StartRun func(runID domain.ID, input runtime.RunInput)
 }
 
 // NewRouter 创建通道路由器。
@@ -97,19 +99,28 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 	initialSettings.Channels, _ = MarkSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
 	if err := r.store.SaveSettings(ctx, initialSettings); err != nil {
 		return RouteResult{}, err
-	}
-	runID := domain.NewID("run")
-	go func() {
-		if r.runtime == nil {
-			return
 		}
-		_, _ = r.runtime.Run(context.Background(), runtime.RunInput{
-			RunID:            runID,
-			ConversationID:   binding.ConversationID,
-			MessageID:        userMessage.ID,
+		runID := domain.NewID("run")
+		if r.StartRun != nil {
+		r.StartRun(runID, runtime.RunInput{
+			RunID:              runID,
+			ConversationID:     binding.ConversationID,
+			MessageID:          userMessage.ID,
 			ToolPermissionMode: runtime.ToolPermissionFullAccess,
 		})
-	}()
+	} else {
+		go func() {
+			if r.runtime == nil {
+				return
+			}
+			_, _ = r.runtime.Run(context.Background(), runtime.RunInput{
+				RunID:              runID,
+				ConversationID:     binding.ConversationID,
+				MessageID:          userMessage.ID,
+				ToolPermissionMode: runtime.ToolPermissionFullAccess,
+			})
+		}()
+	}
 	return RouteResult{
 		Kind:           "routed",
 		ConversationID: binding.ConversationID,

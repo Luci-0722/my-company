@@ -42,7 +42,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		gateway:     messageGateway,
 		runCancels:  make(map[domain.ID]context.CancelFunc),
 	}
-	messageGateway.StartRun = server.startTrackedRun
+	messageGateway.StartRun = server.StartTrackedRun
 	if rt != nil && rt.Tools != nil {
 		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
 			rt.Tools = registry.With(tools.SendAgentMessageTool{Gateway: messageGateway})
@@ -69,7 +69,7 @@ func (s *Server) SetStaticFiles(files fs.FS) {
 	s.staticFiles = files
 }
 
-func (s *Server) startTrackedRun(runID domain.ID, input runtime.RunInput) {
+func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 	if s == nil || s.runtime == nil {
 		return
 	}

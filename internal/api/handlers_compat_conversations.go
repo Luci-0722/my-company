@@ -293,7 +293,7 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}
-	s.startTrackedRun(runID, input)
+	s.StartTrackedRun(runID, input)
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
 		"conversationId": conversationID,

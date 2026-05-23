@@ -176,7 +176,7 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		ReasoningEffort:    req.ReasoningEffort,
 		ToolPermissionMode: req.ToolPermissionMode,
 	}
-	s.startTrackedRun(runID, input)
+	s.StartTrackedRun(runID, input)
 	writeJSON(w, http.StatusAccepted, map[string]any{"runId": runID})
 }
 
