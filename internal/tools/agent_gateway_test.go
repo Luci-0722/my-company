@@ -15,20 +15,7 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		Agents: []domain.ConversationAgent{{
-			ID:        "main",
-			Type:      "main",
-			Name:      "Main",
-			InvitedAt: now,
-		}},
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -86,20 +73,7 @@ func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		Agents: []domain.ConversationAgent{{
-			ID:        "main",
-			Type:      "main",
-			Name:      "Main",
-			InvitedAt: now,
-		}},
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -126,18 +100,10 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		Agents: []domain.ConversationAgent{
-			{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
-			{ID: "explorer-1", Type: "explorer", Name: "Explorer", InvitedAt: now},
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
+		{ID: "explorer-1", Type: "explorer", Name: "Explorer", InvitedAt: now},
+	})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -212,20 +178,7 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		Agents: []domain.ConversationAgent{{
-			ID:        "main",
-			Type:      "main",
-			Name:      "Main",
-			InvitedAt: now,
-		}},
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -258,4 +211,20 @@ func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conver
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {
 	exec.Call = domain.ToolCall{ID: id, Name: name, Arguments: args}
 	return exec
+}
+
+func testConversation(now time.Time, agents []domain.ConversationAgent) domain.Conversation {
+	return domain.Conversation{
+		ID:       "conv-1",
+		Title:    "测试会话",
+		ThreadID: "thread-1",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents:         agents,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
 }

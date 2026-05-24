@@ -61,13 +61,18 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		WorkspacePath:  "/tmp/demo-project",
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:       "conv-1",
+		Title:    "测试会话",
+		ThreadID: "thread-1",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents:         []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}},
+		},
+		WorkspacePath: "/tmp/demo-project",
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := store.CreateConversation(ctx, conversation); err != nil {
 		t.Fatalf("CreateConversation() error = %v", err)

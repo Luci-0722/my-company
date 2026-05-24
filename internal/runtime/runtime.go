@@ -510,7 +510,7 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
-	systemText := buildAgentSystemPrompt(state.Conversation.WorkspacePath, state.AgentConfig)
+	systemText := buildAgentSystemPrompt(state.Conversation, state.AgentConfig)
 	if listing := r.skillListing(state); listing != "" {
 		if systemText != "" {
 			systemText += "\n\n"

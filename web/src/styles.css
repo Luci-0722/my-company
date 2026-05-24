@@ -525,7 +525,8 @@ body.resizing-sidebar {
   font-weight: 600;
 }
 
-.project-section input {
+.project-section input,
+.project-section select {
   width: 100%;
   min-height: 38px;
   border: 1px solid #cfcfc7;
@@ -535,7 +536,8 @@ body.resizing-sidebar {
   padding: 0 10px;
 }
 
-.project-section input:focus {
+.project-section input:focus,
+.project-section select:focus {
   outline: 2px solid #b8b8ae;
   outline-offset: 1px;
 }
@@ -2308,7 +2310,8 @@ body.resizing-sidebar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 10px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
 .agent-prompt-config pre {
@@ -2411,6 +2414,24 @@ body.resizing-sidebar {
 .agent-toolbox-panel {
   display: grid;
   gap: 8px;
+  margin-top: 12px;
+}
+
+.team-protocol-textarea {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  border: 1px solid var(--border, #deded8);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #242421);
+  padding: 10px;
+  line-height: 1.5;
+}
+
+.team-protocol-textarea:focus {
+  outline: 2px solid var(--focus, #b8b8ae);
+  outline-offset: 1px;
 }
 
 .agent-toolbox-row {

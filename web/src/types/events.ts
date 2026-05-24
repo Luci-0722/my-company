@@ -31,12 +31,20 @@ export type Conversation = {
   id: string;
   title: string;
   threadId: string;
-  defaultAgentId: string;
+  team: ConversationTeam;
   workspacePath: string;
   reasoningEffort: string;
-  agents: ConversationAgent[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type ConversationTeam = {
+  id: string;
+  name: string;
+  description?: string;
+  collaborationProtocol?: string;
+  defaultAgentId: string;
+  agents: ConversationAgent[];
 };
 
 export type ConversationAgent = {
@@ -162,8 +170,28 @@ export type AgentConfig = {
 };
 
 export type AgentSettings = {
-  defaultAgentId: string;
   items: AgentConfig[];
+};
+
+export type TeamAgentConfig = {
+  type: string;
+};
+
+export type TeamConfig = {
+  id: string;
+  name: string;
+  description: string;
+  collaborationProtocol: string;
+  builtIn: boolean;
+  builtInKey?: string;
+  enabled: boolean;
+  defaultAgentId: string;
+  agents: TeamAgentConfig[];
+};
+
+export type TeamSettings = {
+  defaultTeamId: string;
+  items: TeamConfig[];
 };
 
 export type ToolOption = {

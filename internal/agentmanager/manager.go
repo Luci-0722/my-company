@@ -34,7 +34,7 @@ func (m Manager) EnabledAgents(ctx context.Context) ([]domain.AgentConfig, error
 	return agents, nil
 }
 
-// Resolve 返回请求的 Agent；requestedID 为空时使用 defaultID，再回退到全局默认 Agent。
+// Resolve 返回请求的 Agent；requestedID 为空时使用团队入口 Agent。
 func (m Manager) Resolve(ctx context.Context, requestedID string, defaultID string) (domain.AgentConfig, error) {
 	settings, err := m.settings(ctx)
 	if err != nil {
@@ -43,9 +43,6 @@ func (m Manager) Resolve(ctx context.Context, requestedID string, defaultID stri
 	agentID := strings.TrimSpace(requestedID)
 	if agentID == "" {
 		agentID = strings.TrimSpace(defaultID)
-	}
-	if agentID == "" {
-		agentID = settings.Agents.DefaultAgentID
 	}
 	return findEnabled(settings.Agents.Items, agentID)
 }

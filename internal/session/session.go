@@ -84,14 +84,14 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 	requestedID := opts.AgentID
 	configID := requestedID
 	var participant *domain.ConversationAgent
-	for index := range session.Conversation.Agents {
-		if session.Conversation.Agents[index].ID == requestedID {
-			participant = &session.Conversation.Agents[index]
+	for index := range session.Conversation.Team.Agents {
+		if session.Conversation.Team.Agents[index].ID == requestedID {
+			participant = &session.Conversation.Team.Agents[index]
 			configID = participant.Type
 			break
 		}
 	}
-	config, err := agentmanager.New(m.store).Resolve(ctx, configID, session.Conversation.DefaultAgentID)
+	config, err := agentmanager.New(m.store).Resolve(ctx, configID, session.Conversation.Team.DefaultAgentID)
 	if err != nil {
 		return nil, err
 	}

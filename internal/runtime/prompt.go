@@ -17,14 +17,35 @@ type instructionFile struct {
 	content string
 }
 
-func buildAgentSystemPrompt(workspacePath string, config domain.AgentConfig) string {
+func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig) string {
+	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
+	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
+		sections = append(sections, teamProtocol)
+	}
 	sections = append(sections, resources.CommonAgentPromptSections()...)
 	sections = append(sections, buildEnvironmentSection(workspacePath))
 	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func renderTeamCollaborationProtocol(team domain.ConversationTeam) string {
+	protocol := strings.TrimSpace(team.CollaborationProtocol)
+	if protocol == "" {
+		return ""
+	}
+	name := strings.TrimSpace(team.Name)
+	if name == "" {
+		name = strings.TrimSpace(team.ID)
+	}
+	lines := []string{"# 团队协作协议"}
+	if name != "" {
+		lines = append(lines, fmt.Sprintf("你当前属于团队：%s。", name))
+	}
+	lines = append(lines, protocol)
+	return strings.Join(lines, "\n\n")
 }
 
 func loadAgentPromptSources(workspacePath string) []instructionFile {

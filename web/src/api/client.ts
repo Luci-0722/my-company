@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -35,9 +35,15 @@ export async function saveAgentSettings(settings: AgentSettings): Promise<AgentS
   return payload.settings;
 }
 
-export async function resetAgentSettings(): Promise<AgentSettings> {
-  const payload = await request<{ settings: AgentSettings }>('/api/settings/agents/reset', {
-    method: 'POST',
+export async function loadTeamSettings(): Promise<TeamSettings> {
+  const payload = await request<{ settings: TeamSettings }>('/api/settings/teams');
+  return payload.settings;
+}
+
+export async function saveTeamSettings(settings: TeamSettings): Promise<TeamSettings> {
+  const payload = await request<{ settings: TeamSettings }>('/api/settings/teams', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
   });
   return payload.settings;
 }
@@ -108,10 +114,10 @@ export async function pickWorkspaceDirectory(initialPath?: string): Promise<stri
   return payload.path;
 }
 
-export async function createConversation(workspacePath?: string, defaultAgentId?: string): Promise<Conversation> {
+export async function createConversation(workspacePath?: string, teamId?: string): Promise<Conversation> {
   const payload = await request<{ conversation: Conversation }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ default_agent_id: defaultAgentId, workspace_path: workspacePath }),
+    body: JSON.stringify({ team_id: teamId, workspace_path: workspacePath }),
   });
   return payload.conversation;
 }

@@ -642,17 +642,21 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 	handler := server.Routes()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
-		ID:             "conv-self-review",
-		Title:          "测试会话",
-		ThreadID:       "thread-self-review",
-		DefaultAgentID: "main",
-		WorkspacePath:  t.TempDir(),
-		Agents: []domain.ConversationAgent{
-			{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
-			{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", InvitedAt: now},
+		ID:       "conv-self-review",
+		Title:    "测试会话",
+		ThreadID: "thread-self-review",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents: []domain.ConversationAgent{
+				{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
+				{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", InvitedAt: now},
+			},
 		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		WorkspacePath: t.TempDir(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
 		t.Fatal(err)
@@ -813,16 +817,16 @@ description: 只读探索代码库。
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"default_agent_id": "main",
-		"workspace_path":   workspace,
+		"team_id":        "dev",
+		"workspace_path": workspace,
 	})
 	if createResponse.Code != http.StatusOK {
 		t.Fatalf("create conversation status = %d body=%s", createResponse.Code, createResponse.Body.String())
 	}
 
 	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"default_agent_id": "Missing",
-		"workspace_path":   workspace,
+		"team_id":        "missing",
+		"workspace_path": workspace,
 	})
 	if rejectResponse.Code != http.StatusBadRequest {
 		t.Fatalf("create conversation with missing agent status = %d body=%s", rejectResponse.Code, rejectResponse.Body.String())

@@ -9,7 +9,6 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/modelcatalog"
-	"nocode_go/internal/resources"
 	"nocode_go/internal/tools"
 )
 
@@ -31,30 +30,10 @@ func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
 }
 
-func (s *Server) handleResetAgentSettings(w http.ResponseWriter, r *http.Request) {
-	defaults := resources.DefaultAgentConfigs()
-	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
-		settings.Agents = domain.AgentSettings{
-			DefaultAgentID: "main",
-			Items:          defaults,
-		}
-		return settings, nil
-	})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
-}
-
 func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request) {
 	var req domain.AgentSettings
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if strings.TrimSpace(req.DefaultAgentID) == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("defaultAgentId is required"))
 		return
 	}
 	if len(req.Items) == 0 {
@@ -62,7 +41,6 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	seen := map[string]bool{}
-	hasDefault := false
 	for index := range req.Items {
 		item := &req.Items[index]
 		item.ID = strings.TrimSpace(item.ID)
@@ -76,15 +54,10 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		seen[item.ID] = true
-		if item.ID == req.DefaultAgentID {
-			hasDefault = true
-			item.Enabled = true
+		if item.BuiltIn {
+			continue
 		}
 		item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
-	}
-	if !hasDefault {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("default Agent not found: %s", req.DefaultAgentID))
-		return
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		settings.Agents = req
@@ -95,6 +68,106 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func (s *Server) handleTeamSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Teams})
+}
+
+func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) {
+	var req domain.TeamSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.DefaultTeamID) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("defaultTeamId is required"))
+		return
+	}
+	if len(req.Items) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("at least one Team is required"))
+		return
+	}
+	currentSettings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	agentIDs := map[string]bool{}
+	for _, agent := range currentSettings.Agents.Items {
+		if agent.Enabled {
+			agentIDs[agent.ID] = true
+		}
+	}
+	seen := map[string]bool{}
+	hasDefault := false
+	for index := range req.Items {
+		item := &req.Items[index]
+		item.ID = strings.TrimSpace(item.ID)
+		item.Name = strings.TrimSpace(item.Name)
+		item.DefaultAgentID = strings.TrimSpace(item.DefaultAgentID)
+		item.CollaborationProtocol = strings.TrimSpace(item.CollaborationProtocol)
+		if item.ID == "" || item.Name == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team id and name are required"))
+			return
+		}
+		if seen[item.ID] {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Team id: %s", item.ID))
+			return
+		}
+		seen[item.ID] = true
+		if item.ID == req.DefaultTeamID {
+			hasDefault = true
+			item.Enabled = true
+		}
+		if item.BuiltIn {
+			continue
+		}
+		if len(item.Agents) == 0 {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team must contain at least one Agent: %s", item.ID))
+			return
+		}
+		memberSeen := map[string]bool{}
+		hasEntry := false
+		for memberIndex := range item.Agents {
+			agentType := strings.TrimSpace(item.Agents[memberIndex].Type)
+			item.Agents[memberIndex].Type = agentType
+			if agentType == "" || !agentIDs[agentType] {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Agent in Team %s: %s", item.ID, agentType))
+				return
+			}
+			if memberSeen[agentType] {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Agent in Team %s: %s", item.ID, agentType))
+				return
+			}
+			memberSeen[agentType] = true
+			if agentType == item.DefaultAgentID {
+				hasEntry = true
+			}
+		}
+		if !hasEntry {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team default Agent is not a member: %s", item.DefaultAgentID))
+			return
+		}
+	}
+	if !hasDefault {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("default Team not found: %s", req.DefaultTeamID))
+		return
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Teams = req
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Teams})
 }
 
 func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {

@@ -9,6 +9,7 @@ type Settings struct {
 	MCP      McpSettings     `json:"mcp" yaml:"mcp"`
 	Channels ChannelSettings `json:"channels" yaml:"channels"`
 	Agents   AgentSettings   `json:"agents" yaml:"agents"`
+	Teams    TeamSettings    `json:"teams" yaml:"teams"`
 }
 
 // ModelSettings 保存模型供应商和默认模型配置。
@@ -48,8 +49,7 @@ type McpSettings struct {
 
 // AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
 type AgentSettings struct {
-	DefaultAgentID string        `json:"defaultAgentId" yaml:"defaultAgentId"`
-	Items          []AgentConfig `json:"items" yaml:"items"`
+	Items []AgentConfig `json:"items" yaml:"items"`
 }
 
 // AgentConfig 是一个可配置、平级的 Agent。
@@ -78,6 +78,30 @@ type AgentToolboxConfig struct {
 	Tools      []string `json:"tools" yaml:"tools"`
 	Skills     []string `json:"skills" yaml:"skills"`
 	MCPServers []string `json:"mcpServers" yaml:"mcpServers"`
+}
+
+// TeamSettings 保存全局团队配置；默认团队是用户偏好，内置团队由项目版本维护。
+type TeamSettings struct {
+	DefaultTeamID string       `json:"defaultTeamId" yaml:"defaultTeamId"`
+	Items         []TeamConfig `json:"items" yaml:"items"`
+}
+
+// TeamConfig 是一个可配置的会话团队，成员引用全局 Agent 类型。
+type TeamConfig struct {
+	ID                    string            `json:"id" yaml:"id"`
+	Name                  string            `json:"name" yaml:"name"`
+	Description           string            `json:"description" yaml:"description"`
+	CollaborationProtocol string            `json:"collaborationProtocol" yaml:"collaborationProtocol"`
+	BuiltIn               bool              `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey            string            `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled               bool              `json:"enabled" yaml:"enabled"`
+	DefaultAgentID        string            `json:"defaultAgentId" yaml:"defaultAgentId"`
+	Agents                []TeamAgentConfig `json:"agents" yaml:"agents"`
+}
+
+// TeamAgentConfig 保存团队成员引用的 Agent 类型。
+type TeamAgentConfig struct {
+	Type string `json:"type" yaml:"type"`
 }
 
 // McpEnvItem 是 MCP 环境变量或 header 条目。
@@ -157,8 +181,11 @@ func DefaultSettings() Settings {
 			DefaultWorkspacePath: defaultWorkspacePath(),
 		},
 		Agents: AgentSettings{
-			DefaultAgentID: "main",
-			Items:          []AgentConfig{},
+			Items: []AgentConfig{},
+		},
+		Teams: TeamSettings{
+			DefaultTeamID: "dev",
+			Items:         []TeamConfig{},
 		},
 	}
 }

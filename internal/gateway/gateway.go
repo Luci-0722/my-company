@@ -41,7 +41,7 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 	if err != nil {
 		return UserMessageResult{}, err
 	}
-	if _, ok := findConversationAgent(conversation.Agents, targetAgentID); !ok {
+	if _, ok := findConversationAgent(conversation.Team.Agents, targetAgentID); !ok {
 		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}
 	message := domain.Message{
@@ -76,7 +76,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if err != nil {
 		return "", "", err
 	}
-	target, ok := findConversationAgent(conversation.Agents, targetAgentID)
+	target, ok := findConversationAgent(conversation.Team.Agents, targetAgentID)
 	if !ok {
 		return "", "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}

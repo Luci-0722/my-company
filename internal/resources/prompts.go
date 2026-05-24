@@ -22,6 +22,11 @@ func DefaultAgentConfigs() []domain.AgentConfig {
 	}
 }
 
+// BuiltInAgentConfigs 返回由项目内置 Markdown 维护的 Agent 配置。
+func BuiltInAgentConfigs() []domain.AgentConfig {
+	return DefaultAgentConfigs()
+}
+
 func defaultDefinitionAgent(id string, name string, definitionID string, definitions map[string]AgentDefinition) domain.AgentConfig {
 	definition := definitions[definitionID]
 	return domain.AgentConfig{

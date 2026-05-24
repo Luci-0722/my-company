@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>团队配置架构变更报告</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; background: #f7f7f4; color: #242421; }
+    main { max-width: 1120px; margin: 0 auto; padding: 32px; }
+    h1, h2 { margin: 0 0 14px; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 18px; margin-top: 28px; }
+    p { line-height: 1.7; color: #55554e; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d9d9d2; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e8e8e3; vertical-align: top; }
+    th { background: #efefea; font-weight: 700; }
+    code { background: #eeeeea; padding: 2px 5px; border-radius: 4px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .box { background: #fff; border: 1px solid #d9d9d2; border-radius: 8px; padding: 16px; }
+    .tree { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; line-height: 1.7; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>团队配置架构变更报告</h1>
+  <p>本次变更把会话入口从单个 Agent 提升为 Team。Team 持有成员 Agent 类型、入口 Agent、协作协议和默认团队偏好；会话创建时保存团队快照，运行时仍按 Agent 实例执行。</p>
+
+  <h2>新增模块</h2>
+  <table>
+    <thead><tr><th>模块</th><th>职责</th></tr></thead>
+    <tbody>
+      <tr><td><code>internal/teammanager</code></td><td>解析团队配置，并把 <code>TeamConfig</code> 实例化为 <code>ConversationTeam</code>。</td></tr>
+      <tr><td><code>internal/resources/teams.go</code></td><td>从内置 Markdown 加载 <code>bundled_teams</code>。</td></tr>
+      <tr><td><code>internal/resources/bundled_teams/dev.md</code></td><td>维护内置开发团队定义。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>数据结构变化</h2>
+  <div class="grid">
+    <div class="box">
+      <strong>设置层</strong>
+      <div class="tree">Settings
+├─ Agents: AgentSettings
+│  └─ Items: []AgentConfig
+└─ Teams: TeamSettings
+   ├─ DefaultTeamID
+   └─ Items: []TeamConfig</div>
+    </div>
+    <div class="box">
+      <strong>会话层</strong>
+      <div class="tree">Conversation
+└─ Team: ConversationTeam
+   ├─ DefaultAgentID
+   ├─ CollaborationProtocol
+   └─ Agents: []ConversationAgent
+      ├─ ID   会话内实例
+      └─ Type 全局 Agent 类型</div>
+    </div>
+  </div>
+
+  <h2>数据流</h2>
+  <table>
+    <thead><tr><th>阶段</th><th>流程</th></tr></thead>
+    <tbody>
+      <tr><td>启动/读取设置</td><td><code>normalizeSettings</code> 使用内置 Markdown 刷新 built-in Agent 和 Team，保留用户自定义配置。</td></tr>
+      <tr><td>新建会话</td><td>前端发送 <code>team_id</code>，后端解析团队并生成 <code>Conversation.Team</code> 快照。</td></tr>
+      <tr><td>发送消息</td><td>默认目标 Agent 来自 <code>Conversation.Team.DefaultAgentID</code>，团队协作协议注入每个成员 Agent 的系统提示词。</td></tr>
+      <tr><td>团队协作</td><td>现有 <code>invite_agent</code>、<code>send_message_to_agent</code>、<code>read_agent_message</code> 改为读写 <code>Conversation.Team.Agents</code>。</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

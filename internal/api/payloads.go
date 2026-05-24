@@ -42,10 +42,11 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"id":              conversation.ID,
 		"title":           conversation.Title,
 		"threadId":        conversation.ThreadID,
-		"defaultAgentId":  conversation.DefaultAgentID,
+		"team":            conversation.Team,
+		"defaultAgentId":  conversation.Team.DefaultAgentID,
 		"workspacePath":   conversation.WorkspacePath,
 		"reasoningEffort": conversation.ReasoningEffort,
-		"agents":          conversation.Agents,
+		"agents":          conversation.Team.Agents,
 		"createdAt":       conversation.CreatedAt,
 		"updatedAt":       conversation.UpdatedAt,
 	}

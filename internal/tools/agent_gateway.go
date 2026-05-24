@@ -64,7 +64,7 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
 	}
 	participant := conversationAgentFromConfig(config, time.Now().UTC())
-	conversation.Agents = append(conversation.Agents, participant)
+	conversation.Team.Agents = append(conversation.Team.Agents, participant)
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -145,11 +145,11 @@ func (ListAgentInvitedTool) Execute(ctx context.Context, exec Execution) (domain
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if len(conversation.Agents) == 0 {
+	if len(conversation.Team.Agents) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前团队里没有 Agent。"}, nil
 	}
-	lines := make([]string, 0, len(conversation.Agents))
-	for _, agent := range conversation.Agents {
+	lines := make([]string, 0, len(conversation.Team.Agents))
+	for _, agent := range conversation.Team.Agents {
 		description := strings.TrimSpace(agent.Description)
 		if description != "" {
 			lines = append(lines, fmt.Sprintf("- id=%s; type=%s; name=%s; description=%s", agent.ID, agent.Type, agent.Name, description))
@@ -206,7 +206,7 @@ func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (doma
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if _, ok := findConversationAgent(conversation.Agents, targetAgentID); !ok {
+	if _, ok := findConversationAgent(conversation.Team.Agents, targetAgentID); !ok {
 		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentID, InviteAgentToolName)
 	}
 	if t.Gateway == nil {
@@ -338,14 +338,14 @@ func textContent(text string) []domain.ContentBlock {
 }
 
 func ensureConversationAgents(ctx context.Context, exec Execution, conversation domain.Conversation) (domain.Conversation, error) {
-	if len(conversation.Agents) > 0 {
+	if len(conversation.Team.Agents) > 0 {
 		return conversation, nil
 	}
-	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.DefaultAgentID)
+	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.Team.DefaultAgentID)
 	if err != nil {
 		return conversation, err
 	}
-	conversation.Agents = []domain.ConversationAgent{conversationAgentFromConfig(config, conversation.CreatedAt)}
+	conversation.Team.Agents = []domain.ConversationAgent{conversationAgentFromConfig(config, conversation.CreatedAt)}
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return conversation, err
 	}

@@ -487,6 +487,7 @@ func TestRunKeepsInitialModelAcrossToolIterations(t *testing.T) {
 	}
 	for index := range settings.Agents.Items {
 		if settings.Agents.Items[index].ID == "main" {
+			settings.Agents.Items[index].BuiltIn = false
 			settings.Agents.Items[index].ModelName = ""
 		}
 	}
@@ -949,7 +950,9 @@ func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	conversation, userMessage := seedConversation(t, ctx, store)
 	workspace := t.TempDir()
 	conversation.WorkspacePath = workspace
-	conversation.DefaultAgentID = "plan"
+	conversation.Team.CollaborationProtocol = "团队协议：Plan 先给方案，Main 负责执行。"
+	conversation.Team.DefaultAgentID = "plan"
+	conversation.Team.Agents = []domain.ConversationAgent{{ID: "plan", Type: "plan", Name: "Plan", InvitedAt: time.Now().UTC()}}
 	if err := store.UpdateConversation(ctx, conversation); err != nil {
 		t.Fatalf("UpdateConversation() error = %v", err)
 	}
@@ -957,9 +960,9 @@ func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings() error = %v", err)
 	}
-	settings.Agents.DefaultAgentID = "plan"
 	for index := range settings.Agents.Items {
 		if settings.Agents.Items[index].ID == "plan" {
+			settings.Agents.Items[index].BuiltIn = false
 			settings.Agents.Items[index].Description = "规划型 Agent"
 			settings.Agents.Items[index].Enabled = true
 			settings.Agents.Items[index].SystemPrompt = "你是规划型 Agent，只做方案设计。"
@@ -983,7 +986,7 @@ func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	if len(client.requests) != 1 {
 		t.Fatalf("requests length = %d", len(client.requests))
 	}
-	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "你是规划型 Agent") {
+	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "你是规划型 Agent") || !strings.Contains(got, "团队协议：Plan 先给方案") {
 		t.Fatalf("root agent prompt = %q", got)
 	}
 }
@@ -1306,13 +1309,18 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 	t.Helper()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
-		ID:             "conv-1",
-		Title:          "测试会话",
-		ThreadID:       "thread-1",
-		DefaultAgentID: "main",
-		WorkspacePath:  "/tmp",
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:       "conv-1",
+		Title:    "测试会话",
+		ThreadID: "thread-1",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents:         []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}},
+		},
+		WorkspacePath: "/tmp",
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := s.CreateConversation(ctx, conversation); err != nil {
 		t.Fatalf("CreateConversation() error = %v", err)
@@ -1323,6 +1331,7 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 	}
 	for index := range settings.Agents.Items {
 		if settings.Agents.Items[index].ID == "main" {
+			settings.Agents.Items[index].BuiltIn = false
 			settings.Agents.Items[index].ModelName = "fake-model"
 			settings.Agents.Items[index].Toolbox.Tools = []string{"*"}
 			settings.Agents.Items[index].Toolbox.Skills = []string{"*"}

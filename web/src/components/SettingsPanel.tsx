@@ -1,10 +1,10 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, pickWorkspaceDirectory, pollWeixinLogin, resetAgentSettings, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, ToolOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, TeamConfig, TeamSettings, ToolOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 
-type SettingsTab = 'appearance' | 'model' | 'agents' | 'channels' | 'mcp' | 'proxy';
+type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
 
@@ -35,6 +35,10 @@ const AGENT_REASONING_OPTIONS = [
 
 function slugifyAgentId(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+}
+
+function slugifyTeamId(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'team';
 }
 
 function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
@@ -76,9 +80,10 @@ type Props = {
   onClose: () => void;
   onSaved: (settings: ModelSettings) => void;
   onAgentsSaved: (settings: AgentSettings) => void;
+  onTeamsSaved: (settings: TeamSettings) => void;
 };
 
-export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved }: Props) {
+export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -107,11 +112,14 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
-  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ defaultAgentId: 'main', items: [] });
+  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
   const [activeAgentId, setActiveAgentId] = useState('main');
   const [agentSaving, setAgentSaving] = useState(false);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
+  const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
+  const [activeTeamId, setActiveTeamId] = useState('dev');
+  const [teamSaving, setTeamSaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
@@ -122,7 +130,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedAgentRef = useRef('');
+  const savedTeamRef = useRef('');
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
+  const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
@@ -287,7 +297,14 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       .then((settings) => {
         setAgentSettings(settings);
         savedAgentRef.current = JSON.stringify(settings);
-        setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
+        setActiveAgentId(settings.items[0]?.id || 'main');
+      })
+      .catch((caught) => setError(String(caught)));
+    loadTeamSettings()
+      .then((settings) => {
+        setTeamSettings(settings);
+        savedTeamRef.current = JSON.stringify(settings);
+        setActiveTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       })
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
@@ -562,13 +579,12 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
   function updateActiveAgent(patch: Partial<AgentConfig>) {
     const active = activeAgent();
-    if (!active) {
+    if (!active || active.builtIn) {
       return;
     }
     const previousID = active.id;
     setAgentSettings((current) => ({
       ...current,
-      defaultAgentId: patch.id !== undefined && current.defaultAgentId === previousID ? patch.id : current.defaultAgentId,
       items: current.items.map((agent) => agent.id === previousID ? { ...agent, ...patch } : agent),
     }));
     if (patch.id !== undefined) {
@@ -625,26 +641,10 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
         return current;
       }
       if (activeAgentId === id) {
-        const nextActive = agent.id === current.defaultAgentId ? next[0].id : current.defaultAgentId || next[0].id;
-        setActiveAgentId(nextActive);
-      }
-      if (current.defaultAgentId === id) {
-        return { ...current, defaultAgentId: next[0].id, items: next };
+        setActiveAgentId(next[0].id);
       }
       return { ...current, items: next };
     });
-  }
-
-  function setActiveAgentAsDefault() {
-    const active = activeAgent();
-    if (!active) {
-      return;
-    }
-    setAgentSettings((current) => ({
-      ...current,
-      defaultAgentId: active.id,
-      items: current.items.map((agent) => agent.id === active.id ? { ...agent, enabled: true } : agent),
-    }));
   }
 
   function updateActiveAgentToolbox(key: keyof AgentConfig['toolbox'], value: string, enabled: boolean) {
@@ -667,7 +667,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       const settings = await saveAgentSettings(withDefaultAgentPromptSource(agentSettings));
       setAgentSettings(settings);
       savedAgentRef.current = JSON.stringify(settings);
-      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.defaultAgentId || settings.items[0]?.id || 'main';
+      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
       setMessage('Agent 设置已保存');
@@ -678,26 +678,121 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     }
   }
 
-  const [resettingAgents, setResettingAgents] = useState(false);
+  function activeTeam() {
+    return teamSettings.items.find((team) => team.id === activeTeamId) ?? teamSettings.items[0];
+  }
 
-  async function handleResetAgents() {
-    if (!window.confirm('确定要恢复默认 Agent 配置吗？这将覆盖所有对内置 Agent 的修改。')) {
+  function nextTeamId(base: string) {
+    const root = slugifyTeamId(base);
+    const used = new Set(teamSettings.items.map((team) => team.id));
+    if (!used.has(root)) {
+      return root;
+    }
+    for (let index = 2; ; index += 1) {
+      const candidate = `${root}-${index}`;
+      if (!used.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  function updateActiveTeam(patch: Partial<TeamConfig>) {
+    const active = activeTeam();
+    if (!active || active.builtIn) {
       return;
     }
-    setResettingAgents(true);
+    const previousID = active.id;
+    setTeamSettings((current) => ({
+      ...current,
+      defaultTeamId: patch.id !== undefined && current.defaultTeamId === previousID ? patch.id : current.defaultTeamId,
+      items: current.items.map((team) => team.id === previousID ? { ...team, ...patch } : team),
+    }));
+    if (patch.id !== undefined) {
+      setActiveTeamId(patch.id);
+    }
+  }
+
+  function createTeam() {
+    const firstAgent = agentSettings.items.find((agent) => agent.enabled)?.id || agentSettings.items[0]?.id || 'main';
+    const id = nextTeamId('team');
+    const next: TeamConfig = {
+      id,
+      name: 'New Team',
+      description: '',
+      collaborationProtocol: '',
+      builtIn: false,
+      enabled: true,
+      defaultAgentId: firstAgent,
+      agents: [{ type: firstAgent }],
+    };
+    setTeamSettings((current) => ({ ...current, items: [...current.items, next] }));
+    setActiveTeamId(id);
+  }
+
+  function removeTeam(id: string) {
+    setTeamSettings((current) => {
+      const team = current.items.find((item) => item.id === id);
+      if (!team || team.builtIn) {
+        return current;
+      }
+      const next = current.items.filter((item) => item.id !== id);
+      if (next.length === 0) {
+        return current;
+      }
+      if (activeTeamId === id) {
+        setActiveTeamId(next[0].id);
+      }
+      const defaultTeamId = current.defaultTeamId === id ? next[0].id : current.defaultTeamId;
+      return { ...current, defaultTeamId, items: next };
+    });
+  }
+
+  function setActiveTeamAsDefault() {
+    const active = activeTeam();
+    if (!active) {
+      return;
+    }
+    setTeamSettings((current) => ({
+      ...current,
+      defaultTeamId: active.id,
+      items: current.items.map((team) => team.id === active.id ? { ...team, enabled: true } : team),
+    }));
+  }
+
+  function addAgentToActiveTeam(agentType: string) {
+    const active = activeTeam();
+    if (!active || active.builtIn || active.agents.some((agent) => agent.type === agentType)) {
+      return;
+    }
+    updateActiveTeam({ agents: [...active.agents, { type: agentType }] });
+  }
+
+  function removeAgentFromActiveTeam(agentType: string) {
+    const active = activeTeam();
+    if (!active || active.builtIn || active.agents.length <= 1) {
+      return;
+    }
+    const nextAgents = active.agents.filter((agent) => agent.type !== agentType);
+    const nextDefault = active.defaultAgentId === agentType ? nextAgents[0]?.type || '' : active.defaultAgentId;
+    updateActiveTeam({ agents: nextAgents, defaultAgentId: nextDefault });
+  }
+
+  async function submitTeams(event: FormEvent) {
+    event.preventDefault();
+    setTeamSaving(true);
     setError('');
     setMessage('');
     try {
-      const settings = await resetAgentSettings();
-      setAgentSettings(settings);
-      savedAgentRef.current = JSON.stringify(settings);
-      setActiveAgentId(settings.defaultAgentId || settings.items[0]?.id || 'main');
-      onAgentsSaved(settings);
-      setMessage('Agent 配置已恢复为默认');
+      const settings = await saveTeamSettings(teamSettings);
+      setTeamSettings(settings);
+      savedTeamRef.current = JSON.stringify(settings);
+      setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
+      onTeamsSaved(settings);
+      setMessage('团队设置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
-      setResettingAgents(false);
+      setTeamSaving(false);
     }
   }
 
@@ -764,6 +859,10 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       submitAgents(event);
       return;
     }
+    if (tab === 'teams') {
+      submitTeams(event);
+      return;
+    }
     if (tab === 'model') {
       submit(event);
       return;
@@ -773,6 +872,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
   const activeMcp = activeMcpServer();
   const activeAgentConfig = activeAgent();
+  const activeTeamConfig = activeTeam();
+  const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
+  const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agents.some((member) => member.type === agent.id));
   const weixin = channels.find((channel) => channel.id === 'weixin');
   const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
   const defaultProviderModelOptions = (() => {
@@ -868,6 +970,14 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
               <span>Agent</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'teams' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('teams'); setError(''); setMessage(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 21a5 5 0 0 1 10 0M13 21a4 4 0 0 1 8 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>团队</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'proxy' ? ' active' : ''}`}
@@ -1226,13 +1336,13 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                           }}
                         >
                           <span>{agent.name}</span>
-                          <em>{agent.id === agentSettings.defaultAgentId ? '默认' : agent.enabled ? '启用' : '停用'}</em>
+                          <em>{agent.builtIn ? '内置' : agent.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"
                           type="button"
                           onClick={() => removeAgent(agent.id)}
-                          disabled={agentSettings.items.length <= 1}
+                          disabled={agent.builtIn || agentSettings.items.length <= 1}
                           aria-label={`删除 Agent ${agent.name}`}
                           title="删除 Agent"
                         >
@@ -1245,9 +1355,6 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
                       + 新建 Agent
                     </button>
-                    <button className="add-provider-button agent-reset-button" type="button" onClick={handleResetAgents}>
-                      恢复默认配置
-                    </button>
                   </div>
 
                   {activeAgentConfig && (
@@ -1255,33 +1362,23 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       <div className="settings-row">
                         <label className="field">
                           <span>名称</span>
-                          <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} />
+                          <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} disabled={activeAgentConfig.builtIn} />
                         </label>
                         <label className="field mcp-enabled-field">
                           <span>启用</span>
-                          <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.id === agentSettings.defaultAgentId} />
+                          <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.builtIn} />
                         </label>
-                      </div>
-
-                      <div className="agent-default-row">
-                        <div>
-                          <strong>{activeAgentConfig.id === agentSettings.defaultAgentId ? '当前默认 Agent' : '可设为默认 Agent'}</strong>
-                          <span>新会话和未指定 Agent 的消息会发送给默认 Agent。</span>
-                        </div>
-                        <button className="secondary-button" type="button" onClick={setActiveAgentAsDefault} disabled={activeAgentConfig.id === agentSettings.defaultAgentId}>
-                          设为默认
-                        </button>
                       </div>
 
                       <label className="field">
                         <span>描述</span>
-                        <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} />
+                        <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} disabled={activeAgentConfig.builtIn} />
                       </label>
 
                       <div className="settings-row agent-model-row">
                         <label className="field">
                           <span>模型</span>
-                          <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })}>
+                          <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })} disabled={activeAgentConfig.builtIn}>
                             <option value="">使用全局默认模型</option>
                             {agentModelOptions.map((option) => (
                               <option key={option} value={option}>{option}</option>
@@ -1290,7 +1387,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                         </label>
                         <label className="field">
                           <span>思考</span>
-                          <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })}>
+                          <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })} disabled={activeAgentConfig.builtIn}>
                             {AGENT_REASONING_OPTIONS.map((option) => (
                               <option key={option.value || 'default'} value={option.value}>{option.label}</option>
                             ))}
@@ -1302,7 +1399,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                         <span>系统提示词</span>
                         <div className="agent-prompt-config">
                           <pre>{activeAgentConfig.systemPrompt || '未配置系统提示词'}</pre>
-                          <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)}>
+                          <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)} disabled={activeAgentConfig.builtIn}>
                             配置
                           </button>
                         </div>
@@ -1315,7 +1412,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                               <span>{row.label}</span>
                               <em>{row.total > 0 ? `${row.selected}/${row.total} 已启用` : '暂无可配置项'}</em>
                             </div>
-                            <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)}>
+                            <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)} disabled={activeAgentConfig.builtIn}>
                               配置
                             </button>
                           </div>
@@ -1325,6 +1422,137 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       <div className="settings-actions">
                         <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
                           {agentSaving ? '保存中...' : '保存 Agent 设置'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+              </div>
+            )}
+
+            {tab === 'teams' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">团队配置</h3>
+                <p className="settings-section-desc">选择新建会话默认使用的团队，并用 Agent 类型组合自定义团队。</p>
+
+                <div className="provider-settings-layout">
+                  <div className="provider-list">
+                    {teamSettings.items.map((team) => (
+                      <div
+                        className={team.id === activeTeamConfig?.id ? 'provider-item active' : 'provider-item'}
+                        key={team.id}
+                      >
+                        <button
+                          className="provider-select-button"
+                          type="button"
+                          onClick={() => setActiveTeamId(team.id)}
+                        >
+                          <span>{team.name}</span>
+                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
+                        </button>
+                        <button
+                          className="provider-delete-button"
+                          type="button"
+                          onClick={() => removeTeam(team.id)}
+                          disabled={team.builtIn || teamSettings.items.length <= 1}
+                          aria-label={`删除团队 ${team.name}`}
+                          title="删除团队"
+                        >
+                          <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
+                    <button className="add-provider-button agent-create-button" type="button" onClick={createTeam}>
+                      + 新建团队
+                    </button>
+                  </div>
+
+                  {activeTeamConfig && (
+                    <div className="provider-editor agent-editor team-editor">
+                      <div className="settings-row">
+                        <label className="field">
+                          <span>名称</span>
+                          <input value={activeTeamConfig.name} onChange={(event) => updateActiveTeam({ name: event.target.value })} disabled={activeTeamConfig.builtIn} />
+                        </label>
+                        <label className="field mcp-enabled-field">
+                          <span>启用</span>
+                          <input type="checkbox" checked={activeTeamConfig.enabled} onChange={(event) => updateActiveTeam({ enabled: event.target.checked })} disabled={activeTeamConfig.builtIn || activeTeamConfig.id === teamSettings.defaultTeamId} />
+                        </label>
+                      </div>
+
+                      <div className="agent-default-row">
+                        <div>
+                          <strong>{activeTeamConfig.id === teamSettings.defaultTeamId ? '当前默认团队' : '可设为默认团队'}</strong>
+                          <span>新建会话未指定团队时会使用默认团队。</span>
+                        </div>
+                        <button className="secondary-button" type="button" onClick={setActiveTeamAsDefault} disabled={activeTeamConfig.id === teamSettings.defaultTeamId}>
+                          设为默认
+                        </button>
+                      </div>
+
+                      <label className="field">
+                        <span>描述</span>
+                        <input value={activeTeamConfig.description} onChange={(event) => updateActiveTeam({ description: event.target.value })} disabled={activeTeamConfig.builtIn} />
+                      </label>
+
+                      <label className="field">
+                        <span>协作协议</span>
+                        <textarea
+                          className="team-protocol-textarea"
+                          value={activeTeamConfig.collaborationProtocol || ''}
+                          onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
+                          disabled={activeTeamConfig.builtIn}
+                          placeholder="描述团队成员如何分工、何时邀请其他 Agent、如何同步结果。"
+                        />
+                      </label>
+
+                      <label className="field">
+                        <span>入口 Agent</span>
+                        <select value={activeTeamConfig.defaultAgentId} onChange={(event) => updateActiveTeam({ defaultAgentId: event.target.value })} disabled={activeTeamConfig.builtIn}>
+                          {activeTeamConfig.agents.map((member) => {
+                            const agent = agentSettings.items.find((item) => item.id === member.type);
+                            return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
+                          })}
+                        </select>
+                      </label>
+
+                      <div className="agent-toolbox-panel team-member-panel">
+                        {activeTeamConfig.agents.map((member) => {
+                          const agent = agentSettings.items.find((item) => item.id === member.type);
+                          return (
+                            <div className="agent-toolbox-row" key={member.type}>
+                              <div>
+                                <span>{agent?.name || member.type}</span>
+                                <em>{member.type === activeTeamConfig.defaultAgentId ? '入口' : member.type}</em>
+                              </div>
+                              <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agents.length <= 1}>
+                                移除
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
+                        <label className="field">
+                          <span>添加 Agent</span>
+                          <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
+                            <option value="">选择 Agent</option>
+                            {availableTeamAgents.map((agent) => (
+                              <option key={agent.id} value={agent.id}>{agent.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
+                      <div className="settings-actions">
+                        <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving}>
+                          {teamSaving ? '保存中...' : '保存团队设置'}
                         </button>
                       </div>
                     </div>

@@ -39,7 +39,7 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conversation.Title != "微信机器人 DM" || conversation.DefaultAgentID != "main" || conversation.WorkspacePath == "" {
+	if conversation.Title != "微信机器人 DM" || conversation.Team.DefaultAgentID != "main" || conversation.WorkspacePath == "" {
 		t.Fatalf("conversation = %#v", conversation)
 	}
 	messages, err := memStore.ListMessages(t.Context(), result.ConversationID)

@@ -12,6 +12,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/teammanager"
 )
 
 // RouteResult 描述一条外部消息的路由结果。
@@ -76,7 +77,7 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		if err != nil {
 			return RouteResult{}, err
 		}
-		conversation := newChannelConversation(message, resolvedWorkspace)
+		conversation := r.newChannelConversation(ctx, message, resolvedWorkspace)
 		if err := r.store.CreateConversation(ctx, conversation); err != nil {
 			return RouteResult{}, err
 		}
@@ -99,9 +100,9 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 	initialSettings.Channels, _ = MarkSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
 	if err := r.store.SaveSettings(ctx, initialSettings); err != nil {
 		return RouteResult{}, err
-		}
-		runID := domain.NewID("run")
-		if r.StartRun != nil {
+	}
+	runID := domain.NewID("run")
+	if r.StartRun != nil {
 		r.StartRun(runID, runtime.RunInput{
 			RunID:              runID,
 			ConversationID:     binding.ConversationID,
@@ -198,20 +199,15 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	}
 
 	now := time.Now().UTC()
+	conversationTeam := r.defaultConversationTeam(ctx, now)
 	conversation := domain.Conversation{
-		ID:                domain.NewID("conv"),
-		Title:             channelConversationTitle(message),
-		ThreadID:          domain.NewID("thread"),
-		DefaultAgentID:    "main",
-		WorkspacePath:     resolvedWorkspace,
-		Agents: []domain.ConversationAgent{{
-			ID:        "main",
-			Type:      "main",
-			Name:      "Main",
-			InvitedAt: now,
-		}},
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:            domain.NewID("conv"),
+		Title:         channelConversationTitle(message),
+		ThreadID:      domain.NewID("thread"),
+		Team:          conversationTeam,
+		WorkspacePath: resolvedWorkspace,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := r.store.CreateConversation(ctx, conversation); err != nil {
 		return "", fmt.Errorf("创建会话失败: %w", err)
@@ -321,22 +317,38 @@ func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {
 	return lock
 }
 
-func newChannelConversation(message ChannelMessage, workspacePath string) domain.Conversation {
+func (r *Router) newChannelConversation(ctx context.Context, message ChannelMessage, workspacePath string) domain.Conversation {
 	now := time.Now().UTC()
 	return domain.Conversation{
-		ID:             domain.NewID("conv"),
-		Title:          channelConversationTitle(message),
-		ThreadID:       domain.NewID("thread"),
-		DefaultAgentID: "main",
-		WorkspacePath:  workspacePath,
+		ID:            domain.NewID("conv"),
+		Title:         channelConversationTitle(message),
+		ThreadID:      domain.NewID("thread"),
+		Team:          r.defaultConversationTeam(ctx, now),
+		WorkspacePath: workspacePath,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+}
+
+func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) domain.ConversationTeam {
+	manager := teammanager.New(r.store)
+	config, err := manager.Resolve(ctx, "")
+	if err == nil {
+		if team, err := manager.ConversationTeamFromConfig(ctx, config, now); err == nil {
+			return team
+		}
+	}
+	return domain.ConversationTeam{
+		ID:                    "dev",
+		Name:                  "开发团队",
+		CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
+		DefaultAgentID:        "main",
 		Agents: []domain.ConversationAgent{{
 			ID:        "main",
 			Type:      "main",
 			Name:      "Main",
 			InvitedAt: now,
 		}},
-		CreatedAt: now,
-		UpdatedAt: now,
 	}
 }
 

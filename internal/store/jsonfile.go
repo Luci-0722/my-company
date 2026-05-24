@@ -595,15 +595,16 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if strings.TrimSpace(settings.Channels.DefaultWorkspacePath) == "" {
 		settings.Channels.DefaultWorkspacePath = defaults.Channels.DefaultWorkspacePath
 	}
-	settings.Agents.Items = mergeDefaultAgents(settings.Agents.Items)
-	if settings.Agents.DefaultAgentID == "" {
-		settings.Agents.DefaultAgentID = "main"
+	settings.Agents.Items = mergeBuiltInAgents(settings.Agents.Items)
+	settings.Teams.Items = mergeBuiltInTeams(settings.Teams.Items)
+	if settings.Teams.DefaultTeamID == "" || !enabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
+		settings.Teams.DefaultTeamID = firstEnabledTeamID(settings.Teams.Items)
 	}
 	return settings
 }
 
-func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
-	defaults := resources.DefaultAgentConfigs()
+func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
+	defaults := resources.BuiltInAgentConfigs()
 	if len(items) == 0 {
 		return defaults
 	}
@@ -619,6 +620,16 @@ func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
 			seen[item.BuiltInKey] = true
 		}
 		seen[item.ID] = true
+		if item.BuiltIn {
+			key := item.BuiltInKey
+			if key == "" {
+				key = item.ID
+			}
+			if builtin, ok := defaultByKey[key]; ok {
+				out[index] = builtin
+				continue
+			}
+		}
 		defaultToolbox := domain.AgentToolboxConfig{}
 		if defaultAgent, ok := defaultByKey[item.BuiltInKey]; ok {
 			defaultToolbox = defaultAgent.Toolbox
@@ -632,6 +643,60 @@ func mergeDefaultAgents(items []domain.AgentConfig) []domain.AgentConfig {
 		out = append(out, item)
 	}
 	return out
+}
+
+func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
+	defaults := resources.BuiltInTeamConfigs()
+	if len(items) == 0 {
+		return defaults
+	}
+	defaultByKey := make(map[string]domain.TeamConfig, len(defaults))
+	for _, item := range defaults {
+		defaultByKey[item.BuiltInKey] = item
+		defaultByKey[item.ID] = item
+	}
+	seen := make(map[string]bool, len(items))
+	out := append([]domain.TeamConfig(nil), items...)
+	for index, item := range out {
+		if item.BuiltInKey != "" {
+			seen[item.BuiltInKey] = true
+		}
+		seen[item.ID] = true
+		if item.BuiltIn {
+			key := item.BuiltInKey
+			if key == "" {
+				key = item.ID
+			}
+			if builtin, ok := defaultByKey[key]; ok {
+				out[index] = builtin
+			}
+		}
+	}
+	for _, item := range defaults {
+		if seen[item.BuiltInKey] || seen[item.ID] {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func enabledTeamExists(items []domain.TeamConfig, id string) bool {
+	for _, item := range items {
+		if item.ID == id && item.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+func firstEnabledTeamID(items []domain.TeamConfig) string {
+	for _, item := range items {
+		if item.Enabled {
+			return item.ID
+		}
+	}
+	return ""
 }
 
 func normalizeAgentToolbox(current domain.AgentToolboxConfig, defaults domain.AgentToolboxConfig) domain.AgentToolboxConfig {

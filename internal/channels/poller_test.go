@@ -93,7 +93,7 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Channels = ConnectWeixinWithClient(t.Context(), settings.Channels, "token-1", WeixinClient{})
-	settings.Agents.DefaultAgentID = "main"
+	settings.Teams.DefaultTeamID = "dev"
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Agents.DefaultAgentID = "explorer"
+	settings.Teams.DefaultTeamID = "dev"
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +131,8 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.Agents.DefaultAgentID != "explorer" {
-		t.Fatalf("default agent overwritten = %q", settings.Agents.DefaultAgentID)
+	if settings.Teams.DefaultTeamID != "dev" {
+		t.Fatalf("default team overwritten = %q", settings.Teams.DefaultTeamID)
 	}
 	if got := WeixinUpdateCursor(settings.Channels); got != "cursor-2" {
 		t.Fatalf("cursor = %q", got)

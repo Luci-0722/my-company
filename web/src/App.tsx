@@ -10,6 +10,7 @@ import {
   listConversations,
   loadAgentSettings,
   loadModelSettings,
+  loadTeamSettings,
   listPermissions,
   listWorkspaceOptions,
   loadConversation,
@@ -23,7 +24,7 @@ import { Composer, type ContextUsage } from './components/Composer';
 import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { SettingsPanel } from './components/SettingsPanel';
-import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
 
 type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
@@ -530,7 +531,8 @@ function App() {
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
-  const [defaultAgentId, setDefaultAgentId] = useState('main');
+  const [defaultTeamId, setDefaultTeamId] = useState('dev');
+  const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
@@ -606,8 +608,13 @@ function App() {
     refreshWorkspaceOptions().catch((caught) => setError(String(caught)));
     loadAgentSettings()
       .then((settings) => {
-        setDefaultAgentId(settings.defaultAgentId);
-        setActiveAgentId(settings.defaultAgentId);
+        setActiveAgentId(settings.items[0]?.id || 'main');
+      })
+      .catch((caught) => setError(String(caught)));
+    loadTeamSettings()
+      .then((settings) => {
+        setTeamOptions(settings.items.filter((team) => team.enabled));
+        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       })
       .catch((caught) => setError(String(caught)));
     loadModelSettings()
@@ -687,7 +694,7 @@ function App() {
           writeCachedContextUsage(conversationId, replayed.contextUsage);
         }
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
-        setActiveAgentId(selectConversationAgent(payload.conversation.agents || [], payload.conversation.defaultAgentId || defaultAgentId));
+        setActiveAgentId(selectConversationAgent(payload.conversation.team?.agents || [], payload.conversation.team?.defaultAgentId || 'main'));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
@@ -708,15 +715,15 @@ function App() {
           setError(String(caught));
         }
       });
-  }, [activeId, defaultAgentId]);
+  }, [activeId]);
 
-  async function startConversation(workspacePath: string) {
-    const conversation = await createConversation(workspacePath, defaultAgentId);
+  async function startConversation(workspacePath: string, teamId = defaultTeamId) {
+    const conversation = await createConversation(workspacePath, teamId);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
     setContextUsage(null);
-    setActiveAgentId(selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId));
+    setActiveAgentId(selectConversationAgent(conversation.team?.agents || [], conversation.team?.defaultAgentId || 'main'));
     setScrollToBottomKey((current) => current + 1);
     assistantItemId.current = null;
     setNewConversationOpen(false);
@@ -761,7 +768,7 @@ function App() {
         if (!nextActive) {
           setItems([]);
           setContextUsage(null);
-          setActiveAgentId(defaultAgentId);
+          setActiveAgentId('main');
           assistantItemId.current = null;
         }
       }
@@ -1042,11 +1049,11 @@ function App() {
     let conversationId = activeId;
     let targetAgentId = agentSelectValue;
     if (!conversationId) {
-      const conversation = await createConversation(defaultWorkspacePath, defaultAgentId);
+      const conversation = await createConversation(defaultWorkspacePath, defaultTeamId);
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
-      targetAgentId = selectConversationAgent(conversation.agents || [], conversation.defaultAgentId || defaultAgentId);
+      targetAgentId = selectConversationAgent(conversation.team?.agents || [], conversation.team?.defaultAgentId || 'main');
       setActiveAgentId(targetAgentId);
     }
     assistantItemId.current = null;
@@ -1122,7 +1129,7 @@ function App() {
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
     [activeId, conversations],
   );
-  const conversationAgents = activeConversation?.agents || [];
+  const conversationAgents = activeConversation?.team?.agents || [];
   const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
   useEffect(() => {
     if (activeConversation && agentSelectValue !== activeAgentId) {
@@ -1184,8 +1191,11 @@ function App() {
           setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         }}
         onAgentsSaved={(settings) => {
-          setDefaultAgentId(settings.defaultAgentId);
-          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.defaultAgentId);
+          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
+        }}
+        onTeamsSaved={(settings) => {
+          setTeamOptions(settings.items.filter((team) => team.enabled));
+          setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
         }}
       />
     );
@@ -1222,8 +1232,10 @@ function App() {
         open={newConversationOpen}
         workspaceOptions={workspaceOptions}
         defaultWorkspacePath={defaultWorkspacePath}
+        teams={teamOptions}
+        defaultTeamId={defaultTeamId}
         onCancel={() => setNewConversationOpen(false)}
-        onCreate={(workspacePath) => startConversation(workspacePath).catch((caught) => setError(String(caught)))}
+        onCreate={(workspacePath, teamId) => startConversation(workspacePath, teamId).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
       <main className="workspace">

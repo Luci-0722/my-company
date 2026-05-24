@@ -106,8 +106,8 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 			t.Fatalf("expected normalized settings to contain Agent %q: %#v", id, got.Agents.Items)
 		}
 	}
-	if got.Agents.Items[0].Name != "Custom Main" || got.Agents.Items[1].Name != "Custom Explorer" {
-		t.Fatalf("existing Agent configs should be preserved: %#v", got.Agents.Items[:2])
+	if got.Agents.Items[0].Name == "Custom Main" || got.Agents.Items[1].Name == "Custom Explorer" {
+		t.Fatalf("builtin Agent configs should be refreshed from bundled metadata: %#v", got.Agents.Items[:2])
 	}
 }
 

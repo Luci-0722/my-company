@@ -21,13 +21,18 @@ func BenchmarkJSONFileStoreAppendDeltaEvent(b *testing.B) {
 	runID := domain.ID("run-bench")
 	now := time.Now().UTC()
 	if err := s.CreateConversation(ctx, domain.Conversation{
-		ID:             conversationID,
-		Title:          "benchmark",
-		ThreadID:       "thread-bench",
-		DefaultAgentID: "main",
-		WorkspacePath:  b.TempDir(),
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:       conversationID,
+		Title:    "benchmark",
+		ThreadID: "thread-bench",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents:         []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}},
+		},
+		WorkspacePath: b.TempDir(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}); err != nil {
 		b.Fatal(err)
 	}
@@ -69,13 +74,18 @@ func BenchmarkSQLiteStoreAppendDeltaEvent(b *testing.B) {
 	runID := domain.ID("run-bench")
 	now := time.Now().UTC()
 	if err := s.CreateConversation(ctx, domain.Conversation{
-		ID:             conversationID,
-		Title:          "benchmark",
-		ThreadID:       "thread-bench",
-		DefaultAgentID: "main",
-		WorkspacePath:  b.TempDir(),
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:       conversationID,
+		Title:    "benchmark",
+		ThreadID: "thread-bench",
+		Team: domain.ConversationTeam{
+			ID:             "dev",
+			Name:           "开发团队",
+			DefaultAgentID: "main",
+			Agents:         []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}},
+		},
+		WorkspacePath: b.TempDir(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}); err != nil {
 		b.Fatal(err)
 	}

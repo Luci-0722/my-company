@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { WorkspaceOption } from '../types/events';
+import type { TeamConfig, WorkspaceOption } from '../types/events';
 
 type Props = {
   open: boolean;
   workspaceOptions: WorkspaceOption[];
   defaultWorkspacePath: string;
+  teams: TeamConfig[];
+  defaultTeamId: string;
   onCancel: () => void;
-  onCreate: (workspacePath: string) => void;
+  onCreate: (workspacePath: string, teamId: string) => void;
   onPickDirectory: (initialPath: string) => Promise<string | null>;
 };
 
@@ -15,18 +17,20 @@ function pathLabel(path: string): string {
   return parts.at(-1) || path;
 }
 
-export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, onCancel, onCreate, onPickDirectory }: Props) {
+export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, teams, defaultTeamId, onCancel, onCreate, onPickDirectory }: Props) {
   const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
+  const [teamId, setTeamId] = useState(defaultTeamId);
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setWorkspacePath(defaultWorkspacePath);
+      setTeamId(defaultTeamId || teams[0]?.id || '');
       setPickError(null);
       setPicking(false);
     }
-  }, [defaultWorkspacePath, open]);
+  }, [defaultTeamId, defaultWorkspacePath, open, teams]);
 
   const normalizedOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -44,7 +48,8 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   }
 
   const selectedPath = workspacePath.trim();
-  const canCreate = selectedPath.length > 0;
+  const selectedTeamId = teamId.trim() || defaultTeamId || teams[0]?.id || '';
+  const canCreate = selectedPath.length > 0 && selectedTeamId.length > 0;
 
   async function chooseDirectory() {
     setPicking(true);
@@ -72,7 +77,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         onSubmit={(event) => {
           event.preventDefault();
           if (canCreate) {
-            onCreate(selectedPath);
+            onCreate(selectedPath, selectedTeamId);
           }
         }}
       >
@@ -83,6 +88,18 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
           </button>
         </div>
         <div className="dialog-body">
+          <section className="project-section">
+            <label htmlFor="conversation-team">团队</label>
+            <select
+              id="conversation-team"
+              value={selectedTeamId}
+              onChange={(event) => setTeamId(event.target.value)}
+            >
+              {teams.map((team) => (
+                <option key={team.id} value={team.id}>{team.name}</option>
+              ))}
+            </select>
+          </section>
           <section className="project-section">
             <label htmlFor="workspace-path">项目路径</label>
             <div className="workspace-picker">
