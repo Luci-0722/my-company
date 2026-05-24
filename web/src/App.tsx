@@ -1145,6 +1145,12 @@ function App() {
   );
   const activeAgentRunning = Boolean(runningRunByAgent[agentSelectValue] || '');
 
+  function conversationAgentLabel(agent: ConversationAgent) {
+    const name = agent.name?.trim() || agent.id;
+    const role = agent.type?.trim() || 'agent';
+    return `${name} - ${role}`;
+  }
+
   function selectOfficeAgent(agentId: string) {
     setActiveAgentId(agentId);
   }
@@ -1304,7 +1310,7 @@ function App() {
               <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
                 {conversationAgents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.name} · {agent.id}
+                    {conversationAgentLabel(agent)}
                   </option>
                 ))}
               </select>

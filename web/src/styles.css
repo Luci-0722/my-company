@@ -903,6 +903,32 @@ body.resizing-sidebar {
   line-height: 1.45;
 }
 
+.pixel-office-menu-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pixel-office-menu-actions button,
+.pixel-office-task-panel button {
+  border: 2px solid #0b1119;
+  background: #314059;
+  color: #ffffff;
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 30px;
+}
+
+.pixel-office-menu-actions button:hover,
+.pixel-office-menu-actions button:focus-visible,
+.pixel-office-task-panel button:hover,
+.pixel-office-task-panel button:focus-visible {
+  border-color: #ffd66d;
+  outline: 0;
+}
+
 .pixel-office-detail dl {
   display: grid;
   gap: 6px;
@@ -928,6 +954,51 @@ body.resizing-sidebar {
   color: #ffffff;
   font-size: 12px;
   line-height: 1.35;
+}
+
+.pixel-office-task-panel {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: 3;
+  display: grid;
+  width: min(360px, calc(100vw - 48px));
+  gap: 10px;
+  border: 4px solid #0b1119;
+  background: #202938;
+  color: #f6ecd8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 14px;
+}
+
+.pixel-office-task-panel > button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  min-height: 28px;
+}
+
+.pixel-office-task-panel strong {
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.pixel-office-task-panel p {
+  margin: 0;
+  color: #ffdf9d;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pixel-office-task-panel ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: #dfe8f5;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .agent-switcher {
