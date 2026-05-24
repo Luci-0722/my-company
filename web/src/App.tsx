@@ -23,6 +23,7 @@ import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
+import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
@@ -523,6 +524,7 @@ function App() {
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings'>('chat');
+  const [sessionView, setSessionView] = useState<'chat' | 'office'>('chat');
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
@@ -1143,6 +1145,10 @@ function App() {
   );
   const activeAgentRunning = Boolean(runningRunByAgent[agentSelectValue] || '');
 
+  function selectOfficeAgent(agentId: string) {
+    setActiveAgentId(agentId);
+  }
+
   function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     if (sidebarCollapsed) {
@@ -1263,6 +1269,22 @@ function App() {
             {activeTeamName && <div className="topbar-subtitle">团队：{activeTeamName}</div>}
           </div>
           <div className="topbar-actions">
+            <div className="view-toggle" role="group" aria-label="会话视图">
+              <button
+                className={sessionView === 'chat' ? 'active' : ''}
+                type="button"
+                onClick={() => setSessionView('chat')}
+              >
+                聊天
+              </button>
+              <button
+                className={sessionView === 'office' ? 'active' : ''}
+                type="button"
+                onClick={() => setSessionView('office')}
+              >
+                像素办公室
+              </button>
+            </div>
             <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>
             <div className="agent-switcher">
               <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
@@ -1277,7 +1299,18 @@ function App() {
         </header>
         {error && <div className="error-banner">{error}</div>}
         {compressing && <div className="compact-banner"><span /> 正在压缩上下文</div>}
-        <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+        {sessionView === 'office' ? (
+          <PixelOfficeScene
+            conversation={activeConversation}
+            items={items}
+            runningRunByAgent={runningRunByAgent}
+            selectedAgentId={agentSelectValue}
+            contextUsage={contextUsage}
+            onSelectAgent={selectOfficeAgent}
+          />
+        ) : (
+          <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+        )}
         <Composer
           disabled={false}
           running={activeAgentRunning}

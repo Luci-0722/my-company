@@ -744,6 +744,41 @@ body.resizing-sidebar {
   gap: 8px;
 }
 
+.view-toggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border, #d2d2ca);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+}
+
+.view-toggle button {
+  min-height: 32px;
+  border: 0;
+  border-right: 1px solid var(--border, #d2d2ca);
+  background: transparent;
+  color: var(--text-soft, #4f4f48);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 0 10px;
+}
+
+.view-toggle button:last-child {
+  border-right: 0;
+}
+
+.view-toggle button:hover,
+.view-toggle button:focus-visible {
+  background: color-mix(in srgb, var(--surface-soft) 75%, var(--surface));
+  outline: 0;
+}
+
+.view-toggle button.active {
+  background: var(--text, #242429);
+  color: var(--surface, #ffffff);
+}
+
 .app-version {
   display: inline-flex;
   align-items: center;
@@ -790,6 +825,170 @@ body.resizing-sidebar {
   gap: 12px;
   overflow: auto;
   padding: 22px 24px;
+}
+
+.pixel-office-view {
+  position: relative;
+  grid-area: timeline;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  min-height: 0;
+  overflow: hidden;
+  background: #12161d;
+}
+
+.pixel-office-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pixel-office-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.pixel-office-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 4px solid #0d1117;
+  background: #202733;
+  color: #f6ecd8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 18px;
+}
+
+.pixel-office-panel-title {
+  color: #ffd66d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pixel-office-panel p {
+  margin: 0;
+  color: #f8f1df;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.pixel-agent-detail {
+  display: grid;
+  gap: 10px;
+}
+
+.pixel-agent-task-list {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pixel-agent-task-list button {
+  display: grid;
+  gap: 4px;
+  border: 2px solid #344153;
+  background: #151b24;
+  color: #f6ecd8;
+  cursor: pointer;
+  padding: 8px;
+  text-align: left;
+}
+
+.pixel-agent-task-list button:hover,
+.pixel-agent-task-list button:focus-visible,
+.pixel-agent-task-list button.active {
+  border-color: #ffd66d;
+  outline: 0;
+}
+
+.pixel-agent-task-list strong {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.pixel-agent-task-list span {
+  color: #c6d0dc;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.pixel-agent-detail strong {
+  color: #ffffff;
+  font-size: 20px;
+}
+
+.pixel-agent-detail span {
+  width: fit-content;
+  border: 2px solid #344153;
+  background: #141a22;
+  color: #a9d37a;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+
+.pixel-agent-detail dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.pixel-agent-detail dl div {
+  display: grid;
+  gap: 3px;
+  border-top: 1px solid #344153;
+  padding-top: 8px;
+}
+
+.pixel-agent-detail dt {
+  color: #aab3c1;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pixel-agent-detail dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pixel-office-hover {
+  position: absolute;
+  left: 28px;
+  bottom: 24px;
+  z-index: 2;
+  display: grid;
+  max-width: min(360px, calc(100% - 340px));
+  gap: 5px;
+  border: 4px solid #0d1117;
+  background: #fff8e8;
+  color: #202733;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 12px 14px;
+}
+
+.pixel-office-hover strong {
+  font-size: 16px;
+}
+
+.pixel-office-hover span,
+.pixel-office-hover em {
+  color: #49605f;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.pixel-office-hover p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .agent-switcher {
@@ -3744,6 +3943,44 @@ button.composer-send:not(:disabled):hover {
 
   .composer {
     padding: 10px;
+  }
+
+  .topbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .topbar-actions {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .view-toggle {
+    flex: 1 1 190px;
+  }
+
+  .view-toggle button {
+    flex: 1;
+  }
+
+  .pixel-office-view {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(320px, 1fr) auto;
+  }
+
+  .pixel-office-panel {
+    max-height: 230px;
+    border-top: 4px solid #0d1117;
+    border-left: 0;
+    overflow: auto;
+  }
+
+  .pixel-office-hover {
+    right: 12px;
+    bottom: 250px;
+    left: 12px;
+    max-width: none;
   }
 
   .composer-toolbar {
