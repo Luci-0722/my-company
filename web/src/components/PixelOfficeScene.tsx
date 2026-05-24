@@ -164,6 +164,13 @@ function rect(parent: Container, x: number, y: number, width: number, height: nu
   return shape;
 }
 
+function pixel(parent: Container, x: number, y: number, width: number, height: number, color: number, alpha = 1) {
+  const shape = new Graphics();
+  shape.rect(Math.round(x), Math.round(y), width, height).fill({ color, alpha });
+  parent.addChild(shape);
+  return shape;
+}
+
 function text(parent: Container, value: string, x: number, y: number, size = 18, color = 0x1f252d, weight: 'normal' | 'bold' = 'bold') {
   const label = new Text({
     text: value,
@@ -247,6 +254,12 @@ function drawBackground(parent: Container) {
   for (let y = 292; y <= SCENE_HEIGHT; y += 48) floor.moveTo(0, y).lineTo(SCENE_WIDTH, y);
   floor.stroke({ color: 0xbeb4a8, width: 2, alpha: 0.82 });
   parent.addChild(floor);
+  for (let x = 96; x < SCENE_WIDTH - 96; x += 96) {
+    for (let y = 326; y < SCENE_HEIGHT - 70; y += 96) {
+      pixel(parent, x + ((x + y) % 3) * 8, y + ((x + y) % 5) * 5, 6, 6, 0xc7beb2, 0.45);
+      pixel(parent, x + 35, y + 22, 4, 4, 0xe3ddd4, 0.42);
+    }
+  }
   rect(parent, 0, 292, SCENE_WIDTH, 8, 0x9b8776, 0x705b4b);
 
   rect(parent, 48, 132, 82, 158, 0x333c4b, 0x1d2430);
@@ -258,6 +271,10 @@ function drawBackground(parent: Container) {
   drawWindow(parent, 170, 100);
   drawWindow(parent, 390, 100);
   drawPlant(parent, 444, 182, 1.1);
+  rect(parent, 456, 122, 54, 54, 0xd6c0a0, 0x6d5d4b);
+  rect(parent, 468, 134, 30, 30, 0xf4efe5, 0x6d5d4b);
+  pixel(parent, 482, 140, 4, 16, 0x2b313a);
+  pixel(parent, 486, 152, 12, 4, 0x2b313a);
   rect(parent, 540, 122, 208, 136, 0xf4efe5, 0x6d6871);
   text(parent, '今日任务', 562, 140, 18, 0x252833);
   text(parent, '1. 需求调研', 560, 174, 16, 0x252833, 'normal');
@@ -274,6 +291,7 @@ function drawBackground(parent: Container) {
   text(parent, 'DREAM', 1124, 204, 18, 0x1f252d);
   text(parent, 'WORK', 1128, 234, 18, 0x1f252d);
   rect(parent, 1210, 150, 52, 140, 0x4d9fd8, 0x2c668c);
+  for (let y = 164; y < 270; y += 22) pixel(parent, 1220, y, 32, 8, 0x9ed1ed, 0.65);
   rect(parent, 1270, 140, 100, 155, 0xc23c2d, 0x6b221c);
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 3; col += 1) {
@@ -297,15 +315,75 @@ function progress(parent: Container, x: number, y: number, width: number, ratio:
   rect(parent, x, y, Math.max(6, width * Math.min(Math.max(ratio, 0), 1)), 12, color, color);
 }
 
+function drawTeamIcon(parent: Container, x: number, y: number) {
+  pixel(parent, x + 14, y, 18, 14, 0xffd08a);
+  pixel(parent, x + 6, y + 14, 34, 22, 0xffd08a);
+  pixel(parent, x, y + 8, 12, 12, 0xffd08a);
+  pixel(parent, x + 34, y + 8, 12, 12, 0xffd08a);
+  pixel(parent, x + 8, y + 30, 10, 14, 0xf3ad5b);
+  pixel(parent, x + 28, y + 30, 10, 14, 0xf3ad5b);
+}
+
+function drawTrophyIcon(parent: Container, x: number, y: number) {
+  pixel(parent, x + 18, y + 6, 28, 28, 0xffc84d);
+  pixel(parent, x + 12, y + 10, 8, 16, 0xffd56e);
+  pixel(parent, x + 46, y + 10, 8, 16, 0xffd56e);
+  pixel(parent, x + 26, y + 34, 12, 16, 0xffc84d);
+  pixel(parent, x + 18, y + 50, 28, 8, 0xffc84d);
+  pixel(parent, x + 24, y + 14, 16, 6, 0xffef9c);
+}
+
+function drawBarsIcon(parent: Container, x: number, y: number) {
+  pixel(parent, x + 10, y + 42, 10, 16, 0xffd56e);
+  pixel(parent, x + 26, y + 30, 10, 28, 0xffd56e);
+  pixel(parent, x + 42, y + 14, 10, 44, 0xffd56e);
+  pixel(parent, x + 8, y + 58, 48, 4, 0xffef9c);
+}
+
+function drawGearIcon(parent: Container, x: number, y: number) {
+  pixel(parent, x + 22, y + 8, 18, 46, 0xf2f4f7);
+  pixel(parent, x + 8, y + 22, 46, 18, 0xf2f4f7);
+  pixel(parent, x + 14, y + 14, 34, 34, 0xf2f4f7);
+  pixel(parent, x + 24, y + 24, 14, 14, 0x202938);
+}
+
+function drawMenuIcon(parent: Container, x: number, y: number, kind: number) {
+  if (kind === 0) {
+    pixel(parent, x + 12, y + 10, 28, 34, 0xffcf62);
+    pixel(parent, x + 18, y + 4, 16, 10, 0xf4f0db);
+    pixel(parent, x + 18, y + 20, 20, 4, 0x5c4430);
+    pixel(parent, x + 18, y + 30, 20, 4, 0x5c4430);
+    return;
+  }
+  if (kind === 1) {
+    drawTeamIcon(parent, x + 5, y + 5);
+    return;
+  }
+  if (kind === 2) {
+    pixel(parent, x + 10, y + 8, 18, 38, 0xf1d28a);
+    pixel(parent, x + 30, y + 8, 18, 38, 0xf7e2a7);
+    pixel(parent, x + 14, y + 14, 10, 4, 0x5c4430);
+    pixel(parent, x + 34, y + 14, 10, 4, 0x5c4430);
+    return;
+  }
+  if (kind === 3) {
+    drawBarsIcon(parent, x, y - 8);
+    return;
+  }
+  pixel(parent, x + 16, y + 8, 28, 28, 0xdfe7f2);
+  pixel(parent, x + 10, y + 22, 40, 22, 0x85b6d6);
+  pixel(parent, x + 18, y + 26, 6, 6, 0x202938);
+  pixel(parent, x + 36, y + 26, 6, 6, 0x202938);
+  pixel(parent, x + 28, y, 4, 10, 0x85b6d6);
+}
+
 function drawHud(parent: Container, teamName: string, task: string, agentCount: number, contextUsage: ContextUsage | null, completedCount: number) {
   panel(parent, 16, 16, 276, 92);
   text(parent, 'Agent Teams', 94, 38, 23, 0xffffff);
   text(parent, `Lv. ${Math.max(1, agentCount + 3)}`, 34, 76, 17, 0xffffff);
   progress(parent, 95, 79, 72, agentCount / 12, 0x36a5ee);
   text(parent, `${agentCount * 400 + 700} / 4800`, 180, 72, 16, 0xd8dde7, 'normal');
-  rect(parent, 36, 36, 14, 22, 0xffd08a, 0x5a3a20);
-  rect(parent, 54, 36, 14, 22, 0xffd08a, 0x5a3a20);
-  rect(parent, 45, 28, 18, 18, 0xffd08a, 0x5a3a20);
+  drawTeamIcon(parent, 34, 36);
 
   panel(parent, 346, 16, 850, 78);
   text(parent, '团队效率', 378, 30, 16, 0xffffff);
@@ -326,11 +404,11 @@ function drawHud(parent: Container, teamName: string, task: string, agentCount: 
   text(parent, agentCount > 0 ? '高涨' : '待启动', 1100, 58, 24, 0x9bdd35);
 
   panel(parent, 1258, 18, 70, 70);
-  text(parent, '🏆', 1274, 36, 30, 0xffcf62);
+  drawTrophyIcon(parent, 1264, 24);
   panel(parent, 1350, 18, 70, 70);
-  text(parent, '▁▅█', 1360, 42, 26, 0xffcf62);
+  drawBarsIcon(parent, 1354, 24);
   panel(parent, 1442, 18, 70, 70);
-  text(parent, '⚙', 1460, 34, 34, 0xffffff);
+  drawGearIcon(parent, 1448, 22);
 }
 
 function drawBottomPanels(parent: Container, conversation: Conversation | null, task: string, data: AgentOfficeDatum[]) {
@@ -344,7 +422,7 @@ function drawBottomPanels(parent: Container, conversation: Conversation | null, 
   const labels = ['任务看板', '成员管理', '知识库', '数据报表', '智能助手'];
   labels.forEach((label, index) => {
     const x = 426 + index * 108;
-    text(parent, ['📋', '👥', '📖', '▂▆█', '🤖'][index], x, 892, 28, 0xffcf62);
+    drawMenuIcon(parent, x - 4, 892, index);
     text(parent, label, x - 8, 928, 15, 0xffffff);
     if (index > 0) rect(parent, x - 28, 890, 1, 44, 0x465268, 0x465268);
   });
@@ -377,6 +455,7 @@ function drawDesk(parent: Container, index: number) {
   rect(parent, -72, 88, 28, 42, 0x5a493d, 0x2f2824);
   rect(parent, 58, 88, 28, 42, 0x5a493d, 0x2f2824);
   rect(parent, -62, 38, 45, 44, 0xd8d4cb, 0x5d636d);
+  for (let x = -56; x < -24; x += 8) pixel(parent, x, 54, 5, 3, 0xb4bac0);
   rect(parent, -46, 80, 22, 9, 0x555a62, 0x30343b);
   rect(parent, 22, 36, 20, 34, 0x304d62, 0x1f2e3a);
   rect(parent, 48, 48, 18, 22, 0xf1f0e9, 0x8f8c83);
@@ -428,11 +507,16 @@ function drawAgentDesk(
   rect(group, -46, -12, 92, 10, 0x202838, 0x131922);
   rect(group, -28, -12, 54, 50, shirt, 0x2a2422);
   const head = rect(group, -34, -62, 64, 54, 0xf0bf88, 0x7a4b2b);
+  pixel(group, -24, -54, 12, 6, 0xffd1a1, 0.6);
+  pixel(group, 12, -54, 10, 6, 0xffd1a1, 0.55);
   rect(group, -42, -70, 80, 20, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
+  for (let hx = -36; hx < 30; hx += 16) pixel(group, hx, -50, 10, 8, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4]);
   rect(group, -46, -48, 14, 24, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
   rect(group, 28, -48, 14, 24, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
   rect(group, -20, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
   rect(group, 8, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
+  pixel(group, -28, -28, 8, 5, 0xee8f78, 0.75);
+  pixel(group, 22, -28, 8, 5, 0xee8f78, 0.75);
   if (index % 3 === 1) {
     rect(group, -28, -42, 12, 18, 0x1b2531, 0x111820);
     rect(group, 18, -42, 12, 18, 0x1b2531, 0x111820);
@@ -448,8 +532,12 @@ function drawAgentDesk(
   }
   const leftArm = rect(group, -50, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
   const rightArm = rect(group, 26, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
+  pixel(group, -46, 36, 16, 8, 0xf7c995);
+  pixel(group, 30, 36, 16, 8, 0xf7c995);
   const laptop = rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
   text(group, '●', -2, 42, 14, 0x7f8790);
+  pixel(group, -30, 76, 20, 8, 0x2e3440);
+  pixel(group, 10, 76, 20, 8, 0x2e3440);
   if (datum.mood === '听音乐') {
     text(group, '♫', 70, -74, 24, 0x8659d6);
     text(group, '♪', 92, -54, 20, 0x8659d6);
