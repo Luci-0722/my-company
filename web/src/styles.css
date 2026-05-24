@@ -381,10 +381,12 @@ body.resizing-sidebar {
 .conversation {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
+  row-gap: 2px;
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -393,7 +395,7 @@ body.resizing-sidebar {
   text-align: left;
 }
 
-.conversation span {
+.conversation-title {
   overflow: hidden;
   padding-left: 8px;
   text-overflow: ellipsis;
@@ -401,9 +403,24 @@ body.resizing-sidebar {
 }
 
 .conversation time {
+  grid-column: 2;
+  grid-row: 1;
   padding-right: 8px;
   color: #808078;
   font-size: 12px;
+  white-space: nowrap;
+}
+
+.conversation-team {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  overflow: hidden;
+  padding: 0 8px;
+  color: #8b8b83;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -693,6 +710,18 @@ body.resizing-sidebar {
   box-shadow: 0 0 0 2px #b8b8ae;
   white-space: normal;
   word-break: break-all;
+}
+
+.topbar-subtitle {
+  overflow: hidden;
+  max-width: 100%;
+  margin-top: 4px;
+  color: #7a7a72;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-toggle {
@@ -2824,7 +2853,7 @@ body.resizing-sidebar {
 }
 
 .conversation {
-  min-height: 36px;
+  min-height: 44px;
   color: var(--text-soft);
   font-size: 16px;
   font-weight: 650;
@@ -2833,6 +2862,11 @@ body.resizing-sidebar {
 .conversation time {
   color: var(--muted);
   font-size: 15px;
+}
+
+.conversation-team,
+.topbar-subtitle {
+  color: var(--muted);
 }
 
 .conversation-delete,

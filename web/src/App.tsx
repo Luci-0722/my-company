@@ -1129,6 +1129,7 @@ function App() {
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
     [activeId, conversations],
   );
+  const activeTeamName = activeConversation?.team?.name?.trim() || activeConversation?.team?.id || '';
   const conversationAgents = activeConversation?.team?.agents || [];
   const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
   useEffect(() => {
@@ -1259,6 +1260,7 @@ function App() {
                 }
               }}
             >{activeConversation?.title ?? '暂无对话'}</h1>
+            {activeTeamName && <div className="topbar-subtitle">团队：{activeTeamName}</div>}
           </div>
           <div className="topbar-actions">
             <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>

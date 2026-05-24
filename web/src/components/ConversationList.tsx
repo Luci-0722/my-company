@@ -58,6 +58,10 @@ function relativeTime(value: string) {
   return `${Math.floor(diffMs / month)} 个月`;
 }
 
+function conversationTeamName(conversation: Conversation) {
+  return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
+}
+
 function groupConversations(conversations: Conversation[], workspaceOptions: WorkspaceOption[]): ConversationGroup[] {
   const groups = new Map<string, ConversationGroup>();
   for (const workspace of workspaceOptions) {
@@ -183,8 +187,9 @@ export function ConversationList({
                 {visible.map((conversation) => (
                   <div className={conversation.id === activeId ? 'conversation-row active' : 'conversation-row'} key={conversation.id}>
                     <button className="conversation" type="button" onClick={() => onSelect(conversation.id)}>
-                      <span>{conversation.title}</span>
+                      <span className="conversation-title">{conversation.title}</span>
                       <time dateTime={conversation.updatedAt}>{relativeTime(conversation.updatedAt)}</time>
+                      <span className="conversation-team" title={`团队：${conversationTeamName(conversation)}`}>{conversationTeamName(conversation)}</span>
                     </button>
                     <button
                       className="conversation-delete"
