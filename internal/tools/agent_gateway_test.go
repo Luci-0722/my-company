@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -29,14 +28,14 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`id: explorer-[23456789abcdefghijkmnpqrstuvwxyz]{6}`).MatchString(inviteResult.Content) || !strings.Contains(inviteResult.Content, "type: explorer") {
+	if !strings.Contains(inviteResult.Content, "已招聘 Agent") || !strings.Contains(inviteResult.Content, "name: ") || !strings.Contains(inviteResult.Content, "type: explorer") {
 		t.Fatalf("invite result = %q", inviteResult.Content)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被 Agent") || !strings.Contains(messages[0].Content[0].Text, "拉入当前团队") {
+	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被") || !strings.Contains(messages[0].Content[0].Text, "招聘进入当前会话") {
 		t.Fatalf("invite system messages = %#v", messages)
 	}
 
@@ -44,7 +43,7 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"id=main; type=main", "type=explorer"} {
+	for _, want := range []string{"name=Main; type=main", "type=explorer"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
@@ -54,9 +53,15 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 func TestListAgentTypesReturnsEnabledAgentConfigs(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
 	exec := Execution{
-		Call:  domain.ToolCall{ID: "call-types", Name: ListAgentTypesToolName, Arguments: map[string]any{}},
-		Store: mem,
+		Call:         domain.ToolCall{ID: "call-types", Name: ListAgentTypesToolName, Arguments: map[string]any{}},
+		Conversation: conversation,
+		Store:        mem,
 	}
 	result, err := ListAgentTypesTool{}.Execute(ctx, exec)
 	if err != nil {
@@ -73,7 +78,7 @@ func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +106,8 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{
-		{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
-		{ID: "explorer-1", Type: "explorer", Name: "Explorer", InvitedAt: now},
+		{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
+		{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
 	})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -148,9 +153,9 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		Store:              mem,
 	}
 	sendResult, err := (SendAgentMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
-		"target_agent_id": "explorer-1",
-		"content":         "看一下目录",
-		"need_reply":      true,
+		"target_agent_name": "Explorer",
+		"content":           "看一下目录",
+		"need_reply":        true,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +183,7 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", InvitedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -219,12 +224,13 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:             "dev",
-			Name:           "开发团队",
-			DefaultAgentID: "main",
-			Agents:         agents,
+			ID:               "dev",
+			Name:             "开发团队",
+			DefaultAgentType: "main",
+			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}, {Type: "plan"}, {Type: "verification"}},
 		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		Participants: agents,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 }

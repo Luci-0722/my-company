@@ -2,8 +2,8 @@
 id: dev
 name: 开发团队
 description: 默认软件工程协作团队。
-defaultAgentId: main
-agents:
+defaultAgentType: main
+agentTypes:
   - main
   - explorer
   - plan

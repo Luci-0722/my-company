@@ -86,7 +86,7 @@ type TeamSettings struct {
 	Items         []TeamConfig `json:"items" yaml:"items"`
 }
 
-// TeamConfig 是一个可配置的会话团队，成员引用全局 Agent 类型。
+// TeamConfig 是一个可配置的会话团队，保存可招聘的全局 Agent 类型。
 type TeamConfig struct {
 	ID                    string            `json:"id" yaml:"id"`
 	Name                  string            `json:"name" yaml:"name"`
@@ -95,11 +95,11 @@ type TeamConfig struct {
 	BuiltIn               bool              `json:"builtIn" yaml:"builtIn"`
 	BuiltInKey            string            `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
 	Enabled               bool              `json:"enabled" yaml:"enabled"`
-	DefaultAgentID        string            `json:"defaultAgentId" yaml:"defaultAgentId"`
-	Agents                []TeamAgentConfig `json:"agents" yaml:"agents"`
+	DefaultAgentType      string            `json:"defaultAgentType" yaml:"defaultAgentType"`
+	AgentTypes            []TeamAgentConfig `json:"agentTypes" yaml:"agentTypes"`
 }
 
-// TeamAgentConfig 保存团队成员引用的 Agent 类型。
+// TeamAgentConfig 保存团队允许招聘的 Agent 类型。
 type TeamAgentConfig struct {
 	Type string `json:"type" yaml:"type"`
 }

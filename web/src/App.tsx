@@ -694,7 +694,7 @@ function App() {
           writeCachedContextUsage(conversationId, replayed.contextUsage);
         }
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
-        setActiveAgentId(selectConversationAgent(payload.conversation.team?.agents || [], payload.conversation.team?.defaultAgentId || 'main'));
+        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], payload.conversation.participants?.[0]?.id || 'main'));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
@@ -723,7 +723,7 @@ function App() {
     await refreshWorkspaceOptions();
     setItems([]);
     setContextUsage(null);
-    setActiveAgentId(selectConversationAgent(conversation.team?.agents || [], conversation.team?.defaultAgentId || 'main'));
+    setActiveAgentId(selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || 'main'));
     setScrollToBottomKey((current) => current + 1);
     assistantItemId.current = null;
     setNewConversationOpen(false);
@@ -1053,7 +1053,7 @@ function App() {
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
-      targetAgentId = selectConversationAgent(conversation.team?.agents || [], conversation.team?.defaultAgentId || 'main');
+      targetAgentId = selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || 'main');
       setActiveAgentId(targetAgentId);
     }
     assistantItemId.current = null;
@@ -1130,7 +1130,7 @@ function App() {
     [activeId, conversations],
   );
   const activeTeamName = activeConversation?.team?.name?.trim() || activeConversation?.team?.id || '';
-  const conversationAgents = activeConversation?.team?.agents || [];
+  const conversationAgents = activeConversation?.participants || [];
   const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
   useEffect(() => {
     if (activeConversation && agentSelectValue !== activeAgentId) {

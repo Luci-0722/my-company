@@ -73,6 +73,8 @@ type Conversation struct {
 	ThreadID ID `json:"threadId"`
 	// Team 保存创建会话时选定团队的快照。
 	Team ConversationTeam `json:"team"`
+	// Participants 保存当前会话里已经加入讨论的 Agent 实例。
+	Participants []ConversationAgent `json:"participants,omitempty"`
 	// WorkspacePath 是工具执行所在的项目根目录。
 	WorkspacePath string `json:"workspacePath"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
@@ -93,10 +95,10 @@ type ConversationTeam struct {
 	Description string `json:"description,omitempty"`
 	// CollaborationProtocol 是团队成员共享的协作协议。
 	CollaborationProtocol string `json:"collaborationProtocol,omitempty"`
-	// DefaultAgentID 是该团队的默认入口 Agent 实例 ID。
-	DefaultAgentID string `json:"defaultAgentId"`
-	// Agents 保存已经拉入当前团队的 Agent 实例。
-	Agents []ConversationAgent `json:"agents,omitempty"`
+	// DefaultAgentType 是新建会话时自动招聘的入口 Agent 类型。
+	DefaultAgentType string `json:"defaultAgentType"`
+	// AgentTypes 保存该团队允许招聘的 Agent 类型。
+	AgentTypes []TeamAgentConfig `json:"agentTypes,omitempty"`
 }
 
 // ConversationAgent 是某个会话团队里的 Agent 实例。
@@ -109,8 +111,8 @@ type ConversationAgent struct {
 	Name string `json:"name"`
 	// Description 是该实例的能力说明。
 	Description string `json:"description,omitempty"`
-	// InvitedAt 记录该 Agent 被拉入团队的时间。
-	InvitedAt time.Time `json:"invitedAt"`
+	// JoinedAt 记录该 Agent 加入会话的时间。
+	JoinedAt time.Time `json:"joinedAt"`
 }
 
 // RunStatus 表示一次 agent 执行的生命周期状态。

@@ -176,7 +176,7 @@ POST /api/permissions/{permissionId}/reject
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
 
-前端创建会话时使用 `defaultAgentId` 指定默认 Agent。默认 Agent 必须存在于 `Settings.Agents.items` 中并处于启用状态。
+前端创建会话时使用 `teamId` 指定团队。后端根据团队的入口人才类型创建第一个会话参与者。
 
 ## 旧前端兼容层
 
@@ -229,11 +229,11 @@ GET /api/skills
 
 `/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
-Agent 架构已经改为会话内平级 Agent。`Conversation.defaultAgentId` 只表示前端默认对话入口，不表达主从关系；每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标 Agent 读取自己的消息记忆和配置。内置 Agent 是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
+人才架构已经改为会话内平级参与者。每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标参与者读取自己的消息记忆和配置。内置人才配置是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
 
 内置和文件型 Agent 使用同一种 Markdown 定义格式。frontmatter 只保留正向配置：`name`、`description`、`tools`、`skills`、`mcp`；正文就是系统提示词。`disallowedTools` 和独立的 main prompt 文件已经移除，默认限制通过 `tools` 白名单表达。
 
-Agent 设置接口：
+人才配置接口：
 
 ```text
 GET /api/settings/agents
@@ -241,7 +241,7 @@ PUT /api/settings/agents
 GET /api/tools
 ```
 
-系统提示词由 `AgentConfig.systemPrompt`、工作区内的 `AGENTS.md` 和运行时环境上下文组合。默认 Agent 在设置页手动选择，新会话和未指定 Agent 的消息会进入这个 Agent。
+系统提示词由 `AgentConfig.systemPrompt`、团队协作协议、工作区内的 `AGENTS.md` 和运行时环境上下文组合。新会话和未指定目标的消息会进入入口参与者。
 
 `delegate_agent` 和 `subagent.*` 事件已经移除。Agent 间通信改为 MessageGateway 风格的工具：
 
@@ -253,7 +253,7 @@ send_message_to_agent
 read_agent_message
 ```
 
-每个 `Conversation` 保存一个团队参与者列表。新会话只包含默认 Agent；系统提示词不注入完整 Agent 配置列表。Agent 需要了解可邀请类型时调用 `list_agent_types`；`invite_agent` 根据全局 Agent 配置把一个 Agent 实例拉入当前团队，并返回实例 `id`、`type` 和介绍；`list_agent_invited` 只列当前团队中已经被邀请的 Agent 实例。发送工具只能给已邀请实例发送消息，会向目标 Agent 的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标 Agent 可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前参与者列表。新会话只包含入口参与者；系统提示词不注入完整人才配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的类型招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_agent_invited` 只列当前会话参与者。发送工具按姓名给已加入参与者发送消息，会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 
@@ -287,11 +287,11 @@ AgentPermissions {
 - 默认 Agent 可以邀请成员；普通 Agent 默认不能邀请，除非 `canInviteAgents=true`。
 - 邀请时必须检查 `allowedInviteTypes`、会话最大成员数和单 Agent 最大邀请数。
 - Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
-- 每次邀请新成员时，必须给被邀请 Agent 写入一条 system message：`你已被 "{inviterId}" 拉入当前团队。邀请者 ID: ...，你的实例 ID: ...`。
+- 每次招聘新成员时，必须给被招聘参与者写入一条 system message，说明邀请者和当前会话姓名。
 - `send_message_to_agent` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标。
 - 为防止爆发，gateway 还需要限制单个 run 的邀请次数、发消息次数和同一 causation 链的最大转发深度。
 
-前端 Agent 设置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许邀请、可邀请的 Agent 类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大邀请数等。
+前端人才配置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许招聘、可招聘人才类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大招聘数等。
 
 Runtime 会在模型请求前扫描当前 workspace 的可调用技能，并注入一条 system 消息列出技能摘要。内建工具 `invoke_skill` 会按技能名加载 `SKILL.md` 正文，返回 `[skill: name]`、可选 allowed tools 提示、调用参数和技能内容。`/api/skills` 与 runtime 都会过滤 `user_invocable=false` 或 `disable_model_invocation=true` 的技能。
 

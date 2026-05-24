@@ -2,7 +2,9 @@ package teammanager
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
@@ -41,14 +43,14 @@ func (m Manager) ExistsEnabled(ctx context.Context, teamID string) bool {
 }
 
 // ConversationTeamFromConfig 按团队配置创建会话团队快照。
-func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.TeamConfig, now time.Time) (domain.ConversationTeam, error) {
+func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.TeamConfig) (domain.ConversationTeam, error) {
 	if strings.TrimSpace(config.ID) == "" {
 		return domain.ConversationTeam{}, fmt.Errorf("team id is required")
 	}
 	agentManager := agentmanager.New(m.store)
-	agents := make([]domain.ConversationAgent, 0, len(config.Agents))
+	agentTypes := make([]domain.TeamAgentConfig, 0, len(config.AgentTypes))
 	seen := map[string]bool{}
-	for _, member := range config.Agents {
+	for _, member := range config.AgentTypes {
 		agentType := strings.TrimSpace(member.Type)
 		if agentType == "" || seen[agentType] {
 			continue
@@ -58,32 +60,46 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		if err != nil {
 			return domain.ConversationTeam{}, fmt.Errorf("unknown Agent type in team %s: %s", config.ID, agentType)
 		}
-		agents = append(agents, domain.ConversationAgent{
-			ID:          agentConfig.ID,
-			Type:        agentConfig.ID,
-			Name:        agentConfig.Name,
-			Description: agentConfig.Description,
-			InvitedAt:   now,
-		})
+		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID})
 	}
-	if len(agents) == 0 {
+	if len(agentTypes) == 0 {
 		return domain.ConversationTeam{}, fmt.Errorf("team has no enabled Agent: %s", config.ID)
 	}
-	defaultAgentID := strings.TrimSpace(config.DefaultAgentID)
-	if defaultAgentID == "" {
-		defaultAgentID = agents[0].ID
+	defaultAgentType := strings.TrimSpace(config.DefaultAgentType)
+	if defaultAgentType == "" {
+		defaultAgentType = agentTypes[0].Type
 	}
-	if !hasConversationAgent(agents, defaultAgentID) {
-		return domain.ConversationTeam{}, fmt.Errorf("team default Agent is not a member: %s", defaultAgentID)
+	if !hasAgentType(agentTypes, defaultAgentType) {
+		return domain.ConversationTeam{}, fmt.Errorf("team default Agent type is not recruitable: %s", defaultAgentType)
 	}
 	return domain.ConversationTeam{
 		ID:                    config.ID,
 		Name:                  config.Name,
 		Description:           config.Description,
 		CollaborationProtocol: config.CollaborationProtocol,
-		DefaultAgentID:        defaultAgentID,
-		Agents:                agents,
+		DefaultAgentType:      defaultAgentType,
+		AgentTypes:            agentTypes,
 	}, nil
+}
+
+// InitialParticipant 创建会话的入口参与者。
+func (m Manager) InitialParticipant(ctx context.Context, team domain.ConversationTeam, now time.Time) (domain.ConversationAgent, error) {
+	config, err := agentmanager.New(m.store).FindEnabled(ctx, team.DefaultAgentType)
+	if err != nil {
+		return domain.ConversationAgent{}, err
+	}
+	return NewParticipant(config, nil, now), nil
+}
+
+// NewParticipant 从 Agent 类型配置招聘一个新的会话参与者。
+func NewParticipant(config domain.AgentConfig, existing []domain.ConversationAgent, now time.Time) domain.ConversationAgent {
+	return domain.ConversationAgent{
+		ID:          shortParticipantID(config.ID),
+		Type:        config.ID,
+		Name:        uniqueParticipantName(existing),
+		Description: config.Description,
+		JoinedAt:    now,
+	}
 }
 
 func (m Manager) settings(ctx context.Context) (domain.Settings, error) {
@@ -103,11 +119,67 @@ func findEnabled(teams []domain.TeamConfig, teamID string) (domain.TeamConfig, e
 	return domain.TeamConfig{}, store.ErrNotFound
 }
 
-func hasConversationAgent(agents []domain.ConversationAgent, id string) bool {
-	for _, agent := range agents {
-		if agent.ID == id {
+func hasAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
+	agentType = strings.TrimSpace(agentType)
+	for _, item := range agentTypes {
+		if item.Type == agentType {
 			return true
 		}
 	}
 	return false
+}
+
+func shortParticipantID(agentType string) string {
+	const alphabet = "23456789abcdefghijkmnpqrstuvwxyz"
+	var builder strings.Builder
+	builder.Grow(6)
+	limit := big.NewInt(int64(len(alphabet)))
+	for builder.Len() < 6 {
+		index, err := rand.Int(rand.Reader, limit)
+		if err != nil {
+			panic(err)
+		}
+		builder.WriteByte(alphabet[index.Int64()])
+	}
+	agentType = strings.TrimSpace(agentType)
+	if agentType == "" {
+		return builder.String()
+	}
+	return agentType + "-" + builder.String()
+}
+
+func uniqueParticipantName(existing []domain.ConversationAgent) string {
+	used := make(map[string]bool, len(existing))
+	for _, participant := range existing {
+		used[strings.TrimSpace(participant.Name)] = true
+	}
+	for attempts := 0; attempts < len(participantNames)*2; attempts++ {
+		name := participantNames[randomIndex(len(participantNames))]
+		if !used[name] {
+			return name
+		}
+	}
+	for index := 1; ; index++ {
+		name := fmt.Sprintf("成员%d", index)
+		if !used[name] {
+			return name
+		}
+	}
+}
+
+func randomIndex(length int) int {
+	if length <= 1 {
+		return 0
+	}
+	index, err := rand.Int(rand.Reader, big.NewInt(int64(length)))
+	if err != nil {
+		panic(err)
+	}
+	return int(index.Int64())
+}
+
+var participantNames = []string{
+	"林舟", "许然", "沈知", "陆衡", "周屿", "陈序", "顾言", "叶澜",
+	"宋临", "韩越", "秦川", "程一", "苏简", "姜宁", "唐亦", "温言",
+	"梁辰", "何安", "赵禾", "方远", "夏清", "江晚", "罗森", "白景",
 }

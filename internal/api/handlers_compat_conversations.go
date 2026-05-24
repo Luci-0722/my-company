@@ -44,7 +44,13 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		return
 	}
 	now := time.Now().UTC()
-	conversationTeam, err := teammanager.New(s.store).ConversationTeamFromConfig(r.Context(), teamConfig, now)
+	manager := teammanager.New(s.store)
+	conversationTeam, err := manager.ConversationTeamFromConfig(r.Context(), teamConfig)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	participant, err := manager.InitialParticipant(r.Context(), conversationTeam, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -54,6 +60,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		Title:         defaultString(req.Title, "新会话"),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
+		Participants:  []domain.ConversationAgent{participant},
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -178,7 +185,7 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	agentID := defaultString(req.AgentID, conversation.Team.DefaultAgentID)
+	agentID := defaultString(req.AgentID, conversationDefaultAgentID(conversation))
 	if !conversationHasAgent(conversation, agentID) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
@@ -227,7 +234,7 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	agentID := defaultString(req.AgentID, conversation.Team.DefaultAgentID)
+	agentID := defaultString(req.AgentID, conversationDefaultAgentID(conversation))
 	if !conversationHasAgent(conversation, agentID) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
@@ -275,7 +282,7 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 	runID := domain.NewID("run")
 	agentID := req.AgentID
 	if agentID == "" {
-		agentID = domain.ID(conversation.Team.DefaultAgentID)
+		agentID = domain.ID(conversationDefaultAgentID(conversation))
 	}
 	if !conversationHasAgent(conversation, string(agentID)) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
@@ -315,7 +322,7 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 	_ = s.store.UpdateConversation(r.Context(), conversation)
 	agentID := strings.TrimSpace(req.AgentID)
 	if agentID == "" {
-		agentID = conversation.Team.DefaultAgentID
+		agentID = conversationDefaultAgentID(conversation)
 	}
 	if !conversationHasAgent(conversation, agentID) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))

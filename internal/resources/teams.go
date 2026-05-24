@@ -51,17 +51,17 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 		}
 		description := strings.TrimSpace(fm.get("description"))
 		collaborationProtocol := strings.TrimSpace(body)
-		agents := fm.getList("agents")
-		if len(agents) == 0 {
+		agentTypes := fm.getList("agentTypes")
+		if len(agentTypes) == 0 {
 			continue
 		}
-		defaultAgentID := strings.TrimSpace(fm.get("defaultAgentId", "default_agent_id", "defaultAgentID"))
-		if defaultAgentID == "" {
-			defaultAgentID = agents[0]
+		defaultAgentType := strings.TrimSpace(fm.get("defaultAgentType", "default_agent_type"))
+		if defaultAgentType == "" {
+			defaultAgentType = agentTypes[0]
 		}
-		members := make([]domain.TeamAgentConfig, 0, len(agents))
+		members := make([]domain.TeamAgentConfig, 0, len(agentTypes))
 		seen := map[string]bool{}
-		for _, agentType := range agents {
+		for _, agentType := range agentTypes {
 			agentType = strings.TrimSpace(agentType)
 			if agentType == "" || seen[agentType] {
 				continue
@@ -80,8 +80,8 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 			BuiltIn:               true,
 			BuiltInKey:            id,
 			Enabled:               true,
-			DefaultAgentID:        defaultAgentID,
-			Agents:                members,
+			DefaultAgentType:      defaultAgentType,
+			AgentTypes:            members,
 		})
 	}
 	return teams, nil

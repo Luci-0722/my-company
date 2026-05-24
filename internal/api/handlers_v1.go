@@ -26,7 +26,13 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Team: %s", req.TeamID))
 		return
 	}
-	conversationTeam, err := teammanager.New(s.store).ConversationTeamFromConfig(r.Context(), teamConfig, now)
+	manager := teammanager.New(s.store)
+	conversationTeam, err := manager.ConversationTeamFromConfig(r.Context(), teamConfig)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	participant, err := manager.InitialParticipant(r.Context(), conversationTeam, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -36,6 +42,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		Title:         defaultString(req.Title, "新会话"),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
+		Participants:  []domain.ConversationAgent{participant},
 		WorkspacePath: req.WorkspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -114,7 +121,7 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
-		AgentID:        conversation.Team.DefaultAgentID,
+		AgentID:        conversationDefaultAgentID(conversation),
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      now,
@@ -155,7 +162,7 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
-		AgentID:        conversation.Team.DefaultAgentID,
+		AgentID:        conversationDefaultAgentID(conversation),
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      time.Now().UTC(),

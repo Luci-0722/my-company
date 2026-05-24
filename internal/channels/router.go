@@ -91,7 +91,15 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		}
 	}
 
-	userMessage := newChannelUserMessage(binding.ConversationID, message.Text)
+	conversation, err := r.store.GetConversation(ctx, binding.ConversationID)
+	if err != nil {
+		return RouteResult{}, err
+	}
+	targetAgentID := ""
+	if len(conversation.Participants) > 0 {
+		targetAgentID = conversation.Participants[0].ID
+	}
+	userMessage := newChannelUserMessage(binding.ConversationID, targetAgentID, message.Text)
 	if err := r.store.AddMessage(ctx, userMessage); err != nil {
 		return RouteResult{}, err
 	}
@@ -106,6 +114,7 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		r.StartRun(runID, runtime.RunInput{
 			RunID:              runID,
 			ConversationID:     binding.ConversationID,
+			AgentID:            domain.ID(targetAgentID),
 			MessageID:          userMessage.ID,
 			ToolPermissionMode: runtime.ToolPermissionFullAccess,
 		})
@@ -117,6 +126,7 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 			_, _ = r.runtime.Run(context.Background(), runtime.RunInput{
 				RunID:              runID,
 				ConversationID:     binding.ConversationID,
+				AgentID:            domain.ID(targetAgentID),
 				MessageID:          userMessage.ID,
 				ToolPermissionMode: runtime.ToolPermissionFullAccess,
 			})
@@ -199,12 +209,13 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	}
 
 	now := time.Now().UTC()
-	conversationTeam := r.defaultConversationTeam(ctx, now)
+	conversationTeam, participant := r.defaultConversationTeam(ctx, now)
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
+		Participants:  []domain.ConversationAgent{participant},
 		WorkspacePath: resolvedWorkspace,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -319,44 +330,48 @@ func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {
 
 func (r *Router) newChannelConversation(ctx context.Context, message ChannelMessage, workspacePath string) domain.Conversation {
 	now := time.Now().UTC()
+	conversationTeam, participant := r.defaultConversationTeam(ctx, now)
 	return domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
-		Team:          r.defaultConversationTeam(ctx, now),
+		Team:          conversationTeam,
+		Participants:  []domain.ConversationAgent{participant},
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
 }
 
-func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) domain.ConversationTeam {
+func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, domain.ConversationAgent) {
 	manager := teammanager.New(r.store)
 	config, err := manager.Resolve(ctx, "")
 	if err == nil {
-		if team, err := manager.ConversationTeamFromConfig(ctx, config, now); err == nil {
-			return team
+		if team, err := manager.ConversationTeamFromConfig(ctx, config); err == nil {
+			if participant, err := manager.InitialParticipant(ctx, team, now); err == nil {
+				return team, participant
+			}
 		}
 	}
 	return domain.ConversationTeam{
-		ID:                    "dev",
-		Name:                  "开发团队",
-		CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
-		DefaultAgentID:        "main",
-		Agents: []domain.ConversationAgent{{
-			ID:        "main",
-			Type:      "main",
-			Name:      "Main",
-			InvitedAt: now,
-		}},
-	}
+			ID:                    "dev",
+			Name:                  "开发团队",
+			CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
+			DefaultAgentType:      "main",
+			AgentTypes:            []domain.TeamAgentConfig{{Type: "main"}},
+		}, domain.ConversationAgent{
+			ID:       "main",
+			Type:     "main",
+			Name:     "Main",
+			JoinedAt: now,
+		}
 }
 
-func newChannelUserMessage(conversationID domain.ID, text string) domain.Message {
+func newChannelUserMessage(conversationID domain.ID, agentID string, text string) domain.Message {
 	return domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
-		AgentID:        "main",
+		AgentID:        agentID,
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
 		CreatedAt:      time.Now().UTC(),

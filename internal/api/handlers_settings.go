@@ -110,7 +110,7 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		item := &req.Items[index]
 		item.ID = strings.TrimSpace(item.ID)
 		item.Name = strings.TrimSpace(item.Name)
-		item.DefaultAgentID = strings.TrimSpace(item.DefaultAgentID)
+		item.DefaultAgentType = strings.TrimSpace(item.DefaultAgentType)
 		item.CollaborationProtocol = strings.TrimSpace(item.CollaborationProtocol)
 		if item.ID == "" || item.Name == "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Team id and name are required"))
@@ -128,30 +128,30 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		if item.BuiltIn {
 			continue
 		}
-		if len(item.Agents) == 0 {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("Team must contain at least one Agent: %s", item.ID))
+		if len(item.AgentTypes) == 0 {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team must contain at least one recruitable Agent type: %s", item.ID))
 			return
 		}
 		memberSeen := map[string]bool{}
 		hasEntry := false
-		for memberIndex := range item.Agents {
-			agentType := strings.TrimSpace(item.Agents[memberIndex].Type)
-			item.Agents[memberIndex].Type = agentType
+		for memberIndex := range item.AgentTypes {
+			agentType := strings.TrimSpace(item.AgentTypes[memberIndex].Type)
+			item.AgentTypes[memberIndex].Type = agentType
 			if agentType == "" || !agentIDs[agentType] {
-				writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Agent in Team %s: %s", item.ID, agentType))
+				writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Agent type in Team %s: %s", item.ID, agentType))
 				return
 			}
 			if memberSeen[agentType] {
-				writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Agent in Team %s: %s", item.ID, agentType))
+				writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Agent type in Team %s: %s", item.ID, agentType))
 				return
 			}
 			memberSeen[agentType] = true
-			if agentType == item.DefaultAgentID {
+			if agentType == item.DefaultAgentType {
 				hasEntry = true
 			}
 		}
 		if !hasEntry {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("Team default Agent is not a member: %s", item.DefaultAgentID))
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team default Agent type is not recruitable: %s", item.DefaultAgentType))
 			return
 		}
 	}

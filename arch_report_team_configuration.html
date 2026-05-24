@@ -22,7 +22,7 @@
 <body>
 <main>
   <h1>团队配置架构变更报告</h1>
-  <p>本次变更把会话入口从单个 Agent 提升为 Team。Team 持有成员 Agent 类型、入口 Agent、协作协议和默认团队偏好；会话创建时保存团队快照，运行时仍按 Agent 实例执行。</p>
+  <p>本次变更把会话入口从单个人才提升为 Team。Team 持有可招聘人才类型、入口人才类型、协作协议和默认团队偏好；会话创建时保存团队快照，并只创建入口参与者。</p>
 
   <h2>新增模块</h2>
   <table>
@@ -39,7 +39,7 @@
     <div class="box">
       <strong>设置层</strong>
       <div class="tree">Settings
-├─ Agents: AgentSettings
+├─ Agents: AgentSettings（人才配置）
 │  └─ Items: []AgentConfig
 └─ Teams: TeamSettings
    ├─ DefaultTeamID
@@ -48,12 +48,14 @@
     <div class="box">
       <strong>会话层</strong>
       <div class="tree">Conversation
-└─ Team: ConversationTeam
-   ├─ DefaultAgentID
-   ├─ CollaborationProtocol
-   └─ Agents: []ConversationAgent
-      ├─ ID   会话内实例
-      └─ Type 全局 Agent 类型</div>
+├─ Team: ConversationTeam
+│  ├─ DefaultAgentType
+│  ├─ CollaborationProtocol
+│  └─ AgentTypes: []TeamAgentConfig
+└─ Participants: []ConversationAgent
+   ├─ ID   内部稳定 ID
+   ├─ Name 会话内唯一姓名
+   └─ Type 全局人才类型</div>
     </div>
   </div>
 
@@ -61,10 +63,10 @@
   <table>
     <thead><tr><th>阶段</th><th>流程</th></tr></thead>
     <tbody>
-      <tr><td>启动/读取设置</td><td><code>normalizeSettings</code> 使用内置 Markdown 刷新 built-in Agent 和 Team，保留用户自定义配置。</td></tr>
-      <tr><td>新建会话</td><td>前端发送 <code>team_id</code>，后端解析团队并生成 <code>Conversation.Team</code> 快照。</td></tr>
-      <tr><td>发送消息</td><td>默认目标 Agent 来自 <code>Conversation.Team.DefaultAgentID</code>，团队协作协议注入每个成员 Agent 的系统提示词。</td></tr>
-      <tr><td>团队协作</td><td>现有 <code>invite_agent</code>、<code>send_message_to_agent</code>、<code>read_agent_message</code> 改为读写 <code>Conversation.Team.Agents</code>。</td></tr>
+      <tr><td>启动/读取设置</td><td><code>normalizeSettings</code> 使用内置 Markdown 刷新 built-in 人才配置和 Team，保留用户自定义配置。</td></tr>
+      <tr><td>新建会话</td><td>前端发送 <code>team_id</code>，后端解析团队并生成 <code>Conversation.Team</code> 快照，同时创建入口 <code>Participants</code> 成员。</td></tr>
+      <tr><td>发送消息</td><td>默认目标来自 <code>Conversation.Participants[0]</code>，团队协作协议注入每个参与者的系统提示词。</td></tr>
+      <tr><td>团队协作</td><td><code>invite_agent</code> 按类型招聘新参与者，<code>send_message_to_agent</code> 按姓名定位当前会话参与者。</td></tr>
     </tbody>
   </table>
 </main>

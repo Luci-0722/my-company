@@ -3,10 +3,9 @@ package api
 import "nocode_go/internal/domain"
 
 type createConversationRequest struct {
-	Title          string `json:"title"`
-	DefaultAgentID string `json:"defaultAgentId"`
-	TeamID         string `json:"teamId"`
-	WorkspacePath  string `json:"workspacePath"`
+	Title         string `json:"title"`
+	TeamID        string `json:"teamId"`
+	WorkspacePath string `json:"workspacePath"`
 }
 
 type createMessageRequest struct {
@@ -60,10 +59,9 @@ type compatConnectWeixinRequest struct {
 }
 
 type compatCreateConversationRequest struct {
-	Title          string `json:"title"`
-	DefaultAgentID string `json:"default_agent_id"`
-	TeamID         string `json:"team_id"`
-	WorkspacePath  string `json:"workspace_path"`
+	Title         string `json:"title"`
+	TeamID        string `json:"team_id"`
+	WorkspacePath string `json:"workspace_path"`
 }
 
 type compatCreateRunRequest struct {

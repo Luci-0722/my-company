@@ -670,7 +670,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
-      setMessage('Agent 设置已保存');
+      setMessage('人才设置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -722,8 +722,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       collaborationProtocol: '',
       builtIn: false,
       enabled: true,
-      defaultAgentId: firstAgent,
-      agents: [{ type: firstAgent }],
+      defaultAgentType: firstAgent,
+      agentTypes: [{ type: firstAgent }],
     };
     setTeamSettings((current) => ({ ...current, items: [...current.items, next] }));
     setActiveTeamId(id);
@@ -761,20 +761,20 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
   function addAgentToActiveTeam(agentType: string) {
     const active = activeTeam();
-    if (!active || active.builtIn || active.agents.some((agent) => agent.type === agentType)) {
+    if (!active || active.builtIn || active.agentTypes.some((agent) => agent.type === agentType)) {
       return;
     }
-    updateActiveTeam({ agents: [...active.agents, { type: agentType }] });
+    updateActiveTeam({ agentTypes: [...active.agentTypes, { type: agentType }] });
   }
 
   function removeAgentFromActiveTeam(agentType: string) {
     const active = activeTeam();
-    if (!active || active.builtIn || active.agents.length <= 1) {
+    if (!active || active.builtIn || active.agentTypes.length <= 1) {
       return;
     }
-    const nextAgents = active.agents.filter((agent) => agent.type !== agentType);
-    const nextDefault = active.defaultAgentId === agentType ? nextAgents[0]?.type || '' : active.defaultAgentId;
-    updateActiveTeam({ agents: nextAgents, defaultAgentId: nextDefault });
+    const nextAgents = active.agentTypes.filter((agent) => agent.type !== agentType);
+    const nextDefault = active.defaultAgentType === agentType ? nextAgents[0]?.type || '' : active.defaultAgentType;
+    updateActiveTeam({ agentTypes: nextAgents, defaultAgentType: nextDefault });
   }
 
   async function submitTeams(event: FormEvent) {
@@ -874,7 +874,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const activeAgentConfig = activeAgent();
   const activeTeamConfig = activeTeam();
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
-  const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agents.some((member) => member.type === agent.id));
+  const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
   const weixin = channels.find((channel) => channel.id === 'weixin');
   const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
   const defaultProviderModelOptions = (() => {
@@ -969,7 +969,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
               onClick={() => { setTab('agents'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-              <span>Agent</span>
+              <span>人才</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'teams' ? ' active' : ''}`}
@@ -1068,7 +1068,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                 <section className="model-default-section" aria-label="全局默认模型">
                   <div>
                     <h4>全局默认</h4>
-                    <p>Agent 未单独配置模型或思考时使用这里的设置。</p>
+                    <p>人才未单独配置模型或思考时使用这里的设置。</p>
                   </div>
                   <div className="model-default-controls">
                     <label className="field">
@@ -1316,8 +1316,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
             {tab === 'agents' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">Agent 配置</h3>
-                <p className="settings-section-desc">管理会话内平级 Agent 的提示词、模型和工具箱。</p>
+                <h3 className="settings-section-title">人才配置</h3>
+                <p className="settings-section-desc">管理可招聘人才的提示词、模型和工具箱。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -1343,8 +1343,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                           type="button"
                           onClick={() => removeAgent(agent.id)}
                           disabled={agent.builtIn || agentSettings.items.length <= 1}
-                          aria-label={`删除 Agent ${agent.name}`}
-                          title="删除 Agent"
+                          aria-label={`删除人才 ${agent.name}`}
+                          title="删除人才"
                         >
                           <svg viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
@@ -1353,7 +1353,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </div>
                     ))}
                     <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
-                      + 新建 Agent
+                      + 新建人才
                     </button>
                   </div>
 
@@ -1421,7 +1421,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
                       <div className="settings-actions">
                         <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
-                          {agentSaving ? '保存中...' : '保存 Agent 设置'}
+                          {agentSaving ? '保存中...' : '保存人才设置'}
                         </button>
                       </div>
                     </div>
@@ -1436,7 +1436,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
             {tab === 'teams' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">团队配置</h3>
-                <p className="settings-section-desc">选择新建会话默认使用的团队，并用 Agent 类型组合自定义团队。</p>
+                <p className="settings-section-desc">选择新建会话默认使用的团队，并用人才类型组合自定义团队。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -1507,14 +1507,14 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                           value={activeTeamConfig.collaborationProtocol || ''}
                           onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
                           disabled={activeTeamConfig.builtIn}
-                          placeholder="描述团队成员如何分工、何时邀请其他 Agent、如何同步结果。"
+                          placeholder="描述团队成员如何分工、何时招聘其他人才、如何同步结果。"
                         />
                       </label>
 
                       <label className="field">
-                        <span>入口 Agent</span>
-                        <select value={activeTeamConfig.defaultAgentId} onChange={(event) => updateActiveTeam({ defaultAgentId: event.target.value })} disabled={activeTeamConfig.builtIn}>
-                          {activeTeamConfig.agents.map((member) => {
+                        <span>入口人才</span>
+                        <select value={activeTeamConfig.defaultAgentType} onChange={(event) => updateActiveTeam({ defaultAgentType: event.target.value })} disabled={activeTeamConfig.builtIn}>
+                          {activeTeamConfig.agentTypes.map((member) => {
                             const agent = agentSettings.items.find((item) => item.id === member.type);
                             return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
                           })}
@@ -1522,15 +1522,15 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </label>
 
                       <div className="agent-toolbox-panel team-member-panel">
-                        {activeTeamConfig.agents.map((member) => {
+                        {activeTeamConfig.agentTypes.map((member) => {
                           const agent = agentSettings.items.find((item) => item.id === member.type);
                           return (
                             <div className="agent-toolbox-row" key={member.type}>
                               <div>
                                 <span>{agent?.name || member.type}</span>
-                                <em>{member.type === activeTeamConfig.defaultAgentId ? '入口' : member.type}</em>
+                                <em>{member.type === activeTeamConfig.defaultAgentType ? '入口' : member.type}</em>
                               </div>
-                              <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agents.length <= 1}>
+                              <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
                                 移除
                               </button>
                             </div>
@@ -1540,9 +1540,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
                       {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
                         <label className="field">
-                          <span>添加 Agent</span>
+                          <span>添加人才类型</span>
                           <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
-                            <option value="">选择 Agent</option>
+                            <option value="">选择人才类型</option>
                             {availableTeamAgents.map((agent) => (
                               <option key={agent.id} value={agent.id}>{agent.name}</option>
                             ))}

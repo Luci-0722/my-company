@@ -646,13 +646,14 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 		Title:    "测试会话",
 		ThreadID: "thread-self-review",
 		Team: domain.ConversationTeam{
-			ID:             "dev",
-			Name:           "开发团队",
-			DefaultAgentID: "main",
-			Agents: []domain.ConversationAgent{
-				{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
-				{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", InvitedAt: now},
-			},
+			ID:               "dev",
+			Name:             "开发团队",
+			DefaultAgentType: "main",
+			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
+			{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", JoinedAt: now},
 		},
 		WorkspacePath: t.TempDir(),
 		CreatedAt:     now,

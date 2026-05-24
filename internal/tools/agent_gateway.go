@@ -2,15 +2,14 @@ package tools
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"sort"
 	"strings"
 	"time"
 
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/teammanager"
 )
 
 const (
@@ -26,14 +25,14 @@ const (
 	ReadAgentMessageToolName = "read_agent_message"
 )
 
-// InviteAgentTool 把一个全局 Agent 配置实例化到当前会话团队。
+// InviteAgentTool 按类型招聘一个 Agent 实例加入当前会话。
 type InviteAgentTool struct{}
 
 // Spec 返回工具规格。
 func (InviteAgentTool) Spec() Spec {
 	return Spec{
 		Name:           InviteAgentToolName,
-		Description:    "把一个 Agent 拉入当前团队。传入 agent_type 后返回该 Agent 实例的 id、类型和介绍。",
+		Description:    "按类型招聘一个 Agent 加入当前会话。传入 agent_type 后返回新成员的姓名、类型和介绍。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -55,16 +54,19 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	conversation, err = ensureConversationAgents(ctx, exec, conversation)
+	conversation, err = ensureConversationParticipants(ctx, exec, conversation)
 	if err != nil {
 		return domain.ToolResult{}, err
+	}
+	if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
+		return domain.ToolResult{}, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
 	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
 	}
-	participant := conversationAgentFromConfig(config, time.Now().UTC())
-	conversation.Team.Agents = append(conversation.Team.Agents, participant)
+	participant := teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
+	conversation.Participants = append(conversation.Participants, participant)
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -73,7 +75,7 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		ConversationID: conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
-		Content:        textContent(fmt.Sprintf("<system message> 你已被 Agent %q 拉入当前团队。邀请者 ID: %s。你的实例 ID: %s。", exec.AgentConfig.Name, exec.AgentConfig.ID, participant.ID)),
+		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。邀请者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),
 		RunID:          exec.RunID,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
@@ -82,14 +84,14 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderInvitedAgent(participant, false)}, nil
 }
 
-// ListAgentTypesTool 列出当前设置中可邀请的 Agent 类型。
+// ListAgentTypesTool 列出当前团队可招聘的 Agent 类型。
 type ListAgentTypesTool struct{}
 
 // Spec 返回工具规格。
 func (ListAgentTypesTool) Spec() Spec {
 	return Spec{
 		Name:           ListAgentTypesToolName,
-		Description:    "列出当前设置中已启用、可通过 invite_agent 邀请的 Agent 类型，包含类型 ID、名称和描述。",
+		Description:    "列出当前团队允许通过 invite_agent 招聘的 Agent 类型，包含类型 ID、名称和描述。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":       "object",
@@ -100,15 +102,20 @@ func (ListAgentTypesTool) Spec() Spec {
 
 // Execute 执行工具。
 func (ListAgentTypesTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	agents, err := agentmanager.New(exec.Store).EnabledAgents(ctx)
+	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if len(agents) == 0 {
+	if len(conversation.Team.AgentTypes) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可邀请的 Agent 类型。"}, nil
 	}
-	lines := make([]string, 0, len(agents))
-	for _, agent := range agents {
+	manager := agentmanager.New(exec.Store)
+	lines := make([]string, 0, len(conversation.Team.AgentTypes))
+	for _, agentType := range conversation.Team.AgentTypes {
+		agent, err := manager.FindEnabled(ctx, agentType.Type)
+		if err != nil {
+			continue
+		}
 		description := strings.TrimSpace(agent.Description)
 		if description != "" {
 			lines = append(lines, fmt.Sprintf("- type=%s; name=%s; description=%s", agent.ID, agent.Name, description))
@@ -119,14 +126,14 @@ func (ListAgentTypesTool) Execute(ctx context.Context, exec Execution) (domain.T
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// ListAgentInvitedTool 列出当前团队里已经被邀请的 Agent 实例。
+// ListAgentInvitedTool 列出当前会话里已经加入的 Agent。
 type ListAgentInvitedTool struct{}
 
 // Spec 返回工具规格。
 func (ListAgentInvitedTool) Spec() Spec {
 	return Spec{
 		Name:           ListAgentInvitedToolName,
-		Description:    "列出当前团队里已经被邀请的 Agent 实例，包含实例 ID、类型、名称和描述。给其他 Agent 发消息前先用它确认目标实例 ID。",
+		Description:    "列出当前会话里已经加入的 Agent，包含姓名、类型和描述。给其他 Agent 发消息前先用它确认目标姓名。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":       "object",
@@ -141,20 +148,20 @@ func (ListAgentInvitedTool) Execute(ctx context.Context, exec Execution) (domain
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	conversation, err = ensureConversationAgents(ctx, exec, conversation)
+	conversation, err = ensureConversationParticipants(ctx, exec, conversation)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if len(conversation.Team.Agents) == 0 {
+	if len(conversation.Participants) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前团队里没有 Agent。"}, nil
 	}
-	lines := make([]string, 0, len(conversation.Team.Agents))
-	for _, agent := range conversation.Team.Agents {
+	lines := make([]string, 0, len(conversation.Participants))
+	for _, agent := range conversation.Participants {
 		description := strings.TrimSpace(agent.Description)
 		if description != "" {
-			lines = append(lines, fmt.Sprintf("- id=%s; type=%s; name=%s; description=%s", agent.ID, agent.Type, agent.Name, description))
+			lines = append(lines, fmt.Sprintf("- name=%s; type=%s; description=%s", agent.Name, agent.Type, description))
 		} else {
-			lines = append(lines, fmt.Sprintf("- id=%s; type=%s; name=%s", agent.ID, agent.Type, agent.Name))
+			lines = append(lines, fmt.Sprintf("- name=%s; type=%s", agent.Name, agent.Type))
 		}
 	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
@@ -179,21 +186,21 @@ func (SendAgentMessageTool) Spec() Spec {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"target_agent_id": map[string]any{"type": "string", "description": "目标 Agent ID。"},
-				"content":         map[string]any{"type": "string", "description": "要发送的消息正文。"},
-				"need_reply":      map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
+				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名。"},
+				"content":           map[string]any{"type": "string", "description": "要发送的消息正文。"},
+				"need_reply":        map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
 			},
-			"required": []string{"target_agent_id", "content"},
+			"required": []string{"target_agent_name", "content"},
 		},
 	}
 }
 
 // Execute 执行工具。
 func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	targetAgentID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_id", "targetAgentId", "agent_id", "agentId"))
+	targetAgentName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_name", "targetAgentName", "target_agent_id", "targetAgentId", "agent_id", "agentId"))
 	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
-	if targetAgentID == "" {
-		return domain.ToolResult{}, fmt.Errorf("target_agent_id is required")
+	if targetAgentName == "" {
+		return domain.ToolResult{}, fmt.Errorf("target_agent_name is required")
 	}
 	if content == "" {
 		return domain.ToolResult{}, fmt.Errorf("content is required")
@@ -202,22 +209,23 @@ func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (doma
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	conversation, err = ensureConversationAgents(ctx, exec, conversation)
+	conversation, err = ensureConversationParticipants(ctx, exec, conversation)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	if _, ok := findConversationAgent(conversation.Team.Agents, targetAgentID); !ok {
-		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentID, InviteAgentToolName)
+	targetAgent, ok := findConversationAgent(conversation.Participants, targetAgentName)
+	if !ok {
+		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentName, InviteAgentToolName)
 	}
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
-	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgentID, content, metadata, exec.ToolPermissionMode)
+	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, exec.ToolPermissionMode)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	summary := fmt.Sprintf("已发送给 %s，message_id=%s", targetAgentID, messageID)
+	summary := fmt.Sprintf("已发送给 %s，message_id=%s", targetAgent.Name, messageID)
 	if startedRunID != "" {
 		summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 	}
@@ -337,54 +345,25 @@ func textContent(text string) []domain.ContentBlock {
 	return []domain.ContentBlock{{Type: domain.ContentText, Text: text}}
 }
 
-func ensureConversationAgents(ctx context.Context, exec Execution, conversation domain.Conversation) (domain.Conversation, error) {
-	if len(conversation.Team.Agents) > 0 {
+func ensureConversationParticipants(ctx context.Context, exec Execution, conversation domain.Conversation) (domain.Conversation, error) {
+	if len(conversation.Participants) > 0 {
 		return conversation, nil
 	}
-	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.Team.DefaultAgentID)
+	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.Team.DefaultAgentType)
 	if err != nil {
 		return conversation, err
 	}
-	conversation.Team.Agents = []domain.ConversationAgent{conversationAgentFromConfig(config, conversation.CreatedAt)}
+	conversation.Participants = []domain.ConversationAgent{teammanager.NewParticipant(config, nil, conversation.CreatedAt)}
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return conversation, err
 	}
 	return conversation, nil
 }
 
-func conversationAgentFromConfig(config domain.AgentConfig, invitedAt time.Time) domain.ConversationAgent {
-	return domain.ConversationAgent{
-		ID:          shortConversationAgentID(config.ID),
-		Type:        config.ID,
-		Name:        config.Name,
-		Description: config.Description,
-		InvitedAt:   invitedAt,
-	}
-}
-
-func shortConversationAgentID(agentType string) string {
-	const alphabet = "23456789abcdefghijkmnpqrstuvwxyz"
-	var builder strings.Builder
-	builder.Grow(6)
-	limit := big.NewInt(int64(len(alphabet)))
-	for builder.Len() < 6 {
-		index, err := rand.Int(rand.Reader, limit)
-		if err != nil {
-			panic(err)
-		}
-		builder.WriteByte(alphabet[index.Int64()])
-	}
-	agentType = strings.TrimSpace(agentType)
-	if agentType == "" {
-		return builder.String()
-	}
-	return agentType + "-" + builder.String()
-}
-
-func findConversationAgent(agents []domain.ConversationAgent, id string) (domain.ConversationAgent, bool) {
-	id = strings.TrimSpace(id)
+func findConversationAgent(agents []domain.ConversationAgent, value string) (domain.ConversationAgent, bool) {
+	value = strings.TrimSpace(value)
 	for _, agent := range agents {
-		if agent.ID == id {
+		if agent.Name == value || agent.ID == value {
 			return agent, true
 		}
 	}
@@ -392,18 +371,27 @@ func findConversationAgent(agents []domain.ConversationAgent, id string) (domain
 }
 
 func renderInvitedAgent(agent domain.ConversationAgent, alreadyInvited bool) string {
-	prefix := "已邀请 Agent"
+	prefix := "已招聘 Agent"
 	if alreadyInvited {
 		prefix = "Agent 已在当前团队中"
 	}
 	lines := []string{
 		prefix,
-		fmt.Sprintf("id: %s", agent.ID),
-		fmt.Sprintf("type: %s", agent.Type),
 		fmt.Sprintf("name: %s", agent.Name),
+		fmt.Sprintf("type: %s", agent.Type),
 	}
 	if strings.TrimSpace(agent.Description) != "" {
 		lines = append(lines, fmt.Sprintf("description: %s", agent.Description))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func teamAllowsAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
+	agentType = strings.TrimSpace(agentType)
+	for _, item := range agentTypes {
+		if item.Type == agentType {
+			return true
+		}
+	}
+	return false
 }

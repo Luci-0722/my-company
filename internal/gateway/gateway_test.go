@@ -114,13 +114,14 @@ func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.Memor
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:             "dev",
-			Name:           "开发团队",
-			DefaultAgentID: "main",
-			Agents: []domain.ConversationAgent{
-				{ID: "main", Type: "main", Name: "Main", InvitedAt: now},
-				{ID: "explorer-1", Type: "explorer", Name: "Explorer", InvitedAt: now},
-			},
+			ID:               "dev",
+			Name:             "开发团队",
+			DefaultAgentType: "main",
+			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
+			{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
 		},
 		CreatedAt: now,
 		UpdatedAt: now,

@@ -32,6 +32,7 @@ export type Conversation = {
   title: string;
   threadId: string;
   team: ConversationTeam;
+  participants: ConversationAgent[];
   workspacePath: string;
   reasoningEffort: string;
   createdAt: string;
@@ -43,8 +44,8 @@ export type ConversationTeam = {
   name: string;
   description?: string;
   collaborationProtocol?: string;
-  defaultAgentId: string;
-  agents: ConversationAgent[];
+  defaultAgentType: string;
+  agentTypes: TeamAgentConfig[];
 };
 
 export type ConversationAgent = {
@@ -52,7 +53,7 @@ export type ConversationAgent = {
   type: string;
   name: string;
   description?: string;
-  invitedAt: string;
+  joinedAt: string;
 };
 
 export type WorkspaceOption = {
@@ -185,8 +186,8 @@ export type TeamConfig = {
   builtIn: boolean;
   builtInKey?: string;
   enabled: boolean;
-  defaultAgentId: string;
-  agents: TeamAgentConfig[];
+  defaultAgentType: string;
+  agentTypes: TeamAgentConfig[];
 };
 
 export type TeamSettings = {
