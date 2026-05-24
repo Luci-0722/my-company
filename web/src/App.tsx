@@ -1296,7 +1296,7 @@ function App() {
                 type="button"
                 onClick={() => setSessionView('office')}
               >
-                像素办公室
+                切换动画风格
               </button>
             </div>
             <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>
