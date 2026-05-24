@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
 import type { ContextUsage } from './Composer';
@@ -27,6 +27,13 @@ type AgentActor = {
   visualKey: string;
 };
 
+type OfficePosition = {
+  x: number;
+  y: number;
+};
+
+type OfficeLayout = Record<string, OfficePosition>;
+
 type Props = {
   conversation: Conversation | null;
   items: TimelineItem[];
@@ -40,10 +47,12 @@ type Props = {
 type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   selectedAgentId: string;
+  layout: OfficeLayout;
   onSelectAgent: (agentId: string) => void;
   onInspectAgent: (agentId: string | null) => void;
   onHoverAgent: (agentId: string | null) => void;
   onOpenTaskBoard: () => void;
+  onAgentMove: (agentId: string, position: OfficePosition) => void;
 };
 
 const SCENE_WIDTH = 1536;
@@ -57,6 +66,7 @@ const WORKSTATION_ASSETS = {
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
 };
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 
 const DESK_SLOTS = [
   [300, 423], [560, 423], [820, 423], [1080, 423], [1340, 423],
@@ -97,6 +107,37 @@ function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
   return compactText(conversation?.title?.trim() || '等待新的任务', 42);
 }
 
+function officeLayoutStorageKey(conversationId: string) {
+  return `${OFFICE_LAYOUT_STORAGE_PREFIX}:${conversationId}`;
+}
+
+function readOfficeLayout(conversationId: string | undefined): OfficeLayout {
+  if (!conversationId) return {};
+  try {
+    const raw = localStorage.getItem(officeLayoutStorageKey(conversationId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).flatMap(([agentId, value]) => {
+        if (!value || typeof value !== 'object') return [];
+        const position = value as Record<string, unknown>;
+        const x = typeof position.x === 'number' ? position.x : Number.NaN;
+        const y = typeof position.y === 'number' ? position.y : Number.NaN;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
+        return [[agentId, { x: Math.round(x), y: Math.round(y) }]];
+      }),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeOfficeLayout(conversationId: string | undefined, layout: OfficeLayout) {
+  if (!conversationId) return;
+  localStorage.setItem(officeLayoutStorageKey(conversationId), JSON.stringify(layout));
+}
+
 function buildAgentData(
   agents: ConversationAgent[],
   items: TimelineItem[],
@@ -112,7 +153,7 @@ function buildAgentData(
       ? 'running'
       : agent.id === selectedAgentId
         ? 'selected'
-        : hasRunningTool || agentItems.length > 0
+        : hasRunningTool
           ? 'working'
           : 'idle';
     const tokenText = agent.id === selectedAgentId && contextUsage
@@ -215,11 +256,13 @@ class OfficeScene extends Phaser.Scene {
     notes: Phaser.GameObjects.Rectangle[];
   };
   private emptyHint?: Phaser.GameObjects.Container;
+  private layout: OfficeLayout = {};
   private selectedAgentId = '';
   private onSelectAgent: (agentId: string) => void = () => undefined;
   private onInspectAgent: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
+  private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
 
@@ -236,10 +279,12 @@ class OfficeScene extends Phaser.Scene {
     if (!payload) return;
     this.agentData = payload.data ?? this.agentData;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
+    this.layout = payload.layout ?? this.layout;
     this.onSelectAgent = payload.onSelectAgent ?? this.onSelectAgent;
     this.onInspectAgent = payload.onInspectAgent ?? this.onInspectAgent;
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
+    this.onAgentMove = payload.onAgentMove ?? this.onAgentMove;
   }
 
   preload() {
@@ -256,6 +301,11 @@ class OfficeScene extends Phaser.Scene {
     const background = this.add.image(0, 0, 'office-background').setOrigin(0, 0);
     background.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
     background.setTexture('office-background');
+    background.setInteractive(new Phaser.Geom.Rectangle(0, 0, SCENE_WIDTH, SCENE_HEIGHT), Phaser.Geom.Rectangle.Contains);
+    background.on('pointerdown', () => {
+      this.onInspectAgent(null);
+      this.onHoverAgent(null);
+    });
     this.worldRoot.add(background);
     this.createTaskBoard();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
@@ -339,7 +389,7 @@ class OfficeScene extends Phaser.Scene {
         existingById.delete(datum.agent.id);
         return;
       }
-      const preservedPosition = existing ? { x: existing.root.x, y: existing.baseY } : undefined;
+      const preservedPosition = existing ? { x: existing.root.x, y: existing.baseY } : this.layout[datum.agent.id];
       existing?.root.destroy();
       nextActors.push(this.createAgent(datum, index, preservedPosition, !existing));
       existingById.delete(datum.agent.id);
@@ -353,7 +403,8 @@ class OfficeScene extends Phaser.Scene {
     const board = this.add.container(548, 128);
     board.setSize(222, 142);
     board.setInteractive(new Phaser.Geom.Rectangle(0, 0, 222, 142), Phaser.Geom.Rectangle.Contains);
-    board.on('pointerdown', () => {
+    board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
       this.tweens.add({ targets: board, scaleX: 0.98, scaleY: 0.98, duration: 70, yoyo: true });
       this.onOpenTaskBoard();
     });
@@ -385,8 +436,9 @@ class OfficeScene extends Phaser.Scene {
 
   private createAgent(datum: AgentOfficeDatum, index: number, position?: { x: number; y: number }, animate = true) {
     const [slotX, slotY] = slotFor(index);
-    const x = position?.x ?? slotX;
-    const y = position?.y ?? slotY;
+    const savedPosition = position ?? this.layout[datum.agent.id];
+    const x = savedPosition?.x ?? slotX;
+    const y = savedPosition?.y ?? slotY;
     const root = this.add.container(x, y);
     root.setAlpha(animate ? 0 : 1);
     root.setScale(animate ? 0.76 : 1);
@@ -396,7 +448,8 @@ class OfficeScene extends Phaser.Scene {
     let moved = false;
     let downX = 0;
     let downY = 0;
-    root.on('pointerdown', () => {
+    root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
       moved = false;
       downX = root.x;
       downY = root.y;
@@ -441,6 +494,7 @@ class OfficeScene extends Phaser.Scene {
         actor.dragging = false;
         actor.baseY = root.y;
         this.draggedActor = null;
+        this.onAgentMove(datum.agent.id, { x: Math.round(root.x), y: Math.round(root.y) });
       }
       if (!moved) {
         this.onInspectAgent(datum.agent.id);
@@ -531,21 +585,38 @@ export function PixelOfficeScene({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
-  const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
+  const [, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const agents = conversation?.participants || [];
   const data = useMemo(
     () => buildAgentData(agents, items, runningRunByAgent, selectedAgentId, contextUsage),
     [agents, contextUsage, items, runningRunByAgent, selectedAgentId],
   );
-  const hoveredDatum = data.find((item) => item.agent.id === hoveredAgentId) || null;
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
-  const detailDatum = hoveredDatum || inspectedDatum;
+  const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
+  const handleAgentMove = useCallback((agentId: string, position: OfficePosition) => {
+    setOfficeLayout((currentLayout) => {
+      const nextLayout = {
+        ...currentLayout,
+        [agentId]: position,
+      };
+      writeOfficeLayout(conversation?.id, nextLayout);
+      return nextLayout;
+    });
+  }, [conversation?.id]);
+
+  useEffect(() => {
+    setOfficeLayout(readOfficeLayout(conversation?.id));
+    setHoveredAgentId(null);
+    setInspectedAgentId(null);
+    setTaskBoardOpen(false);
+  }, [conversation?.id]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -553,10 +624,12 @@ export function PixelOfficeScene({
     const scene = new OfficeScene({
       data,
       selectedAgentId,
+      layout: officeLayout,
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onAgentMove: handleAgentMove,
     });
     sceneRef.current = scene;
     const game = new Phaser.Game({
@@ -589,12 +662,14 @@ export function PixelOfficeScene({
     sceneRef.current?.refresh({
       data,
       selectedAgentId,
+      layout: officeLayout,
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onAgentMove: handleAgentMove,
     });
-  }, [data, onSelectAgent, selectedAgentId]);
+  }, [data, handleAgentMove, officeLayout, onSelectAgent, selectedAgentId]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
