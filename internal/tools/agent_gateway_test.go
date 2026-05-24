@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -174,7 +175,12 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readResult.Content, "from_agent_id: main") || !strings.Contains(readResult.Content, "看一下目录") || !strings.Contains(readResult.Content, "need_reply: true") {
+	var readPayload map[string]any
+	if err := json.Unmarshal([]byte(readResult.Content), &readPayload); err != nil {
+		t.Fatalf("read result is not json: %q", readResult.Content)
+	}
+	metadata, _ := readPayload["metadata"].(map[string]any)
+	if readPayload["from_agent_id"] != "main" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true || readPayload["reply_required"] != true {
 		t.Fatalf("read result = %q", readResult.Content)
 	}
 }

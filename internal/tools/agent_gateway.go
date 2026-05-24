@@ -2,8 +2,8 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -188,7 +188,7 @@ func (SendAgentMessageTool) Spec() Spec {
 			"properties": map[string]any{
 				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名。"},
 				"content":           map[string]any{"type": "string", "description": "要发送的消息正文。"},
-				"need_reply":        map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
+				"need_reply":        map[string]any{"type": "boolean", "description": "是否要求目标 Agent 处理后回复。为 true 时，对方读取消息会看到 reply_required=true，并应调用 send_message_to_agent 回复发送方。"},
 			},
 			"required": []string{"target_agent_name", "content"},
 		},
@@ -239,7 +239,7 @@ type ReadAgentMessageTool struct{}
 func (ReadAgentMessageTool) Spec() Spec {
 	return Spec{
 		Name:           ReadAgentMessageToolName,
-		Description:    "读取 MessageGateway 投递给当前 Agent 的完整消息。",
+		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息；当返回 reply_required=true 时，处理后必须调用 send_message_to_agent 回复发送方。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -274,14 +274,31 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
 				continue
 			}
-			content := fmt.Sprintf("from_agent_id: %s\n\n%s", fmt.Sprint(payload["fromAgentId"]), fmt.Sprint(payload["content"]))
-			if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
-				content += "\n\nmetadata:\n" + renderMetadataLines(metadata)
-			}
+			content := renderAgentMessagePayload(payload)
 			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 		}
 	}
 	return domain.ToolResult{}, fmt.Errorf("message %s not found for Agent %s", messageID, exec.AgentConfig.ID)
+}
+
+func renderAgentMessagePayload(payload map[string]any) string {
+	out := map[string]any{
+		"from_agent_id":   fmt.Sprint(payload["fromAgentId"]),
+		"from_agent_name": fmt.Sprint(payload["fromAgentName"]),
+		"content":         fmt.Sprint(payload["content"]),
+	}
+	if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
+		out["metadata"] = metadata
+		if needReply, ok := metadata["need_reply"].(bool); ok && needReply {
+			out["reply_required"] = true
+			out["reply_instruction"] = "处理消息后，必须调用 send_message_to_agent 回复发送方。"
+		}
+	}
+	encoded, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return fmt.Sprintf(`{"from_agent_id":%q,"content":%q}`, fmt.Sprint(payload["fromAgentId"]), fmt.Sprint(payload["content"]))
+	}
+	return string(encoded)
 }
 
 func agentMessageMetadata(values map[string]any) map[string]any {
@@ -314,19 +331,6 @@ func boolArgAny(values map[string]any, keys ...string) (bool, bool) {
 		}
 	}
 	return false, false
-}
-
-func renderMetadataLines(metadata map[string]any) string {
-	keys := make([]string, 0, len(metadata))
-	for key := range metadata {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	lines := make([]string, 0, len(keys))
-	for _, key := range keys {
-		lines = append(lines, fmt.Sprintf("- %s: %v", key, metadata[key]))
-	}
-	return strings.Join(lines, "\n")
 }
 
 func stringArgAny(values map[string]any, keys ...string) string {

@@ -2,8 +2,8 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -194,24 +194,27 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 }
 
 func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID domain.ID, metadata map[string]any) string {
-	notice := fmt.Sprintf("<system message> 收到来自 %q 的消息。可使用工具 %q 查看消息。from_agent_id=%s message_id=%s", sourceName, "read_agent_message", fromAgentID, messageID)
-	if len(metadata) == 0 {
-		return notice
+	payload := map[string]any{
+		"type":            "agent_message_notice",
+		"system_message":  fmt.Sprintf("收到来自 %q 的消息。", sourceName),
+		"from_agent_id":   fromAgentID,
+		"from_agent_name": sourceName,
+		"message_id":      messageID,
+		"read_tool":       "read_agent_message",
+		"instruction":     fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_agent_message"),
 	}
-	return notice + "\nmetadata:\n" + renderMetadataLines(metadata)
-}
-
-func renderMetadataLines(metadata map[string]any) string {
-	keys := make([]string, 0, len(metadata))
-	for key := range metadata {
-		keys = append(keys, key)
+	if len(metadata) > 0 {
+		payload["metadata"] = cloneMetadata(metadata)
 	}
-	sort.Strings(keys)
-	lines := make([]string, 0, len(keys))
-	for _, key := range keys {
-		lines = append(lines, fmt.Sprintf("- %s: %v", key, metadata[key]))
+	if needReply, ok := metadata["need_reply"].(bool); ok && needReply {
+		payload["reply_required"] = true
+		payload["reply_instruction"] = fmt.Sprintf("读取并处理消息后，必须调用 %q 回复发送方。", "send_message_to_agent")
 	}
-	return strings.Join(lines, "\n")
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_agent_message"}`, fromAgentID, messageID)
+	}
+	return string(encoded)
 }
 
 func cloneMetadata(metadata map[string]any) map[string]any {

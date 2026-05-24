@@ -2,7 +2,7 @@ package gateway
 
 import (
 	"context"
-	"strings"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -34,8 +34,12 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if len(messages) != 1 || messages[0].AgentID != "explorer-1" || messages[0].Role != domain.RoleUser {
 		t.Fatalf("messages = %#v", messages)
 	}
-	if got := messages[0].Content[0].Text; !strings.HasPrefix(got, "<system message>") || !strings.Contains(got, "need_reply: true") {
+	var notice map[string]any
+	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" || notice["reply_required"] != true {
 		t.Fatalf("message content = %q", got)
+	}
+	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
+		t.Fatalf("notice metadata = %#v", notice["metadata"])
 	}
 	events := bus.Events()
 	if len(events) != 1 || events[0].ConversationID != conversation.ID || events[0].Type != domain.EventAgentMessageDelivered {
@@ -101,8 +105,18 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "main" || !strings.Contains(messages[0].Content[0].Text, "need_reply: false") {
+	if len(messages) != 1 || messages[0].AgentID != "main" {
 		t.Fatalf("messages = %#v", messages)
+	}
+	var notice map[string]any
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("message content is not json: %q", messages[0].Content[0].Text)
+	}
+	if _, ok := notice["reply_required"]; ok {
+		t.Fatalf("reply_required should be omitted for need_reply=false: %#v", notice)
+	}
+	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
+		t.Fatalf("notice metadata = %#v", notice["metadata"])
 	}
 }
 
