@@ -167,13 +167,16 @@ function buildAgentData(
     const tokenText = agent.id === tokenAgentId && contextUsage
       ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
       : '暂无单独 token 统计';
+    const idleMood = index % 5 === 0
+      ? '打瞌睡'
+      : ['喝咖啡', '听音乐', '打瞌睡', '思考中'][index % 4];
     const mood = status === 'running'
       ? '专注冲刺'
       : status === 'selected'
         ? '等待指令'
         : status === 'working'
           ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
-          : ['喝咖啡', '听音乐', '打瞌睡', '思考中'][index % 4];
+          : idleMood;
     return {
       agent,
       status,
@@ -188,7 +191,7 @@ function buildAgentData(
 function buildMailEvents(items: TimelineItem[]): MailEvent[] {
   return items.flatMap((item) => {
     if (item.kind !== 'tool' || item.name !== 'send_message_to_agent') return [];
-    const targetAgentName = String(item.arguments.target_agent_name || item.arguments.targetAgentName || '').trim();
+    const targetAgentName = targetAgentNameFromTool(item);
     if (!targetAgentName) return [];
     return [{
       id: `${item.toolCallId}-${item.status}`,
@@ -196,6 +199,15 @@ function buildMailEvents(items: TimelineItem[]): MailEvent[] {
       targetAgentName,
     }];
   }).slice(-4);
+}
+
+function targetAgentNameFromTool(item: TimelineItem) {
+  if (item.kind !== 'tool') return '';
+  const fromArguments = String(item.arguments.target_agent_name || item.arguments.targetAgentName || '').trim();
+  if (fromArguments) return fromArguments;
+  const summary = item.resultSummary || '';
+  const match = summary.match(/已发送给\s*([^，,\s]+)/) || summary.match(/已向\s*([^，,\s]+)\s*发送消息/);
+  return match?.[1]?.trim() || '';
 }
 
 function statusLabel(status: AgentOfficeStatus) {
@@ -216,7 +228,6 @@ function workstationKey(datum: AgentOfficeDatum, index: number) {
   if (datum.status === 'running') return 'workstation-working';
   if (datum.status === 'working') return 'workstation-thinking';
   if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'workstation-sleeping';
-  if (datum.status === 'idle' && index % 5 === 0) return 'workstation-sleeping';
   return 'workstation-idle';
 }
 
@@ -338,6 +349,7 @@ class OfficeScene extends Phaser.Scene {
     if (this.agentData.length === 0) {
       this.drawEmptyTeamHint();
     }
+    this.playNewMailEvents();
     this.scaleWorld();
     this.scale.on('resize', this.scaleWorld, this);
   }
@@ -555,7 +567,7 @@ class OfficeScene extends Phaser.Scene {
       for (let offset = 0; offset < 4; offset += 1) {
         effectPixels.push(addPixel(this, root, -26 + offset * 14, -18 - offset * 5, 6, 6, 0xffd66d));
       }
-    } else if (datum.status === 'idle' && index % 3 === 0) {
+    } else if (datum.status === 'idle' && datum.mood === '打瞌睡') {
       statusMark = addLabel(this, root, 'Zz', -68, -128, 24, '#4f82bd');
     } else if (datum.mood === '听音乐') {
       statusMark = addLabel(this, root, '♫', 84, -112, 24, '#7f56c6');
@@ -605,17 +617,19 @@ class OfficeScene extends Phaser.Scene {
       ?? this.actors[0];
     const targetActor = this.actors.find((actor) => agentName(actor.datum.agent) === event.targetAgentName || actor.datum.agent.id === event.targetAgentName);
     if (!sourceActor || !targetActor || sourceActor === targetActor) return;
-    const mail = this.add.container(sourceActor.root.x + 6, sourceActor.root.y - 48);
-    addRect(this, mail, -16, -10, 32, 20, 0xfff3c4, 0x8f6a22);
-    addPixel(this, mail, -12, -6, 24, 4, 0xffd66d);
-    addPixel(this, mail, -4, -2, 8, 4, 0x8f6a22);
+    const mail = this.add.container(sourceActor.root.x + 8, sourceActor.root.y - 8);
+    addPixel(this, mail, -22, -15, 44, 30, 0x3c2a1c);
+    addRect(this, mail, -20, -17, 40, 26, 0xfff3c4, 0x8f6a22);
+    addPixel(this, mail, -15, -11, 30, 5, 0xffd66d);
+    addPixel(this, mail, -6, -5, 12, 6, 0x8f6a22);
+    addPixel(this, mail, -12, 3, 24, 3, 0xd9a441);
     mail.setDepth(60);
     this.worldRoot.add(mail);
     this.tweens.add({
       targets: mail,
-      x: targetActor.root.x + 6,
-      y: targetActor.root.y - 48,
-      duration: 780,
+      x: targetActor.root.x + 8,
+      y: targetActor.root.y - 8,
+      duration: 980,
       ease: 'Sine.easeInOut',
       onComplete: () => {
         this.tweens.add({
