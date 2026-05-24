@@ -48,6 +48,7 @@ const SAMPLE_AGENTS: ConversationAgent[] = [
   { id: 'sample-8', type: 'demo', name: '小艺', description: '设计中', joinedAt: '' },
   { id: 'sample-9', type: 'demo', name: '小凯', description: '调研资料', joinedAt: '' },
   { id: 'sample-10', type: 'demo', name: '小乐', description: '听音乐', joinedAt: '' },
+  { id: 'sample-11', type: 'demo', name: '小王', description: '赶进度', joinedAt: '' },
 ];
 
 function itemAgentId(item: TimelineItem) {
@@ -205,6 +206,38 @@ function drawWindow(parent: Container, x: number, y: number) {
   rect(parent, x + 136, y + 38, 52, 22, 0xffffff, 0xffffff, 0.8);
 }
 
+function drawSmallShelf(parent: Container, x: number, y: number) {
+  rect(parent, x, y, 112, 92, 0x8f6034, 0x4e321f);
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 5; col += 1) {
+      rect(parent, x + 12 + col * 18, y + 14 + row * 30, 12, 22, [0x4f78a1, 0xb88943, 0x557f4a, 0xd0a94b][(row + col) % 4], 0x3b2a1f);
+    }
+  }
+}
+
+function drawCouch(parent: Container, x: number, y: number) {
+  rect(parent, x, y + 34, 92, 52, 0x48669a, 0x2f405c);
+  rect(parent, x + 8, y, 76, 46, 0x5a76ad, 0x2f405c);
+  rect(parent, x - 10, y + 28, 18, 52, 0x3d5682, 0x2f405c);
+  rect(parent, x + 84, y + 28, 18, 52, 0x3d5682, 0x2f405c);
+  rect(parent, x + 8, y + 78, 16, 18, 0x2e2c31, 0x1d1c20);
+  rect(parent, x + 70, y + 78, 16, 18, 0x2e2c31, 0x1d1c20);
+}
+
+function drawPrinter(parent: Container, x: number, y: number) {
+  rect(parent, x, y + 28, 74, 60, 0xe9e9e3, 0x8b9098);
+  rect(parent, x + 8, y, 58, 34, 0xf8f8f4, 0x9aa0a8);
+  rect(parent, x + 12, y + 46, 50, 14, 0xb8c4c9, 0x6e7780);
+  rect(parent, x + 20, y + 68, 34, 12, 0xffffff, 0x9aa0a8);
+}
+
+function drawCopyTable(parent: Container, x: number, y: number) {
+  rect(parent, x, y, 92, 70, 0x9b6a3a, 0x4e321f);
+  rect(parent, x + 8, y + 10, 30, 24, 0x557f4a, 0x355a31);
+  rect(parent, x + 44, y + 8, 28, 28, 0x5aa35f, 0x355a31);
+  rect(parent, x + 8, y + 45, 72, 12, 0xc3a071, 0x59402f);
+}
+
 function drawBackground(parent: Container) {
   rect(parent, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, 0xd8d0c2, 0xa79d91);
   rect(parent, 0, 0, SCENE_WIDTH, 292, 0xdfd6c8, 0xb5aa99);
@@ -218,6 +251,10 @@ function drawBackground(parent: Container) {
 
   rect(parent, 48, 132, 82, 158, 0x333c4b, 0x1d2430);
   rect(parent, 68, 168, 42, 54, 0x8ab7d7, 0x4f657d);
+  rect(parent, 0, 300, 72, 560, 0x8a6a56, 0x594536);
+  for (let y = 330; y < 780; y += 70) {
+    rect(parent, 18, y, 38, 8, 0x6f5446, 0x594536);
+  }
   drawWindow(parent, 170, 100);
   drawWindow(parent, 390, 100);
   drawPlant(parent, 444, 182, 1.1);
@@ -229,12 +266,8 @@ function drawBackground(parent: Container) {
   rect(parent, 790, 110, 90, 178, 0x344154, 0x1b2533);
   text(parent, '会议室', 798, 124, 18, 0x1d2430);
   rect(parent, 812, 154, 42, 58, 0x8ab7d7, 0x50627a);
-  rect(parent, 930, 150, 140, 140, 0x8f6034, 0x4e321f);
-  for (let row = 0; row < 3; row += 1) {
-    for (let col = 0; col < 4; col += 1) {
-      rect(parent, 946 + col * 28, 168 + row * 32, 18, 24, [0x4f78a1, 0xb88943, 0x557f4a][(row + col) % 3], 0x3b2a1f);
-    }
-  }
+  drawSmallShelf(parent, 930, 150);
+  drawSmallShelf(parent, 1038, 150);
   rect(parent, 1110, 125, 86, 140, 0xf4efe5, 0x6d6871);
   text(parent, 'TEAM', 1132, 144, 18, 0x1f252d);
   text(parent, 'WORK', 1128, 174, 18, 0x1f252d);
@@ -253,8 +286,10 @@ function drawBackground(parent: Container) {
   text(parent, '休息区', 1418, 122, 17, 0xffffff);
   drawPlant(parent, 1490, 210, 1.05);
   drawPlant(parent, 52, 575, 1.15);
-  rect(parent, 18, 690, 84, 100, 0x48669a, 0x2f405c);
-  rect(parent, 1460, 725, 68, 116, 0xe8e7df, 0x8a8f96);
+  drawCouch(parent, 18, 672);
+  drawCopyTable(parent, 1436, 650);
+  drawPrinter(parent, 1450, 746);
+  drawPlant(parent, 1490, 602, 1.15);
 }
 
 function progress(parent: Container, x: number, y: number, width: number, ratio: number, color: number) {
@@ -328,15 +363,17 @@ function drawBottomPanels(parent: Container, conversation: Conversation | null, 
 
 function deskSlots(count: number) {
   const base = [
-    [292, 430], [560, 430], [828, 430], [1096, 430],
-    [292, 640], [560, 640], [828, 640], [1096, 640],
-    [420, 818], [720, 818], [1020, 818],
+    [265, 430], [520, 430], [775, 430], [1030, 430], [1285, 430],
+    [265, 640], [520, 640], [775, 640], [1030, 640],
+    [390, 818], [690, 818], [990, 818],
   ];
   return base.slice(0, Math.max(1, count));
 }
 
-function drawDesk(parent: Container) {
+function drawDesk(parent: Container, index: number) {
+  rect(parent, -84, 10, 28, 58, 0x2f3b4c, 0x1c2531);
   rect(parent, -78, 18, 170, 70, 0xc3a071, 0x59402f);
+  rect(parent, -78, 18, 170, 12, 0xd5b681, 0x6b4d34);
   rect(parent, -72, 88, 28, 42, 0x5a493d, 0x2f2824);
   rect(parent, 58, 88, 28, 42, 0x5a493d, 0x2f2824);
   rect(parent, -62, 38, 45, 44, 0xd8d4cb, 0x5d636d);
@@ -344,6 +381,15 @@ function drawDesk(parent: Container) {
   rect(parent, 22, 36, 20, 34, 0x304d62, 0x1f2e3a);
   rect(parent, 48, 48, 18, 22, 0xf1f0e9, 0x8f8c83);
   rect(parent, -10, 42, 14, 20, 0x557f4a, 0x355a31);
+  rect(parent, 68, 24, 18, 34, [0x345b86, 0x4c565f, 0x965035][index % 3], 0x26313c);
+  rect(parent, 32, 20, 18, 8, 0xffffff, 0xb4b4aa);
+  rect(parent, -74, 26, 14, 18, 0x263a52, 0x172331);
+  if (index % 4 === 0) {
+    rect(parent, -22, 18, 20, 18, 0xf0c36a, 0x6b4d34);
+  }
+  if (index % 5 === 0) {
+    rect(parent, 72, 62, 18, 16, 0x2f7f47, 0x1c4f2c);
+  }
 }
 
 function drawSpeech(parent: Container, datum: AgentOfficeDatum) {
@@ -376,9 +422,10 @@ function drawAgentDesk(
   group.on('pointerover', () => onHoverAgent(datum.agent.id));
   group.on('pointerout', () => onHoverAgent(null));
   drawSpeech(group, datum);
-  drawDesk(group);
+  drawDesk(group, index);
 
   const shirt = statusColor(datum.status);
+  rect(group, -46, -12, 92, 10, 0x202838, 0x131922);
   rect(group, -28, -12, 54, 50, shirt, 0x2a2422);
   const head = rect(group, -34, -62, 64, 54, 0xf0bf88, 0x7a4b2b);
   rect(group, -42, -70, 80, 20, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
@@ -386,6 +433,10 @@ function drawAgentDesk(
   rect(group, 28, -48, 14, 24, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
   rect(group, -20, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
   rect(group, 8, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
+  if (index % 3 === 1) {
+    rect(group, -28, -42, 12, 18, 0x1b2531, 0x111820);
+    rect(group, 18, -42, 12, 18, 0x1b2531, 0x111820);
+  }
   if (datum.status === 'running') {
     rect(group, -14, -20, 28, 8, 0x9a271f, 0x4c1711);
     text(group, '!!', -54, -72, 24, 0xe15a35);
@@ -399,6 +450,10 @@ function drawAgentDesk(
   const rightArm = rect(group, 26, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
   const laptop = rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
   text(group, '●', -2, 42, 14, 0x7f8790);
+  if (datum.mood === '听音乐') {
+    text(group, '♫', 70, -74, 24, 0x8659d6);
+    text(group, '♪', 92, -54, 20, 0x8659d6);
+  }
   if (selected) {
     const marker = new Graphics();
     marker.rect(-92, -110, 240, 250).stroke({ color: 0xffd66d, width: 5, alpha: 0.95 });
