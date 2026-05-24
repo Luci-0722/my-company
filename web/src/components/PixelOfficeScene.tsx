@@ -11,6 +11,17 @@ type AgentOfficeDatum = {
   work: string;
   activityCount: number;
   tokenText: string;
+  mood: string;
+  placeholder?: boolean;
+};
+
+type ActorRef = {
+  group: Container;
+  head: Graphics;
+  leftArm: Graphics;
+  rightArm: Graphics;
+  laptop: Graphics;
+  status: AgentOfficeStatus;
 };
 
 type Props = {
@@ -20,10 +31,24 @@ type Props = {
   selectedAgentId: string;
   contextUsage: ContextUsage | null;
   onSelectAgent: (agentId: string) => void;
+  onExit: () => void;
 };
 
-const SCENE_WIDTH = 1400;
-const SCENE_HEIGHT = 760;
+const SCENE_WIDTH = 1536;
+const SCENE_HEIGHT = 960;
+const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const SAMPLE_AGENTS: ConversationAgent[] = [
+  { id: 'sample-1', type: 'demo', name: '小明', description: '打瞌睡', joinedAt: '' },
+  { id: 'sample-2', type: 'demo', name: '小红', description: '玩手机', joinedAt: '' },
+  { id: 'sample-3', type: 'demo', name: '小刚', description: '努力工作', joinedAt: '' },
+  { id: 'sample-4', type: 'demo', name: '小华', description: '代码开发', joinedAt: '' },
+  { id: 'sample-5', type: 'demo', name: '小李', description: '喝咖啡', joinedAt: '' },
+  { id: 'sample-6', type: 'demo', name: '小英', description: '数据分析', joinedAt: '' },
+  { id: 'sample-7', type: 'demo', name: '小强', description: '思考中', joinedAt: '' },
+  { id: 'sample-8', type: 'demo', name: '小艺', description: '设计中', joinedAt: '' },
+  { id: 'sample-9', type: 'demo', name: '小凯', description: '调研资料', joinedAt: '' },
+  { id: 'sample-10', type: 'demo', name: '小乐', description: '听音乐', joinedAt: '' },
+];
 
 function itemAgentId(item: TimelineItem) {
   return 'agentId' in item ? item.agentId || '' : '';
@@ -31,21 +56,21 @@ function itemAgentId(item: TimelineItem) {
 
 function summarizeItem(item: TimelineItem) {
   if (item.kind === 'message') {
-    return item.content.trim() || (item.role === 'assistant' ? '正在整理回复' : '收到新的输入');
+    return item.content.trim() || (item.role === 'assistant' ? '整理回复' : '收到输入');
   }
   if (item.kind === 'tool') {
-    return item.status === 'running' ? `正在调用 ${item.name}` : `${item.name}：${item.resultSummary || item.status}`;
+    return item.status === 'running' ? `调用 ${item.name}` : `${item.name} 完成`;
   }
   if (item.kind === 'file') {
-    return `编辑 ${item.path}`;
+    return `编辑 ${item.path.split('/').pop() || item.path}`;
   }
   if (item.kind === 'self-review') {
-    return item.status === 'running' ? '正在自审运行过程' : '完成自审';
+    return item.status === 'running' ? '自审运行' : '完成自审';
   }
   return item.text;
 }
 
-function compactText(value: string, maxLength = 54) {
+function compactText(value: string, maxLength = 36) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   return singleLine.length > maxLength ? `${singleLine.slice(0, maxLength)}...` : singleLine;
 }
@@ -53,9 +78,9 @@ function compactText(value: string, maxLength = 54) {
 function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
   const latestUser = [...items].reverse().find((item) => item.kind === 'message' && item.role === 'user');
   if (latestUser?.kind === 'message') {
-    return compactText(latestUser.content, 70);
+    return compactText(latestUser.content, 42);
   }
-  return conversation?.title?.trim() || '等待新的任务';
+  return compactText(conversation?.title?.trim() || '等待新的任务', 42);
 }
 
 function buildAgentData(
@@ -65,119 +90,267 @@ function buildAgentData(
   selectedAgentId: string,
   contextUsage: ContextUsage | null,
 ): AgentOfficeDatum[] {
-  return agents.map((agent) => {
+  const sourceAgents = agents.length > 0 ? agents : SAMPLE_AGENTS;
+  return sourceAgents.map((agent, index) => {
     const agentItems = items.filter((item) => itemAgentId(item) === agent.id);
     const latest = [...agentItems].reverse().find((item) => item.kind !== 'status' || item.text.trim());
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
+    const placeholder = agents.length === 0;
     const status: AgentOfficeStatus = runningRunByAgent[agent.id]
       ? 'running'
       : agent.id === selectedAgentId
         ? 'selected'
         : hasRunningTool || agentItems.length > 0
           ? 'working'
-          : 'idle';
-    const tokenText = agent.id === selectedAgentId && contextUsage
+          : placeholder && index === 2
+            ? 'running'
+            : placeholder && [3, 5, 7, 8].includes(index)
+              ? 'working'
+              : 'idle';
+    const tokenText = placeholder
+      ? `${1200 + index * 230} tokens，展示数据`
+      : agent.id === selectedAgentId && contextUsage
       ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
       : '暂无单独 token 统计';
+    const mood = status === 'running'
+      ? '专注冲刺'
+      : status === 'selected'
+        ? '等待指令'
+        : status === 'working'
+          ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
+          : ['喝咖啡', '听音乐', '打瞌睡', '思考中'][index % 4];
     return {
       agent,
       status,
-      work: compactText(latest ? summarizeItem(latest) : agent.description || '等待分配任务'),
+      work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
       activityCount: agentItems.length,
       tokenText,
+      mood,
+      placeholder,
     };
   });
 }
 
 function statusLabel(status: AgentOfficeStatus) {
-  if (status === 'running') return '运行中';
+  if (status === 'running') return '努力工作';
   if (status === 'selected') return '已选中';
-  if (status === 'working') return '有进展';
+  if (status === 'working') return '处理中';
   return '待命';
 }
 
 function statusColor(status: AgentOfficeStatus) {
-  if (status === 'running') return 0xd84f32;
-  if (status === 'selected') return 0x2f7d51;
-  if (status === 'working') return 0xc28c2b;
-  return 0x627084;
+  if (status === 'running') return 0xe15a35;
+  if (status === 'selected') return 0x60b45b;
+  if (status === 'working') return 0xd49b3a;
+  return 0x4f82bd;
 }
 
-function drawRect(parent: Container, x: number, y: number, width: number, height: number, color: number, stroke = 0x000000, alpha = 1) {
+function panel(parent: Container, x: number, y: number, width: number, height: number, color = 0x202938, stroke = 0x0c1119) {
+  const shadow = new Graphics();
+  shadow.rect(x + 5, y + 5, width, height).fill({ color: 0x000000, alpha: 0.28 });
+  parent.addChild(shadow);
   const shape = new Graphics();
-  shape.rect(x, y, width, height).fill({ color, alpha }).stroke({ color: stroke, width: 3, alpha: 0.32 });
+  shape.rect(x, y, width, height).fill({ color }).stroke({ color: stroke, width: 4 });
+  shape.rect(x + 4, y + 4, width - 8, height - 8).stroke({ color: 0x465268, width: 2, alpha: 0.9 });
   parent.addChild(shape);
   return shape;
 }
 
-function drawText(parent: Container, text: string, x: number, y: number, size = 18, color = 0x1f252d, weight: 'normal' | 'bold' = 'bold') {
+function rect(parent: Container, x: number, y: number, width: number, height: number, color: number, stroke = 0x000000, alpha = 1) {
+  const shape = new Graphics();
+  shape.rect(x, y, width, height).fill({ color, alpha }).stroke({ color: stroke, width: 3, alpha: 0.36 });
+  parent.addChild(shape);
+  return shape;
+}
+
+function text(parent: Container, value: string, x: number, y: number, size = 18, color = 0x1f252d, weight: 'normal' | 'bold' = 'bold') {
   const label = new Text({
-    text,
+    text: value,
     style: {
       fill: color,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      fontFamily: TEXT_FONT,
       fontSize: size,
       fontWeight: weight,
     },
   });
-  label.x = x;
-  label.y = y;
+  label.x = Math.round(x);
+  label.y = Math.round(y);
   label.resolution = 2;
   parent.addChild(label);
   return label;
 }
 
-function drawOffice(root: Container, task: string, teamName: string, agentCount: number) {
-  drawRect(root, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, 0xefe7d8, 0xb5aa99);
+function drawPlant(parent: Container, x: number, y: number, scale = 1) {
+  const plant = new Container();
+  plant.x = x;
+  plant.y = y;
+  plant.scale.set(scale);
+  rect(plant, -14, 44, 34, 34, 0xb87c44, 0x5c3b24);
+  rect(plant, -20, 36, 46, 12, 0xd2a05f, 0x5c3b24);
+  const leaves = [
+    [-20, 22, 28, 16], [0, 12, 30, 18], [-10, 2, 24, 16],
+    [14, 24, 28, 16], [-30, 34, 30, 16],
+  ];
+  leaves.forEach(([lx, ly, lw, lh]) => rect(plant, lx, ly, lw, lh, 0x5aa35f, 0x2f5f36));
+  parent.addChild(plant);
+}
+
+function drawWindow(parent: Container, x: number, y: number) {
+  rect(parent, x, y, 220, 120, 0x6da7d9, 0x33465d);
+  rect(parent, x + 8, y + 8, 96, 104, 0x9ed1ed, 0x587c96);
+  rect(parent, x + 116, y + 8, 96, 104, 0x8fc6e6, 0x587c96);
+  rect(parent, x + 24, y + 78, 72, 28, 0x65a850, 0x3d7438);
+  rect(parent, x + 130, y + 76, 64, 30, 0x77b553, 0x3d7438);
+  rect(parent, x + 42, y + 48, 46, 18, 0xffffff, 0xffffff, 0.8);
+  rect(parent, x + 136, y + 38, 52, 22, 0xffffff, 0xffffff, 0.8);
+}
+
+function drawBackground(parent: Container) {
+  rect(parent, 0, 0, SCENE_WIDTH, SCENE_HEIGHT, 0xd8d0c2, 0xa79d91);
+  rect(parent, 0, 0, SCENE_WIDTH, 292, 0xdfd6c8, 0xb5aa99);
   const floor = new Graphics();
-  floor.rect(0, 130, SCENE_WIDTH, SCENE_HEIGHT - 130).fill({ color: 0xd8d0c2 });
-  for (let x = 0; x <= SCENE_WIDTH; x += 48) {
-    floor.moveTo(x, 130).lineTo(x, SCENE_HEIGHT);
+  floor.rect(0, 292, SCENE_WIDTH, SCENE_HEIGHT - 292).fill({ color: 0xd4ccbf });
+  for (let x = 0; x <= SCENE_WIDTH; x += 48) floor.moveTo(x, 292).lineTo(x, SCENE_HEIGHT);
+  for (let y = 292; y <= SCENE_HEIGHT; y += 48) floor.moveTo(0, y).lineTo(SCENE_WIDTH, y);
+  floor.stroke({ color: 0xbeb4a8, width: 2, alpha: 0.82 });
+  parent.addChild(floor);
+  rect(parent, 0, 292, SCENE_WIDTH, 8, 0x9b8776, 0x705b4b);
+
+  rect(parent, 48, 132, 82, 158, 0x333c4b, 0x1d2430);
+  rect(parent, 68, 168, 42, 54, 0x8ab7d7, 0x4f657d);
+  drawWindow(parent, 170, 100);
+  drawWindow(parent, 390, 100);
+  drawPlant(parent, 444, 182, 1.1);
+  rect(parent, 540, 122, 208, 136, 0xf4efe5, 0x6d6871);
+  text(parent, '今日任务', 562, 140, 18, 0x252833);
+  text(parent, '1. 需求调研', 560, 174, 16, 0x252833, 'normal');
+  text(parent, '2. 方案设计', 560, 202, 16, 0x252833, 'normal');
+  text(parent, '3. 开发实现', 560, 230, 16, 0x252833, 'normal');
+  rect(parent, 790, 110, 90, 178, 0x344154, 0x1b2533);
+  text(parent, '会议室', 798, 124, 18, 0x1d2430);
+  rect(parent, 812, 154, 42, 58, 0x8ab7d7, 0x50627a);
+  rect(parent, 930, 150, 140, 140, 0x8f6034, 0x4e321f);
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      rect(parent, 946 + col * 28, 168 + row * 32, 18, 24, [0x4f78a1, 0xb88943, 0x557f4a][(row + col) % 3], 0x3b2a1f);
+    }
   }
-  for (let y = 130; y <= SCENE_HEIGHT; y += 48) {
-    floor.moveTo(0, y).lineTo(SCENE_WIDTH, y);
+  rect(parent, 1110, 125, 86, 140, 0xf4efe5, 0x6d6871);
+  text(parent, 'TEAM', 1132, 144, 18, 0x1f252d);
+  text(parent, 'WORK', 1128, 174, 18, 0x1f252d);
+  text(parent, 'DREAM', 1124, 204, 18, 0x1f252d);
+  text(parent, 'WORK', 1128, 234, 18, 0x1f252d);
+  rect(parent, 1210, 150, 52, 140, 0x4d9fd8, 0x2c668c);
+  rect(parent, 1270, 140, 100, 155, 0xc23c2d, 0x6b221c);
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      rect(parent, 1288 + col * 24, 166 + row * 28, 16, 20, 0xf7d36e, 0x67431f);
+    }
   }
-  floor.stroke({ color: 0xbeb5a9, width: 2, alpha: 0.75 });
-  root.addChild(floor);
+  rect(parent, 1405, 128, 82, 166, 0x2f3b4c, 0x1c2431);
+  rect(parent, 1426, 168, 42, 54, 0x8ab7d7, 0x4f657d);
+  rect(parent, 1402, 118, 88, 28, 0x3f9144, 0x255428);
+  text(parent, '休息区', 1418, 122, 17, 0xffffff);
+  drawPlant(parent, 1490, 210, 1.05);
+  drawPlant(parent, 52, 575, 1.15);
+  rect(parent, 18, 690, 84, 100, 0x48669a, 0x2f405c);
+  rect(parent, 1460, 725, 68, 116, 0xe8e7df, 0x8a8f96);
+}
 
-  drawRect(root, 24, 22, 260, 84, 0x232b37, 0x0c1016);
-  drawText(root, 'Agent Teams', 86, 42, 24, 0xffffff);
-  drawText(root, `${teamName || '未指定团队'} · ${agentCount} 人`, 38, 76, 17, 0xdfe8f1);
+function progress(parent: Container, x: number, y: number, width: number, ratio: number, color: number) {
+  rect(parent, x, y, width, 12, 0x344052, 0x1a2230);
+  rect(parent, x, y, Math.max(6, width * Math.min(Math.max(ratio, 0), 1)), 12, color, color);
+}
 
-  drawRect(root, 340, 20, 720, 76, 0x202936, 0x0c1016);
-  drawText(root, '当前总任务', 372, 36, 18, 0xffffff);
-  drawText(root, task, 372, 64, 19, 0xfff2d1);
-  drawText(root, '团队状态', 875, 36, 18, 0xffffff);
-  drawText(root, agentCount > 0 ? '协作中' : '等待配置', 875, 64, 22, 0x9fce5a);
+function drawHud(parent: Container, teamName: string, task: string, agentCount: number, contextUsage: ContextUsage | null, completedCount: number) {
+  panel(parent, 16, 16, 276, 92);
+  text(parent, 'Agent Teams', 94, 38, 23, 0xffffff);
+  text(parent, `Lv. ${Math.max(1, agentCount + 3)}`, 34, 76, 17, 0xffffff);
+  progress(parent, 95, 79, 72, agentCount / 12, 0x36a5ee);
+  text(parent, `${agentCount * 400 + 700} / 4800`, 180, 72, 16, 0xd8dde7, 'normal');
+  rect(parent, 36, 36, 14, 22, 0xffd08a, 0x5a3a20);
+  rect(parent, 54, 36, 14, 22, 0xffd08a, 0x5a3a20);
+  rect(parent, 45, 28, 18, 18, 0xffd08a, 0x5a3a20);
 
-  drawRect(root, 1120, 28, 70, 62, 0x27313f, 0x0c1016);
-  drawText(root, '任务', 1136, 50, 17, 0xffda76);
-  drawRect(root, 1210, 28, 70, 62, 0x27313f, 0x0c1016);
-  drawText(root, '统计', 1226, 50, 17, 0xffda76);
-  drawRect(root, 1300, 28, 70, 62, 0x27313f, 0x0c1016);
-  drawText(root, '设置', 1316, 50, 17, 0xffda76);
+  panel(parent, 346, 16, 850, 78);
+  text(parent, '团队效率', 378, 30, 16, 0xffffff);
+  text(parent, `${Math.min(99, 70 + completedCount * 5)}%`, 378, 56, 28, 0xffffff);
+  const chart = new Graphics();
+  chart.moveTo(455, 78).lineTo(478, 64).lineTo(496, 72).lineTo(518, 54).lineTo(540, 66).lineTo(570, 36);
+  chart.stroke({ color: 0x9bdd35, width: 4 });
+  parent.addChild(chart);
+  rect(parent, 590, 26, 1, 56, 0x465268, 0x465268);
+  text(parent, '任务进度', 615, 30, 16, 0xffffff);
+  text(parent, `${Math.min(99, Math.round((completedCount / Math.max(agentCount, 1)) * 100))}%`, 670, 56, 24, 0xffffff);
+  progress(parent, 620, 64, 38, completedCount / Math.max(agentCount, 1), 0x9bdd35);
+  rect(parent, 794, 26, 1, 56, 0x465268, 0x465268);
+  text(parent, '当前任务', 824, 30, 16, 0xffffff);
+  text(parent, task, 824, 58, 18, 0xffe5ae);
+  rect(parent, 1038, 26, 1, 56, 0x465268, 0x465268);
+  text(parent, '团队士气', 1060, 30, 16, 0xffffff);
+  text(parent, agentCount > 0 ? '高涨' : '待启动', 1100, 58, 24, 0x9bdd35);
 
-  drawRect(root, 70, 156, 242, 80, 0xb88755, 0x5c3d25);
-  drawText(root, '前台', 154, 196, 20, 0x2e241b);
-  drawRect(root, 1080, 138, 80, 152, 0xbf332e, 0x69211e);
-  drawRect(root, 1188, 144, 82, 130, 0x38524a, 0x26342f);
-  drawText(root, '休息区', 1198, 166, 17, 0xffffff);
-  drawRect(root, 852, 142, 126, 138, 0x8a5b32, 0x4e321f);
-  drawText(root, '资料柜', 880, 208, 17, 0xffedc6);
-  drawRect(root, 468, 136, 242, 124, 0xf4efe5, 0x887b6c);
-  drawText(root, '今日任务', 492, 154, 18, 0x1f252d);
-  drawText(root, '1. 需求调研', 492, 184, 17, 0x1f252d, 'normal');
-  drawText(root, '2. 方案设计', 492, 212, 17, 0x1f252d, 'normal');
-  drawText(root, '3. 开发实现', 492, 240, 17, 0x1f252d, 'normal');
+  panel(parent, 1258, 18, 70, 70);
+  text(parent, '🏆', 1274, 36, 30, 0xffcf62);
+  panel(parent, 1350, 18, 70, 70);
+  text(parent, '▁▅█', 1360, 42, 26, 0xffcf62);
+  panel(parent, 1442, 18, 70, 70);
+  text(parent, '⚙', 1460, 34, 34, 0xffffff);
+}
+
+function drawBottomPanels(parent: Container, conversation: Conversation | null, task: string, data: AgentOfficeDatum[]) {
+  panel(parent, 18, 860, 260, 84);
+  text(parent, '当前项目', 36, 876, 16, 0xffffff);
+  text(parent, conversation?.workspacePath?.split('/').pop() || conversation?.team?.name || '未选择项目', 36, 904, 21, 0xffffff);
+  progress(parent, 38, 928, 174, data.length / 8, 0x2fa9f4);
+  text(parent, `${Math.min(99, 40 + data.length * 7)}%`, 224, 918, 18, 0xffffff);
+
+  panel(parent, 390, 878, 555, 68);
+  const labels = ['任务看板', '成员管理', '知识库', '数据报表', '智能助手'];
+  labels.forEach((label, index) => {
+    const x = 426 + index * 108;
+    text(parent, ['📋', '👥', '📖', '▂▆█', '🤖'][index], x, 892, 28, 0xffcf62);
+    text(parent, label, x - 8, 928, 15, 0xffffff);
+    if (index > 0) rect(parent, x - 28, 890, 1, 44, 0x465268, 0x465268);
+  });
+
+  panel(parent, 1204, 858, 318, 92);
+  text(parent, '系统通知', 1224, 876, 18, 0xffffff);
+  const notices = data.slice(0, 3);
+  if (notices.length === 0) {
+    text(parent, `等待任务：“${task}”`, 1225, 910, 14, 0xbdd7ff, 'normal');
+  } else {
+    notices.forEach((datum, index) => {
+      text(parent, `• ${datum.agent.name || datum.agent.id}：${datum.work}`, 1225, 906 + index * 20, 14, 0xbdd7ff, 'normal');
+    });
+  }
 }
 
 function deskSlots(count: number) {
-  const slots = [
-    [210, 360], [470, 360], [730, 360], [990, 360], [270, 560],
-    [560, 560], [850, 560], [1140, 560], [340, 695], [690, 695],
-    [1040, 695], [1220, 390],
+  const base = [
+    [292, 430], [560, 430], [828, 430], [1096, 430],
+    [292, 640], [560, 640], [828, 640], [1096, 640],
+    [420, 818], [720, 818], [1020, 818],
   ];
-  return slots.slice(0, Math.max(count, 1));
+  return base.slice(0, Math.max(1, count));
+}
+
+function drawDesk(parent: Container) {
+  rect(parent, -78, 18, 170, 70, 0xc3a071, 0x59402f);
+  rect(parent, -72, 88, 28, 42, 0x5a493d, 0x2f2824);
+  rect(parent, 58, 88, 28, 42, 0x5a493d, 0x2f2824);
+  rect(parent, -62, 38, 45, 44, 0xd8d4cb, 0x5d636d);
+  rect(parent, -46, 80, 22, 9, 0x555a62, 0x30343b);
+  rect(parent, 22, 36, 20, 34, 0x304d62, 0x1f2e3a);
+  rect(parent, 48, 48, 18, 22, 0xf1f0e9, 0x8f8c83);
+  rect(parent, -10, 42, 14, 20, 0x557f4a, 0x355a31);
+}
+
+function drawSpeech(parent: Container, datum: AgentOfficeDatum) {
+  rect(parent, 20, -94, 120, 54, 0xffffff, 0x665f58);
+  rect(parent, 24, -42, 18, 14, 0xffffff, 0x665f58);
+  text(parent, datum.agent.name || datum.agent.id, 34, -86, 15, 0x1f252d);
+  text(parent, `${datum.mood}`, 34, -62, 15, 0x1f252d);
 }
 
 function drawAgentDesk(
@@ -186,54 +359,68 @@ function drawAgentDesk(
   index: number,
   selected: boolean,
   onSelectAgent: (agentId: string) => void,
+  onInspectAgent: (agentId: string) => void,
   onHoverAgent: (agentId: string | null) => void,
-) {
-  const [x, y] = deskSlots(index + 1)[index] || [180 + (index % 4) * 270, 360 + Math.floor(index / 4) * 190];
+): ActorRef {
+  const [x, y] = deskSlots(index + 1)[index] || [260 + (index % 4) * 260, 430 + Math.floor(index / 4) * 200];
   const group = new Container();
   group.x = x;
   group.y = y;
   group.eventMode = 'static';
   group.cursor = 'pointer';
-  group.hitArea = new Rectangle(-72, -92, 172, 140);
-  group.on('pointerdown', () => onSelectAgent(datum.agent.id));
+  group.hitArea = new Rectangle(-90, -104, 230, 238);
+  group.on('pointerdown', () => {
+    onInspectAgent(datum.agent.id);
+    if (!datum.placeholder) onSelectAgent(datum.agent.id);
+  });
   group.on('pointerover', () => onHoverAgent(datum.agent.id));
   group.on('pointerout', () => onHoverAgent(null));
+  drawSpeech(group, datum);
+  drawDesk(group);
 
-  const color = statusColor(datum.status);
-  drawRect(group, -72, 18, 164, 62, 0xb99568, 0x503927);
-  drawRect(group, -52, 38, 52, 36, 0xd7d2c8, 0x5f6268);
-  drawRect(group, -36, 72, 22, 10, 0x555a62, 0x30343b);
-  drawRect(group, -66, 78, 20, 34, 0x4e443b, 0x2e2925);
-  drawRect(group, 62, 78, 20, 34, 0x4e443b, 0x2e2925);
-  drawRect(group, 18, 34, 22, 32, 0x36495e, 0x1f2936);
-
-  const body = drawRect(group, -28, -12, 50, 48, color, 0x232323);
-  const head = drawRect(group, -34, -58, 62, 52, 0xf0bf88, 0x7a4b2b);
-  drawRect(group, -38, -64, 70, 18, 0x4b2f21, 0x2a1b14);
-  drawRect(group, -44, -42, 12, 22, 0x4b2f21, 0x2a1b14);
-  drawRect(group, 28, -42, 12, 22, 0x4b2f21, 0x2a1b14);
-  drawRect(group, -18, -35, 8, 8, datum.status === 'running' ? 0x111111 : 0x25303a, 0x111111);
-  drawRect(group, 8, -35, 8, 8, datum.status === 'running' ? 0x111111 : 0x25303a, 0x111111);
+  const shirt = statusColor(datum.status);
+  rect(group, -28, -12, 54, 50, shirt, 0x2a2422);
+  const head = rect(group, -34, -62, 64, 54, 0xf0bf88, 0x7a4b2b);
+  rect(group, -42, -70, 80, 20, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
+  rect(group, -46, -48, 14, 24, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
+  rect(group, 28, -48, 14, 24, [0x4b2f21, 0x111111, 0xb47b35, 0x6d3d28][index % 4], 0x2a1b14);
+  rect(group, -20, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
+  rect(group, 8, -38, 8, 8, 0x1a1a1a, 0x1a1a1a);
   if (datum.status === 'running') {
-    drawRect(group, -13, -18, 24, 7, 0x8d2b20, 0x4c1711);
+    rect(group, -14, -20, 28, 8, 0x9a271f, 0x4c1711);
+    text(group, '!!', -54, -72, 24, 0xe15a35);
   } else if (datum.status === 'idle') {
-    drawRect(group, -10, -20, 18, 5, 0x7a4b2b, 0x7a4b2b);
+    rect(group, -10, -21, 20, 4, 0x7a4b2b, 0x7a4b2b);
+    if (index % 3 === 0) text(group, 'Zz', -62, -90, 24, 0x4f82bd);
   } else {
-    drawRect(group, -8, -18, 20, 6, 0x7a4b2b, 0x7a4b2b);
+    rect(group, -9, -19, 22, 5, 0x7a4b2b, 0x7a4b2b);
   }
-  const arm = drawRect(group, 22, 2, 18, 34, 0xf0bf88, 0x7a4b2b);
-  drawRect(group, -52, -96, 160, 60, 0xffffff, 0x6e6a62);
-  drawText(group, datum.agent.name || datum.agent.id, -40, -80, 16, 0x1f252d);
-  drawText(group, statusLabel(datum.status), -40, -58, 14, color);
-  drawText(group, compactText(datum.work, 18), -40, -40, 11, 0x3f4852, 'normal');
+  const leftArm = rect(group, -50, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
+  const rightArm = rect(group, 26, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
+  const laptop = rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
+  text(group, '●', -2, 42, 14, 0x7f8790);
   if (selected) {
     const marker = new Graphics();
-    marker.rect(-80, -98, 180, 220).stroke({ color: 0x2f7d51, width: 5, alpha: 0.9 });
+    marker.rect(-92, -110, 240, 250).stroke({ color: 0xffd66d, width: 5, alpha: 0.95 });
     group.addChild(marker);
   }
 
   root.addChild(group);
-  return { group, head, body, arm, status: datum.status };
+  return { group, head, leftArm, rightArm, laptop, status: datum.status };
+}
+
+function drawScene(root: Container, conversation: Conversation | null, data: AgentOfficeDatum[], task: string, contextUsage: ContextUsage | null, onSelectAgent: (id: string) => void, onInspectAgent: (id: string) => void, onHoverAgent: (id: string | null) => void, selectedAgentId: string) {
+  drawBackground(root);
+  const completedCount = data.filter((datum) => datum.status === 'working' || datum.status === 'selected').length;
+  drawHud(root, conversation?.team?.name || '未指定团队', task, data.length, contextUsage, completedCount);
+  const actors = data.map((datum, index) =>
+    drawAgentDesk(root, datum, index, datum.agent.id === selectedAgentId, onSelectAgent, onInspectAgent, onHoverAgent),
+  );
+  if (data.length === 0) {
+    text(root, '当前会话还没有团队成员', 610, 485, 26, 0x4a5360);
+  }
+  drawBottomPanels(root, conversation, task, data);
+  return actors;
 }
 
 export function PixelOfficeScene({
@@ -243,11 +430,13 @@ export function PixelOfficeScene({
   selectedAgentId,
   contextUsage,
   onSelectAgent,
+  onExit,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
   const tickerRef = useRef<((ticker: Ticker) => void) | null>(null);
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
+  const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const agents = conversation?.participants || [];
   const data = useMemo(
@@ -256,13 +445,13 @@ export function PixelOfficeScene({
   );
   const selectedDatum = data.find((item) => item.agent.id === selectedAgentId) || data[0] || null;
   const hoveredDatum = data.find((item) => item.agent.id === hoveredAgentId) || null;
+  const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
+  const detailDatum = hoveredDatum || inspectedDatum;
   const task = currentTask(conversation, items);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) {
-      return;
-    }
+    if (!host) return;
     let cancelled = false;
     let initialized = false;
     const app = new Application();
@@ -290,18 +479,14 @@ export function PixelOfficeScene({
         app.ticker.remove(tickerRef.current);
         tickerRef.current = null;
       }
-      if (initialized) {
-        app.destroy(true);
-      }
+      if (initialized) app.destroy(true);
       appRef.current = null;
     };
   }, []);
 
   useEffect(() => {
     const app = appRef.current;
-    if (!ready || !app?.renderer) {
-      return;
-    }
+    if (!ready || !app?.renderer) return;
     if (tickerRef.current) {
       app.ticker.remove(tickerRef.current);
       tickerRef.current = null;
@@ -309,27 +494,21 @@ export function PixelOfficeScene({
     app.stage.removeChildren();
     const root = new Container();
     app.stage.addChild(root);
-    drawOffice(root, task, conversation?.team?.name || '', data.length);
-    const actors = data.map((datum, index) =>
-      drawAgentDesk(root, datum, index, datum.agent.id === selectedAgentId, onSelectAgent, setHoveredAgentId),
-    );
-    const emptyText = data.length === 0 ? drawText(root, '当前会话还没有团队成员', 520, 390, 26, 0x36404c) : null;
+    const actors = drawScene(root, conversation, data, task, contextUsage, onSelectAgent, setInspectedAgentId, setHoveredAgentId, selectedAgentId);
 
     const tick = (ticker: Ticker) => {
       const scale = Math.min(app.renderer.width / SCENE_WIDTH, app.renderer.height / SCENE_HEIGHT);
       root.scale.set(scale);
       root.x = Math.floor((app.renderer.width - SCENE_WIDTH * scale) / 2);
       root.y = Math.floor((app.renderer.height - SCENE_HEIGHT * scale) / 2);
-      const elapsed = performance.now() / 240;
+      const elapsed = performance.now();
       actors.forEach((actor, index) => {
-        const wave = Math.sin(elapsed + index * 0.7);
-        actor.head.y = actor.status === 'idle' ? Math.round(wave * 1.5) : Math.round(wave * 3);
-        actor.arm.rotation = actor.status === 'running' ? wave * 0.18 : wave * 0.05;
-        actor.body.alpha = actor.status === 'running' ? 0.92 + Math.sin(performance.now() / 130) * 0.08 : 1;
+        const wave = Math.sin(elapsed / 230 + index * 0.65);
+        actor.head.y = Math.round((actor.status === 'running' ? 4 : 2) * wave);
+        actor.leftArm.rotation = actor.status === 'running' ? wave * 0.22 : wave * 0.06;
+        actor.rightArm.rotation = actor.status === 'idle' ? wave * 0.04 : -wave * 0.18;
+        actor.laptop.alpha = actor.status === 'running' ? 0.82 + Math.sin(elapsed / 120) * 0.16 : 1;
       });
-      if (emptyText) {
-        emptyText.alpha = 0.72 + Math.sin(performance.now() / 500) * 0.12;
-      }
       void ticker;
     };
     tickerRef.current = tick;
@@ -340,63 +519,33 @@ export function PixelOfficeScene({
         tickerRef.current = null;
       }
     };
-  }, [conversation?.team?.name, data, onSelectAgent, ready, selectedAgentId, task]);
+  }, [conversation, contextUsage, data, onSelectAgent, ready, selectedAgentId, task]);
 
   return (
-    <section className="pixel-office-view" aria-label="像素办公室团队场景">
+    <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
-      <aside className="pixel-office-panel">
-        <div className="pixel-office-panel-title">当前总任务</div>
-        <p>{task}</p>
-        <div className="pixel-office-panel-title">员工任务</div>
-        <div className="pixel-agent-task-list">
-          {data.length > 0 ? data.map((datum) => (
-            <button
-              className={datum.agent.id === selectedAgentId ? 'active' : ''}
-              key={datum.agent.id}
-              type="button"
-              onClick={() => onSelectAgent(datum.agent.id)}
-            >
-              <strong>{datum.agent.name || datum.agent.id}</strong>
-              <span>{datum.work}</span>
-            </button>
-          )) : (
-            <p>暂无员工任务。</p>
-          )}
-        </div>
-        <div className="pixel-office-panel-title">选中员工</div>
-        {selectedDatum ? (
-          <div className="pixel-agent-detail">
-            <strong>{selectedDatum.agent.name || selectedDatum.agent.id}</strong>
-            <span>{statusLabel(selectedDatum.status)}</span>
-            <p>{selectedDatum.work}</p>
-            <dl>
-              <div>
-                <dt>Agent ID</dt>
-                <dd>{selectedDatum.agent.id}</dd>
-              </div>
-              <div>
-                <dt>活动数量</dt>
-                <dd>{selectedDatum.activityCount}</dd>
-              </div>
-              <div>
-                <dt>Token</dt>
-                <dd>{selectedDatum.tokenText}</dd>
-              </div>
-            </dl>
-          </div>
-        ) : (
-          <p>当前会话还没有可显示的团队成员。</p>
-        )}
-      </aside>
-      {hoveredDatum && (
-        <div className="pixel-office-hover">
-          <strong>{hoveredDatum.agent.name || hoveredDatum.agent.id}</strong>
-          <span>{statusLabel(hoveredDatum.status)}</span>
-          <p>{hoveredDatum.work}</p>
-          <em>{hoveredDatum.tokenText}</em>
-        </div>
+      <button className="pixel-office-exit" type="button" onClick={onExit}>返回聊天</button>
+      {detailDatum && (
+        <aside className="pixel-office-detail">
+          <strong>{detailDatum.agent.name || detailDatum.agent.id}</strong>
+          <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>
+          <p>{detailDatum.work}</p>
+          <dl>
+            <div>
+              <dt>Agent ID</dt>
+              <dd>{detailDatum.agent.id}</dd>
+            </div>
+            <div>
+              <dt>活动数量</dt>
+              <dd>{detailDatum.activityCount}</dd>
+            </div>
+            <div>
+              <dt>Token</dt>
+              <dd>{detailDatum.tokenText}</dd>
+            </div>
+          </dl>
+        </aside>
       )}
-    </section>
+    </main>
   );
 }

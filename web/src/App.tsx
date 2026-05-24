@@ -1208,6 +1208,20 @@ function App() {
     );
   }
 
+  if (sessionView === 'office') {
+    return (
+      <PixelOfficeScene
+        conversation={activeConversation}
+        items={items}
+        runningRunByAgent={runningRunByAgent}
+        selectedAgentId={agentSelectValue}
+        contextUsage={contextUsage}
+        onSelectAgent={selectOfficeAgent}
+        onExit={() => setSessionView('chat')}
+      />
+    );
+  }
+
   return (
     <div className={sidebarCollapsed ? 'app-shell sidebar-collapsed' : 'app-shell'} style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}>
       {!sidebarCollapsed && (
@@ -1278,7 +1292,7 @@ function App() {
                 聊天
               </button>
               <button
-                className={sessionView === 'office' ? 'active' : ''}
+                className=""
                 type="button"
                 onClick={() => setSessionView('office')}
               >
@@ -1299,18 +1313,7 @@ function App() {
         </header>
         {error && <div className="error-banner">{error}</div>}
         {compressing && <div className="compact-banner"><span /> 正在压缩上下文</div>}
-        {sessionView === 'office' ? (
-          <PixelOfficeScene
-            conversation={activeConversation}
-            items={items}
-            runningRunByAgent={runningRunByAgent}
-            selectedAgentId={agentSelectValue}
-            contextUsage={contextUsage}
-            onSelectAgent={selectOfficeAgent}
-          />
-        ) : (
-          <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
-        )}
+        <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
         <Composer
           disabled={false}
           running={activeAgentRunning}
