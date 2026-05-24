@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Application, Container, Graphics, Rectangle, Text, type Ticker } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, type Texture, type Ticker } from 'pixi.js';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
 import type { ContextUsage } from './Composer';
 
@@ -24,6 +24,8 @@ type ActorRef = {
   status: AgentOfficeStatus;
 };
 
+type SceneMode = 'bitmap' | 'drawn';
+
 type Props = {
   conversation: Conversation | null;
   items: TimelineItem[];
@@ -37,6 +39,7 @@ type Props = {
 const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg.png';
 const SAMPLE_AGENTS: ConversationAgent[] = [
   { id: 'sample-1', type: 'demo', name: '小明', description: '打瞌睡', joinedAt: '' },
   { id: 'sample-2', type: 'demo', name: '小红', description: '玩手机', joinedAt: '' },
@@ -411,6 +414,22 @@ function drawHud(parent: Container, teamName: string, task: string, agentCount: 
   drawGearIcon(parent, 1448, 22);
 }
 
+function drawHudOverlay(parent: Container, task: string, agentCount: number, completedCount: number) {
+  text(parent, 'Agent Teams', 92, 38, 23, 0xffffff);
+  text(parent, `Lv. ${Math.max(1, agentCount + 3)}`, 34, 76, 17, 0xffffff);
+  progress(parent, 95, 80, 72, agentCount / 12, 0x36a5ee);
+  text(parent, `${agentCount * 400 + 700} / 4800`, 180, 72, 16, 0xd8dde7, 'normal');
+  text(parent, '团队效率', 378, 30, 16, 0xffffff);
+  text(parent, `${Math.min(99, 70 + completedCount * 5)}%`, 378, 56, 28, 0xffffff);
+  text(parent, '任务进度', 615, 30, 16, 0xffffff);
+  text(parent, `${Math.min(99, Math.round((completedCount / Math.max(agentCount, 1)) * 100))}%`, 670, 56, 24, 0xffffff);
+  progress(parent, 620, 64, 38, completedCount / Math.max(agentCount, 1), 0x9bdd35);
+  text(parent, '当前任务', 824, 30, 16, 0xffffff);
+  text(parent, task, 824, 58, 18, 0xffe5ae);
+  text(parent, '团队士气', 1060, 30, 16, 0xffffff);
+  text(parent, agentCount > 0 ? '高涨' : '待启动', 1100, 58, 24, 0x9bdd35);
+}
+
 function drawBottomPanels(parent: Container, conversation: Conversation | null, task: string, data: AgentOfficeDatum[]) {
   panel(parent, 18, 860, 260, 84);
   text(parent, '当前项目', 36, 876, 16, 0xffffff);
@@ -439,12 +458,36 @@ function drawBottomPanels(parent: Container, conversation: Conversation | null, 
   }
 }
 
-function deskSlots(count: number) {
-  const base = [
+function drawBottomOverlay(parent: Container, conversation: Conversation | null, task: string, data: AgentOfficeDatum[]) {
+  text(parent, '当前项目', 36, 876, 16, 0xffffff);
+  text(parent, conversation?.workspacePath?.split('/').pop() || conversation?.team?.name || '未选择项目', 36, 904, 21, 0xffffff);
+  progress(parent, 38, 928, 174, data.length / 8, 0x2fa9f4);
+  text(parent, `${Math.min(99, 40 + data.length * 7)}%`, 224, 918, 18, 0xffffff);
+  const labels = ['任务看板', '成员管理', '知识库', '数据报表', '智能助手'];
+  labels.forEach((label, index) => {
+    text(parent, label, 464 + index * 108, 928, 15, 0xffffff);
+  });
+  text(parent, '系统通知', 1224, 876, 18, 0xffffff);
+  data.slice(0, 3).forEach((datum, index) => {
+    text(parent, `• ${datum.agent.name || datum.agent.id}：${datum.work}`, 1225, 906 + index * 20, 14, 0xbdd7ff, 'normal');
+  });
+  if (data.length === 0) {
+    text(parent, `等待任务：“${task}”`, 1225, 910, 14, 0xbdd7ff, 'normal');
+  }
+}
+
+function deskSlots(count: number, mode: SceneMode) {
+  const bitmapSlots = [
+    [315, 425], [565, 425], [825, 425], [1085, 425], [1335, 425],
+    [315, 620], [565, 620], [825, 620], [1085, 620],
+    [430, 800], [735, 800], [1105, 800],
+  ];
+  const drawnSlots = [
     [265, 430], [520, 430], [775, 430], [1030, 430], [1285, 430],
     [265, 640], [520, 640], [775, 640], [1030, 640],
     [390, 818], [690, 818], [990, 818],
   ];
+  const base = mode === 'bitmap' ? bitmapSlots : drawnSlots;
   return base.slice(0, Math.max(1, count));
 }
 
@@ -482,12 +525,13 @@ function drawAgentDesk(
   root: Container,
   datum: AgentOfficeDatum,
   index: number,
+  mode: SceneMode,
   selected: boolean,
   onSelectAgent: (agentId: string) => void,
   onInspectAgent: (agentId: string) => void,
   onHoverAgent: (agentId: string | null) => void,
 ): ActorRef {
-  const [x, y] = deskSlots(index + 1)[index] || [260 + (index % 4) * 260, 430 + Math.floor(index / 4) * 200];
+  const [x, y] = deskSlots(index + 1, mode)[index] || [260 + (index % 4) * 260, 430 + Math.floor(index / 4) * 200];
   const group = new Container();
   group.x = x;
   group.y = y;
@@ -501,7 +545,9 @@ function drawAgentDesk(
   group.on('pointerover', () => onHoverAgent(datum.agent.id));
   group.on('pointerout', () => onHoverAgent(null));
   drawSpeech(group, datum);
-  drawDesk(group, index);
+  if (mode === 'drawn') {
+    drawDesk(group, index);
+  }
 
   const shirt = statusColor(datum.status);
   rect(group, -46, -12, 92, 10, 0x202838, 0x131922);
@@ -534,10 +580,12 @@ function drawAgentDesk(
   const rightArm = rect(group, 26, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
   pixel(group, -46, 36, 16, 8, 0xf7c995);
   pixel(group, 30, 36, 16, 8, 0xf7c995);
-  const laptop = rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
-  text(group, '●', -2, 42, 14, 0x7f8790);
-  pixel(group, -30, 76, 20, 8, 0x2e3440);
-  pixel(group, 10, 76, 20, 8, 0x2e3440);
+  const laptop = mode === 'bitmap'
+    ? rect(group, -24, 32, 52, 36, 0xd8d4cb, 0x5d636d)
+    : rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
+  text(group, '●', -1, 40, 12, 0x7f8790);
+  pixel(group, -26, 69, 18, 7, 0x2e3440);
+  pixel(group, 10, 69, 18, 7, 0x2e3440);
   if (datum.mood === '听音乐') {
     text(group, '♫', 70, -74, 24, 0x8659d6);
     text(group, '♪', 92, -54, 20, 0x8659d6);
@@ -552,17 +600,40 @@ function drawAgentDesk(
   return { group, head, leftArm, rightArm, laptop, status: datum.status };
 }
 
-function drawScene(root: Container, conversation: Conversation | null, data: AgentOfficeDatum[], task: string, contextUsage: ContextUsage | null, onSelectAgent: (id: string) => void, onInspectAgent: (id: string) => void, onHoverAgent: (id: string | null) => void, selectedAgentId: string) {
-  drawBackground(root);
+function drawBitmapBackground(root: Container, texture: Texture) {
+  const sprite = new Sprite(texture);
+  sprite.width = SCENE_WIDTH;
+  sprite.height = SCENE_HEIGHT;
+  root.addChild(sprite);
+  const wash = new Graphics();
+  wash.rect(0, 0, SCENE_WIDTH, SCENE_HEIGHT).fill({ color: 0xf4eadb, alpha: 0.08 });
+  root.addChild(wash);
+}
+
+function drawScene(root: Container, conversation: Conversation | null, data: AgentOfficeDatum[], task: string, contextUsage: ContextUsage | null, onSelectAgent: (id: string) => void, onInspectAgent: (id: string) => void, onHoverAgent: (id: string | null) => void, selectedAgentId: string, backgroundTexture: Texture | null) {
+  const mode: SceneMode = backgroundTexture ? 'bitmap' : 'drawn';
+  if (backgroundTexture) {
+    drawBitmapBackground(root, backgroundTexture);
+  } else {
+    drawBackground(root);
+  }
   const completedCount = data.filter((datum) => datum.status === 'working' || datum.status === 'selected').length;
-  drawHud(root, conversation?.team?.name || '未指定团队', task, data.length, contextUsage, completedCount);
+  if (mode === 'bitmap') {
+    drawHudOverlay(root, task, data.length, completedCount);
+  } else {
+    drawHud(root, conversation?.team?.name || '未指定团队', task, data.length, contextUsage, completedCount);
+  }
   const actors = data.map((datum, index) =>
-    drawAgentDesk(root, datum, index, datum.agent.id === selectedAgentId, onSelectAgent, onInspectAgent, onHoverAgent),
+    drawAgentDesk(root, datum, index, mode, datum.agent.id === selectedAgentId, onSelectAgent, onInspectAgent, onHoverAgent),
   );
   if (data.length === 0) {
     text(root, '当前会话还没有团队成员', 610, 485, 26, 0x4a5360);
   }
-  drawBottomPanels(root, conversation, task, data);
+  if (mode === 'bitmap') {
+    drawBottomOverlay(root, conversation, task, data);
+  } else {
+    drawBottomPanels(root, conversation, task, data);
+  }
   return actors;
 }
 
@@ -581,6 +652,7 @@ export function PixelOfficeScene({
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [backgroundTexture, setBackgroundTexture] = useState<Texture | null>(null);
   const agents = conversation?.participants || [];
   const data = useMemo(
     () => buildAgentData(agents, items, runningRunByAgent, selectedAgentId, contextUsage),
@@ -628,6 +700,24 @@ export function PixelOfficeScene({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    Assets.load<Texture>(OFFICE_BACKGROUND_SRC)
+      .then((texture) => {
+        if (!cancelled) {
+          setBackgroundTexture(texture);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBackgroundTexture(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const app = appRef.current;
     if (!ready || !app?.renderer) return;
     if (tickerRef.current) {
@@ -637,7 +727,7 @@ export function PixelOfficeScene({
     app.stage.removeChildren();
     const root = new Container();
     app.stage.addChild(root);
-    const actors = drawScene(root, conversation, data, task, contextUsage, onSelectAgent, setInspectedAgentId, setHoveredAgentId, selectedAgentId);
+    const actors = drawScene(root, conversation, data, task, contextUsage, onSelectAgent, setInspectedAgentId, setHoveredAgentId, selectedAgentId, backgroundTexture);
 
     const tick = (ticker: Ticker) => {
       const scale = Math.min(app.renderer.width / SCENE_WIDTH, app.renderer.height / SCENE_HEIGHT);
@@ -662,7 +752,7 @@ export function PixelOfficeScene({
         tickerRef.current = null;
       }
     };
-  }, [conversation, contextUsage, data, onSelectAgent, ready, selectedAgentId, task]);
+  }, [backgroundTexture, conversation, contextUsage, data, onSelectAgent, ready, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
