@@ -37,7 +37,7 @@ type Props = {
 };
 
 const SCENE_WIDTH = 1536;
-const SCENE_HEIGHT = 960;
+const SCENE_HEIGHT = 1024;
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg.png';
 const SAMPLE_AGENTS: ConversationAgent[] = [
@@ -521,6 +521,30 @@ function drawSpeech(parent: Container, datum: AgentOfficeDatum) {
   text(parent, `${datum.mood}`, 34, -62, 15, 0x1f252d);
 }
 
+function drawBitmapBubbleText(parent: Container, datum: AgentOfficeDatum, index: number) {
+  const bubbleOffsets = [
+    [40, -88], [48, -88], [70, -84], [50, -86], [48, -88],
+    [44, -82], [54, -82], [58, -82], [62, -82],
+    [48, -82], [76, -82], [80, -82],
+  ];
+  const [x, y] = bubbleOffsets[index] || [48, -84];
+  text(parent, datum.agent.name || datum.agent.id, x, y, 14, 0x1f252d);
+  text(parent, datum.mood, x, y + 22, 14, 0x1f252d, 'normal');
+}
+
+function emptyActorRef(group: Container, status: AgentOfficeStatus): ActorRef {
+  const head = new Graphics();
+  const leftArm = new Graphics();
+  const rightArm = new Graphics();
+  const laptop = new Graphics();
+  head.alpha = 0;
+  leftArm.alpha = 0;
+  rightArm.alpha = 0;
+  laptop.alpha = 0;
+  group.addChild(head, leftArm, rightArm, laptop);
+  return { group, head, leftArm, rightArm, laptop, status };
+}
+
 function drawAgentDesk(
   root: Container,
   datum: AgentOfficeDatum,
@@ -544,10 +568,28 @@ function drawAgentDesk(
   });
   group.on('pointerover', () => onHoverAgent(datum.agent.id));
   group.on('pointerout', () => onHoverAgent(null));
-  drawSpeech(group, datum);
-  if (mode === 'drawn') {
-    drawDesk(group, index);
+  if (mode === 'bitmap') {
+    drawBitmapBubbleText(group, datum, index);
+    if (datum.status === 'running') {
+      text(group, '!!', -54, -72, 24, 0xe15a35);
+    }
+    if (datum.status === 'idle' && index % 3 === 0) {
+      text(group, 'Zz', -62, -90, 24, 0x4f82bd);
+    }
+    if (datum.mood === '听音乐') {
+      text(group, '♫', 70, -74, 24, 0x8659d6);
+      text(group, '♪', 92, -54, 20, 0x8659d6);
+    }
+    if (selected) {
+      const marker = new Graphics();
+      marker.rect(-86, -100, 214, 210).stroke({ color: 0xffd66d, width: 4, alpha: 0.9 });
+      group.addChild(marker);
+    }
+    root.addChild(group);
+    return emptyActorRef(group, datum.status);
   }
+  drawSpeech(group, datum);
+  drawDesk(group, index);
 
   const shirt = statusColor(datum.status);
   rect(group, -46, -12, 92, 10, 0x202838, 0x131922);
@@ -580,9 +622,7 @@ function drawAgentDesk(
   const rightArm = rect(group, 26, 0, 22, 42, 0xf0bf88, 0x7a4b2b);
   pixel(group, -46, 36, 16, 8, 0xf7c995);
   pixel(group, 30, 36, 16, 8, 0xf7c995);
-  const laptop = mode === 'bitmap'
-    ? rect(group, -24, 32, 52, 36, 0xd8d4cb, 0x5d636d)
-    : rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
+  const laptop = rect(group, -28, 32, 60, 42, 0xd8d4cb, 0x5d636d);
   text(group, '●', -1, 40, 12, 0x7f8790);
   pixel(group, -26, 69, 18, 7, 0x2e3440);
   pixel(group, 10, 69, 18, 7, 0x2e3440);
