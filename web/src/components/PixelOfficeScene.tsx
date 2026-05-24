@@ -18,10 +18,13 @@ type AgentActor = {
   datum: AgentOfficeDatum;
   root: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
+  effectMarks: Phaser.GameObjects.Text[];
+  effectPixels: Phaser.GameObjects.Rectangle[];
   statusMark?: Phaser.GameObjects.Text;
   baseY: number;
   phase: number;
   dragging: boolean;
+  visualKey: string;
 };
 
 type Props = {
@@ -154,6 +157,16 @@ function workstationKey(datum: AgentOfficeDatum, index: number) {
   return 'workstation-idle';
 }
 
+function actorVisualKey(datum: AgentOfficeDatum, index: number) {
+  return [
+    workstationKey(datum, index),
+    datum.status,
+    datum.mood,
+    agentName(datum.agent),
+    agentRole(datum.agent),
+  ].join('|');
+}
+
 function agentRole(agent: ConversationAgent) {
   return agent.type?.trim() || 'agent';
 }
@@ -197,6 +210,11 @@ function addLabel(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, val
 class OfficeScene extends Phaser.Scene {
   private actors: AgentActor[] = [];
   private agentData: AgentOfficeDatum[] = [];
+  private taskBoard?: {
+    root: Phaser.GameObjects.Container;
+    notes: Phaser.GameObjects.Rectangle[];
+  };
+  private emptyHint?: Phaser.GameObjects.Container;
   private selectedAgentId = '';
   private onSelectAgent: (agentId: string) => void = () => undefined;
   private onInspectAgent: (agentId: string | null) => void = () => undefined;
@@ -249,17 +267,33 @@ class OfficeScene extends Phaser.Scene {
   }
 
   update(time: number) {
+    if (this.taskBoard) {
+      this.taskBoard.root.y = 128 + Math.round(Math.sin(time / 520) * 1.5);
+      this.taskBoard.notes.forEach((note, index) => {
+        note.y = [42, 66, 94][index] + Math.round(Math.sin(time / 360 + index) * 1.5);
+        note.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
+      });
+    }
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
-      const wave = Math.sin(time / 210 + actor.phase);
-      const breathe = Math.sin(time / 480 + actor.phase);
-      actor.root.y = actor.baseY + Math.round(breathe * 2);
-      actor.sprite.rotation = actor.datum.status === 'running' ? wave * 0.006 : wave * 0.003;
-      actor.sprite.setScale((actor.datum.status === 'running' ? 0.54 : 0.52) + Math.sin(time / 520 + index) * 0.004);
+      actor.effectPixels.forEach((pixel, pixelIndex) => {
+        pixel.y = -18 - ((Math.floor(time / 140) + pixelIndex * 7) % 30);
+        pixel.alpha = 0.25 + Math.sin(time / 120 + pixelIndex) * 0.35;
+      });
+      actor.effectMarks.forEach((mark, markIndex) => {
+        mark.y = -112 + Math.round(Math.sin(time / 220 + markIndex) * 5);
+        mark.alpha = 0.72 + Math.sin(time / 260 + markIndex) * 0.22;
+      });
       if (actor.statusMark) {
         actor.statusMark.y = -106 + Math.round(Math.sin(time / 180 + index) * 4);
       }
     });
+  }
+
+  refresh(payload: Partial<OfficeScenePayload>) {
+    this.applyPayload(payload);
+    if (!this.worldRoot) return;
+    this.syncActors();
   }
 
   private scaleWorld = () => {
@@ -272,10 +306,46 @@ class OfficeScene extends Phaser.Scene {
 
   private drawEmptyTeamHint() {
     if (!this.worldRoot) return;
+    if (this.emptyHint) return;
     const panel = this.add.container(610, 450);
     addRect(this, panel, 0, 0, 330, 78, 0xf6f0e6, 0x665f58);
     addLabel(this, panel, '当前会话还没有团队成员', 28, 24, 22, '#414852');
     this.worldRoot.add(panel);
+    this.emptyHint = panel;
+  }
+
+  private clearEmptyTeamHint() {
+    this.emptyHint?.destroy();
+    this.emptyHint = undefined;
+  }
+
+  private syncActors() {
+    if (!this.worldRoot) return;
+    if (this.agentData.length === 0) {
+      this.actors.forEach((actor) => actor.root.destroy());
+      this.actors = [];
+      this.drawEmptyTeamHint();
+      return;
+    }
+    this.clearEmptyTeamHint();
+    const existingById = new Map(this.actors.map((actor) => [actor.datum.agent.id, actor]));
+    const nextActors: AgentActor[] = [];
+    this.agentData.forEach((datum, index) => {
+      const existing = existingById.get(datum.agent.id);
+      const nextVisualKey = actorVisualKey(datum, index);
+      if (existing && existing.visualKey === nextVisualKey) {
+        existing.datum = datum;
+        nextActors.push(existing);
+        existingById.delete(datum.agent.id);
+        return;
+      }
+      const preservedPosition = existing ? { x: existing.root.x, y: existing.baseY } : undefined;
+      existing?.root.destroy();
+      nextActors.push(this.createAgent(datum, index, preservedPosition, !existing));
+      existingById.delete(datum.agent.id);
+    });
+    existingById.forEach((actor) => actor.root.destroy());
+    this.actors = nextActors;
   }
 
   private createTaskBoard() {
@@ -283,24 +353,43 @@ class OfficeScene extends Phaser.Scene {
     const board = this.add.container(548, 128);
     board.setSize(222, 142);
     board.setInteractive(new Phaser.Geom.Rectangle(0, 0, 222, 142), Phaser.Geom.Rectangle.Contains);
-    board.on('pointerdown', () => this.onOpenTaskBoard());
-    board.on('pointerover', () => board.setDepth(10));
-    board.on('pointerout', () => board.setDepth(1));
+    board.on('pointerdown', () => {
+      this.tweens.add({ targets: board, scaleX: 0.98, scaleY: 0.98, duration: 70, yoyo: true });
+      this.onOpenTaskBoard();
+    });
+    board.on('pointerover', () => {
+      board.setDepth(10);
+      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, duration: 110, ease: 'Quad.easeOut' });
+    });
+    board.on('pointerout', () => {
+      board.setDepth(1);
+      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+    });
     addRect(this, board, 0, 0, 222, 142, 0xf6f1e8, 0x6d6871);
     addLabel(this, board, '今日任务', 18, 16, 18, '#252833');
     ['需求调研', '方案设计', '开发实现', '测试上线'].forEach((item, index) => {
       addPixel(this, board, 20, 50 + index * 22, 6, 6, 0x566172);
       addLabel(this, board, `${index + 1}. ${item}`, 34, 42 + index * 22, 14, '#252833');
     });
-    addPixel(this, board, 156, 42, 18, 24, 0xffd36d);
-    addPixel(this, board, 184, 66, 18, 24, 0x6fc08e);
-    addPixel(this, board, 174, 94, 18, 24, 0x5da8d9);
+    const notes = [
+      addPixel(this, board, 156, 42, 18, 24, 0xffd36d),
+      addPixel(this, board, 184, 66, 18, 24, 0x6fc08e),
+      addPixel(this, board, 174, 94, 18, 24, 0x5da8d9),
+    ];
+    board.setAlpha(0);
+    board.setScale(0.94);
+    this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
+    this.taskBoard = { root: board, notes };
   }
 
-  private createAgent(datum: AgentOfficeDatum, index: number) {
-    const [x, y] = slotFor(index);
+  private createAgent(datum: AgentOfficeDatum, index: number, position?: { x: number; y: number }, animate = true) {
+    const [slotX, slotY] = slotFor(index);
+    const x = position?.x ?? slotX;
+    const y = position?.y ?? slotY;
     const root = this.add.container(x, y);
+    root.setAlpha(animate ? 0 : 1);
+    root.setScale(animate ? 0.76 : 1);
     root.setSize(178, 178);
     root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
     this.input.setDraggable(root);
@@ -366,13 +455,20 @@ class OfficeScene extends Phaser.Scene {
     root.add(sprite);
 
     let statusMark: Phaser.GameObjects.Text | undefined;
+    const effectMarks: Phaser.GameObjects.Text[] = [];
+    const effectPixels: Phaser.GameObjects.Rectangle[] = [];
     if (datum.status === 'running') {
       statusMark = addLabel(this, root, '!!', -64, -128, 26, '#d9543c');
+      for (let offset = 0; offset < 4; offset += 1) {
+        effectPixels.push(addPixel(this, root, -26 + offset * 14, -18 - offset * 5, 6, 6, 0xffd66d));
+      }
     } else if (datum.status === 'idle' && index % 3 === 0) {
       statusMark = addLabel(this, root, 'Zz', -68, -128, 24, '#4f82bd');
     } else if (datum.mood === '听音乐') {
       statusMark = addLabel(this, root, '♫', 84, -112, 24, '#7f56c6');
-      addLabel(this, root, '♪', 106, -92, 20, '#7f56c6');
+      effectMarks.push(addLabel(this, root, '♪', 106, -92, 20, '#7f56c6'));
+    } else if (datum.status === 'working') {
+      effectMarks.push(addLabel(this, root, '...', 82, -116, 20, '#5da8d9'));
     }
 
     if (agentRole(datum.agent) === 'main') {
@@ -380,21 +476,29 @@ class OfficeScene extends Phaser.Scene {
       addPixel(this, root, 30, -66, 11, 11, 0xffd66d);
     }
 
-    if (datum.agent.id === this.selectedAgentId) {
-      const marker = this.add.rectangle(-112, -136, 232, 190).setOrigin(0, 0);
-      marker.setStrokeStyle(4, 0xffd66d, 0.92);
-      root.add(marker);
-    }
-
     this.worldRoot?.add(root);
+    if (animate) {
+      this.tweens.add({
+        targets: root,
+        alpha: 1,
+        scaleX: 1,
+        scaleY: 1,
+        delay: index * 90,
+        duration: 260,
+        ease: 'Back.easeOut',
+      });
+    }
     return {
       datum,
       root,
       sprite,
+      effectMarks,
+      effectPixels,
       statusMark,
       baseY: y,
       phase: index * 0.72,
       dragging: false,
+      visualKey: actorVisualKey(datum, index),
     };
   }
 
@@ -446,8 +550,6 @@ export function PixelOfficeScene({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    setHoveredAgentId(null);
-    setInspectedAgentId(null);
     const scene = new OfficeScene({
       data,
       selectedAgentId,
@@ -481,6 +583,17 @@ export function PixelOfficeScene({
       gameRef.current = null;
       sceneRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    sceneRef.current?.refresh({
+      data,
+      selectedAgentId,
+      onSelectAgent,
+      onInspectAgent: setInspectedAgentId,
+      onHoverAgent: setHoveredAgentId,
+      onOpenTaskBoard: () => setTaskBoardOpen(true),
+    });
   }, [data, onSelectAgent, selectedAgentId]);
 
   return (
