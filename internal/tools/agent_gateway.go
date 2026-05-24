@@ -239,7 +239,7 @@ type ReadAgentMessageTool struct{}
 func (ReadAgentMessageTool) Spec() Spec {
 	return Spec{
 		Name:           ReadAgentMessageToolName,
-		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息。",
+		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息；如果返回的 metadata.need_reply 为 true，表示发送方需要你回复。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
