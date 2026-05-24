@@ -969,7 +969,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
               onClick={() => { setTab('agents'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-              <span>人才</span>
+              <span>人才池</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'teams' ? ' active' : ''}`}
@@ -1316,8 +1316,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
 
             {tab === 'agents' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">人才配置</h3>
-                <p className="settings-section-desc">管理可招聘人才的提示词、模型和工具箱。</p>
+                <h3 className="settings-section-title">人才池</h3>
+                <p className="settings-section-desc">管理可招聘类型的工作指导、模型和工具箱。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -1353,7 +1353,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </div>
                     ))}
                     <button className="add-provider-button agent-create-button" type="button" onClick={createAgent}>
-                      + 新建人才
+                      + 新建类型
                     </button>
                   </div>
 
@@ -1361,7 +1361,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                     <div className="provider-editor agent-editor">
                       <div className="settings-row">
                         <label className="field">
-                          <span>名称</span>
+                          <span>类型</span>
                           <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} disabled={activeAgentConfig.builtIn} />
                         </label>
                         <label className="field mcp-enabled-field">
@@ -1371,7 +1371,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </div>
 
                       <label className="field">
-                        <span>描述</span>
+                        <span>工作描述</span>
                         <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} disabled={activeAgentConfig.builtIn} />
                       </label>
 
@@ -1396,9 +1396,9 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
                       </div>
 
                       <div className="field">
-                        <span>系统提示词</span>
+                        <span>工作指导</span>
                         <div className="agent-prompt-config">
-                          <pre>{activeAgentConfig.systemPrompt || '未配置系统提示词'}</pre>
+                          <pre>{activeAgentConfig.systemPrompt || '未配置工作指导'}</pre>
                           <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)} disabled={activeAgentConfig.builtIn}>
                             配置
                           </button>
@@ -1893,10 +1893,10 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
         </div>
         {activeAgentConfig && agentPromptOpen && (
           <div className="prompt-editor-backdrop">
-            <section className="prompt-editor-dialog" aria-label="配置系统提示词">
+            <section className="prompt-editor-dialog" aria-label="配置工作指导">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>系统提示词</h3>
+                  <h3>工作指导</h3>
                   <span>{activeAgentConfig.name} · {activeAgentConfig.id}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setAgentPromptOpen(false)}>
