@@ -188,7 +188,7 @@ func (SendAgentMessageTool) Spec() Spec {
 			"properties": map[string]any{
 				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名。"},
 				"content":           map[string]any{"type": "string", "description": "要发送的消息正文。"},
-				"need_reply":        map[string]any{"type": "boolean", "description": "是否要求目标 Agent 处理后回复。为 true 时，对方读取消息会看到 reply_required=true，并应调用 send_message_to_agent 回复发送方。"},
+				"need_reply":        map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
 			},
 			"required": []string{"target_agent_name", "content"},
 		},
@@ -239,7 +239,7 @@ type ReadAgentMessageTool struct{}
 func (ReadAgentMessageTool) Spec() Spec {
 	return Spec{
 		Name:           ReadAgentMessageToolName,
-		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息；当返回 reply_required=true 时，处理后必须调用 send_message_to_agent 回复发送方。",
+		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -289,10 +289,6 @@ func renderAgentMessagePayload(payload map[string]any) string {
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
 		out["metadata"] = metadata
-		if needReply, ok := metadata["need_reply"].(bool); ok && needReply {
-			out["reply_required"] = true
-			out["reply_instruction"] = "处理消息后，必须调用 send_message_to_agent 回复发送方。"
-		}
 	}
 	encoded, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {

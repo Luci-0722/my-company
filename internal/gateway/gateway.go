@@ -206,10 +206,6 @@ func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID d
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
 	}
-	if needReply, ok := metadata["need_reply"].(bool); ok && needReply {
-		payload["reply_required"] = true
-		payload["reply_instruction"] = fmt.Sprintf("读取并处理消息后，必须调用 %q 回复发送方。", "send_message_to_agent")
-	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_agent_message"}`, fromAgentID, messageID)

@@ -35,7 +35,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("messages = %#v", messages)
 	}
 	var notice map[string]any
-	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" || notice["reply_required"] != true {
+	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
 		t.Fatalf("message content = %q", got)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
@@ -111,9 +111,6 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	var notice map[string]any
 	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
 		t.Fatalf("message content is not json: %q", messages[0].Content[0].Text)
-	}
-	if _, ok := notice["reply_required"]; ok {
-		t.Fatalf("reply_required should be omitted for need_reply=false: %#v", notice)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])

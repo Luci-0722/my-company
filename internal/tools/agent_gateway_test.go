@@ -180,7 +180,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		t.Fatalf("read result is not json: %q", readResult.Content)
 	}
 	metadata, _ := readPayload["metadata"].(map[string]any)
-	if readPayload["from_agent_id"] != "main" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true || readPayload["reply_required"] != true {
+	if readPayload["from_agent_id"] != "main" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
 		t.Fatalf("read result = %q", readResult.Content)
 	}
 }
