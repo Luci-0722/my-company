@@ -151,9 +151,16 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   background: var(--canvas);
+  overflow: hidden;
 }
 
 button,
@@ -167,6 +174,9 @@ textarea {
   display: grid;
   grid-template-columns: var(--sidebar-width, 320px) 6px minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   background: #f6f6f4;
 }
 
@@ -178,7 +188,10 @@ textarea {
 .sidebar {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   flex-direction: column;
+  overflow: hidden;
   border-right: 1px solid #deded8;
   background: #eeeeea;
 }
@@ -291,6 +304,7 @@ body.resizing-sidebar {
 }
 
 .sidebar-footer {
+  flex: none;
   border-top: 1px solid #deded8;
   padding: 10px;
 }
@@ -661,7 +675,10 @@ body.resizing-sidebar {
     "composer";
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   min-width: 0;
+  min-height: 0;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .topbar {
@@ -2800,6 +2817,7 @@ body.resizing-sidebar {
 
 .sidebar-nav {
   display: grid;
+  flex: none;
   gap: 8px;
   padding: 16px 14px 18px;
 }
