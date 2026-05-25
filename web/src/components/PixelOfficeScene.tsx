@@ -191,7 +191,7 @@ function writeOfficeLayout(conversationId: string | undefined, layout: OfficeLay
 
 function clampOfficePosition(position: OfficePosition, isBoss = false): OfficePosition {
   return {
-    x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 190 : 220, isBoss ? SCENE_WIDTH - 190 : SCENE_WIDTH - 180),
+    x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 230 : 285, isBoss ? SCENE_WIDTH - 230 : SCENE_WIDTH - 285),
     y: Phaser.Math.Clamp(Math.round(position.y), isBoss ? 300 : 335, isBoss ? SCENE_HEIGHT - 110 : SCENE_HEIGHT - 90),
   };
 }
@@ -494,6 +494,10 @@ class OfficeScene extends Phaser.Scene {
       const nextVisualKey = actorVisualKey(datum, index);
       if (existing && existing.visualKey === nextVisualKey) {
         existing.datum = datum;
+        const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.baseY });
+        existing.root.x = nextPosition.x;
+        existing.root.y = nextPosition.y;
+        existing.baseY = nextPosition.y;
         nextActors.push(existing);
         existingById.delete(datum.agent.id);
         return;
