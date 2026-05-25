@@ -4,6 +4,7 @@ import type { Conversation, ConversationAgent, TimelineItem } from '../types/eve
 import type { ContextUsage } from './Composer';
 
 type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
+type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping';
 
 type AgentOfficeDatum = {
   agent: ConversationAgent;
@@ -74,34 +75,42 @@ const WORKSTATION_ASSETS = {
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
   boss: '/assets/office-sprites/boss-seat.png',
   'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
+  'style-01-selected': '/assets/office-sprites/workstation-style-01-selected.png',
   'style-01-working': '/assets/office-sprites/workstation-style-01-working.png',
   'style-01-thinking': '/assets/office-sprites/workstation-style-01-thinking.png',
   'style-01-sleeping': '/assets/office-sprites/workstation-style-01-sleeping.png',
   'style-02-idle': '/assets/office-sprites/workstation-style-02-idle.png',
+  'style-02-selected': '/assets/office-sprites/workstation-style-02-selected.png',
   'style-02-working': '/assets/office-sprites/workstation-style-02-working.png',
   'style-02-thinking': '/assets/office-sprites/workstation-style-02-thinking.png',
   'style-02-sleeping': '/assets/office-sprites/workstation-style-02-sleeping.png',
   'style-03-idle': '/assets/office-sprites/workstation-style-03-idle.png',
+  'style-03-selected': '/assets/office-sprites/workstation-style-03-selected.png',
   'style-03-working': '/assets/office-sprites/workstation-style-03-working.png',
   'style-03-thinking': '/assets/office-sprites/workstation-style-03-thinking.png',
   'style-03-sleeping': '/assets/office-sprites/workstation-style-03-sleeping.png',
   'style-04-idle': '/assets/office-sprites/workstation-style-04-idle.png',
+  'style-04-selected': '/assets/office-sprites/workstation-style-04-selected.png',
   'style-04-working': '/assets/office-sprites/workstation-style-04-working.png',
   'style-04-thinking': '/assets/office-sprites/workstation-style-04-thinking.png',
   'style-04-sleeping': '/assets/office-sprites/workstation-style-04-sleeping.png',
   'style-05-idle': '/assets/office-sprites/workstation-style-05-idle.png',
+  'style-05-selected': '/assets/office-sprites/workstation-style-05-selected.png',
   'style-05-working': '/assets/office-sprites/workstation-style-05-working.png',
   'style-05-thinking': '/assets/office-sprites/workstation-style-05-thinking.png',
   'style-05-sleeping': '/assets/office-sprites/workstation-style-05-sleeping.png',
   'style-06-idle': '/assets/office-sprites/workstation-style-06-idle.png',
+  'style-06-selected': '/assets/office-sprites/workstation-style-06-selected.png',
   'style-06-working': '/assets/office-sprites/workstation-style-06-working.png',
   'style-06-thinking': '/assets/office-sprites/workstation-style-06-thinking.png',
   'style-06-sleeping': '/assets/office-sprites/workstation-style-06-sleeping.png',
   'style-07-idle': '/assets/office-sprites/workstation-style-07-idle.png',
+  'style-07-selected': '/assets/office-sprites/workstation-style-07-selected.png',
   'style-07-working': '/assets/office-sprites/workstation-style-07-working.png',
   'style-07-thinking': '/assets/office-sprites/workstation-style-07-thinking.png',
   'style-07-sleeping': '/assets/office-sprites/workstation-style-07-sleeping.png',
   'style-08-idle': '/assets/office-sprites/workstation-style-08-idle.png',
+  'style-08-selected': '/assets/office-sprites/workstation-style-08-selected.png',
   'style-08-working': '/assets/office-sprites/workstation-style-08-working.png',
   'style-08-thinking': '/assets/office-sprites/workstation-style-08-thinking.png',
   'style-08-sleeping': '/assets/office-sprites/workstation-style-08-sleeping.png',
@@ -281,15 +290,9 @@ function statusColor(status: AgentOfficeStatus) {
   return 0x4f82bd;
 }
 
-function workstationKey(datum: AgentOfficeDatum, index: number) {
-  if (datum.status === 'running') return 'workstation-working';
-  if (datum.status === 'working') return 'workstation-thinking';
-  if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'workstation-sleeping';
-  return 'workstation-idle';
-}
-
-function workstationState(datum: AgentOfficeDatum) {
+function workstationState(datum: AgentOfficeDatum): WorkstationState {
   if (datum.status === 'running') return 'working';
+  if (datum.status === 'selected') return 'selected';
   if (datum.status === 'working') return 'thinking';
   if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'sleeping';
   return 'idle';
