@@ -108,9 +108,22 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
 }
 
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
+const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
+
+function isAgentMessageNotice(content: string) {
+  try {
+    const parsed = JSON.parse(content);
+    return Boolean(parsed && typeof parsed === 'object' && (parsed as { type?: unknown }).type === AGENT_MESSAGE_NOTICE_TYPE);
+  } catch {
+    return false;
+  }
+}
 
 function normalizeMessageForTimeline(role: Message['role'], content: string) {
   const trimmed = content.trimStart();
+  if (role === 'user' && isAgentMessageNotice(trimmed)) {
+    return null;
+  }
   if (role === 'system') {
     return { role: 'system' as const, content };
   }
@@ -123,8 +136,11 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
   return { role, content };
 }
 
-function messageToItem(message: Message): TimelineItem {
+function messageToItem(message: Message): TimelineItem | null {
   const normalized = normalizeMessageForTimeline(message.role, message.content);
+  if (!normalized) {
+    return null;
+  }
   const thinkingContent = message.role === 'assistant' ? message.reasoningContent || undefined : undefined;
   return {
     id: message.id,
@@ -135,6 +151,11 @@ function messageToItem(message: Message): TimelineItem {
     agentId: message.agentId,
     thinkingContent,
   };
+}
+
+function appendMessageItem(items: TimelineItem[], message: Message) {
+  const item = messageToItem(message);
+  return item ? [...items, item] : items;
 }
 
 function assistantMessageId(runId: string) {
@@ -379,7 +400,7 @@ function replayConversation(
     }
     if (event.type === 'agent.message_delivered') {
       assistantId = null;
-      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId });
+      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'delivery', agentId });
       return;
     }
     if (event.type === 'run.failed') {
@@ -453,9 +474,12 @@ function replayConversation(
     if (!shouldReplaySavedAssistantMessage(message)) {
       return;
     }
-    items.push(messageToItem(message));
-    replayedMessageIds.add(message.id);
-    resetMessageCursors();
+    const item = messageToItem(message);
+    if (item) {
+      items.push(item);
+      replayedMessageIds.add(message.id);
+      resetMessageCursors();
+    }
   }
 
   function replayRun(run: RunSnapshot) {
@@ -487,7 +511,10 @@ function replayConversation(
     applyUnattachedRunsBefore(message.createdAt);
     if (message.role === 'user' || message.role === 'system') {
       resetMessageCursors();
-      items.push(messageToItem(message));
+      const item = messageToItem(message);
+      if (item) {
+        items.push(item);
+      }
       const messageRuns = runsByUserMessage.get(message.id) ?? [];
       for (const run of messageRuns) {
         resetMessageCursors();
@@ -500,7 +527,10 @@ function replayConversation(
         replaySavedAssistantMessage(message);
       }
     } else if (!message.runId || !runsById.has(message.runId)) {
-      items.push(messageToItem(message));
+      const item = messageToItem(message);
+      if (item) {
+        items.push(item);
+      }
     }
   }
   for (const run of unattachedRuns.slice(unattachedRunIndex)) {
@@ -899,13 +929,13 @@ function App() {
     if (event.type === 'agent.message_delivered') {
       assistantItemId.current = null;
       setItems((current) => {
-        const next = [...current];
-        if (event.noticeContent && !next.some((item) => item.id === event.messageId)) {
-          const normalized = normalizeMessageForTimeline('user', event.noticeContent);
-          next.push({ id: event.messageId, kind: 'message', role: normalized.role, content: normalized.content, agentId: event.toAgentId });
+        if (current.some((item) => item.id === `${event.runId}-${event.messageId}`)) {
+          return current;
         }
-        next.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'muted', agentId: eventAgentId });
-        return next;
+        return [
+          ...current,
+          { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'delivery', agentId: eventAgentId },
+        ];
       });
       return;
     }
@@ -1062,13 +1092,13 @@ function App() {
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
       const message = await createPendingInput(conversationId, targetAgentId, text, attachments);
-      setItems((current) => [...current, messageToItem(message)]);
+      setItems((current) => appendMessageItem(current, message));
       connectConversationEvents(conversationId);
       return;
     }
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
-    setItems((current) => [...current, messageToItem(message)]);
+    setItems((current) => appendMessageItem(current, message));
     if (isNewConversation) {
       const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;
       renameConversationById(conversationId, autoTitle).catch(() => {});

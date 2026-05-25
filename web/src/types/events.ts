@@ -248,7 +248,7 @@ export type TimelineItem =
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string }
   | { id: string; kind: 'tool'; runId?: string; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; diff?: string; agentId?: string }
-  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted'; agentId?: string };
+  | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string };
 
 export type TokenUsagePayload = {
   input_tokens: number;

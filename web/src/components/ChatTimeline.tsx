@@ -38,6 +38,10 @@ function MarkdownContent({ content }: { content: string }) {
   );
 }
 
+function isDeliveryStatus(item: TimelineItem | undefined) {
+  return item?.kind === 'status' && item.tone === 'delivery';
+}
+
 function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachment | null; onClose: () => void }) {
   useEffect(() => {
     if (!attachment) {
@@ -108,8 +112,16 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
   return (
     <>
       <div className="timeline" ref={timelineRef}>
-        {items.map((item) => {
+        {items.map((item, index) => {
+          const nextItem = items[index + 1];
+          if (isDeliveryStatus(item) && nextItem?.kind === 'message' && nextItem.role === 'assistant') {
+            return null;
+          }
           if (item.kind === 'message') {
+            const previousItem = items[index - 1];
+            const deliveryNotice = item.role === 'assistant' && previousItem?.kind === 'status' && previousItem.tone === 'delivery'
+              ? previousItem.text
+              : '';
             const hasContent = item.content.trim() !== '';
             const hasAttachments = Boolean(item.attachments?.length);
             const hasCollapsedThinking = item.role === 'assistant' && Boolean(item.thinkingContent) && !item.showingThinking;
@@ -117,6 +129,7 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
             return (
               <div className={`message ${item.role}`} key={item.id}>
                 <div className="message-role">{roleLabel(item.role)}</div>
+                {deliveryNotice && <div className="message-delivery-notice">{deliveryNotice}</div>}
                 {item.attachments && item.attachments.length > 0 && (
                   <div className="message-attachments">
                     {item.attachments.map((attachment, index) => (

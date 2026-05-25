@@ -1106,6 +1106,14 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
+.message-delivery-notice {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: max(12px, calc(var(--chat-font-size) - 3px));
+  font-weight: 650;
+  line-height: 1.35;
+}
+
 .message-content {
   font-size: var(--chat-font-size);
   line-height: 1.55;
