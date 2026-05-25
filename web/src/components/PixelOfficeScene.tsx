@@ -296,6 +296,7 @@ function workstationState(datum: AgentOfficeDatum) {
 }
 
 function agentAppearance(agent: ConversationAgent, index: number) {
+  if (agentRole(agent) === 'main') return 'style-01';
   const seed = `${agent.id}:${agent.name}:${index}`;
   let hash = 0;
   for (let position = 0; position < seed.length; position += 1) {
