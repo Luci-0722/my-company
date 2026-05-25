@@ -171,7 +171,10 @@ func editByLineRef(callID domain.ID, callName string, target string, lineRef str
 	}
 
 	newText = strings.TrimSuffix(newText, "\n")
-	newLines := strings.Split(newText, "\n")
+	var newLines []string
+	if newText != "" {
+		newLines = strings.Split(newText, "\n")
+	}
 
 	prefix := lines[:startLine-1]
 	suffix := lines[endLine:]
@@ -1009,14 +1012,6 @@ func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptio
 		return "未找到匹配内容。", nil
 	}
 	return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
-}
-
-func matchWorkspaceGlob(pattern string, name string) (bool, error) {
-	regex, err := compileWorkspaceGlob(pattern)
-	if err != nil {
-		return false, err
-	}
-	return regex.MatchString(name), nil
 }
 
 func compileWorkspaceGlob(pattern string) (*regexp.Regexp, error) {

@@ -371,6 +371,84 @@ func TestEditToolRangeRef(t *testing.T) {
 	}
 }
 
+func TestEditToolDeleteLineWithEmptyNewText(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "del.txt", "a\nb\nc\n")
+
+	readResult, _ := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call:          domain.ToolCall{ID: "r1", Name: "read", Arguments: map[string]any{"file_path": "del.txt", "include_refs": true}},
+	})
+	readLines := strings.Split(readResult.Content, "\n")
+	getHash := func(lineIdx int) string {
+		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
+		refParts := strings.SplitN(parts[0], ":", 2)
+		return refParts[1]
+	}
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "e1",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path": "del.txt",
+				"line_ref":  "2:" + getHash(1),
+				"new_text":  "",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected success: %q", result.Content)
+	}
+	content, _ := os.ReadFile(filepath.Join(workspace, "del.txt"))
+	if got := string(content); got != "a\nc\n" {
+		t.Fatalf("expected a\\nc\\n, got %q", got)
+	}
+}
+
+func TestEditToolDeleteRangeWithEmptyNewText(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "delrange.txt", "a\nb\nc\nd\ne\n")
+
+	readResult, _ := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call:          domain.ToolCall{ID: "r1", Name: "read", Arguments: map[string]any{"file_path": "delrange.txt", "include_refs": true}},
+	})
+	readLines := strings.Split(readResult.Content, "\n")
+	getHash := func(lineIdx int) string {
+		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
+		refParts := strings.SplitN(parts[0], ":", 2)
+		return refParts[1]
+	}
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "e1",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path": "delrange.txt",
+				"line_ref":  "2:" + getHash(1) + "-4:" + getHash(3),
+				"new_text":  "",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected success: %q", result.Content)
+	}
+	content, _ := os.ReadFile(filepath.Join(workspace, "delrange.txt"))
+	if got := string(content); got != "a\ne\n" {
+		t.Fatalf("expected a\\ne\\n, got %q", got)
+	}
+}
+
 func TestGlobAndGrepSearchWorkspace(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "src/app.go", "package main\nfunc main() {}\n")
