@@ -35,6 +35,7 @@ const SIDEBAR_WIDTH_KEY = 'nocode-sidebar-width';
 const SIDEBAR_COLLAPSED_KEY = 'nocode-sidebar-collapsed';
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
+const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MAX_WIDTH = 520;
@@ -84,6 +85,10 @@ function contextUsageCacheKey(conversationId: string) {
   return `${CONTEXT_USAGE_CACHE_PREFIX}${conversationId}`;
 }
 
+function agentContextUsageCacheKey(conversationId: string, agentId: string) {
+  return `${AGENT_CONTEXT_USAGE_CACHE_PREFIX}${conversationId}:${agentId}`;
+}
+
 function readCachedContextUsage(conversationId: string): ContextUsage | null {
   try {
     const cached = localStorage.getItem(contextUsageCacheKey(conversationId));
@@ -98,6 +103,40 @@ function writeCachedContextUsage(conversationId: string, usage: ContextUsage) {
     return;
   }
   localStorage.setItem(contextUsageCacheKey(conversationId), JSON.stringify(usage));
+}
+
+function readCachedAgentContextUsage(conversationId: string, agents: ConversationAgent[]): Record<string, ContextUsage> {
+  const cachedUsage: Record<string, ContextUsage> = {};
+  for (const agent of agents) {
+    try {
+      const cached = localStorage.getItem(agentContextUsageCacheKey(conversationId, agent.id));
+      const usage = cached ? normalizeContextUsage(JSON.parse(cached)) : null;
+      if (usage) {
+        cachedUsage[agent.id] = usage;
+      }
+    } catch {
+      // 忽略损坏缓存，等待下一次运行重新写入。
+    }
+  }
+  return cachedUsage;
+}
+
+function writeCachedAgentContextUsage(conversationId: string, agentId: string, usage: ContextUsage) {
+  if (!conversationId || !agentId || usage.contextWindow <= 0) {
+    return;
+  }
+  localStorage.setItem(agentContextUsageCacheKey(conversationId, agentId), JSON.stringify(usage));
+}
+
+function removeCachedContextUsage(conversationId: string) {
+  localStorage.removeItem(contextUsageCacheKey(conversationId));
+  const agentPrefix = `${AGENT_CONTEXT_USAGE_CACHE_PREFIX}${conversationId}:`;
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(agentPrefix)) {
+      localStorage.removeItem(key);
+    }
+  }
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
@@ -729,10 +768,17 @@ function App() {
         const replayed = replayConversation(payload.messages, payload.runs);
         setItems(replayed.items);
         const nextContextUsage = replayed.contextUsage ?? readCachedContextUsage(conversationId);
+        const nextAgentContextUsage = {
+          ...readCachedAgentContextUsage(conversationId, payload.conversation.participants || []),
+          ...replayed.agentContextUsage,
+        };
         setContextUsage(nextContextUsage);
-        setAgentContextUsage(replayed.agentContextUsage);
+        setAgentContextUsage(nextAgentContextUsage);
         if (replayed.contextUsage) {
           writeCachedContextUsage(conversationId, replayed.contextUsage);
+        }
+        for (const [agentId, usage] of Object.entries(replayed.agentContextUsage)) {
+          writeCachedAgentContextUsage(conversationId, agentId, usage);
         }
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
         setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], payload.conversation.participants?.[0]?.id || 'main'));
@@ -795,7 +841,7 @@ function App() {
     }
     setError(null);
     await deleteConversation(conversationId);
-    localStorage.removeItem(contextUsageCacheKey(conversationId));
+    removeCachedContextUsage(conversationId);
     if (conversationId === activeId) {
       eventSource.current?.close();
       eventSource.current = null;
@@ -964,6 +1010,9 @@ function App() {
         setContextUsage(nextContextUsage);
         if (eventAgentId) {
           setAgentContextUsage((current) => ({ ...current, [eventAgentId]: nextContextUsage }));
+          if (conversationId) {
+            writeCachedAgentContextUsage(conversationId, eventAgentId, nextContextUsage);
+          }
         }
         if (conversationId) {
           writeCachedContextUsage(conversationId, nextContextUsage);
@@ -1188,6 +1237,7 @@ function App() {
     () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue),
     [agentSelectValue, items],
   );
+  const composerContextUsage = agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = Boolean(runningRunByAgent[agentSelectValue] || '');
 
   function conversationAgentLabel(agent: ConversationAgent) {
@@ -1372,7 +1422,7 @@ function App() {
           workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}
-          contextUsage={contextUsage}
+          contextUsage={composerContextUsage}
           onToolPermissionModeChange={setToolPermissionMode}
           onApprovePermission={approveToolPermission}
           onRejectPermission={rejectToolPermission}
