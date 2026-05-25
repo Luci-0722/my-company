@@ -567,8 +567,9 @@ class OfficeScene extends Phaser.Scene {
     root.add(sprite);
     addLabel(this, root, '你', -8, -206, 17, '#252833');
     addLabel(this, root, '老板', -18, -186, 13, '#252833');
-    root.setSize(320, 230);
-    root.setInteractive(new Phaser.Geom.Rectangle(-160, -170, 320, 230), Phaser.Geom.Rectangle.Contains);
+    const hitArea = new Phaser.Geom.Rectangle(-210, -220, 420, 330);
+    root.setSize(hitArea.width, hitArea.height);
+    root.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
     this.input.setDraggable(root);
     let moved = false;
     let downX = root.x;
@@ -579,9 +580,18 @@ class OfficeScene extends Phaser.Scene {
       downX = root.x;
       downY = root.y;
     });
-    root.on('pointerover', () => root.setDepth(20));
-    root.on('pointerout', () => root.setDepth(1));
-    root.on('dragstart', () => root.setDepth(30));
+    root.on('pointerover', () => {
+      root.setDepth(20);
+      sprite.setTint(0xfff3c4);
+    });
+    root.on('pointerout', () => {
+      root.setDepth(1);
+      sprite.clearTint();
+    });
+    root.on('dragstart', () => {
+      root.setDepth(30);
+      sprite.setTint(0xffe08a);
+    });
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const nextPosition = clampOfficePosition({ x: world.x, y: world.y }, true);
@@ -591,6 +601,7 @@ class OfficeScene extends Phaser.Scene {
     });
     root.on('dragend', () => {
       root.setDepth(1);
+      sprite.clearTint();
       if (moved) {
         this.onAgentMove(BOSS_LAYOUT_ID, { x: root.x, y: root.y });
       }
