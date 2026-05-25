@@ -683,10 +683,11 @@ body.resizing-sidebar {
 
 .topbar {
   grid-area: topbar;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
+  overflow: hidden;
   min-height: 72px;
   border-bottom: 1px solid #e2e2dc;
   background: #fbfbf9;
@@ -695,11 +696,14 @@ body.resizing-sidebar {
 
 .topbar-title-area {
   min-width: 0;
-  flex: 1;
+  width: 100%;
+  overflow: hidden;
 }
 
 .topbar-title {
   margin: 0;
+  display: block;
+  width: 100%;
   font-size: 18px;
   font-weight: 650;
   line-height: 1.2;
@@ -725,8 +729,7 @@ body.resizing-sidebar {
 .topbar-title[contenteditable="true"]:focus {
   background: #ffffff;
   box-shadow: 0 0 0 2px #b8b8ae;
-  white-space: normal;
-  word-break: break-all;
+  white-space: nowrap;
 }
 
 .topbar-subtitle {
@@ -758,6 +761,8 @@ body.resizing-sidebar {
 .topbar-actions {
   display: inline-flex;
   align-items: center;
+  justify-self: end;
+  min-width: 0;
   gap: 8px;
 }
 
@@ -4054,13 +4059,14 @@ button.composer-send:not(:disabled):hover {
 
   .topbar {
     align-items: stretch;
-    flex-direction: column;
     gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .topbar-actions {
     align-items: stretch;
     flex-wrap: wrap;
+    justify-self: stretch;
   }
 
   .view-toggle {
