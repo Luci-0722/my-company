@@ -275,7 +275,7 @@ function buildMailEvents(items: TimelineItem[]): MailEvent[] {
     const targetAgentName = targetAgentNameFromTool(item);
     if (!targetAgentName) return [];
     return [{
-      id: `${item.toolCallId}-${item.status}`,
+      id: item.toolCallId,
       fromAgentId: itemAgentId(item),
       targetAgentName,
     }];
@@ -445,7 +445,7 @@ class OfficeScene extends Phaser.Scene {
     if (this.agentData.length === 0) {
       this.drawEmptyTeamHint();
     }
-    this.playNewMailEvents();
+    this.rememberExistingMailEvents();
     this.scaleWorld();
     this.scale.on('resize', this.scaleWorld, this);
   }
@@ -748,6 +748,12 @@ class OfficeScene extends Phaser.Scene {
       if (this.playedMailEventIds.has(event.id)) return;
       this.playedMailEventIds.add(event.id);
       this.playMailEvent(event);
+    });
+  }
+
+  private rememberExistingMailEvents() {
+    this.mailEvents.forEach((event) => {
+      this.playedMailEventIds.add(event.id);
     });
   }
 
