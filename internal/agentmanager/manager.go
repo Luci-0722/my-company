@@ -28,7 +28,7 @@ func (m Manager) EnabledAgents(ctx context.Context) ([]domain.AgentConfig, error
 	agents := make([]domain.AgentConfig, 0, len(settings.Agents.Items))
 	for _, agent := range settings.Agents.Items {
 		if agent.Enabled {
-			agents = append(agents, agent)
+			agents = append(agents, attachUserIdentity(agent, settings.Agents.UserIdentity))
 		}
 	}
 	return agents, nil
@@ -44,7 +44,7 @@ func (m Manager) Resolve(ctx context.Context, requestedID string, defaultID stri
 	if agentID == "" {
 		agentID = strings.TrimSpace(defaultID)
 	}
-	return findEnabled(settings.Agents.Items, agentID)
+	return findEnabled(settings.Agents.Items, agentID, settings.Agents.UserIdentity)
 }
 
 // FindEnabled 返回指定已启用 Agent。
@@ -53,7 +53,7 @@ func (m Manager) FindEnabled(ctx context.Context, agentID string) (domain.AgentC
 	if err != nil {
 		return domain.AgentConfig{}, err
 	}
-	return findEnabled(settings.Agents.Items, agentID)
+	return findEnabled(settings.Agents.Items, agentID, settings.Agents.UserIdentity)
 }
 
 // ExistsEnabled 判断指定 Agent 是否已启用。
@@ -69,12 +69,17 @@ func (m Manager) settings(ctx context.Context) (domain.Settings, error) {
 	return m.store.GetSettings(ctx)
 }
 
-func findEnabled(agents []domain.AgentConfig, agentID string) (domain.AgentConfig, error) {
+func findEnabled(agents []domain.AgentConfig, agentID string, identity domain.UserIdentitySettings) (domain.AgentConfig, error) {
 	agentID = strings.TrimSpace(agentID)
 	for _, agent := range agents {
 		if agent.ID == agentID && agent.Enabled {
-			return agent, nil
+			return attachUserIdentity(agent, identity), nil
 		}
 	}
 	return domain.AgentConfig{}, store.ErrNotFound
+}
+
+func attachUserIdentity(agent domain.AgentConfig, identity domain.UserIdentitySettings) domain.AgentConfig {
+	agent.UserIdentity = identity
+	return agent
 }

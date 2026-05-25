@@ -2645,6 +2645,56 @@ body.resizing-sidebar {
   min-width: 0;
 }
 
+.user-identity-panel {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+  border: 1px solid var(--border, #deded8);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-raised, #fbfbf9) 88%, #eaf3ff);
+  padding: 14px;
+}
+
+.user-identity-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.user-identity-heading div {
+  display: grid;
+  gap: 3px;
+}
+
+.user-identity-heading span {
+  color: var(--text, #242421);
+  font-weight: 650;
+}
+
+.user-identity-heading em {
+  color: var(--muted, #6f6f67);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.user-identity-panel textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  border: 1px solid var(--border, #deded8);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #242421);
+  padding: 10px;
+  line-height: 1.5;
+}
+
+.user-identity-panel textarea:focus {
+  outline: 2px solid var(--focus, #b8b8ae);
+  outline-offset: 1px;
+}
+
 .agent-prompt-config {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

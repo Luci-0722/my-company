@@ -170,7 +170,14 @@ export type AgentConfig = {
   reasoningEffort: string;
 };
 
+export type UserIdentityConfig = {
+  name: string;
+  role: string;
+  description: string;
+};
+
 export type AgentSettings = {
+  userIdentity: UserIdentityConfig;
   items: AgentConfig[];
 };
 

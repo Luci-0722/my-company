@@ -40,6 +40,9 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, fmt.Errorf("at least one Agent is required"))
 		return
 	}
+	req.UserIdentity.Name = strings.TrimSpace(req.UserIdentity.Name)
+	req.UserIdentity.Role = strings.TrimSpace(req.UserIdentity.Role)
+	req.UserIdentity.Description = strings.TrimSpace(req.UserIdentity.Description)
 	seen := map[string]bool{}
 	for index := range req.Items {
 		item := &req.Items[index]

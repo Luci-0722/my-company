@@ -20,6 +20,9 @@ type instructionFile struct {
 func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig) string {
 	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
+	if identity := renderUserIdentity(config.UserIdentity); identity != "" {
+		sections = append(sections, identity)
+	}
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
 	}
@@ -29,6 +32,29 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func renderUserIdentity(identity domain.UserIdentitySettings) string {
+	name := strings.TrimSpace(identity.Name)
+	role := strings.TrimSpace(identity.Role)
+	description := strings.TrimSpace(identity.Description)
+	if name == "" && role == "" && description == "" {
+		return ""
+	}
+	lines := []string{
+		"# 用户身份",
+		"与你对话的用户身份如下。理解需求、称呼用户、判断优先级和协作方式时必须参考该身份；不要把用户误认为团队里的某个 Agent。",
+	}
+	if name != "" {
+		lines = append(lines, fmt.Sprintf("- 称呼：%s", name))
+	}
+	if role != "" {
+		lines = append(lines, fmt.Sprintf("- 身份：%s", role))
+	}
+	if description != "" {
+		lines = append(lines, fmt.Sprintf("- 说明：%s", description))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func renderTeamCollaborationProtocol(team domain.ConversationTeam) string {

@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, TeamConfig, TeamSettings, ToolOption } from '../types/events';
+import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '' };
 
 type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
@@ -41,9 +42,18 @@ function slugifyTeamId(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'team';
 }
 
+function normalizeAgentSettings(settings: AgentSettings): AgentSettings {
+  return {
+    ...settings,
+    userIdentity: { ...DEFAULT_USER_IDENTITY, ...(settings.userIdentity || {}) },
+    items: settings.items || [],
+  };
+}
+
 function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
   return {
     ...settings,
+    userIdentity: settings.userIdentity || DEFAULT_USER_IDENTITY,
     items: settings.items.map((agent) => ({
       ...agent,
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
@@ -112,7 +122,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
-  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
+  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ userIdentity: DEFAULT_USER_IDENTITY, items: [] });
   const [activeAgentId, setActiveAgentId] = useState('main');
   const [agentSaving, setAgentSaving] = useState(false);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
@@ -295,9 +305,10 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
       .catch(() => {});
     loadAgentSettings()
       .then((settings) => {
-        setAgentSettings(settings);
-        savedAgentRef.current = JSON.stringify(settings);
-        setActiveAgentId(settings.items[0]?.id || 'main');
+        const normalized = normalizeAgentSettings(settings);
+        setAgentSettings(normalized);
+        savedAgentRef.current = JSON.stringify(normalized);
+        setActiveAgentId(normalized.items[0]?.id || 'main');
       })
       .catch((caught) => setError(String(caught)));
     loadTeamSettings()
@@ -577,6 +588,13 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     return agentSettings.items.find((agent) => agent.id === activeAgentId) ?? agentSettings.items[0];
   }
 
+  function updateUserIdentity(patch: Partial<UserIdentityConfig>) {
+    setAgentSettings((current) => ({
+      ...current,
+      userIdentity: { ...DEFAULT_USER_IDENTITY, ...current.userIdentity, ...patch },
+    }));
+  }
+
   function updateActiveAgent(patch: Partial<AgentConfig>) {
     const active = activeAgent();
     if (!active || active.builtIn) {
@@ -664,7 +682,7 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
     setError('');
     setMessage('');
     try {
-      const settings = await saveAgentSettings(withDefaultAgentPromptSource(agentSettings));
+      const settings = normalizeAgentSettings(await saveAgentSettings(withDefaultAgentPromptSource(agentSettings)));
       setAgentSettings(settings);
       savedAgentRef.current = JSON.stringify(settings);
       const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
@@ -1318,6 +1336,29 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
               <div className="settings-section">
                 <h3 className="settings-section-title">人才池</h3>
                 <p className="settings-section-desc">管理可招聘类型的工作指导、模型和工具箱。</p>
+
+                <div className="user-identity-panel">
+                  <div className="user-identity-heading">
+                    <div>
+                      <span>我的身份</span>
+                      <em>会嵌入每个 Agent 的系统提示词</em>
+                    </div>
+                  </div>
+                  <div className="settings-row">
+                    <label className="field">
+                      <span>称呼</span>
+                      <input value={agentSettings.userIdentity.name} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
+                    </label>
+                    <label className="field">
+                      <span>身份</span>
+                      <input value={agentSettings.userIdentity.role} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长" />
+                    </label>
+                  </div>
+                  <label className="field">
+                    <span>身份说明</span>
+                    <textarea value={agentSettings.userIdentity.description} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：我是公司的董事长，Agent 需要把我视为最终决策者。" />
+                  </label>
+                </div>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">

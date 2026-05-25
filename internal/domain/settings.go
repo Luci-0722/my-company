@@ -49,22 +49,31 @@ type McpSettings struct {
 
 // AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
 type AgentSettings struct {
-	Items []AgentConfig `json:"items" yaml:"items"`
+	UserIdentity UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
+	Items        []AgentConfig        `json:"items" yaml:"items"`
+}
+
+// UserIdentitySettings 保存与 Agent 对话的用户身份。
+type UserIdentitySettings struct {
+	Name        string `json:"name" yaml:"name"`
+	Role        string `json:"role" yaml:"role"`
+	Description string `json:"description" yaml:"description"`
 }
 
 // AgentConfig 是一个可配置、平级的 Agent。
 type AgentConfig struct {
-	ID              string             `json:"id" yaml:"id"`
-	Name            string             `json:"name" yaml:"name"`
-	Description     string             `json:"description" yaml:"description"`
-	BuiltIn         bool               `json:"builtIn" yaml:"builtIn"`
-	BuiltInKey      string             `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
-	Enabled         bool               `json:"enabled" yaml:"enabled"`
-	SystemPrompt    string             `json:"systemPrompt" yaml:"systemPrompt"`
-	PromptSources   []PromptSource     `json:"promptSources" yaml:"promptSources"`
-	Toolbox         AgentToolboxConfig `json:"toolbox" yaml:"toolbox"`
-	ModelName       string             `json:"modelName" yaml:"modelName"`
-	ReasoningEffort string             `json:"reasoningEffort" yaml:"reasoningEffort"`
+	ID              string               `json:"id" yaml:"id"`
+	Name            string               `json:"name" yaml:"name"`
+	Description     string               `json:"description" yaml:"description"`
+	BuiltIn         bool                 `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey      string               `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled         bool                 `json:"enabled" yaml:"enabled"`
+	SystemPrompt    string               `json:"systemPrompt" yaml:"systemPrompt"`
+	PromptSources   []PromptSource       `json:"promptSources" yaml:"promptSources"`
+	Toolbox         AgentToolboxConfig   `json:"toolbox" yaml:"toolbox"`
+	ModelName       string               `json:"modelName" yaml:"modelName"`
+	ReasoningEffort string               `json:"reasoningEffort" yaml:"reasoningEffort"`
+	UserIdentity    UserIdentitySettings `json:"-" yaml:"-"`
 }
 
 // PromptSource 描述需要合并进系统提示词的 Markdown 文件。
@@ -181,7 +190,8 @@ func DefaultSettings() Settings {
 			DefaultWorkspacePath: defaultWorkspacePath(),
 		},
 		Agents: AgentSettings{
-			Items: []AgentConfig{},
+			UserIdentity: UserIdentitySettings{},
+			Items:        []AgentConfig{},
 		},
 		Teams: TeamSettings{
 			DefaultTeamID: "dev",
