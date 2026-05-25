@@ -1318,6 +1318,24 @@ function App() {
         selectedAgentId={agentSelectValue}
         contextUsage={contextUsage}
         agentContextUsage={agentContextUsage}
+        chatPanel={(
+          <>
+            <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+            <Composer
+              disabled={false}
+              running={activeAgentRunning}
+              workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
+              toolPermissionMode={toolPermissionMode}
+              pendingPermissions={pendingPermissions}
+              contextUsage={composerContextUsage}
+              onToolPermissionModeChange={setToolPermissionMode}
+              onApprovePermission={approveToolPermission}
+              onRejectPermission={rejectToolPermission}
+              onCancel={interruptRun}
+              onSubmit={sendMessage}
+            />
+          </>
+        )}
         onSelectAgent={selectOfficeAgent}
         onExit={() => setSessionView('chat')}
       />

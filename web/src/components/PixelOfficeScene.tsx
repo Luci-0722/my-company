@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
 import type { ContextUsage } from './Composer';
@@ -48,6 +48,7 @@ type Props = {
   selectedAgentId: string;
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
+  chatPanel: ReactNode;
   onSelectAgent: (agentId: string) => void;
   onExit: () => void;
 };
@@ -813,6 +814,7 @@ export function PixelOfficeScene({
   selectedAgentId,
   contextUsage,
   agentContextUsage,
+  chatPanel,
   onSelectAgent,
   onExit,
 }: Props) {
@@ -822,6 +824,7 @@ export function PixelOfficeScene({
   const [, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const agents = conversation?.participants || [];
   const data = useMemo(
@@ -936,7 +939,7 @@ export function PixelOfficeScene({
               type="button"
               onClick={() => {
                 onSelectAgent(detailDatum.agent.id);
-                onExit();
+                setChatOpen(true);
               }}
             >
               发送消息
@@ -958,6 +961,20 @@ export function PixelOfficeScene({
             </div>
           </dl>
         </aside>
+      )}
+      {chatOpen && (
+        <section className="pixel-office-chat-overlay" aria-label="动画会话聊天界面">
+          <header className="pixel-office-chat-header">
+            <div>
+              <strong>{detailDatum ? `${agentName(detailDatum.agent)} - ${agentRole(detailDatum.agent)}` : '会话聊天'}</strong>
+              <span>动画版本中的传统会话</span>
+            </div>
+            <button type="button" onClick={() => setChatOpen(false)}>返回办公室</button>
+          </header>
+          <div className="pixel-office-chat-body">
+            {chatPanel}
+          </div>
+        </section>
       )}
     </main>
   );
