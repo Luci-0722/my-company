@@ -54,10 +54,10 @@ func (m *SessionManager) GetSession(ctx context.Context, conversationID domain.I
 	if err != nil {
 		return nil, err
 	}
-	if repairedMessages, repaired := agent.RepairIncompleteToolResults(conversation.ID, messages); repaired {
+	if repairedMessages, repairs, repaired := agent.RepairIncompleteToolResults(conversation.ID, messages); repaired {
 		messages = repairedMessages
-		if replacer, ok := m.store.(messageReplacer); ok {
-			if err := replacer.ReplaceMessages(ctx, conversation.ID, messages); err != nil {
+		for _, repair := range repairs {
+			if err := m.store.AddMessage(ctx, repair); err != nil {
 				return nil, err
 			}
 		}
@@ -127,10 +127,6 @@ func filterAgentMessages(messages []domain.Message, agentID string) []domain.Mes
 		}
 	}
 	return out
-}
-
-type messageReplacer interface {
-	ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error
 }
 
 // DeleteSession 删除内存中的会话对象。
