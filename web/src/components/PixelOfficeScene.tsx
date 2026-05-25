@@ -870,7 +870,7 @@ export function PixelOfficeScene({
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
-    onSelectAgent(agentId);
+    window.setTimeout(() => onSelectAgent(agentId), 0);
   }
 
   useEffect(() => {
@@ -947,19 +947,28 @@ export function PixelOfficeScene({
         </aside>
       )}
       {detailDatum && (
-        <aside className="pixel-office-detail">
+        <aside className="pixel-office-detail" onPointerDown={(event) => event.stopPropagation()}>
           <strong>{agentName(detailDatum.agent)} - {agentRole(detailDatum.agent)}</strong>
           <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>
           <p>{detailDatum.work}</p>
           <div className="pixel-office-menu-actions">
             <button
               type="button"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openAgentChat(detailDatum.agent.id);
+              }}
               onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
                 openAgentChat(detailDatum.agent.id);
               }}
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openAgentChat(detailDatum.agent.id);
+              }}
             >
               发送消息
             </button>
