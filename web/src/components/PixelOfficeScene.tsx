@@ -47,6 +47,7 @@ type Props = {
   runningRunByAgent: Record<string, string>;
   selectedAgentId: string;
   contextUsage: ContextUsage | null;
+  agentContextUsage: Record<string, ContextUsage>;
   onSelectAgent: (agentId: string) => void;
   onExit: () => void;
 };
@@ -223,10 +224,19 @@ function buildAgentData(
   items: TimelineItem[],
   runningRunByAgent: Record<string, string>,
   officeSelectedAgentId: string,
-  tokenAgentId: string,
   contextUsage: ContextUsage | null,
+  agentContextUsage: Record<string, ContextUsage>,
 ): AgentOfficeDatum[] {
+  const fallbackConversationTokenText = contextUsage
+    ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
+    : '';
   return agents.map((agent, index) => {
+    const usage = agentContextUsage[agent.id];
+    const tokenText = usage
+      ? `${usage.input + usage.output} tokens，剩余 ${Math.round(usage.tokensLeftPercent)}%`
+      : fallbackConversationTokenText
+        ? `暂无个人统计，会话 ${fallbackConversationTokenText}`
+        : '暂无个人 token 统计';
     const agentItems = items.filter((item) => itemAgentId(item) === agent.id);
     const latest = [...agentItems].reverse().find((item) => item.kind !== 'status' || item.text.trim());
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
@@ -237,9 +247,6 @@ function buildAgentData(
         : hasRunningTool
           ? 'working'
           : 'idle';
-    const tokenText = agent.id === tokenAgentId && contextUsage
-      ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
-      : '暂无单独 token 统计';
     const idleMood = index % 5 === 0
       ? '打瞌睡'
       : ['喝咖啡', '听音乐', '打瞌睡', '思考中'][index % 4];
@@ -805,6 +812,7 @@ export function PixelOfficeScene({
   runningRunByAgent,
   selectedAgentId,
   contextUsage,
+  agentContextUsage,
   onSelectAgent,
   onExit,
 }: Props) {
@@ -817,8 +825,8 @@ export function PixelOfficeScene({
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const agents = conversation?.participants || [];
   const data = useMemo(
-    () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', selectedAgentId, contextUsage),
-    [agents, contextUsage, inspectedAgentId, items, runningRunByAgent, selectedAgentId],
+    () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
+    [agentContextUsage, agents, contextUsage, inspectedAgentId, items, runningRunByAgent],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
@@ -945,7 +953,7 @@ export function PixelOfficeScene({
               <dd>{detailDatum.activityCount}</dd>
             </div>
             <div>
-              <dt>Token</dt>
+              <dt>Agent Token</dt>
               <dd>{detailDatum.tokenText}</dd>
             </div>
           </dl>

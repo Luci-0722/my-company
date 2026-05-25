@@ -322,7 +322,7 @@ function timeValue(value?: string) {
 function replayConversation(
   messages: Message[],
   runs: RunSnapshot[],
-): { items: TimelineItem[]; contextUsage: ContextUsage | null } {
+): { items: TimelineItem[]; contextUsage: ContextUsage | null; agentContextUsage: Record<string, ContextUsage> } {
   const items: TimelineItem[] = [];
   const runsById = new Map(runs.map((run) => [run.id, run]));
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
@@ -351,6 +351,7 @@ function replayConversation(
   let assistantId: string | null = null;
 
   let replayContextUsage: ContextUsage | null = null;
+  const replayAgentContextUsage: Record<string, ContextUsage> = {};
 
   function resetMessageCursors() {
     assistantId = null;
@@ -423,7 +424,13 @@ function replayConversation(
       return;
     }
     if (event.type === 'runtime.token_usage') {
-      replayContextUsage = normalizeContextUsage((event as { type: 'runtime.token_usage'; runId: string; payload: unknown }).payload);
+      const usage = normalizeContextUsage((event as { type: 'runtime.token_usage'; runId: string; payload: unknown }).payload);
+      if (usage) {
+        replayContextUsage = usage;
+        if (agentId) {
+          replayAgentContextUsage[agentId] = usage;
+        }
+      }
     }
     if (event.type === 'self_review.started') {
       resetMessageCursors();
@@ -537,7 +544,7 @@ function replayConversation(
     resetMessageCursors();
     replayRun(run);
   }
-  return { items, contextUsage: replayContextUsage };
+  return { items, contextUsage: replayContextUsage, agentContextUsage: replayAgentContextUsage };
 }
 
 function conversationEventCount(runs: RunSnapshot[]) {
@@ -569,6 +576,7 @@ function App() {
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
+  const [agentContextUsage, setAgentContextUsage] = useState<Record<string, ContextUsage>>({});
   const assistantItemId = useRef<string | null>(null);
   const runAgentIds = useRef<Map<string, string>>(new Map());
   const eventSource = useRef<EventSource | null>(null);
@@ -722,6 +730,7 @@ function App() {
         setItems(replayed.items);
         const nextContextUsage = replayed.contextUsage ?? readCachedContextUsage(conversationId);
         setContextUsage(nextContextUsage);
+        setAgentContextUsage(replayed.agentContextUsage);
         if (replayed.contextUsage) {
           writeCachedContextUsage(conversationId, replayed.contextUsage);
         }
@@ -755,6 +764,7 @@ function App() {
     await refreshWorkspaceOptions();
     setItems([]);
     setContextUsage(null);
+    setAgentContextUsage({});
     setActiveAgentId(selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || 'main'));
     setScrollToBottomKey((current) => current + 1);
     assistantItemId.current = null;
@@ -772,6 +782,7 @@ function App() {
     setActiveId(conversationId);
     setItems([]);
     setContextUsage(null);
+    setAgentContextUsage({});
     setRunningRunByAgent({});
     setCancellingRunIds({});
     assistantItemId.current = null;
@@ -800,6 +811,7 @@ function App() {
         if (!nextActive) {
           setItems([]);
           setContextUsage(null);
+          setAgentContextUsage({});
           setActiveAgentId('main');
           assistantItemId.current = null;
         }
@@ -950,6 +962,9 @@ function App() {
       const nextContextUsage = normalizeContextUsage(event.payload);
       if (nextContextUsage) {
         setContextUsage(nextContextUsage);
+        if (eventAgentId) {
+          setAgentContextUsage((current) => ({ ...current, [eventAgentId]: nextContextUsage }));
+        }
         if (conversationId) {
           writeCachedContextUsage(conversationId, nextContextUsage);
         }
@@ -1252,6 +1267,7 @@ function App() {
         runningRunByAgent={runningRunByAgent}
         selectedAgentId={agentSelectValue}
         contextUsage={contextUsage}
+        agentContextUsage={agentContextUsage}
         onSelectAgent={selectOfficeAgent}
         onExit={() => setSessionView('chat')}
       />
