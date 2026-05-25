@@ -65,6 +65,7 @@ type OfficeScenePayload = {
 const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
 const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg.png';
+const BOSS_LAYOUT_ID = '__boss__';
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   idle: '/assets/office-sprites/workstation-idle.png',
@@ -186,6 +187,13 @@ function readOfficeLayout(conversationId: string | undefined): OfficeLayout {
 function writeOfficeLayout(conversationId: string | undefined, layout: OfficeLayout) {
   if (!conversationId) return;
   localStorage.setItem(officeLayoutStorageKey(conversationId), JSON.stringify(layout));
+}
+
+function clampOfficePosition(position: OfficePosition, isBoss = false): OfficePosition {
+  return {
+    x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 190 : 220, isBoss ? SCENE_WIDTH - 190 : SCENE_WIDTH - 180),
+    y: Phaser.Math.Clamp(Math.round(position.y), isBoss ? 300 : 335, isBoss ? SCENE_HEIGHT - 110 : SCENE_HEIGHT - 90),
+  };
 }
 
 function buildAgentData(
@@ -536,21 +544,52 @@ class OfficeScene extends Phaser.Scene {
 
   private createBossSeat() {
     if (!this.worldRoot) return;
-    const root = this.add.container(1210, 748);
+    const savedPosition = this.layout[BOSS_LAYOUT_ID];
+    const initialPosition = clampOfficePosition(savedPosition ?? { x: 1210, y: 748 }, true);
+    const root = this.add.container(initialPosition.x, initialPosition.y);
     const sprite = this.add.image(0, 0, 'workstation-boss');
     sprite.setOrigin(0.5, 0.76);
     sprite.setScale(0.27);
     root.add(sprite);
     addLabel(this, root, '你', -8, -206, 17, '#252833');
     addLabel(this, root, '老板', -18, -186, 13, '#252833');
+    root.setSize(320, 230);
+    root.setInteractive(new Phaser.Geom.Rectangle(-160, -170, 320, 230), Phaser.Geom.Rectangle.Contains);
+    this.input.setDraggable(root);
+    let moved = false;
+    let downX = root.x;
+    let downY = root.y;
+    root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
+      moved = false;
+      downX = root.x;
+      downY = root.y;
+    });
+    root.on('pointerover', () => root.setDepth(20));
+    root.on('pointerout', () => root.setDepth(1));
+    root.on('dragstart', () => root.setDepth(30));
+    root.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      const nextPosition = clampOfficePosition({ x: world.x, y: world.y }, true);
+      root.x = nextPosition.x;
+      root.y = nextPosition.y;
+      moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
+    });
+    root.on('dragend', () => {
+      root.setDepth(1);
+      if (moved) {
+        this.onAgentMove(BOSS_LAYOUT_ID, { x: root.x, y: root.y });
+      }
+    });
     this.worldRoot.add(root);
   }
 
   private createAgent(datum: AgentOfficeDatum, index: number, position?: { x: number; y: number }, animate = true) {
     const [slotX, slotY] = slotFor(index);
     const savedPosition = position ?? this.layout[datum.agent.id];
-    const x = savedPosition?.x ?? slotX;
-    const y = savedPosition?.y ?? slotY;
+    const clampedPosition = clampOfficePosition(savedPosition ?? { x: slotX, y: slotY });
+    const x = clampedPosition.x;
+    const y = clampedPosition.y;
     const root = this.add.container(x, y);
     root.setAlpha(animate ? 0 : 1);
     root.setScale(animate ? 0.76 : 1);
@@ -591,8 +630,9 @@ class OfficeScene extends Phaser.Scene {
     });
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
-      root.x = Phaser.Math.Clamp(Math.round(world.x), 150, SCENE_WIDTH - 120);
-      root.y = Phaser.Math.Clamp(Math.round(world.y), 330, SCENE_HEIGHT - 120);
+      const nextPosition = clampOfficePosition({ x: world.x, y: world.y });
+      root.x = nextPosition.x;
+      root.y = nextPosition.y;
       moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
       const actor = this.draggedActor;
       if (actor?.root === root) {
