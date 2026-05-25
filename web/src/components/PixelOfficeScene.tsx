@@ -165,6 +165,13 @@ function fitBubbleText(value: string, maxLength: number) {
   return `${singleLine.slice(0, Math.max(1, maxLength - 3))}...`;
 }
 
+function fitRoleMoodText(role: string, mood: string, maxLength: number) {
+  const separator = ' · ';
+  const moodText = mood.replace(/\s+/g, ' ').trim();
+  const roleLength = Math.max(1, maxLength - separator.length - moodText.length);
+  return `${fitBubbleText(role, roleLength)}${separator}${moodText}`;
+}
+
 function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
   const latestUser = [...items].reverse().find((item) => item.kind === 'message' && item.role === 'user');
   if (latestUser?.kind === 'message') {
@@ -781,13 +788,14 @@ class OfficeScene extends Phaser.Scene {
 
   private drawSpeech(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
     const nameText = fitBubbleText(agentName(datum.agent), 8);
-    const roleText = fitBubbleText(agentRole(datum.agent), 13);
-    const statusText = `${roleText} · ${datum.mood}`;
-    const width = Phaser.Math.Clamp(Math.max(142, nameText.length * 16 + 36, statusText.length * 14 + 34), 142, 220);
+    const rawRole = agentRole(datum.agent);
+    const rawStatusText = `${rawRole} · ${datum.mood}`;
+    const width = Phaser.Math.Clamp(Math.max(142, nameText.length * 16 + 36, rawStatusText.length * 14 + 34), 142, 260);
+    const statusText = fitRoleMoodText(rawRole, datum.mood, Math.floor((width - 28) / 14));
     addRect(this, root, 42, -132, width, 58, 0xfffbf2, 0x665f58);
     addRect(this, root, 54, -76, 18, 14, 0xfffbf2, 0x665f58);
     addLabel(this, root, nameText, 56, -124, 15, '#1f252d');
-    addLabel(this, root, fitBubbleText(statusText, Math.floor((width - 28) / 14)), 56, -100, 14, '#1f252d');
+    addLabel(this, root, statusText, 56, -100, 14, '#1f252d');
   }
 }
 
