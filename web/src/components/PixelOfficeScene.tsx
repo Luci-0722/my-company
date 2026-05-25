@@ -831,6 +831,7 @@ export function PixelOfficeScene({
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const agents = conversation?.participants || [];
   const data = useMemo(
@@ -839,6 +840,7 @@ export function PixelOfficeScene({
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
+  const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
   const taskItems = items
@@ -859,8 +861,17 @@ export function PixelOfficeScene({
     setOfficeLayout(readOfficeLayout(conversation?.id));
     setHoveredAgentId(null);
     setInspectedAgentId(null);
+    setChatAgentId(null);
+    setChatOpen(false);
     setTaskBoardOpen(false);
   }, [conversation?.id]);
+
+  function openAgentChat(agentId: string) {
+    setChatAgentId(agentId);
+    setInspectedAgentId(agentId);
+    setChatOpen(true);
+    onSelectAgent(agentId);
+  }
 
   useEffect(() => {
     const host = hostRef.current;
@@ -943,10 +954,12 @@ export function PixelOfficeScene({
           <div className="pixel-office-menu-actions">
             <button
               type="button"
-              onClick={() => {
-                onSelectAgent(detailDatum.agent.id);
-                setChatOpen(true);
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openAgentChat(detailDatum.agent.id);
               }}
+              onClick={(event) => event.stopPropagation()}
             >
               发送消息
             </button>
@@ -972,7 +985,7 @@ export function PixelOfficeScene({
         <section className="pixel-office-chat-overlay" aria-label="动画会话聊天界面">
           <header className="pixel-office-chat-header">
             <div>
-              <strong>{detailDatum ? `${agentName(detailDatum.agent)} - ${agentRole(detailDatum.agent)}` : '会话聊天'}</strong>
+              <strong>{chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天'}</strong>
               <span>动画版本中的传统会话</span>
             </div>
             <button type="button" onClick={() => setChatOpen(false)}>返回办公室</button>
