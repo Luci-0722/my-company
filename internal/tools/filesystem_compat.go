@@ -39,9 +39,10 @@ func (ReadTool) Spec() Spec {
 		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
-			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
-			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+			"file_path":    map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"offset":       map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
+			"limit":        map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+			"include_refs": map[string]any{"type": "boolean", "description": "是否在行号后包含内容哈希引用，供 edit 的 line_ref 使用。默认 false。"},
 		}, []string{"file_path"}),
 	}
 }
@@ -56,6 +57,7 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		stringArg(exec.Call.Arguments, "file_path"),
 		intArg(exec.Call.Arguments, "offset", 1),
 		intArg(exec.Call.Arguments, "limit", 2000),
+		boolArg(exec.Call.Arguments, "include_refs"),
 	)
 	if err != nil {
 		return domain.ToolResult{}, err
@@ -473,7 +475,7 @@ func (c *limitedOutputCapture) Close() error {
 	return c.temp.Close()
 }
 
-func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
+func readWorkspaceFileRange(workspace string, requested string, offset int, limit int, includeRefs bool) (string, error) {
 	if offset <= 0 {
 		offset = 1
 	}
@@ -504,7 +506,7 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 		if lineNo < offset || lineNo > requestedEnd || outputStopped {
 			continue
 		}
-		line := renderNumberedLine(lineNo, scanner.Bytes())
+		line := renderNumberedLine(lineNo, scanner.Bytes(), includeRefs)
 		separatorSize := 0
 		if rendered.Len() > 0 {
 			separatorSize = 1
@@ -564,18 +566,23 @@ func contentHash(line []byte) string {
 	return fmt.Sprintf("%04x", h.Sum32()>>16)
 }
 
-func renderNumberedLine(lineNo int, raw []byte) string {
+func renderNumberedLine(lineNo int, raw []byte, includeRefs bool) string {
 	raw = bytes.TrimRight(raw, "\r")
 	var builder strings.Builder
-	hash := contentHash(raw)
-	builder.Grow(12 + len(raw)) // 6 (number area) + 1 (colon) + 4 (hash) + 1 (tab) + content
+	if includeRefs {
+		builder.Grow(12 + len(raw)) // 6 (number area) + 1 (colon) + 4 (hash) + 1 (tab) + content
+	} else {
+		builder.Grow(7 + len(raw)) // 6 (number area) + 1 (tab) + content
+	}
 	number := strconv.Itoa(lineNo)
 	for i := len(number); i < 6; i++ {
 		builder.WriteByte(' ')
 	}
 	builder.WriteString(number)
-	builder.WriteByte(':')
-	builder.WriteString(hash)
+	if includeRefs {
+		builder.WriteByte(':')
+		builder.WriteString(contentHash(raw))
+	}
 	builder.WriteByte('\t')
 	builder.Write(raw)
 	return builder.String()

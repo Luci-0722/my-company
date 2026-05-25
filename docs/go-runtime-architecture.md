@@ -75,9 +75,9 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 第一批内建工具包含：
 
 - `echo`：原样返回文本，用于验证工具链路。
-- `read`：读取工作区内文本文件并返回带行号的范围。
+- `read`：读取工作区内文本文件并返回带行号的范围；需要供 `edit` 使用的行引用时，可设置 `include_refs=true` 返回 `行号:内容哈希` 前缀。
 - `write`：覆盖写入工作区内文本文件，权限模式为 `ask`。
-- `edit`：基于精确文本匹配编辑文件，权限模式为 `ask`。
+- `edit`：基于 `read include_refs=true` 返回的 `line_ref` 编辑文件，权限模式为 `ask`。
 - `glob`：在工作区内执行 glob 搜索，按修改时间降序返回路径。
 - `grep`：优先调用跨平台的 `ripgrep`/`rg` 在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式；如果本机没有安装 `rg`，会回退到 Go 内置搜索实现。Windows 下会把 `rg` 返回的反斜杠路径规范化为 `/`。
 - `bash`：在工作区执行 shell 命令，权限模式为 `ask`。

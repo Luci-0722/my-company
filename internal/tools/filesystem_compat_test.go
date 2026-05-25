@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -117,11 +118,37 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Content, "\tbeta") {
+	if !strings.Contains(result.Content, "     2\tbeta") {
 		t.Fatalf("expected numbered beta line, got %q", result.Content)
+	}
+	if strings.Contains(result.Content, "2:") {
+		t.Fatalf("expected read output without line refs by default, got %q", result.Content)
 	}
 	if !strings.Contains(result.Content, "显示第 2-2 行") {
 		t.Fatalf("expected range suffix, got %q", result.Content)
+	}
+}
+
+func TestReadToolIncludesLineRefsWhenRequested(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "notes.txt", "alpha\nbeta\n")
+
+	result, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-read-refs",
+			Name: "read",
+			Arguments: map[string]any{
+				"file_path":    "notes.txt",
+				"include_refs": true,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^     1:[0-9a-f]{4}\talpha$`).MatchString(result.Content) {
+		t.Fatalf("expected line ref prefix, got %q", result.Content)
 	}
 }
 
@@ -205,7 +232,8 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 			ID:   "call-read",
 			Name: "read",
 			Arguments: map[string]any{
-				"file_path": "src/app.txt",
+				"file_path":    "src/app.txt",
+				"include_refs": true,
 			},
 		},
 	})
@@ -295,7 +323,8 @@ func TestEditToolRangeRef(t *testing.T) {
 			ID:   "call-read",
 			Name: "read",
 			Arguments: map[string]any{
-				"file_path": "multi.txt",
+				"file_path":    "multi.txt",
+				"include_refs": true,
 			},
 		},
 	})
