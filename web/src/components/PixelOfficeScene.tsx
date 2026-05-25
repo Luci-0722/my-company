@@ -71,9 +71,52 @@ const WORKSTATION_ASSETS = {
   working: '/assets/office-sprites/workstation-working.png',
   thinking: '/assets/office-sprites/workstation-thinking.png',
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
+  boss: '/assets/office-sprites/boss-seat.png',
+  'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
+  'style-01-working': '/assets/office-sprites/workstation-style-01-working.png',
+  'style-01-thinking': '/assets/office-sprites/workstation-style-01-thinking.png',
+  'style-01-sleeping': '/assets/office-sprites/workstation-style-01-sleeping.png',
+  'style-02-idle': '/assets/office-sprites/workstation-style-02-idle.png',
+  'style-02-working': '/assets/office-sprites/workstation-style-02-working.png',
+  'style-02-thinking': '/assets/office-sprites/workstation-style-02-thinking.png',
+  'style-02-sleeping': '/assets/office-sprites/workstation-style-02-sleeping.png',
+  'style-03-idle': '/assets/office-sprites/workstation-style-03-idle.png',
+  'style-03-working': '/assets/office-sprites/workstation-style-03-working.png',
+  'style-03-thinking': '/assets/office-sprites/workstation-style-03-thinking.png',
+  'style-03-sleeping': '/assets/office-sprites/workstation-style-03-sleeping.png',
+  'style-04-idle': '/assets/office-sprites/workstation-style-04-idle.png',
+  'style-04-working': '/assets/office-sprites/workstation-style-04-working.png',
+  'style-04-thinking': '/assets/office-sprites/workstation-style-04-thinking.png',
+  'style-04-sleeping': '/assets/office-sprites/workstation-style-04-sleeping.png',
+  'style-05-idle': '/assets/office-sprites/workstation-style-05-idle.png',
+  'style-05-working': '/assets/office-sprites/workstation-style-05-working.png',
+  'style-05-thinking': '/assets/office-sprites/workstation-style-05-thinking.png',
+  'style-05-sleeping': '/assets/office-sprites/workstation-style-05-sleeping.png',
+  'style-06-idle': '/assets/office-sprites/workstation-style-06-idle.png',
+  'style-06-working': '/assets/office-sprites/workstation-style-06-working.png',
+  'style-06-thinking': '/assets/office-sprites/workstation-style-06-thinking.png',
+  'style-06-sleeping': '/assets/office-sprites/workstation-style-06-sleeping.png',
+  'style-07-idle': '/assets/office-sprites/workstation-style-07-idle.png',
+  'style-07-working': '/assets/office-sprites/workstation-style-07-working.png',
+  'style-07-thinking': '/assets/office-sprites/workstation-style-07-thinking.png',
+  'style-07-sleeping': '/assets/office-sprites/workstation-style-07-sleeping.png',
+  'style-08-idle': '/assets/office-sprites/workstation-style-08-idle.png',
+  'style-08-working': '/assets/office-sprites/workstation-style-08-working.png',
+  'style-08-thinking': '/assets/office-sprites/workstation-style-08-thinking.png',
+  'style-08-sleeping': '/assets/office-sprites/workstation-style-08-sleeping.png',
 };
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
+const AGENT_APPEARANCES = [
+  'style-01',
+  'style-02',
+  'style-03',
+  'style-04',
+  'style-05',
+  'style-06',
+  'style-07',
+  'style-08',
+] as const;
 
 const DESK_SLOTS = [
   [300, 423], [560, 423], [820, 423], [1080, 423], [1340, 423],
@@ -231,9 +274,29 @@ function workstationKey(datum: AgentOfficeDatum, index: number) {
   return 'workstation-idle';
 }
 
+function workstationState(datum: AgentOfficeDatum) {
+  if (datum.status === 'running') return 'working';
+  if (datum.status === 'working') return 'thinking';
+  if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'sleeping';
+  return 'idle';
+}
+
+function agentAppearance(agent: ConversationAgent, index: number) {
+  const seed = `${agent.id}:${agent.name}:${index}`;
+  let hash = 0;
+  for (let position = 0; position < seed.length; position += 1) {
+    hash = (hash * 31 + seed.charCodeAt(position)) >>> 0;
+  }
+  return AGENT_APPEARANCES[(hash + index) % AGENT_APPEARANCES.length];
+}
+
+function workstationImageKey(datum: AgentOfficeDatum, index: number) {
+  return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
+}
+
 function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
-    workstationKey(datum, index),
+    workstationImageKey(datum, index),
     datum.status,
     datum.mood,
     agentName(datum.agent),
@@ -474,14 +537,12 @@ class OfficeScene extends Phaser.Scene {
   private createBossSeat() {
     if (!this.worldRoot) return;
     const root = this.add.container(1210, 748);
-    const sprite = this.add.image(0, 0, 'workstation-idle');
-    sprite.setOrigin(0.5, 0.68);
-    sprite.setScale(0.56);
+    const sprite = this.add.image(0, 0, 'workstation-boss');
+    sprite.setOrigin(0.5, 0.76);
+    sprite.setScale(0.27);
     root.add(sprite);
-    addLabel(this, root, '你', -8, -204, 17, '#252833');
-    addLabel(this, root, '老板', -18, -184, 13, '#252833');
-    addRect(this, root, -36, 10, 72, 18, 0xf3d66d, 0x6c4b1f);
-    addLabel(this, root, 'BOSS', -20, 8, 12, '#513411');
+    addLabel(this, root, '你', -8, -206, 17, '#252833');
+    addLabel(this, root, '老板', -18, -186, 13, '#252833');
     this.worldRoot.add(root);
   }
 
@@ -554,7 +615,7 @@ class OfficeScene extends Phaser.Scene {
     });
 
     this.drawSpeech(root, datum);
-    const sprite = this.add.image(0, 6, workstationKey(datum, index));
+    const sprite = this.add.image(0, 6, workstationImageKey(datum, index));
     sprite.setOrigin(0.5, 0.68);
     sprite.setScale(0.52);
     root.add(sprite);
