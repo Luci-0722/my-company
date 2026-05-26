@@ -30,132 +30,6 @@
   --chat-font-size: 16px;
 }
 
-:root[data-theme="dark"] {
-  --canvas: #111316;
-  --surface: #191b1f;
-  --surface-soft: #15171a;
-  --surface-raised: #202328;
-  --border: #30343a;
-  --border-strong: #444a52;
-  --text: #eef0f3;
-  --text-soft: #c9cdd3;
-  --muted: #8d939d;
-  --muted-2: #666d76;
-  --accent: #4e9bff;
-  --accent-strong: #7bb4ff;
-  --danger: #ff8a6b;
-  --success: #79c58c;
-  --shadow: 0 22px 70px rgb(0 0 0 / 44%);
-}
-
-:root[data-theme="light-plus"] {
-  --canvas: #ffffff;
-  --surface: #ffffff;
-  --surface-soft: #f3f3f3;
-  --surface-raised: #ffffff;
-  --border: #d4d4d4;
-  --border-strong: #bdbdbd;
-  --text: #1f1f1f;
-  --text-soft: #3b3b3b;
-  --muted: #6c6c6c;
-  --muted-2: #8a8a8a;
-  --accent: #006ab1;
-  --accent-strong: #005a9e;
-  --danger: #a31515;
-  --success: #16825d;
-  --shadow: 0 18px 54px rgb(0 0 0 / 12%);
-}
-
-:root[data-theme="dark-plus"] {
-  --canvas: #1e1e1e;
-  --surface: #252526;
-  --surface-soft: #181818;
-  --surface-raised: #2d2d30;
-  --border: #3c3c3c;
-  --border-strong: #565656;
-  --text: #d4d4d4;
-  --text-soft: #c8c8c8;
-  --muted: #9d9d9d;
-  --muted-2: #6f6f6f;
-  --accent: #007acc;
-  --accent-strong: #3794ff;
-  --danger: #f48771;
-  --success: #89d185;
-  --shadow: 0 22px 70px rgb(0 0 0 / 46%);
-}
-
-:root[data-theme="github-dark"] {
-  --canvas: #0d1117;
-  --surface: #161b22;
-  --surface-soft: #0b1016;
-  --surface-raised: #21262d;
-  --border: #30363d;
-  --border-strong: #484f58;
-  --text: #e6edf3;
-  --text-soft: #c9d1d9;
-  --muted: #8b949e;
-  --muted-2: #6e7681;
-  --accent: #58a6ff;
-  --accent-strong: #79c0ff;
-  --danger: #ff7b72;
-  --success: #7ee787;
-  --shadow: 0 22px 70px rgb(0 0 0 / 50%);
-}
-
-:root[data-theme="one-dark-pro"] {
-  --canvas: #282c34;
-  --surface: #21252b;
-  --surface-soft: #1e2227;
-  --surface-raised: #2c313a;
-  --border: #3e4451;
-  --border-strong: #5c6370;
-  --text: #dcdfe4;
-  --text-soft: #c8ccd4;
-  --muted: #9da5b4;
-  --muted-2: #6f7787;
-  --accent: #61afef;
-  --accent-strong: #7cc7ff;
-  --danger: #e06c75;
-  --success: #98c379;
-  --shadow: 0 22px 70px rgb(0 0 0 / 48%);
-}
-
-:root[data-theme="monokai"] {
-  --canvas: #272822;
-  --surface: #1f201b;
-  --surface-soft: #20211c;
-  --surface-raised: #2f302a;
-  --border: #49483e;
-  --border-strong: #69685d;
-  --text: #f8f8f2;
-  --text-soft: #e6e6dc;
-  --muted: #a8a897;
-  --muted-2: #75715e;
-  --accent: #66d9ef;
-  --accent-strong: #a6e22e;
-  --danger: #f92672;
-  --success: #a6e22e;
-  --shadow: 0 22px 70px rgb(0 0 0 / 48%);
-}
-
-:root[data-theme="solarized-dark"] {
-  --canvas: #002b36;
-  --surface: #073642;
-  --surface-soft: #00212b;
-  --surface-raised: #0b3a46;
-  --border: #174652;
-  --border-strong: #586e75;
-  --text: #eee8d5;
-  --text-soft: #d7cfb7;
-  --muted: #93a1a1;
-  --muted-2: #657b83;
-  --accent: #268bd2;
-  --accent-strong: #2aa198;
-  --danger: #dc322f;
-  --success: #859900;
-  --shadow: 0 22px 70px rgb(0 20 26 / 54%);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -3444,87 +3318,6 @@ body.resizing-sidebar {
   color: var(--text-soft);
 }
 
-:root[data-theme="dark"] .diff-view,
-:root[data-theme="dark-plus"] .diff-view,
-:root[data-theme="github-dark"] .diff-view,
-:root[data-theme="one-dark-pro"] .diff-view,
-:root[data-theme="monokai"] .diff-view,
-:root[data-theme="solarized-dark"] .diff-view {
-  border-top-color: var(--border);
-  background: #0f1115;
-  color: #dfe3ea;
-}
-
-:root[data-theme="dark"] .diff-line-number,
-:root[data-theme="dark-plus"] .diff-line-number,
-:root[data-theme="github-dark"] .diff-line-number,
-:root[data-theme="one-dark-pro"] .diff-line-number,
-:root[data-theme="monokai"] .diff-line-number,
-:root[data-theme="solarized-dark"] .diff-line-number {
-  border-right-color: #2c323a;
-  background: #15181d;
-  color: #8e97a3;
-}
-
-:root[data-theme="dark"] .diff-row code,
-:root[data-theme="dark-plus"] .diff-row code,
-:root[data-theme="github-dark"] .diff-row code,
-:root[data-theme="one-dark-pro"] .diff-row code,
-:root[data-theme="monokai"] .diff-row code,
-:root[data-theme="solarized-dark"] .diff-row code {
-  color: inherit;
-}
-
-:root[data-theme="dark"] .diff-context,
-:root[data-theme="dark-plus"] .diff-context,
-:root[data-theme="github-dark"] .diff-context,
-:root[data-theme="one-dark-pro"] .diff-context,
-:root[data-theme="monokai"] .diff-context,
-:root[data-theme="solarized-dark"] .diff-context {
-  background: #0f1115;
-  color: #d8dde5;
-}
-
-:root[data-theme="dark"] .diff-add,
-:root[data-theme="dark-plus"] .diff-add,
-:root[data-theme="github-dark"] .diff-add,
-:root[data-theme="one-dark-pro"] .diff-add,
-:root[data-theme="monokai"] .diff-add,
-:root[data-theme="solarized-dark"] .diff-add {
-  background: #10271b;
-  color: #b9f5c8;
-}
-
-:root[data-theme="dark"] .diff-del,
-:root[data-theme="dark-plus"] .diff-del,
-:root[data-theme="github-dark"] .diff-del,
-:root[data-theme="one-dark-pro"] .diff-del,
-:root[data-theme="monokai"] .diff-del,
-:root[data-theme="solarized-dark"] .diff-del {
-  background: #301719;
-  color: #ffc4b8;
-}
-
-:root[data-theme="dark"] .diff-hunk,
-:root[data-theme="dark-plus"] .diff-hunk,
-:root[data-theme="github-dark"] .diff-hunk,
-:root[data-theme="one-dark-pro"] .diff-hunk,
-:root[data-theme="monokai"] .diff-hunk,
-:root[data-theme="solarized-dark"] .diff-hunk {
-  background: #17253a;
-  color: #9dc9ff;
-}
-
-:root[data-theme="dark"] .diff-meta,
-:root[data-theme="dark-plus"] .diff-meta,
-:root[data-theme="github-dark"] .diff-meta,
-:root[data-theme="one-dark-pro"] .diff-meta,
-:root[data-theme="monokai"] .diff-meta,
-:root[data-theme="solarized-dark"] .diff-meta {
-  background: #181b20;
-  color: #c5cbd4;
-}
-
 .composer {
   display: block;
   border-top-color: var(--border);
@@ -4074,71 +3867,6 @@ button.composer-send:not(:disabled):hover {
   color: var(--muted);
 }
 
-.theme-settings {
-  display: grid;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 72%, var(--canvas));
-  padding: 12px;
-}
-
-.theme-settings > span {
-  color: var(--text-soft);
-  font-weight: 650;
-}
-
-.theme-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-}
-
-.theme-option {
-  display: grid;
-  gap: 6px;
-  min-height: 88px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  padding: 10px;
-  text-align: left;
-}
-
-.theme-option:hover {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-
-.theme-option.active {
-  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 62%, transparent);
-}
-
-.theme-swatch-row {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.theme-swatch {
-  width: 28px;
-  height: 18px;
-  border: 1px solid rgb(0 0 0 / 18%);
-  border-radius: 4px;
-}
-
-.theme-option-name {
-  font-weight: 700;
-}
-
-.theme-option-desc {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
 .appearance-settings {
   display: grid;
   gap: 12px;
@@ -4228,7 +3956,7 @@ button.composer-send:not(:disabled):hover {
   color: var(--success);
 }
 
-/* 像素办公室主题覆盖：先把传统会话能力包进游戏化外观。 */
+/* 像素办公室外观覆盖：先把传统会话能力包进游戏化外观。 */
 body {
   background:
     radial-gradient(circle at 12px 18px, rgb(255 255 255 / 20%) 0 1px, transparent 1.6px),
@@ -4713,7 +4441,6 @@ button.composer-stop:not(:disabled):hover {
 
 .new-conversation-dialog,
 .settings-panel,
-.theme-settings,
 .appearance-settings,
 .project-option,
 .provider-item,
@@ -4737,7 +4464,6 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .settings-nav-item.active,
-.theme-option.active,
 .project-option.active,
 .provider-item.active {
   border-color: var(--pixel-ink);
@@ -4952,7 +4678,6 @@ button.composer-stop:not(:disabled):hover {
 .field span,
 .field-hint,
 .model-default-section p,
-.theme-option-desc,
 .appearance-hint,
 .prompt-editor-header span,
 .skill-picker-title,
@@ -4996,7 +4721,6 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .project-option,
-.theme-option,
 .provider-item,
 .add-provider-button,
 .model-default-section,
@@ -5007,7 +4731,6 @@ button.composer-stop:not(:disabled):hover {
 .mcp-segmented,
 .mcp-empty,
 .appearance-settings,
-.theme-settings,
 .provider-model-chip,
 .composer-attachment,
 .font-preview {
@@ -5019,8 +4742,6 @@ button.composer-stop:not(:disabled):hover {
 
 .project-option:hover,
 .project-option.active,
-.theme-option:hover,
-.theme-option.active,
 .provider-item:hover,
 .provider-item.active,
 .add-provider-button:hover,
@@ -5029,7 +4750,6 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .project-option strong,
-.theme-option-name,
 .provider-select-button span,
 .model-option-item strong,
 .provider-model-chip,

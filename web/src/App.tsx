@@ -28,9 +28,6 @@ import { SettingsPanel } from './components/SettingsPanel';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
 
-type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
-
-const THEME_MODES = new Set<ThemeMode>(['light', 'light-plus', 'dark', 'dark-plus', 'github-dark', 'monokai', 'one-dark-pro', 'solarized-dark']);
 const SIDEBAR_WIDTH_KEY = 'nocode-sidebar-width';
 const SIDEBAR_COLLAPSED_KEY = 'nocode-sidebar-collapsed';
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
@@ -39,11 +36,6 @@ const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MAX_WIDTH = 520;
-
-function readInitialTheme(): ThemeMode {
-  const stored = localStorage.getItem('nocode-theme') as ThemeMode | null;
-  return stored && THEME_MODES.has(stored) ? stored : 'light';
-}
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
@@ -601,7 +593,6 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings'>('chat');
   const [sessionView, setSessionView] = useState<'chat' | 'office'>('chat');
-  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readInitialSidebarCollapsed());
@@ -701,11 +692,6 @@ function App() {
       .catch((caught) => setError(String(caught)));
     return () => eventSource.current?.close();
   }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('nocode-theme', theme);
-  }, [theme]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--chat-font-size', `${chatFontSize}px`);
@@ -1290,9 +1276,7 @@ function App() {
   if (page === 'settings') {
     return (
       <SettingsPanel
-        theme={theme}
         chatFontSize={chatFontSize}
-        onThemeChange={setTheme}
         onChatFontSizeChange={setChatFontSize}
         onClose={() => setPage('chat')}
         onSaved={(settings) => {

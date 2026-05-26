@@ -7,18 +7,6 @@ const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', descript
 
 type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
-type ThemeMode = 'light' | 'light-plus' | 'dark' | 'dark-plus' | 'github-dark' | 'monokai' | 'one-dark-pro' | 'solarized-dark';
-
-const THEME_OPTIONS: Array<{ id: ThemeMode; name: string; description: string; swatches: string[] }> = [
-  { id: 'light', name: '默认浅色', description: '当前浅色工作台', swatches: ['#ffffff', '#f4f4f3', '#1580ff'] },
-  { id: 'light-plus', name: 'Light+', description: 'VS Code 经典浅色', swatches: ['#ffffff', '#f3f3f3', '#006ab1'] },
-  { id: 'dark', name: '默认深色', description: '当前深色工作台', swatches: ['#111316', '#202328', '#4e9bff'] },
-  { id: 'dark-plus', name: 'Dark+', description: 'VS Code 经典深色', swatches: ['#1e1e1e', '#252526', '#007acc'] },
-  { id: 'github-dark', name: 'GitHub Dark', description: '低饱和代码阅读', swatches: ['#0d1117', '#161b22', '#58a6ff'] },
-  { id: 'one-dark-pro', name: 'One Dark Pro', description: '柔和冷色暗面板', swatches: ['#282c34', '#21252b', '#61afef'] },
-  { id: 'monokai', name: 'Monokai', description: '高对比暖色强调', swatches: ['#272822', '#1f201b', '#f92672'] },
-  { id: 'solarized-dark', name: 'Solarized Dark', description: '低对比护眼暗色', swatches: ['#002b36', '#073642', '#268bd2'] },
-];
 
 const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   disconnected: '未连接',
@@ -83,9 +71,7 @@ function defaultModelForProvider(provider?: ProviderSettings) {
 }
 
 type Props = {
-  theme: ThemeMode;
   chatFontSize: number;
-  onThemeChange: (theme: ThemeMode) => void;
   onChatFontSizeChange: (size: number) => void;
   onClose: () => void;
   onSaved: (settings: ModelSettings) => void;
@@ -93,7 +79,7 @@ type Props = {
   onTeamsSaved: (settings: TeamSettings) => void;
 };
 
-export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSizeChange, onClose, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
+export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -1026,31 +1012,8 @@ export function SettingsPanel({ theme, chatFontSize, onThemeChange, onChatFontSi
           <div className="settings-content">
             {tab === 'appearance' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">主题</h3>
-                <p className="settings-section-desc">选择界面显示主题。</p>
-                <div className="theme-settings">
-                  <span>VS Code 主题</span>
-                  <div className="theme-grid" role="listbox" aria-label="主题">
-                    {THEME_OPTIONS.map((option) => (
-                      <button
-                        className={theme === option.id ? 'theme-option active' : 'theme-option'}
-                        type="button"
-                        onClick={() => onThemeChange(option.id)}
-                        role="option"
-                        aria-selected={theme === option.id}
-                        key={option.id}
-                      >
-                        <span className="theme-swatch-row" aria-hidden="true">
-                          {option.swatches.map((color) => (
-                            <span className="theme-swatch" style={{ background: color }} key={color} />
-                          ))}
-                        </span>
-                        <span className="theme-option-name">{option.name}</span>
-                        <span className="theme-option-desc">{option.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <h3 className="settings-section-title">外观</h3>
+                <p className="settings-section-desc">调整会话阅读设置。</p>
                 <div className="appearance-settings">
                   <div className="appearance-row">
                     <div>
