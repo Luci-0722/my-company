@@ -607,7 +607,7 @@ class OfficeScene extends Phaser.Scene {
       this.suppressNextUserMove = false;
       return;
     }
-    if (this.draggedActor || pointer.getDistance() > 6) return;
+    if (this.draggedActor) return;
     const world = this.toWorldPosition(pointer.x, pointer.y);
     this.moveOfficeUserTo(world);
   }
@@ -817,6 +817,14 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
+    if (actor.datum.isUser && actor.datum.status === 'idle') {
+      if (actor.motionMode === 'returning' || actor.motionTween) return;
+      if (isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition)) {
+        actor.motionMode = 'at-desk';
+        this.applyDeskPosture(actor, this.actorIndex(actor));
+      }
+      return;
+    }
     if (!canAgentStroll(actor.datum)) {
       this.clearActorIdleAction(actor);
       this.returnActorToDesk(actor, urgentReturn || actor.datum.status !== 'idle');
@@ -830,6 +838,13 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private updateActorMotion(actor: AgentActor, time: number) {
+    if (actor.datum.isUser && actor.datum.status === 'idle') {
+      if (actor.motionMode === 'strolling' || actor.motionMode === 'returning' || actor.motionTween) return;
+      if (officeDistance({ x: actor.root.x, y: actor.root.y }, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
+        this.returnActorToDesk(actor, true);
+      }
+      return;
+    }
     if (!canAgentStroll(actor.datum)) {
       this.returnActorToDesk(actor, actor.datum.status !== 'idle');
       return;
