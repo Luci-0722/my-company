@@ -64,9 +64,20 @@ function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
     items: (settings.items || []).map((team) => ({
       ...team,
       userIdentity: { ...DEFAULT_USER_IDENTITY, ...(team.userIdentity || {}) },
-      agentTypes: team.agentTypes || [],
+      agentTypes: normalizeTeamAgentTypes(team),
     })),
   };
+}
+
+function normalizeTeamAgentTypes(team: TeamConfig) {
+  return (team.agentTypes || []).map((member) => ({
+    ...member,
+    unique: isBuiltInMainTeamMember(team, member.type) ? true : member.unique,
+  }));
+}
+
+function isBuiltInMainTeamMember(team: TeamConfig, agentType: string) {
+  return agentType === 'main' && (team.builtInKey === 'dev' || team.id === 'dev');
 }
 
 function splitModelName(value: string) {
@@ -1590,7 +1601,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                               </div>
                               <label className="field mcp-enabled-field">
                                 <span>唯一</span>
-                                <input type="checkbox" checked={!!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { type: m.type, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
+                                <input type="checkbox" checked={isBuiltInMainTeamMember(activeTeamConfig, member.type) || !!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
                               </label>
                               <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
                                 移除
