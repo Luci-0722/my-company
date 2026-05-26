@@ -185,6 +185,7 @@ export type AgentSettings = {
 
 export type TeamAgentConfig = {
   type: string;
+  unique?: boolean;
 };
 
 export type TeamConfig = {

@@ -1584,8 +1584,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                           return (
                             <div className="agent-toolbox-row" key={member.type}>
                               <div>
+
                                 <span>{agent?.name || member.type}</span>
                                 <em>{member.type === activeTeamConfig.defaultAgentType ? '入口' : member.type}</em>
+                                <label className="toggle-label"><input type="checkbox" checked={!!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { type: m.type, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} /><span>唯一</span></label>
                               </div>
                               <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
                                 移除
