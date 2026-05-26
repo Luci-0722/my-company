@@ -1353,6 +1353,7 @@ function App() {
           onSelect={selectConversation}
           onDelete={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
           onOpenSettings={() => setPage('settings')}
+          appVersion={packageInfo.version}
         />
       )}
       {!sidebarCollapsed && (
@@ -1409,17 +1410,16 @@ function App() {
                 type="button"
                 onClick={() => setSessionView('chat')}
               >
-                聊天
+                电脑桌面
               </button>
               <button
                 className=""
                 type="button"
                 onClick={() => setSessionView('office')}
               >
-                切换动画风格
+                进入办公室
               </button>
             </div>
-            <span className="app-version" aria-label={`当前版本 ${packageInfo.version}`}>v{packageInfo.version}</span>
             <div className="agent-switcher">
               <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
                 {conversationAgents.map((agent) => (

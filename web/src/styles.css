@@ -313,9 +313,14 @@ body.resizing-sidebar {
 }
 
 .sidebar-footer {
+  position: relative;
   flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(72px, 1fr);
+  align-items: end;
+  gap: 12px;
   border-top: 1px solid #deded8;
-  padding: 10px;
+  padding: 12px 14px 18px;
 }
 
 .settings-button {
@@ -772,7 +777,7 @@ body.resizing-sidebar {
   align-items: center;
   justify-self: end;
   min-width: 0;
-  gap: 8px;
+  gap: 10px;
 }
 
 .view-toggle {
@@ -4288,9 +4293,22 @@ body {
 }
 
 .sidebar-footer .sidebar-nav-item {
+  width: min(200px, 100%);
   border: 2px solid var(--border-strong);
   background: #eddbbd;
   color: var(--pixel-ink-2);
+}
+
+.sidebar-version {
+  justify-self: end;
+  align-self: end;
+  color: var(--pixel-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 2px 2px 0;
+  white-space: nowrap;
 }
 
 .conversation-list {
@@ -4387,6 +4405,8 @@ body {
   border-right: 2px solid var(--pixel-ink);
   color: var(--pixel-ink-2);
   font-weight: 900;
+  min-width: 88px;
+  padding: 0 14px;
 }
 
 .view-toggle button.active {
@@ -4768,6 +4788,317 @@ button.composer-stop:not(:disabled):hover {
 
 .pixel-office-chat-panel .composer-input {
   max-width: none;
+}
+
+.modal-backdrop,
+.settings-page,
+.prompt-editor-backdrop,
+.settings-backdrop {
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 14%) 0 1px, transparent 1.8px),
+    linear-gradient(rgb(105 82 58 / 22%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 18%) 2px, transparent 2px),
+    linear-gradient(180deg, #d9bd96 0%, #bf986b 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+}
+
+.modal-backdrop,
+.prompt-editor-backdrop,
+.settings-backdrop {
+  background-color: rgb(42 28 16 / 54%);
+  background-blend-mode: normal, normal, multiply, multiply, multiply;
+}
+
+.new-conversation-dialog,
+.settings-page .settings-panel,
+.prompt-editor-dialog,
+.toolbox-editor-dialog,
+.model-option-menu,
+.skill-picker,
+.image-preview-dialog {
+  border: 4px solid var(--pixel-ink);
+  border-radius: 4px;
+  background:
+    linear-gradient(rgb(105 82 58 / 8%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(105 82 58 / 7%) 1px, transparent 1px),
+    linear-gradient(180deg, #f1dfbd 0%, #d7b98e 100%);
+  background-size: 34px 34px, 34px 34px, auto;
+  box-shadow: 8px 8px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
+}
+
+.settings-page .settings-panel {
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dialog-header,
+.dialog-actions,
+.settings-header,
+.prompt-editor-header,
+.prompt-editor-actions {
+  border-color: var(--pixel-ink);
+  background:
+    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 16%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #d9ba8d 0%, #c49a66 100%);
+  background-size: 34px 34px, auto;
+}
+
+.dialog-header,
+.settings-header,
+.prompt-editor-header {
+  border-bottom-width: 3px;
+}
+
+.dialog-actions,
+.prompt-editor-actions {
+  border-top: 3px solid var(--pixel-ink);
+}
+
+.dialog-header h2,
+.settings-header h2,
+.settings-section-title,
+.prompt-editor-header h3 {
+  color: var(--pixel-ink);
+  font-weight: 900;
+}
+
+.dialog-body,
+.settings-content {
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 14%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 9%) 0 1px, transparent 1.8px),
+    linear-gradient(rgb(105 82 58 / 13%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(105 82 58 / 11%) 1px, transparent 1px),
+    #e4c8a0;
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+}
+
+.settings-nav {
+  background:
+    radial-gradient(circle at 15px 14px, rgb(255 255 255 / 15%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #d8b98c, #bd9362);
+  background-size: 34px 34px, auto;
+}
+
+.settings-nav-item,
+.provider-select-button,
+.model-option-item,
+.composer .skill-picker-item {
+  border-radius: 4px;
+}
+
+.settings-nav-item:hover,
+.settings-nav-item.active,
+.model-option-item:hover,
+.model-option-item:focus-visible,
+.model-option-item.active,
+.composer .skill-picker-item.active,
+.composer .skill-picker-item:hover {
+  border-color: var(--pixel-ink);
+  background: #efd39e;
+  color: var(--pixel-ink);
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+
+.project-section label,
+.section-title,
+.settings-section-desc,
+.settings-subsection-title,
+.field span,
+.field-hint,
+.model-default-section p,
+.theme-option-desc,
+.appearance-hint,
+.prompt-editor-header span,
+.skill-picker-title,
+.skill-picker-description,
+.skill-picker-source,
+.skill-picker-empty {
+  color: #5f503b;
+  font-weight: 800;
+}
+
+.project-section input,
+.project-section select,
+.field input,
+.field select,
+.field textarea,
+.model-combobox input,
+.mcp-list-row input,
+.mcp-env-row input,
+.user-identity-panel textarea,
+.agent-prompt-editor-textarea,
+.team-protocol-textarea {
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #f0dfc1;
+  color: var(--pixel-ink);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 35%);
+  font-weight: 650;
+}
+
+.project-section input:focus,
+.project-section select:focus,
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.user-identity-panel textarea:focus,
+.agent-prompt-editor-textarea:focus,
+.team-protocol-textarea:focus {
+  border-color: var(--pixel-ink);
+  outline: 3px solid var(--pixel-gold);
+  outline-offset: 1px;
+}
+
+.project-option,
+.theme-option,
+.provider-item,
+.add-provider-button,
+.model-default-section,
+.agent-default-row,
+.user-identity-panel,
+.agent-prompt-config pre,
+.agent-toolbox-panel,
+.mcp-segmented,
+.mcp-empty,
+.appearance-settings,
+.theme-settings,
+.provider-model-chip,
+.composer-attachment,
+.font-preview {
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #ead6b4;
+  box-shadow: 3px 3px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 30%);
+}
+
+.project-option:hover,
+.project-option.active,
+.theme-option:hover,
+.theme-option.active,
+.provider-item:hover,
+.provider-item.active,
+.add-provider-button:hover,
+.provider-model-chip:hover {
+  background: #efd39e;
+}
+
+.project-option strong,
+.theme-option-name,
+.provider-select-button span,
+.model-option-item strong,
+.provider-model-chip,
+.skill-picker-name {
+  color: var(--pixel-ink);
+  font-weight: 900;
+}
+
+.project-option span,
+.empty-projects,
+.model-option-item span,
+.provider-select-button em,
+.agent-default-row span {
+  color: #6c5a42;
+  font-weight: 750;
+}
+
+.model-combobox-toggle,
+.secret-toggle-button,
+.provider-delete-button,
+.mcp-list-row button,
+.mcp-env-row button,
+.mcp-segmented button,
+.ghost-button {
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #ead6b4;
+  color: var(--pixel-ink);
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+
+.model-combobox-toggle:hover:not(:disabled),
+.model-combobox-toggle:focus-visible,
+.secret-toggle-button:hover,
+.secret-toggle-button:focus-visible,
+.provider-delete-button:hover:not(:disabled),
+.provider-delete-button:focus-visible,
+.mcp-list-row button:hover,
+.mcp-env-row button:hover,
+.mcp-segmented button.active,
+.ghost-button:hover {
+  background: var(--pixel-gold);
+  color: var(--pixel-ink);
+}
+
+.model-option-menu,
+.skill-picker,
+.composer-permission-menu,
+.context-usage-popover {
+  overflow: auto;
+  scrollbar-color: #6f4f32 #d4b486;
+}
+
+.dialog-error,
+.settings-error,
+.composer-error {
+  border: 3px solid #7b2f26;
+  border-radius: 4px;
+  background: #e7b39b;
+  color: #6d2019;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+  font-weight: 800;
+}
+
+.settings-message {
+  border: 3px solid #315d2b;
+  border-radius: 4px;
+  background: #bdd79c;
+  color: #243f20;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+  font-weight: 800;
+}
+
+.composer-attachment {
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  padding: 3px;
+}
+
+.composer-attachment img,
+.composer-attachment-preview {
+  image-rendering: auto;
+  border-radius: 2px;
+}
+
+.composer .composer-remove-image,
+.image-preview-close {
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #c34a36;
+  color: #fff8e8;
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+
+.image-preview-backdrop {
+  z-index: 90;
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 10%) 0 1px, transparent 1.8px),
+    rgb(28 20 14 / 78%);
+  background-size: 34px 34px, auto;
+}
+
+.image-preview-dialog {
+  padding: 10px;
+}
+
+.image-preview-full {
+  border: 4px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #f0dfc1;
+  box-shadow: 6px 6px 0 var(--pixel-shadow);
 }
 
 @media (max-width: 760px) {

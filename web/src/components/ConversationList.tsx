@@ -9,6 +9,7 @@ type Props = {
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onOpenSettings: () => void;
+  appVersion: string;
 };
 
 type ConversationGroup = {
@@ -132,6 +133,7 @@ export function ConversationList({
   onSelect,
   onDelete,
   onOpenSettings,
+  appVersion,
 }: Props) {
   const groupedConversations = useMemo(() => groupConversations(conversations, workspaceOptions), [conversations, workspaceOptions]);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set());
@@ -170,7 +172,7 @@ export function ConversationList({
         </button>
       </nav>
       <div className="conversation-list">
-        <div className="conversation-section-title">项目</div>
+        <div className="conversation-section-title">员工列表</div>
         {groupedConversations.map((group) => {
           const expanded = expandedProjects.has(group.workspacePath);
           const collapsed = collapsedProjects.has(group.workspacePath);
@@ -220,6 +222,7 @@ export function ConversationList({
           <NavIcon kind="settings" />
           <span>设置</span>
         </button>
+        <span className="sidebar-version" aria-label={`当前版本 ${appVersion}`}>v{appVersion}</span>
       </div>
     </aside>
   );
