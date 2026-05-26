@@ -537,6 +537,8 @@ class OfficeScene extends Phaser.Scene {
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
   private deskSlotGuides?: Phaser.GameObjects.Container;
+  private reservedDeskSlots = new Set<string>();
+  private suppressNextUserMove = false;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -582,19 +584,32 @@ class OfficeScene extends Phaser.Scene {
       this.onInspectAgent(null);
       this.onHoverAgent(null);
     });
-    background.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      const world = this.toWorldPosition(pointer.x, pointer.y);
-      this.moveOfficeUserTo(world);
-    });
     this.worldRoot.add(background);
+    this.input.on('pointerup', this.handleScenePointerUp, this);
     this.createTaskBoard();
+    this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
+    this.reservedDeskSlots.clear();
     if (this.agentData.length === 0) {
       this.drawEmptyTeamHint();
     }
     this.rememberExistingMailEvents();
     this.scaleWorld();
     this.scale.on('resize', this.scaleWorld, this);
+  }
+
+  shutdown() {
+    this.input.off('pointerup', this.handleScenePointerUp, this);
+  }
+
+  private handleScenePointerUp(pointer: Phaser.Input.Pointer) {
+    if (this.suppressNextUserMove) {
+      this.suppressNextUserMove = false;
+      return;
+    }
+    if (this.draggedActor || pointer.getDistance() > 6) return;
+    const world = this.toWorldPosition(pointer.x, pointer.y);
+    this.moveOfficeUserTo(world);
   }
 
   update(time: number) {
@@ -668,6 +683,7 @@ class OfficeScene extends Phaser.Scene {
       return;
     }
     this.clearEmptyTeamHint();
+    this.reservedDeskSlots.clear();
     const existingById = new Map(this.actors.map((actor) => [actor.datum.agent.id, actor]));
     const nextActors: AgentActor[] = [];
     this.agentData.forEach((datum, index) => {
@@ -678,6 +694,7 @@ class OfficeScene extends Phaser.Scene {
         existing.homePosition = this.nearestDeskSlot(this.layout[datum.agent.id] ?? existing.homePosition, datum.agent.id, index);
         existing.deskRoot.x = existing.homePosition.x;
         existing.deskRoot.y = existing.homePosition.y;
+        this.reservedDeskSlots.add(`${existing.homePosition.x}:${existing.homePosition.y}`);
         const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y });
         existing.root.x = nextPosition.x;
         existing.root.y = nextPosition.y;
@@ -705,6 +722,7 @@ class OfficeScene extends Phaser.Scene {
       this.destroyActor(actor);
     });
     this.actors = nextActors;
+    this.reservedDeskSlots.clear();
   }
 
   private destroyActor(actor: AgentActor) {
@@ -780,6 +798,7 @@ class OfficeScene extends Phaser.Scene {
         .filter((actor) => actor.datum.agent.id !== agentId)
         .map((actor) => `${actor.homePosition.x}:${actor.homePosition.y}`),
     );
+    this.reservedDeskSlots.forEach((slot) => occupiedSlots.add(slot));
     const sortedSlots = [...DESK_SLOTS].sort((left, right) => officeDistance(position, left) - officeDistance(position, right));
     return sortedSlots.find((slot) => !occupiedSlots.has(`${slot.x}:${slot.y}`)) ?? slotFor(fallbackIndex);
   }
@@ -1018,11 +1037,12 @@ class OfficeScene extends Phaser.Scene {
 
   private applyDeskPosture(actor: AgentActor, index: number) {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
-    actor.deskSprite.setTexture(seated ? workstationImageKey(actor.datum, index) : 'workstation-empty');
-    actor.deskSprite.setOrigin(0.5, actor.datum.isUser && seated ? 0.76 : 0.68);
-    actor.deskSprite.setScale(actor.datum.isUser && seated ? BOSS_SEAT_SPRITE_SCALE : seated ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
-    actor.deskSprite.y = actor.datum.isUser && seated ? 0 : seated ? 6 : 10;
-    actor.sprite.setVisible(!seated);
+    const keepDeskLook = seated || actor.dragging;
+    actor.deskSprite.setTexture(keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty');
+    actor.deskSprite.setOrigin(0.5, actor.datum.isUser && keepDeskLook ? 0.76 : 0.68);
+    actor.deskSprite.setScale(actor.datum.isUser && keepDeskLook ? BOSS_SEAT_SPRITE_SCALE : keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
+    actor.deskSprite.y = actor.datum.isUser && keepDeskLook ? 0 : keepDeskLook ? 6 : 10;
+    actor.sprite.setVisible(!keepDeskLook);
   }
 
   private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
@@ -1225,6 +1245,7 @@ class OfficeScene extends Phaser.Scene {
     const slot = slotFor(index);
     const savedPosition = position?.homePosition ?? this.layout[datum.agent.id];
     const homePosition = this.nearestDeskSlot(savedPosition ?? slot, datum.agent.id, index);
+    this.reservedDeskSlots.add(`${homePosition.x}:${homePosition.y}`);
     const currentPosition = actorUsesSeatedWorkstation(datum)
       ? homePosition
       : clampOfficePosition(position?.currentPosition ?? homePosition);
@@ -1250,6 +1271,7 @@ class OfficeScene extends Phaser.Scene {
     let dropSlot: OfficePosition | null = null;
     root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
+      this.suppressNextUserMove = true;
       moved = false;
       downX = root.x;
       downY = root.y;
@@ -1298,8 +1320,8 @@ class OfficeScene extends Phaser.Scene {
       moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
       if (actor?.root === root) {
         actor.baseY = root.y;
-        actor.deskRoot.x = dropSlot?.x ?? dragHomePosition.x;
-        actor.deskRoot.y = dropSlot?.y ?? dragHomePosition.y;
+        actor.deskRoot.x = root.x;
+        actor.deskRoot.y = root.y;
       }
     });
     root.on('dragend', () => {
