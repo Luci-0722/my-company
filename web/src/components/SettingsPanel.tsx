@@ -23,14 +23,14 @@ const AGENT_REASONING_OPTIONS = [
 ];
 
 const OFFICE_APPEARANCE_OPTIONS = [
-  { value: 'style-01', label: '形象 1' },
-  { value: 'style-02', label: '形象 2' },
-  { value: 'style-03', label: '形象 3' },
-  { value: 'style-04', label: '形象 4' },
-  { value: 'style-05', label: '形象 5' },
-  { value: 'style-06', label: '形象 6' },
-  { value: 'style-07', label: '形象 7' },
-  { value: 'style-08', label: '形象 8' },
+  { value: 'style-01', label: '形象 1', src: '/assets/office-sprites/character-style-01-walking.png' },
+  { value: 'style-02', label: '形象 2', src: '/assets/office-sprites/character-style-02-walking.png' },
+  { value: 'style-03', label: '形象 3', src: '/assets/office-sprites/character-style-03-walking.png' },
+  { value: 'style-04', label: '形象 4', src: '/assets/office-sprites/character-style-04-walking.png' },
+  { value: 'style-05', label: '形象 5', src: '/assets/office-sprites/character-style-05-walking.png' },
+  { value: 'style-06', label: '形象 6', src: '/assets/office-sprites/character-style-06-walking.png' },
+  { value: 'style-07', label: '形象 7', src: '/assets/office-sprites/character-style-07-walking.png' },
+  { value: 'style-08', label: '形象 8', src: '/assets/office-sprites/character-style-08-walking.png' },
 ] as const;
 
 function slugifyAgentId(value: string) {
@@ -1524,14 +1524,28 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                             <input value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
                           </label>
                         </div>
-                        <label className="field">
+                        <div className="field">
                           <span>我的形象</span>
-                          <select value={activeTeamConfig.userIdentity?.appearance || DEFAULT_USER_IDENTITY.appearance} onChange={(event) => updateUserIdentity({ appearance: event.target.value })}>
-                            {OFFICE_APPEARANCE_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>{option.label}</option>
-                            ))}
-                          </select>
-                        </label>
+                          <div className="office-appearance-grid">
+                            {OFFICE_APPEARANCE_OPTIONS.map((option) => {
+                              const selected = (activeTeamConfig.userIdentity?.appearance || DEFAULT_USER_IDENTITY.appearance) === option.value;
+                              return (
+                                <button
+                                  aria-pressed={selected}
+                                  className={`office-appearance-option${selected ? ' active' : ''}`}
+                                  key={option.value}
+                                  onClick={() => updateUserIdentity({ appearance: option.value })}
+                                  type="button"
+                                >
+                                  <span className="office-appearance-preview">
+                                    <img alt="" src={option.src} />
+                                  </span>
+                                  <strong>{option.label}</strong>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                         <label className="field">
                           <span>身份说明</span>
                           <textarea value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
