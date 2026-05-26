@@ -5068,6 +5068,10 @@ button.composer-stop:not(:disabled):hover {
   width: min(640px, 100%);
 }
 
+.agent-config-dialog {
+  width: min(680px, 100%);
+}
+
 .channel-config-dialog .channel-card-title {
   align-items: flex-start;
   justify-content: flex-start;

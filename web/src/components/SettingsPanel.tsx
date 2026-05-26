@@ -169,6 +169,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
   const [activeAgentId, setActiveAgentId] = useState('main');
   const [agentSaving, setAgentSaving] = useState(false);
+  const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'model' | null>(null);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
   const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
@@ -700,6 +701,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     };
     setAgentSettings((current) => ({ ...current, items: [...current.items, next] }));
     setActiveAgentId(id);
+    setAgentConfigDialog(null);
     setAgentPromptOpen(false);
     setAgentToolboxDialog(null);
   }
@@ -998,6 +1000,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
     { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length) },
   ] : [];
+  const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
+  const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
+  const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置工作指导';
 
   function capabilityEnabled(values: string[] | undefined, name: string) {
     const enabled = values || [];
@@ -1390,6 +1395,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                           type="button"
                           onClick={() => {
                             setActiveAgentId(agent.id);
+                            setAgentConfigDialog(null);
                             setAgentPromptOpen(false);
                             setAgentToolboxDialog(null);
                           }}
@@ -1418,63 +1424,51 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
 
                   {activeAgentConfig && (
                     <div className="provider-editor agent-editor">
-                      <div className="settings-row">
-                        <label className="field">
-                          <span>类型</span>
-                          <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} disabled={activeAgentConfig.builtIn} />
-                        </label>
-                        <label className="field mcp-enabled-field">
-                          <span>启用</span>
-                          <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.builtIn} />
-                        </label>
-                      </div>
+                      <div className="config-card-list">
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">基础信息</span>
+                            <em>{activeAgentConfig.name} · {activeAgentConfig.enabled ? '启用' : '停用'}</em>
+                            <p>{activeAgentConfig.description || '未填写工作描述'}</p>
+                          </div>
+                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('basic')} disabled={activeAgentConfig.builtIn}>
+                            配置
+                          </button>
+                        </article>
 
-                      <label className="field">
-                        <span>工作描述</span>
-                        <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} disabled={activeAgentConfig.builtIn} />
-                      </label>
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">模型设置</span>
+                            <em>{activeAgentModelSummary}</em>
+                            <p>思考：{activeAgentReasoningLabel}</p>
+                          </div>
+                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('model')} disabled={activeAgentConfig.builtIn}>
+                            配置
+                          </button>
+                        </article>
 
-                      <div className="settings-row agent-model-row">
-                        <label className="field">
-                          <span>模型</span>
-                          <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })} disabled={activeAgentConfig.builtIn}>
-                            <option value="">使用全局默认模型</option>
-                            {agentModelOptions.map((option) => (
-                              <option key={option} value={option}>{option}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="field">
-                          <span>思考</span>
-                          <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })} disabled={activeAgentConfig.builtIn}>
-                            {AGENT_REASONING_OPTIONS.map((option) => (
-                              <option key={option.value || 'default'} value={option.value}>{option.label}</option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-
-                      <div className="field">
-                        <span>工作指导</span>
-                        <div className="agent-prompt-config">
-                          <pre>{activeAgentConfig.systemPrompt || '未配置工作指导'}</pre>
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">工作指导</span>
+                            <em>{activeAgentConfig.systemPrompt ? '已配置' : '未配置'}</em>
+                            <p>{activeAgentPromptSummary}</p>
+                          </div>
                           <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)} disabled={activeAgentConfig.builtIn}>
                             配置
                           </button>
-                        </div>
-                      </div>
+                        </article>
 
-                      <div className="agent-toolbox-panel">
                         {toolboxRows.map((row) => (
-                          <div className="agent-toolbox-row" key={row.key}>
-                            <div>
-                              <span>{row.label}</span>
+                          <article className="config-summary-card" key={row.key}>
+                            <div className="config-summary-main">
+                              <span className="config-summary-title">{row.label}</span>
                               <em>{row.total > 0 ? `${row.selected}/${row.total} 已启用` : '暂无可配置项'}</em>
+                              <p>可用项：{row.total}</p>
                             </div>
                             <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)} disabled={activeAgentConfig.builtIn}>
                               配置
                             </button>
-                          </div>
+                          </article>
                         ))}
                       </div>
 
@@ -1887,6 +1881,71 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
             )}
           </div>
         </div>
+        {activeAgentConfig && agentConfigDialog && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog agent-config-dialog" aria-label="配置人才">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>{agentConfigDialog === 'basic' ? '基础信息' : '模型设置'}</h3>
+                  <span>{activeAgentConfig.name} · {activeAgentConfig.id}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setAgentConfigDialog(null)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body">
+                {agentConfigDialog === 'basic' && (
+                  <>
+                    <div className="settings-row">
+                      <label className="field">
+                        <span>类型</span>
+                        <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} disabled={activeAgentConfig.builtIn} />
+                      </label>
+                      <label className="field mcp-enabled-field">
+                        <span>启用</span>
+                        <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.builtIn} />
+                      </label>
+                    </div>
+
+                    <label className="field">
+                      <span>工作描述</span>
+                      <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} disabled={activeAgentConfig.builtIn} />
+                    </label>
+                  </>
+                )}
+
+                {agentConfigDialog === 'model' && (
+                  <div className="settings-row agent-model-row">
+                    <label className="field">
+                      <span>模型</span>
+                      <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })} disabled={activeAgentConfig.builtIn}>
+                        <option value="">使用全局默认模型</option>
+                        {agentModelOptions.map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>思考</span>
+                      <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })} disabled={activeAgentConfig.builtIn}>
+                        {AGENT_REASONING_OPTIONS.map((option) => (
+                          <option key={option.value || 'default'} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setAgentConfigDialog(null)}>
+                  完成
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {channelConfigDialog === 'weixin' && (
           <div className="prompt-editor-backdrop">
             <section className="config-editor-dialog channel-config-dialog" aria-label="配置微信机器人">
