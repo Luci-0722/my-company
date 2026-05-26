@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -56,6 +56,15 @@ export async function listToolOptions(): Promise<ToolOption[]> {
 export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
   const payload = await request<{ workspaces: WorkspaceOption[] }>('/api/workspace-options');
   return payload.workspaces;
+}
+
+export async function loadProjectStatus(workspacePath: string): Promise<ProjectStatus> {
+  return request<ProjectStatus>(`/api/project-status?workspace_path=${encodeURIComponent(workspacePath)}`);
+}
+
+export async function loadProjectFiles(workspacePath: string, path = '.'): Promise<ProjectFilesPayload> {
+  const query = new URLSearchParams({ workspace_path: workspacePath, path });
+  return request<ProjectFilesPayload>(`/api/project-files?${query.toString()}`);
 }
 
 export type ChannelSettings = {

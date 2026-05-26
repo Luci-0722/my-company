@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { loadProjectFiles, loadProjectStatus } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
-import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, TimelineItem, ToolPermissionMode } from '../types/events';
+import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, TimelineItem, ToolPermissionMode } from '../types/events';
 
 type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'files';
 
@@ -45,6 +46,12 @@ function formatTokenCount(value: number) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}m`;
   if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
   return String(value);
+}
+
+function formatFileSize(value: number) {
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)}m`;
+  if (value >= 1024) return `${Math.round(value / 1024)}k`;
+  return value > 0 ? `${value}b` : '';
 }
 
 function totalUsage(contextUsage: ContextUsage | null, agentContextUsage: Record<string, ContextUsage>) {
@@ -134,11 +141,14 @@ function OverviewTab({
   contextUsage,
   agentContextUsage,
   pendingPermissions,
-}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions'>) {
+  projectStatus,
+}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions'> & { projectStatus: ProjectStatus | null }) {
   const agents = conversation?.participants || [];
   const fileChanges = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
   const runningCount = Object.keys(runningRunByAgent).length;
   const tokenText = formatTokenCount(totalUsage(contextUsage, agentContextUsage));
+  const git = projectStatus?.git;
+  const gitAvailable = Boolean(git?.available);
 
   return (
     <div className="team-overview-grid">
@@ -156,12 +166,12 @@ function OverviewTab({
       <section className="team-panel team-git-panel">
         <div className="team-panel-header">
           <strong>Git 状态</strong>
-          <span>待接入项目状态</span>
+          <span>{gitAvailable ? '已读取' : '不可用'}</span>
         </div>
         <dl className="team-git-list">
-          <div><dt>分支</dt><dd>读取中</dd></div>
-          <div><dt>未提交</dt><dd>{fileChanges.length} 个运行时改动</dd></div>
-          <div><dt>最新提交</dt><dd>待接入</dd></div>
+          <div><dt>分支</dt><dd>{gitAvailable ? git?.branch || 'detached' : '非 git 项目'}</dd></div>
+          <div><dt>未提交</dt><dd>{gitAvailable ? `${git?.dirtyFiles || 0} files` : `${fileChanges.length} 个运行时改动`}</dd></div>
+          <div><dt>最新提交</dt><dd>{gitAvailable ? git?.head || '-' : '-'}</dd></div>
         </dl>
       </section>
       <section className="team-panel team-agent-panel">
@@ -307,18 +317,110 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
 }
 
 function FilesTab({ workspacePath }: { workspacePath: string }) {
+  const [currentPath, setCurrentPath] = useState('.');
+  const [selectedPath, setSelectedPath] = useState('');
+  const [directoryPayload, setDirectoryPayload] = useState<ProjectFilesPayload | null>(null);
+  const [filePayload, setFilePayload] = useState<ProjectFilesPayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setCurrentPath('.');
+    setSelectedPath('');
+    setDirectoryPayload(null);
+    setFilePayload(null);
+    setError('');
+  }, [workspacePath]);
+
+  useEffect(() => {
+    if (!workspacePath) {
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    loadProjectFiles(workspacePath, currentPath)
+      .then((payload) => {
+        if (cancelled) return;
+        setDirectoryPayload(payload);
+        if (!selectedPath && payload.entries?.[0]?.type === 'file') {
+          setSelectedPath(payload.entries[0].path);
+        }
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPath, selectedPath, workspacePath]);
+
+  useEffect(() => {
+    if (!workspacePath || !selectedPath) {
+      setFilePayload(null);
+      return;
+    }
+    let cancelled = false;
+    loadProjectFiles(workspacePath, selectedPath)
+      .then((payload) => {
+        if (!cancelled) setFilePayload(payload);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPath, workspacePath]);
+
+  const entries = directoryPayload?.entries || [];
+  const parentPath = currentPath === '.' ? '' : currentPath.split('/').slice(0, -1).join('/') || '.';
+
+  function openEntry(entry: ProjectFileEntry) {
+    if (entry.type === 'directory') {
+      setCurrentPath(entry.path);
+      setSelectedPath('');
+      return;
+    }
+    setSelectedPath(entry.path);
+  }
+
   return (
     <div className="team-files-layout">
       <aside className="team-file-tree">
         <div className="team-file-search">搜索文件、目录或符号...</div>
-        <div className="team-empty-state">项目文件树下一步接入后端文件 API。</div>
+        {currentPath !== '.' && (
+          <button className="team-file-row" type="button" onClick={() => setCurrentPath(parentPath)}>
+            <span>↰</span>
+            <strong>..</strong>
+            <em />
+          </button>
+        )}
+        {entries.map((entry) => (
+          <button
+            className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
+            key={entry.path}
+            type="button"
+            onClick={() => openEntry(entry)}
+          >
+            <span>{entry.type === 'directory' ? '▸' : '◆'}</span>
+            <strong>{entry.name}</strong>
+            <em>{formatFileSize(entry.size)}</em>
+          </button>
+        ))}
+        {loading && <div className="team-empty-state">正在读取项目文件...</div>}
+        {error && <div className="team-empty-state">{error}</div>}
+        {!loading && !error && entries.length === 0 && <div className="team-empty-state">这个目录为空。</div>}
       </aside>
       <section className="team-file-preview">
         <header>
-          <strong>{projectNameFromPath(workspacePath)}</strong>
-          <span>{workspacePath || '未选择项目'}</span>
+          <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
+          <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '已截断预览' : workspacePath || '未选择项目'}</span>
         </header>
-        <pre>{`选择左侧文件后在这里预览内容。\n\n后续会支持：\n- 浏览项目目录\n- 搜索文件\n- 预览文本文件\n- 加入上下文`}</pre>
+        <pre>{filePayload?.binary ? '无法预览二进制文件。' : filePayload?.preview || '选择左侧文件后在这里预览内容。'}</pre>
       </section>
     </div>
   );
@@ -345,6 +447,8 @@ export function TeamHome({
   onSubmit,
 }: Props) {
   const [activeTab, setActiveTab] = useState<TeamHomeTab>('overview');
+  const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
+  const [projectStatusError, setProjectStatusError] = useState('');
   const visibleItems = useMemo(
     () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId),
     [items, selectedAgentId],
@@ -354,6 +458,29 @@ export function TeamHome({
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`
     : '创建团队后开始协作';
+
+  useEffect(() => {
+    if (!conversation?.workspacePath) {
+      setProjectStatus(null);
+      setProjectStatusError('');
+      return;
+    }
+    let cancelled = false;
+    loadProjectStatus(conversation.workspacePath)
+      .then((status) => {
+        if (cancelled) return;
+        setProjectStatus(status);
+        setProjectStatusError('');
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        setProjectStatus(null);
+        setProjectStatusError(caught instanceof Error ? caught.message : String(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversation?.workspacePath]);
 
   return (
     <main className="team-workspace">
@@ -382,8 +509,10 @@ export function TeamHome({
             contextUsage={contextUsage}
             agentContextUsage={agentContextUsage}
             pendingPermissions={pendingPermissions}
+            projectStatus={projectStatus}
           />
         )}
+        {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
         {activeTab === 'chat' && (
           <ChatTab
             conversation={conversation}

@@ -63,6 +63,40 @@ export type WorkspaceOption = {
   label: string;
 };
 
+export type ProjectGitStatus = {
+  available: boolean;
+  branch?: string;
+  head?: string;
+  dirtyFiles?: number;
+};
+
+export type ProjectStatus = {
+  workspace: {
+    path: string;
+    name: string;
+  };
+  git: ProjectGitStatus;
+};
+
+export type ProjectFileEntry = {
+  name: string;
+  path: string;
+  type: 'directory' | 'file';
+  size: number;
+  modifiedAt: string;
+};
+
+export type ProjectFilesPayload = {
+  path: string;
+  type: 'directory' | 'file';
+  entries?: ProjectFileEntry[];
+  size?: number;
+  modifiedAt?: string;
+  preview?: string;
+  truncated?: boolean;
+  binary?: boolean;
+};
+
 export type ChannelConnection = {
   id: string;
   label: string;
