@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import type { Conversation, WorkspaceOption } from '../types/events';
+import type { Conversation } from '../types/events';
 
 type Props = {
   conversations: Conversation[];
-  workspaceOptions: WorkspaceOption[];
   activeId: string | null;
   onCreate: () => void;
   onSelect: (id: string) => void;
@@ -63,16 +62,8 @@ function conversationTeamName(conversation: Conversation) {
   return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
 }
 
-function groupConversations(conversations: Conversation[], workspaceOptions: WorkspaceOption[]): ConversationGroup[] {
+function groupConversations(conversations: Conversation[]): ConversationGroup[] {
   const groups = new Map<string, ConversationGroup>();
-  for (const workspace of workspaceOptions) {
-    const workspacePath = workspace.path || '';
-    groups.set(workspacePath, {
-      workspacePath,
-      projectName: projectNameFromPath(workspacePath),
-      conversations: [],
-    });
-  }
   for (const conversation of conversations) {
     const workspacePath = conversation.workspacePath || '';
     const existing = groups.get(workspacePath);
@@ -127,7 +118,6 @@ function NavIcon({ kind }: { kind: 'new' | 'settings' }) {
 
 export function ConversationList({
   conversations,
-  workspaceOptions,
   activeId,
   onCreate,
   onSelect,
@@ -135,7 +125,7 @@ export function ConversationList({
   onOpenSettings,
   appVersion,
 }: Props) {
-  const groupedConversations = useMemo(() => groupConversations(conversations, workspaceOptions), [conversations, workspaceOptions]);
+  const groupedConversations = useMemo(() => groupConversations(conversations), [conversations]);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set());
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() => new Set());
 
@@ -204,7 +194,6 @@ export function ConversationList({
                     </button>
                   </div>
                 ))}
-                {group.conversations.length === 0 && <div className="project-empty">暂无对话</div>}
               </div>
               )}
               {group.conversations.length > COLLAPSED_LIMIT && !collapsed && (

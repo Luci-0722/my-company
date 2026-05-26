@@ -1338,7 +1338,6 @@ function App() {
       {!sidebarCollapsed && (
         <ConversationList
           conversations={conversations}
-          workspaceOptions={workspaceOptions}
           activeId={activeId}
           onCreate={() => setNewConversationOpen(true)}
           onSelect={selectConversation}
