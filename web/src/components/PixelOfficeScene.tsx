@@ -15,6 +15,8 @@ type AgentOfficeDatum = {
   mood: string;
 };
 
+type IdleAction = 'self-talk' | 'sip-coffee' | 'stretch' | 'look-around' | 'check-notes' | 'keyboard-tap';
+
 type AgentActor = {
   datum: AgentOfficeDatum;
   root: Phaser.GameObjects.Container;
@@ -29,6 +31,12 @@ type AgentActor = {
   motionMode: 'at-desk' | 'strolling' | 'returning';
   motionTween?: Phaser.Tweens.Tween;
   nextStrollAt: number;
+  actionMode?: IdleAction;
+  actionRoot?: Phaser.GameObjects.Container;
+  actionBubble?: Phaser.GameObjects.Container;
+  actionTweens: Phaser.Tweens.Tween[];
+  actionUntil: number;
+  nextActionAt: number;
   visualKey: string;
 };
 
@@ -130,6 +138,23 @@ const STROLL_MIN_DELAY = 1600;
 const STROLL_MAX_DELAY = 4200;
 const STROLL_SPEED = 92;
 const RETURN_SPEED = 420;
+const IDLE_ACTION_MIN_DELAY = 900;
+const IDLE_ACTION_MAX_DELAY = 2600;
+const IDLE_ACTION_DURATION = 3200;
+const IDLE_ACTIONS = ['self-talk', 'sip-coffee', 'stretch', 'look-around', 'check-notes', 'keyboard-tap'] as const;
+const WALKING_ACTIONS = ['self-talk', 'look-around'] as const;
+const SELF_TALK_LINES = [
+  '这个命名还能再短点',
+  '先把边界想清楚',
+  '跑完检查再说',
+  '这块可以拆小一点',
+  '等下记得补个用例',
+  '这个方案挺稳',
+  '别急，先看日志',
+  '这里应该还有捷径',
+  '咖啡还热着',
+  '白板上那条有用',
+] as const;
 const AGENT_APPEARANCES = [
   'style-01',
   'style-02',
@@ -243,6 +268,10 @@ function canAgentStroll(datum: AgentOfficeDatum) {
   return datum.status === 'idle' && datum.mood !== '打瞌睡';
 }
 
+function canAgentIdleAct(datum: AgentOfficeDatum) {
+  return datum.status === 'idle' && datum.mood !== '打瞌睡';
+}
+
 function buildAgentData(
   agents: ConversationAgent[],
   items: TimelineItem[],
@@ -271,9 +300,7 @@ function buildAgentData(
         : hasRunningTool
           ? 'working'
           : 'idle';
-    const idleMood = index % 5 === 0
-      ? '打瞌睡'
-      : ['喝咖啡', '听音乐', '打瞌睡', '思考中'][index % 4];
+    const idleMood = ['喝咖啡', '听音乐', '思考中', '整理桌面', '打瞌睡'][index % 5];
     const mood = status === 'running'
       ? '专注冲刺'
       : status === 'selected'
@@ -483,6 +510,7 @@ class OfficeScene extends Phaser.Scene {
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
+      this.updateActorIdleAction(actor, time);
       actor.effectPixels.forEach((pixel, pixelIndex) => {
         pixel.y = -18 - ((Math.floor(time / 140) + pixelIndex * 7) % 30);
         pixel.alpha = 0.25 + Math.sin(time / 120 + pixelIndex) * 0.35;
@@ -535,7 +563,11 @@ class OfficeScene extends Phaser.Scene {
   private syncActors() {
     if (!this.worldRoot) return;
     if (this.agentData.length === 0) {
-      this.actors.forEach((actor) => actor.root.destroy());
+      this.actors.forEach((actor) => {
+        this.stopActorMotion(actor);
+        this.clearActorIdleAction(actor);
+        actor.root.destroy();
+      });
       this.actors = [];
       this.drawEmptyTeamHint();
       return;
@@ -562,6 +594,7 @@ class OfficeScene extends Phaser.Scene {
       const preservedCurrent = existing ? { x: existing.root.x, y: existing.root.y } : preservedHome;
       if (existing) {
         this.stopActorMotion(existing);
+        this.clearActorIdleAction(existing);
       }
       existing?.root.destroy();
       const nextActor = this.createAgent(datum, index, {
@@ -574,6 +607,7 @@ class OfficeScene extends Phaser.Scene {
     });
     existingById.forEach((actor) => {
       this.stopActorMotion(actor);
+      this.clearActorIdleAction(actor);
       actor.root.destroy();
     });
     this.actors = nextActors;
@@ -583,6 +617,10 @@ class OfficeScene extends Phaser.Scene {
     return this.time.now + Phaser.Math.Between(STROLL_MIN_DELAY, STROLL_MAX_DELAY) + extraDelay;
   }
 
+  private nextIdleActionTime(extraDelay = 0) {
+    return this.time.now + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY) + extraDelay;
+  }
+
   private stopActorMotion(actor: AgentActor) {
     actor.motionTween?.stop();
     actor.motionTween = undefined;
@@ -590,6 +628,7 @@ class OfficeScene extends Phaser.Scene {
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
     if (!canAgentStroll(actor.datum)) {
+      this.clearActorIdleAction(actor);
       this.returnActorToDesk(actor, urgentReturn || actor.datum.status !== 'idle');
       return;
     }
@@ -693,6 +732,221 @@ class OfficeScene extends Phaser.Scene {
         actor.sprite.setFlipX(false);
         actor.nextStrollAt = this.nextStrollTime();
       },
+    });
+  }
+
+  private updateActorIdleAction(actor: AgentActor, time: number) {
+    if (!canAgentIdleAct(actor.datum) || actor.motionMode === 'returning' || actor.dragging) {
+      this.clearActorIdleAction(actor);
+      actor.nextActionAt = this.nextIdleActionTime();
+      return;
+    }
+    if (actor.actionMode && time < actor.actionUntil) return;
+    if (actor.actionMode) {
+      this.clearActorIdleAction(actor);
+    }
+    if (time < actor.nextActionAt) return;
+    this.startActorIdleAction(actor);
+  }
+
+  private startActorIdleAction(actor: AgentActor) {
+    const action = this.pickIdleAction(actor);
+    actor.actionMode = action;
+    actor.actionUntil = this.time.now + IDLE_ACTION_DURATION;
+    actor.nextActionAt = this.time.now + IDLE_ACTION_DURATION + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
+    if (action === 'self-talk') {
+      this.showActorSelfTalk(actor);
+    } else if (action === 'sip-coffee') {
+      this.playSipCoffeeAction(actor);
+    } else if (action === 'stretch') {
+      this.playStretchAction(actor);
+    } else if (action === 'look-around') {
+      this.playLookAroundAction(actor);
+    } else if (action === 'check-notes') {
+      this.playCheckNotesAction(actor);
+    } else {
+      this.playKeyboardTapAction(actor);
+    }
+  }
+
+  private pickIdleAction(actor: AgentActor): IdleAction {
+    const actions = actor.motionMode === 'strolling' ? WALKING_ACTIONS : IDLE_ACTIONS;
+    if (actor.datum.mood === '喝咖啡' && actor.motionMode === 'at-desk' && Phaser.Math.Between(0, 100) < 44) {
+      return 'sip-coffee';
+    }
+    if (actor.datum.mood === '思考中' && Phaser.Math.Between(0, 100) < 46) {
+      return 'self-talk';
+    }
+    return actions[Phaser.Math.Between(0, actions.length - 1)];
+  }
+
+  private clearActorIdleAction(actor: AgentActor) {
+    actor.actionTweens.forEach((tween) => tween.stop());
+    actor.actionTweens = [];
+    actor.actionRoot?.destroy();
+    actor.actionBubble?.destroy();
+    actor.actionRoot = undefined;
+    actor.actionBubble = undefined;
+    actor.actionMode = undefined;
+    actor.actionUntil = 0;
+    actor.sprite.setAngle(0);
+    actor.sprite.setScale(0.44);
+    actor.sprite.setAlpha(1);
+  }
+
+  private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
+    actor.actionTweens.push(tween);
+    return tween;
+  }
+
+  private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
+    const bubble = this.drawAmbientBubble(actor, text);
+    actor.actionBubble = bubble;
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: bubble,
+      alpha: { from: 0, to: 1 },
+      y: bubble.y - 6,
+      duration: 170,
+      ease: 'Quad.easeOut',
+    }));
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: bubble,
+      alpha: 0,
+      delay: IDLE_ACTION_DURATION - 360,
+      duration: 260,
+      ease: 'Quad.easeIn',
+    }));
+  }
+
+  private pickSelfTalkLine(actor: AgentActor) {
+    const seed = `${actor.datum.agent.id}:${actor.datum.activityCount}:${Math.floor(this.time.now / 1000)}`;
+    let hash = 0;
+    for (let index = 0; index < seed.length; index += 1) {
+      hash = (hash * 33 + seed.charCodeAt(index)) >>> 0;
+    }
+    return SELF_TALK_LINES[hash % SELF_TALK_LINES.length];
+  }
+
+  private drawAmbientBubble(actor: AgentActor, value: string) {
+    const text = fitBubbleText(value, 13);
+    const width = Phaser.Math.Clamp(text.length * 14 + 30, 116, 218);
+    const bubble = this.add.container(-128, -166);
+    addRect(this, bubble, 0, 0, width, 42, 0xfffbf2, 0x665f58);
+    addRect(this, bubble, 70, 36, 14, 12, 0xfffbf2, 0x665f58);
+    addLabel(this, bubble, text, 15, 12, 13, '#252833');
+    bubble.setAlpha(0);
+    actor.root.add(bubble);
+    return bubble;
+  }
+
+  private createActionRoot(actor: AgentActor) {
+    const root = this.add.container(0, 0);
+    actor.root.add(root);
+    actor.actionRoot = root;
+    return root;
+  }
+
+  private playSipCoffeeAction(actor: AgentActor) {
+    this.showActorSelfTalk(actor, '咖啡还热着');
+    const root = this.createActionRoot(actor);
+    const steam = [
+      addPixel(this, root, 38, -54, 5, 7, 0xf7f0df),
+      addPixel(this, root, 48, -60, 4, 8, 0xe9ddc7),
+      addPixel(this, root, 58, -55, 5, 6, 0xf7f0df),
+    ];
+    steam.forEach((pixel, index) => {
+      pixel.setAlpha(0.22);
+      this.trackActorActionTween(actor, this.tweens.add({
+        targets: pixel,
+        y: pixel.y - 30,
+        alpha: 0.82,
+        delay: index * 120,
+        duration: 620,
+        yoyo: true,
+        repeat: 2,
+        ease: 'Sine.easeInOut',
+      }));
+    });
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: actor.sprite,
+      y: actor.sprite.y - 3,
+      duration: 180,
+      yoyo: true,
+      repeat: 3,
+      ease: 'Sine.easeInOut',
+    }));
+  }
+
+  private playStretchAction(actor: AgentActor) {
+    this.showActorSelfTalk(actor, '伸个懒腰');
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: actor.sprite,
+      scaleX: 0.42,
+      scaleY: 0.47,
+      y: actor.sprite.y - 8,
+      duration: 360,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Sine.easeInOut',
+    }));
+  }
+
+  private playLookAroundAction(actor: AgentActor) {
+    if (Phaser.Math.Between(0, 1) === 1) {
+      actor.sprite.toggleFlipX();
+    }
+    this.showActorSelfTalk(actor, '刚才谁路过？');
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: actor.sprite,
+      angle: { from: -2, to: 2 },
+      duration: 180,
+      yoyo: true,
+      repeat: 5,
+      ease: 'Sine.easeInOut',
+    }));
+  }
+
+  private playCheckNotesAction(actor: AgentActor) {
+    this.showActorSelfTalk(actor, '清单再过一遍');
+    const root = this.createActionRoot(actor);
+    const note = addRect(this, root, -72, -42, 34, 40, 0xffd66d, 0x8f6a22);
+    addPixel(this, root, -64, -31, 18, 3, 0x8f6a22);
+    addPixel(this, root, -64, -20, 22, 3, 0x8f6a22);
+    addPixel(this, root, -64, -9, 14, 3, 0x8f6a22);
+    note.setAlpha(0.86);
+    root.setAlpha(0);
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: root,
+      alpha: 1,
+      x: 6,
+      duration: 220,
+      yoyo: true,
+      hold: 1200,
+      ease: 'Quad.easeOut',
+    }));
+  }
+
+  private playKeyboardTapAction(actor: AgentActor) {
+    this.showActorSelfTalk(actor, '这个点记下来');
+    const root = this.createActionRoot(actor);
+    const keys = [
+      addPixel(this, root, -22, -16, 6, 5, 0xfff3c4),
+      addPixel(this, root, -9, -18, 6, 5, 0xffd66d),
+      addPixel(this, root, 4, -16, 6, 5, 0xfff3c4),
+      addPixel(this, root, 17, -18, 6, 5, 0xffd66d),
+    ];
+    keys.forEach((key, index) => {
+      key.setAlpha(0.2);
+      this.trackActorActionTween(actor, this.tweens.add({
+        targets: key,
+        alpha: 0.95,
+        y: key.y - 4,
+        delay: index * 80,
+        duration: 120,
+        yoyo: true,
+        repeat: 8,
+        ease: 'Linear',
+      }));
     });
   }
 
@@ -830,6 +1084,7 @@ class OfficeScene extends Phaser.Scene {
       const actor = this.actors.find((item) => item.root === root);
       if (actor) {
         this.stopActorMotion(actor);
+        this.clearActorIdleAction(actor);
       }
       root.setDepth(30);
       if (actor) {
@@ -914,6 +1169,9 @@ class OfficeScene extends Phaser.Scene {
       dragging: false,
       motionMode: isSameOfficePosition(currentPosition, homePosition) ? 'at-desk' : 'strolling',
       nextStrollAt: this.nextStrollTime(index * 140),
+      actionTweens: [],
+      actionUntil: 0,
+      nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
     };
   }
