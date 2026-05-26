@@ -901,12 +901,10 @@ class OfficeScene extends Phaser.Scene {
     this.stopActorMotion(actor);
     this.clearActorIdleAction(actor);
     actor.motionMode = 'strolling';
-    actor.deskRoot.x = current.x;
-    actor.deskRoot.y = current.y;
     this.applyDeskPosture(actor, this.actorIndex(actor));
     actor.sprite.setFlipX(target.x < current.x);
     actor.motionTween = this.tweens.add({
-      targets: [actor.root, actor.deskRoot],
+      targets: actor.root,
       x: target.x,
       y: target.y,
       duration: Phaser.Math.Clamp((distance * 1000) / USER_CONTROL_SPEED, 160, 1700),
@@ -917,8 +915,6 @@ class OfficeScene extends Phaser.Scene {
       onComplete: () => {
         actor.root.x = target.x;
         actor.root.y = target.y;
-        actor.deskRoot.x = target.x;
-        actor.deskRoot.y = target.y;
         actor.baseY = target.y;
         actor.motionTween = undefined;
         if (officeDistance(target, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
@@ -1062,11 +1058,12 @@ class OfficeScene extends Phaser.Scene {
 
   private applyDeskPosture(actor: AgentActor, index: number) {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
-    const keepDeskLook = actor.datum.isUser || seated || actor.dragging;
+    const keepDeskLook = seated || actor.dragging;
     actor.deskSprite.setTexture(keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty');
     actor.deskSprite.setOrigin(0.5, actor.datum.isUser && keepDeskLook ? 0.76 : 0.68);
     actor.deskSprite.setScale(actor.datum.isUser && keepDeskLook ? BOSS_SEAT_SPRITE_SCALE : keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
     actor.deskSprite.y = actor.datum.isUser && keepDeskLook ? 0 : keepDeskLook ? 6 : 10;
+    actor.deskSprite.setVisible(!actor.datum.isUser || keepDeskLook);
     actor.sprite.setVisible(!keepDeskLook);
   }
 
