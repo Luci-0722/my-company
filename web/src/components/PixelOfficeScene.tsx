@@ -841,6 +841,11 @@ export function PixelOfficeScene({
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
+  const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
+  const chatWorkstationKey = chatDatum
+    ? `${agentAppearance(chatDatum.agent, chatDatumIndex)}-${workstationState(chatDatum)}` as keyof typeof WORKSTATION_ASSETS
+    : 'idle';
+  const chatWorkstationSrc = WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS.idle;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
   const taskItems = items
@@ -1000,7 +1005,36 @@ export function PixelOfficeScene({
             <button type="button" onClick={() => setChatOpen(false)}>返回办公室</button>
           </header>
           <div className="pixel-office-chat-body">
-            {chatPanel}
+            <aside className="pixel-office-chat-agent-card" aria-label="当前员工">
+              <div className="pixel-office-chat-agent-window" />
+              <div className="pixel-office-chat-agent-nameplate">
+                <strong>{chatDatum ? agentName(chatDatum.agent) : 'Agent'}</strong>
+                <span>{chatDatum ? agentRole(chatDatum.agent) : '成员'}</span>
+                <em>{chatDatum ? `${statusLabel(chatDatum.status)} · ${chatDatum.mood}` : '等待指令'}</em>
+              </div>
+              <img
+                alt={chatDatum ? `${agentName(chatDatum.agent)} 的工位` : '员工工位'}
+                className="pixel-office-chat-agent-sprite"
+                src={chatWorkstationSrc}
+              />
+              <dl>
+                <div>
+                  <dt>当前工作</dt>
+                  <dd>{chatDatum?.work || '等待新的任务'}</dd>
+                </div>
+                <div>
+                  <dt>Agent Token</dt>
+                  <dd>{chatDatum?.tokenText || '暂无 token'}</dd>
+                </div>
+                <div>
+                  <dt>活动数量</dt>
+                  <dd>{chatDatum?.activityCount ?? 0}</dd>
+                </div>
+              </dl>
+            </aside>
+            <section className="pixel-office-chat-panel" aria-label="员工聊天记录">
+              {chatPanel}
+            </section>
           </div>
         </section>
       )}

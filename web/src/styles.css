@@ -1040,7 +1040,13 @@ body.resizing-sidebar {
   z-index: 80;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  background: var(--canvas);
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 12%) 0 1px, transparent 1.8px),
+    linear-gradient(rgb(105 82 58 / 20%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 17%) 2px, transparent 2px),
+    linear-gradient(180deg, #dfc5a2 0%, #c8a982 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
   color: var(--text);
 }
 
@@ -1103,6 +1109,120 @@ body.resizing-sidebar {
     "composer";
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
+}
+
+.pixel-office-chat-agent-card,
+.pixel-office-chat-panel {
+  min-width: 0;
+  min-height: 0;
+  border: 4px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: linear-gradient(180deg, #f3e3c8, #d8bc92);
+  box-shadow: 7px 7px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
+}
+
+.pixel-office-chat-agent-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  overflow: hidden;
+  padding: 16px;
+}
+
+.pixel-office-chat-agent-window {
+  height: 88px;
+  border: 4px solid #263342;
+  background:
+    linear-gradient(180deg, #86c5ee 0 44%, #8dc36f 44% 72%, #6ea153 72%),
+    linear-gradient(90deg, transparent 0 48%, #263342 48% 52%, transparent 52%);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 22%);
+}
+
+.pixel-office-chat-agent-nameplate {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 100%;
+  border: 3px solid #7e6549;
+  background: #fff5df;
+  color: var(--pixel-ink);
+  padding: 10px 12px;
+}
+
+.pixel-office-chat-agent-nameplate strong,
+.pixel-office-chat-agent-nameplate span,
+.pixel-office-chat-agent-nameplate em {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-chat-agent-nameplate strong {
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.pixel-office-chat-agent-nameplate span,
+.pixel-office-chat-agent-nameplate em {
+  color: #5d4e3a;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.pixel-office-chat-agent-sprite {
+  justify-self: center;
+  width: min(320px, 100%);
+  height: auto;
+  margin-top: -2px;
+  image-rendering: pixelated;
+}
+
+.pixel-office-chat-agent-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.pixel-office-chat-agent-card dl div {
+  display: grid;
+  gap: 3px;
+  border: 2px solid rgb(73 57 39 / 42%);
+  background: rgb(255 248 232 / 54%);
+  padding: 8px;
+}
+
+.pixel-office-chat-agent-card dt {
+  color: #6c5a42;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.pixel-office-chat-agent-card dd {
+  margin: 0;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pixel-office-chat-panel {
+  display: grid;
+  grid-template-areas:
+    "timeline"
+    "composer";
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background:
+    linear-gradient(rgb(105 82 58 / 10%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(105 82 58 / 9%) 1px, transparent 1px),
+    linear-gradient(180deg, #edd5ae, #d6b88c);
+  background-size: 34px 34px, 34px 34px, auto;
 }
 
 .agent-switcher {
@@ -4562,6 +4682,94 @@ button.composer-stop:not(:disabled):hover {
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
 
+.pixel-office-chat-overlay {
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 12%) 0 1px, transparent 1.8px),
+    linear-gradient(rgb(105 82 58 / 20%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 17%) 2px, transparent 2px),
+    linear-gradient(180deg, #dfc5a2 0%, #c8a982 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-header {
+  min-height: 76px;
+  padding: 12px 24px;
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-header strong {
+  color: var(--pixel-ink);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-header span {
+  color: #6d5d49;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-header button {
+  min-height: 42px;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #ead6b4;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+  color: var(--pixel-ink);
+  font-size: 15px;
+  font-weight: 900;
+  padding: 0 14px;
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-header button:hover,
+.pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible {
+  background: var(--pixel-gold);
+}
+
+.pixel-office-chat-overlay .pixel-office-chat-body {
+  grid-template-areas: "agent chat";
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+  min-height: 0;
+  padding: 22px;
+}
+
+.pixel-office-chat-agent-card {
+  grid-area: agent;
+}
+
+.pixel-office-chat-panel {
+  grid-area: chat;
+}
+
+.pixel-office-chat-panel .timeline {
+  padding: 24px 28px;
+}
+
+.pixel-office-chat-panel .message {
+  max-width: 880px;
+}
+
+.pixel-office-chat-panel .message.user {
+  width: min(720px, 86%);
+}
+
+.pixel-office-chat-panel .message.assistant,
+.pixel-office-chat-panel .tool-card,
+.pixel-office-chat-panel .file-card,
+.pixel-office-chat-panel .self-review-card {
+  width: min(900px, 92%);
+}
+
+.pixel-office-chat-panel .composer {
+  padding: 14px 20px 18px;
+}
+
+.pixel-office-chat-panel .composer-input {
+  max-width: none;
+}
+
 @media (max-width: 760px) {
   .app-shell,
   .app-shell.sidebar-collapsed {
@@ -4607,6 +4815,38 @@ button.composer-stop:not(:disabled):hover {
     bottom: 12px;
     max-height: 34vh;
     overflow: auto;
+  }
+
+  .pixel-office-chat-overlay .pixel-office-chat-body {
+    grid-template-areas:
+      "agent"
+      "chat";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .pixel-office-chat-agent-card {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    padding: 10px;
+  }
+
+  .pixel-office-chat-agent-window,
+  .pixel-office-chat-agent-card dl {
+    display: none;
+  }
+
+  .pixel-office-chat-agent-sprite {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 110px;
+  }
+
+  .pixel-office-chat-agent-nameplate {
+    grid-column: 2;
+    width: 100%;
   }
 
   .composer-toolbar {
