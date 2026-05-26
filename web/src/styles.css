@@ -4565,6 +4565,57 @@ body {
   font-weight: 800;
 }
 
+.message-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  border: 2px solid rgb(27 36 48 / 82%);
+  background: #ead6b4;
+  color: var(--pixel-ink);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  margin: -2px 0 10px;
+  padding: 3px 8px 3px 4px;
+  box-shadow: 2px 2px 0 rgb(118 86 55 / 65%);
+}
+
+.message-role::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--pixel-ink);
+  background:
+    linear-gradient(180deg, #f3c98e 0 46%, #23384d 46% 100%);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 18%);
+}
+
+.message.user .message-role {
+  margin-left: auto;
+  background: #d8b36f;
+}
+
+.message.user .message-role::before {
+  background:
+    linear-gradient(180deg, #f1c38d 0 46%, #5e4126 46% 100%);
+}
+
+.message.assistant .message-role::before {
+  background:
+    linear-gradient(180deg, #f5cca1 0 46%, #244767 46% 100%);
+}
+
+.message.system .message-role {
+  background: #d6dbcc;
+}
+
+.message.system .message-role::before {
+  background:
+    linear-gradient(180deg, #bfc8d4 0 42%, #59626d 42% 100%);
+}
+
 .message-content {
   color: var(--pixel-ink);
 }
@@ -4595,6 +4646,36 @@ body {
 .file-card-header,
 .self-review-header {
   align-items: center;
+}
+
+.tool-header,
+.file-card-header,
+.self-review-header {
+  position: relative;
+}
+
+.tool-header::before,
+.file-card-header::before,
+.self-review-header::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border: 2px solid var(--pixel-ink);
+  background:
+    linear-gradient(180deg, #f2c773 0 34%, #2f4f70 34% 100%);
+  box-shadow: 2px 2px 0 rgb(118 86 55 / 65%);
+}
+
+.file-card-header::before {
+  background:
+    linear-gradient(180deg, #fff1ca 0 28%, #5a83a8 28% 100%);
+}
+
+.self-review-header::before {
+  background:
+    linear-gradient(180deg, #d9f0bf 0 34%, #3c7635 34% 100%);
 }
 
 .tool-toggle {
