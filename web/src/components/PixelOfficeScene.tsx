@@ -930,7 +930,7 @@ class OfficeScene extends Phaser.Scene {
     if (isSameOfficePosition(current, target, 0)) return;
     actor.motionMode = 'strolling';
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    actor.sprite.setFlipX(target.x < current.x);
+    actor.sprite.setFlipX(actor.datum.isUser ? target.x > current.x : target.x < current.x);
     actor.root.x = target.x;
     actor.root.y = target.y;
     actor.baseY = target.y;
