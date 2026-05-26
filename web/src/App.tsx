@@ -586,7 +586,7 @@ function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem('activeConversationId'));
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
@@ -659,9 +659,13 @@ function App() {
     if (nextActiveId) {
       activeIdRef.current = nextActiveId;
       setActiveId(nextActiveId);
-    } else if ((options.selectFallback ?? true) && !activeId && next[0]) {
-      activeIdRef.current = next[0].id;
-      setActiveId(next[0].id);
+    } else {
+      const currentId = activeIdRef.current;
+      const stillExists = currentId && next.some((c) => c.id === currentId);
+      if (!stillExists && (options.selectFallback ?? true) && next[0]) {
+        activeIdRef.current = next[0].id;
+        setActiveId(next[0].id);
+      }
     }
   }
 
@@ -739,6 +743,11 @@ function App() {
 
   useEffect(() => {
     activeIdRef.current = activeId;
+    if (activeId) {
+      localStorage.setItem('activeConversationId', activeId);
+    } else {
+      localStorage.removeItem('activeConversationId');
+    }
   }, [activeId]);
 
   useEffect(() => {
