@@ -55,22 +55,13 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 		if len(agentTypes) == 0 {
 			continue
 		}
-		defaultAgentType := strings.TrimSpace(fm.get("defaultAgentType", "default_agent_type"))
-		if defaultAgentType == "" {
-			defaultAgentType = agentTypes[0]
-		}
-		members := make([]domain.TeamAgentConfig, 0, len(agentTypes))
-		seen := map[string]bool{}
-		for _, agentType := range agentTypes {
-			agentType = strings.TrimSpace(agentType)
-			if agentType == "" || seen[agentType] {
-				continue
-			}
-			seen[agentType] = true
-			members = append(members, domain.TeamAgentConfig{Type: agentType})
-		}
+		members := parseTeamAgentConfigs(agentTypes)
 		if len(members) == 0 {
 			continue
+		}
+		defaultAgentType := strings.TrimSpace(fm.get("defaultAgentType", "default_agent_type"))
+		if defaultAgentType == "" {
+			defaultAgentType = members[0].Type
 		}
 		teams = append(teams, domain.TeamConfig{
 			ID:                    id,
@@ -85,4 +76,43 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 		})
 	}
 	return teams, nil
+}
+
+// parseTeamAgentConfigs 将 getList 返回的字符串列表解析为 TeamAgentConfig 列表。
+// 支持 "explorer"（纯类型名）和 "type:main;unique:true"（属性格式）两种写法。
+func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
+	members := make([]domain.TeamAgentConfig, 0, len(entries))
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		cfg := domain.TeamAgentConfig{}
+		if strings.Contains(entry, ":") {
+			for _, field := range strings.Split(entry, ";") {
+				field = strings.TrimSpace(field)
+				kv := strings.SplitN(field, ":", 2)
+				if len(kv) != 2 {
+					continue
+				}
+				key := strings.TrimSpace(kv[0])
+				val := strings.TrimSpace(kv[1])
+				switch key {
+				case "type":
+					cfg.Type = val
+				case "unique":
+					cfg.Unique = val == "true"
+				}
+			}
+		} else {
+			cfg.Type = entry
+		}
+		if cfg.Type == "" || seen[cfg.Type] {
+			continue
+		}
+		seen[cfg.Type] = true
+		members = append(members, cfg)
+	}
+	return members
 }

@@ -110,7 +110,8 @@ type TeamConfig struct {
 
 // TeamAgentConfig 保存团队允许招聘的 Agent 类型。
 type TeamAgentConfig struct {
-	Type string `json:"type" yaml:"type"`
+	Type   string `json:"type" yaml:"type"`
+	Unique bool   `json:"unique,omitempty" yaml:"unique,omitempty"`
 }
 
 // McpEnvItem 是 MCP 环境变量或 header 条目。

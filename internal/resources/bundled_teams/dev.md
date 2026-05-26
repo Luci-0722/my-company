@@ -4,7 +4,7 @@ name: 开发团队
 description: 默认软件工程协作团队。
 defaultAgentType: main
 agentTypes:
-  - main
+  - type:main;unique:true
   - explorer
   - plan
   - verification

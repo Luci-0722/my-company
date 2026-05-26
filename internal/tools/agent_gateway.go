@@ -61,11 +61,18 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 				return conversation, err
 			}
 			if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-				return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
-			}
-			participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
-			conversation.Participants = append(conversation.Participants, participant)
-			return conversation, nil
+					return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
+				}
+				if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
+					for _, p := range conversation.Participants {
+						if p.Type == agentType {
+							return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
+						}
+					}
+				}
+				participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
+				conversation.Participants = append(conversation.Participants, participant)
+				return conversation, nil
 		}); err != nil {
 			return domain.ToolResult{}, err
 		}
@@ -390,6 +397,16 @@ func teamAllowsAgentType(agentTypes []domain.TeamAgentConfig, agentType string) 
 	for _, item := range agentTypes {
 		if item.Type == agentType {
 			return true
+		}
+	}
+	return false
+}
+
+func teamAgentTypeUnique(agentTypes []domain.TeamAgentConfig, agentType string) bool {
+	agentType = strings.TrimSpace(agentType)
+	for _, item := range agentTypes {
+		if item.Type == agentType {
+			return item.Unique
 		}
 	}
 	return false
