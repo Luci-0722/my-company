@@ -161,6 +161,11 @@ const STROLL_RETURN_PAUSE_MAX = 4200;
 const IDLE_ACTION_MIN_DELAY = 900;
 const IDLE_ACTION_MAX_DELAY = 2600;
 const IDLE_ACTION_DURATION = 3200;
+const ACTOR_DEPTH_BASE = 100;
+const ACTOR_LABEL_DEPTH_OFFSET = 1;
+const ACTOR_DRAG_DEPTH = 2400;
+const DESK_SLOT_GUIDE_DEPTH = 2300;
+const MAIL_DEPTH = 2500;
 const IDLE_ACTIONS = ['self-talk', 'sip-coffee', 'stretch', 'look-around', 'check-notes', 'keyboard-tap'] as const;
 const WALKING_ACTIONS = ['self-talk', 'look-around'] as const;
 const SELF_TALK_LINES = [
@@ -639,6 +644,7 @@ class OfficeScene extends Phaser.Scene {
       } else {
         actor.sprite.y = 6 + Math.round(Math.sin(time / 110 + actor.phase) * 2);
       }
+      this.applyActorDepth(actor);
     });
   }
 
@@ -700,6 +706,7 @@ class OfficeScene extends Phaser.Scene {
         existing.root.y = nextPosition.y;
         existing.baseY = nextPosition.y;
         this.applyDeskPosture(existing, index);
+        this.applyActorDepth(existing);
         this.alignActorMotionToStatus(existing, true);
         nextActors.push(existing);
         existingById.delete(datum.agent.id);
@@ -753,7 +760,7 @@ class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     this.clearDeskSlotGuides();
     const root = this.add.container(0, 0);
-    root.setDepth(45);
+    root.setDepth(DESK_SLOT_GUIDE_DEPTH);
     const occupiedSlots = new Set(
       this.actors
         .filter((actor) => actor.datum.agent.id !== agentId)
@@ -951,6 +958,7 @@ class OfficeScene extends Phaser.Scene {
       actor.sprite.setFlipX(false);
       actor.nextStrollAt = this.nextStrollTime();
       this.applyDeskPosture(actor, this.actorIndex(actor));
+      this.applyActorDepth(actor);
       return;
     }
     if (isSameOfficePosition(current, actor.homePosition)) {
@@ -964,6 +972,7 @@ class OfficeScene extends Phaser.Scene {
       actor.sprite.setFlipX(false);
       actor.nextStrollAt = this.nextStrollTime();
       this.applyDeskPosture(actor, this.actorIndex(actor));
+      this.applyActorDepth(actor);
       return;
     }
     if (actor.motionMode === 'returning' && actor.motionTween) return;
@@ -993,6 +1002,7 @@ class OfficeScene extends Phaser.Scene {
         actor.sprite.setFlipX(false);
         actor.nextStrollAt = this.nextStrollTime();
         this.applyDeskPosture(actor, this.actorIndex(actor));
+        this.applyActorDepth(actor);
       },
     });
   }
@@ -1065,6 +1075,13 @@ class OfficeScene extends Phaser.Scene {
     actor.deskSprite.y = actor.datum.isUser && keepDeskLook ? 0 : keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(!actor.datum.isUser || keepDeskLook);
     actor.sprite.setVisible(!keepDeskLook);
+  }
+
+  private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
+    const deskDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.deskRoot.y);
+    const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.root.y);
+    actor.deskRoot.setDepth(deskDepth);
+    actor.root.setDepth(actorDepth + ACTOR_LABEL_DEPTH_OFFSET);
   }
 
   private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
@@ -1307,11 +1324,9 @@ class OfficeScene extends Phaser.Scene {
       }
     });
     root.on('pointerover', () => {
-      root.setDepth(20);
       this.onHoverAgent(datum.agent.id);
     });
     root.on('pointerout', () => {
-      root.setDepth(1);
       this.onHoverAgent(null);
     });
     root.on('dragstart', () => {
@@ -1322,13 +1337,13 @@ class OfficeScene extends Phaser.Scene {
         this.stopActorMotion(actor);
         this.clearActorIdleAction(actor);
       }
-      root.setDepth(30);
       if (actor) {
         dragHomePosition = { ...actor.homePosition };
         actor.dragging = true;
         this.draggedActor = actor;
         this.showDeskSlotGuides(datum.agent.id);
         this.applyDeskPosture(actor, index);
+        this.applyActorDepth(actor, ACTOR_DRAG_DEPTH);
       }
     });
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
@@ -1347,7 +1362,6 @@ class OfficeScene extends Phaser.Scene {
       }
     });
     root.on('dragend', () => {
-      root.setDepth(1);
       const actor = this.draggedActor;
       if (actor?.root === root) {
         actor.dragging = false;
@@ -1361,6 +1375,7 @@ class OfficeScene extends Phaser.Scene {
           actor.motionMode = 'at-desk';
           actor.nextStrollAt = this.nextStrollTime();
           this.applyDeskPosture(actor, index);
+          this.applyActorDepth(actor);
           this.onAgentMove(datum.agent.id, actor.homePosition);
         } else {
           actor.homePosition = dragHomePosition;
@@ -1424,6 +1439,7 @@ class OfficeScene extends Phaser.Scene {
       visualKey: actorVisualKey(datum, index),
     };
     this.applyDeskPosture(actor, index);
+    this.applyActorDepth(actor);
     if (animate) {
       this.tweens.add({
         targets: root,
@@ -1465,7 +1481,7 @@ class OfficeScene extends Phaser.Scene {
     addPixel(this, mail, -15, -11, 30, 5, 0xffd66d);
     addPixel(this, mail, -6, -5, 12, 6, 0x8f6a22);
     addPixel(this, mail, -12, 3, 24, 3, 0xd9a441);
-    mail.setDepth(60);
+    mail.setDepth(MAIL_DEPTH);
     this.worldRoot.add(mail);
     this.tweens.add({
       targets: mail,
