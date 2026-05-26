@@ -95,6 +95,8 @@ type ConversationTeam struct {
 	Description string `json:"description,omitempty"`
 	// CollaborationProtocol 是团队成员共享的协作协议。
 	CollaborationProtocol string `json:"collaborationProtocol,omitempty"`
+	// UserIdentity 保存用户在该团队中的身份。
+	UserIdentity UserIdentitySettings `json:"userIdentity,omitempty"`
 	// DefaultAgentType 是新建会话时自动招聘的入口 Agent 类型。
 	DefaultAgentType string `json:"defaultAgentType"`
 	// AgentTypes 保存该团队允许招聘的 Agent 类型。

@@ -8,13 +8,16 @@ import (
 )
 
 func TestBuildAgentSystemPromptIncludesUserIdentity(t *testing.T) {
-	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
-		SystemPrompt: "你是执行 Agent。",
-		UserIdentity: domain.UserIdentitySettings{
-			Name:        "陆总",
-			Role:        "董事长",
-			Description: "最终决策者。",
+	prompt := buildAgentSystemPrompt(domain.Conversation{
+		Team: domain.ConversationTeam{
+			UserIdentity: domain.UserIdentitySettings{
+				Name:        "陆总",
+				Role:        "董事长",
+				Description: "最终决策者。",
+			},
 		},
+	}, domain.AgentConfig{
+		SystemPrompt: "你是执行 Agent。",
 	})
 
 	for _, want := range []string{

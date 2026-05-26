@@ -49,11 +49,10 @@ type McpSettings struct {
 
 // AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
 type AgentSettings struct {
-	UserIdentity UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
-	Items        []AgentConfig        `json:"items" yaml:"items"`
+	Items []AgentConfig `json:"items" yaml:"items"`
 }
 
-// UserIdentitySettings 保存与 Agent 对话的用户身份。
+// UserIdentitySettings 保存用户在团队对话中的身份。
 type UserIdentitySettings struct {
 	Name        string `json:"name" yaml:"name"`
 	Role        string `json:"role" yaml:"role"`
@@ -62,18 +61,17 @@ type UserIdentitySettings struct {
 
 // AgentConfig 是一个可配置、平级的 Agent。
 type AgentConfig struct {
-	ID              string               `json:"id" yaml:"id"`
-	Name            string               `json:"name" yaml:"name"`
-	Description     string               `json:"description" yaml:"description"`
-	BuiltIn         bool                 `json:"builtIn" yaml:"builtIn"`
-	BuiltInKey      string               `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
-	Enabled         bool                 `json:"enabled" yaml:"enabled"`
-	SystemPrompt    string               `json:"systemPrompt" yaml:"systemPrompt"`
-	PromptSources   []PromptSource       `json:"promptSources" yaml:"promptSources"`
-	Toolbox         AgentToolboxConfig   `json:"toolbox" yaml:"toolbox"`
-	ModelName       string               `json:"modelName" yaml:"modelName"`
-	ReasoningEffort string               `json:"reasoningEffort" yaml:"reasoningEffort"`
-	UserIdentity    UserIdentitySettings `json:"-" yaml:"-"`
+	ID              string             `json:"id" yaml:"id"`
+	Name            string             `json:"name" yaml:"name"`
+	Description     string             `json:"description" yaml:"description"`
+	BuiltIn         bool               `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey      string             `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled         bool               `json:"enabled" yaml:"enabled"`
+	SystemPrompt    string             `json:"systemPrompt" yaml:"systemPrompt"`
+	PromptSources   []PromptSource     `json:"promptSources" yaml:"promptSources"`
+	Toolbox         AgentToolboxConfig `json:"toolbox" yaml:"toolbox"`
+	ModelName       string             `json:"modelName" yaml:"modelName"`
+	ReasoningEffort string             `json:"reasoningEffort" yaml:"reasoningEffort"`
 }
 
 // PromptSource 描述需要合并进系统提示词的 Markdown 文件。
@@ -97,15 +95,16 @@ type TeamSettings struct {
 
 // TeamConfig 是一个可配置的会话团队，保存可招聘的全局 Agent 类型。
 type TeamConfig struct {
-	ID                    string            `json:"id" yaml:"id"`
-	Name                  string            `json:"name" yaml:"name"`
-	Description           string            `json:"description" yaml:"description"`
-	CollaborationProtocol string            `json:"collaborationProtocol" yaml:"collaborationProtocol"`
-	BuiltIn               bool              `json:"builtIn" yaml:"builtIn"`
-	BuiltInKey            string            `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
-	Enabled               bool              `json:"enabled" yaml:"enabled"`
-	DefaultAgentType      string            `json:"defaultAgentType" yaml:"defaultAgentType"`
-	AgentTypes            []TeamAgentConfig `json:"agentTypes" yaml:"agentTypes"`
+	ID                    string               `json:"id" yaml:"id"`
+	Name                  string               `json:"name" yaml:"name"`
+	Description           string               `json:"description" yaml:"description"`
+	CollaborationProtocol string               `json:"collaborationProtocol" yaml:"collaborationProtocol"`
+	BuiltIn               bool                 `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey            string               `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled               bool                 `json:"enabled" yaml:"enabled"`
+	UserIdentity          UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
+	DefaultAgentType      string               `json:"defaultAgentType" yaml:"defaultAgentType"`
+	AgentTypes            []TeamAgentConfig    `json:"agentTypes" yaml:"agentTypes"`
 }
 
 // TeamAgentConfig 保存团队允许招聘的 Agent 类型。
@@ -190,8 +189,7 @@ func DefaultSettings() Settings {
 			DefaultWorkspacePath: defaultWorkspacePath(),
 		},
 		Agents: AgentSettings{
-			UserIdentity: UserIdentitySettings{},
-			Items:        []AgentConfig{},
+			Items: []AgentConfig{},
 		},
 		Teams: TeamSettings{
 			DefaultTeamID: "dev",

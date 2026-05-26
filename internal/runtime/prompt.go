@@ -20,7 +20,7 @@ type instructionFile struct {
 func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig) string {
 	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
-	if identity := renderUserIdentity(config.UserIdentity); identity != "" {
+	if identity := renderUserIdentity(conversation.Team.UserIdentity); identity != "" {
 		sections = append(sections, identity)
 	}
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {

@@ -668,6 +668,7 @@ func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
 				key = item.ID
 			}
 			if builtin, ok := defaultByKey[key]; ok {
+				builtin.UserIdentity = item.UserIdentity
 				out[index] = builtin
 			}
 		}

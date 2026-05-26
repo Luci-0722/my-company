@@ -111,6 +111,39 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Teams.Items = []domain.TeamConfig{
+		{
+			ID:         "dev",
+			Name:       "旧开发团队",
+			BuiltIn:    true,
+			BuiltInKey: "dev",
+			Enabled:    true,
+			UserIdentity: domain.UserIdentitySettings{
+				Name:        "陆总",
+				Role:        "技术负责人",
+				Description: "负责架构决策。",
+			},
+		},
+	}
+
+	got := normalizeSettings(settings)
+	var dev domain.TeamConfig
+	for _, team := range got.Teams.Items {
+		if team.ID == "dev" {
+			dev = team
+			break
+		}
+	}
+	if dev.Name == "旧开发团队" {
+		t.Fatalf("内置团队基础配置应该从 bundled metadata 刷新: %#v", dev)
+	}
+	if dev.UserIdentity.Name != "陆总" || dev.UserIdentity.Role != "技术负责人" || dev.UserIdentity.Description != "负责架构决策。" {
+		t.Fatalf("内置团队用户身份应该保留: %#v", dev.UserIdentity)
+	}
+}
+
 func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{

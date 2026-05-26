@@ -33,7 +33,6 @@ function slugifyTeamId(value: string) {
 function normalizeAgentSettings(settings: AgentSettings): AgentSettings {
   return {
     ...settings,
-    userIdentity: { ...DEFAULT_USER_IDENTITY, ...(settings.userIdentity || {}) },
     items: settings.items || [],
   };
 }
@@ -41,10 +40,20 @@ function normalizeAgentSettings(settings: AgentSettings): AgentSettings {
 function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
   return {
     ...settings,
-    userIdentity: settings.userIdentity || DEFAULT_USER_IDENTITY,
     items: settings.items.map((agent) => ({
       ...agent,
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
+    })),
+  };
+}
+
+function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
+  return {
+    ...settings,
+    items: (settings.items || []).map((team) => ({
+      ...team,
+      userIdentity: { ...DEFAULT_USER_IDENTITY, ...(team.userIdentity || {}) },
+      agentTypes: team.agentTypes || [],
     })),
   };
 }
@@ -108,7 +117,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
-  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ userIdentity: DEFAULT_USER_IDENTITY, items: [] });
+  const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
   const [activeAgentId, setActiveAgentId] = useState('main');
   const [agentSaving, setAgentSaving] = useState(false);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
@@ -299,9 +308,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
       .catch((caught) => setError(String(caught)));
     loadTeamSettings()
       .then((settings) => {
-        setTeamSettings(settings);
-        savedTeamRef.current = JSON.stringify(settings);
-        setActiveTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
+        const normalized = normalizeTeamSettings(settings);
+        setTeamSettings(normalized);
+        savedTeamRef.current = JSON.stringify(normalized);
+        setActiveTeamId(normalized.defaultTeamId || normalized.items[0]?.id || 'dev');
       })
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
@@ -575,9 +585,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   }
 
   function updateUserIdentity(patch: Partial<UserIdentityConfig>) {
-    setAgentSettings((current) => ({
+    const active = activeTeam();
+    if (!active) {
+      return;
+    }
+    const previousID = active.id;
+    setTeamSettings((current) => ({
       ...current,
-      userIdentity: { ...DEFAULT_USER_IDENTITY, ...current.userIdentity, ...patch },
+      items: current.items.map((team) => (
+        team.id === previousID
+          ? { ...team, userIdentity: { ...DEFAULT_USER_IDENTITY, ...team.userIdentity, ...patch } }
+          : team
+      )),
     }));
   }
 
@@ -726,6 +745,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
       collaborationProtocol: '',
       builtIn: false,
       enabled: true,
+      userIdentity: { ...DEFAULT_USER_IDENTITY },
       defaultAgentType: firstAgent,
       agentTypes: [{ type: firstAgent }],
     };
@@ -787,7 +807,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     setError('');
     setMessage('');
     try {
-      const settings = await saveTeamSettings(teamSettings);
+      const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
       setTeamSettings(settings);
       savedTeamRef.current = JSON.stringify(settings);
       setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
@@ -1300,29 +1320,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                 <h3 className="settings-section-title">人才池</h3>
                 <p className="settings-section-desc">管理可招聘类型的工作指导、模型和工具箱。</p>
 
-                <div className="user-identity-panel">
-                  <div className="user-identity-heading">
-                    <div>
-                      <span>我的身份</span>
-                      <em>会嵌入每个 Agent 的系统提示词</em>
-                    </div>
-                  </div>
-                  <div className="settings-row">
-                    <label className="field">
-                      <span>称呼</span>
-                      <input value={agentSettings.userIdentity.name} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
-                    </label>
-                    <label className="field">
-                      <span>身份</span>
-                      <input value={agentSettings.userIdentity.role} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长" />
-                    </label>
-                  </div>
-                  <label className="field">
-                    <span>身份说明</span>
-                    <textarea value={agentSettings.userIdentity.description} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：我是公司的董事长，Agent 需要把我视为最终决策者。" />
-                  </label>
-                </div>
-
                 <div className="provider-settings-layout">
                   <div className="provider-list">
                     {agentSettings.items.map((agent) => (
@@ -1497,6 +1494,29 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         <button className="secondary-button" type="button" onClick={setActiveTeamAsDefault} disabled={activeTeamConfig.id === teamSettings.defaultTeamId}>
                           设为默认
                         </button>
+                      </div>
+
+                      <div className="user-identity-panel team-user-identity-panel">
+                        <div className="user-identity-heading">
+                          <div>
+                            <span>我的身份</span>
+                            <em>只会嵌入当前团队的系统提示词</em>
+                          </div>
+                        </div>
+                        <div className="settings-row">
+                          <label className="field">
+                            <span>称呼</span>
+                            <input value={activeTeamConfig.userIdentity?.name || ''} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
+                          </label>
+                          <label className="field">
+                            <span>身份</span>
+                            <input value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
+                          </label>
+                        </div>
+                        <label className="field">
+                          <span>身份说明</span>
+                          <textarea value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
+                        </label>
                       </div>
 
                       <label className="field">
