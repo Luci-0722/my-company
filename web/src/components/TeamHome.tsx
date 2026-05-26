@@ -129,10 +129,8 @@ function diffLineClass(line: string) {
 
 function AgentAvatar({ agent }: { agent: ConversationAgent }) {
   const appearance = agent.appearance || 'style-01';
-  const isBoss = appearance.startsWith('boss-') || agent.id === '__office_user__';
-  const src = isBoss
-    ? `/assets/office-sprites/boss-character-${appearance.replace(/^boss-/, '')}-walking.png`
-    : `/assets/office-sprites/character-${appearance}-walking.png`;
+  const normalizedAppearance = appearance.replace(/^boss-/, '');
+  const src = `/assets/office-sprites/character-${normalizedAppearance}-walking.png`;
   return <img alt="" className="team-agent-avatar" src={src} />;
 }
 

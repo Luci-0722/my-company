@@ -90,7 +90,7 @@ const WORKSTATION_ASSETS = {
   working: '/assets/office-sprites/workstation-working.png',
   thinking: '/assets/office-sprites/workstation-thinking.png',
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
-  boss: '/assets/office-sprites/boss-seat.png',
+  'boss-desk-front': '/assets/office-sprites/boss-desk-front.png',
   'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
   'style-01-selected': '/assets/office-sprites/workstation-style-01-selected.png',
   'style-01-working': '/assets/office-sprites/workstation-style-01-working.png',
@@ -146,7 +146,8 @@ const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monosp
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
-const BOSS_SEAT_SPRITE_SCALE = 0.27;
+const BOSS_DESK_FRONT_SPRITE_SCALE = 0.52;
+const BOSS_AT_DESK_SPRITE_Y = -50;
 const DESK_SLOT_WIDTH = 186;
 const DESK_SLOT_HEIGHT = 132;
 const STROLL_MIN_DISTANCE = 58;
@@ -465,7 +466,7 @@ function agentAppearance(agent: ConversationAgent, index: number) {
 }
 
 function workstationImageKey(datum: AgentOfficeDatum, index: number) {
-  if (datum.isUser) return 'workstation-boss';
+  if (datum.isUser) return 'workstation-boss-desk-front';
   return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
 }
 
@@ -639,7 +640,7 @@ class OfficeScene extends Phaser.Scene {
         actor.statusMark.y = -106 + Math.round(Math.sin(time / 180 + index) * 4);
       }
       if (actor.motionMode === 'at-desk') {
-        actor.sprite.y = 6;
+        actor.sprite.y = actor.datum.isUser ? BOSS_AT_DESK_SPRITE_Y : 6;
       } else {
         actor.sprite.y = 6 + Math.round(Math.sin(time / 110 + actor.phase) * 2);
       }
@@ -1072,19 +1073,33 @@ class OfficeScene extends Phaser.Scene {
   private applyDeskPosture(actor: AgentActor, index: number) {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     const keepDeskLook = seated || actor.dragging;
-    actor.deskSprite.setTexture(keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty');
-    actor.deskSprite.setOrigin(0.5, actor.datum.isUser && keepDeskLook ? 0.76 : 0.68);
-    actor.deskSprite.setScale(actor.datum.isUser && keepDeskLook ? BOSS_SEAT_SPRITE_SCALE : keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
-    actor.deskSprite.y = actor.datum.isUser && keepDeskLook ? 0 : keepDeskLook ? 6 : 10;
-    actor.deskSprite.setVisible(!actor.datum.isUser || keepDeskLook);
-    actor.sprite.setVisible(!keepDeskLook);
+    const deskKey = actor.datum.isUser
+      ? workstationImageKey(actor.datum, index)
+      : keepDeskLook
+        ? workstationImageKey(actor.datum, index)
+        : 'workstation-empty';
+    actor.deskSprite.setTexture(deskKey);
+    actor.deskSprite.setOrigin(0.5, actor.datum.isUser ? 0.84 : 0.68);
+    actor.deskSprite.setScale(actor.datum.isUser ? BOSS_DESK_FRONT_SPRITE_SCALE : keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
+    actor.deskSprite.y = actor.datum.isUser ? 0 : keepDeskLook ? 6 : 10;
+    actor.deskSprite.setVisible(true);
+    actor.sprite.setVisible(actor.datum.isUser || !keepDeskLook);
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
     const deskDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.deskRoot.y);
     const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.root.y);
+    if (actor.datum.isUser && actor.motionMode === 'at-desk' && forcedDepth === undefined) {
+      actor.root.setDepth(deskDepth - ACTOR_LABEL_DEPTH_OFFSET);
+      actor.deskRoot.setDepth(deskDepth);
+      this.worldRoot?.moveAbove(actor.deskRoot, actor.root);
+      return;
+    }
     actor.deskRoot.setDepth(deskDepth);
     actor.root.setDepth(actorDepth + ACTOR_LABEL_DEPTH_OFFSET);
+    if (actor.datum.isUser) {
+      this.worldRoot?.moveAbove(actor.root, actor.deskRoot);
+    }
   }
 
   private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
@@ -1514,7 +1529,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
-    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
+    const label = this.add.text(0, datum.isUser ? -204 : -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
       color: '#252833',
       fontFamily: TEXT_FONT,
       fontSize: '15px',
