@@ -5072,6 +5072,48 @@ button.composer-stop:not(:disabled):hover {
   width: min(680px, 100%);
 }
 
+.delete-confirm-dialog {
+  width: min(460px, 100%);
+}
+
+.delete-confirm-body {
+  display: grid;
+  gap: 8px;
+}
+
+.delete-confirm-body strong {
+  color: var(--pixel-ink);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.delete-confirm-body p {
+  margin: 0;
+  color: #6c5a42;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.danger-button {
+  min-height: 40px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #c34a36;
+  color: #fff8e8;
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+  cursor: pointer;
+  font-weight: 900;
+  padding: 8px 12px;
+}
+
+.danger-button:hover,
+.danger-button:focus-visible {
+  background: #a93b2b;
+  outline: 0;
+}
+
 .channel-config-dialog .channel-card-title {
   align-items: flex-start;
   justify-content: flex-start;

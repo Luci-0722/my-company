@@ -7,6 +7,7 @@ const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', descript
 
 type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
+type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 
 const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   disconnected: '未连接',
@@ -184,6 +185,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
   const [channelSaving, setChannelSaving] = useState(false);
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedAgentRef = useRef('');
@@ -825,6 +827,22 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     });
   }
 
+  function confirmDeleteSelection() {
+    if (!deleteConfirmation) {
+      return;
+    }
+    if (deleteConfirmation.kind === 'agent') {
+      setAgentConfigDialog(null);
+      setAgentPromptOpen(false);
+      setAgentToolboxDialog(null);
+      removeAgent(deleteConfirmation.id);
+    } else {
+      setTeamConfigDialog(null);
+      removeTeam(deleteConfirmation.id);
+    }
+    setDeleteConfirmation(null);
+  }
+
   function setActiveTeamAsDefault() {
     const active = activeTeam();
     if (!active) {
@@ -1406,7 +1424,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         <button
                           className="provider-delete-button"
                           type="button"
-                          onClick={() => removeAgent(agent.id)}
+                          onClick={() => setDeleteConfirmation({ kind: 'agent', id: agent.id, name: agent.name })}
                           disabled={agent.builtIn || agentSettings.items.length <= 1}
                           aria-label={`删除人才 ${agent.name}`}
                           title="删除人才"
@@ -1512,7 +1530,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         <button
                           className="provider-delete-button"
                           type="button"
-                          onClick={() => removeTeam(team.id)}
+                          onClick={() => setDeleteConfirmation({ kind: 'team', id: team.id, name: team.name })}
                           disabled={team.builtIn || teamSettings.items.length <= 1}
                           aria-label={`删除团队 ${team.name}`}
                           title="删除团队"
@@ -1881,6 +1899,35 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
             )}
           </div>
         </div>
+        {deleteConfirmation && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog delete-confirm-dialog" aria-label="确认删除">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>确认删除</h3>
+                  <span>{deleteConfirmation.kind === 'agent' ? '人才池' : '团队配置'}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setDeleteConfirmation(null)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body delete-confirm-body">
+                <strong>确定删除{deleteConfirmation.kind === 'agent' ? '人才' : '团队'}“{deleteConfirmation.name}”吗？</strong>
+                <p>删除后需要点击保存设置才会写入配置。</p>
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="secondary-button" type="button" onClick={() => setDeleteConfirmation(null)}>
+                  取消
+                </button>
+                <button className="danger-button" type="button" onClick={confirmDeleteSelection}>
+                  删除
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {activeAgentConfig && agentConfigDialog && (
           <div className="prompt-editor-backdrop">
             <section className="config-editor-dialog agent-config-dialog" aria-label="配置人才">
