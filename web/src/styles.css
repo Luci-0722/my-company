@@ -3,30 +3,30 @@
   background: var(--canvas);
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: 15px;
-  --canvas: #efe1cc;
-  --surface: #fffaf0;
-  --surface-soft: #e7d2b7;
-  --surface-raised: #fff7e7;
-  --border: #b79b78;
-  --border-strong: #5c4936;
+  --canvas: #d9c2a4;
+  --surface: #f2e2c8;
+  --surface-soft: #cfb18d;
+  --surface-raised: #f7e8cf;
+  --border: #9f815e;
+  --border-strong: #493927;
   --text: #222833;
   --text-soft: #394352;
-  --muted: #716757;
-  --muted-2: #9b8a72;
+  --muted: #695941;
+  --muted-2: #8b7558;
   --accent: #2877b7;
   --accent-strong: #195f9c;
   --danger: #b34832;
   --success: #3d7a35;
-  --shadow: 0 14px 0 rgb(68 48 28 / 10%), 0 22px 48px rgb(48 34 20 / 18%);
+  --shadow: 0 14px 0 rgb(68 48 28 / 16%), 0 22px 48px rgb(48 34 20 / 24%);
   --pixel-ink: #1b2430;
   --pixel-ink-2: #2e3a4a;
-  --pixel-paper: #fff8e8;
-  --pixel-paper-warm: #f4dfbd;
+  --pixel-paper: #f6e7ce;
+  --pixel-paper-warm: #e7c79a;
   --pixel-gold: #f0b446;
   --pixel-blue: #2c79bd;
   --pixel-green: #6ea936;
   --pixel-red: #c94834;
-  --pixel-shadow: #8f7150;
+  --pixel-shadow: #765637;
   --chat-font-size: 16px;
 }
 
@@ -4106,25 +4106,31 @@ button.composer-send:not(:disabled):hover {
 /* 像素办公室主题覆盖：先把传统会话能力包进游戏化外观。 */
 body {
   background:
-    linear-gradient(rgb(255 255 255 / 22%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 18%) 1px, transparent 1px),
-    var(--canvas);
-  background-size: 32px 32px;
+    radial-gradient(circle at 12px 18px, rgb(255 255 255 / 20%) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 28px 7px, rgb(77 55 34 / 12%) 0 1px, transparent 1.7px),
+    linear-gradient(rgb(104 82 59 / 20%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(104 82 59 / 18%) 2px, transparent 2px),
+    linear-gradient(180deg, #dfc7a7 0%, #ceb18b 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
 
 .app-shell {
   background:
-    linear-gradient(rgb(255 255 255 / 18%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(130 98 62 / 10%) 1px, transparent 1px),
-    linear-gradient(180deg, #f4e5cf 0%, #ead5b8 100%);
-  background-size: 34px 34px, 34px 34px, auto;
+    radial-gradient(circle at 8px 12px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 27px 23px, rgb(73 55 37 / 11%) 0 1px, transparent 1.7px),
+    linear-gradient(rgb(105 82 58 / 18%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 16%) 2px, transparent 2px),
+    linear-gradient(180deg, #e1c8a7 0%, #cdb08a 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
 
 .sidebar {
   border-right: 3px solid var(--pixel-ink);
   background:
-    linear-gradient(180deg, #f8efd9 0%, #e4c8a4 100%);
-  box-shadow: inset -4px 0 0 rgb(126 91 54 / 18%);
+    radial-gradient(circle at 18px 20px, rgb(255 255 255 / 16%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #e8d0aa 0%, #c9a77e 100%);
+  background-size: 34px 34px, auto;
+  box-shadow: inset -4px 0 0 rgb(74 51 31 / 22%);
 }
 
 .sidebar-resizer {
@@ -4147,23 +4153,23 @@ body {
 .sidebar-nav-item.primary {
   min-height: 54px;
   border: 3px solid var(--pixel-ink);
-  background: linear-gradient(180deg, #fffdf6, #f1d8af);
+  background: linear-gradient(180deg, #f9e8c9, #d9b37e);
   box-shadow: 4px 4px 0 var(--pixel-shadow);
   color: var(--pixel-ink);
 }
 
 .sidebar-nav-item.primary:hover {
-  background: linear-gradient(180deg, #fff8d7, #eec06d);
+  background: linear-gradient(180deg, #f3d28d, #c79652);
 }
 
 .sidebar-footer {
   border-top: 3px solid var(--pixel-ink);
-  background: #f3dfbf;
+  background: #d9bc91;
 }
 
 .sidebar-footer .sidebar-nav-item {
   border: 2px solid var(--border-strong);
-  background: #fff6e4;
+  background: #eddbbd;
   color: var(--pixel-ink-2);
 }
 
@@ -4195,7 +4201,7 @@ body {
 .conversation-row:hover,
 .conversation-row.active {
   border-color: var(--pixel-ink);
-  background: #fff8e8;
+  background: #efd8ad;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
 
@@ -4217,19 +4223,23 @@ body {
 
 .workspace {
   background:
-    radial-gradient(circle at 18px 18px, rgb(255 255 255 / 26%) 0 1px, transparent 2px),
-    linear-gradient(rgb(105 81 57 / 13%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 81 57 / 11%) 1px, transparent 1px),
-    #efdfc7;
-  background-size: 34px 34px, 34px 34px, 34px 34px, auto;
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 12%) 0 1px, transparent 1.8px),
+    linear-gradient(rgb(105 82 58 / 20%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 17%) 2px, transparent 2px),
+    linear-gradient(180deg, #e0c7a5 0%, #d0b58f 52%, #c3a780 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
 
 .topbar,
 .pixel-office-chat-header {
   min-height: 78px;
   border-bottom: 4px solid var(--pixel-ink);
-  background: linear-gradient(180deg, #fff8e8 0%, #ecd2aa 100%);
-  box-shadow: 0 4px 0 rgb(82 55 32 / 16%);
+  background:
+    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 18%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #e7cfa9 0%, #caa67a 100%);
+  background-size: 34px 34px, auto;
+  box-shadow: 0 4px 0 rgb(74 50 30 / 22%);
 }
 
 .topbar-title {
@@ -4277,7 +4287,7 @@ body {
   border: 3px solid var(--pixel-ink);
   border-radius: 4px;
   background: var(--pixel-paper);
-  box-shadow: 5px 5px 0 var(--pixel-shadow);
+  box-shadow: 5px 5px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 38%);
 }
 
 .message {
@@ -4287,11 +4297,11 @@ body {
 
 .message.user {
   border-color: #775735;
-  background: linear-gradient(180deg, #ffe9bc, #f6d79e);
+  background: linear-gradient(180deg, #efd39e, #d6ae70);
 }
 
 .message.assistant {
-  background: linear-gradient(180deg, #fffdf6, #f4ead2);
+  background: linear-gradient(180deg, #f6ead2, #e6d2ad);
 }
 
 .message.system {
@@ -4425,8 +4435,11 @@ body {
 
 .composer {
   border-top: 4px solid var(--pixel-ink);
-  background: linear-gradient(180deg, #ead0a7, #dcb887);
-  box-shadow: 0 -4px 0 rgb(82 55 32 / 14%);
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 14%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #cfad80, #b98e5c);
+  background-size: 34px 34px, auto;
+  box-shadow: 0 -4px 0 rgb(74 50 30 / 22%);
   padding: 14px 28px 18px;
 }
 
@@ -4434,7 +4447,7 @@ body {
   max-width: 1180px;
   border: 4px solid var(--pixel-ink);
   border-radius: 6px;
-  background: #fff8e8;
+  background: #f0dfc1;
   box-shadow: 6px 6px 0 var(--pixel-shadow);
   padding: 10px 12px;
 }
@@ -4456,7 +4469,7 @@ body {
 .context-usage-popover {
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
-  background: var(--pixel-paper);
+  background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
 
@@ -4472,7 +4485,7 @@ button.composer-stop {
   height: 46px;
   border: 3px solid var(--pixel-ink);
   border-radius: 4px;
-  background: #fff4d8;
+  background: #ead6b4;
   color: var(--pixel-ink);
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
@@ -4511,7 +4524,7 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .secondary-button {
-  background: var(--pixel-paper);
+  background: #ead6b4;
   color: var(--pixel-ink);
 }
 
