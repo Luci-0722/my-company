@@ -1273,25 +1273,23 @@ function App() {
     setSidebarWidth((current) => (current <= SIDEBAR_MIN_WIDTH ? SIDEBAR_DEFAULT_WIDTH : current));
   }
 
-  if (page === 'settings') {
-    return (
-      <SettingsPanel
-        chatFontSize={chatFontSize}
-        onChatFontSizeChange={setChatFontSize}
-        onClose={() => setPage('chat')}
-        onSaved={(settings) => {
-          setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
-        }}
-        onAgentsSaved={(settings) => {
-          setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
-        }}
-        onTeamsSaved={(settings) => {
-          setTeamOptions(settings.items.filter((team) => team.enabled));
-          setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
-        }}
-      />
-    );
-  }
+  const settingsPanel = page === 'settings' && (
+    <SettingsPanel
+      chatFontSize={chatFontSize}
+      onChatFontSizeChange={setChatFontSize}
+      onClose={() => setPage('chat')}
+      onSaved={(settings) => {
+        setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+      }}
+      onAgentsSaved={(settings) => {
+        setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
+      }}
+      onTeamsSaved={(settings) => {
+        setTeamOptions(settings.items.filter((team) => team.enabled));
+        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
+      }}
+    />
+  );
 
   if (sessionView === 'office') {
     return (
@@ -1432,7 +1430,8 @@ function App() {
           onCancel={interruptRun}
           onSubmit={sendMessage}
         />
-      </main>
+	      </main>
+      {settingsPanel}
     </div>
   );
 }
