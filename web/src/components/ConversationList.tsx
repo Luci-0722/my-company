@@ -63,27 +63,6 @@ function conversationTeamName(conversation: Conversation) {
   return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
 }
 
-function conversationInitial(conversation: Conversation) {
-  const title = conversation.title.trim();
-  const teamName = conversationTeamName(conversation);
-  return (title || teamName || '员').slice(0, 1).toUpperCase();
-}
-
-function conversationStatus(conversation: Conversation) {
-  const timestamp = new Date(conversation.updatedAt).getTime();
-  if (!Number.isFinite(timestamp)) {
-    return '待命';
-  }
-  const diffMs = Math.max(0, Date.now() - timestamp);
-  if (diffMs < 24 * 60 * 60 * 1000) {
-    return '在线';
-  }
-  if (diffMs < 7 * 24 * 60 * 60 * 1000) {
-    return '待命';
-  }
-  return '离线';
-}
-
 function groupConversations(conversations: Conversation[], workspaceOptions: WorkspaceOption[]): ConversationGroup[] {
   const groups = new Map<string, ConversationGroup>();
   for (const workspace of workspaceOptions) {
@@ -189,7 +168,7 @@ export function ConversationList({
       <nav className="sidebar-nav" aria-label="主要导航">
         <button className="sidebar-nav-item primary" type="button" onClick={onCreate}>
           <NavIcon kind="new" />
-          <span>新任务</span>
+          <span>新建办公室</span>
         </button>
       </nav>
       <div className="conversation-list">
@@ -210,13 +189,9 @@ export function ConversationList({
                 {visible.map((conversation) => (
                   <div className={conversation.id === activeId ? 'conversation-row active' : 'conversation-row'} key={conversation.id}>
                     <button className="conversation" type="button" onClick={() => onSelect(conversation.id)}>
-                      <span className="conversation-avatar" aria-hidden="true">
-                        <span>{conversationInitial(conversation)}</span>
-                      </span>
                       <span className="conversation-title">{conversation.title}</span>
                       <time dateTime={conversation.updatedAt}>{relativeTime(conversation.updatedAt)}</time>
                       <span className="conversation-team" title={`团队：${conversationTeamName(conversation)}`}>{conversationTeamName(conversation)}</span>
-                      <span className={`conversation-presence ${conversationStatus(conversation)}`}>{conversationStatus(conversation)}</span>
                     </button>
                     <button
                       className="conversation-delete"
