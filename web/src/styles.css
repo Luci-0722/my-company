@@ -1003,14 +1003,18 @@ body.resizing-sidebar {
 .pixel-office-chat-agent-card {
   position: relative;
   display: grid;
+  grid-template-rows: auto auto minmax(180px, 1fr) auto;
   align-content: start;
   gap: 12px;
-  overflow: hidden;
+  overflow: auto;
   padding: 16px;
+  scrollbar-color: #7e6549 #ead6b4;
 }
 
 .pixel-office-chat-agent-window {
-  height: 88px;
+  justify-self: center;
+  width: min(280px, 88%);
+  height: clamp(52px, 8vh, 72px);
   border: 4px solid #263342;
   background:
     linear-gradient(180deg, #86c5ee 0 44%, #8dc36f 44% 72%, #6ea153 72%),
@@ -1056,8 +1060,10 @@ body.resizing-sidebar {
 .pixel-office-chat-agent-sprite {
   justify-self: center;
   width: min(320px, 100%);
+  max-height: clamp(220px, 36vh, 340px);
   height: auto;
   margin-top: -2px;
+  object-fit: contain;
   image-rendering: pixelated;
 }
 
@@ -4985,7 +4991,9 @@ button.composer-stop:not(:disabled):hover {
 
   .pixel-office-chat-agent-card {
     grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-rows: auto auto;
     align-items: center;
+    overflow: hidden;
     padding: 10px;
   }
 
