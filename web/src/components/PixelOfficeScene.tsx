@@ -20,6 +20,7 @@ type IdleAction = 'self-talk' | 'sip-coffee' | 'stretch' | 'look-around' | 'chec
 type AgentActor = {
   datum: AgentOfficeDatum;
   deskRoot: Phaser.GameObjects.Container;
+  deskSprite: Phaser.GameObjects.Image;
   root: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
   effectMarks: Phaser.GameObjects.Text[];
@@ -144,13 +145,13 @@ const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monosp
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
-const STROLL_RADIUS_X = 170;
-const STROLL_RADIUS_Y = 88;
 const STROLL_MIN_DISTANCE = 58;
-const STROLL_MIN_DELAY = 1600;
-const STROLL_MAX_DELAY = 4200;
+const STROLL_MIN_DELAY = 5200;
+const STROLL_MAX_DELAY = 12500;
 const STROLL_SPEED = 92;
 const RETURN_SPEED = 420;
+const STROLL_RETURN_PAUSE_MIN = 1600;
+const STROLL_RETURN_PAUSE_MAX = 4200;
 const IDLE_ACTION_MIN_DELAY = 900;
 const IDLE_ACTION_MAX_DELAY = 2600;
 const IDLE_ACTION_DURATION = 3200;
@@ -168,6 +169,7 @@ const SELF_TALK_LINES = [
   '咖啡还热着',
   '白板上那条有用',
 ] as const;
+const STROLLING_MOODS = ['思考中', '听音乐'] as const;
 const AGENT_APPEARANCES = [
   'style-01',
   'style-02',
@@ -179,10 +181,17 @@ const AGENT_APPEARANCES = [
   'style-08',
 ] as const;
 
-const DESK_SLOTS = [
-  [300, 423], [560, 423], [820, 423], [1080, 423], [1340, 423],
-  [300, 618], [560, 618], [820, 618], [1080, 618], [1340, 618],
-  [420, 800], [730, 800], [1060, 800],
+const DESK_SLOTS: OfficePosition[] = [
+  { x: 300, y: 423 }, { x: 560, y: 423 }, { x: 820, y: 423 }, { x: 1080, y: 423 }, { x: 1340, y: 423 },
+  { x: 300, y: 618 }, { x: 560, y: 618 }, { x: 820, y: 618 }, { x: 1080, y: 618 }, { x: 1340, y: 618 },
+  { x: 420, y: 800 }, { x: 730, y: 800 }, { x: 1060, y: 800 },
+];
+
+const WALK_SPOTS: OfficePosition[] = [
+  { x: 390, y: 332 }, { x: 650, y: 334 }, { x: 925, y: 334 }, { x: 1188, y: 334 },
+  { x: 420, y: 524 }, { x: 690, y: 526 }, { x: 945, y: 526 }, { x: 1215, y: 526 },
+  { x: 310, y: 724 }, { x: 585, y: 704 }, { x: 875, y: 706 }, { x: 1188, y: 704 },
+  { x: 522, y: 890 }, { x: 875, y: 884 }, { x: 1260, y: 872 },
 ];
 
 function itemAgentId(item: TimelineItem) {
@@ -214,13 +223,6 @@ function fitBubbleText(value: string, maxLength: number) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLength) return singleLine;
   return `${singleLine.slice(0, Math.max(1, maxLength - 3))}...`;
-}
-
-function fitRoleMoodText(role: string, mood: string, maxLength: number) {
-  const separator = ' · ';
-  const moodText = mood.replace(/\s+/g, ' ').trim();
-  const roleLength = Math.max(1, maxLength - separator.length - moodText.length);
-  return `${fitBubbleText(role, roleLength)}${separator}${moodText}`;
 }
 
 function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
@@ -278,11 +280,15 @@ function isSameOfficePosition(from: OfficePosition, to: OfficePosition, toleranc
 }
 
 function canAgentStroll(datum: AgentOfficeDatum) {
-  return datum.status === 'idle' && datum.mood !== '打瞌睡';
+  return datum.status === 'idle' && (STROLLING_MOODS as readonly string[]).includes(datum.mood);
 }
 
 function canAgentIdleAct(datum: AgentOfficeDatum) {
   return datum.status === 'idle' && datum.mood !== '打瞌睡';
+}
+
+function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
+  return !canAgentStroll(datum);
 }
 
 function buildAgentData(
@@ -397,6 +403,7 @@ function characterImageKey(datum: AgentOfficeDatum, index: number) {
 function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
     characterImageKey(datum, index),
+    workstationImageKey(datum, index),
     datum.status,
     datum.mood,
     agentName(datum.agent),
@@ -415,7 +422,7 @@ function agentName(agent: ConversationAgent) {
 function slotFor(index: number) {
   const slot = DESK_SLOTS[index];
   if (slot) return slot;
-  return [270 + (index % 5) * 255, 430 + Math.floor(index / 5) * 170];
+  return DESK_SLOTS[index % DESK_SLOTS.length];
 }
 
 function addRect(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, x: number, y: number, width: number, height: number, color: number, stroke = 0x271d18) {
@@ -598,13 +605,14 @@ class OfficeScene extends Phaser.Scene {
       const nextVisualKey = actorVisualKey(datum, index);
       if (existing && existing.visualKey === nextVisualKey) {
         existing.datum = datum;
-        existing.homePosition = clampOfficePosition(this.layout[datum.agent.id] ?? existing.homePosition);
+        existing.homePosition = this.nearestDeskSlot(this.layout[datum.agent.id] ?? existing.homePosition, datum.agent.id, index);
         existing.deskRoot.x = existing.homePosition.x;
         existing.deskRoot.y = existing.homePosition.y;
         const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y });
         existing.root.x = nextPosition.x;
         existing.root.y = nextPosition.y;
         existing.baseY = nextPosition.y;
+        this.applyDeskPosture(existing, index);
         this.alignActorMotionToStatus(existing, true);
         nextActors.push(existing);
         existingById.delete(datum.agent.id);
@@ -647,6 +655,16 @@ class OfficeScene extends Phaser.Scene {
   private stopActorMotion(actor: AgentActor) {
     actor.motionTween?.stop();
     actor.motionTween = undefined;
+  }
+
+  private nearestDeskSlot(position: OfficePosition, agentId: string, fallbackIndex: number) {
+    const occupiedSlots = new Set(
+      this.actors
+        .filter((actor) => actor.datum.agent.id !== agentId)
+        .map((actor) => `${actor.homePosition.x}:${actor.homePosition.y}`),
+    );
+    const sortedSlots = [...DESK_SLOTS].sort((left, right) => officeDistance(position, left) - officeDistance(position, right));
+    return sortedSlots.find((slot) => !occupiedSlots.has(`${slot.x}:${slot.y}`)) ?? slotFor(fallbackIndex);
   }
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
@@ -698,29 +716,38 @@ class OfficeScene extends Phaser.Scene {
         actor.baseY = target.y;
         actor.motionTween = undefined;
         actor.motionMode = 'strolling';
-        actor.nextStrollAt = this.nextStrollTime();
+        actor.nextStrollAt = Number.POSITIVE_INFINITY;
+        this.time.delayedCall(Phaser.Math.Between(STROLL_RETURN_PAUSE_MIN, STROLL_RETURN_PAUSE_MAX), () => {
+          if (!this.actors.includes(actor) || actor.dragging || !canAgentStroll(actor.datum)) return;
+          this.clearActorIdleAction(actor);
+          this.returnActorToDesk(actor, false);
+        });
       },
     });
   }
 
   private pickStrollTarget(actor: AgentActor) {
-    let target = actor.homePosition;
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const candidate = clampOfficePosition({
-        x: actor.homePosition.x + Phaser.Math.Between(-STROLL_RADIUS_X, STROLL_RADIUS_X),
-        y: actor.homePosition.y + Phaser.Math.Between(-STROLL_RADIUS_Y, STROLL_RADIUS_Y),
-      });
-      if (officeDistance({ x: actor.root.x, y: actor.root.y }, candidate) >= STROLL_MIN_DISTANCE) {
-        target = candidate;
-        break;
-      }
-    }
-    return target;
+    const current = { x: actor.root.x, y: actor.root.y };
+    const candidates = WALK_SPOTS.filter((spot) => (
+      officeDistance(current, spot) >= STROLL_MIN_DISTANCE
+      && officeDistance(actor.homePosition, spot) >= STROLL_MIN_DISTANCE
+    ));
+    return Phaser.Utils.Array.GetRandom(candidates.length > 0 ? candidates : WALK_SPOTS) ?? actor.homePosition;
   }
 
   private returnActorToDesk(actor: AgentActor, urgent: boolean) {
     if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
+    if (urgent && actorUsesSeatedWorkstation(actor.datum)) {
+      this.stopActorMotion(actor);
+      actor.root.x = actor.homePosition.x;
+      actor.root.y = actor.homePosition.y;
+      actor.baseY = actor.homePosition.y;
+      actor.motionMode = 'at-desk';
+      actor.sprite.setFlipX(false);
+      actor.nextStrollAt = this.nextStrollTime();
+      return;
+    }
     if (isSameOfficePosition(current, actor.homePosition)) {
       this.stopActorMotion(actor);
       actor.root.x = actor.homePosition.x;
@@ -817,6 +844,15 @@ class OfficeScene extends Phaser.Scene {
     actor.sprite.setAlpha(1);
   }
 
+  private applyDeskPosture(actor: AgentActor, index: number) {
+    const seated = actorUsesSeatedWorkstation(actor.datum);
+    actor.deskSprite.setTexture(seated ? workstationImageKey(actor.datum, index) : 'workstation-empty');
+    actor.deskSprite.setOrigin(0.5, 0.68);
+    actor.deskSprite.setScale(seated ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
+    actor.deskSprite.y = seated ? 6 : 10;
+    actor.sprite.setVisible(!seated);
+  }
+
   private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
     actor.actionTweens.push(tween);
     return tween;
@@ -853,7 +889,7 @@ class OfficeScene extends Phaser.Scene {
   private drawAmbientBubble(actor: AgentActor, value: string) {
     const text = fitBubbleText(value, 13);
     const width = Phaser.Math.Clamp(text.length * 14 + 30, 116, 218);
-    const bubble = this.add.container(-128, -166);
+    const bubble = this.add.container(-128, -190);
     addRect(this, bubble, 0, 0, width, 42, 0xfffbf2, 0x665f58);
     addRect(this, bubble, 70, 36, 14, 12, 0xfffbf2, 0x665f58);
     addLabel(this, bubble, text, 15, 12, 13, '#252833');
@@ -1067,10 +1103,12 @@ class OfficeScene extends Phaser.Scene {
     position?: { currentPosition?: OfficePosition; homePosition?: OfficePosition },
     animate = true,
   ): AgentActor {
-    const [slotX, slotY] = slotFor(index);
+    const slot = slotFor(index);
     const savedPosition = position?.homePosition ?? this.layout[datum.agent.id];
-    const homePosition = clampOfficePosition(savedPosition ?? { x: slotX, y: slotY });
-    const currentPosition = clampOfficePosition(position?.currentPosition ?? homePosition);
+    const homePosition = this.nearestDeskSlot(savedPosition ?? slot, datum.agent.id, index);
+    const currentPosition = actorUsesSeatedWorkstation(datum)
+      ? homePosition
+      : clampOfficePosition(position?.currentPosition ?? homePosition);
     const x = currentPosition.x;
     const y = currentPosition.y;
     const deskRoot = this.add.container(homePosition.x, homePosition.y);
@@ -1124,16 +1162,19 @@ class OfficeScene extends Phaser.Scene {
     });
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
-      const nextPosition = clampOfficePosition({ x: world.x, y: world.y });
+      const actor = this.draggedActor;
+      const nextPosition = actor?.root === root
+        ? this.nearestDeskSlot({ x: world.x, y: world.y }, datum.agent.id, index)
+        : clampOfficePosition({ x: world.x, y: world.y });
       root.x = nextPosition.x;
       root.y = nextPosition.y;
       moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
-      const actor = this.draggedActor;
       if (actor?.root === root) {
-        actor.deskRoot.x = nextPosition.x;
-        actor.deskRoot.y = nextPosition.y;
-        actor.homePosition = { x: nextPosition.x, y: nextPosition.y };
         actor.baseY = root.y;
+        if (moved) {
+          actor.deskRoot.x = nextPosition.x;
+          actor.deskRoot.y = nextPosition.y;
+        }
       }
     });
     root.on('dragend', () => {
@@ -1142,13 +1183,17 @@ class OfficeScene extends Phaser.Scene {
       if (actor?.root === root) {
         actor.dragging = false;
         actor.baseY = root.y;
-        actor.homePosition = { x: Math.round(root.x), y: Math.round(root.y) };
-        actor.deskRoot.x = actor.homePosition.x;
-        actor.deskRoot.y = actor.homePosition.y;
-        actor.motionMode = 'at-desk';
-        actor.nextStrollAt = this.nextStrollTime();
+        if (moved) {
+          actor.homePosition = { x: Math.round(root.x), y: Math.round(root.y) };
+          actor.deskRoot.x = actor.homePosition.x;
+          actor.deskRoot.y = actor.homePosition.y;
+          actor.motionMode = 'at-desk';
+          actor.nextStrollAt = this.nextStrollTime();
+          this.onAgentMove(datum.agent.id, { x: Math.round(root.x), y: Math.round(root.y) });
+        } else {
+          this.returnActorToDesk(actor, true);
+        }
         this.draggedActor = null;
-        this.onAgentMove(datum.agent.id, { x: Math.round(root.x), y: Math.round(root.y) });
       }
       if (!moved) {
         this.onInspectAgent(datum.agent.id);
@@ -1156,7 +1201,7 @@ class OfficeScene extends Phaser.Scene {
       }
     });
 
-    this.drawSpeech(root, datum);
+    this.drawNameLabel(root, datum);
     const sprite = this.add.image(0, 6, characterImageKey(datum, index));
     sprite.setOrigin(0.5, 0.68);
     sprite.setScale(CHARACTER_SPRITE_SCALE);
@@ -1180,20 +1225,10 @@ class OfficeScene extends Phaser.Scene {
     }
 
     this.worldRoot?.add(root);
-    if (animate) {
-      this.tweens.add({
-        targets: root,
-        alpha: 1,
-        scaleX: 1,
-        scaleY: 1,
-        delay: index * 90,
-        duration: 260,
-        ease: 'Back.easeOut',
-      });
-    }
-    return {
+    const actor: AgentActor = {
       datum,
       deskRoot,
+      deskSprite,
       root,
       sprite,
       effectMarks,
@@ -1210,6 +1245,19 @@ class OfficeScene extends Phaser.Scene {
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
     };
+    this.applyDeskPosture(actor, index);
+    if (animate) {
+      this.tweens.add({
+        targets: root,
+        alpha: 1,
+        scaleX: 1,
+        scaleY: 1,
+        delay: index * 90,
+        duration: 260,
+        ease: 'Back.easeOut',
+      });
+    }
+    return actor;
   }
 
   private playNewMailEvents() {
@@ -1269,16 +1317,18 @@ class OfficeScene extends Phaser.Scene {
     };
   }
 
-  private drawSpeech(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
-    const nameText = fitBubbleText(agentName(datum.agent), 8);
-    const rawRole = agentRole(datum.agent);
-    const rawStatusText = `${rawRole} · ${datum.mood}`;
-    const width = Phaser.Math.Clamp(Math.max(142, nameText.length * 16 + 36, rawStatusText.length * 14 + 34), 142, 260);
-    const statusText = fitRoleMoodText(rawRole, datum.mood, Math.floor((width - 28) / 14));
-    addRect(this, root, 42, -132, width, 58, 0xfffbf2, 0x665f58);
-    addRect(this, root, 54, -76, 18, 14, 0xfffbf2, 0x665f58);
-    addLabel(this, root, nameText, 56, -124, 15, '#1f252d');
-    addLabel(this, root, statusText, 56, -100, 14, '#1f252d');
+  private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
+    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${agentRole(datum.agent)}`, 16), {
+      color: '#252833',
+      fontFamily: TEXT_FONT,
+      fontSize: '15px',
+      fontStyle: '700',
+      resolution: 2,
+      stroke: '#fff8e8',
+      strokeThickness: 4,
+    });
+    label.setOrigin(0.5, 0);
+    root.add(label);
   }
 }
 
