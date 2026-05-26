@@ -1,0 +1,411 @@
+import { useMemo, useState } from 'react';
+import { ChatTimeline } from './ChatTimeline';
+import { Composer, type ContextUsage } from './Composer';
+import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, TimelineItem, ToolPermissionMode } from '../types/events';
+
+type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'files';
+
+type Props = {
+  conversation: Conversation | null;
+  items: TimelineItem[];
+  runningRunByAgent: Record<string, string>;
+  selectedAgentId: string;
+  contextUsage: ContextUsage | null;
+  agentContextUsage: Record<string, ContextUsage>;
+  pendingPermissions: PendingPermission[];
+  toolPermissionMode: ToolPermissionMode;
+  activeAgentRunning: boolean;
+  workspacePath: string;
+  scrollToBottomKey: number;
+  onSelectAgent: (agentId: string) => void;
+  onEnterOffice: () => void;
+  onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
+  onApprovePermission: (permissionId: string) => void;
+  onRejectPermission: (permissionId: string) => void;
+  onCancel: () => void;
+  onSubmit: (text: string, attachments: ImageAttachment[]) => Promise<void>;
+};
+
+function projectNameFromPath(path: string) {
+  const cleaned = path.trim().replace(/[\\/]+$/, '');
+  if (!cleaned) return '未选择项目';
+  const parts = cleaned.split(/[\\/]+/);
+  return parts.at(-1) || cleaned;
+}
+
+function agentLabel(agent: ConversationAgent) {
+  return agent.name?.trim() || agent.id;
+}
+
+function agentRole(agent: ConversationAgent) {
+  return agent.type?.trim() || 'agent';
+}
+
+function formatTokenCount(value: number) {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}m`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
+
+function totalUsage(contextUsage: ContextUsage | null, agentContextUsage: Record<string, ContextUsage>) {
+  const values = Object.values(agentContextUsage);
+  if (values.length === 0) {
+    return contextUsage ? contextUsage.input + contextUsage.output : 0;
+  }
+  return values.reduce((sum, usage) => sum + usage.input + usage.output, 0);
+}
+
+function itemAgentId(item: TimelineItem) {
+  return 'agentId' in item ? item.agentId || '' : '';
+}
+
+function latestAgentTask(agent: ConversationAgent, items: TimelineItem[]) {
+  const matched = [...items].reverse().find((item) => itemAgentId(item) === agent.id);
+  if (!matched) {
+    return '等待任务';
+  }
+  if (matched.kind === 'message') {
+    return matched.role === 'assistant' ? compactText(matched.content || '正在回复') : compactText(matched.content || '收到输入');
+  }
+  if (matched.kind === 'tool') {
+    return matched.status === 'running' ? `正在调用 ${matched.name}` : `${matched.name} 已结束`;
+  }
+  if (matched.kind === 'file') {
+    return `修改 ${matched.path.split('/').pop() || matched.path}`;
+  }
+  if (matched.kind === 'self-review') {
+    return matched.status === 'running' ? '正在自审' : '自审完成';
+  }
+  return compactText(matched.text);
+}
+
+function compactText(value: string, maxLength = 34) {
+  const singleLine = value.replace(/\s+/g, ' ').trim();
+  return singleLine.length > maxLength ? `${singleLine.slice(0, maxLength)}...` : singleLine;
+}
+
+function statusLabel(agent: ConversationAgent, runningRunByAgent: Record<string, string>, selectedAgentId: string) {
+  if (runningRunByAgent[agent.id]) return '运行中';
+  if (agent.id === selectedAgentId) return '选中';
+  return '空闲';
+}
+
+function statusClass(label: string) {
+  if (label === '运行中') return 'running';
+  if (label === '选中') return 'thinking';
+  return 'idle';
+}
+
+function fileChangeKind(item: Extract<TimelineItem, { kind: 'file' }>) {
+  const summary = item.summary.toLowerCase();
+  if (summary.includes('delete') || summary.includes('删除')) return '删除';
+  if (summary.includes('create') || summary.includes('新增') || summary.includes('add')) return '新增';
+  return '修改';
+}
+
+function fileChangeClass(kind: string) {
+  if (kind === '新增') return 'add';
+  if (kind === '删除') return 'delete';
+  return 'edit';
+}
+
+function diffLineClass(line: string) {
+  if (line.startsWith('+') && !line.startsWith('+++')) return 'diff-add';
+  if (line.startsWith('-') && !line.startsWith('---')) return 'diff-del';
+  if (line.startsWith('@@')) return 'diff-hunk';
+  if (line.startsWith('diff --git') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++')) return 'diff-meta';
+  return 'diff-context';
+}
+
+function AgentAvatar({ agent }: { agent: ConversationAgent }) {
+  const appearance = agent.appearance || 'style-01';
+  const isBoss = appearance.startsWith('boss-') || agent.id === '__office_user__';
+  const src = isBoss
+    ? `/assets/office-sprites/boss-character-${appearance.replace(/^boss-/, '')}-walking.png`
+    : `/assets/office-sprites/character-${appearance}-walking.png`;
+  return <img alt="" className="team-agent-avatar" src={src} />;
+}
+
+function OverviewTab({
+  conversation,
+  items,
+  runningRunByAgent,
+  selectedAgentId,
+  contextUsage,
+  agentContextUsage,
+  pendingPermissions,
+}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions'>) {
+  const agents = conversation?.participants || [];
+  const fileChanges = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
+  const runningCount = Object.keys(runningRunByAgent).length;
+  const tokenText = formatTokenCount(totalUsage(contextUsage, agentContextUsage));
+
+  return (
+    <div className="team-overview-grid">
+      <section className="team-panel team-status-panel">
+        <div className="team-panel-header">
+          <strong>项目状态</strong>
+        </div>
+        <div className="team-metrics">
+          <div className="team-metric"><strong>{runningCount}</strong><span>运行中的 agent</span></div>
+          <div className="team-metric"><strong>{agents.length}</strong><span>团队成员</span></div>
+          <div className="team-metric"><strong>{tokenText}</strong><span>总 token 消耗</span></div>
+          <div className="team-metric"><strong>{pendingPermissions.length}</strong><span>待审批权限</span></div>
+        </div>
+      </section>
+      <section className="team-panel team-git-panel">
+        <div className="team-panel-header">
+          <strong>Git 状态</strong>
+          <span>待接入项目状态</span>
+        </div>
+        <dl className="team-git-list">
+          <div><dt>分支</dt><dd>读取中</dd></div>
+          <div><dt>未提交</dt><dd>{fileChanges.length} 个运行时改动</dd></div>
+          <div><dt>最新提交</dt><dd>待接入</dd></div>
+        </dl>
+      </section>
+      <section className="team-panel team-agent-panel">
+        <div className="team-panel-header">
+          <strong>Agent 运行状态</strong>
+        </div>
+        <div className="team-agent-rows">
+          {agents.map((agent) => {
+            const state = statusLabel(agent, runningRunByAgent, selectedAgentId);
+            const usage = agentContextUsage[agent.id];
+            return (
+              <article className="team-agent-row" key={agent.id}>
+                <AgentAvatar agent={agent} />
+                <div className="team-agent-name">
+                  <strong>{agentLabel(agent)}</strong>
+                  <span>{agentRole(agent)}</span>
+                </div>
+                <span className={`team-agent-state ${statusClass(state)}`}>{state}</span>
+                <div className="team-agent-task">{latestAgentTask(agent, items)}</div>
+                <div className="team-agent-token">{usage ? `${formatTokenCount(usage.input + usage.output)} tokens` : '0 tokens'}</div>
+              </article>
+            );
+          })}
+          {agents.length === 0 && <div className="team-empty-state">这个团队还没有员工。</div>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ChatTab({
+  conversation,
+  selectedAgentId,
+  visibleItems,
+  scrollToBottomKey,
+  activeAgentRunning,
+  workspacePath,
+  toolPermissionMode,
+  pendingPermissions,
+  contextUsage,
+  onSelectAgent,
+  onToolPermissionModeChange,
+  onApprovePermission,
+  onRejectPermission,
+  onCancel,
+  onSubmit,
+}: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'contextUsage' | 'onSelectAgent' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
+  const agents = conversation?.participants || [];
+  const activeAgent = agents.find((agent) => agent.id === selectedAgentId) || agents[0];
+  return (
+    <div className="team-chat-layout">
+      <aside className="team-chat-agents" aria-label="员工列表">
+        {agents.map((agent) => (
+          <button
+            className={agent.id === selectedAgentId ? 'team-chat-agent active' : 'team-chat-agent'}
+            key={agent.id}
+            type="button"
+            onClick={() => onSelectAgent(agent.id)}
+          >
+            <AgentAvatar agent={agent} />
+            <span>
+              <strong>{agentLabel(agent)}</strong>
+              <em>{agentRole(agent)}</em>
+            </span>
+          </button>
+        ))}
+      </aside>
+      <section className="team-chat-main">
+        <header className="team-chat-header">
+          <strong>{activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
+          <span>{activeAgent ? agentRole(activeAgent) : '未选择员工'}</span>
+        </header>
+        <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+        <Composer
+          disabled={!conversation}
+          running={activeAgentRunning}
+          workspacePath={workspacePath}
+          toolPermissionMode={toolPermissionMode}
+          pendingPermissions={pendingPermissions}
+          contextUsage={contextUsage}
+          onToolPermissionModeChange={onToolPermissionModeChange}
+          onApprovePermission={onApprovePermission}
+          onRejectPermission={onRejectPermission}
+          onCancel={onCancel}
+          onSubmit={onSubmit}
+        />
+      </section>
+    </div>
+  );
+}
+
+function ChangesTab({ items }: { items: TimelineItem[] }) {
+  const fileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+
+  function toggle(id: string) {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <section className="team-panel team-changes-panel">
+      <div className="team-change-filters">
+        <button type="button">全部 agent</button>
+        <button type="button">全部类型</button>
+        <button type="button">本团队</button>
+        <button type="button">只看有 diff</button>
+      </div>
+      <div className="team-change-list">
+        {fileItems.map((item) => {
+          const kind = fileChangeKind(item);
+          const expanded = expandedIds.has(item.id);
+          return (
+            <article className="team-change-row" key={item.id}>
+              <button className={`team-change-kind ${fileChangeClass(kind)}`} type="button" onClick={() => toggle(item.id)}>{kind}</button>
+              <button className="team-change-main" type="button" onClick={() => toggle(item.id)}>
+                <strong>{item.path}</strong>
+                <span>{item.summary}</span>
+              </button>
+              <div className="team-change-agent">{item.agentId || 'agent'}</div>
+              <button className="team-change-open" type="button" onClick={() => toggle(item.id)}>{expanded ? '收起' : '查看 diff'}</button>
+              {expanded && (
+                <div className="team-change-diff">
+                  {(item.diff?.split('\n') || ['暂无 diff 内容']).map((line, index) => (
+                    <div className={`diff-row ${diffLineClass(line)}`} role="row" key={`${item.id}-${index}`}>
+                      <span className="diff-line-number" role="cell">{index + 1}</span>
+                      <code role="cell">{line || ' '}</code>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {fileItems.length === 0 && <div className="team-empty-state">这个团队还没有文件修改记录。</div>}
+      </div>
+    </section>
+  );
+}
+
+function FilesTab({ workspacePath }: { workspacePath: string }) {
+  return (
+    <div className="team-files-layout">
+      <aside className="team-file-tree">
+        <div className="team-file-search">搜索文件、目录或符号...</div>
+        <div className="team-empty-state">项目文件树下一步接入后端文件 API。</div>
+      </aside>
+      <section className="team-file-preview">
+        <header>
+          <strong>{projectNameFromPath(workspacePath)}</strong>
+          <span>{workspacePath || '未选择项目'}</span>
+        </header>
+        <pre>{`选择左侧文件后在这里预览内容。\n\n后续会支持：\n- 浏览项目目录\n- 搜索文件\n- 预览文本文件\n- 加入上下文`}</pre>
+      </section>
+    </div>
+  );
+}
+
+export function TeamHome({
+  conversation,
+  items,
+  runningRunByAgent,
+  selectedAgentId,
+  contextUsage,
+  agentContextUsage,
+  pendingPermissions,
+  toolPermissionMode,
+  activeAgentRunning,
+  workspacePath,
+  scrollToBottomKey,
+  onSelectAgent,
+  onEnterOffice,
+  onToolPermissionModeChange,
+  onApprovePermission,
+  onRejectPermission,
+  onCancel,
+  onSubmit,
+}: Props) {
+  const [activeTab, setActiveTab] = useState<TeamHomeTab>('overview');
+  const visibleItems = useMemo(
+    () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId),
+    [items, selectedAgentId],
+  );
+  const composerContextUsage = agentContextUsage[selectedAgentId] ?? ((conversation?.participants.length || 0) <= 1 ? contextUsage : null);
+  const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
+  const subtitle = conversation
+    ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`
+    : '创建团队后开始协作';
+
+  return (
+    <main className="team-workspace">
+      <header className="team-topbar">
+        <div className="team-topbar-title">
+          <h1>{teamName}</h1>
+          <div>{subtitle}</div>
+        </div>
+        <div className="team-topbar-actions">
+          <button className="team-button dark" type="button" onClick={onEnterOffice} disabled={!conversation}>进入办公室</button>
+        </div>
+      </header>
+      <nav className="team-tabs" aria-label="团队主页分类">
+        <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => setActiveTab('overview')}>概览</button>
+        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => setActiveTab('chat')}>聊天</button>
+        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => setActiveTab('changes')}>文件修改</button>
+        <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => setActiveTab('files')}>项目文件</button>
+      </nav>
+      <div className="team-content">
+        {activeTab === 'overview' && (
+          <OverviewTab
+            conversation={conversation}
+            items={items}
+            runningRunByAgent={runningRunByAgent}
+            selectedAgentId={selectedAgentId}
+            contextUsage={contextUsage}
+            agentContextUsage={agentContextUsage}
+            pendingPermissions={pendingPermissions}
+          />
+        )}
+        {activeTab === 'chat' && (
+          <ChatTab
+            conversation={conversation}
+            selectedAgentId={selectedAgentId}
+            visibleItems={visibleItems}
+            scrollToBottomKey={scrollToBottomKey}
+            activeAgentRunning={activeAgentRunning}
+            workspacePath={workspacePath}
+            toolPermissionMode={toolPermissionMode}
+            pendingPermissions={pendingPermissions}
+            contextUsage={composerContextUsage}
+            onSelectAgent={onSelectAgent}
+            onToolPermissionModeChange={onToolPermissionModeChange}
+            onApprovePermission={onApprovePermission}
+            onRejectPermission={onRejectPermission}
+            onCancel={onCancel}
+            onSubmit={onSubmit}
+          />
+        )}
+        {activeTab === 'changes' && <ChangesTab items={items} />}
+        {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
+      </div>
+    </main>
+  );
+}

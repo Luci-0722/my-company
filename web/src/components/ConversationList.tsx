@@ -62,6 +62,16 @@ function conversationTeamName(conversation: Conversation) {
   return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
 }
 
+function conversationTeamMeta(conversation: Conversation) {
+  const agents = conversation.participants
+    .map((agent) => agent.name?.trim() || agent.id)
+    .filter(Boolean);
+  if (agents.length > 0) {
+    return agents.join('、');
+  }
+  return conversation.team?.description?.trim() || '暂无员工';
+}
+
 function groupConversations(conversations: Conversation[]): ConversationGroup[] {
   const groups = new Map<string, ConversationGroup>();
   for (const conversation of conversations) {
@@ -158,11 +168,11 @@ export function ConversationList({
       <nav className="sidebar-nav" aria-label="主要导航">
         <button className="sidebar-nav-item primary" type="button" onClick={onCreate}>
           <NavIcon kind="new" />
-          <span>新建办公室</span>
+          <span>创建团队</span>
         </button>
       </nav>
       <div className="conversation-list">
-        <div className="conversation-section-title">办公室列表</div>
+        <div className="conversation-section-title">团队列表</div>
         {groupedConversations.map((group) => {
           const expanded = expandedProjects.has(group.workspacePath);
           const collapsed = collapsedProjects.has(group.workspacePath);
@@ -179,16 +189,16 @@ export function ConversationList({
                 {visible.map((conversation) => (
                   <div className={conversation.id === activeId ? 'conversation-row active' : 'conversation-row'} key={conversation.id}>
                     <button className="conversation" type="button" onClick={() => onSelect(conversation.id)}>
-                      <span className="conversation-title">{conversation.title}</span>
+                      <span className="conversation-title">{conversationTeamName(conversation)}</span>
                       <time dateTime={conversation.updatedAt}>{relativeTime(conversation.updatedAt)}</time>
-                      <span className="conversation-team" title={`团队：${conversationTeamName(conversation)}`}>{conversationTeamName(conversation)}</span>
+                      <span className="conversation-team" title={conversationTeamMeta(conversation)}>{conversationTeamMeta(conversation)}</span>
                     </button>
                     <button
                       className="conversation-delete"
                       type="button"
                       onClick={() => onDelete(conversation.id)}
-                      title="删除会话"
-                      aria-label={`删除会话 ${conversation.title}`}
+                      title="删除团队"
+                      aria-label={`删除团队 ${conversationTeamName(conversation)}`}
                     >
                       ×
                     </button>
@@ -204,7 +214,7 @@ export function ConversationList({
             </section>
           );
         })}
-        {groupedConversations.length === 0 && <div className="empty-note">还没有对话。</div>}
+        {groupedConversations.length === 0 && <div className="empty-note">还没有团队。</div>}
       </div>
       <div className="sidebar-footer">
         <button className="sidebar-nav-item" type="button" onClick={onOpenSettings}>

@@ -25,6 +25,7 @@ import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
+import { TeamHome } from './components/TeamHome';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
 
@@ -1236,7 +1237,6 @@ function App() {
     }
   }
 
-  const activeTeamName = activeConversation?.team?.name?.trim() || activeConversation?.team?.id || '';
   const conversationAgents = activeConversation?.participants || [];
   const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
   useEffect(() => {
@@ -1386,75 +1386,28 @@ function App() {
         onCreate={(workspacePath, teamId) => startConversation(workspacePath, teamId).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
-      <main className="workspace">
-        <header className="topbar">
-          <div className="topbar-title-area">
-            <h1
-              className="topbar-title"
-              title={activeConversation?.title ?? '暂无对话'}
-              contentEditable={!!activeConversation}
-              suppressContentEditableWarning
-              onBlur={(event) => {
-                const newTitle = event.currentTarget.textContent?.trim();
-                if (activeConversation && newTitle && newTitle !== activeConversation.title) {
-                  renameConversationById(activeConversation.id, newTitle).catch((caught) => setError(String(caught)));
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  event.currentTarget.blur();
-                }
-              }}
-            >{activeConversation?.title ?? '暂无对话'}</h1>
-            {activeTeamName && <div className="topbar-subtitle">团队：{activeTeamName}</div>}
-          </div>
-          <div className="topbar-actions">
-            <div className="view-toggle" role="group" aria-label="会话视图">
-              <button
-                className={sessionView === 'chat' ? 'active' : ''}
-                type="button"
-                onClick={() => setSessionView('chat')}
-              >
-                电脑桌面
-              </button>
-              <button
-                className=""
-                type="button"
-                onClick={() => setSessionView('office')}
-              >
-                进入办公室
-              </button>
-            </div>
-            <div className="agent-switcher">
-              <button className="agent-list-button" type="button">员工列表</button>
-              <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
-                {conversationAgents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {conversationAgentLabel(agent)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </header>
-        {error && <div className="error-banner">{error}</div>}
-        {compressing && <div className="compact-banner"><span /> 正在压缩上下文</div>}
-        <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
-        <Composer
-          disabled={false}
-          running={activeAgentRunning}
-          workspacePath={defaultConversationWorkspacePath}
-          toolPermissionMode={toolPermissionMode}
-          pendingPermissions={pendingPermissions}
-          contextUsage={composerContextUsage}
-          onToolPermissionModeChange={setToolPermissionMode}
-          onApprovePermission={approveToolPermission}
-          onRejectPermission={rejectToolPermission}
-          onCancel={interruptRun}
-          onSubmit={sendMessage}
-        />
-	      </main>
+      <TeamHome
+        conversation={activeConversation}
+        items={items}
+        runningRunByAgent={runningRunByAgent}
+        selectedAgentId={agentSelectValue}
+        contextUsage={contextUsage}
+        agentContextUsage={agentContextUsage}
+        pendingPermissions={pendingPermissions}
+        toolPermissionMode={toolPermissionMode}
+        activeAgentRunning={activeAgentRunning}
+        workspacePath={defaultConversationWorkspacePath}
+        scrollToBottomKey={scrollToBottomKey}
+        onSelectAgent={setActiveAgentId}
+        onEnterOffice={() => setSessionView('office')}
+        onToolPermissionModeChange={setToolPermissionMode}
+        onApprovePermission={approveToolPermission}
+        onRejectPermission={rejectToolPermission}
+        onCancel={interruptRun}
+        onSubmit={sendMessage}
+      />
+      {error && <div className="team-floating-error">{error}</div>}
+      {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
     </div>
   );

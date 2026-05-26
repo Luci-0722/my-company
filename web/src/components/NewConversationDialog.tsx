@@ -82,7 +82,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         }}
       >
         <div className="dialog-header">
-          <h2 id="new-conversation-title">新建会话</h2>
+          <h2 id="new-conversation-title">创建团队</h2>
           <button className="dialog-close" type="button" onClick={onCancel} aria-label="关闭">
             ×
           </button>
@@ -140,7 +140,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
             取消
           </button>
           <button className="primary-button" type="submit" disabled={!canCreate}>
-            创建会话
+            创建团队
           </button>
         </div>
       </form>
