@@ -80,6 +80,33 @@ function isBuiltInMainTeamMember(team: TeamConfig, agentType: string) {
   return agentType === 'main' && (team.builtInKey === 'dev' || team.id === 'dev');
 }
 
+function formString(formData: FormData, key: string, fallback: string) {
+  const value = formData.get(key);
+  return typeof value === 'string' ? value : fallback;
+}
+
+function mergeActiveTeamIdentityFromForm(settings: TeamSettings, activeTeamID: string, form: HTMLFormElement): TeamSettings {
+  const formData = new FormData(form);
+  return {
+    ...settings,
+    items: settings.items.map((team) => {
+      if (team.id !== activeTeamID) {
+        return team;
+      }
+      const currentIdentity = { ...DEFAULT_USER_IDENTITY, ...team.userIdentity };
+      return {
+        ...team,
+        userIdentity: {
+          ...currentIdentity,
+          name: formString(formData, 'teamUserIdentityName', currentIdentity.name),
+          role: formString(formData, 'teamUserIdentityRole', currentIdentity.role),
+          description: formString(formData, 'teamUserIdentityDescription', currentIdentity.description),
+        },
+      };
+    }),
+  };
+}
+
 function splitModelName(value: string) {
   const [providerName = '', modelName = ''] = value.split('/', 2);
   return { providerName, modelName };
@@ -823,13 +850,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     updateActiveTeam({ agentTypes: nextAgents, defaultAgentType: nextDefault });
   }
 
-  async function submitTeams(event: FormEvent) {
+  async function submitTeams(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTeamSaving(true);
     setError('');
     setMessage('');
     try {
-      const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
+      const active = activeTeam();
+      const payload = active ? mergeActiveTeamIdentityFromForm(teamSettings, active.id, event.currentTarget) : teamSettings;
+      const settings = normalizeTeamSettings(await saveTeamSettings(payload));
       setTeamSettings(settings);
       savedTeamRef.current = JSON.stringify(settings);
       setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
@@ -888,7 +917,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     }
   }
 
-  function submitSettingsForm(event: FormEvent) {
+  function submitSettingsForm(event: FormEvent<HTMLFormElement>) {
     if (tab === 'channels') {
       submitChannel(event);
       return;
@@ -1528,11 +1557,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         <div className="settings-row">
                           <label className="field">
                             <span>称呼</span>
-                            <input value={activeTeamConfig.userIdentity?.name || ''} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
+                            <input name="teamUserIdentityName" value={activeTeamConfig.userIdentity?.name || ''} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
                           </label>
                           <label className="field">
                             <span>身份</span>
-                            <input value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
+                            <input name="teamUserIdentityRole" value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
                           </label>
                         </div>
                         <div className="field">
@@ -1559,7 +1588,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         </div>
                         <label className="field">
                           <span>身份说明</span>
-                          <textarea value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
+                          <textarea name="teamUserIdentityDescription" value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
                         </label>
                       </div>
 
