@@ -428,7 +428,7 @@ function replayConversation(
     }
     if (event.type === 'file.changed') {
       assistantId = null;
-      items.push({ id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff, agentId });
+      items.push({ id: `${event.toolCallId}-file-${items.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId });
       return;
     }
     if (event.type === 'agent.message_delivered') {
@@ -995,7 +995,7 @@ function App() {
       assistantItemId.current = null;
       setItems((current) => [
         ...current,
-        { id: `${event.toolCallId}-file`, kind: 'file', path: event.path, summary: event.summary, diff: event.diff, agentId: eventAgentId },
+        { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId },
       ]);
       return;
     }

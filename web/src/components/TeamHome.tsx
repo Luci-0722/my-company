@@ -104,6 +104,9 @@ function statusClass(label: string) {
 }
 
 function fileChangeKind(item: Extract<TimelineItem, { kind: 'file' }>) {
+  const changeType = item.changeType?.toLowerCase() || '';
+  if (changeType.includes('delete') || changeType.includes('remove')) return '删除';
+  if (changeType.includes('create') || changeType.includes('add')) return '新增';
   const summary = item.summary.toLowerCase();
   if (summary.includes('delete') || summary.includes('删除')) return '删除';
   if (summary.includes('create') || summary.includes('新增') || summary.includes('add')) return '新增';
@@ -265,7 +268,18 @@ function ChatTab({
 
 function ChangesTab({ items }: { items: TimelineItem[] }) {
   const fileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
+  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || 'agent')));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [agentFilter, setAgentFilter] = useState('all');
+  const [kindFilter, setKindFilter] = useState('all');
+  const [diffOnly, setDiffOnly] = useState(false);
+  const visibleItems = fileItems.filter((item) => {
+    const kind = fileChangeKind(item);
+    if (agentFilter !== 'all' && (item.agentId || 'agent') !== agentFilter) return false;
+    if (kindFilter !== 'all' && kind !== kindFilter) return false;
+    if (diffOnly && !item.diff) return false;
+    return true;
+  });
 
   function toggle(id: string) {
     setExpandedIds((current) => {
@@ -279,13 +293,22 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
   return (
     <section className="team-panel team-changes-panel">
       <div className="team-change-filters">
-        <button type="button">全部 agent</button>
-        <button type="button">全部类型</button>
-        <button type="button">本团队</button>
-        <button type="button">只看有 diff</button>
+        <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按 agent 过滤">
+          <option value="all">全部 agent</option>
+          {agentOptions.map((agentId) => (
+            <option key={agentId} value={agentId}>{agentId}</option>
+          ))}
+        </select>
+        <select value={kindFilter} onChange={(event) => setKindFilter(event.target.value)} aria-label="按修改类型过滤">
+          <option value="all">全部类型</option>
+          <option value="修改">修改</option>
+          <option value="新增">新增</option>
+          <option value="删除">删除</option>
+        </select>
+        <button className={diffOnly ? 'active' : ''} type="button" onClick={() => setDiffOnly((current) => !current)}>只看有 diff</button>
       </div>
       <div className="team-change-list">
-        {fileItems.map((item) => {
+        {visibleItems.map((item) => {
           const kind = fileChangeKind(item);
           const expanded = expandedIds.has(item.id);
           return (
@@ -311,6 +334,7 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
           );
         })}
         {fileItems.length === 0 && <div className="team-empty-state">这个团队还没有文件修改记录。</div>}
+        {fileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的文件修改。</div>}
       </div>
     </section>
   );
@@ -321,6 +345,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [selectedPath, setSelectedPath] = useState('');
   const [directoryPayload, setDirectoryPayload] = useState<ProjectFilesPayload | null>(null);
   const [filePayload, setFilePayload] = useState<ProjectFilesPayload | null>(null);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -377,6 +402,10 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   }, [selectedPath, workspacePath]);
 
   const entries = directoryPayload?.entries || [];
+  const visibleEntries = entries.filter((entry) => {
+    const normalized = query.trim().toLowerCase();
+    return !normalized || entry.name.toLowerCase().includes(normalized) || entry.path.toLowerCase().includes(normalized);
+  });
   const parentPath = currentPath === '.' ? '' : currentPath.split('/').slice(0, -1).join('/') || '.';
 
   function openEntry(entry: ProjectFileEntry) {
@@ -391,7 +420,13 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   return (
     <div className="team-files-layout">
       <aside className="team-file-tree">
-        <div className="team-file-search">搜索文件、目录或符号...</div>
+        <input
+          className="team-file-search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索当前目录..."
+          aria-label="搜索当前目录"
+        />
         {currentPath !== '.' && (
           <button className="team-file-row" type="button" onClick={() => setCurrentPath(parentPath)}>
             <span>↰</span>
@@ -399,7 +434,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             <em />
           </button>
         )}
-        {entries.map((entry) => (
+        {visibleEntries.map((entry) => (
           <button
             className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
             key={entry.path}
@@ -414,6 +449,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         {loading && <div className="team-empty-state">正在读取项目文件...</div>}
         {error && <div className="team-empty-state">{error}</div>}
         {!loading && !error && entries.length === 0 && <div className="team-empty-state">这个目录为空。</div>}
+        {!loading && !error && entries.length > 0 && visibleEntries.length === 0 && <div className="team-empty-state">没有匹配的文件。</div>}
       </aside>
       <section className="team-file-preview">
         <header>
