@@ -1655,7 +1655,7 @@ export function PixelOfficeScene({
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
-      <button className="pixel-office-exit" type="button" onClick={onExit}>返回桌面</button>
+      <button className="pixel-office-exit" type="button" onClick={onExit}>返回电脑桌面</button>
       {taskBoardOpen && (
         <aside className="pixel-office-task-panel">
           <button type="button" aria-label="关闭任务板" onClick={() => setTaskBoardOpen(false)}>×</button>
