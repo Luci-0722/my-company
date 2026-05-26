@@ -336,6 +336,13 @@ function isOfficeUserAgent(agent: ConversationAgent) {
   return agent.id === OFFICE_USER_AGENT_ID || agent.type === 'user';
 }
 
+function isTextEditingElement(element: Element | null) {
+  return element instanceof HTMLInputElement
+    || element instanceof HTMLTextAreaElement
+    || element instanceof HTMLSelectElement
+    || (element instanceof HTMLElement && element.isContentEditable);
+}
+
 function createOfficeUserAgent(conversation: Conversation | null): ConversationAgent | null {
   if (!conversation) return null;
   const identity = conversation.team?.userIdentity;
@@ -543,7 +550,8 @@ class OfficeScene extends Phaser.Scene {
   private draggedActor: AgentActor | null = null;
   private deskSlotGuides?: Phaser.GameObjects.Container;
   private reservedDeskSlots = new Set<string>();
-  private suppressNextUserMove = false;
+  private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
+  private userKeyboardMoving = false;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -590,7 +598,7 @@ class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
-    this.input.on('pointerup', this.handleScenePointerUp, this);
+    this.cursorKeys = this.input.keyboard?.createCursorKeys();
     this.createTaskBoard();
     this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
@@ -604,26 +612,17 @@ class OfficeScene extends Phaser.Scene {
   }
 
   shutdown() {
-    this.input.off('pointerup', this.handleScenePointerUp, this);
+    this.cursorKeys = undefined;
   }
 
-  private handleScenePointerUp(pointer: Phaser.Input.Pointer) {
-    if (this.suppressNextUserMove) {
-      this.suppressNextUserMove = false;
-      return;
-    }
-    if (this.draggedActor) return;
-    const world = this.toWorldPosition(pointer.x, pointer.y);
-    this.moveOfficeUserTo(world);
-  }
-
-  update(time: number) {
+  update(time: number, delta: number) {
     if (this.taskBoard) {
       this.taskBoard.notes.forEach((note, index) => {
         note.y = [34, 56, 78][index] + Math.round(Math.sin(time / 360 + index) * 1.5);
         note.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
       });
     }
+    this.updateOfficeUserKeyboard(delta);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
@@ -898,41 +897,45 @@ class OfficeScene extends Phaser.Scene {
     });
   }
 
-  private moveOfficeUserTo(position: OfficePosition) {
+  private updateOfficeUserKeyboard(delta: number) {
+    const keys = this.cursorKeys;
+    if (!keys) return;
+    if (isTextEditingElement(document.activeElement)) {
+      this.userKeyboardMoving = false;
+      return;
+    }
     const actor = this.actors.find((item) => item.datum.isUser);
     if (!actor || actor.dragging) return;
-    const target = clampOfficePosition(position);
-    const current = { x: actor.root.x, y: actor.root.y };
-    const distance = officeDistance(current, target);
-    if (distance < 12) return;
+    const inputX = (keys.left.isDown ? -1 : 0) + (keys.right.isDown ? 1 : 0);
+    const inputY = (keys.up.isDown ? -1 : 0) + (keys.down.isDown ? 1 : 0);
+    if (inputX === 0 && inputY === 0) {
+      if (this.userKeyboardMoving) {
+        this.userKeyboardMoving = false;
+        if (officeDistance({ x: actor.root.x, y: actor.root.y }, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
+          this.returnActorToDesk(actor, true);
+        }
+      }
+      return;
+    }
+    this.userKeyboardMoving = true;
     this.stopActorMotion(actor);
     this.clearActorIdleAction(actor);
+    const current = { x: actor.root.x, y: actor.root.y };
+    const length = Math.hypot(inputX, inputY) || 1;
+    const step = USER_CONTROL_SPEED * (delta / 1000);
+    const target = clampOfficePosition({
+      x: current.x + (inputX / length) * step,
+      y: current.y + (inputY / length) * step,
+    }, true);
+    if (isSameOfficePosition(current, target, 0)) return;
     actor.motionMode = 'strolling';
     this.applyDeskPosture(actor, this.actorIndex(actor));
     actor.sprite.setFlipX(target.x < current.x);
-    actor.motionTween = this.tweens.add({
-      targets: actor.root,
-      x: target.x,
-      y: target.y,
-      duration: Phaser.Math.Clamp((distance * 1000) / USER_CONTROL_SPEED, 160, 1700),
-      ease: 'Sine.easeInOut',
-      onUpdate: () => {
-        actor.baseY = actor.root.y;
-      },
-      onComplete: () => {
-        actor.root.x = target.x;
-        actor.root.y = target.y;
-        actor.baseY = target.y;
-        actor.motionTween = undefined;
-        if (officeDistance(target, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
-          this.returnActorToDesk(actor, true);
-          return;
-        }
-        actor.motionMode = 'strolling';
-        actor.nextStrollAt = Number.POSITIVE_INFINITY;
-        this.applyDeskPosture(actor, this.actorIndex(actor));
-      },
-    });
+    actor.root.x = target.x;
+    actor.root.y = target.y;
+    actor.baseY = target.y;
+    actor.nextStrollAt = Number.POSITIVE_INFINITY;
+    this.applyActorDepth(actor);
   }
 
   private pickStrollTarget(actor: AgentActor) {
@@ -1310,7 +1313,6 @@ class OfficeScene extends Phaser.Scene {
     let dropSlot: OfficePosition | null = null;
     root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
-      this.suppressNextUserMove = true;
       moved = false;
       downX = root.x;
       downY = root.y;
