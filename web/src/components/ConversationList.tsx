@@ -193,7 +193,7 @@ export function ConversationList({
         </button>
       </nav>
       <div className="conversation-list">
-        <div className="conversation-section-title">员工列表</div>
+        <div className="conversation-section-title">任务列表</div>
         {groupedConversations.map((group) => {
           const expanded = expandedProjects.has(group.workspacePath);
           const collapsed = collapsedProjects.has(group.workspacePath);

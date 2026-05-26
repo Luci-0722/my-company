@@ -1421,6 +1421,7 @@ function App() {
               </button>
             </div>
             <div className="agent-switcher">
+              <label htmlFor="agent-view">员工列表</label>
               <select id="agent-view" value={agentSelectValue} onChange={(event) => setActiveAgentId(event.target.value)} disabled={conversationAgents.length === 0}>
                 {conversationAgents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
