@@ -174,6 +174,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
   const [activeTeamId, setActiveTeamId] = useState('dev');
   const [teamSaving, setTeamSaving] = useState(false);
+  const [teamConfigDialog, setTeamConfigDialog] = useState<'identity' | 'details' | 'members' | null>(null);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
@@ -181,6 +182,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
   const [channelSaving, setChannelSaving] = useState(false);
+  const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedAgentRef = useRef('');
@@ -800,6 +802,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
     };
     setTeamSettings((current) => ({ ...current, items: [...current.items, next] }));
     setActiveTeamId(id);
+    setTeamConfigDialog(null);
   }
 
   function removeTeam(id: string) {
@@ -951,6 +954,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
   const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
   const weixin = channels.find((channel) => channel.id === 'weixin');
+  const activeTeamIdentity = { ...DEFAULT_USER_IDENTITY, ...(activeTeamConfig?.userIdentity || {}) };
+  const activeTeamAppearance = OFFICE_APPEARANCE_OPTIONS.find((option) => option.value === activeTeamIdentity.appearance) ?? OFFICE_APPEARANCE_OPTIONS[0];
+  const activeTeamEntranceAgent = activeTeamConfig ? agentSettings.items.find((agent) => agent.id === activeTeamConfig.defaultAgentType) : undefined;
+  const activeTeamMemberNames = activeTeamConfig?.agentTypes.map((member) => agentSettings.items.find((agent) => agent.id === member.type)?.name || member.type) || [];
   const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
   const defaultProviderModelOptions = (() => {
     const provider = defaultProvider;
@@ -1065,7 +1072,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
             <button
               className={`settings-nav-item${tab === 'channels' ? ' active' : ''}`}
               type="button"
-              onClick={() => { setTab('channels'); setError(''); setMessage(''); refreshChannels(); }}
+              onClick={() => { setTab('channels'); setError(''); setMessage(''); setChannelConfigDialog(null); refreshChannels(); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M4 10.2c0-3 2.9-5.4 6.5-5.4s6.5 2.4 6.5 5.4-2.9 5.4-6.5 5.4c-.6 0-1.2-.1-1.8-.2L5.6 17l.8-2.8A5 5 0 0 1 4 10.2Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M15.4 13.2c2.1.3 3.6 1.8 3.6 3.5 0 1-.5 1.9-1.2 2.5l.5 1.8-2-1.1c-.5.1-1 .2-1.5.2-2.1 0-3.9-1.1-4.3-2.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
               <span>渠道</span>
@@ -1500,7 +1507,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         <button
                           className="provider-select-button"
                           type="button"
-                          onClick={() => setActiveTeamId(team.id)}
+                          onClick={() => {
+                            setActiveTeamId(team.id);
+                            setTeamConfigDialog(null);
+                          }}
                         >
                           <span>{team.name}</span>
                           <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
@@ -1547,110 +1557,40 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         </button>
                       </div>
 
-                      <div className="user-identity-panel team-user-identity-panel">
-                        <div className="user-identity-heading">
-                          <div>
-                            <span>我的身份</span>
-                            <em>只会嵌入当前团队的系统提示词</em>
+                      <div className="config-card-list">
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">我的身份</span>
+                            <em>{activeTeamIdentity.name || activeTeamIdentity.role ? `${activeTeamIdentity.name || '未填写称呼'} · ${activeTeamIdentity.role || '未填写身份'}` : '未配置称呼和身份'}</em>
+                            <p>{activeTeamIdentity.description || `当前形象：${activeTeamAppearance.label}`}</p>
                           </div>
-                        </div>
-                        <div className="settings-row">
-                          <label className="field">
-                            <span>称呼</span>
-                            <input name="teamUserIdentityName" value={activeTeamConfig.userIdentity?.name || ''} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
-                          </label>
-                          <label className="field">
-                            <span>身份</span>
-                            <input name="teamUserIdentityRole" value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
-                          </label>
-                        </div>
-                        <div className="field">
-                          <span>我的形象</span>
-                          <div className="office-appearance-grid">
-                            {OFFICE_APPEARANCE_OPTIONS.map((option) => {
-                              const selected = (activeTeamConfig.userIdentity?.appearance || DEFAULT_USER_IDENTITY.appearance) === option.value;
-                              return (
-                                <button
-                                  aria-pressed={selected}
-                                  className={`office-appearance-option${selected ? ' active' : ''}`}
-                                  key={option.value}
-                                  onClick={() => updateUserIdentity({ appearance: option.value })}
-                                  type="button"
-                                >
-                                  <span className="office-appearance-preview">
-                                    <img alt="" src={option.src} />
-                                  </span>
-                                  <strong>{option.label}</strong>
-                                </button>
-                              );
-                            })}
+                          <button className="secondary-button" type="button" onClick={() => setTeamConfigDialog('identity')}>
+                            配置
+                          </button>
+                        </article>
+
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">团队说明</span>
+                            <em>{activeTeamConfig.description || '未填写描述'}</em>
+                            <p>{activeTeamConfig.collaborationProtocol || '未配置协作协议'}</p>
                           </div>
-                        </div>
-                        <label className="field">
-                          <span>身份说明</span>
-                          <textarea name="teamUserIdentityDescription" value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
-                        </label>
+                          <button className="secondary-button" type="button" onClick={() => setTeamConfigDialog('details')}>
+                            配置
+                          </button>
+                        </article>
+
+                        <article className="config-summary-card">
+                          <div className="config-summary-main">
+                            <span className="config-summary-title">人才配置</span>
+                            <em>入口：{activeTeamEntranceAgent?.name || activeTeamConfig.defaultAgentType || '未设置'}</em>
+                            <p>{activeTeamMemberNames.length > 0 ? activeTeamMemberNames.join('、') : '未添加人才类型'}</p>
+                          </div>
+                          <button className="secondary-button" type="button" onClick={() => setTeamConfigDialog('members')}>
+                            配置
+                          </button>
+                        </article>
                       </div>
-
-                      <label className="field">
-                        <span>描述</span>
-                        <input value={activeTeamConfig.description} onChange={(event) => updateActiveTeam({ description: event.target.value })} disabled={activeTeamConfig.builtIn} />
-                      </label>
-
-                      <label className="field">
-                        <span>协作协议</span>
-                        <textarea
-                          className="team-protocol-textarea"
-                          value={activeTeamConfig.collaborationProtocol || ''}
-                          onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
-                          disabled={activeTeamConfig.builtIn}
-                          placeholder="描述团队成员如何分工、何时招聘其他人才、如何同步结果。"
-                        />
-                      </label>
-
-                      <label className="field">
-                        <span>入口人才</span>
-                        <select value={activeTeamConfig.defaultAgentType} onChange={(event) => updateActiveTeam({ defaultAgentType: event.target.value })} disabled={activeTeamConfig.builtIn}>
-                          {activeTeamConfig.agentTypes.map((member) => {
-                            const agent = agentSettings.items.find((item) => item.id === member.type);
-                            return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
-                          })}
-                        </select>
-                      </label>
-
-                      <div className="agent-toolbox-panel team-member-panel">
-                        {activeTeamConfig.agentTypes.map((member) => {
-                          const agent = agentSettings.items.find((item) => item.id === member.type);
-                          return (
-
-                              <div className="agent-toolbox-row agent-toolbox-row-member" key={member.type}>
-                              <div>
-                                <span>{agent?.name || member.type}</span>
-                                <em>{member.type === activeTeamConfig.defaultAgentType ? '入口' : member.type}</em>
-                              </div>
-                              <label className="field mcp-enabled-field">
-                                <span>唯一</span>
-                                <input type="checkbox" checked={isBuiltInMainTeamMember(activeTeamConfig, member.type) || !!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
-                              </label>
-                              <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
-                                移除
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
-                        <label className="field">
-                          <span>添加人才类型</span>
-                          <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
-                            <option value="">选择人才类型</option>
-                            {availableTeamAgents.map((agent) => (
-                              <option key={agent.id} value={agent.id}>{agent.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
 
                       <div className="settings-actions">
                         <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving}>
@@ -1671,7 +1611,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                 <h3 className="settings-section-title">渠道配置</h3>
                 <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由 Agent 回复到原渠道。</p>
 
-                <article className="settings-channel-card">
+                <article className="settings-channel-card config-summary-card channel-summary-card">
                   <div className="settings-channel-main">
                     <svg className="channel-card-icon" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M4.5 10.2c0-3.1 3-5.6 6.7-5.6s6.7 2.5 6.7 5.6-3 5.6-6.7 5.6c-.7 0-1.3-.1-1.9-.2L6 17.4l.8-3A5.2 5.2 0 0 1 4.5 10.2Z" />
@@ -1679,63 +1619,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                       <circle cx="9.2" cy="9.8" r=".5" />
                       <circle cx="13.2" cy="9.8" r=".5" />
                     </svg>
-                    <div>
+                    <div className="config-summary-main">
                       <div className="channel-card-title">
-                        <h2>{weixin?.label ?? '微信机器人'}</h2>
+                        <span className="config-summary-title">{weixin?.label ?? '微信机器人'}</span>
                         <span className={`channel-status ${weixin?.status ?? 'disconnected'}`}>{CHANNEL_STATUS_LABEL[weixin?.status ?? 'disconnected']}</span>
                       </div>
                       <p>{channelLoading ? '正在读取连接状态' : weixin?.detail || '尚未连接微信机器人。'}</p>
                     </div>
                   </div>
-
-                  {weixin?.qrUrl && (
-                    <div className="channel-qr">
-                      <img src={weixin.qrUrl} alt="微信机器人登录二维码" />
-                      <span>{weixin.qrPayload}</span>
-                    </div>
-                  )}
-
-                  <div className="channel-actions">
-                    <button className="primary-button" type="button" onClick={handleConnectWeixin} disabled={channelBusy}>
-                      {weixin?.status === 'connected' ? '重新连接' : '连接'}
-                    </button>
-                    <button className="secondary-button" type="button" onClick={handleDisconnectWeixin} disabled={channelBusy || weixin?.status === 'disconnected'}>
-                      断开
-                    </button>
-                    <button className="secondary-button" type="button" onClick={refreshChannels} disabled={channelBusy || channelLoading}>
-                      刷新状态
-                    </button>
-                  </div>
-
-                  <div className="field" style={{ marginTop: '12px' }}>
-                    <span>默认工作路径</span>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <input
-                        name="channel_default_workspace"
-                        value={channelDefaultWorkspacePath}
-                        onChange={(event) => setChannelDefaultWorkspacePath(event.target.value)}
-                        placeholder="/Users/xxx/projects"
-                        autoComplete="off"
-                      />
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={async () => {
-                          const path = await pickWorkspaceDirectory(channelDefaultWorkspacePath || undefined);
-                          if (path) setChannelDefaultWorkspacePath(path);
-                        }}
-                      >
-                        选择
-                      </button>
-                    </div>
-                    <p className="field-hint">在微信中通过 /new 创建会话时的默认工作区目录。默认使用用户 Home 目录。</p>
-                  </div>
-
-                  <div className="channel-actions">
-                    <button className="primary-button" type="submit" disabled={channelSaving}>
-                      {channelSaving ? '保存中...' : '保存配置'}
-                    </button>
-                  </div>
+                  <button className="secondary-button" type="button" onClick={() => setChannelConfigDialog('weixin')}>
+                    配置
+                  </button>
                 </article>
 
                 {error && <div className="settings-error">{error}</div>}
@@ -1993,6 +1887,208 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
             )}
           </div>
         </div>
+        {channelConfigDialog === 'weixin' && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog channel-config-dialog" aria-label="配置微信机器人">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>{weixin?.label ?? '微信机器人'}</h3>
+                  <span>{CHANNEL_STATUS_LABEL[weixin?.status ?? 'disconnected']}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setChannelConfigDialog(null)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body">
+                <div className="channel-card-title">
+                  <span className={`channel-status ${weixin?.status ?? 'disconnected'}`}>{CHANNEL_STATUS_LABEL[weixin?.status ?? 'disconnected']}</span>
+                  <p>{channelLoading ? '正在读取连接状态' : weixin?.detail || '尚未连接微信机器人。'}</p>
+                </div>
+
+                {weixin?.qrUrl && (
+                  <div className="channel-qr">
+                    <img src={weixin.qrUrl} alt="微信机器人登录二维码" />
+                    <span>{weixin.qrPayload}</span>
+                  </div>
+                )}
+
+                <div className="channel-actions">
+                  <button className="primary-button" type="button" onClick={handleConnectWeixin} disabled={channelBusy}>
+                    {weixin?.status === 'connected' ? '重新连接' : '连接'}
+                  </button>
+                  <button className="secondary-button" type="button" onClick={handleDisconnectWeixin} disabled={channelBusy || weixin?.status === 'disconnected'}>
+                    断开
+                  </button>
+                  <button className="secondary-button" type="button" onClick={refreshChannels} disabled={channelBusy || channelLoading}>
+                    刷新状态
+                  </button>
+                </div>
+
+                <div className="field">
+                  <span>默认工作路径</span>
+                  <div className="channel-workspace-input">
+                    <input
+                      name="channel_default_workspace"
+                      value={channelDefaultWorkspacePath}
+                      onChange={(event) => setChannelDefaultWorkspacePath(event.target.value)}
+                      placeholder="/Users/xxx/projects"
+                      autoComplete="off"
+                    />
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={async () => {
+                        const path = await pickWorkspaceDirectory(channelDefaultWorkspacePath || undefined);
+                        if (path) setChannelDefaultWorkspacePath(path);
+                      }}
+                    >
+                      选择
+                    </button>
+                  </div>
+                  <p className="field-hint">在微信中通过 /new 创建会话时的默认工作区目录。默认使用用户 Home 目录。</p>
+                </div>
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="submit" disabled={channelSaving}>
+                  {channelSaving ? '保存中...' : '保存配置'}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {activeTeamConfig && teamConfigDialog && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog" aria-label="配置团队">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>{teamConfigDialog === 'identity' ? '我的身份' : teamConfigDialog === 'details' ? '团队说明' : '人才配置'}</h3>
+                  <span>{activeTeamConfig.name}</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setTeamConfigDialog(null)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body">
+                {teamConfigDialog === 'identity' && (
+                  <>
+                    <div className="settings-row">
+                      <label className="field">
+                        <span>称呼</span>
+                        <input name="teamUserIdentityName" value={activeTeamIdentity.name} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
+                      </label>
+                      <label className="field">
+                        <span>身份</span>
+                        <input name="teamUserIdentityRole" value={activeTeamIdentity.role} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
+                      </label>
+                    </div>
+                    <div className="field">
+                      <span>我的形象</span>
+                      <div className="office-appearance-grid">
+                        {OFFICE_APPEARANCE_OPTIONS.map((option) => {
+                          const selected = activeTeamIdentity.appearance === option.value;
+                          return (
+                            <button
+                              aria-pressed={selected}
+                              className={`office-appearance-option${selected ? ' active' : ''}`}
+                              key={option.value}
+                              onClick={() => updateUserIdentity({ appearance: option.value })}
+                              type="button"
+                            >
+                              <span className="office-appearance-preview">
+                                <img alt="" src={option.src} />
+                              </span>
+                              <strong>{option.label}</strong>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <label className="field">
+                      <span>身份说明</span>
+                      <textarea name="teamUserIdentityDescription" value={activeTeamIdentity.description} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
+                    </label>
+                  </>
+                )}
+
+                {teamConfigDialog === 'details' && (
+                  <>
+                    <label className="field">
+                      <span>描述</span>
+                      <input value={activeTeamConfig.description} onChange={(event) => updateActiveTeam({ description: event.target.value })} disabled={activeTeamConfig.builtIn} />
+                    </label>
+
+                    <label className="field">
+                      <span>协作协议</span>
+                      <textarea
+                        className="team-protocol-textarea"
+                        value={activeTeamConfig.collaborationProtocol || ''}
+                        onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
+                        disabled={activeTeamConfig.builtIn}
+                        placeholder="描述团队成员如何分工、何时招聘其他人才、如何同步结果。"
+                      />
+                    </label>
+                  </>
+                )}
+
+                {teamConfigDialog === 'members' && (
+                  <>
+                    <label className="field">
+                      <span>入口人才</span>
+                      <select value={activeTeamConfig.defaultAgentType} onChange={(event) => updateActiveTeam({ defaultAgentType: event.target.value })} disabled={activeTeamConfig.builtIn}>
+                        {activeTeamConfig.agentTypes.map((member) => {
+                          const agent = agentSettings.items.find((item) => item.id === member.type);
+                          return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
+                        })}
+                      </select>
+                    </label>
+
+                    <div className="agent-toolbox-panel team-member-panel">
+                      {activeTeamConfig.agentTypes.map((member) => {
+                        const agent = agentSettings.items.find((item) => item.id === member.type);
+                        return (
+                          <div className="agent-toolbox-row agent-toolbox-row-member" key={member.type}>
+                            <div>
+                              <span>{agent?.name || member.type}</span>
+                              <em>{member.type === activeTeamConfig.defaultAgentType ? '入口' : member.type}</em>
+                            </div>
+                            <label className="field mcp-enabled-field">
+                              <span>唯一</span>
+                              <input type="checkbox" checked={isBuiltInMainTeamMember(activeTeamConfig, member.type) || !!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
+                            </label>
+                            <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
+                              移除
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
+                      <label className="field">
+                        <span>添加人才类型</span>
+                        <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
+                          <option value="">选择人才类型</option>
+                          {availableTeamAgents.map((agent) => (
+                            <option key={agent.id} value={agent.id}>{agent.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setTeamConfigDialog(null)}>
+                  完成
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {activeAgentConfig && agentPromptOpen && (
           <div className="prompt-editor-backdrop">
             <section className="prompt-editor-dialog" aria-label="配置工作指导">
