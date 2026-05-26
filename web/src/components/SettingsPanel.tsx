@@ -1582,13 +1582,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                         {activeTeamConfig.agentTypes.map((member) => {
                           const agent = agentSettings.items.find((item) => item.id === member.type);
                           return (
-                            <div className="agent-toolbox-row" key={member.type}>
-                              <div>
 
+                              <div className="agent-toolbox-row agent-toolbox-row-member" key={member.type}>
+                              <div>
                                 <span>{agent?.name || member.type}</span>
                                 <em>{member.type === activeTeamConfig.defaultAgentType ? '入口' : member.type}</em>
-                                <label className="toggle-label"><input type="checkbox" checked={!!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { type: m.type, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} /><span>唯一</span></label>
                               </div>
+                              <label className="field mcp-enabled-field">
+                                <span>唯一</span>
+                                <input type="checkbox" checked={!!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { type: m.type, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
+                              </label>
                               <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
                                 移除
                               </button>
