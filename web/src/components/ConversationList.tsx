@@ -63,7 +63,7 @@ function conversationTeamName(conversation: Conversation) {
 }
 
 function conversationTeamMeta(conversation: Conversation) {
-  const agents = conversation.participants
+  const agents = (conversation.participants || [])
     .map((agent) => agent.name?.trim() || agent.id)
     .filter(Boolean);
   if (agents.length > 0) {

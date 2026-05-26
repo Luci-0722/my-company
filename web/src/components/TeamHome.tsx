@@ -489,7 +489,7 @@ export function TeamHome({
     () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId),
     [items, selectedAgentId],
   );
-  const composerContextUsage = agentContextUsage[selectedAgentId] ?? ((conversation?.participants.length || 0) <= 1 ? contextUsage : null);
+  const composerContextUsage = agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`
