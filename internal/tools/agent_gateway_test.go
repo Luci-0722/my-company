@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -238,5 +240,58 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		Participants: agents,
 		CreatedAt:    now,
 		UpdatedAt:    now,
+	}
+}
+
+func TestInviteAgentConcurrentInvitesPreserveAllParticipants(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	agentTypes := []string{"explorer", "plan", "verification"}
+	var wg sync.WaitGroup
+	results := make([]domain.ToolResult, len(agentTypes))
+	errors := make([]error, len(agentTypes))
+
+	for i, agentType := range agentTypes {
+		wg.Add(1)
+		go func(idx int, at string) {
+			defer wg.Done()
+			exec := Execution{
+				Conversation: conversation,
+				AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+				RunID:        domain.ID(fmt.Sprintf("run-%d", idx)),
+				Store:        mem,
+			}
+			results[idx], errors[idx] = InviteAgentTool{}.Execute(ctx, withCall(exec,
+				domain.ID(fmt.Sprintf("call-invite-%d", idx)),
+				InviteAgentToolName,
+				map[string]any{"agent_type": at},
+			))
+		}(i, agentType)
+	}
+	wg.Wait()
+
+	for i, err := range errors {
+		if err != nil {
+			t.Fatalf("invite %s failed: %v", agentTypes[i], err)
+		}
+	}
+
+	updated, err := mem.GetConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("participants count: %d", len(updated.Participants))
+	for _, p := range updated.Participants {
+		t.Logf("  - id=%s type=%s name=%s", p.ID, p.Type, p.Name)
+	}
+
+	if len(updated.Participants) != 4 {
+		t.Fatalf("expected 4 participants (main + 3 invited), got %d — concurrent invite lost updates", len(updated.Participants))
 	}
 }

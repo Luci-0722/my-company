@@ -8,6 +8,7 @@ type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping
 
 type AgentOfficeDatum = {
   agent: ConversationAgent;
+  isUser: boolean;
   status: AgentOfficeStatus;
   work: string;
   activityCount: number;
@@ -82,7 +83,7 @@ type OfficeScenePayload = {
 const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
 const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg.png';
-const BOSS_LAYOUT_ID = '__boss__';
+const OFFICE_USER_AGENT_ID = '__office_user__';
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   idle: '/assets/office-sprites/workstation-idle.png',
@@ -145,6 +146,7 @@ const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monosp
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
+const BOSS_SEAT_SPRITE_SCALE = 0.27;
 const DESK_SLOT_WIDTH = 186;
 const DESK_SLOT_HEIGHT = 132;
 const STROLL_MIN_DISTANCE = 58;
@@ -152,6 +154,8 @@ const STROLL_MIN_DELAY = 5200;
 const STROLL_MAX_DELAY = 12500;
 const STROLL_SPEED = 92;
 const RETURN_SPEED = 420;
+const USER_CONTROL_SPEED = 150;
+const USER_AUTO_SEAT_DISTANCE = 76;
 const STROLL_RETURN_PAUSE_MIN = 1600;
 const STROLL_RETURN_PAUSE_MAX = 4200;
 const IDLE_ACTION_MIN_DELAY = 900;
@@ -312,7 +316,7 @@ function isSameOfficePosition(from: OfficePosition, to: OfficePosition, toleranc
 }
 
 function canAgentStroll(datum: AgentOfficeDatum) {
-  return datum.status === 'idle' && (STROLLING_MOODS as readonly string[]).includes(datum.mood);
+  return !datum.isUser && datum.status === 'idle' && (STROLLING_MOODS as readonly string[]).includes(datum.mood);
 }
 
 function canAgentIdleAct(datum: AgentOfficeDatum) {
@@ -321,6 +325,28 @@ function canAgentIdleAct(datum: AgentOfficeDatum) {
 
 function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
   return !canAgentStroll(datum);
+}
+
+function isOfficeUserAgent(agent: ConversationAgent) {
+  return agent.id === OFFICE_USER_AGENT_ID || agent.type === 'user';
+}
+
+function createOfficeUserAgent(conversation: Conversation | null): ConversationAgent | null {
+  if (!conversation) return null;
+  const identity = conversation.team?.userIdentity;
+  return {
+    id: OFFICE_USER_AGENT_ID,
+    type: 'user',
+    name: identity?.name?.trim() || '我',
+    description: identity?.role?.trim() || '老板',
+    joinedAt: conversation.createdAt || new Date(0).toISOString(),
+    appearance: identity?.appearance?.trim() || 'style-01',
+  };
+}
+
+function officeAgents(conversation: Conversation | null) {
+  const userAgent = createOfficeUserAgent(conversation);
+  return userAgent ? [userAgent, ...(conversation?.participants || [])] : conversation?.participants || [];
 }
 
 function buildAgentData(
@@ -346,7 +372,7 @@ function buildAgentData(
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
     const status: AgentOfficeStatus = runningRunByAgent[agent.id]
       ? 'running'
-      : agent.id === officeSelectedAgentId
+      : agent.id === officeSelectedAgentId && !isOfficeUserAgent(agent)
         ? 'selected'
         : hasRunningTool
           ? 'working'
@@ -361,6 +387,7 @@ function buildAgentData(
           : idleMood;
     return {
       agent,
+      isUser: isOfficeUserAgent(agent),
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
       activityCount: agentItems.length,
@@ -415,6 +442,7 @@ function workstationState(datum: AgentOfficeDatum): WorkstationState {
 }
 
 function agentAppearance(agent: ConversationAgent, index: number) {
+  if (agent.appearance && (AGENT_APPEARANCES as readonly string[]).includes(agent.appearance)) return agent.appearance;
   if (agentRole(agent) === 'main') return 'style-01';
   const seed = `${agent.id}:${agent.name}:${index}`;
   let hash = 0;
@@ -425,6 +453,7 @@ function agentAppearance(agent: ConversationAgent, index: number) {
 }
 
 function workstationImageKey(datum: AgentOfficeDatum, index: number) {
+  if (datum.isUser) return 'workstation-boss';
   return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
 }
 
@@ -445,6 +474,11 @@ function actorVisualKey(datum: AgentOfficeDatum, index: number) {
 
 function agentRole(agent: ConversationAgent) {
   return agent.type?.trim() || 'agent';
+}
+
+function officeDisplayRole(datum: AgentOfficeDatum) {
+  if (datum.isUser) return datum.agent.description?.trim() || '老板';
+  return agentRole(datum.agent);
 }
 
 function agentName(agent: ConversationAgent) {
@@ -548,9 +582,12 @@ class OfficeScene extends Phaser.Scene {
       this.onInspectAgent(null);
       this.onHoverAgent(null);
     });
+    background.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      this.moveOfficeUserTo(world);
+    });
     this.worldRoot.add(background);
     this.createTaskBoard();
-    this.createBossSeat();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
     if (this.agentData.length === 0) {
       this.drawEmptyTeamHint();
@@ -820,6 +857,43 @@ class OfficeScene extends Phaser.Scene {
     });
   }
 
+  private moveOfficeUserTo(position: OfficePosition) {
+    const actor = this.actors.find((item) => item.datum.isUser);
+    if (!actor || actor.dragging) return;
+    const target = clampOfficePosition(position);
+    const current = { x: actor.root.x, y: actor.root.y };
+    const distance = officeDistance(current, target);
+    if (distance < 12) return;
+    this.stopActorMotion(actor);
+    this.clearActorIdleAction(actor);
+    actor.motionMode = 'strolling';
+    this.applyDeskPosture(actor, this.actorIndex(actor));
+    actor.sprite.setFlipX(target.x < current.x);
+    actor.motionTween = this.tweens.add({
+      targets: actor.root,
+      x: target.x,
+      y: target.y,
+      duration: Phaser.Math.Clamp((distance * 1000) / USER_CONTROL_SPEED, 160, 1700),
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        actor.baseY = actor.root.y;
+      },
+      onComplete: () => {
+        actor.root.x = target.x;
+        actor.root.y = target.y;
+        actor.baseY = target.y;
+        actor.motionTween = undefined;
+        if (officeDistance(target, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
+          this.returnActorToDesk(actor, true);
+          return;
+        }
+        actor.motionMode = 'strolling';
+        actor.nextStrollAt = Number.POSITIVE_INFINITY;
+        this.applyDeskPosture(actor, this.actorIndex(actor));
+      },
+    });
+  }
+
   private pickStrollTarget(actor: AgentActor) {
     const current = { x: actor.root.x, y: actor.root.y };
     const candidates = WALK_SPOTS.filter((spot) => (
@@ -943,11 +1017,11 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private applyDeskPosture(actor: AgentActor, index: number) {
-    const seated = !actor.dragging && (actor.motionMode === 'at-desk' || actorUsesSeatedWorkstation(actor.datum));
+    const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     actor.deskSprite.setTexture(seated ? workstationImageKey(actor.datum, index) : 'workstation-empty');
-    actor.deskSprite.setOrigin(0.5, 0.68);
-    actor.deskSprite.setScale(seated ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
-    actor.deskSprite.y = seated ? 6 : 10;
+    actor.deskSprite.setOrigin(0.5, actor.datum.isUser && seated ? 0.76 : 0.68);
+    actor.deskSprite.setScale(actor.datum.isUser && seated ? BOSS_SEAT_SPRITE_SCALE : seated ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
+    actor.deskSprite.y = actor.datum.isUser && seated ? 0 : seated ? 6 : 10;
     actor.sprite.setVisible(!seated);
   }
 
@@ -1142,59 +1216,6 @@ class OfficeScene extends Phaser.Scene {
     this.taskBoard = { root: board, notes };
   }
 
-  private createBossSeat() {
-    if (!this.worldRoot) return;
-    const savedPosition = this.layout[BOSS_LAYOUT_ID];
-    const initialPosition = clampOfficePosition(savedPosition ?? { x: 1210, y: 748 }, true);
-    const root = this.add.container(initialPosition.x, initialPosition.y);
-    const sprite = this.add.image(0, 0, 'workstation-boss');
-    sprite.setOrigin(0.5, 0.76);
-    sprite.setScale(0.27);
-    root.add(sprite);
-    addLabel(this, root, '你', -8, -206, 17, '#252833');
-    addLabel(this, root, '老板', -18, -186, 13, '#252833');
-    const hitArea = new Phaser.Geom.Rectangle(-210, -220, 420, 330);
-    root.setSize(hitArea.width, hitArea.height);
-    root.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
-    this.input.setDraggable(root);
-    let moved = false;
-    let downX = root.x;
-    let downY = root.y;
-    root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
-      event.stopPropagation();
-      moved = false;
-      downX = root.x;
-      downY = root.y;
-    });
-    root.on('pointerover', () => {
-      root.setDepth(20);
-      sprite.setTint(0xfff3c4);
-    });
-    root.on('pointerout', () => {
-      root.setDepth(1);
-      sprite.clearTint();
-    });
-    root.on('dragstart', () => {
-      root.setDepth(30);
-      sprite.setTint(0xffe08a);
-    });
-    root.on('drag', (pointer: Phaser.Input.Pointer) => {
-      const world = this.toWorldPosition(pointer.x, pointer.y);
-      const nextPosition = clampOfficePosition({ x: world.x, y: world.y }, true);
-      root.x = nextPosition.x;
-      root.y = nextPosition.y;
-      moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
-    });
-    root.on('dragend', () => {
-      root.setDepth(1);
-      sprite.clearTint();
-      if (moved) {
-        this.onAgentMove(BOSS_LAYOUT_ID, { x: root.x, y: root.y });
-      }
-    });
-    this.worldRoot.add(root);
-  }
-
   private createAgent(
     datum: AgentOfficeDatum,
     index: number,
@@ -1236,7 +1257,9 @@ class OfficeScene extends Phaser.Scene {
     root.on('pointerup', () => {
       if (!this.draggedActor && !moved) {
         this.onInspectAgent(datum.agent.id);
-        this.onSelectAgent(datum.agent.id);
+        if (!datum.isUser) {
+          this.onSelectAgent(datum.agent.id);
+        }
       }
     });
     root.on('pointerover', () => {
@@ -1306,7 +1329,9 @@ class OfficeScene extends Phaser.Scene {
       }
       if (!moved) {
         this.onInspectAgent(datum.agent.id);
-        this.onSelectAgent(datum.agent.id);
+        if (!datum.isUser) {
+          this.onSelectAgent(datum.agent.id);
+        }
       }
     });
 
@@ -1427,7 +1452,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
-    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${agentRole(datum.agent)}`, 16), {
+    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
       color: '#252833',
       fontFamily: TEXT_FONT,
       fontSize: '15px',
@@ -1461,7 +1486,7 @@ export function PixelOfficeScene({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
-  const agents = conversation?.participants || [];
+  const agents = useMemo(() => officeAgents(conversation), [conversation]);
   const data = useMemo(
     () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
     [agentContextUsage, agents, contextUsage, inspectedAgentId, items, runningRunByAgent],
@@ -1500,6 +1525,8 @@ export function PixelOfficeScene({
   }, [conversation?.id]);
 
   function openAgentChat(agentId: string) {
+    const targetDatum = data.find((item) => item.agent.id === agentId);
+    if (targetDatum?.isUser) return;
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
@@ -1584,29 +1611,31 @@ export function PixelOfficeScene({
           <strong>{agentName(detailDatum.agent)} - {agentRole(detailDatum.agent)}</strong>
           <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>
           <p>{detailDatum.work}</p>
-          <div className="pixel-office-menu-actions">
-            <button
-              type="button"
-              onMouseDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                openAgentChat(detailDatum.agent.id);
-              }}
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                openAgentChat(detailDatum.agent.id);
-              }}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                openAgentChat(detailDatum.agent.id);
-              }}
-            >
-              发送消息
-            </button>
-            <button type="button" onClick={() => setInspectedAgentId(detailDatum.agent.id)}>查看状态</button>
-          </div>
+          {!detailDatum.isUser && (
+            <div className="pixel-office-menu-actions">
+              <button
+                type="button"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openAgentChat(detailDatum.agent.id);
+                }}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openAgentChat(detailDatum.agent.id);
+                }}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openAgentChat(detailDatum.agent.id);
+                }}
+              >
+                发送消息
+              </button>
+              <button type="button" onClick={() => setInspectedAgentId(detailDatum.agent.id)}>查看状态</button>
+            </div>
+          )}
           <dl>
             <div>
               <dt>Agent ID</dt>

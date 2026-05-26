@@ -55,6 +55,7 @@ export type ConversationAgent = {
   name: string;
   description?: string;
   joinedAt: string;
+  appearance?: string;
 };
 
 export type WorkspaceOption = {
@@ -175,6 +176,7 @@ export type UserIdentityConfig = {
   name: string;
   role: string;
   description: string;
+  appearance: string;
 };
 
 export type AgentSettings = {

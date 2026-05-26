@@ -174,6 +174,44 @@ func (s *SQLiteStore) UpdateConversation(ctx context.Context, conversation domai
 	return sqliteRequireAffected(result, err)
 }
 
+// UpdateConversationParticipants 在数据库事务内原子地修改会话，避免并发读-改-写竞态。
+func (s *SQLiteStore) UpdateConversationParticipants(ctx context.Context, conversationID domain.ID, update func(domain.Conversation) (domain.Conversation, error)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var value string
+	if err := tx.QueryRowContext(ctx, `SELECT value_json FROM conversations WHERE id = ? FOR UPDATE`, conversationID).Scan(&value); err != nil {
+		return sqliteNotFound(err)
+	}
+	var conversation domain.Conversation
+	if err := json.Unmarshal([]byte(value), &conversation); err != nil {
+		return err
+	}
+	updated, err := update(conversation)
+	if err != nil {
+		return err
+	}
+	updatedValue, err := marshalJSON(updated)
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE conversations SET value_json = ?, workspace_path = ?, updated_at = ?, created_at = ? WHERE id = ?`,
+		updatedValue, updated.WorkspacePath, timeString(updated.UpdatedAt), timeString(updated.CreatedAt), conversationID)
+	if err != nil {
+		return err
+	}
+	if err := sqliteRequireAffected(result, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) error {
 	if err := ctx.Err(); err != nil {
 		return err

@@ -57,6 +57,7 @@ type UserIdentitySettings struct {
 	Name        string `json:"name" yaml:"name"`
 	Role        string `json:"role" yaml:"role"`
 	Description string `json:"description" yaml:"description"`
+	Appearance  string `json:"appearance" yaml:"appearance"`
 }
 
 // AgentConfig 是一个可配置、平级的 Agent。

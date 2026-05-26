@@ -83,6 +83,25 @@ func (s *MemoryStore) UpdateConversation(ctx context.Context, conversation domai
 	return nil
 }
 
+// UpdateConversationParticipants 在存储锁内原子地修改会话参与者，避免并发读-改-写竞态。
+func (s *MemoryStore) UpdateConversationParticipants(ctx context.Context, conversationID domain.ID, update func(domain.Conversation) (domain.Conversation, error)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	conversation, ok := s.conversations[conversationID]
+	if !ok {
+		return ErrNotFound
+	}
+	updated, err := update(conversation)
+	if err != nil {
+		return err
+	}
+	s.conversations[conversationID] = updated
+	return nil
+}
+
 // DeleteConversation 删除会话及其消息。
 func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) error {
 	if err := ctx.Err(); err != nil {

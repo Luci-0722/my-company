@@ -50,29 +50,28 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if agentType == "" {
 		return domain.ToolResult{}, fmt.Errorf("agent_type is required")
 	}
-	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	conversation, err = ensureConversationParticipants(ctx, exec, conversation)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-		return domain.ToolResult{}, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
-	}
-	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
-	if err != nil {
-		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
-	}
-	participant := teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
-	conversation.Participants = append(conversation.Participants, participant)
-	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
-		return domain.ToolResult{}, err
-	}
+		config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
+		if err != nil {
+			return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+		}
+		var participant domain.ConversationAgent
+		if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
+			conversation, err := ensureConversationParticipants(ctx, exec, conversation)
+			if err != nil {
+				return conversation, err
+			}
+			if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
+				return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
+			}
+			participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
+			conversation.Participants = append(conversation.Participants, participant)
+			return conversation, nil
+		}); err != nil {
+			return domain.ToolResult{}, err
+		}
 	if err := exec.Store.AddMessage(ctx, domain.Message{
 		ID:             domain.NewID("msg"),
-		ConversationID: conversation.ID,
+			ConversationID: exec.Conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。邀请者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),

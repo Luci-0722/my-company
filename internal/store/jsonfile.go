@@ -140,6 +140,32 @@ func (s *JSONFileStore) UpdateConversation(ctx context.Context, conversation dom
 	return nil
 }
 
+// UpdateConversationParticipants 在存储锁内原子地修改会话，避免并发读-改-写竞态。
+func (s *JSONFileStore) UpdateConversationParticipants(ctx context.Context, conversationID domain.ID, update func(domain.Conversation) (domain.Conversation, error)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	conversation, ok := s.state.Conversations[conversationID]
+	if !ok {
+		return ErrNotFound
+	}
+	previous := conversation
+	updated, err := update(conversation)
+	if err != nil {
+		return err
+	}
+	s.state.Conversations[conversationID] = updated
+	if err := s.saveConversationLocked(conversationID); err != nil {
+		return err
+	}
+	if previous.WorkspacePath != updated.WorkspacePath {
+		_ = os.RemoveAll(s.conversationDir(previous))
+	}
+	return nil
+}
+
 // DeleteConversation 删除会话及其消息。
 func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) error {
 	if err := ctx.Err(); err != nil {

@@ -3,7 +3,7 @@ import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions
 import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
-const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '' };
+const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '', appearance: 'style-01' };
 
 type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
@@ -21,6 +21,17 @@ const AGENT_REASONING_OPTIONS = [
   { value: 'medium', label: '中' },
   { value: 'high', label: '高' },
 ];
+
+const OFFICE_APPEARANCE_OPTIONS = [
+  { value: 'style-01', label: '形象 1' },
+  { value: 'style-02', label: '形象 2' },
+  { value: 'style-03', label: '形象 3' },
+  { value: 'style-04', label: '形象 4' },
+  { value: 'style-05', label: '形象 5' },
+  { value: 'style-06', label: '形象 6' },
+  { value: 'style-07', label: '形象 7' },
+  { value: 'style-08', label: '形象 8' },
+] as const;
 
 function slugifyAgentId(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
@@ -1513,6 +1524,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                             <input value={activeTeamConfig.userIdentity?.role || ''} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
                           </label>
                         </div>
+                        <label className="field">
+                          <span>我的形象</span>
+                          <select value={activeTeamConfig.userIdentity?.appearance || DEFAULT_USER_IDENTITY.appearance} onChange={(event) => updateUserIdentity({ appearance: event.target.value })}>
+                            {OFFICE_APPEARANCE_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                          </select>
+                        </label>
                         <label className="field">
                           <span>身份说明</span>
                           <textarea value={activeTeamConfig.userIdentity?.description || ''} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
