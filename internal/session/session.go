@@ -44,12 +44,10 @@ func (m *SessionManager) GetSession(ctx context.Context, conversationID domain.I
 	if err != nil {
 		return nil, err
 	}
-	if opts.ReasoningEffort != "" {
-		conversation.ReasoningEffort = opts.ReasoningEffort
-	}
-	if opts.ReasoningEffort != "" {
-		_ = m.store.UpdateConversation(ctx, conversation)
-	}
+		if opts.ReasoningEffort != "" {
+			conversation.ReasoningEffort = opts.ReasoningEffort
+			_ = m.store.UpdateConversation(ctx, conversation)
+		}
 	messages, err := m.store.ListMessages(ctx, conversationID)
 	if err != nil {
 		return nil, err
