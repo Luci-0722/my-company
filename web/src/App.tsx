@@ -582,6 +582,20 @@ function conversationEventCount(runs: RunSnapshot[]) {
   return runs.reduce((total, run) => total + run.events.length, 0);
 }
 
+function workspaceOptionsFromConversations(conversations: Conversation[]): WorkspaceOption[] {
+  const seen = new Set<string>();
+  const options: WorkspaceOption[] = [];
+  for (const conversation of conversations) {
+    const path = conversation.workspacePath.trim();
+    if (!path || seen.has(path)) {
+      continue;
+    }
+    seen.add(path);
+    options.push({ path, label: path });
+  }
+  return options;
+}
+
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
@@ -612,6 +626,12 @@ function App() {
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
+  const activeConversation = useMemo(
+    () => conversations.find((conversation) => conversation.id === activeId) ?? null,
+    [activeId, conversations],
+  );
+  const defaultConversationWorkspacePath = activeConversation?.workspacePath || conversationWorkspaceOptions[0]?.path || defaultWorkspacePath;
 
   function rememberRunningRun(runId: string, agentId: string) {
     if (!runId || !agentId) {
@@ -1140,7 +1160,7 @@ function App() {
     let conversationId = activeId;
     let targetAgentId = agentSelectValue;
     if (!conversationId) {
-      const conversation = await createConversation(defaultWorkspacePath, defaultTeamId);
+      const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamId);
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
@@ -1216,10 +1236,6 @@ function App() {
     }
   }
 
-  const activeConversation = useMemo(
-    () => conversations.find((conversation) => conversation.id === activeId) ?? null,
-    [activeId, conversations],
-  );
   const activeTeamName = activeConversation?.team?.name?.trim() || activeConversation?.team?.id || '';
   const conversationAgents = activeConversation?.participants || [];
   const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
@@ -1315,7 +1331,7 @@ function App() {
             <Composer
               disabled={false}
               running={activeAgentRunning}
-              workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
+              workspacePath={defaultConversationWorkspacePath}
               toolPermissionMode={toolPermissionMode}
               pendingPermissions={pendingPermissions}
               contextUsage={composerContextUsage}
@@ -1362,8 +1378,8 @@ function App() {
       )}
       <NewConversationDialog
         open={newConversationOpen}
-        workspaceOptions={workspaceOptions}
-        defaultWorkspacePath={defaultWorkspacePath}
+        workspaceOptions={conversationWorkspaceOptions}
+        defaultWorkspacePath={defaultConversationWorkspacePath}
         teams={teamOptions}
         defaultTeamId={defaultTeamId}
         onCancel={() => setNewConversationOpen(false)}
@@ -1428,7 +1444,7 @@ function App() {
         <Composer
           disabled={false}
           running={activeAgentRunning}
-          workspacePath={activeConversation?.workspacePath ?? defaultWorkspacePath}
+          workspacePath={defaultConversationWorkspacePath}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}
           contextUsage={composerContextUsage}
