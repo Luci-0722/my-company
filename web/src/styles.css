@@ -4344,9 +4344,97 @@ body {
 }
 
 .conversation {
-  min-height: 52px;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 9px;
+  row-gap: 3px;
+  min-height: 58px;
+  padding: 6px 7px;
   color: var(--pixel-ink);
   font-weight: 800;
+}
+
+.conversation-avatar {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  align-self: center;
+  border: 3px solid var(--pixel-ink);
+  background:
+    linear-gradient(180deg, #f6dca8 0 48%, #2d4258 48% 100%);
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+  color: #fff6d8;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.conversation-avatar::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--pixel-ink);
+  background: var(--pixel-green);
+}
+
+.conversation-avatar span {
+  margin-top: -1px;
+  text-shadow: 1px 1px 0 var(--pixel-ink);
+}
+
+.conversation-title {
+  grid-column: 2;
+  grid-row: 1;
+  padding-left: 0;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.conversation time {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  padding-right: 0;
+  font-size: 11px;
+}
+
+.conversation-team {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 0;
+  font-size: 11px;
+}
+
+.conversation-presence {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+  justify-self: end;
+  border: 2px solid rgb(27 36 48 / 78%);
+  background: #d9bc91;
+  color: #4f412d;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.conversation-presence.在线 {
+  background: #b8d48b;
+  color: #263f20;
+}
+
+.conversation-presence.离线 {
+  background: #c9b8a1;
+  color: #62533e;
 }
 
 .conversation time,
