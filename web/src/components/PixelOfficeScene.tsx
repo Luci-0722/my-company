@@ -81,6 +81,7 @@ type OfficeScenePayload = {
   selectedAgentId: string;
   layout: OfficeLayout;
   mailEvents: MailEvent[];
+  onReady: () => void;
   onSelectAgent: (agentId: string) => void;
   onInspectAgent: (agentId: string | null) => void;
   onHoverAgent: (agentId: string | null) => void;
@@ -562,6 +563,7 @@ class OfficeScene extends Phaser.Scene {
   private onSelectAgent: (agentId: string) => void = () => undefined;
   private onInspectAgent: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
+  private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
   private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
@@ -586,6 +588,7 @@ class OfficeScene extends Phaser.Scene {
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
     this.layout = payload.layout ?? this.layout;
     this.mailEvents = payload.mailEvents ?? this.mailEvents;
+    this.onReady = payload.onReady ?? this.onReady;
     this.onSelectAgent = payload.onSelectAgent ?? this.onSelectAgent;
     this.onInspectAgent = payload.onInspectAgent ?? this.onInspectAgent;
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
@@ -627,6 +630,7 @@ class OfficeScene extends Phaser.Scene {
     this.rememberExistingMailEvents();
     this.scaleWorld();
     this.scale.on('resize', this.scaleWorld, this);
+    window.requestAnimationFrame(() => this.onReady());
   }
 
   shutdown() {
@@ -1586,6 +1590,7 @@ export function PixelOfficeScene({
   const [teamListOpen, setTeamListOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const agents = useMemo(() => officeAgents(conversation), [conversation]);
   const data = useMemo(
@@ -1618,6 +1623,7 @@ export function PixelOfficeScene({
       return nextLayout;
     });
   }, [conversation?.id]);
+  const handleSceneReady = useCallback(() => setSceneReady(true), []);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));
@@ -1641,6 +1647,7 @@ export function PixelOfficeScene({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    setSceneReady(false);
     gameRef.current?.destroy(true);
     host.replaceChildren();
     const scene = new OfficeScene({
@@ -1648,6 +1655,7 @@ export function PixelOfficeScene({
       selectedAgentId,
       layout: officeLayout,
       mailEvents,
+      onReady: handleSceneReady,
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
@@ -1687,6 +1695,7 @@ export function PixelOfficeScene({
       selectedAgentId,
       layout: officeLayout,
       mailEvents,
+      onReady: handleSceneReady,
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
@@ -1698,6 +1707,22 @@ export function PixelOfficeScene({
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
+      <div className={sceneReady ? 'pixel-office-loading ready' : 'pixel-office-loading'} aria-hidden={sceneReady}>
+        <div className="pixel-office-loading-window">
+          <div className="pixel-office-loading-title">
+            <span className="pixel-office-loading-lights"><i /><i /><i /></span>
+            正在布置办公室
+          </div>
+          <div className="pixel-office-loading-room">
+            <i className="pixel-office-loading-desk" />
+            <i className="pixel-office-loading-desk" />
+            <i className="pixel-office-loading-desk" />
+            <i className="pixel-office-loading-runner" />
+          </div>
+          <div className="pixel-office-loading-bar"><span /></div>
+          <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
+        </div>
+      </div>
       <section className="pixel-office-company-card" aria-label="当前公司状态">
         <strong>{currentDisplayName}</strong>
         <span>{currentProjectName} · {currentTeamName}</span>
