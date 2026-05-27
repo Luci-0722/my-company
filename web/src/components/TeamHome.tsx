@@ -475,13 +475,13 @@ function terminalPromptPath(workspacePath: string, cwd: string) {
 
 function TerminalTab({ workspacePath }: { workspacePath: string }) {
   const [cwd, setCWD] = useState('.');
-  const [command, setCommand] = useState('pwd');
+  const [command, setCommand] = useState('');
   const [entries, setEntries] = useState<TerminalEntry[]>([]);
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
     setCWD('.');
-    setCommand('pwd');
+    setCommand('');
     setEntries([]);
     setRunning(false);
   }, [workspacePath]);
