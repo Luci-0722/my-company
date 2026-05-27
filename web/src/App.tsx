@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
   createConversation,
@@ -21,7 +21,6 @@ import {
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
-import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -29,29 +28,14 @@ import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
-import packageInfo from '../package.json';
 
-const SIDEBAR_WIDTH_KEY = 'nocode-sidebar-width';
-const SIDEBAR_COLLAPSED_KEY = 'nocode-sidebar-collapsed';
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
 const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
-const SIDEBAR_MIN_WIDTH = 240;
-const SIDEBAR_DEFAULT_WIDTH = 320;
-const SIDEBAR_MAX_WIDTH = 520;
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
   return Number.isFinite(stored) ? Math.min(Math.max(stored, 13), 20) : 16;
-}
-
-function readInitialSidebarWidth() {
-  const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
-  return Number.isFinite(stored) ? Math.min(Math.max(stored, SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH) : SIDEBAR_DEFAULT_WIDTH;
-}
-
-function readInitialSidebarCollapsed() {
-  return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
 }
 
 function readInitialToolPermissionMode(): ToolPermissionMode {
@@ -610,11 +594,9 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings'>('chat');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
-  const [sessionView, setSessionView] = useState<'chat' | 'office'>('chat');
+  const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
-  const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readInitialSidebarCollapsed());
   const [sessionReasoningEffort, setSessionReasoningEffort] = useState('');
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
@@ -726,14 +708,6 @@ function App() {
     document.documentElement.style.setProperty('--chat-font-size', `${chatFontSize}px`);
     localStorage.setItem('nocode-chat-font-size', String(chatFontSize));
   }, [chatFontSize]);
-
-  useEffect(() => {
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
-  }, [sidebarWidth]);
-
-  useEffect(() => {
-    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
-  }, [sidebarCollapsed]);
 
   useEffect(() => {
     localStorage.setItem(TOOL_PERMISSION_MODE_KEY, toolPermissionMode);
@@ -1265,53 +1239,15 @@ function App() {
     setActiveAgentId(agentId);
   }
 
-  function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
-    event.preventDefault();
-    if (sidebarCollapsed) {
-      return;
-    }
-    const startX = event.clientX;
-    const startWidth = sidebarWidth;
-    document.body.classList.add('resizing-sidebar');
-
-    function moveSidebar(pointerEvent: PointerEvent) {
-      const rawWidth = startWidth + pointerEvent.clientX - startX;
-      if (rawWidth <= SIDEBAR_MIN_WIDTH) {
-        setSidebarCollapsed(true);
-        setSidebarWidth(SIDEBAR_MIN_WIDTH);
-        return;
-      }
-      const nextWidth = Math.min(rawWidth, SIDEBAR_MAX_WIDTH);
-      setSidebarWidth(nextWidth);
-    }
-
-    function stopSidebarResize() {
-      document.body.classList.remove('resizing-sidebar');
-      window.removeEventListener('pointermove', moveSidebar);
-      window.removeEventListener('pointerup', stopSidebarResize);
-      window.removeEventListener('pointercancel', stopSidebarResize);
-    }
-
-    window.addEventListener('pointermove', moveSidebar);
-    window.addEventListener('pointerup', stopSidebarResize);
-    window.addEventListener('pointercancel', stopSidebarResize);
-  }
-
-  function expandSidebar() {
-    setSidebarCollapsed(false);
-    setSidebarWidth((current) => (current <= SIDEBAR_MIN_WIDTH ? SIDEBAR_DEFAULT_WIDTH : current));
-  }
-
   function openSettings(tab: SettingsTab = 'appearance') {
     setSettingsTab(tab);
     setPage('settings');
-    setSessionView('chat');
   }
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
     setPage('chat');
-    setSessionView('chat');
+    setSessionView('workspace');
   }
 
   const settingsPanel = page === 'settings' && (
@@ -1333,68 +1269,8 @@ function App() {
     />
   );
 
-  if (sessionView === 'office') {
-    return (
-      <PixelOfficeScene
-        conversation={activeConversation}
-        items={items}
-        runningRunByAgent={runningRunByAgent}
-        selectedAgentId={agentSelectValue}
-        contextUsage={contextUsage}
-        agentContextUsage={agentContextUsage}
-        chatPanel={(
-          <>
-            <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
-            <Composer
-              disabled={false}
-              running={activeAgentRunning}
-              workspacePath={defaultConversationWorkspacePath}
-              toolPermissionMode={toolPermissionMode}
-              pendingPermissions={pendingPermissions}
-              contextUsage={composerContextUsage}
-              onToolPermissionModeChange={setToolPermissionMode}
-              onApprovePermission={approveToolPermission}
-              onRejectPermission={rejectToolPermission}
-              onCancel={interruptRun}
-              onSubmit={sendMessage}
-            />
-          </>
-        )}
-        onSelectAgent={selectOfficeAgent}
-        onOpenConsoleTab={openConsoleTab}
-        onOpenCompanyManagement={() => openSettings('appearance')}
-        onExit={() => setSessionView('chat')}
-      />
-    );
-  }
-
-  return (
-    <div className={sidebarCollapsed ? 'app-shell sidebar-collapsed' : 'app-shell'} style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}>
-      {!sidebarCollapsed && (
-        <ConversationList
-          conversations={conversations}
-          activeId={activeId}
-          onCreate={() => setNewConversationOpen(true)}
-          onSelect={selectConversation}
-          onDelete={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
-          onOpenSettings={openSettings}
-          appVersion={packageInfo.version}
-        />
-      )}
-      {!sidebarCollapsed && (
-        <div
-          className="sidebar-resizer"
-          role="separator"
-          aria-label="调整侧边栏宽度"
-          aria-orientation="vertical"
-          onPointerDown={startSidebarResize}
-        />
-      )}
-      {sidebarCollapsed && (
-        <button className="sidebar-expand-button" type="button" onClick={expandSidebar} title="展开侧边栏" aria-label="展开侧边栏">
-          <span />
-        </button>
-      )}
+  const appOverlays = (
+    <>
       <NewConversationDialog
         open={newConversationOpen}
         workspaceOptions={conversationWorkspaceOptions}
@@ -1405,6 +1281,56 @@ function App() {
         onCreate={(workspacePath, teamId) => startConversation(workspacePath, teamId).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
+      {error && <div className="team-floating-error">{error}</div>}
+      {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
+      {settingsPanel}
+    </>
+  );
+
+  if (sessionView === 'office') {
+    return (
+      <>
+        <PixelOfficeScene
+          conversation={activeConversation}
+          conversations={conversations}
+          activeConversationId={activeId}
+          items={items}
+          runningRunByAgent={runningRunByAgent}
+          selectedAgentId={agentSelectValue}
+          contextUsage={contextUsage}
+          agentContextUsage={agentContextUsage}
+          chatPanel={(
+            <>
+              <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+              <Composer
+                disabled={false}
+                running={activeAgentRunning}
+                workspacePath={defaultConversationWorkspacePath}
+                toolPermissionMode={toolPermissionMode}
+                pendingPermissions={pendingPermissions}
+                contextUsage={composerContextUsage}
+                onToolPermissionModeChange={setToolPermissionMode}
+                onApprovePermission={approveToolPermission}
+                onRejectPermission={rejectToolPermission}
+                onCancel={interruptRun}
+                onSubmit={sendMessage}
+              />
+            </>
+          )}
+          onSelectAgent={selectOfficeAgent}
+          onCreateConversation={() => setNewConversationOpen(true)}
+          onSelectConversation={selectConversation}
+          onDeleteConversation={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
+          onOpenConsoleTab={openConsoleTab}
+          onOpenCompanyManagement={() => openSettings('appearance')}
+        />
+        {appOverlays}
+      </>
+    );
+  }
+
+  return (
+    <>
       <TeamHome
         conversation={activeConversation}
         items={items}
@@ -1427,10 +1353,8 @@ function App() {
         onCancel={interruptRun}
         onSubmit={sendMessage}
       />
-      {error && <div className="team-floating-error">{error}</div>}
-      {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
-      {settingsPanel}
-    </div>
+      {appOverlays}
+    </>
   );
 }
 

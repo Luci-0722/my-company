@@ -760,6 +760,72 @@ body.resizing-sidebar {
   image-rendering: pixelated;
 }
 
+.pixel-office-company-card,
+.pixel-office-quick-actions,
+.pixel-office-team-panel {
+  position: absolute;
+  z-index: 4;
+  border: 4px solid #0b1119;
+  background: #202938;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  box-shadow: 6px 6px 0 rgb(74 50 30 / 48%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+.pixel-office-company-card {
+  top: 24px;
+  left: 24px;
+  display: grid;
+  gap: 4px;
+  width: min(330px, calc(100vw - 48px));
+  padding: 12px 14px;
+}
+
+.pixel-office-company-card strong {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.pixel-office-company-card span {
+  overflow: hidden;
+  color: #d9c8a7;
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-quick-actions {
+  top: 24px;
+  right: 24px;
+  display: flex;
+}
+
+.pixel-office-quick-actions button {
+  min-height: 42px;
+  border: 0;
+  border-right: 2px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  color: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  padding: 0 14px;
+}
+
+.pixel-office-quick-actions button:last-child {
+  border-right: 0;
+}
+
+.pixel-office-quick-actions button:hover,
+.pixel-office-quick-actions button:focus-visible {
+  background: linear-gradient(180deg, #f0b446, #ca8d27);
+  color: #0b1119;
+  outline: 0;
+}
+
 .pixel-office-control-dock {
   position: absolute;
   left: 50%;
@@ -818,6 +884,125 @@ body.resizing-sidebar {
 .pixel-office-control-dock button:hover em,
 .pixel-office-control-dock button:focus-visible em {
   color: #3b2b16;
+}
+
+.pixel-office-team-panel {
+  top: 88px;
+  right: 24px;
+  z-index: 30;
+  display: grid;
+  width: min(380px, calc(100vw - 48px));
+  max-height: min(620px, calc(100vh - 124px));
+  overflow: hidden;
+}
+
+.pixel-office-team-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 3px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  padding: 10px 12px;
+}
+
+.pixel-office-team-panel header strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.pixel-office-team-panel header button {
+  width: 30px;
+  min-height: 30px;
+  border: 2px solid #0b1119;
+  background: #ead6b4;
+  color: #0b1119;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.pixel-office-team-list {
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px;
+  scrollbar-color: #7e6549 #202938;
+}
+
+.pixel-office-team-list p {
+  margin: 0;
+  color: #d9c8a7;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pixel-office-team-list article {
+  position: relative;
+  display: grid;
+  border: 2px solid #40506a;
+  background: #283449;
+}
+
+.pixel-office-team-list article.active {
+  border-color: #f0b446;
+  background: #34425a;
+}
+
+.pixel-office-team-list article > button:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 10px 42px 10px 10px;
+  text-align: left;
+}
+
+.pixel-office-team-list article > button:first-child:hover,
+.pixel-office-team-list article > button:first-child:focus-visible {
+  background: rgb(240 180 70 / 16%);
+  outline: 0;
+}
+
+.pixel-office-team-list article strong,
+.pixel-office-team-list article span,
+.pixel-office-team-list article em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-team-list article strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.pixel-office-team-list article span,
+.pixel-office-team-list article em {
+  color: #d9c8a7;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.pixel-office-team-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  min-height: 26px;
+  border: 2px solid #0b1119;
+  background: #ead6b4;
+  color: #0b1119;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 900;
 }
 
 .pixel-office-exit {

@@ -60,6 +60,8 @@ type MailEvent = {
 
 type Props = {
   conversation: Conversation | null;
+  conversations: Conversation[];
+  activeConversationId: string | null;
   items: TimelineItem[];
   runningRunByAgent: Record<string, string>;
   selectedAgentId: string;
@@ -67,9 +69,11 @@ type Props = {
   agentContextUsage: Record<string, ContextUsage>;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string) => void;
+  onCreateConversation: () => void;
+  onSelectConversation: (conversationId: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;
-  onExit: () => void;
 };
 
 type OfficeScenePayload = {
@@ -474,6 +478,37 @@ function agentRole(agent: ConversationAgent) {
 function officeDisplayRole(datum: AgentOfficeDatum) {
   if (datum.isUser) return datum.agent.description?.trim() || '老板';
   return agentRole(datum.agent);
+}
+
+function officeProjectName(workspacePath: string) {
+  const cleaned = workspacePath.trim().replace(/[\\/]+$/, '');
+  if (!cleaned) return '未命名项目';
+  const parts = cleaned.split(/[\\/]+/);
+  return parts.at(-1) || cleaned;
+}
+
+function officeTeamName(conversation: Conversation) {
+  return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
+}
+
+function officeTeamMeta(conversation: Conversation) {
+  const agents = (conversation.participants || [])
+    .map((agent) => agent.name?.trim() || agent.id)
+    .filter(Boolean);
+  return agents.length > 0 ? agents.join('、') : conversation.team?.description?.trim() || '暂无员工';
+}
+
+function officeRelativeTime(value: string) {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '';
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  const minute = 60 * 1000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (diffMs < minute) return '刚刚';
+  if (diffMs < hour) return `${Math.floor(diffMs / minute)} 分`;
+  if (diffMs < day) return `${Math.floor(diffMs / hour)} 小时`;
+  return `${Math.floor(diffMs / day)} 天`;
 }
 
 function agentName(agent: ConversationAgent) {
@@ -1527,6 +1562,8 @@ class OfficeScene extends Phaser.Scene {
 
 export function PixelOfficeScene({
   conversation,
+  conversations,
+  activeConversationId,
   items,
   runningRunByAgent,
   selectedAgentId,
@@ -1534,9 +1571,11 @@ export function PixelOfficeScene({
   agentContextUsage,
   chatPanel,
   onSelectAgent,
+  onCreateConversation,
+  onSelectConversation,
+  onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
-  onExit,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
@@ -1544,6 +1583,7 @@ export function PixelOfficeScene({
   const [, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [teamListOpen, setTeamListOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
@@ -1562,6 +1602,8 @@ export function PixelOfficeScene({
   const chatWorkstationSrc = WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS.idle;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
+  const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
+  const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
@@ -1583,6 +1625,7 @@ export function PixelOfficeScene({
     setChatAgentId(null);
     setChatOpen(false);
     setTaskBoardOpen(false);
+    setTeamListOpen(false);
   }, [conversation?.id]);
 
   function openAgentChat(agentId: string) {
@@ -1654,21 +1697,81 @@ export function PixelOfficeScene({
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
+      <section className="pixel-office-company-card" aria-label="当前公司状态">
+        <strong>Agent Teams</strong>
+        <span>{currentProjectName} · {currentTeamName}</span>
+      </section>
+      <nav className="pixel-office-quick-actions" aria-label="办公室团队入口">
+        <button type="button" onClick={onCreateConversation}>创建团队</button>
+        <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
+      </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         <button type="button" onClick={() => onOpenConsoleTab('overview')}>
-          <span>项目管理</span>
-          <em>项目状态 / 文件 / 终端</em>
+          <span>项目概览</span>
+          <em>状态 / 成员 / Git</em>
         </button>
         <button type="button" onClick={() => onOpenConsoleTab('chat')}>
           <span>团队聊天</span>
           <em>员工头像 / 状态 / 消息</em>
+        </button>
+        <button type="button" onClick={() => onOpenConsoleTab('changes')}>
+          <span>文件修改</span>
+          <em>查看本轮改动</em>
+        </button>
+        <button type="button" onClick={() => onOpenConsoleTab('terminal')}>
+          <span>终端</span>
+          <em>运行项目命令</em>
+        </button>
+        <button type="button" onClick={() => onOpenConsoleTab('files')}>
+          <span>项目文件</span>
+          <em>浏览工作区</em>
         </button>
         <button type="button" onClick={onOpenCompanyManagement}>
           <span>公司管理</span>
           <em>模型 / 员工 / 团队模版</em>
         </button>
       </nav>
-      <button className="pixel-office-exit" type="button" onClick={onExit}>进入控制台</button>
+      {teamListOpen && (
+        <aside className="pixel-office-team-panel" aria-label="团队列表">
+          <header>
+            <strong>团队列表</strong>
+            <button type="button" onClick={() => setTeamListOpen(false)} aria-label="关闭团队列表">×</button>
+          </header>
+          <div className="pixel-office-team-list">
+            {conversations.length === 0 && <p>还没有团队。</p>}
+            {conversations.map((item) => {
+              const active = item.id === activeConversationId;
+              return (
+                <article className={active ? 'active' : ''} key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectConversation(item.id);
+                      setTeamListOpen(false);
+                    }}
+                  >
+                    <strong>{officeTeamName(item)}</strong>
+                    <span>{officeProjectName(item.workspacePath)} · {officeRelativeTime(item.updatedAt)}</span>
+                    <em>{officeTeamMeta(item)}</em>
+                  </button>
+                  <button
+                    type="button"
+                    className="pixel-office-team-delete"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteConversation(item.id);
+                    }}
+                    aria-label={`删除团队 ${officeTeamName(item)}`}
+                    title="删除团队"
+                  >
+                    ×
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </aside>
+      )}
       {taskBoardOpen && (
         <aside className="pixel-office-task-panel">
           <button type="button" aria-label="关闭任务板" onClick={() => setTaskBoardOpen(false)}>×</button>

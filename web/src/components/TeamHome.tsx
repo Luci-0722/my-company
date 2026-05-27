@@ -619,7 +619,7 @@ export function TeamHome({
           <div>{subtitle}</div>
         </div>
         <div className="team-topbar-actions">
-          <button className="team-button dark" type="button" onClick={onEnterOffice} disabled={!conversation}>进入办公室</button>
+          <button className="team-button dark" type="button" onClick={onEnterOffice}>返回办公室</button>
         </div>
       </header>
       <nav className="team-tabs" aria-label="团队主页分类">
