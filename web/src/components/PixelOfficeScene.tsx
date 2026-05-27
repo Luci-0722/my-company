@@ -500,6 +500,29 @@ function officeTeamMeta(conversation: Conversation) {
   return agents.length > 0 ? agents.join('、') : conversation.team?.description?.trim() || '暂无员工';
 }
 
+function groupConversationsByProject(conversations: Conversation[]) {
+  const groups = new Map<string, { workspacePath: string; projectName: string; conversations: Conversation[] }>();
+  conversations.forEach((conversation) => {
+    const workspacePath = conversation.workspacePath || '';
+    const projectName = officeProjectName(workspacePath);
+    const groupKey = workspacePath.trim() || projectName;
+    const group = groups.get(groupKey);
+    if (group) {
+      group.conversations.push(conversation);
+      return;
+    }
+    groups.set(groupKey, {
+      workspacePath,
+      projectName,
+      conversations: [conversation],
+    });
+  });
+  return Array.from(groups.values()).map((group) => ({
+    ...group,
+    conversations: group.conversations.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
+  }));
+}
+
 function officeRelativeTime(value: string) {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return '';
@@ -1612,6 +1635,7 @@ export function PixelOfficeScene({
   const chatWorkstationSrc = WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS.idle;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
+  const projectGroups = useMemo(() => groupConversationsByProject(conversations), [conversations]);
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
@@ -1770,36 +1794,46 @@ export function PixelOfficeScene({
           </header>
           <div className="pixel-office-team-list">
             {conversations.length === 0 && <p>还没有团队。</p>}
-            {conversations.map((item) => {
-              const active = item.id === activeConversationId;
-              return (
-                <article className={active ? 'active' : ''} key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectConversation(item.id);
-                      setTeamListOpen(false);
-                    }}
-                  >
-                    <strong>{officeTeamName(item)}</strong>
-                    <span>{officeProjectName(item.workspacePath)} · {officeRelativeTime(item.updatedAt)}</span>
-                    <em>{officeTeamMeta(item)}</em>
-                  </button>
-                  <button
-                    type="button"
-                    className="pixel-office-team-delete"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDeleteConversation(item.id);
-                    }}
-                    aria-label={`删除团队 ${officeTeamName(item)}`}
-                    title="删除团队"
-                  >
-                    ×
-                  </button>
-                </article>
-              );
-            })}
+            {projectGroups.map((group) => (
+              <section className="pixel-office-team-group" key={group.workspacePath || group.projectName}>
+                <div className="pixel-office-team-group-title">
+                  <strong>{group.projectName}</strong>
+                  <span>{group.conversations.length} 个团队</span>
+                </div>
+                <div className="pixel-office-team-group-items">
+                  {group.conversations.map((item) => {
+                    const active = item.id === activeConversationId;
+                    return (
+                      <article className={active ? 'active' : ''} key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectConversation(item.id);
+                            setTeamListOpen(false);
+                          }}
+                        >
+                          <strong>{officeTeamName(item)}</strong>
+                          <span>{officeRelativeTime(item.updatedAt)}</span>
+                          <em>{officeTeamMeta(item)}</em>
+                        </button>
+                        <button
+                          type="button"
+                          className="pixel-office-team-delete"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDeleteConversation(item.id);
+                          }}
+                          aria-label={`删除团队 ${officeTeamName(item)}`}
+                          title="删除团队"
+                        >
+                          ×
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         </aside>
       )}
