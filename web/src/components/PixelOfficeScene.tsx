@@ -99,6 +99,7 @@ const WORKSTATION_ASSETS = {
   working: '/assets/office-sprites/workstation-working.png',
   thinking: '/assets/office-sprites/workstation-thinking.png',
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
+  'boss-seat': '/assets/office-sprites/boss-seat.png',
   'boss-desk-front': '/assets/office-sprites/boss-desk-front.png',
   'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
   'style-01-selected': '/assets/office-sprites/workstation-style-01-selected.png',
@@ -155,6 +156,7 @@ const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monosp
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
+const BOSS_SEAT_SPRITE_SCALE = 0.3;
 const BOSS_DESK_FRONT_SPRITE_SCALE = 0.52;
 const BOSS_AT_DESK_SPRITE_Y = -50;
 const DESK_SLOT_WIDTH = 186;
@@ -454,7 +456,7 @@ function workstationState(datum: AgentOfficeDatum): WorkstationState {
 }
 
 function workstationImageKey(datum: AgentOfficeDatum, index: number) {
-  if (datum.isUser) return 'workstation-boss-desk-front';
+  if (datum.isUser) return 'workstation-boss-seat';
   return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
 }
 
@@ -1119,17 +1121,23 @@ class OfficeScene extends Phaser.Scene {
   private applyDeskPosture(actor: AgentActor, index: number) {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     const keepDeskLook = seated || actor.dragging;
+    const bossUsesSeatSprite = actor.datum.isUser && keepDeskLook;
     const deskKey = actor.datum.isUser
-      ? workstationImageKey(actor.datum, index)
+      ? (bossUsesSeatSprite ? workstationImageKey(actor.datum, index) : 'workstation-boss-desk-front')
       : keepDeskLook
         ? workstationImageKey(actor.datum, index)
         : 'workstation-empty';
+    const deskScale = actor.datum.isUser
+      ? (bossUsesSeatSprite ? BOSS_SEAT_SPRITE_SCALE : BOSS_DESK_FRONT_SPRITE_SCALE)
+      : keepDeskLook
+        ? CHARACTER_SPRITE_SCALE
+        : DESK_SPRITE_SCALE;
     actor.deskSprite.setTexture(deskKey);
     actor.deskSprite.setOrigin(0.5, actor.datum.isUser ? 0.84 : 0.68);
-    actor.deskSprite.setScale(actor.datum.isUser ? BOSS_DESK_FRONT_SPRITE_SCALE : keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE);
+    actor.deskSprite.setScale(deskScale);
     actor.deskSprite.y = actor.datum.isUser ? 0 : keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
-    actor.sprite.setVisible(actor.datum.isUser || !keepDeskLook);
+    actor.sprite.setVisible(actor.datum.isUser ? !bossUsesSeatSprite : !keepDeskLook);
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
@@ -1137,9 +1145,9 @@ class OfficeScene extends Phaser.Scene {
     const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(this.actorDepthY(actor));
     if (actor.datum.isUser && actor.motionMode === 'at-desk' && forcedDepth === undefined) {
       const bossDepth = actorDepth + ACTOR_LABEL_DEPTH_OFFSET;
-      actor.root.setDepth(bossDepth);
-      actor.deskRoot.setDepth(bossDepth + ACTOR_LABEL_DEPTH_OFFSET);
-      this.worldRoot?.moveAbove(actor.deskRoot, actor.root);
+      actor.deskRoot.setDepth(bossDepth);
+      actor.root.setDepth(bossDepth + ACTOR_LABEL_DEPTH_OFFSET);
+      this.worldRoot?.moveAbove(actor.root, actor.deskRoot);
       return;
     }
     actor.deskRoot.setDepth(deskDepth);
