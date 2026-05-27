@@ -5,7 +5,7 @@ import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
-type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
+export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
 
 type TerminalEntry = {
   id: string;
@@ -28,6 +28,8 @@ type Props = {
   activeAgentRunning: boolean;
   workspacePath: string;
   scrollToBottomKey: number;
+  activeTab: TeamHomeTab;
+  onActiveTabChange: (tab: TeamHomeTab) => void;
   onSelectAgent: (agentId: string) => void;
   onEnterOffice: () => void;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
@@ -564,6 +566,8 @@ export function TeamHome({
   activeAgentRunning,
   workspacePath,
   scrollToBottomKey,
+  activeTab,
+  onActiveTabChange,
   onSelectAgent,
   onEnterOffice,
   onToolPermissionModeChange,
@@ -572,7 +576,6 @@ export function TeamHome({
   onCancel,
   onSubmit,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<TeamHomeTab>('overview');
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusError, setProjectStatusError] = useState('');
   const visibleItems = useMemo(
@@ -620,11 +623,11 @@ export function TeamHome({
         </div>
       </header>
       <nav className="team-tabs" aria-label="团队主页分类">
-        <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => setActiveTab('overview')}>概览</button>
-        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => setActiveTab('chat')}>聊天</button>
-        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => setActiveTab('changes')}>文件修改</button>
-        <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => setActiveTab('terminal')}>终端</button>
-        <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => setActiveTab('files')}>项目文件</button>
+        <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('overview')}>概览</button>
+        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天</button>
+        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>文件修改</button>
+        <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('terminal')}>终端</button>
+        <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('files')}>项目文件</button>
       </nav>
       <div className="team-content">
         {activeTab === 'overview' && (

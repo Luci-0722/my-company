@@ -760,6 +760,66 @@ body.resizing-sidebar {
   image-rendering: pixelated;
 }
 
+.pixel-office-control-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 4;
+  display: flex;
+  max-width: calc(100vw - 48px);
+  overflow-x: auto;
+  border: 4px solid #0b1119;
+  background: #202938;
+  box-shadow: 6px 6px 0 rgb(74 50 30 / 48%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+  transform: translateX(-50%);
+}
+
+.pixel-office-control-dock button {
+  display: grid;
+  gap: 3px;
+  min-width: 148px;
+  min-height: 64px;
+  border: 0;
+  border-right: 2px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  color: #ffffff;
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.pixel-office-control-dock button:last-child {
+  border-right: 0;
+}
+
+.pixel-office-control-dock button:hover,
+.pixel-office-control-dock button:focus-visible {
+  background: linear-gradient(180deg, #f0b446, #ca8d27);
+  color: #0b1119;
+  outline: 0;
+}
+
+.pixel-office-control-dock span {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.pixel-office-control-dock em {
+  color: #d9c8a7;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.pixel-office-control-dock button:hover em,
+.pixel-office-control-dock button:focus-visible em {
+  color: #3b2b16;
+}
+
 .pixel-office-exit {
   position: absolute;
   top: 24px;

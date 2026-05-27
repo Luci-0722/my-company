@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
 import type { ContextUsage } from './Composer';
+import type { TeamHomeTab } from './TeamHome';
 
 type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping';
@@ -66,6 +67,8 @@ type Props = {
   agentContextUsage: Record<string, ContextUsage>;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string) => void;
+  onOpenConsoleTab: (tab: TeamHomeTab) => void;
+  onOpenCompanyManagement: () => void;
   onExit: () => void;
 };
 
@@ -1531,6 +1534,8 @@ export function PixelOfficeScene({
   agentContextUsage,
   chatPanel,
   onSelectAgent,
+  onOpenConsoleTab,
+  onOpenCompanyManagement,
   onExit,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -1649,7 +1654,21 @@ export function PixelOfficeScene({
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
-      <button className="pixel-office-exit" type="button" onClick={onExit}>返回电脑桌面</button>
+      <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
+        <button type="button" onClick={() => onOpenConsoleTab('overview')}>
+          <span>项目管理</span>
+          <em>项目状态 / 文件 / 终端</em>
+        </button>
+        <button type="button" onClick={() => onOpenConsoleTab('chat')}>
+          <span>团队聊天</span>
+          <em>员工头像 / 状态 / 消息</em>
+        </button>
+        <button type="button" onClick={onOpenCompanyManagement}>
+          <span>公司管理</span>
+          <em>模型 / 员工 / 团队模版</em>
+        </button>
+      </nav>
+      <button className="pixel-office-exit" type="button" onClick={onExit}>进入控制台</button>
       {taskBoardOpen && (
         <aside className="pixel-office-task-panel">
           <button type="button" aria-label="关闭任务板" onClick={() => setTaskBoardOpen(false)}>×</button>

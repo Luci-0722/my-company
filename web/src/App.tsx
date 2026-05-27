@@ -27,6 +27,7 @@ import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
+import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
 
@@ -610,6 +611,7 @@ function App() {
   const [page, setPage] = useState<'chat' | 'settings'>('chat');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [sessionView, setSessionView] = useState<'chat' | 'office'>('chat');
+  const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readInitialSidebarCollapsed());
@@ -1303,6 +1305,13 @@ function App() {
   function openSettings(tab: SettingsTab = 'appearance') {
     setSettingsTab(tab);
     setPage('settings');
+    setSessionView('chat');
+  }
+
+  function openConsoleTab(tab: TeamHomeTab) {
+    setTeamHomeTab(tab);
+    setPage('chat');
+    setSessionView('chat');
   }
 
   const settingsPanel = page === 'settings' && (
@@ -1352,6 +1361,8 @@ function App() {
           </>
         )}
         onSelectAgent={selectOfficeAgent}
+        onOpenConsoleTab={openConsoleTab}
+        onOpenCompanyManagement={() => openSettings('appearance')}
         onExit={() => setSessionView('chat')}
       />
     );
@@ -1406,6 +1417,8 @@ function App() {
         activeAgentRunning={activeAgentRunning}
         workspacePath={defaultConversationWorkspacePath}
         scrollToBottomKey={scrollToBottomKey}
+        activeTab={teamHomeTab}
+        onActiveTabChange={setTeamHomeTab}
         onSelectAgent={setActiveAgentId}
         onEnterOffice={() => setSessionView('office')}
         onToolPermissionModeChange={setToolPermissionMode}
