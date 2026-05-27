@@ -1900,7 +1900,6 @@ export function PixelOfficeScene({
           <header className="pixel-office-chat-header">
             <div>
               <strong>{chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天'}</strong>
-              <span>动画版本中的传统会话</span>
             </div>
             <button type="button" onClick={() => setChatOpen(false)}>返回办公室</button>
           </header>
