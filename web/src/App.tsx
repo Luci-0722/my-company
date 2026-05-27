@@ -128,19 +128,32 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
 const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 
-function isAgentMessageNotice(content: string) {
+function agentMessageNoticeText(content: string) {
   try {
     const parsed = JSON.parse(content);
-    return Boolean(parsed && typeof parsed === 'object' && (parsed as { type?: unknown }).type === AGENT_MESSAGE_NOTICE_TYPE);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const notice = parsed as { type?: unknown; system_message?: unknown; instruction?: unknown };
+    if (notice.type !== AGENT_MESSAGE_NOTICE_TYPE) {
+      return null;
+    }
+    const lines = [notice.system_message, notice.instruction]
+      .map((value) => typeof value === 'string' ? value.trim() : '')
+      .filter(Boolean);
+    return lines.length > 0 ? lines.join('\n') : '收到一条 Agent 消息通知。';
   } catch {
-    return false;
+    return null;
   }
 }
 
 function normalizeMessageForTimeline(role: Message['role'], content: string) {
   const trimmed = content.trimStart();
-  if (role === 'user' && isAgentMessageNotice(trimmed)) {
-    return null;
+  if (role === 'user') {
+    const noticeText = agentMessageNoticeText(trimmed);
+    if (noticeText) {
+      return { role: 'system' as const, content: noticeText };
+    }
   }
   if (role === 'system') {
     return { role: 'system' as const, content };

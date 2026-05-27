@@ -38,10 +38,6 @@ function MarkdownContent({ content }: { content: string }) {
   );
 }
 
-function isDeliveryStatus(item: TimelineItem | undefined) {
-  return item?.kind === 'status' && item.tone === 'delivery';
-}
-
 function canMergeAssistantMessage(left: TimelineItem | undefined, right: TimelineItem | undefined) {
   return Boolean(
     left?.kind === 'message' &&
@@ -149,18 +145,10 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
     <>
       <div className="timeline" ref={timelineRef}>
         {items.map((item, index) => {
-          const nextItem = items[index + 1];
-          if (isDeliveryStatus(item) && nextItem?.kind === 'message' && nextItem.role === 'assistant') {
-            return null;
-          }
           if (isMergedAssistantContinuation(items, index)) {
             return null;
           }
           if (item.kind === 'message') {
-            const previousItem = items[index - 1];
-            const deliveryNotice = item.role === 'assistant' && previousItem?.kind === 'status' && previousItem.tone === 'delivery'
-              ? previousItem.text
-              : '';
             const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, index, item) : item;
             const hasContent = displayMessage.content.trim() !== '';
             const hasAttachments = Boolean(item.attachments?.length);
@@ -169,7 +157,6 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
             return (
               <div className={`message ${item.role}`} key={item.id}>
                 <div className="message-role">{roleLabel(item.role)}</div>
-                {deliveryNotice && <div className="message-delivery-notice">{deliveryNotice}</div>}
                 {item.attachments && item.attachments.length > 0 && (
                   <div className="message-attachments">
                     {item.attachments.map((attachment, index) => (
