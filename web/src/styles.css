@@ -2791,11 +2791,10 @@ body.resizing-sidebar {
 }
 
 .office-appearance-preview img {
-  width: 154%;
-  height: 154%;
+  width: 88px;
+  height: 88px;
   object-fit: contain;
   image-rendering: pixelated;
-  transform: translateY(12%);
 }
 
 .office-appearance-option strong {
@@ -4409,22 +4408,10 @@ body {
 }
 
 .team-agent-avatar {
-  display: grid;
-  place-items: center;
   width: 46px;
   height: 46px;
-  overflow: hidden;
-  border: 2px solid var(--pixel-ink);
-  border-radius: 4px;
-  background: #ead4ad;
-}
-
-.team-agent-avatar img {
-  width: 154%;
-  height: 154%;
   object-fit: contain;
   image-rendering: pixelated;
-  transform: translateY(12%);
 }
 
 .team-agent-name {

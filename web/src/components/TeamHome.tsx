@@ -139,11 +139,7 @@ function diffLineClass(line: string) {
 
 function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeIndex: number }) {
   const src = `/assets/office-sprites/character-${agentOfficeAppearance(agent, officeIndex)}-walking.png`;
-  return (
-    <span className="team-agent-avatar" aria-hidden="true">
-      <img alt="" src={src} />
-    </span>
-  );
+  return <img alt="" className="team-agent-avatar" src={src} />;
 }
 
 function OverviewTab({
