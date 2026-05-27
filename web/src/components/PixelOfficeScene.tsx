@@ -173,6 +173,7 @@ const IDLE_ACTION_MAX_DELAY = 2600;
 const IDLE_ACTION_DURATION = 3200;
 const ACTOR_DEPTH_BASE = 100;
 const ACTOR_LABEL_DEPTH_OFFSET = 1;
+const CHARACTER_FOOT_DEPTH_OFFSET = 70;
 const ACTOR_DRAG_DEPTH = 2400;
 const DESK_SLOT_GUIDE_DEPTH = 2300;
 const MAIL_DEPTH = 2500;
@@ -1109,7 +1110,7 @@ class OfficeScene extends Phaser.Scene {
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
     const deskDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.deskRoot.y);
-    const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.root.y);
+    const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(this.actorDepthY(actor));
     if (actor.datum.isUser && actor.motionMode === 'at-desk' && forcedDepth === undefined) {
       actor.root.setDepth(deskDepth - ACTOR_LABEL_DEPTH_OFFSET);
       actor.deskRoot.setDepth(deskDepth);
@@ -1121,6 +1122,10 @@ class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser) {
       this.worldRoot?.moveAbove(actor.root, actor.deskRoot);
     }
+  }
+
+  private actorDepthY(actor: AgentActor) {
+    return actor.sprite.visible ? actor.root.y + CHARACTER_FOOT_DEPTH_OFFSET : actor.root.y;
   }
 
   private trackActorActionTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
