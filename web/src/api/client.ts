@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -65,6 +65,17 @@ export async function loadProjectStatus(workspacePath: string): Promise<ProjectS
 export async function loadProjectFiles(workspacePath: string, path = '.'): Promise<ProjectFilesPayload> {
   const query = new URLSearchParams({ workspace_path: workspacePath, path });
   return request<ProjectFilesPayload>(`/api/project-files?${query.toString()}`);
+}
+
+export async function runProjectTerminalCommand(workspacePath: string, cwd: string, command: string): Promise<ProjectTerminalRunPayload> {
+  return request<ProjectTerminalRunPayload>('/api/project-terminal/run', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspace_path: workspacePath,
+      cwd,
+      command,
+    }),
+  });
 }
 
 export type ChannelSettings = {

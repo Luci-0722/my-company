@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -10,12 +11,22 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
 const projectFilePreviewLimit = 256 * 1024
+const projectTerminalOutputLimit = 256 * 1024
+const projectTerminalCwdMarker = "\n__NOCODE_TERMINAL_CWD__="
+const projectTerminalStatusMarker = "__NOCODE_TERMINAL_STATUS__="
+
+type projectTerminalRunRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+	CWD           string `json:"cwd"`
+	Command       string `json:"command"`
+}
 
 func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Request) {
 	workspace, err := cleanWorkspacePath(r.URL.Query().Get("workspace_path"))
@@ -69,13 +80,57 @@ func (s *Server) handleCompatProjectFiles(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"path":      cleanRelative,
-		"type":      "file",
-		"size":      info.Size(),
+		"path":       cleanRelative,
+		"type":       "file",
+		"size":       info.Size(),
 		"modifiedAt": info.ModTime().UTC(),
-		"preview":   preview,
-		"truncated": truncated,
-		"binary":    binary,
+		"preview":    preview,
+		"truncated":  truncated,
+		"binary":     binary,
+	})
+}
+
+func (s *Server) handleCompatProjectTerminalRun(w http.ResponseWriter, r *http.Request) {
+	var payload projectTerminalRunRequest
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	commandText := strings.TrimSpace(payload.Command)
+	if commandText == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("command is required"))
+		return
+	}
+	cwd, cleanCWD, err := terminalWorkingDirectory(workspace, payload.CWD)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	output, exitCode, nextCWD, err := runProjectTerminalCommand(r.Context(), workspace, cwd, commandText)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if strings.TrimSpace(nextCWD) == "" {
+		nextCWD = cwd
+	}
+	cleanNextCWD, err := relativeWorkspacePath(workspace, nextCWD)
+	if err != nil {
+		cleanNextCWD = cleanCWD
+		nextCWD = cwd
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"workspacePath": workspace,
+		"cwd":           cleanNextCWD,
+		"absoluteCwd":   nextCWD,
+		"command":       commandText,
+		"output":        output,
+		"exitCode":      exitCode,
 	})
 }
 
@@ -98,6 +153,46 @@ func cleanWorkspacePath(value string) (string, error) {
 	return filepath.Clean(absolute), nil
 }
 
+func terminalWorkingDirectory(workspace string, cwd string) (string, string, error) {
+	trimmed := strings.TrimSpace(cwd)
+	if trimmed == "" || trimmed == "." {
+		return workspace, ".", nil
+	}
+	if filepath.IsAbs(trimmed) {
+		relative, err := relativeWorkspacePath(workspace, trimmed)
+		if err != nil {
+			return "", "", err
+		}
+		return filepath.Clean(trimmed), relative, nil
+	}
+	target, cleanRelative, err := safeWorkspacePath(workspace, trimmed)
+	if err != nil {
+		return "", "", err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return "", "", err
+	}
+	if !info.IsDir() {
+		return "", "", fmt.Errorf("cwd must be a directory")
+	}
+	return target, cleanRelative, nil
+}
+
+func relativeWorkspacePath(workspace string, target string) (string, error) {
+	relative, err := filepath.Rel(workspace, filepath.Clean(target))
+	if err != nil {
+		return "", err
+	}
+	if relative == "." {
+		return ".", nil
+	}
+	if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("cwd must stay inside workspace")
+	}
+	return filepath.ToSlash(relative), nil
+}
+
 func safeWorkspacePath(workspace string, relativePath string) (string, string, error) {
 	cleanRelative := filepath.Clean(strings.TrimSpace(relativePath))
 	if cleanRelative == "." || cleanRelative == "" {
@@ -115,6 +210,66 @@ func safeWorkspacePath(workspace string, relativePath string) (string, string, e
 		return "", "", fmt.Errorf("path must stay inside workspace")
 	}
 	return target, filepath.ToSlash(relative), nil
+}
+
+func runProjectTerminalCommand(ctx context.Context, workspace string, cwd string, commandText string) (string, int, string, error) {
+	commandContext, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	shell := "/bin/sh"
+	args := []string{"-lc", commandText + "\nterminal_status=$?\nprintf '" + projectTerminalCwdMarker + "%s\\n" + projectTerminalStatusMarker + "%s\\n' \"$PWD\" \"$terminal_status\"\n"}
+	if _, err := os.Stat(shell); err != nil {
+		shell = "cmd"
+		args = []string{"/C", commandText}
+	}
+	command := exec.CommandContext(commandContext, shell, args...)
+	command.Dir = cwd
+	outputBytes, err := command.CombinedOutput()
+	if commandContext.Err() == context.DeadlineExceeded {
+		return trimTerminalOutput(string(outputBytes) + "\n命令执行超过 60 秒，已终止。"), 124, cwd, nil
+	}
+	output, nextCWD, exitCode := parseProjectTerminalOutput(string(outputBytes), cwd)
+	if err != nil && nextCWD == "" {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			return trimTerminalOutput(output), exitErr.ExitCode(), cwd, nil
+		}
+		return "", 0, "", err
+	}
+	cleanNextCWD, cleanErr := relativeWorkspacePath(workspace, nextCWD)
+	if cleanErr != nil {
+		return trimTerminalOutput(output + "\n当前目录已离开项目工作目录，已回到项目根目录。"), exitCode, workspace, nil
+	}
+	if cleanNextCWD == "" {
+		return trimTerminalOutput(output), exitCode, workspace, nil
+	}
+	return trimTerminalOutput(output), exitCode, nextCWD, nil
+}
+
+func parseProjectTerminalOutput(output string, fallbackCWD string) (string, string, int) {
+	markerIndex := strings.LastIndex(output, projectTerminalCwdMarker)
+	if markerIndex < 0 {
+		return output, fallbackCWD, 0
+	}
+	body := output[:markerIndex]
+	trailer := output[markerIndex+len(projectTerminalCwdMarker):]
+	lines := strings.SplitN(trailer, "\n", 2)
+	nextCWD := strings.TrimSpace(lines[0])
+	statusText := ""
+	if len(lines) > 1 {
+		statusLine := strings.TrimSpace(strings.SplitN(lines[1], "\n", 2)[0])
+		statusText = strings.TrimPrefix(statusLine, projectTerminalStatusMarker)
+	}
+	exitCode := 0
+	if parsed, err := strconv.Atoi(statusText); err == nil {
+		exitCode = parsed
+	}
+	return body, nextCWD, exitCode
+}
+
+func trimTerminalOutput(output string) string {
+	if len(output) <= projectTerminalOutputLimit {
+		return output
+	}
+	return output[len(output)-projectTerminalOutputLimit:]
 }
 
 func readGitStatus(ctx context.Context, workspace string) map[string]any {

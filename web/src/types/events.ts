@@ -97,6 +97,15 @@ export type ProjectFilesPayload = {
   binary?: boolean;
 };
 
+export type ProjectTerminalRunPayload = {
+  workspacePath: string;
+  cwd: string;
+  absoluteCwd: string;
+  command: string;
+  output: string;
+  exitCode: number;
+};
+
 export type ChannelConnection = {
   id: string;
   label: string;

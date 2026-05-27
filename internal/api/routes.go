@@ -55,6 +55,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
 	mux.HandleFunc("GET /api/project-status", s.handleCompatProjectStatus)
 	mux.HandleFunc("GET /api/project-files", s.handleCompatProjectFiles)
+	mux.HandleFunc("POST /api/project-terminal/run", s.handleCompatProjectTerminalRun)
 }
 
 // registerChannelRoutes 注册渠道相关兼容 API。

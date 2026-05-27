@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
-import { loadProjectFiles, loadProjectStatus } from '../api/client';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { loadProjectFiles, loadProjectStatus, runProjectTerminalCommand } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
-import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, TimelineItem, ToolPermissionMode } from '../types/events';
+import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
-type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'files';
+type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
+
+type TerminalEntry = {
+  id: string;
+  command: string;
+  cwd: string;
+  output: string;
+  exitCode: number;
+  status: 'running' | 'done' | 'error';
+};
 
 type Props = {
   conversation: Conversation | null;
@@ -459,6 +468,90 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   );
 }
 
+function terminalPromptPath(workspacePath: string, cwd: string) {
+  const projectName = projectNameFromPath(workspacePath);
+  return cwd === '.' || !cwd ? projectName : `${projectName}/${cwd}`;
+}
+
+function TerminalTab({ workspacePath }: { workspacePath: string }) {
+  const [cwd, setCWD] = useState('.');
+  const [command, setCommand] = useState('pwd');
+  const [entries, setEntries] = useState<TerminalEntry[]>([]);
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    setCWD('.');
+    setCommand('pwd');
+    setEntries([]);
+    setRunning(false);
+  }, [workspacePath]);
+
+  async function submitCommand(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = command.trim();
+    if (!workspacePath || !trimmed || running) {
+      return;
+    }
+    const id = `${Date.now()}-${entries.length}`;
+    const startedCWD = cwd;
+    setEntries((current) => [
+      ...current,
+      { id, command: trimmed, cwd: startedCWD, output: '', exitCode: 0, status: 'running' },
+    ]);
+    setCommand('');
+    setRunning(true);
+    try {
+      const result: ProjectTerminalRunPayload = await runProjectTerminalCommand(workspacePath, startedCWD, trimmed);
+      setCWD(result.cwd || '.');
+      setEntries((current) => current.map((entry) => entry.id === id
+        ? { ...entry, output: result.output || '', exitCode: result.exitCode, status: 'done' }
+        : entry));
+    } catch (caught) {
+      setEntries((current) => current.map((entry) => entry.id === id
+        ? { ...entry, output: caught instanceof Error ? caught.message : String(caught), exitCode: 1, status: 'error' }
+        : entry));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <section className="team-terminal-panel">
+      <header className="team-terminal-header">
+        <strong>终端</strong>
+        <span>{workspacePath ? `pwd: ${cwd === '.' ? workspacePath : `${workspacePath}/${cwd}`}` : '未选择工作目录'}</span>
+      </header>
+      <div className="team-terminal-output" aria-label="终端输出">
+        {entries.length === 0 && (
+          <div className="team-terminal-empty">默认工作目录为当前项目。输入命令后按 Enter 执行。</div>
+        )}
+        {entries.map((entry) => (
+          <article className="team-terminal-entry" key={entry.id}>
+            <div className="team-terminal-command">
+              <span>{terminalPromptPath(workspacePath, entry.cwd)} $</span>
+              <strong>{entry.command}</strong>
+            </div>
+            <pre className={entry.exitCode === 0 ? '' : 'error'}>
+              {entry.status === 'running' ? '运行中...' : entry.output || '(无输出)'}
+            </pre>
+          </article>
+        ))}
+      </div>
+      <form className="team-terminal-input" onSubmit={submitCommand}>
+        <span>{terminalPromptPath(workspacePath, cwd)} $</span>
+        <input
+          value={command}
+          disabled={!workspacePath || running}
+          onChange={(event) => setCommand(event.target.value)}
+          placeholder={workspacePath ? '输入命令...' : '先选择项目'}
+          aria-label="终端命令"
+        />
+        <button type="submit" disabled={!workspacePath || running || !command.trim()}>{running ? '执行中' : '执行'}</button>
+      </form>
+    </section>
+  );
+}
+
 export function TeamHome({
   conversation,
   items,
@@ -530,6 +623,7 @@ export function TeamHome({
         <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => setActiveTab('overview')}>概览</button>
         <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => setActiveTab('chat')}>聊天</button>
         <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => setActiveTab('changes')}>文件修改</button>
+        <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => setActiveTab('terminal')}>终端</button>
         <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => setActiveTab('files')}>项目文件</button>
       </nav>
       <div className="team-content">
@@ -566,6 +660,7 @@ export function TeamHome({
           />
         )}
         {activeTab === 'changes' && <ChangesTab items={items} />}
+        {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
       </div>
     </main>
