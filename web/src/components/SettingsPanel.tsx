@@ -749,7 +749,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
-      setMessage('人才设置已保存');
+      setMessage('员工模版设置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1039,6 +1039,49 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return values?.length || 0;
   }
 
+  function headerSaveControl() {
+    switch (tab) {
+      case 'model':
+        return (
+          <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim()}>
+            {saving ? '保存中...' : '保存模型配置'}
+          </button>
+        );
+      case 'agents':
+        return (
+          <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
+            {agentSaving ? '保存中...' : '保存员工模版'}
+          </button>
+        );
+      case 'teams':
+        return (
+          <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving}>
+            {teamSaving ? '保存中...' : '保存团队模版'}
+          </button>
+        );
+      case 'channels':
+        return (
+          <button className="primary-button" type="submit" disabled={channelSaving}>
+            {channelSaving ? '保存中...' : '保存渠道设置'}
+          </button>
+        );
+      case 'proxy':
+        return (
+          <button className="primary-button" type="submit" disabled={proxySaving}>
+            {proxySaving ? '保存中...' : '保存代理设置'}
+          </button>
+        );
+      case 'mcp':
+        return (
+          <button className="primary-button" type="submit" disabled={mcpSaving}>
+            {mcpSaving ? '保存中...' : '保存 MCP 设置'}
+          </button>
+        );
+      default:
+        return null;
+    }
+  }
+
   return (
     <div className="settings-page">
       <form className="settings-panel" onSubmit={submitSettingsForm}>
@@ -1050,9 +1093,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             </button>
             <h2>设置</h2>
           </div>
-          <button className="ghost-button" type="button" onClick={onClose}>
-            关闭
-          </button>
+          {headerSaveControl()}
         </div>
 
         <div className="settings-body">
@@ -1155,7 +1196,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 <section className="model-default-section" aria-label="全局默认模型">
                   <div>
                     <h4>全局默认</h4>
-                    <p>人才未单独配置模型或思考时使用这里的设置。</p>
+                    <p>员工模版未单独配置模型或思考时使用这里的设置。</p>
                   </div>
                   <div className="model-default-controls">
                     <label className="field">
@@ -1393,11 +1434,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 {error && <div className="settings-error">{error}</div>}
                 {message && <div className="settings-message">{message}</div>}
 
-                <div className="settings-actions">
-                  <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim()}>
-                    {saving ? '保存中...' : '保存模型设置'}
-                  </button>
-                </div>
               </div>
             )}
 
@@ -1431,8 +1467,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           type="button"
                           onClick={() => setDeleteConfirmation({ kind: 'agent', id: agent.id, name: agent.name })}
                           disabled={agent.builtIn || agentSettings.items.length <= 1}
-                          aria-label={`删除人才 ${agent.name}`}
-                          title="删除人才"
+                          aria-label={`删除员工模版 ${agent.name}`}
+                          title="删除员工模版"
                         >
                           <svg viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
@@ -1495,11 +1531,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         ))}
                       </div>
 
-                      <div className="settings-actions">
-                        <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
-                          {agentSaving ? '保存中...' : '保存人才设置'}
-                        </button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -1599,9 +1630,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                         <article className="config-summary-card">
                           <div className="config-summary-main">
-                            <span className="config-summary-title">人才配置</span>
+                            <span className="config-summary-title">员工配置</span>
                             <em>入口：{activeTeamEntranceAgent?.name || activeTeamConfig.defaultAgentType || '未设置'}</em>
-                            <p>{activeTeamMemberNames.length > 0 ? activeTeamMemberNames.join('、') : '未添加人才类型'}</p>
+                            <p>{activeTeamMemberNames.length > 0 ? activeTeamMemberNames.join('、') : '未添加员工模版'}</p>
                           </div>
                           <button className="secondary-button" type="button" onClick={() => setTeamConfigDialog('members')}>
                             配置
@@ -1609,11 +1640,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         </article>
                       </div>
 
-                      <div className="settings-actions">
-                        <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving}>
-                          {teamSaving ? '保存中...' : '保存团队模版设置'}
-                        </button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -1696,11 +1722,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 {error && <div className="settings-error">{error}</div>}
                 {message && <div className="settings-message">{message}</div>}
 
-                <div className="settings-actions">
-                  <button className="primary-button" type="submit" disabled={proxySaving}>
-                    {proxySaving ? '保存中...' : '保存代理设置'}
-                  </button>
-                </div>
               </div>
             )}
 
@@ -1884,9 +1905,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <button className="secondary-button" type="button" onClick={() => removeMcpServer(activeMcp.name)}>
                           删除服务器
                         </button>
-                        <button className="primary-button" type="submit" disabled={mcpSaving}>
-                          {mcpSaving ? '保存中...' : '保存 MCP 设置'}
-                        </button>
                       </div>
                     </div>
                   ) : (
@@ -1935,7 +1953,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         )}
         {activeAgentConfig && agentConfigDialog && (
           <div className="prompt-editor-backdrop">
-            <section className="config-editor-dialog agent-config-dialog" aria-label="配置人才">
+            <section className="config-editor-dialog agent-config-dialog" aria-label="配置员工模版">
               <div className="prompt-editor-header">
                 <div>
                   <h3>{agentConfigDialog === 'basic' ? '基础信息' : '模型设置'}</h3>
@@ -2074,7 +2092,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             <section className="config-editor-dialog" aria-label="配置团队模版">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>{teamConfigDialog === 'identity' ? '我的身份' : teamConfigDialog === 'details' ? '团队说明' : '人才配置'}</h3>
+                  <h3>{teamConfigDialog === 'identity' ? '我的身份' : teamConfigDialog === 'details' ? '团队说明' : '员工配置'}</h3>
                   <span>{activeTeamConfig.name}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setTeamConfigDialog(null)}>
@@ -2138,7 +2156,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         value={activeTeamConfig.collaborationProtocol || ''}
                         onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
                         disabled={activeTeamConfig.builtIn}
-                        placeholder="描述团队成员如何分工、何时招聘其他人才、如何同步结果。"
+                        placeholder="描述团队成员如何分工、何时招聘其他员工、如何同步结果。"
                       />
                     </label>
                   </>
@@ -2147,7 +2165,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 {teamConfigDialog === 'members' && (
                   <>
                     <label className="field">
-                      <span>入口人才</span>
+                      <span>入口员工模版</span>
                       <select value={activeTeamConfig.defaultAgentType} onChange={(event) => updateActiveTeam({ defaultAgentType: event.target.value })} disabled={activeTeamConfig.builtIn}>
                         {activeTeamConfig.agentTypes.map((member) => {
                           const agent = agentSettings.items.find((item) => item.id === member.type);
@@ -2179,9 +2197,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                     {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
                       <label className="field">
-                        <span>添加人才类型</span>
+                        <span>添加员工模版</span>
                         <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
-                          <option value="">选择人才类型</option>
+                          <option value="">选择员工模版</option>
                           {availableTeamAgents.map((agent) => (
                             <option key={agent.id} value={agent.id}>{agent.name}</option>
                           ))}
