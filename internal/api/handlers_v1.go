@@ -32,7 +32,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	participant, err := manager.InitialParticipant(r.Context(), conversationTeam, now)
+	participants, err := manager.InitialParticipants(r.Context(), conversationTeam, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -42,7 +42,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		Title:         defaultString(req.Title, conversationTeam.Name),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
-		Participants:  []domain.ConversationAgent{participant},
+		Participants:  participants,
 		WorkspacePath: req.WorkspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,

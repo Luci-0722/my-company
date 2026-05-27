@@ -40,7 +40,7 @@ func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {
 	}
 }
 
-func TestInitialParticipantCopiesAgentAppearance(t *testing.T) {
+func TestInitialParticipantsCopiesAgentAppearance(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
@@ -51,16 +51,57 @@ func TestInitialParticipantCopiesAgentAppearance(t *testing.T) {
 		t.Fatalf("SaveSettings() error = %v", err)
 	}
 
-	participant, err := New(mem).InitialParticipant(ctx, domain.ConversationTeam{
+	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
 		ID:               "product",
 		Name:             "产品团队",
 		DefaultAgentType: "main",
 		AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
 	}, time.Now().UTC())
 	if err != nil {
-		t.Fatalf("InitialParticipant() error = %v", err)
+		t.Fatalf("InitialParticipants() error = %v", err)
 	}
-	if participant.Appearance != "style-06" {
-		t.Fatalf("参与者没有继承员工形象: %#v", participant)
+	if len(participants) != 1 {
+		t.Fatalf("参与者数量 = %d, want 1", len(participants))
+	}
+	if participants[0].Appearance != "style-06" {
+		t.Fatalf("参与者没有继承员工形象: %#v", participants[0])
+	}
+}
+
+func TestInitialParticipantsCreatesEveryTeamAgentWithDefaultFirst(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "主 Agent", Enabled: true, Description: "入口"},
+		{ID: "explore", Name: "探索 Agent", Enabled: true, Description: "探索"},
+		{ID: "verify", Name: "验证 Agent", Enabled: true, Description: "验证"},
+	}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+
+	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
+		ID:               "dev",
+		Name:             "开发团队",
+		DefaultAgentType: "main",
+		AgentTypes: []domain.TeamAgentConfig{
+			{Type: "explore"},
+			{Type: "main"},
+			{Type: "verify"},
+		},
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("InitialParticipants() error = %v", err)
+	}
+	if len(participants) != 3 {
+		t.Fatalf("参与者数量 = %d, want 3: %#v", len(participants), participants)
+	}
+	gotTypes := []string{participants[0].Type, participants[1].Type, participants[2].Type}
+	wantTypes := []string{"main", "explore", "verify"}
+	for index := range wantTypes {
+		if gotTypes[index] != wantTypes[index] {
+			t.Fatalf("参与者顺序 = %#v, want %#v", gotTypes, wantTypes)
+		}
 	}
 }

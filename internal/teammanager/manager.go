@@ -83,13 +83,22 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 	}, nil
 }
 
-// InitialParticipant 创建会话的入口参与者。
-func (m Manager) InitialParticipant(ctx context.Context, team domain.ConversationTeam, now time.Time) (domain.ConversationAgent, error) {
-	config, err := agentmanager.New(m.store).FindEnabled(ctx, team.DefaultAgentType)
-	if err != nil {
-		return domain.ConversationAgent{}, err
+// InitialParticipants 按团队配置创建会话的初始参与者，默认 Agent 排在首位。
+func (m Manager) InitialParticipants(ctx context.Context, team domain.ConversationTeam, now time.Time) ([]domain.ConversationAgent, error) {
+	orderedTypes := initialAgentTypes(team)
+	if len(orderedTypes) == 0 {
+		return nil, fmt.Errorf("team has no initial Agent: %s", team.ID)
 	}
-	return NewParticipant(config, nil, now), nil
+	agentManager := agentmanager.New(m.store)
+	participants := make([]domain.ConversationAgent, 0, len(orderedTypes))
+	for _, agentType := range orderedTypes {
+		config, err := agentManager.FindEnabled(ctx, agentType)
+		if err != nil {
+			return nil, err
+		}
+		participants = append(participants, NewParticipant(config, participants, now))
+	}
+	return participants, nil
 }
 
 // NewParticipant 从 Agent 类型配置招聘一个新的会话参与者。
@@ -129,6 +138,25 @@ func hasAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
 		}
 	}
 	return false
+}
+
+func initialAgentTypes(team domain.ConversationTeam) []string {
+	seen := map[string]bool{}
+	ordered := make([]string, 0, len(team.AgentTypes))
+	defaultAgentType := strings.TrimSpace(team.DefaultAgentType)
+	if defaultAgentType != "" {
+		ordered = append(ordered, defaultAgentType)
+		seen[defaultAgentType] = true
+	}
+	for _, item := range team.AgentTypes {
+		agentType := strings.TrimSpace(item.Type)
+		if agentType == "" || seen[agentType] {
+			continue
+		}
+		ordered = append(ordered, agentType)
+		seen[agentType] = true
+	}
+	return ordered
 }
 
 func shortParticipantID(agentType string) string {

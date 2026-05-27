@@ -50,7 +50,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	participant, err := manager.InitialParticipant(r.Context(), conversationTeam, now)
+	participants, err := manager.InitialParticipants(r.Context(), conversationTeam, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -60,7 +60,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		Title:         defaultString(req.Title, conversationTeam.Name),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
-		Participants:  []domain.ConversationAgent{participant},
+		Participants:  participants,
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,

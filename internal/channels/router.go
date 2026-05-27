@@ -209,13 +209,13 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	}
 
 	now := time.Now().UTC()
-	conversationTeam, participant := r.defaultConversationTeam(ctx, now)
+	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
-		Participants:  []domain.ConversationAgent{participant},
+		Participants:  participants,
 		WorkspacePath: resolvedWorkspace,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -330,41 +330,43 @@ func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {
 
 func (r *Router) newChannelConversation(ctx context.Context, message ChannelMessage, workspacePath string) domain.Conversation {
 	now := time.Now().UTC()
-	conversationTeam, participant := r.defaultConversationTeam(ctx, now)
+	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
 	return domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
-		Participants:  []domain.ConversationAgent{participant},
+		Participants:  participants,
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
 }
 
-func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, domain.ConversationAgent) {
+func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent) {
 	manager := teammanager.New(r.store)
 	config, err := manager.Resolve(ctx, "")
 	if err == nil {
 		if team, err := manager.ConversationTeamFromConfig(ctx, config); err == nil {
-			if participant, err := manager.InitialParticipant(ctx, team, now); err == nil {
-				return team, participant
+			if participants, err := manager.InitialParticipants(ctx, team, now); err == nil {
+				return team, participants
 			}
 		}
 	}
-	return domain.ConversationTeam{
-			ID:                    "dev",
-			Name:                  "开发团队",
-			CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
-			DefaultAgentType:      "main",
-			AgentTypes:            []domain.TeamAgentConfig{{Type: "main"}},
-		}, domain.ConversationAgent{
-			ID:       "main",
-			Type:     "main",
-			Name:     "Main",
-			JoinedAt: now,
-		}
+	fallbackTeam := domain.ConversationTeam{
+		ID:                    "dev",
+		Name:                  "开发团队",
+		CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
+		DefaultAgentType:      "main",
+		AgentTypes:            []domain.TeamAgentConfig{{Type: "main"}},
+	}
+	fallbackParticipants := []domain.ConversationAgent{{
+		ID:       "main",
+		Type:     "main",
+		Name:     "Main",
+		JoinedAt: now,
+	}}
+	return fallbackTeam, fallbackParticipants
 }
 
 func newChannelUserMessage(conversationID domain.ID, agentID string, text string) domain.Message {
