@@ -798,8 +798,8 @@ function App() {
       });
   }, [activeId]);
 
-  async function startConversation(workspacePath: string, teamId = defaultTeamId) {
-    const conversation = await createConversation(workspacePath, teamId);
+  async function startConversation(workspacePath: string, teamId = defaultTeamId, title = '') {
+    const conversation = await createConversation(workspacePath, teamId, title);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
@@ -1278,7 +1278,7 @@ function App() {
         teams={teamOptions}
         defaultTeamId={defaultTeamId}
         onCancel={() => setNewConversationOpen(false)}
-        onCreate={(workspacePath, teamId) => startConversation(workspacePath, teamId).catch((caught) => setError(String(caught)))}
+        onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
       {error && <div className="team-floating-error">{error}</div>}

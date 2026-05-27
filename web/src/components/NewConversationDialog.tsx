@@ -8,7 +8,7 @@ type Props = {
   teams: TeamConfig[];
   defaultTeamId: string;
   onCancel: () => void;
-  onCreate: (workspacePath: string, teamId: string) => void;
+  onCreate: (workspacePath: string, teamId: string, title: string) => void;
   onPickDirectory: (initialPath: string) => Promise<string | null>;
 };
 
@@ -18,6 +18,7 @@ function pathLabel(path: string): string {
 }
 
 export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, teams, defaultTeamId, onCancel, onCreate, onPickDirectory }: Props) {
+  const [teamName, setTeamName] = useState('');
   const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
   const [teamId, setTeamId] = useState(defaultTeamId);
   const [picking, setPicking] = useState(false);
@@ -25,6 +26,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
 
   useEffect(() => {
     if (open) {
+      setTeamName('');
       setWorkspacePath(defaultWorkspacePath);
       setTeamId(defaultTeamId || teams[0]?.id || '');
       setPickError(null);
@@ -48,6 +50,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   }
 
   const selectedPath = workspacePath.trim();
+  const selectedTeamName = teamName.trim();
   const selectedTeamId = teamId.trim() || defaultTeamId || teams[0]?.id || '';
   const canCreate = selectedPath.length > 0 && selectedTeamId.length > 0;
 
@@ -77,7 +80,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         onSubmit={(event) => {
           event.preventDefault();
           if (canCreate) {
-            onCreate(selectedPath, selectedTeamId);
+            onCreate(selectedPath, selectedTeamId, selectedTeamName);
           }
         }}
       >
@@ -88,6 +91,17 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
           </button>
         </div>
         <div className="dialog-body">
+          <section className="project-section">
+            <label htmlFor="conversation-title">团队名称</label>
+            <input
+              id="conversation-title"
+              value={teamName}
+              onChange={(event) => setTeamName(event.target.value)}
+              placeholder="例如：AI 产品开发团队"
+              maxLength={80}
+              autoFocus
+            />
+          </section>
           <section className="project-section">
             <label htmlFor="conversation-team">团队模版</label>
             <select
@@ -109,7 +123,6 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
                 onChange={(event) => setWorkspacePath(event.target.value)}
                 placeholder="/Users/name/Projects/example"
                 spellCheck={false}
-                autoFocus
               />
               <button className="secondary-button" type="button" onClick={chooseDirectory} disabled={picking}>
                 {picking ? '选择中' : '选择目录'}

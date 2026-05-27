@@ -1603,6 +1603,7 @@ export function PixelOfficeScene({
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
+  const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
@@ -1698,7 +1699,7 @@ export function PixelOfficeScene({
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
       <section className="pixel-office-company-card" aria-label="当前公司状态">
-        <strong>Agent Teams</strong>
+        <strong>{currentDisplayName}</strong>
         <span>{currentProjectName} · {currentTeamName}</span>
       </section>
       <nav className="pixel-office-quick-actions" aria-label="办公室团队入口">
