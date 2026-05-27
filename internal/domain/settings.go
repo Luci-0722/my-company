@@ -73,6 +73,7 @@ type AgentConfig struct {
 	Toolbox         AgentToolboxConfig `json:"toolbox" yaml:"toolbox"`
 	ModelName       string             `json:"modelName" yaml:"modelName"`
 	ReasoningEffort string             `json:"reasoningEffort" yaml:"reasoningEffort"`
+	Appearance      string             `json:"appearance" yaml:"appearance"`
 }
 
 // PromptSource 描述需要合并进系统提示词的 Markdown 文件。

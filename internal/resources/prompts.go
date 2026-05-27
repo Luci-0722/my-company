@@ -14,11 +14,11 @@ func DefaultAgentConfigs() []domain.AgentConfig {
 		definitionByID[definition.ID] = definition
 	}
 	return []domain.AgentConfig{
-		defaultDefinitionAgent("main", "Main", "Main", definitionByID),
-		defaultDefinitionAgent("explorer", "Explorer", "Explore", definitionByID),
-		defaultDefinitionAgent("plan", "Plan", "Plan", definitionByID),
-		defaultDefinitionAgent("general-purpose", "general-purpose", "general-purpose", definitionByID),
-		defaultDefinitionAgent("verification", "verification", "verification", definitionByID),
+		defaultDefinitionAgent("main", "Main", "Main", "style-01", definitionByID),
+		defaultDefinitionAgent("explorer", "Explorer", "Explore", "style-02", definitionByID),
+		defaultDefinitionAgent("plan", "Plan", "Plan", "style-03", definitionByID),
+		defaultDefinitionAgent("general-purpose", "general-purpose", "general-purpose", "style-04", definitionByID),
+		defaultDefinitionAgent("verification", "verification", "verification", "style-05", definitionByID),
 	}
 }
 
@@ -27,7 +27,7 @@ func BuiltInAgentConfigs() []domain.AgentConfig {
 	return DefaultAgentConfigs()
 }
 
-func defaultDefinitionAgent(id string, name string, definitionID string, definitions map[string]AgentDefinition) domain.AgentConfig {
+func defaultDefinitionAgent(id string, name string, definitionID string, appearance string, definitions map[string]AgentDefinition) domain.AgentConfig {
 	definition := definitions[definitionID]
 	return domain.AgentConfig{
 		ID:           id,
@@ -45,6 +45,7 @@ func defaultDefinitionAgent(id string, name string, definitionID string, definit
 			Skills:     cloneStringList(definition.Skills),
 			MCPServers: cloneStringList(definition.MCPServers),
 		},
+		Appearance: appearance,
 	}
 }
 

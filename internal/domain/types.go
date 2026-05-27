@@ -113,6 +113,8 @@ type ConversationAgent struct {
 	Name string `json:"name"`
 	// Description 是该实例的能力说明。
 	Description string `json:"description,omitempty"`
+	// Appearance 是该实例在像素办公室里使用的形象。
+	Appearance string `json:"appearance,omitempty"`
 	// JoinedAt 记录该 Agent 加入会话的时间。
 	JoinedAt time.Time `json:"joinedAt"`
 }

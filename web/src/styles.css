@@ -5858,6 +5858,12 @@ button.composer-stop:not(:disabled):hover {
   min-width: 0;
 }
 
+.config-summary-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .config-summary-title {
   color: var(--pixel-ink);
   font-size: 15px;

@@ -45,6 +45,7 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		item := &req.Items[index]
 		item.ID = strings.TrimSpace(item.ID)
 		item.Name = strings.TrimSpace(item.Name)
+		item.Appearance = strings.TrimSpace(item.Appearance)
 		if item.ID == "" || item.Name == "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Agent id and name are required"))
 			return

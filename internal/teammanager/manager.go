@@ -99,6 +99,7 @@ func NewParticipant(config domain.AgentConfig, existing []domain.ConversationAge
 		Type:        config.ID,
 		Name:        uniqueParticipantName(existing),
 		Description: config.Description,
+		Appearance:  config.Appearance,
 		JoinedAt:    now,
 	}
 }
