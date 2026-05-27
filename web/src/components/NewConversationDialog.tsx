@@ -89,7 +89,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         </div>
         <div className="dialog-body">
           <section className="project-section">
-            <label htmlFor="conversation-team">团队</label>
+            <label htmlFor="conversation-team">团队模版</label>
             <select
               id="conversation-team"
               value={selectedTeamId}

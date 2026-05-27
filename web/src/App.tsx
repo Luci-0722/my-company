@@ -25,6 +25,7 @@ import { ConversationList } from './components/ConversationList';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
+import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import packageInfo from '../package.json';
@@ -607,6 +608,7 @@ function App() {
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings'>('chat');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [sessionView, setSessionView] = useState<'chat' | 'office'>('chat');
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sidebarWidth, setSidebarWidth] = useState(() => readInitialSidebarWidth());
@@ -1298,11 +1300,17 @@ function App() {
     setSidebarWidth((current) => (current <= SIDEBAR_MIN_WIDTH ? SIDEBAR_DEFAULT_WIDTH : current));
   }
 
+  function openSettings(tab: SettingsTab = 'appearance') {
+    setSettingsTab(tab);
+    setPage('settings');
+  }
+
   const settingsPanel = page === 'settings' && (
     <SettingsPanel
       chatFontSize={chatFontSize}
       onChatFontSizeChange={setChatFontSize}
       onClose={() => setPage('chat')}
+      initialTab={settingsTab}
       onSaved={(settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
       }}
@@ -1358,7 +1366,7 @@ function App() {
           onCreate={() => setNewConversationOpen(true)}
           onSelect={selectConversation}
           onDelete={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
-          onOpenSettings={() => setPage('settings')}
+          onOpenSettings={openSettings}
           appVersion={packageInfo.version}
         />
       )}

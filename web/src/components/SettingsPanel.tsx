@@ -5,7 +5,7 @@ import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '', appearance: 'style-01' };
 
-type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
+export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 
@@ -133,13 +133,14 @@ type Props = {
   chatFontSize: number;
   onChatFontSizeChange: (size: number) => void;
   onClose: () => void;
+  initialTab: SettingsTab;
   onSaved: (settings: ModelSettings) => void;
   onAgentsSaved: (settings: AgentSettings) => void;
   onTeamsSaved: (settings: TeamSettings) => void;
 };
 
-export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
-  const [tab, setTab] = useState<SettingsTab>('appearance');
+export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
   const [providerName, setProviderName] = useState('custom');
@@ -886,7 +887,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
       savedTeamRef.current = JSON.stringify(settings);
       setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
       onTeamsSaved(settings);
-      setMessage('团队设置已保存');
+      setMessage('团队模版设置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1022,6 +1023,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
   const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置工作指导';
 
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
   function capabilityEnabled(values: string[] | undefined, name: string) {
     const enabled = values || [];
     return enabled.includes('*') || enabled.includes(name);
@@ -1066,7 +1071,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
               onClick={() => { setTab('model'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              <span>模型</span>
+              <span>模型配置</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'agents' ? ' active' : ''}`}
@@ -1074,7 +1079,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
               onClick={() => { setTab('agents'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-              <span>人才池</span>
+              <span>员工模版</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'teams' ? ' active' : ''}`}
@@ -1082,7 +1087,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
               onClick={() => { setTab('teams'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 21a5 5 0 0 1 10 0M13 21a4 4 0 0 1 8 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              <span>团队</span>
+              <span>团队模版</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'proxy' ? ' active' : ''}`}
@@ -1398,7 +1403,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
 
             {tab === 'agents' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">人才池</h3>
+                <h3 className="settings-section-title">员工模版</h3>
                 <p className="settings-section-desc">管理可招聘类型的工作指导、模型和工具箱。</p>
 
                 <div className="provider-settings-layout">
@@ -1506,8 +1511,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
 
             {tab === 'teams' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">团队配置</h3>
-                <p className="settings-section-desc">选择新建会话默认使用的团队，并用人才类型组合自定义团队。</p>
+                <h3 className="settings-section-title">团队模版</h3>
+                <p className="settings-section-desc">选择新建会话默认使用的团队模版，并用员工模版组合自定义团队。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -1532,8 +1537,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                           type="button"
                           onClick={() => setDeleteConfirmation({ kind: 'team', id: team.id, name: team.name })}
                           disabled={team.builtIn || teamSettings.items.length <= 1}
-                          aria-label={`删除团队 ${team.name}`}
-                          title="删除团队"
+                          aria-label={`删除团队模版 ${team.name}`}
+                          title="删除团队模版"
                         >
                           <svg viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
@@ -1542,7 +1547,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
                       </div>
                     ))}
                     <button className="add-provider-button agent-create-button" type="button" onClick={createTeam}>
-                      + 新建团队
+                      + 新建团队模版
                     </button>
                   </div>
 
@@ -1606,7 +1611,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
 
                       <div className="settings-actions">
                         <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving}>
-                          {teamSaving ? '保存中...' : '保存团队设置'}
+                          {teamSaving ? '保存中...' : '保存团队模版设置'}
                         </button>
                       </div>
                     </div>
@@ -1905,7 +1910,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
               <div className="prompt-editor-header">
                 <div>
                   <h3>确认删除</h3>
-                  <span>{deleteConfirmation.kind === 'agent' ? '人才池' : '团队配置'}</span>
+                  <span>{deleteConfirmation.kind === 'agent' ? '员工模版' : '团队模版'}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setDeleteConfirmation(null)}>
                   关闭
@@ -1913,7 +1918,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
               </div>
 
               <div className="config-editor-body delete-confirm-body">
-                <strong>确定删除{deleteConfirmation.kind === 'agent' ? '人才' : '团队'}“{deleteConfirmation.name}”吗？</strong>
+                <strong>确定删除{deleteConfirmation.kind === 'agent' ? '员工模版' : '团队模版'}“{deleteConfirmation.name}”吗？</strong>
                 <p>删除后需要点击保存设置才会写入配置。</p>
               </div>
 
@@ -2066,7 +2071,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, onS
         )}
         {activeTeamConfig && teamConfigDialog && (
           <div className="prompt-editor-backdrop">
-            <section className="config-editor-dialog" aria-label="配置团队">
+            <section className="config-editor-dialog" aria-label="配置团队模版">
               <div className="prompt-editor-header">
                 <div>
                   <h3>{teamConfigDialog === 'identity' ? '我的身份' : teamConfigDialog === 'details' ? '团队说明' : '人才配置'}</h3>
