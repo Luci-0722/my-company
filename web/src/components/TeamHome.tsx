@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { loadProjectFiles, loadProjectStatus } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
+import { agentOfficeAppearance } from '../utils/officeAppearance';
 import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, TimelineItem, ToolPermissionMode } from '../types/events';
 
 type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'files';
@@ -127,10 +128,8 @@ function diffLineClass(line: string) {
   return 'diff-context';
 }
 
-function AgentAvatar({ agent }: { agent: ConversationAgent }) {
-  const appearance = agent.appearance || 'style-01';
-  const normalizedAppearance = appearance.replace(/^boss-/, '');
-  const src = `/assets/office-sprites/character-${normalizedAppearance}-walking.png`;
+function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeIndex: number }) {
+  const src = `/assets/office-sprites/character-${agentOfficeAppearance(agent, officeIndex)}-walking.png`;
   return <img alt="" className="team-agent-avatar" src={src} />;
 }
 
@@ -180,12 +179,12 @@ function OverviewTab({
           <strong>Agent 运行状态</strong>
         </div>
         <div className="team-agent-rows">
-          {agents.map((agent) => {
+          {agents.map((agent, index) => {
             const state = statusLabel(agent, runningRunByAgent, selectedAgentId);
             const usage = agentContextUsage[agent.id];
             return (
               <article className="team-agent-row" key={agent.id}>
-                <AgentAvatar agent={agent} />
+                <AgentAvatar agent={agent} officeIndex={index + 1} />
                 <div className="team-agent-name">
                   <strong>{agentLabel(agent)}</strong>
                   <span>{agentRole(agent)}</span>
@@ -225,14 +224,14 @@ function ChatTab({
   return (
     <div className="team-chat-layout">
       <aside className="team-chat-agents" aria-label="员工列表">
-        {agents.map((agent) => (
+        {agents.map((agent, index) => (
           <button
             className={agent.id === selectedAgentId ? 'team-chat-agent active' : 'team-chat-agent'}
             key={agent.id}
             type="button"
             onClick={() => onSelectAgent(agent.id)}
           >
-            <AgentAvatar agent={agent} />
+            <AgentAvatar agent={agent} officeIndex={index + 1} />
             <span>
               <strong>{agentLabel(agent)}</strong>
               <em>{agentRole(agent)}</em>

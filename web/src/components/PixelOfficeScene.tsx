@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
+import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
 import type { ContextUsage } from './Composer';
 
 type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
@@ -212,17 +213,6 @@ const SELF_TALK_LINES = [
   '今天先不惹类型',
 ] as const;
 const STROLLING_MOODS = ['思考中', '听音乐'] as const;
-const AGENT_APPEARANCES = [
-  'style-01',
-  'style-02',
-  'style-03',
-  'style-04',
-  'style-05',
-  'style-06',
-  'style-07',
-  'style-08',
-] as const;
-
 const DESK_SLOTS: OfficePosition[] = [
   { x: 300, y: 423 }, { x: 560, y: 423 }, { x: 820, y: 423 }, { x: 1080, y: 423 }, { x: 1340, y: 423 },
   { x: 300, y: 618 }, { x: 560, y: 618 }, { x: 820, y: 618 }, { x: 1080, y: 618 }, { x: 1340, y: 618 },
@@ -452,17 +442,6 @@ function workstationState(datum: AgentOfficeDatum): WorkstationState {
   if (datum.status === 'working') return 'thinking';
   if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'sleeping';
   return 'idle';
-}
-
-function agentAppearance(agent: ConversationAgent, index: number) {
-  if (agent.appearance && (AGENT_APPEARANCES as readonly string[]).includes(agent.appearance)) return agent.appearance;
-  if (agentRole(agent) === 'main') return 'style-01';
-  const seed = `${agent.id}:${agent.name}:${index}`;
-  let hash = 0;
-  for (let position = 0; position < seed.length; position += 1) {
-    hash = (hash * 31 + seed.charCodeAt(position)) >>> 0;
-  }
-  return AGENT_APPEARANCES[(hash + index) % AGENT_APPEARANCES.length];
 }
 
 function workstationImageKey(datum: AgentOfficeDatum, index: number) {
