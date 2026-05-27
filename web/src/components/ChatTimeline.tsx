@@ -42,6 +42,42 @@ function isDeliveryStatus(item: TimelineItem | undefined) {
   return item?.kind === 'status' && item.tone === 'delivery';
 }
 
+function canMergeAssistantMessage(left: TimelineItem | undefined, right: TimelineItem | undefined) {
+  return Boolean(
+    left?.kind === 'message' &&
+    right?.kind === 'message' &&
+    left.role === 'assistant' &&
+    right.role === 'assistant' &&
+    left.runId &&
+    left.runId === right.runId &&
+    !left.attachments?.length &&
+    !right.attachments?.length,
+  );
+}
+
+function isMergedAssistantContinuation(items: TimelineItem[], index: number) {
+  return canMergeAssistantMessage(items[index - 1], items[index]);
+}
+
+function mergedAssistantMessage(items: TimelineItem[], index: number, item: Extract<TimelineItem, { kind: 'message' }>) {
+  let content = item.content;
+  let thinkingContent = item.thinkingContent || '';
+  let showingThinking = item.showingThinking;
+  let nextIndex = index + 1;
+  while (canMergeAssistantMessage(item, items[nextIndex])) {
+    const nextItem = items[nextIndex] as Extract<TimelineItem, { kind: 'message' }>;
+    content += nextItem.content;
+    thinkingContent += nextItem.thinkingContent || '';
+    showingThinking = showingThinking || nextItem.showingThinking;
+    nextIndex += 1;
+  }
+  return {
+    content,
+    thinkingContent: thinkingContent || undefined,
+    showingThinking,
+  };
+}
+
 function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachment | null; onClose: () => void }) {
   useEffect(() => {
     if (!attachment) {
@@ -117,14 +153,18 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
           if (isDeliveryStatus(item) && nextItem?.kind === 'message' && nextItem.role === 'assistant') {
             return null;
           }
+          if (isMergedAssistantContinuation(items, index)) {
+            return null;
+          }
           if (item.kind === 'message') {
             const previousItem = items[index - 1];
             const deliveryNotice = item.role === 'assistant' && previousItem?.kind === 'status' && previousItem.tone === 'delivery'
               ? previousItem.text
               : '';
-            const hasContent = item.content.trim() !== '';
+            const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, index, item) : item;
+            const hasContent = displayMessage.content.trim() !== '';
             const hasAttachments = Boolean(item.attachments?.length);
-            const hasCollapsedThinking = item.role === 'assistant' && Boolean(item.thinkingContent) && !item.showingThinking;
+            const hasCollapsedThinking = item.role === 'assistant' && Boolean(displayMessage.thinkingContent) && !displayMessage.showingThinking;
             const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
             return (
               <div className={`message ${item.role}`} key={item.id}>
@@ -151,13 +191,13 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
                 )}
                 {(hasContent || shouldShowPlaceholder) && (
                   <div className="message-content">
-                    <MarkdownContent content={hasContent ? item.content : '...'} />
+                    <MarkdownContent content={hasContent ? displayMessage.content : '...'} />
                   </div>
                 )}
                 {hasCollapsedThinking && (
                   <details className="message-thinking">
                     <summary>显示思考过程</summary>
-                    <div className="message-thinking-content">{item.thinkingContent}</div>
+                    <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
                   </details>
                 )}
               </div>
