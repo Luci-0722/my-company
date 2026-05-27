@@ -691,6 +691,7 @@ class OfficeScene extends Phaser.Scene {
       }
       this.applyActorDepth(actor);
     });
+    this.sortWorldByDepth();
   }
 
   refresh(payload: Partial<OfficeScenePayload>) {
@@ -1146,6 +1147,10 @@ class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser) {
       this.worldRoot?.moveAbove(actor.root, actor.deskRoot);
     }
+  }
+
+  private sortWorldByDepth() {
+    this.worldRoot?.sort('depth');
   }
 
   private actorDepthY(actor: AgentActor) {
