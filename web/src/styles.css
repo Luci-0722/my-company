@@ -947,6 +947,7 @@ body.resizing-sidebar {
 
 .pixel-office-company-card,
 .pixel-office-quick-actions,
+.pixel-office-furnishing-panel,
 .pixel-office-team-panel {
   position: absolute;
   z-index: 4;
@@ -1009,6 +1010,63 @@ body.resizing-sidebar {
   background: linear-gradient(180deg, #f0b446, #ca8d27);
   color: #0b1119;
   outline: 0;
+}
+
+.pixel-office-furnishing-panel {
+  top: 88px;
+  right: 24px;
+  width: 176px;
+  padding: 10px;
+}
+
+.pixel-office-furnishing-panel strong {
+  display: block;
+  margin: 0 0 8px;
+  color: #f3e7c8;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.pixel-office-furnishing-panel div {
+  display: grid;
+  gap: 8px;
+}
+
+.pixel-office-furnishing-panel button {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border: 2px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  color: #ffffff;
+  cursor: grab;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 4px 8px;
+  text-align: left;
+  touch-action: none;
+}
+
+.pixel-office-furnishing-panel button:active {
+  cursor: grabbing;
+}
+
+.pixel-office-furnishing-panel button:hover,
+.pixel-office-furnishing-panel button:focus-visible {
+  background: linear-gradient(180deg, #f0b446, #ca8d27);
+  color: #0b1119;
+  outline: 0;
+}
+
+.pixel-office-furnishing-panel img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .pixel-office-control-dock {

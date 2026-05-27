@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
@@ -18,7 +18,33 @@ type AgentOfficeDatum = {
   mood: string;
 };
 
-type IdleAction = 'self-talk' | 'sip-coffee' | 'stretch' | 'look-around' | 'check-notes' | 'keyboard-tap';
+type IdleAction = 'self-talk' | 'sip-coffee' | 'stretch' | 'look-around' | 'check-notes' | 'keyboard-tap' | 'use-amenity';
+
+type OfficeAmenityKind = 'water-cooler' | 'coffee-machine' | 'printer';
+type OfficeAmenityCategory = 'break' | 'utility';
+
+type OfficeAmenityCatalogItem = {
+  id: string;
+  kind: OfficeAmenityKind;
+  asset: string;
+  label: string;
+  category: OfficeAmenityCategory;
+  displayWidth: number;
+  preferredMoods: string[];
+  lines: readonly string[];
+};
+
+type PlacedAmenity = {
+  instanceId: string;
+  catalogId: string;
+  position: OfficePosition;
+};
+
+type OfficeAmenityVisitTarget = {
+  catalog: OfficeAmenityCatalogItem;
+  amenity: PlacedAmenity;
+  position: OfficePosition;
+};
 
 type AgentActor = {
   datum: AgentOfficeDatum;
@@ -42,6 +68,7 @@ type AgentActor = {
   actionTweens: Phaser.Tweens.Tween[];
   actionUntil: number;
   nextActionAt: number;
+  targetAmenity?: OfficeAmenityVisitTarget;
   visualKey: string;
 };
 
@@ -51,6 +78,7 @@ type OfficePosition = {
 };
 
 type OfficeLayout = Record<string, OfficePosition>;
+type OfficeAmenityLayout = PlacedAmenity[];
 
 type MailEvent = {
   id: string;
@@ -80,6 +108,7 @@ type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   selectedAgentId: string;
   layout: OfficeLayout;
+  amenityLayout: OfficeAmenityLayout;
   mailEvents: MailEvent[];
   onReady: () => void;
   onSelectAgent: (agentId: string) => void;
@@ -87,11 +116,12 @@ type OfficeScenePayload = {
   onHoverAgent: (agentId: string | null) => void;
   onOpenTaskBoard: () => void;
   onAgentMove: (agentId: string, position: OfficePosition) => void;
+  onAmenityLayoutChange: (layout: OfficeAmenityLayout) => void;
 };
 
 const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
-const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg.png';
+const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg-v2.png';
 const OFFICE_USER_AGENT_ID = '__office_user__';
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -151,8 +181,14 @@ const CHARACTER_ASSETS = {
   'style-07-walking': '/assets/office-sprites/character-style-07-walking.png',
   'style-08-walking': '/assets/office-sprites/character-style-08-walking.png',
 };
+const AMENITY_ASSETS = {
+  'water-cooler': '/assets/office-amenities-v2/water-cooler.png',
+  'coffee-machine': '/assets/office-amenities-v2/coffee-machine.png',
+  'printer-corner': '/assets/office-amenities-v2/printer-corner.png',
+};
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
+const OFFICE_AMENITY_LAYOUT_STORAGE_PREFIX = 'nocode-office-amenities';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
 const BOSS_DESK_FRONT_SPRITE_SCALE = 0.52;
@@ -221,7 +257,7 @@ const SELF_TALK_LINES = [
   '我在和缩进和解',
   '今天先不惹类型',
 ] as const;
-const STROLLING_MOODS = ['思考中', '听音乐'] as const;
+const STROLLING_MOODS = ['喝咖啡', '听音乐', '思考中', '整理桌面'] as const;
 const DESK_SLOTS: OfficePosition[] = [
   { x: 300, y: 423 }, { x: 560, y: 423 }, { x: 820, y: 423 }, { x: 1080, y: 423 }, { x: 1340, y: 423 },
   { x: 300, y: 618 }, { x: 560, y: 618 }, { x: 820, y: 618 }, { x: 1080, y: 618 }, { x: 1340, y: 618 },
@@ -229,10 +265,43 @@ const DESK_SLOTS: OfficePosition[] = [
 ];
 
 const WALK_SPOTS: OfficePosition[] = [
+  { x: 1092, y: 366 }, { x: 1206, y: 360 }, { x: 1284, y: 708 },
   { x: 390, y: 332 }, { x: 650, y: 334 }, { x: 925, y: 334 }, { x: 1188, y: 334 },
   { x: 420, y: 524 }, { x: 690, y: 526 }, { x: 945, y: 526 }, { x: 1215, y: 526 },
   { x: 310, y: 724 }, { x: 585, y: 704 }, { x: 875, y: 706 }, { x: 1188, y: 704 },
   { x: 522, y: 890 }, { x: 875, y: 884 }, { x: 1260, y: 872 },
+];
+const OFFICE_AMENITY_CATALOG: OfficeAmenityCatalogItem[] = [
+  {
+    id: 'water-cooler',
+    kind: 'water-cooler',
+    asset: 'amenity-water-cooler',
+    label: '饮水机',
+    category: 'break',
+    displayWidth: 112,
+    preferredMoods: ['思考中', '听音乐', '整理桌面'],
+    lines: ['先喝口水', '补水回来继续', '水冷静一点'],
+  },
+  {
+    id: 'coffee-machine',
+    kind: 'coffee-machine',
+    asset: 'amenity-coffee-machine',
+    label: '咖啡机',
+    category: 'break',
+    displayWidth: 150,
+    preferredMoods: ['喝咖啡', '思考中'],
+    lines: ['咖啡续上', '萃取一点灵感', '这杯给线程池'],
+  },
+  {
+    id: 'printer',
+    kind: 'printer',
+    asset: 'amenity-printer-corner',
+    label: '打印机',
+    category: 'utility',
+    displayWidth: 180,
+    preferredMoods: ['整理桌面', '思考中'],
+    lines: ['打印一份清单', '纸又快没了', '把资料带上'],
+  },
 ];
 
 function itemAgentId(item: TimelineItem) {
@@ -278,6 +347,10 @@ function officeLayoutStorageKey(conversationId: string) {
   return `${OFFICE_LAYOUT_STORAGE_PREFIX}:${conversationId}`;
 }
 
+function officeAmenityLayoutStorageKey(conversationId: string) {
+  return `${OFFICE_AMENITY_LAYOUT_STORAGE_PREFIX}:${conversationId}`;
+}
+
 function readOfficeLayout(conversationId: string | undefined): OfficeLayout {
   if (!conversationId) return {};
   try {
@@ -300,9 +373,42 @@ function readOfficeLayout(conversationId: string | undefined): OfficeLayout {
   }
 }
 
+function readOfficeAmenityLayout(conversationId: string | undefined): OfficeAmenityLayout {
+  if (!conversationId) return [];
+  try {
+    const raw = localStorage.getItem(officeAmenityLayoutStorageKey(conversationId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((value) => {
+      if (!value || typeof value !== 'object') return [];
+      const item = value as Record<string, unknown>;
+      const instanceId = typeof item.instanceId === 'string' ? item.instanceId.trim() : '';
+      const catalogId = typeof item.catalogId === 'string' ? item.catalogId.trim() : '';
+      const position = item.position && typeof item.position === 'object' ? item.position as Record<string, unknown> : null;
+      const x = typeof position?.x === 'number' ? position.x : Number.NaN;
+      const y = typeof position?.y === 'number' ? position.y : Number.NaN;
+      if (!instanceId || !catalogId || !Number.isFinite(x) || !Number.isFinite(y)) return [];
+      if (!OFFICE_AMENITY_CATALOG.some((catalog) => catalog.id === catalogId)) return [];
+      return [{
+        instanceId,
+        catalogId,
+        position: clampAmenityPosition({ x, y }, catalogId),
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
 function writeOfficeLayout(conversationId: string | undefined, layout: OfficeLayout) {
   if (!conversationId) return;
   localStorage.setItem(officeLayoutStorageKey(conversationId), JSON.stringify(layout));
+}
+
+function writeOfficeAmenityLayout(conversationId: string | undefined, layout: OfficeAmenityLayout) {
+  if (!conversationId) return;
+  localStorage.setItem(officeAmenityLayoutStorageKey(conversationId), JSON.stringify(layout));
 }
 
 function clampOfficePosition(position: OfficePosition, isBoss = false): OfficePosition {
@@ -310,6 +416,42 @@ function clampOfficePosition(position: OfficePosition, isBoss = false): OfficePo
     x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 230 : 285, isBoss ? SCENE_WIDTH - 230 : SCENE_WIDTH - 285),
     y: Phaser.Math.Clamp(Math.round(position.y), isBoss ? 300 : 335, isBoss ? SCENE_HEIGHT - 110 : SCENE_HEIGHT - 90),
   };
+}
+
+function officeAmenityCatalog(catalogId: string) {
+  return OFFICE_AMENITY_CATALOG.find((item) => item.id === catalogId) ?? null;
+}
+
+function amenityAssetSrc(catalog: OfficeAmenityCatalogItem) {
+  if (catalog.kind === 'printer') return AMENITY_ASSETS['printer-corner'];
+  return AMENITY_ASSETS[catalog.kind];
+}
+
+function amenityDisplayHeight(catalog: OfficeAmenityCatalogItem) {
+  if (catalog.kind === 'water-cooler') return Math.round(catalog.displayWidth * (488 / 215));
+  if (catalog.kind === 'coffee-machine') return Math.round(catalog.displayWidth * (486 / 352));
+  return Math.round(catalog.displayWidth * (439 / 486));
+}
+
+function clampAmenityPosition(position: OfficePosition, catalogId: string): OfficePosition {
+  const catalog = officeAmenityCatalog(catalogId);
+  const width = catalog?.displayWidth ?? 140;
+  const height = catalog ? amenityDisplayHeight(catalog) : 140;
+  return {
+    x: Phaser.Math.Clamp(Math.round(position.x), 95, SCENE_WIDTH - width - 80),
+    y: Phaser.Math.Clamp(Math.round(position.y), 70, SCENE_HEIGHT - height - 70),
+  };
+}
+
+function amenityVisitPosition(amenity: PlacedAmenity, catalog: OfficeAmenityCatalogItem): OfficePosition {
+  return clampOfficePosition({
+    x: amenity.position.x + catalog.displayWidth / 2,
+    y: amenity.position.y + amenityDisplayHeight(catalog) + 42,
+  });
+}
+
+function createAmenityInstanceId(catalogId: string) {
+  return `${catalogId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 function officeDistance(from: OfficePosition, to: OfficePosition) {
@@ -581,6 +723,8 @@ class OfficeScene extends Phaser.Scene {
   };
   private emptyHint?: Phaser.GameObjects.Container;
   private layout: OfficeLayout = {};
+  private amenityLayout: OfficeAmenityLayout = [];
+  private amenityObjects = new Map<string, Phaser.GameObjects.Container>();
   private mailEvents: MailEvent[] = [];
   private playedMailEventIds = new Set<string>();
   private selectedAgentId = '';
@@ -590,6 +734,7 @@ class OfficeScene extends Phaser.Scene {
   private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
   private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
+  private onAmenityLayoutChange: (layout: OfficeAmenityLayout) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
   private deskSlotGuides?: Phaser.GameObjects.Container;
@@ -611,6 +756,7 @@ class OfficeScene extends Phaser.Scene {
     this.agentData = payload.data ?? this.agentData;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
     this.layout = payload.layout ?? this.layout;
+    this.amenityLayout = payload.amenityLayout ?? this.amenityLayout;
     this.mailEvents = payload.mailEvents ?? this.mailEvents;
     this.onReady = payload.onReady ?? this.onReady;
     this.onSelectAgent = payload.onSelectAgent ?? this.onSelectAgent;
@@ -618,6 +764,7 @@ class OfficeScene extends Phaser.Scene {
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
     this.onAgentMove = payload.onAgentMove ?? this.onAgentMove;
+    this.onAmenityLayoutChange = payload.onAmenityLayoutChange ?? this.onAmenityLayoutChange;
   }
 
   preload() {
@@ -627,6 +774,9 @@ class OfficeScene extends Phaser.Scene {
     });
     Object.entries(CHARACTER_ASSETS).forEach(([key, path]) => {
       this.load.image(`character-${key}`, path);
+    });
+    Object.entries(AMENITY_ASSETS).forEach(([key, path]) => {
+      this.load.image(`amenity-${key}`, path);
     });
   }
 
@@ -645,6 +795,7 @@ class OfficeScene extends Phaser.Scene {
     this.worldRoot.add(background);
     this.cursorKeys = this.input.keyboard?.createCursorKeys();
     this.createTaskBoard();
+    this.syncAmenities();
     this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
     this.reservedDeskSlots.clear();
@@ -697,8 +848,48 @@ class OfficeScene extends Phaser.Scene {
   refresh(payload: Partial<OfficeScenePayload>) {
     this.applyPayload(payload);
     if (!this.worldRoot) return;
+    this.syncAmenities();
     this.syncActors();
     this.playNewMailEvents();
+  }
+
+  addAmenityFromScreen(catalogId: string, screenX: number, screenY: number) {
+    const catalog = officeAmenityCatalog(catalogId);
+    if (!catalog || !this.worldRoot) return;
+    const world = this.toWorldPosition(screenX, screenY);
+    const position = clampAmenityPosition({
+      x: world.x - catalog.displayWidth / 2,
+      y: world.y - amenityDisplayHeight(catalog) / 2,
+    }, catalogId);
+    const nextLayout = [
+      ...this.amenityLayout,
+      {
+        instanceId: createAmenityInstanceId(catalogId),
+        catalogId,
+        position,
+      },
+    ];
+    this.amenityLayout = nextLayout;
+    this.syncAmenities();
+    this.onAmenityLayoutChange(nextLayout);
+  }
+
+  commandActorReturnToDesk(agentId: string) {
+    const actor = this.actors.find((item) => item.datum.agent.id === agentId);
+    if (!actor) return;
+    this.clearActorIdleAction(actor);
+    this.returnActorToDesk(actor, true);
+  }
+
+  commandActorTakeBreak(agentId: string) {
+    const actor = this.actors.find((item) => item.datum.agent.id === agentId);
+    if (!actor || actor.dragging) return;
+    const target = this.pickAmenityTarget(actor, 'break', true);
+    if (!target) {
+      this.showActorSelfTalk(actor, '还没有休息设备');
+      return;
+    }
+    this.sendActorToAmenity(actor, target);
   }
 
   private scaleWorld = () => {
@@ -838,6 +1029,7 @@ class OfficeScene extends Phaser.Scene {
   private stopActorMotion(actor: AgentActor) {
     actor.motionTween?.stop();
     actor.motionTween = undefined;
+    actor.targetAmenity = undefined;
   }
 
   private actorIndex(actor: AgentActor) {
@@ -909,32 +1101,50 @@ class OfficeScene extends Phaser.Scene {
   private startActorStroll(actor: AgentActor) {
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
+    this.sendActorToTarget(actor, target);
+  }
+
+  private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget) {
+    this.sendActorToTarget(actor, { position: target.position, amenity: target });
+  }
+
+  private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }) {
+    if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
-    const distance = officeDistance(current, target);
+    const distance = officeDistance(current, target.position);
     if (distance < STROLL_MIN_DISTANCE) {
-      actor.nextStrollAt = this.nextStrollTime();
+      if (target.amenity) {
+        this.startAmenityVisit(actor, target.amenity);
+      } else {
+        actor.nextStrollAt = this.nextStrollTime();
+      }
       return;
     }
     this.stopActorMotion(actor);
     actor.motionMode = 'strolling';
+    actor.targetAmenity = target.amenity;
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    actor.sprite.setFlipX(target.x < current.x);
+    actor.sprite.setFlipX(target.position.x < current.x);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
-      x: target.x,
-      y: target.y,
+      x: target.position.x,
+      y: target.position.y,
       duration: Phaser.Math.Clamp((distance * 1000) / STROLL_SPEED, 900, 3200),
       ease: 'Sine.easeInOut',
       onUpdate: () => {
         actor.baseY = actor.root.y;
       },
       onComplete: () => {
-        actor.root.x = target.x;
-        actor.root.y = target.y;
-        actor.baseY = target.y;
+        actor.root.x = target.position.x;
+        actor.root.y = target.position.y;
+        actor.baseY = target.position.y;
         actor.motionTween = undefined;
         actor.motionMode = 'strolling';
         actor.nextStrollAt = Number.POSITIVE_INFINITY;
+        if (target.amenity) {
+          this.startAmenityVisit(actor, target.amenity);
+          return;
+        }
         this.time.delayedCall(Phaser.Math.Between(STROLL_RETURN_PAUSE_MIN, STROLL_RETURN_PAUSE_MAX), () => {
           if (!this.actors.includes(actor) || actor.dragging || !canAgentStroll(actor.datum)) return;
           this.clearActorIdleAction(actor);
@@ -985,17 +1195,42 @@ class OfficeScene extends Phaser.Scene {
     this.applyActorDepth(actor);
   }
 
-  private pickStrollTarget(actor: AgentActor) {
+  private pickStrollTarget(actor: AgentActor): { position: OfficePosition; amenity?: OfficeAmenityVisitTarget } {
     const current = { x: actor.root.x, y: actor.root.y };
+    const amenity = this.pickAmenityTarget(actor);
+    if (amenity) {
+      return { position: amenity.position, amenity };
+    }
     const candidates = WALK_SPOTS.filter((spot) => (
       officeDistance(current, spot) >= STROLL_MIN_DISTANCE
       && officeDistance(actor.homePosition, spot) >= STROLL_MIN_DISTANCE
     ));
-    return Phaser.Utils.Array.GetRandom(candidates.length > 0 ? candidates : WALK_SPOTS) ?? actor.homePosition;
+    return {
+      position: Phaser.Utils.Array.GetRandom(candidates.length > 0 ? candidates : WALK_SPOTS) ?? actor.homePosition,
+    };
+  }
+
+  private pickAmenityTarget(actor: AgentActor, category?: OfficeAmenityCategory, force = false): OfficeAmenityVisitTarget | undefined {
+    const placedTargets = this.amenityLayout.flatMap((amenity) => {
+      const catalog = officeAmenityCatalog(amenity.catalogId);
+      if (!catalog) return [];
+      if (category && catalog.category !== category) return [];
+      return [{ amenity, catalog, position: amenityVisitPosition(amenity, catalog) }];
+    });
+    if (placedTargets.length === 0) return undefined;
+    if (!force && Phaser.Math.Between(0, 100) > 56) return undefined;
+    const preferred = placedTargets.filter((target) => target.catalog.preferredMoods.includes(actor.datum.mood));
+    const pool = preferred.length > 0 ? preferred : placedTargets;
+    const candidates = pool.filter((target) => (
+      officeDistance({ x: actor.root.x, y: actor.root.y }, target.position) >= STROLL_MIN_DISTANCE
+      && officeDistance(actor.homePosition, target.position) >= STROLL_MIN_DISTANCE
+    ));
+    return Phaser.Utils.Array.GetRandom(candidates.length > 0 ? candidates : pool);
   }
 
   private returnActorToDesk(actor: AgentActor, urgent: boolean) {
     if (actor.dragging) return;
+    actor.targetAmenity = undefined;
     const current = { x: actor.root.x, y: actor.root.y };
     if (urgent && actorUsesSeatedWorkstation(actor.datum)) {
       this.stopActorMotion(actor);
@@ -1140,13 +1375,6 @@ class OfficeScene extends Phaser.Scene {
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
     const deskDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.deskRoot.y);
     const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(this.actorDepthY(actor));
-    if (actor.datum.isUser && actor.motionMode === 'at-desk' && forcedDepth === undefined) {
-      const bossDepth = actorDepth + ACTOR_LABEL_DEPTH_OFFSET;
-      actor.deskRoot.setDepth(bossDepth);
-      actor.root.setDepth(bossDepth + ACTOR_LABEL_DEPTH_OFFSET);
-      this.worldRoot?.moveAbove(actor.root, actor.deskRoot);
-      return;
-    }
     actor.deskRoot.setDepth(deskDepth);
     actor.root.setDepth(actorDepth + ACTOR_LABEL_DEPTH_OFFSET);
     if (actor.datum.isUser) {
@@ -1318,6 +1546,80 @@ class OfficeScene extends Phaser.Scene {
     });
   }
 
+  private startAmenityVisit(actor: AgentActor, target: OfficeAmenityVisitTarget) {
+    if (!this.actors.includes(actor) || actor.dragging || !canAgentStroll(actor.datum)) return;
+    this.clearActorIdleAction(actor);
+    actor.actionMode = 'use-amenity';
+    actor.actionUntil = this.time.now + IDLE_ACTION_DURATION + 900;
+    actor.nextActionAt = actor.actionUntil + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
+    actor.sprite.setFlipX(target.amenity.position.x < actor.root.x);
+    this.showActorSelfTalk(actor, target.catalog.lines[Phaser.Math.Between(0, target.catalog.lines.length - 1)] ?? target.catalog.label);
+    if (target.catalog.kind === 'coffee-machine') {
+      this.playCoffeeVisit(actor);
+    } else if (target.catalog.kind === 'water-cooler') {
+      this.playWaterVisit(actor);
+    } else {
+      this.playPrinterVisit(actor);
+    }
+    this.time.delayedCall(IDLE_ACTION_DURATION + 900, () => {
+      if (!this.actors.includes(actor) || actor.dragging || actor.actionMode !== 'use-amenity') return;
+      this.clearActorIdleAction(actor);
+      this.returnActorToDesk(actor, false);
+    });
+  }
+
+  private playCoffeeVisit(actor: AgentActor) {
+    const root = this.createActionRoot(actor);
+    [0, 1, 2].forEach((index) => {
+      const steam = addPixel(this, root, 30 + index * 10, -54 - index * 3, 4, 10, index === 1 ? 0xd8c3a2 : 0xf7f0df);
+      steam.setAlpha(0.24);
+      this.trackActorActionTween(actor, this.tweens.add({
+        targets: steam,
+        y: steam.y - 28,
+        alpha: 0.84,
+        delay: index * 120,
+        duration: 720,
+        yoyo: true,
+        repeat: 3,
+        ease: 'Sine.easeInOut',
+      }));
+    });
+  }
+
+  private playWaterVisit(actor: AgentActor) {
+    const root = this.createActionRoot(actor);
+    [0, 1, 2, 3].forEach((index) => {
+      const drop = addPixel(this, root, 36 + index * 5, -54 - index * 2, 4, 6, 0x72c6e8);
+      drop.setAlpha(0.2);
+      this.trackActorActionTween(actor, this.tweens.add({
+        targets: drop,
+        y: drop.y + 32,
+        alpha: 0.86,
+        delay: index * 90,
+        duration: 460,
+        repeat: 4,
+        ease: 'Sine.easeIn',
+      }));
+    });
+  }
+
+  private playPrinterVisit(actor: AgentActor) {
+    const root = this.createActionRoot(actor);
+    const paper = addRect(this, root, -52, -44, 34, 42, 0xfffbf2, 0x8090a0);
+    addPixel(this, root, -45, -32, 20, 3, 0x8090a0);
+    addPixel(this, root, -45, -20, 24, 3, 0x8090a0);
+    paper.setAlpha(0.9);
+    this.trackActorActionTween(actor, this.tweens.add({
+      targets: paper,
+      y: paper.y + 18,
+      alpha: 0.48,
+      duration: 520,
+      yoyo: true,
+      repeat: 3,
+      ease: 'Quad.easeInOut',
+    }));
+  }
+
   private createTaskBoard() {
     if (!this.worldRoot) return;
     const board = this.add.container(558, 98);
@@ -1351,6 +1653,103 @@ class OfficeScene extends Phaser.Scene {
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
     this.taskBoard = { root: board, notes };
+  }
+
+  private syncAmenities() {
+    if (!this.worldRoot) return;
+    const liveIds = new Set(this.amenityLayout.map((amenity) => amenity.instanceId));
+    this.amenityObjects.forEach((root, instanceId) => {
+      if (!liveIds.has(instanceId)) {
+        root.destroy();
+        this.amenityObjects.delete(instanceId);
+      }
+    });
+    this.amenityLayout.forEach((amenity) => {
+      const catalog = officeAmenityCatalog(amenity.catalogId);
+      if (!catalog) return;
+      const existing = this.amenityObjects.get(amenity.instanceId);
+      if (existing) {
+        existing.x = amenity.position.x;
+        existing.y = amenity.position.y;
+        existing.setDepth(ACTOR_DEPTH_BASE + amenity.position.y + amenityDisplayHeight(catalog));
+        return;
+      }
+      this.createPlacedAmenity(amenity, catalog);
+    });
+  }
+
+  private createPlacedAmenity(amenity: PlacedAmenity, catalog: OfficeAmenityCatalogItem) {
+    if (!this.worldRoot) return;
+    const root = this.add.container(amenity.position.x, amenity.position.y);
+    const sprite = this.add.image(0, 0, catalog.asset);
+    sprite.setOrigin(0, 0);
+    const displayHeight = catalog.displayWidth * (sprite.height / sprite.width);
+    sprite.setDisplaySize(catalog.displayWidth, displayHeight);
+    const hitWidth = Math.max(80, catalog.displayWidth);
+    const hitHeight = Math.max(96, displayHeight);
+    root.setSize(hitWidth, hitHeight);
+    root.setInteractive(new Phaser.Geom.Rectangle(0, 0, hitWidth, hitHeight), Phaser.Geom.Rectangle.Contains);
+    root.setDepth(ACTOR_DEPTH_BASE + amenity.position.y + displayHeight);
+    root.add(sprite);
+    this.input.setDraggable(root);
+    let moved = false;
+    root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
+      moved = false;
+    });
+    root.on('pointerup', () => {
+      if (!moved) {
+        this.pulseAmenity(root, amenity, catalog);
+      }
+    });
+    root.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      const nextPosition = clampAmenityPosition({
+        x: world.x - hitWidth / 2,
+        y: world.y - hitHeight / 2,
+      }, catalog.id);
+      moved = true;
+      root.x = nextPosition.x;
+      root.y = nextPosition.y;
+      root.setDepth(ACTOR_DEPTH_BASE + root.y + hitHeight);
+    });
+    root.on('dragend', () => {
+      const nextLayout = this.amenityLayout.map((item) => (
+        item.instanceId === amenity.instanceId
+          ? { ...item, position: { x: Math.round(root.x), y: Math.round(root.y) } }
+          : item
+      ));
+      this.amenityLayout = nextLayout;
+      this.onAmenityLayoutChange(nextLayout);
+    });
+    root.on('pointerover', () => {
+      this.tweens.add({ targets: root, scaleX: 1.025, scaleY: 1.025, duration: 110, ease: 'Quad.easeOut' });
+    });
+    root.on('pointerout', () => {
+      this.tweens.add({ targets: root, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+    });
+    this.worldRoot.add(root);
+    this.amenityObjects.set(amenity.instanceId, root);
+  }
+
+  private pulseAmenity(root: Phaser.GameObjects.Container, amenity: PlacedAmenity, catalog: OfficeAmenityCatalogItem) {
+    this.tweens.add({ targets: root, y: root.y - 4, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
+    const bubble = this.add.container(root.x - 8, root.y - 38);
+    addRect(this, bubble, 0, 0, 104, 32, 0xfffbf2, 0x665f58);
+    addLabel(this, bubble, catalog.label, 16, 8, 13, '#252833');
+    bubble.setDepth(ACTOR_DEPTH_BASE + root.y + amenityDisplayHeight(catalog) + 40);
+    bubble.setAlpha(0);
+    this.worldRoot?.add(bubble);
+    this.tweens.add({
+      targets: bubble,
+      alpha: 1,
+      y: bubble.y - 8,
+      duration: 140,
+      yoyo: true,
+      hold: 760,
+      ease: 'Quad.easeOut',
+      onComplete: () => bubble.destroy(),
+    });
   }
 
   private createAgent(
@@ -1589,7 +1988,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
-    const label = this.add.text(0, datum.isUser ? -204 : -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
+    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
       color: '#252833',
       fontFamily: TEXT_FONT,
       fontSize: '15px',
@@ -1631,6 +2030,7 @@ export function PixelOfficeScene({
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
+  const [officeAmenityLayout, setOfficeAmenityLayout] = useState<OfficeAmenityLayout>(() => readOfficeAmenityLayout(conversation?.id));
   const agents = useMemo(() => officeAgents(conversation), [conversation]);
   const data = useMemo(
     () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
@@ -1663,7 +2063,41 @@ export function PixelOfficeScene({
       return nextLayout;
     });
   }, [conversation?.id]);
+  const handleAmenityLayoutChange = useCallback((layout: OfficeAmenityLayout) => {
+    setOfficeAmenityLayout(layout);
+    writeOfficeAmenityLayout(conversation?.id, layout);
+  }, [conversation?.id]);
   const handleSceneReady = useCallback(() => setSceneReady(true), []);
+
+  const handleAmenityPointerDown = useCallback((catalogId: string, event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const pointerId = event.pointerId;
+    const button = event.currentTarget;
+    const originX = event.clientX;
+    const originY = event.clientY;
+    const move = (moveEvent: PointerEvent) => {
+      button.style.transform = `translate(${moveEvent.clientX - originX}px, ${moveEvent.clientY - originY}px)`;
+      button.style.opacity = '0.72';
+    };
+    const up = (upEvent: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      button.style.transform = '';
+      button.style.opacity = '';
+      button.releasePointerCapture?.(pointerId);
+      const bounds = hostRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const inside = upEvent.clientX >= bounds.left
+        && upEvent.clientX <= bounds.right
+        && upEvent.clientY >= bounds.top
+        && upEvent.clientY <= bounds.bottom;
+      if (!inside) return;
+      sceneRef.current?.addAmenityFromScreen(catalogId, upEvent.clientX, upEvent.clientY);
+    };
+    button.setPointerCapture?.(pointerId);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }, []);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));
@@ -1673,6 +2107,7 @@ export function PixelOfficeScene({
     setChatOpen(false);
     setTaskBoardOpen(false);
     setTeamListOpen(false);
+    setOfficeAmenityLayout(readOfficeAmenityLayout(conversation?.id));
   }, [conversation?.id]);
 
   function openAgentChat(agentId: string) {
@@ -1694,6 +2129,7 @@ export function PixelOfficeScene({
       data,
       selectedAgentId,
       layout: officeLayout,
+      amenityLayout: officeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
       onSelectAgent,
@@ -1701,6 +2137,7 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onAgentMove: handleAgentMove,
+      onAmenityLayoutChange: handleAmenityLayoutChange,
     });
     sceneRef.current = scene;
     const game = new Phaser.Game({
@@ -1734,6 +2171,7 @@ export function PixelOfficeScene({
       data,
       selectedAgentId,
       layout: officeLayout,
+      amenityLayout: officeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
       onSelectAgent,
@@ -1741,8 +2179,9 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onAgentMove: handleAgentMove,
+      onAmenityLayoutChange: handleAmenityLayoutChange,
     });
-  }, [data, handleAgentMove, mailEvents, officeLayout, onSelectAgent, selectedAgentId]);
+  }, [data, handleAgentMove, handleAmenityLayoutChange, mailEvents, officeAmenityLayout, officeLayout, onSelectAgent, selectedAgentId]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
@@ -1771,6 +2210,22 @@ export function PixelOfficeScene({
         <button type="button" onClick={onCreateConversation}>创建团队</button>
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
       </nav>
+      <aside className="pixel-office-furnishing-panel" aria-label="办公室布置列表">
+        <strong>办公室布置</strong>
+        <div>
+          {OFFICE_AMENITY_CATALOG.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              onPointerDown={(event) => handleAmenityPointerDown(item.id, event)}
+              title={`拖到办公室里放置${item.label}`}
+            >
+              <img src={amenityAssetSrc(item)} alt="" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </aside>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         <button type="button" onClick={() => onOpenConsoleTab('overview')}>
           <span>项目概览</span>
@@ -1867,6 +2322,8 @@ export function PixelOfficeScene({
           <p>{detailDatum.work}</p>
           {!detailDatum.isUser && (
             <div className="pixel-office-menu-actions">
+              <button type="button" onClick={() => sceneRef.current?.commandActorReturnToDesk(detailDatum.agent.id)}>回到座位</button>
+              <button type="button" onClick={() => sceneRef.current?.commandActorTakeBreak(detailDatum.agent.id)}>休息一下</button>
               <button
                 type="button"
                 onMouseDown={(event) => {
