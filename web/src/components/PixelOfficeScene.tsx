@@ -1135,8 +1135,9 @@ class OfficeScene extends Phaser.Scene {
     const deskDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(actor.deskRoot.y);
     const actorDepth = forcedDepth ?? ACTOR_DEPTH_BASE + Math.round(this.actorDepthY(actor));
     if (actor.datum.isUser && actor.motionMode === 'at-desk' && forcedDepth === undefined) {
-      actor.root.setDepth(deskDepth - ACTOR_LABEL_DEPTH_OFFSET);
-      actor.deskRoot.setDepth(deskDepth);
+      const bossDepth = actorDepth + ACTOR_LABEL_DEPTH_OFFSET;
+      actor.root.setDepth(bossDepth);
+      actor.deskRoot.setDepth(bossDepth + ACTOR_LABEL_DEPTH_OFFSET);
       this.worldRoot?.moveAbove(actor.deskRoot, actor.root);
       return;
     }
