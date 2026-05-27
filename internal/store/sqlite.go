@@ -186,7 +186,7 @@ func (s *SQLiteStore) UpdateConversationParticipants(ctx context.Context, conver
 	defer tx.Rollback()
 
 	var value string
-	if err := tx.QueryRowContext(ctx, `SELECT value_json FROM conversations WHERE id = ? FOR UPDATE`, conversationID).Scan(&value); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT value_json FROM conversations WHERE id = ?`, conversationID).Scan(&value); err != nil {
 		return sqliteNotFound(err)
 	}
 	var conversation domain.Conversation

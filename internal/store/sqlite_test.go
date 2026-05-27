@@ -130,3 +130,54 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 }
+
+func TestSQLiteStoreUpdateConversationParticipants(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-1",
+		Title:    "开发团队",
+		ThreadID: "thread-1",
+		Team: domain.ConversationTeam{
+			ID:               "dev",
+			Name:             "开发团队",
+			DefaultAgentType: "main",
+			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "verification"}},
+		},
+		Participants:  []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}},
+		WorkspacePath: "/tmp/demo-project",
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+
+	err = store.UpdateConversationParticipants(ctx, conversation.ID, func(current domain.Conversation) (domain.Conversation, error) {
+		current.Participants = append(current.Participants, domain.ConversationAgent{
+			ID:       "verification-1",
+			Type:     "verification",
+			Name:     "Verification",
+			JoinedAt: now,
+		})
+		current.UpdatedAt = now.Add(time.Second)
+		return current, nil
+	})
+	if err != nil {
+		t.Fatalf("UpdateConversationParticipants() error = %v", err)
+	}
+	updated, err := store.GetConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Participants) != 2 || updated.Participants[1].Type != "verification" {
+		t.Fatalf("participants = %#v", updated.Participants)
+	}
+}
