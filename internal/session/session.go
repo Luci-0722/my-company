@@ -2,12 +2,10 @@ package session
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync"
 
 	"nocode_go/internal/agent"
-	"nocode_go/internal/agentmanager"
+	"nocode_go/internal/agentbuilder"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
@@ -81,29 +79,9 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 	if err != nil {
 		return nil, err
 	}
-	requestedID := opts.AgentID
-	configID := requestedID
-	var participant *domain.ConversationAgent
-	for index := range session.Conversation.Participants {
-		if session.Conversation.Participants[index].ID == requestedID {
-			participant = &session.Conversation.Participants[index]
-			configID = participant.Type
-			break
-		}
-	}
-	config, err := agentmanager.New(m.store).Resolve(ctx, configID, session.Conversation.Team.DefaultAgentType)
+	config, err := agentbuilder.New(m.store).Resolve(ctx, session.Conversation, opts.AgentID)
 	if err != nil {
 		return nil, err
-	}
-	if participant != nil {
-		config.ID = participant.ID
-		if participant.Name != "" {
-			config.Name = participant.Name
-		}
-		if participant.Description != "" {
-			config.Description = participant.Description
-		}
-		config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, *participant)
 	}
 	messages, err := m.store.ListMessages(ctx, conversationID)
 	if err != nil {
@@ -118,45 +96,6 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 		runAgent.Sync(session.Conversation, config, agentMessages)
 	}
 	return runAgent, nil
-}
-
-func injectParticipantPrompt(base string, participant domain.ConversationAgent) string {
-	injection := renderParticipantPrompt(participant)
-	if injection == "" {
-		return base
-	}
-	base = strings.TrimSpace(base)
-	if base == "" {
-		return injection
-	}
-	return injection + "\n\n" + base
-}
-
-func renderParticipantPrompt(participant domain.ConversationAgent) string {
-	name := strings.TrimSpace(participant.Name)
-	id := strings.TrimSpace(participant.ID)
-	agentType := strings.TrimSpace(participant.Type)
-	description := strings.TrimSpace(participant.Description)
-	if name == "" && id == "" && agentType == "" && description == "" {
-		return ""
-	}
-	lines := []string{
-		"# 当前 Agent 身份",
-		"你当前在会话中的身份如下。回复、协作和接收其他 Agent 消息时必须使用该身份；不要把自己误认为用户或其他 Agent。",
-	}
-	if name != "" {
-		lines = append(lines, fmt.Sprintf("- 姓名：%s", name))
-	}
-	if id != "" {
-		lines = append(lines, fmt.Sprintf("- 会话内 ID：%s", id))
-	}
-	if agentType != "" {
-		lines = append(lines, fmt.Sprintf("- Agent 类型：%s", agentType))
-	}
-	if description != "" {
-		lines = append(lines, fmt.Sprintf("- 介绍：%s", description))
-	}
-	return strings.Join(lines, "\n")
 }
 
 func filterAgentMessages(messages []domain.Message, agentID string) []domain.Message {

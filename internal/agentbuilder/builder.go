@@ -1,0 +1,98 @@
+package agentbuilder
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"nocode_go/internal/agentmanager"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
+)
+
+// Builder 把全局 Agent 类型配置和会话内 Agent 实例组装成运行时配置。
+type Builder struct {
+	store store.Store
+}
+
+// New 创建 Agent builder。
+func New(store store.Store) Builder {
+	return Builder{store: store}
+}
+
+// Resolve 返回会话中指定 Agent 的运行时配置。
+func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, requestedID string) (domain.AgentConfig, error) {
+	configID := requestedID
+	participant := findParticipant(conversation.Participants, requestedID)
+	if participant != nil {
+		configID = participant.Type
+	}
+	config, err := agentmanager.New(b.store).Resolve(ctx, configID, conversation.Team.DefaultAgentType)
+	if err != nil {
+		return domain.AgentConfig{}, err
+	}
+	if participant == nil {
+		return config, nil
+	}
+	return applyParticipant(config, *participant), nil
+}
+
+func findParticipant(participants []domain.ConversationAgent, requestedID string) *domain.ConversationAgent {
+	for index := range participants {
+		if participants[index].ID == requestedID {
+			return &participants[index]
+		}
+	}
+	return nil
+}
+
+func applyParticipant(config domain.AgentConfig, participant domain.ConversationAgent) domain.AgentConfig {
+	config.ID = participant.ID
+	if participant.Name != "" {
+		config.Name = participant.Name
+	}
+	if participant.Description != "" {
+		config.Description = participant.Description
+	}
+	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, participant)
+	return config
+}
+
+func injectParticipantPrompt(base string, participant domain.ConversationAgent) string {
+	injection := renderParticipantPrompt(participant)
+	if injection == "" {
+		return base
+	}
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return injection
+	}
+	return injection + "\n\n" + base
+}
+
+func renderParticipantPrompt(participant domain.ConversationAgent) string {
+	name := strings.TrimSpace(participant.Name)
+	id := strings.TrimSpace(participant.ID)
+	agentType := strings.TrimSpace(participant.Type)
+	description := strings.TrimSpace(participant.Description)
+	if name == "" && id == "" && agentType == "" && description == "" {
+		return ""
+	}
+	lines := []string{
+		"# 当前 Agent 身份",
+		"你当前在会话中的身份如下。回复、协作和接收其他 Agent 消息时必须使用该身份；不要把自己误认为用户或其他 Agent。",
+	}
+	if name != "" {
+		lines = append(lines, fmt.Sprintf("- 姓名：%s", name))
+	}
+	if id != "" {
+		lines = append(lines, fmt.Sprintf("- 会话内 ID：%s", id))
+	}
+	if agentType != "" {
+		lines = append(lines, fmt.Sprintf("- Agent 类型：%s", agentType))
+	}
+	if description != "" {
+		lines = append(lines, fmt.Sprintf("- 介绍：%s", description))
+	}
+	return strings.Join(lines, "\n")
+}
