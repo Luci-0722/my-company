@@ -193,14 +193,16 @@ const CHARACTER_SPRITE_SCALE = 0.44;
 const DESK_SLOT_WIDTH = 186;
 const DESK_SLOT_HEIGHT = 132;
 const STROLL_MIN_DISTANCE = 58;
-const STROLL_MIN_DELAY = 5200;
-const STROLL_MAX_DELAY = 12500;
+const STROLL_MIN_DELAY = 22000;
+const STROLL_MAX_DELAY = 42000;
 const STROLL_SPEED = 92;
 const RETURN_SPEED = 420;
 const USER_CONTROL_SPEED = 150;
 const USER_AUTO_SEAT_DISTANCE = 76;
 const STROLL_RETURN_PAUSE_MIN = 1600;
 const STROLL_RETURN_PAUSE_MAX = 4200;
+const AUTO_STROLL_MAX_ACTIVE = 1;
+const AUTO_AMENITY_VISIT_CHANCE = 18;
 const IDLE_ACTION_MIN_DELAY = 900;
 const IDLE_ACTION_MAX_DELAY = 2600;
 const IDLE_ACTION_DURATION = 3200;
@@ -465,6 +467,10 @@ function isSameOfficePosition(from: OfficePosition, to: OfficePosition, toleranc
 
 function canAgentStroll(datum: AgentOfficeDatum) {
   return !datum.isUser && datum.status === 'idle' && (STROLLING_MOODS as readonly string[]).includes(datum.mood);
+}
+
+function shouldReturnForStatus(datum: AgentOfficeDatum) {
+  return datum.status === 'running' || datum.status === 'working';
 }
 
 function canAgentIdleAct(datum: AgentOfficeDatum) {
@@ -1087,13 +1093,13 @@ class OfficeScene extends Phaser.Scene {
     }
     if (!canAgentStroll(actor.datum)) {
       this.clearActorIdleAction(actor);
-      this.returnActorToDesk(actor, urgentReturn || actor.datum.status !== 'idle');
+      this.returnActorToDesk(actor, urgentReturn || shouldReturnForStatus(actor.datum));
       return;
     }
     if (actor.motionMode === 'returning' || actor.motionTween) return;
     if (isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition)) {
       actor.motionMode = 'at-desk';
-      actor.nextStrollAt = Math.max(actor.nextStrollAt, this.nextStrollTime());
+      actor.nextStrollAt = this.nextStrollTime(this.actorIndex(actor) * 4200);
     }
   }
 
@@ -1106,10 +1112,16 @@ class OfficeScene extends Phaser.Scene {
       return;
     }
     if (!canAgentStroll(actor.datum)) {
-      this.returnActorToDesk(actor, actor.datum.status !== 'idle');
+      if (shouldReturnForStatus(actor.datum)) {
+        this.returnActorToDesk(actor, true);
+      }
       return;
     }
     if (actor.motionMode === 'returning' || actor.motionTween || time < actor.nextStrollAt) return;
+    if (this.autoStrollActiveCount() >= AUTO_STROLL_MAX_ACTIVE) {
+      actor.nextStrollAt = this.nextStrollTime(Phaser.Math.Between(3000, 9000));
+      return;
+    }
     this.startActorStroll(actor);
   }
 
@@ -1117,6 +1129,13 @@ class OfficeScene extends Phaser.Scene {
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
     this.sendActorToTarget(actor, target);
+  }
+
+  private autoStrollActiveCount() {
+    return this.actors.filter((actor) => (
+      !actor.datum.isUser
+      && (actor.motionMode === 'strolling' || actor.motionMode === 'returning' || Boolean(actor.motionTween))
+    )).length;
   }
 
   private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget) {
@@ -1233,7 +1252,7 @@ class OfficeScene extends Phaser.Scene {
       return [{ amenity, catalog, position: amenityVisitPosition(amenity, catalog) }];
     });
     if (placedTargets.length === 0) return undefined;
-    if (!force && Phaser.Math.Between(0, 100) > 56) return undefined;
+    if (!force && Phaser.Math.Between(0, 100) >= AUTO_AMENITY_VISIT_CHANCE) return undefined;
     const preferred = placedTargets.filter((target) => target.catalog.preferredMoods.includes(actor.datum.mood));
     const pool = preferred.length > 0 ? preferred : placedTargets;
     const candidates = pool.filter((target) => (
