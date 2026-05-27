@@ -1015,53 +1015,67 @@ body.resizing-sidebar {
 .pixel-office-furnishing-panel {
   top: 88px;
   right: 24px;
+  width: 148px;
+  padding: 0;
+}
+
+.pixel-office-furnishing-panel.open {
   width: 176px;
   padding: 10px;
 }
 
-.pixel-office-furnishing-panel strong {
-  display: block;
-  margin: 0 0 8px;
-  color: #f3e7c8;
+.pixel-office-furnishing-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pixel-office-furnishing-toggle,
+.pixel-office-furnishing-list button {
+  border: 0;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
   font-size: 13px;
   font-weight: 900;
 }
 
-.pixel-office-furnishing-panel div {
-  display: grid;
-  gap: 8px;
+.pixel-office-furnishing-toggle {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  text-align: center;
 }
 
-.pixel-office-furnishing-panel button {
+.pixel-office-furnishing-list button {
   display: grid;
   grid-template-columns: 38px 1fr;
   align-items: center;
   gap: 8px;
   min-height: 46px;
-  border: 2px solid #0b1119;
-  background: linear-gradient(180deg, #2b3547, #1d2634);
-  color: #ffffff;
   cursor: grab;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 900;
+  border: 2px solid #0b1119;
   padding: 4px 8px;
   text-align: left;
   touch-action: none;
 }
 
-.pixel-office-furnishing-panel button:active {
+.pixel-office-furnishing-list button:active {
   cursor: grabbing;
 }
 
-.pixel-office-furnishing-panel button:hover,
-.pixel-office-furnishing-panel button:focus-visible {
+.pixel-office-furnishing-toggle:hover,
+.pixel-office-furnishing-toggle:focus-visible,
+.pixel-office-furnishing-list button:hover,
+.pixel-office-furnishing-list button:focus-visible {
   background: linear-gradient(180deg, #f0b446, #ca8d27);
   color: #0b1119;
   outline: 0;
 }
 
-.pixel-office-furnishing-panel img {
+.pixel-office-furnishing-list img {
   display: block;
   width: 34px;
   height: 34px;

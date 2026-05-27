@@ -1566,7 +1566,7 @@ class OfficeScene extends Phaser.Scene {
       this.playPrinterVisit(actor);
     }
     this.time.delayedCall(IDLE_ACTION_DURATION + 900, () => {
-      if (!this.actors.includes(actor) || actor.dragging || actor.actionMode !== 'use-amenity') return;
+      if (!this.actors.includes(actor) || actor.dragging) return;
       this.clearActorIdleAction(actor);
       this.returnActorToDesk(actor, false);
     });
@@ -2028,6 +2028,7 @@ export function PixelOfficeScene({
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [teamListOpen, setTeamListOpen] = useState(false);
+  const [furnishingOpen, setFurnishingOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
@@ -2109,6 +2110,7 @@ export function PixelOfficeScene({
     setChatOpen(false);
     setTaskBoardOpen(false);
     setTeamListOpen(false);
+    setFurnishingOpen(false);
     setOfficeAmenityLayout(readOfficeAmenityLayout(conversation?.id));
   }, [conversation?.id]);
 
@@ -2212,21 +2214,30 @@ export function PixelOfficeScene({
         <button type="button" onClick={onCreateConversation}>创建团队</button>
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
       </nav>
-      <aside className="pixel-office-furnishing-panel" aria-label="办公室布置列表">
-        <strong>办公室布置</strong>
-        <div>
-          {OFFICE_AMENITY_CATALOG.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              onPointerDown={(event) => handleAmenityPointerDown(item.id, event)}
-              title={`拖到办公室里放置${item.label}`}
-            >
-              <img src={amenityAssetSrc(item)} alt="" aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
+      <aside className={furnishingOpen ? 'pixel-office-furnishing-panel open' : 'pixel-office-furnishing-panel'} aria-label="办公室布置列表">
+        <button
+          type="button"
+          className="pixel-office-furnishing-toggle"
+          onClick={() => setFurnishingOpen((open) => !open)}
+          aria-expanded={furnishingOpen}
+        >
+          办公室布置
+        </button>
+        {furnishingOpen && (
+          <div className="pixel-office-furnishing-list">
+            {OFFICE_AMENITY_CATALOG.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                onPointerDown={(event) => handleAmenityPointerDown(item.id, event)}
+                title={`拖到办公室里放置${item.label}`}
+              >
+                <img src={amenityAssetSrc(item)} alt="" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         <button type="button" onClick={() => onOpenConsoleTab('overview')}>
