@@ -99,7 +99,6 @@ const WORKSTATION_ASSETS = {
   working: '/assets/office-sprites/workstation-working.png',
   thinking: '/assets/office-sprites/workstation-thinking.png',
   sleeping: '/assets/office-sprites/workstation-sleeping.png',
-  'boss-seat': '/assets/office-sprites/boss-seat.png',
   'boss-desk-front': '/assets/office-sprites/boss-desk-front.png',
   'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
   'style-01-selected': '/assets/office-sprites/workstation-style-01-selected.png',
@@ -156,7 +155,6 @@ const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monosp
 const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
-const BOSS_SEAT_SPRITE_SCALE = 0.3;
 const BOSS_DESK_FRONT_SPRITE_SCALE = 0.52;
 const BOSS_AT_DESK_SPRITE_Y = -50;
 const DESK_SLOT_WIDTH = 186;
@@ -456,7 +454,7 @@ function workstationState(datum: AgentOfficeDatum): WorkstationState {
 }
 
 function workstationImageKey(datum: AgentOfficeDatum, index: number) {
-  if (datum.isUser) return 'workstation-boss-seat';
+  if (datum.isUser) return 'workstation-boss-desk-front';
   return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
 }
 
@@ -1121,14 +1119,13 @@ class OfficeScene extends Phaser.Scene {
   private applyDeskPosture(actor: AgentActor, index: number) {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     const keepDeskLook = seated || actor.dragging;
-    const bossUsesSeatSprite = actor.datum.isUser && keepDeskLook;
     const deskKey = actor.datum.isUser
-      ? (bossUsesSeatSprite ? workstationImageKey(actor.datum, index) : 'workstation-boss-desk-front')
+      ? 'workstation-boss-desk-front'
       : keepDeskLook
         ? workstationImageKey(actor.datum, index)
         : 'workstation-empty';
     const deskScale = actor.datum.isUser
-      ? (bossUsesSeatSprite ? BOSS_SEAT_SPRITE_SCALE : BOSS_DESK_FRONT_SPRITE_SCALE)
+      ? BOSS_DESK_FRONT_SPRITE_SCALE
       : keepDeskLook
         ? CHARACTER_SPRITE_SCALE
         : DESK_SPRITE_SCALE;
@@ -1137,7 +1134,7 @@ class OfficeScene extends Phaser.Scene {
     actor.deskSprite.setScale(deskScale);
     actor.deskSprite.y = actor.datum.isUser ? 0 : keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
-    actor.sprite.setVisible(actor.datum.isUser ? !bossUsesSeatSprite : !keepDeskLook);
+    actor.sprite.setVisible(actor.datum.isUser ? true : !keepDeskLook);
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
