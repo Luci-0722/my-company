@@ -213,6 +213,10 @@ const CHARACTER_FOOT_DEPTH_OFFSET = 70;
 const ACTOR_DRAG_DEPTH = 2400;
 const DESK_SLOT_GUIDE_DEPTH = 2300;
 const MAIL_DEPTH = 2500;
+const TASK_BOARD_HIT_PADDING_X = 28;
+const TASK_BOARD_HIT_PADDING_Y = 22;
+const AMENITY_HIT_PADDING_X = 32;
+const AMENITY_HIT_PADDING_Y = 28;
 const IDLE_ACTIONS = ['self-talk', 'sip-coffee', 'stretch', 'look-around', 'check-notes', 'keyboard-tap'] as const;
 const WALKING_ACTIONS = ['self-talk', 'look-around'] as const;
 const SELF_TALK_LINES = [
@@ -712,6 +716,23 @@ function addLabel(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, val
   label.setOrigin(0, 0);
   parent.add(label);
   return label;
+}
+
+function setExpandedHitArea(
+  target: Phaser.GameObjects.Container,
+  width: number,
+  height: number,
+  paddingX: number,
+  paddingY: number,
+) {
+  const hitWidth = width + paddingX * 2;
+  const hitHeight = height + paddingY * 2;
+  target.setSize(hitWidth, hitHeight);
+  target.setInteractive(
+    new Phaser.Geom.Rectangle(-paddingX, -paddingY, hitWidth, hitHeight),
+    Phaser.Geom.Rectangle.Contains,
+  );
+  return { hitWidth, hitHeight };
 }
 
 class OfficeScene extends Phaser.Scene {
@@ -1623,8 +1644,7 @@ class OfficeScene extends Phaser.Scene {
   private createTaskBoard() {
     if (!this.worldRoot) return;
     const board = this.add.container(558, 98);
-    board.setSize(218, 116);
-    board.setInteractive(new Phaser.Geom.Rectangle(0, 0, 218, 116), Phaser.Geom.Rectangle.Contains);
+    setExpandedHitArea(board, 218, 116, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
     board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
       this.tweens.add({ targets: board, scaleX: 0.98, scaleY: 0.98, duration: 70, yoyo: true });
@@ -1685,10 +1705,9 @@ class OfficeScene extends Phaser.Scene {
     sprite.setOrigin(0, 0);
     const displayHeight = catalog.displayWidth * (sprite.height / sprite.width);
     sprite.setDisplaySize(catalog.displayWidth, displayHeight);
-    const hitWidth = Math.max(80, catalog.displayWidth);
-    const hitHeight = Math.max(96, displayHeight);
-    root.setSize(hitWidth, hitHeight);
-    root.setInteractive(new Phaser.Geom.Rectangle(0, 0, hitWidth, hitHeight), Phaser.Geom.Rectangle.Contains);
+    const visualWidth = Math.max(80, catalog.displayWidth);
+    const visualHeight = Math.max(96, displayHeight);
+    setExpandedHitArea(root, visualWidth, visualHeight, AMENITY_HIT_PADDING_X, AMENITY_HIT_PADDING_Y);
     root.setDepth(ACTOR_DEPTH_BASE + amenity.position.y + displayHeight);
     root.add(sprite);
     this.input.setDraggable(root);
@@ -1705,13 +1724,13 @@ class OfficeScene extends Phaser.Scene {
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const nextPosition = clampAmenityPosition({
-        x: world.x - hitWidth / 2,
-        y: world.y - hitHeight / 2,
+        x: world.x - visualWidth / 2,
+        y: world.y - visualHeight / 2,
       }, catalog.id);
       moved = true;
       root.x = nextPosition.x;
       root.y = nextPosition.y;
-      root.setDepth(ACTOR_DEPTH_BASE + root.y + hitHeight);
+      root.setDepth(ACTOR_DEPTH_BASE + root.y + visualHeight);
     });
     root.on('dragend', () => {
       const nextLayout = this.amenityLayout.map((item) => (
