@@ -301,8 +301,23 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, managementMetadata),
 	}}
 	noticeContent := message.Content[0].Text
-	eventRunID, _ := s.activeRunID(ctx, targetConversation.ID, target.ID)
-	startedRunID, err := s.deliverToAgent(ctx, targetConversation, target.ID, message, "", toolPermissionMode)
+	eventRunID, active := s.activeRunID(ctx, targetConversation.ID, target.ID)
+	precreatedRun := false
+	if !active {
+		eventRunID = domain.NewID("run")
+		if err := s.Store.CreateRun(ctx, domain.Run{
+			ID:             eventRunID,
+			ConversationID: targetConversation.ID,
+			AgentID:        target.ID,
+			UserMessageID:  message.ID,
+			Status:         domain.RunQueued,
+			CreatedAt:      message.CreatedAt,
+		}); err != nil {
+			return "", "", err
+		}
+		precreatedRun = true
+	}
+	startedRunID, err := s.deliverToAgentWithRunID(ctx, targetConversation, target.ID, message, "", toolPermissionMode, eventRunID, precreatedRun)
 	if err != nil {
 		return "", "", err
 	}

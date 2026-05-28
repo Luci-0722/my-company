@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -305,6 +306,42 @@ func TestDeliverManagementMessageToLeaderAcceptsProjectDirectoryName(t *testing.
 	}
 }
 
+func TestDeliverManagementMessageToLeaderPrecreatesRunForSQLiteEvents(t *testing.T) {
+	ctx := context.Background()
+	sqliteStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = sqliteStore.Close()
+	})
+	bus := events.NewMemoryBus()
+	conversation := seedGatewayConversationInStore(t, ctx, sqliteStore)
+	service := &Service{Store: sqliteStore, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: sqliteStore}}
+
+	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "/tmp/project", "开发团队", "请汇报团队人员组成", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	run, err := sqliteStore.GetRun(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.ConversationID != conversation.ID || run.AgentID != "main" || run.UserMessageID != messageID {
+		t.Fatalf("run = %#v", run)
+	}
+	events, err := sqliteStore.ListRunEvents(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
+		t.Fatalf("events = %#v", events)
+	}
+}
+
 func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -339,6 +376,11 @@ func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
 
 func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
 	t.Helper()
+	return seedGatewayConversationInStore(t, ctx, mem)
+}
+
+func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversationStore store.Store) domain.Conversation {
+	t.Helper()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID:       "conv-1",
@@ -359,7 +401,7 @@ func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.Memor
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
-	if err := mem.CreateConversation(ctx, conversation); err != nil {
+	if err := conversationStore.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
 	return conversation
