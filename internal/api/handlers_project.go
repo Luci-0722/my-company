@@ -28,6 +28,13 @@ type projectTerminalRunRequest struct {
 	Command       string `json:"command"`
 }
 
+type projectFileWriteRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+	Path          string `json:"path"`
+	Type          string `json:"type"`
+	Content       string `json:"content"`
+}
+
 func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Request) {
 	workspace, err := cleanWorkspacePath(r.URL.Query().Get("workspace_path"))
 	if err != nil {
@@ -74,20 +81,101 @@ func (s *Server) handleCompatProjectFiles(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	preview, truncated, binary, err := readProjectFilePreview(target)
+	writeProjectFilePayload(w, target, cleanRelative, info)
+}
+
+func (s *Server) handleCompatCreateProjectFile(w http.ResponseWriter, r *http.Request) {
+	var payload projectFileWriteRequest
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	target, cleanRelative, err := safeWorkspacePath(workspace, payload.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if cleanRelative == "." {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("path is required"))
+		return
+	}
+	switch payload.Type {
+	case "directory":
+		if err := os.Mkdir(target, 0o755); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	case "file":
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		if _, err := file.WriteString(payload.Content); err != nil {
+			file.Close()
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if err := file.Close(); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, fmt.Errorf("type must be file or directory"))
+		return
+	}
+	info, err := os.Stat(target)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"path":       cleanRelative,
-		"type":       "file",
-		"size":       info.Size(),
-		"modifiedAt": info.ModTime().UTC(),
-		"preview":    preview,
-		"truncated":  truncated,
-		"binary":     binary,
-	})
+	writeProjectFilePayload(w, target, cleanRelative, info)
+}
+
+func (s *Server) handleCompatSaveProjectFile(w http.ResponseWriter, r *http.Request) {
+	var payload projectFileWriteRequest
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	target, cleanRelative, err := safeWorkspacePath(workspace, payload.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if info.IsDir() {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("path must be a file"))
+		return
+	}
+	if err := os.WriteFile(target, []byte(payload.Content), 0o644); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	info, err = os.Stat(target)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeProjectFilePayload(w, target, cleanRelative, info)
 }
 
 func (s *Server) handleCompatProjectTerminalRun(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +439,32 @@ func fileSize(info fs.FileInfo) int64 {
 		return 0
 	}
 	return info.Size()
+}
+
+func writeProjectFilePayload(w http.ResponseWriter, target string, cleanRelative string, info fs.FileInfo) {
+	if info.IsDir() {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"path":       cleanRelative,
+			"type":       "directory",
+			"size":       fileSize(info),
+			"modifiedAt": info.ModTime().UTC(),
+		})
+		return
+	}
+	preview, truncated, binary, err := readProjectFilePreview(target)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":       cleanRelative,
+		"type":       "file",
+		"size":       info.Size(),
+		"modifiedAt": info.ModTime().UTC(),
+		"preview":    preview,
+		"truncated":  truncated,
+		"binary":     binary,
+	})
 }
 
 func readProjectFilePreview(path string) (string, bool, bool, error) {

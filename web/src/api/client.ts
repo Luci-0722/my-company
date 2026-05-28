@@ -67,6 +67,29 @@ export async function loadProjectFiles(workspacePath: string, path = '.'): Promi
   return request<ProjectFilesPayload>(`/api/project-files?${query.toString()}`);
 }
 
+export async function createProjectFile(workspacePath: string, path: string, type: 'directory' | 'file', content = ''): Promise<ProjectFilesPayload> {
+  return request<ProjectFilesPayload>('/api/project-files', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspace_path: workspacePath,
+      path,
+      type,
+      content,
+    }),
+  });
+}
+
+export async function saveProjectFile(workspacePath: string, path: string, content: string): Promise<ProjectFilesPayload> {
+  return request<ProjectFilesPayload>('/api/project-files', {
+    method: 'PUT',
+    body: JSON.stringify({
+      workspace_path: workspacePath,
+      path,
+      content,
+    }),
+  });
+}
+
 export async function runProjectTerminalCommand(workspacePath: string, cwd: string, command: string): Promise<ProjectTerminalRunPayload> {
   return request<ProjectTerminalRunPayload>('/api/project-terminal/run', {
     method: 'POST',

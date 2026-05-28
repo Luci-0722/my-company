@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { loadProjectFiles, loadProjectStatus, runProjectTerminalCommand } from '../api/client';
+import { createProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -66,6 +66,11 @@ function formatFileSize(value: number) {
   if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)}m`;
   if (value >= 1024) return `${Math.round(value / 1024)}k`;
   return value > 0 ? `${value}b` : '';
+}
+
+function joinProjectPath(directoryPath: string, name: string) {
+  const trimmedName = name.trim().replace(/^\/+/, '');
+  return directoryPath === '.' ? trimmedName : `${directoryPath}/${trimmedName}`;
 }
 
 function totalUsage(contextUsage: ContextUsage | null, agentContextUsage: Record<string, ContextUsage>) {
@@ -378,8 +383,14 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [selectedPath, setSelectedPath] = useState('');
   const [directoryPayload, setDirectoryPayload] = useState<ProjectFilesPayload | null>(null);
   const [filePayload, setFilePayload] = useState<ProjectFilesPayload | null>(null);
+  const [editorValue, setEditorValue] = useState('');
+  const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState('');
+  const [createKind, setCreateKind] = useState<'file' | 'directory'>('file');
+  const [createName, setCreateName] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -387,6 +398,9 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setSelectedPath('');
     setDirectoryPayload(null);
     setFilePayload(null);
+    setEditorValue('');
+    setDirty(false);
+    setCreateName('');
     setError('');
   }, [workspacePath]);
 
@@ -414,17 +428,22 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     return () => {
       cancelled = true;
     };
-  }, [currentPath, selectedPath, workspacePath]);
+  }, [currentPath, refreshKey, selectedPath, workspacePath]);
 
   useEffect(() => {
     if (!workspacePath || !selectedPath) {
       setFilePayload(null);
+      setEditorValue('');
+      setDirty(false);
       return;
     }
     let cancelled = false;
     loadProjectFiles(workspacePath, selectedPath)
       .then((payload) => {
-        if (!cancelled) setFilePayload(payload);
+        if (cancelled) return;
+        setFilePayload(payload);
+        setEditorValue(payload.binary ? '' : payload.preview || '');
+        setDirty(false);
       })
       .catch((caught) => {
         if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
@@ -440,8 +459,16 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     return !normalized || entry.name.toLowerCase().includes(normalized) || entry.path.toLowerCase().includes(normalized);
   });
   const parentPath = currentPath === '.' ? '' : currentPath.split('/').slice(0, -1).join('/') || '.';
+  const canEdit = !!filePayload && filePayload.type === 'file' && !filePayload.binary && !filePayload.truncated;
+
+  function confirmUnsaved() {
+    return !dirty || window.confirm('当前文件有未保存修改，确定要离开吗？');
+  }
 
   function openEntry(entry: ProjectFileEntry) {
+    if (!confirmUnsaved()) {
+      return;
+    }
     if (entry.type === 'directory') {
       setCurrentPath(entry.path);
       setSelectedPath('');
@@ -450,18 +477,87 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setSelectedPath(entry.path);
   }
 
+  function openParent() {
+    if (!confirmUnsaved()) {
+      return;
+    }
+    setCurrentPath(parentPath);
+    setSelectedPath('');
+  }
+
+  async function submitCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = createName.trim();
+    if (!workspacePath || !name || saving) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const nextPath = joinProjectPath(currentPath, name);
+      const payload = await createProjectFile(workspacePath, nextPath, createKind);
+      setCreateName('');
+      setRefreshKey((value) => value + 1);
+      if (payload.type === 'file') {
+        if (confirmUnsaved()) {
+          setSelectedPath(payload.path);
+        }
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveSelectedFile() {
+    if (!workspacePath || !selectedPath || !canEdit || saving) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const payload = await saveProjectFile(workspacePath, selectedPath, editorValue);
+      setFilePayload(payload);
+      setEditorValue(payload.preview || '');
+      setDirty(false);
+      setRefreshKey((value) => value + 1);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="team-files-layout">
       <aside className="team-file-tree">
-        <input
-          className="team-file-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索当前目录..."
-          aria-label="搜索当前目录"
-        />
+        <div className="team-file-tools">
+          <input
+            className="team-file-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索当前目录..."
+            aria-label="搜索当前目录"
+          />
+          <form className="team-file-create" onSubmit={submitCreate}>
+            <div className="team-file-create-kind" role="group" aria-label="新建类型">
+              <button className={createKind === 'file' ? 'active' : ''} type="button" onClick={() => setCreateKind('file')}>文件</button>
+              <button className={createKind === 'directory' ? 'active' : ''} type="button" onClick={() => setCreateKind('directory')}>文件夹</button>
+            </div>
+            <div className="team-file-create-line">
+              <input
+                value={createName}
+                onChange={(event) => setCreateName(event.target.value)}
+                placeholder={createKind === 'file' ? '新文件名...' : '新文件夹名...'}
+                aria-label={createKind === 'file' ? '新文件名' : '新文件夹名'}
+              />
+              <button type="submit" disabled={saving || !createName.trim()}>新建</button>
+            </div>
+          </form>
+        </div>
         {currentPath !== '.' && (
-          <button className="team-file-row" type="button" onClick={() => setCurrentPath(parentPath)}>
+          <button className="team-file-row" type="button" onClick={openParent}>
             <span>↰</span>
             <strong>..</strong>
             <em />
@@ -485,11 +581,29 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         {!loading && !error && entries.length > 0 && visibleEntries.length === 0 && <div className="team-empty-state">没有匹配的文件。</div>}
       </aside>
       <section className="team-file-preview">
-        <header>
-          <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
-          <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '已截断预览' : workspacePath || '未选择项目'}</span>
+        <header className="team-file-preview-header">
+          <div>
+            <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
+            <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '文件过大，只能预览' : dirty ? '有未保存修改' : workspacePath || '未选择项目'}</span>
+          </div>
+          <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
+            {saving ? '保存中' : '保存'}
+          </button>
         </header>
-        <pre>{filePayload?.binary ? '无法预览二进制文件。' : filePayload?.preview || '选择左侧文件后在这里预览内容。'}</pre>
+        {canEdit ? (
+          <textarea
+            className="team-file-editor"
+            value={editorValue}
+            onChange={(event) => {
+              setEditorValue(event.target.value);
+              setDirty(true);
+            }}
+            spellCheck={false}
+            aria-label="编辑文件内容"
+          />
+        ) : (
+          <pre>{filePayload?.binary ? '无法预览二进制文件。' : filePayload?.truncated ? filePayload.preview || '文件过大，无法编辑。' : '选择左侧文件后在这里预览内容。'}</pre>
+        )}
       </section>
     </div>
   );

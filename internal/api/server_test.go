@@ -165,6 +165,72 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	t.Fatalf("compat run did not complete")
 }
 
+func TestCompatProjectFilesCreateAndSave(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	workspace := t.TempDir()
+
+	createDirectory := performJSON(t, handler, http.MethodPost, "/api/project-files", map[string]any{
+		"workspace_path": workspace,
+		"path":           "docs",
+		"type":           "directory",
+	})
+	if createDirectory.Code != http.StatusOK {
+		t.Fatalf("create directory status = %d body=%s", createDirectory.Code, createDirectory.Body.String())
+	}
+	if info, err := os.Stat(filepath.Join(workspace, "docs")); err != nil || !info.IsDir() {
+		t.Fatalf("created directory info=%v err=%v", info, err)
+	}
+
+	createFile := performJSON(t, handler, http.MethodPost, "/api/project-files", map[string]any{
+		"workspace_path": workspace,
+		"path":           "docs/notes.txt",
+		"type":           "file",
+		"content":        "初始内容\n",
+	})
+	if createFile.Code != http.StatusOK {
+		t.Fatalf("create file status = %d body=%s", createFile.Code, createFile.Body.String())
+	}
+
+	saveFile := performJSON(t, handler, http.MethodPut, "/api/project-files", map[string]any{
+		"workspace_path": workspace,
+		"path":           "docs/notes.txt",
+		"content":        "更新内容\n",
+	})
+	if saveFile.Code != http.StatusOK {
+		t.Fatalf("save file status = %d body=%s", saveFile.Code, saveFile.Body.String())
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "docs", "notes.txt"))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "更新内容\n" {
+		t.Fatalf("content = %q", string(content))
+	}
+	var body map[string]any
+	decodeBody(t, saveFile, &body)
+	if body["preview"] != "更新内容\n" {
+		t.Fatalf("preview = %#v", body["preview"])
+	}
+}
+
+func TestCompatProjectFilesRejectsOutsidePath(t *testing.T) {
+	server := newTestServer()
+	workspace := t.TempDir()
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/project-files", map[string]any{
+		"workspace_path": workspace,
+		"path":           "../outside.txt",
+		"type":           "file",
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "..", "outside.txt")); !os.IsNotExist(err) {
+		t.Fatalf("outside file should not exist, err=%v", err)
+	}
+}
+
 func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()

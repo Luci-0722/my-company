@@ -55,6 +55,8 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
 	mux.HandleFunc("GET /api/project-status", s.handleCompatProjectStatus)
 	mux.HandleFunc("GET /api/project-files", s.handleCompatProjectFiles)
+	mux.HandleFunc("POST /api/project-files", s.handleCompatCreateProjectFile)
+	mux.HandleFunc("PUT /api/project-files", s.handleCompatSaveProjectFile)
 	mux.HandleFunc("POST /api/project-terminal/run", s.handleCompatProjectTerminalRun)
 }
 
