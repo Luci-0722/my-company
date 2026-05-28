@@ -1211,6 +1211,82 @@ body.resizing-sidebar {
   outline: 0;
 }
 
+.assistant-activation-panel {
+  position: fixed;
+  inset: auto 24px 112px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.assistant-activation-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  width: min(760px, calc(100vw - 48px));
+  border: 4px solid #0b1119;
+  background: #f5e5c7;
+  box-shadow: 7px 7px 0 rgb(74 50 30 / 42%);
+  color: #17202c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 14px 16px;
+  pointer-events: auto;
+}
+
+.assistant-activation-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.assistant-activation-main strong {
+  font-size: 18px;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.assistant-activation-main p,
+.assistant-activation-main span {
+  margin: 0;
+  color: #5f5444;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.assistant-activation-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-activation-actions button {
+  min-height: 42px;
+  border: 3px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  color: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 950;
+  padding: 0 14px;
+  box-shadow: 4px 4px 0 rgb(74 50 30 / 34%);
+}
+
+.assistant-activation-actions button:hover,
+.assistant-activation-actions button:focus-visible {
+  background: linear-gradient(180deg, #f0b446, #ca8d27);
+  color: #0b1119;
+  outline: 0;
+}
+
+.assistant-activation-actions button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
 .pixel-office-furnishing-panel {
   top: 88px;
   right: 24px;

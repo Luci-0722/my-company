@@ -6,8 +6,10 @@ import {
   createPendingInput,
   createSelfReviewRun,
   deleteConversation,
+  generateAssistantProfile,
   approvePermission,
   listConversations,
+  loadCompanySettings,
   loadAgentSettings,
   loadModelSettings,
   loadTeamSettings,
@@ -27,7 +29,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
-import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -690,6 +692,8 @@ function App() {
   const [defaultTeamId, setDefaultTeamId] = useState('dev');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [assistantGenerating, setAssistantGenerating] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
@@ -802,6 +806,9 @@ function App() {
         setTeamOptions(settings.items.filter((team) => team.enabled));
         setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       })
+      .catch((caught) => setError(String(caught)));
+    loadCompanySettings()
+      .then(setCompanySettings)
       .catch((caught) => setError(String(caught)));
     loadModelSettings()
       .then((settings) => {
@@ -929,6 +936,25 @@ function App() {
     setScrollToBottomKey((current) => current + 1);
     clearAssistantItemIds();
     setNewConversationOpen(false);
+  }
+
+  async function activateAssistant() {
+    if (assistantGenerating) {
+      return;
+    }
+    setAssistantGenerating(true);
+    setError(null);
+    try {
+      const result = await generateAssistantProfile();
+      setCompanySettings(result.settings);
+      await refreshConversations(result.conversation.id, { selectFallback: false });
+      setActiveAgentId(selectConversationAgent(result.conversation.participants || [], 'executive_assistant'));
+      setSessionView('office');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setAssistantGenerating(false);
+    }
   }
 
   function selectConversation(conversationId: string) {
@@ -1360,6 +1386,11 @@ function App() {
   );
   const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? Object.keys(runningRunByAgent).length > 0 : Boolean(runningRunByAgent[agentSelectValue] || '');
+  const assistantGenerated = Boolean(companySettings?.assistant?.generated);
+  const assistantName = companySettings?.assistant?.name?.trim() || '董事长助理';
+  const assistantSummary = companySettings?.assistant?.personality?.summary?.trim() || '模型配置完成后会随机生成一位董事长助理。';
+  const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
+  const showAssistantActivation = !assistantGenerated || !assistantConversation;
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
@@ -1391,6 +1422,7 @@ function App() {
       onSaved={(settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         setModelConfigured(hasConfiguredModel(settings));
+        loadCompanySettings().then(setCompanySettings).catch(() => undefined);
       }}
       onAgentsSaved={(settings) => {
         setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
@@ -1414,6 +1446,30 @@ function App() {
         onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
+      {showAssistantActivation && (
+        <section className="assistant-activation-panel" aria-label="董事长助理激活">
+          <div className="assistant-activation-card">
+            <div className="assistant-activation-main">
+              <strong>{modelConfigured ? '激活董事长助理' : '先配置默认模型'}</strong>
+              <p>
+                {modelConfigured
+                  ? '默认模型会生成一位随机性格的董事长助理，并创建董事长办公室会话。'
+                  : '董事长助理需要在默认模型可用后生成。'}
+              </p>
+              {assistantGenerated && <span>{assistantName}：{assistantSummary}</span>}
+            </div>
+            <div className="assistant-activation-actions">
+              {!modelConfigured ? (
+                <button type="button" onClick={() => openSettings('model')}>配置模型</button>
+              ) : (
+                <button type="button" onClick={activateAssistant} disabled={assistantGenerating}>
+                  {assistantGenerating ? '生成中...' : '生成助理'}
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
       {error && <div className="team-floating-error">{error}</div>}
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
