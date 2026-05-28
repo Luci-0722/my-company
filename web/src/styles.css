@@ -5285,8 +5285,13 @@ body {
 
 .team-chat-group {
   margin-bottom: 8px;
-  border-color: rgba(25, 32, 43, 0.28);
-  background: rgba(246, 229, 197, 0.42);
+  border-color: transparent;
+  background: transparent;
+}
+
+.team-chat-group.active {
+  border-color: var(--pixel-ink);
+  background: var(--pixel-paper);
 }
 
 .team-group-avatar {
