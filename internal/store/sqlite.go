@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 
 	"gopkg.in/yaml.v3"
 	_ "modernc.org/sqlite"

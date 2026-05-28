@@ -3,7 +3,7 @@ package llm
 import (
 	"context"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // ToolSpec 描述一个可以暴露给模型的工具。

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestRepairIncompleteToolResultsReusesSeparatedRepairMessage(t *testing.T) {

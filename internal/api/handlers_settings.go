@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"opc/internal/domain"
-	"opc/internal/modelcatalog"
-	"opc/internal/tools"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/tools"
 )
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {

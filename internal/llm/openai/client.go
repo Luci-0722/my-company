@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"opc/internal/domain"
-	"opc/internal/llm"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
 )
 
 const defaultBaseURL = "https://api.openai.com/v1"

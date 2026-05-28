@@ -96,7 +96,7 @@ func agentSources(workspace string) []resourceSource {
 		sources = append(sources, resourceSource{kind: "project", dir: dir})
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".opc", "agents")})
+		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
 	}
 	for _, dir := range builtinDirs("bundled_agents") {
 		sources = append(sources, resourceSource{kind: "builtin", dir: dir})

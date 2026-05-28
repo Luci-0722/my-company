@@ -3,7 +3,7 @@ package configured
 import (
 	"testing"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestResolveUsesProviderSpecificConfiguration(t *testing.T) {
@@ -43,7 +43,7 @@ func TestResolveRejectsBareModelName(t *testing.T) {
 
 func TestResolveAPIKeyPrefersStoredProviderKey(t *testing.T) {
 	t.Setenv("DEEPSEEK_API_KEY", "env-deepseek")
-	t.Setenv("OPC_API_KEY", "env-generic")
+	t.Setenv("NOCODE_API_KEY", "env-generic")
 	key := resolveAPIKey(ResolvedModel{
 		ProviderName: "deepseek",
 		BaseURL:      "https://api.deepseek.com/v1",
@@ -56,7 +56,7 @@ func TestResolveAPIKeyPrefersStoredProviderKey(t *testing.T) {
 
 func TestResolveAPIKeyFallsBackToProviderEnvironment(t *testing.T) {
 	t.Setenv("DEEPSEEK_API_KEY", "env-deepseek")
-	t.Setenv("OPC_API_KEY", "env-generic")
+	t.Setenv("NOCODE_API_KEY", "env-generic")
 	key := resolveAPIKey(ResolvedModel{
 		ProviderName: "deepseek",
 		BaseURL:      "https://api.deepseek.com/v1",

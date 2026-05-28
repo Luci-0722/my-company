@@ -15,7 +15,7 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 const weixinID = "weixin"
@@ -350,7 +350,7 @@ func (c WeixinClient) SendReply(ctx context.Context, botToken string, externalCh
 		"msg": map[string]any{
 			"from_user_id":  "",
 			"to_user_id":    externalChatID,
-			"client_id":     "opc-weixin-" + strconv.FormatInt(time.Now().UnixNano(), 16),
+			"client_id":     "nocode-weixin-" + strconv.FormatInt(time.Now().UnixNano(), 16),
 			"message_type":  weixinMessageTypeBot,
 			"context_token": contextToken,
 			"message_state": weixinMessageStateFinish,

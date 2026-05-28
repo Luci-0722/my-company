@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestProxyFuncUsesAppProxySettings(t *testing.T) {

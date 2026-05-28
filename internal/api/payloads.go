@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func readJSON(r *http.Request, out any) error {

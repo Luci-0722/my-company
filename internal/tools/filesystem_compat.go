@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"opc/internal/domain"
-	embeddedripgrep "opc/third_party/ripgrep"
+	"nocode_go/internal/domain"
+	embeddedripgrep "nocode_go/third_party/ripgrep"
 )
 
 const readToolOutputLimit = 64 * 1024
@@ -426,7 +426,7 @@ func (c *limitedOutputCapture) Write(p []byte) (int, error) {
 }
 
 func (c *limitedOutputCapture) openTemp() error {
-	file, err := os.CreateTemp("", "opc-bash-*.log")
+	file, err := os.CreateTemp("", "nocode-bash-*.log")
 	if err != nil {
 		return err
 	}

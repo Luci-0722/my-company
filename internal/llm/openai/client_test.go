@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"opc/internal/domain"
-	"opc/internal/llm"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
 )
 
 func TestChatCompletionsURLUsesConfiguredBaseURL(t *testing.T) {

@@ -4,9 +4,9 @@ import (
 	"io"
 	"net/http"
 
-	"opc/internal/domain"
-	"opc/internal/permissions"
-	"opc/internal/store"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/store"
 )
 
 func (s *Server) handleListPermissions(w http.ResponseWriter, r *http.Request) {

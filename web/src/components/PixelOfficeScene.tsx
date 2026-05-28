@@ -185,7 +185,7 @@ const AMENITY_ASSETS = {
   'printer-corner': '/assets/office-amenities-v2/printer-corner.png',
 };
 const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-const OFFICE_LAYOUT_STORAGE_PREFIX = 'opc-office-layout';
+const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 const DESK_SPRITE_SCALE = 0.5;
 const CHARACTER_SPRITE_SCALE = 0.44;
 const DESK_SLOT_WIDTH = 186;

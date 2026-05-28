@@ -3,7 +3,7 @@ package resources
 import (
 	"strings"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // DefaultAgentConfigs 返回系统首次初始化时创建的平级 Agent 配置。

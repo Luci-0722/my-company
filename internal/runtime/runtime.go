@@ -10,16 +10,16 @@ import (
 	"sync"
 	"time"
 
-	"opc/internal/agent"
-	"opc/internal/domain"
-	"opc/internal/events"
-	"opc/internal/llm"
-	"opc/internal/modelcatalog"
-	"opc/internal/permissions"
-	"opc/internal/resources"
-	"opc/internal/session"
-	"opc/internal/store"
-	"opc/internal/tools"
+	"nocode_go/internal/agent"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/resources"
+	"nocode_go/internal/session"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 // Limits 约束一次 agent run。数值为 0 时表示不限制。

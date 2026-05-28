@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"opc/internal/httpclient"
-	"opc/internal/modelcatalog"
+	"nocode_go/internal/httpclient"
+	"nocode_go/internal/modelcatalog"
 )
 
 func (s *Server) handleCompatFetchModels(w http.ResponseWriter, r *http.Request) {

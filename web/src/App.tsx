@@ -29,12 +29,12 @@ import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 
-const TOOL_PERMISSION_MODE_KEY = 'opc-tool-permission-mode';
-const CONTEXT_USAGE_CACHE_PREFIX = 'opc-context-usage:';
-const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'opc-agent-context-usage:';
+const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
+const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
+const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
 
 function readInitialChatFontSize() {
-  const stored = Number(localStorage.getItem('opc-chat-font-size'));
+  const stored = Number(localStorage.getItem('nocode-chat-font-size'));
   return Number.isFinite(stored) ? Math.min(Math.max(stored, 13), 20) : 16;
 }
 
@@ -728,7 +728,7 @@ function App() {
 
   useEffect(() => {
     document.documentElement.style.setProperty('--chat-font-size', `${chatFontSize}px`);
-    localStorage.setItem('opc-chat-font-size', String(chatFontSize));
+    localStorage.setItem('nocode-chat-font-size', String(chatFontSize));
   }, [chatFontSize]);
 
   useEffect(() => {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"opc/internal/agentmanager"
-	"opc/internal/domain"
-	"opc/internal/store"
+	"nocode_go/internal/agentmanager"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // Manager 负责读取和实例化团队配置。

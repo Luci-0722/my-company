@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"opc/internal/resources"
+	"nocode_go/internal/resources"
 )
 
 func (s *Server) handleCompatSkills(w http.ResponseWriter, r *http.Request) {

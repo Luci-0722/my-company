@@ -3,7 +3,7 @@ package runtime
 import (
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func sanitizeToolMessageSequence(messages []domain.Message) []domain.Message {

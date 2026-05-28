@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestSanitizeToolMessageSequenceDropsOrphanToolMessages(t *testing.T) {

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"opc/internal/domain"
-	"opc/internal/tools"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/tools"
 )
 
 func TestLoadToolsAndCallStdioServer(t *testing.T) {

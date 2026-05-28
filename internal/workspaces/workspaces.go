@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"opc/internal/store"
+	"nocode_go/internal/store"
 )
 
 // Option 是旧前端工作区选择器使用的工作区记录。

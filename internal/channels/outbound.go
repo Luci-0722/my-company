@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"opc/internal/domain"
-	"opc/internal/store"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // OutboundHook 把本地 assistant 最终回复投递回外部通道。

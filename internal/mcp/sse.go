@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"strings"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 type sseClient struct {
@@ -27,7 +27,7 @@ func (c sseClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	if _, err := session.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 	}); err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func (c sseClient) callTool(ctx context.Context, name string, arguments map[stri
 	if _, err := session.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 	}); err != nil {
 		return "", err
 	}

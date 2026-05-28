@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/resources"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 )
 
 type instructionFile struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func BenchmarkReadLargeFileRange(b *testing.B) {

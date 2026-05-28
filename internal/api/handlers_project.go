@@ -19,8 +19,8 @@ import (
 
 const projectFilePreviewLimit = 256 * 1024
 const projectTerminalOutputLimit = 256 * 1024
-const projectTerminalCwdMarker = "\n__OPC_TERMINAL_CWD__="
-const projectTerminalStatusMarker = "__OPC_TERMINAL_STATUS__="
+const projectTerminalCwdMarker = "\n__NOCODE_TERMINAL_CWD__="
+const projectTerminalStatusMarker = "__NOCODE_TERMINAL_STATUS__="
 
 type projectTerminalRunRequest struct {
 	WorkspacePath string `json:"workspace_path"`

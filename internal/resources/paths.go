@@ -16,7 +16,7 @@ func projectConfigDirs(workspace string, name string) []string {
 	var dirs []string
 	current := workspace
 	for {
-		dir := filepath.Join(current, ".opc", name)
+		dir := filepath.Join(current, ".nocode", name)
 		if stat, err := os.Stat(dir); err == nil && stat.IsDir() {
 			dirs = append(dirs, dir)
 		}
@@ -31,7 +31,7 @@ func projectConfigDirs(workspace string, name string) []string {
 
 func builtinDirs(name string) []string {
 	candidates := []string{}
-	if env := os.Getenv("OPC_BUILTIN_DIR"); env != "" {
+	if env := os.Getenv("NOCODE_BUILTIN_DIR"); env != "" {
 		candidates = append(candidates, filepath.Join(env, name))
 	}
 	if cwd, err := os.Getwd(); err == nil {

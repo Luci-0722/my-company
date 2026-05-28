@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"opc/internal/workspaces"
+	"nocode_go/internal/workspaces"
 )
 
 func (s *Server) handleCompatWorkspaceOptions(w http.ResponseWriter, r *http.Request) {

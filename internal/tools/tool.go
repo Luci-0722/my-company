@@ -3,8 +3,8 @@ package tools
 import (
 	"context"
 
-	"opc/internal/domain"
-	"opc/internal/store"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // PermissionMode 描述工具默认的授权要求。

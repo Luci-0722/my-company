@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"opc/internal/domain"
-	"opc/internal/resources"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 )
 
 // InvokeSkillTool 加载并返回技能说明正文。

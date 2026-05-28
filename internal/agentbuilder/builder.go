@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"opc/internal/agentmanager"
-	"opc/internal/domain"
-	"opc/internal/store"
+	"nocode_go/internal/agentmanager"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // Builder 把全局 Agent 类型配置和会话内 Agent 实例组装成运行时配置。

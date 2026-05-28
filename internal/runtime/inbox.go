@@ -3,7 +3,7 @@ package runtime
 import (
 	"sync"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // AgentInbox 暂存投递给运行中 Agent 的消息，runtime 会在安全点消费。

@@ -23,14 +23,14 @@ type Config struct {
 // Load 从环境变量读取配置。
 func Load() Config {
 	return Config{
-		Host:          envString("OPC_HOST", "127.0.0.1"),
-		Port:          envString("OPC_PORT", "8765"),
-		DefaultModel:  envString("OPC_MODEL", ""),
-		StatePath:     envString("OPC_STATE_PATH", defaultStatePath()),
-		ConfigPath:    envString("OPC_CONFIG_PATH", defaultConfigPath()),
-		MaxIterations: envInt("OPC_MAX_ITERATIONS", 0),
-		MaxToolCalls:  envInt("OPC_MAX_TOOL_CALLS", 0),
-		RunTimeout:    envDuration("OPC_RUN_TIMEOUT", 0),
+		Host:          envString("NOCODE_HOST", "127.0.0.1"),
+		Port:          envString("NOCODE_PORT", "8765"),
+		DefaultModel:  envString("NOCODE_MODEL", ""),
+		StatePath:     envString("NOCODE_STATE_PATH", defaultStatePath()),
+		ConfigPath:    envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
+		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),
+		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 0),
+		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 0),
 	}
 }
 
@@ -50,17 +50,17 @@ func envString(name string, fallback string) string {
 func defaultStatePath() string {
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
-		return filepath.Join(".opc", "workspaces")
+		return filepath.Join(".nocode", "workspaces")
 	}
-	return filepath.Join(home, ".opc", "workspaces")
+	return filepath.Join(home, ".nocode", "workspaces")
 }
 
 func defaultConfigPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
-		return filepath.Join(".opc", "config.yaml")
+		return filepath.Join(".nocode", "config.yaml")
 	}
-	return filepath.Join(home, ".opc", "config.yaml")
+	return filepath.Join(home, ".nocode", "config.yaml")
 }
 
 func envInt(name string, fallback int) int {

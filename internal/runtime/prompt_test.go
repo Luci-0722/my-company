@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestBuildAgentSystemPromptIncludesUserIdentity(t *testing.T) {

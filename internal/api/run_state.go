@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func (s *Server) setRunCancel(runID domain.ID, cancel context.CancelFunc) {

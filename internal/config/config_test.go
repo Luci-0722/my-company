@@ -6,17 +6,17 @@ import (
 	"testing"
 )
 
-func TestLoadDefaultsStatePathToHomeOpc(t *testing.T) {
+func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("OPC_STATE_PATH", "")
-	t.Setenv("OPC_CONFIG_PATH", "")
+	t.Setenv("NOCODE_STATE_PATH", "")
+	t.Setenv("NOCODE_CONFIG_PATH", "")
 
 	cfg := Load()
-	wantState := filepath.Join(os.Getenv("HOME"), ".opc", "workspaces")
+	wantState := filepath.Join(os.Getenv("HOME"), ".nocode", "workspaces")
 	if cfg.StatePath != wantState {
 		t.Fatalf("StatePath = %q, want %q", cfg.StatePath, wantState)
 	}
-	wantConfig := filepath.Join(os.Getenv("HOME"), ".opc", "config.yaml")
+	wantConfig := filepath.Join(os.Getenv("HOME"), ".nocode", "config.yaml")
 	if cfg.ConfigPath != wantConfig {
 		t.Fatalf("ConfigPath = %q, want %q", cfg.ConfigPath, wantConfig)
 	}
@@ -26,7 +26,7 @@ func TestLoadDefaultsStatePathToHomeOpc(t *testing.T) {
 }
 
 func TestLoadAllowsStatePathOverride(t *testing.T) {
-	t.Setenv("OPC_STATE_PATH", "/tmp/custom-state")
+	t.Setenv("NOCODE_STATE_PATH", "/tmp/custom-state")
 
 	cfg := Load()
 	if cfg.StatePath != "/tmp/custom-state" {
@@ -35,7 +35,7 @@ func TestLoadAllowsStatePathOverride(t *testing.T) {
 }
 
 func TestLoadAllowsConfigPathOverride(t *testing.T) {
-	t.Setenv("OPC_CONFIG_PATH", "/tmp/custom-config.yaml")
+	t.Setenv("NOCODE_CONFIG_PATH", "/tmp/custom-config.yaml")
 
 	cfg := Load()
 	if cfg.ConfigPath != "/tmp/custom-config.yaml" {

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/resources"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 
 	"gopkg.in/yaml.v3"
 )

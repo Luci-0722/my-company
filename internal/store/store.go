@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // Store 是会话、消息和 run 的持久化边界。
@@ -15,9 +15,9 @@ type Store interface {
 	// ListConversations 按存储层定义的顺序返回会话列表。
 	ListConversations(ctx context.Context) ([]domain.Conversation, error)
 	// UpdateConversation 持久化会话元数据变更。
-	UpdateConversation(ctx context.Context, conversation domain.Conversation) error
-	// UpdateConversationParticipants 在存储锁内原子地修改会话参与者，避免并发读-改-写竞态。
-	UpdateConversationParticipants(ctx context.Context, conversationID domain.ID, update func(domain.Conversation) (domain.Conversation, error)) error
+		UpdateConversation(ctx context.Context, conversation domain.Conversation) error
+		// UpdateConversationParticipants 在存储锁内原子地修改会话参与者，避免并发读-改-写竞态。
+		UpdateConversationParticipants(ctx context.Context, conversationID domain.ID, update func(domain.Conversation) (domain.Conversation, error)) error
 	// DeleteConversation 删除会话及其消息。
 	DeleteConversation(ctx context.Context, id domain.ID) error
 

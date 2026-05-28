@@ -3,7 +3,7 @@ package channels
 import (
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // NormalizeSettings 补齐通道设置中的空切片，便于 JSON 持久化保持稳定结构。

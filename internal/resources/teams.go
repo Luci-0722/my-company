@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // embeddedBundledTeams 确保发布版二进制不依赖外部 bundled_teams 目录。

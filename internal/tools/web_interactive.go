@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/httpclient"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/httpclient"
 )
 
 // WebSearchTool 执行网页搜索并返回摘要。
@@ -201,7 +201,7 @@ func httpGet(ctx context.Context, rawURL string, proxy domain.ProxySettings) (st
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("User-Agent", "opc/0.1 (+https://local.workspace)")
+	request.Header.Set("User-Agent", "nocode/0.1 (+https://local.workspace)")
 	request.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
 	response, err := httpclient.New(proxy, 15*time.Second).Do(request)
 	if err != nil {

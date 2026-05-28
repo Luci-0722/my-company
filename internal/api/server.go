@@ -5,17 +5,17 @@ import (
 	"io/fs"
 	"sync"
 
-	"opc/internal/channels"
-	"opc/internal/domain"
-	"opc/internal/events"
-	"opc/internal/gateway"
-	"opc/internal/permissions"
-	"opc/internal/runtime"
-	"opc/internal/store"
-	"opc/internal/tools"
+	"nocode_go/internal/channels"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/gateway"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
-// Server 承载 One Person Company 后端的 HTTP API。
+// Server 承载 NoCode Go 后端的 HTTP API。
 type Server struct {
 	store        store.Store
 	events       *events.MemoryBus

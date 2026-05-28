@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 const (

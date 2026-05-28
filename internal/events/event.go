@@ -3,7 +3,7 @@ package events
 import (
 	"context"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // Publisher 将实时事件发布给 SSE 等订阅者。

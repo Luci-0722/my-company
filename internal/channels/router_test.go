@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/events"
-	"opc/internal/llm"
-	"opc/internal/runtime"
-	"opc/internal/store"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
 )
 
 func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {

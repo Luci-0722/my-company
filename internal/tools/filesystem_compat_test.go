@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 func TestBuiltinsIncludePythonToolNames(t *testing.T) {

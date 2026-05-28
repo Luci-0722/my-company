@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/store"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {

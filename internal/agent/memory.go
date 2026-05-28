@@ -3,7 +3,7 @@ package agent
 import (
 	"time"
 
-	"opc/internal/domain"
+	"nocode_go/internal/domain"
 )
 
 // RepairIncompleteToolResults 补齐中断 run 遗留的无结果工具调用。

@@ -4,12 +4,12 @@ import (
 	"context"
 	"sync"
 
-	"opc/internal/agent"
-	"opc/internal/domain"
-	"opc/internal/events"
-	"opc/internal/llm"
-	"opc/internal/runtime"
-	"opc/internal/store"
+	"nocode_go/internal/agent"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
 )
 
 // Input 标识一次会话自审使用的会话和运行设置。

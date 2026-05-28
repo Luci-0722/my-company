@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"opc/internal/domain"
-	"opc/internal/events"
-	"opc/internal/llm"
-	"opc/internal/permissions"
-	"opc/internal/runtime"
-	"opc/internal/store"
-	"opc/internal/tools"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/events"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/permissions"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 func TestHealth(t *testing.T) {
@@ -747,7 +747,7 @@ func TestCompatCatalogDiscovery(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	writeTestFile(t, filepath.Join(workspace, ".opc", "skills", "review", "SKILL.md"), `---
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "review", "SKILL.md"), `---
 name: code-review
 description: 代码审查技能
 user-invocable: false
@@ -755,13 +755,13 @@ disable-model-invocation: true
 ---
 # Code Review
 `)
-	writeTestFile(t, filepath.Join(workspace, ".opc", "skills", "design", "SKILL.md"), `---
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
 name: design
 description: 设计技能
 ---
 # Design
 `)
-	writeTestFile(t, filepath.Join(workspace, ".opc", "agents", "explore.md"), `---
+	writeTestFile(t, filepath.Join(workspace, ".nocode", "agents", "explore.md"), `---
 name: Explore
 description: 只读探索代码库。
 ---
