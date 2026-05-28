@@ -109,6 +109,7 @@ type Props = {
 
 type OfficeScenePayload = {
   data: AgentOfficeDatum[];
+  officeKind: 'team' | 'company';
   selectedAgentId: string;
   layout: OfficeLayout;
   amenityLayout: OfficeAmenityLayout;
@@ -124,6 +125,7 @@ type OfficeScenePayload = {
 const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
 const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg-v2.png';
+const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/pixel-chairman-office-bg.png';
 const OFFICE_USER_AGENT_ID = '__office_user__';
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -713,6 +715,8 @@ function setExpandedHitArea(
 class OfficeScene extends Phaser.Scene {
   private actors: AgentActor[] = [];
   private agentData: AgentOfficeDatum[] = [];
+  private officeKind: 'team' | 'company' = 'team';
+  private background?: Phaser.GameObjects.Image;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
     notes: Phaser.GameObjects.Rectangle[];
@@ -749,6 +753,7 @@ class OfficeScene extends Phaser.Scene {
   private applyPayload(payload?: Partial<OfficeScenePayload>) {
     if (!payload) return;
     this.agentData = payload.data ?? this.agentData;
+    this.officeKind = payload.officeKind ?? this.officeKind;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
     this.layout = payload.layout ?? this.layout;
     this.amenityLayout = payload.amenityLayout ?? this.amenityLayout;
@@ -763,6 +768,7 @@ class OfficeScene extends Phaser.Scene {
 
   preload() {
     this.load.image('office-background', OFFICE_BACKGROUND_SRC);
+    this.load.image('chairman-office-background', CHAIRMAN_OFFICE_BACKGROUND_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-${key}`, path);
     });
@@ -778,9 +784,9 @@ class OfficeScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#12161d');
     this.scale.off('resize', this.scaleWorld, this);
     this.worldRoot = this.add.container(0, 0);
-    const background = this.add.image(0, 0, 'office-background').setOrigin(0, 0);
+    const background = this.add.image(0, 0, this.backgroundKey()).setOrigin(0, 0);
+    this.background = background;
     background.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
-    background.setTexture('office-background');
     background.setInteractive(new Phaser.Geom.Rectangle(0, 0, SCENE_WIDTH, SCENE_HEIGHT), Phaser.Geom.Rectangle.Contains);
     background.on('pointerdown', () => {
       this.onInspectAgent(null);
@@ -837,9 +843,15 @@ class OfficeScene extends Phaser.Scene {
   refresh(payload: Partial<OfficeScenePayload>) {
     this.applyPayload(payload);
     if (!this.worldRoot) return;
+    this.background?.setTexture(this.backgroundKey());
+    this.background?.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
     this.syncAmenities();
     this.syncActors();
     this.playNewMailEvents();
+  }
+
+  private backgroundKey() {
+    return this.officeKind === 'company' ? 'chairman-office-background' : 'office-background';
   }
 
   commandActorReturnToDesk(agentId: string) {
@@ -2007,6 +2019,7 @@ export function PixelOfficeScene({
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
+  const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
   const agents = useMemo(() => officeAgents(conversation), [conversation]);
   const data = useMemo(
     () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
@@ -2070,6 +2083,7 @@ export function PixelOfficeScene({
     host.replaceChildren();
     const scene = new OfficeScene({
       data,
+      officeKind,
       selectedAgentId,
       layout: officeLayout,
       amenityLayout: FIXED_OFFICE_AMENITY_LAYOUT,
@@ -2111,6 +2125,7 @@ export function PixelOfficeScene({
   useEffect(() => {
     sceneRef.current?.refresh({
       data,
+      officeKind,
       selectedAgentId,
       layout: officeLayout,
       amenityLayout: FIXED_OFFICE_AMENITY_LAYOUT,
@@ -2122,7 +2137,7 @@ export function PixelOfficeScene({
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onAgentMove: handleAgentMove,
     });
-  }, [data, handleAgentMove, mailEvents, officeLayout, onSelectAgent, selectedAgentId]);
+  }, [data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">

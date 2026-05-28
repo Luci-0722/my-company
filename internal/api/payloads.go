@@ -40,6 +40,7 @@ func writeSSE(w http.ResponseWriter, event domain.Event) {
 func conversationPayload(conversation domain.Conversation) map[string]any {
 	return map[string]any{
 		"id":              conversation.ID,
+		"kind":            conversation.Kind,
 		"title":           conversation.Title,
 		"threadId":        conversation.ThreadID,
 		"team":            conversation.Team,
