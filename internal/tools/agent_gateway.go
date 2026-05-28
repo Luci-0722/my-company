@@ -192,7 +192,7 @@ type MessageGateway interface {
 
 // ManagementMessageGateway 投递董事长助理和团队 leader 之间的跨会话管理消息。
 type ManagementMessageGateway interface {
-	DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetTeamID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetWorkspacePath string, targetTeamName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	DeliverManagementMessageToAssistant(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
@@ -277,7 +277,7 @@ type ListTeamLeadersTool struct{}
 func (ListTeamLeadersTool) Spec() Spec {
 	return Spec{
 		Name:           ListTeamLeadersToolName,
-		Description:    "列出公司里当前已创建团队的 leader。董事长助理给团队传话前应先用它确认 team_id 和 leader 姓名。",
+		Description:    "列出公司里当前已创建团队的 leader。董事长助理给团队传话前应先用它确认 workspace_path 和 team_name。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":       "object",
@@ -305,7 +305,7 @@ func (ListTeamLeadersTool) Execute(ctx context.Context, exec Execution) (domain.
 		if teamName == "" {
 			teamName = conversation.Team.ID
 		}
-		lines = append(lines, fmt.Sprintf("- team_id=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_agent_id=%s; leader_type=%s", conversation.Team.ID, teamName, conversation.ID, leader.Name, leader.ID, leader.Type))
+		lines = append(lines, fmt.Sprintf("- workspace_path=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_agent_id=%s; leader_type=%s", conversation.WorkspacePath, teamName, conversation.ID, leader.Name, leader.ID, leader.Type))
 	}
 	if len(lines) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "公司里还没有可联系的团队 leader。"}, nil
@@ -322,14 +322,15 @@ type SendManagementMessageTool struct {
 func (SendManagementMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendManagementMessageToolName,
-		Description:    "董事长助理与团队 leader 之间的管理通道。董事长助理可发给指定 team_id 的 leader；团队 leader 可发给董事长助理。普通员工不可使用。",
+		Description:    "董事长助理与团队 leader 之间的管理通道。董事长助理可按项目路径和团队名称发给指定团队的 leader；团队 leader 可发给董事长助理。普通员工不可使用。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"target_team_id": map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队 ID。团队 leader 回复助理时可省略。"},
-				"content":        map[string]any{"type": "string", "description": "要传达的管理消息正文。"},
-				"need_reply":     map[string]any{"type": "boolean", "description": "是否需要对方回复。该值会作为消息元信息传递给对方。"},
+				"target_workspace_path": map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队所在项目路径。团队 leader 回复助理时可省略。"},
+				"target_team_name":      map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队名称。团队 leader 回复助理时可省略。"},
+				"content":               map[string]any{"type": "string", "description": "要传达的管理消息正文。"},
+				"need_reply":            map[string]any{"type": "boolean", "description": "是否需要对方回复。该值会作为消息元信息传递给对方。"},
 			},
 			"required": []string{"content"},
 		},
@@ -351,15 +352,19 @@ func (t SendManagementMessageTool) Execute(ctx context.Context, exec Execution) 
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
 	if isAssistantActor(exec, settings) {
-		targetTeamID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_team_id", "targetTeamId", "team_id", "teamId"))
-		if targetTeamID == "" {
-			return domain.ToolResult{}, fmt.Errorf("target_team_id is required when assistant sends a management message")
+		targetWorkspacePath := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_workspace_path", "targetWorkspacePath", "workspace_path", "workspacePath"))
+		targetTeamName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_team_name", "targetTeamName", "team_name", "teamName"))
+		if targetWorkspacePath == "" {
+			return domain.ToolResult{}, fmt.Errorf("target_workspace_path is required when assistant sends a management message")
 		}
-		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToLeader(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetTeamID, content, metadata, exec.ToolPermissionMode)
+		if targetTeamName == "" {
+			return domain.ToolResult{}, fmt.Errorf("target_team_name is required when assistant sends a management message")
+		}
+		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToLeader(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetWorkspacePath, targetTeamName, content, metadata, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
-		summary := fmt.Sprintf("已发送给团队 %s 的 leader，message_id=%s", targetTeamID, messageID)
+		summary := fmt.Sprintf("已发送给项目 %s 的团队 %s leader，message_id=%s", targetWorkspacePath, targetTeamName, messageID)
 		if startedRunID != "" {
 			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 		}

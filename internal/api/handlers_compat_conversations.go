@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -50,6 +51,16 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	teamName := requestedConversationTeamName(conversationTeam, req.Title)
+	if err := s.ensureUniqueConversationTeamName(r.Context(), workspacePath, teamName, ""); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errDuplicateTeamName) {
+			status = http.StatusConflict
+		}
+		writeError(w, status, err)
+		return
+	}
+	conversationTeam.Name = teamName
 	participants, err := manager.InitialParticipants(r.Context(), conversationTeam, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -57,7 +68,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 	}
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
-		Title:         defaultString(req.Title, conversationTeam.Name),
+		Title:         teamName,
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
 		Participants:  participants,

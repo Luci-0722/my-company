@@ -250,7 +250,7 @@ func TestDeliverManagementMessageToLeaderCrossesConversation(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 
-	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "dev", "请评估需求风险", map[string]any{"need_reply": true}, "")
+	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "/tmp/project", "开发团队", "请评估需求风险", map[string]any{"need_reply": true}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,8 +332,9 @@ func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.Memor
 			{ID: "main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now},
 			{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
 		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		WorkspacePath: "/tmp/project",
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)

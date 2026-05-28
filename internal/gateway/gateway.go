@@ -237,17 +237,21 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	return groupMessageID, startedRunIDs, nil
 }
 
-// DeliverManagementMessageToLeader 将董事长助理的管理消息投递给指定团队 leader。
-func (s *Service) DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetTeamID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
-	targetTeamID = strings.TrimSpace(targetTeamID)
+// DeliverManagementMessageToLeader 将董事长助理的管理消息投递给指定项目里的团队 leader。
+func (s *Service) DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetWorkspacePath string, targetTeamName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+	targetWorkspacePath = strings.TrimSpace(targetWorkspacePath)
+	targetTeamName = strings.TrimSpace(targetTeamName)
 	content = strings.TrimSpace(content)
-	if targetTeamID == "" {
-		return "", "", fmt.Errorf("target_team_id is required")
+	if targetWorkspacePath == "" {
+		return "", "", fmt.Errorf("target_workspace_path is required")
+	}
+	if targetTeamName == "" {
+		return "", "", fmt.Errorf("target_team_name is required")
 	}
 	if content == "" {
 		return "", "", fmt.Errorf("content is required")
 	}
-	conversation, leader, err := s.findTeamLeaderConversation(ctx, targetTeamID)
+	conversation, leader, err := s.findTeamLeaderConversation(ctx, targetWorkspacePath, targetTeamName)
 	if err != nil {
 		return "", "", err
 	}
@@ -313,20 +317,23 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 	return message.ID, startedRunID, nil
 }
 
-func (s *Service) findTeamLeaderConversation(ctx context.Context, teamID string) (domain.Conversation, domain.ConversationAgent, error) {
+func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath string, teamName string) (domain.Conversation, domain.ConversationAgent, error) {
 	conversations, err := s.Store.ListConversations(ctx)
 	if err != nil {
 		return domain.Conversation{}, domain.ConversationAgent{}, err
 	}
 	for _, conversation := range conversations {
-		if conversation.Kind == domain.ConversationKindCompany || conversation.Team.ID != teamID {
+		if conversation.Kind == domain.ConversationKindCompany {
+			continue
+		}
+		if strings.TrimSpace(conversation.WorkspacePath) != workspacePath || strings.TrimSpace(conversation.Team.Name) != teamName {
 			continue
 		}
 		if leader, ok := conversationLeader(conversation); ok {
 			return conversation, leader, nil
 		}
 	}
-	return domain.Conversation{}, domain.ConversationAgent{}, fmt.Errorf("team leader not found: %s", teamID)
+	return domain.Conversation{}, domain.ConversationAgent{}, fmt.Errorf("team leader not found: %s/%s", workspacePath, teamName)
 }
 
 func (s *Service) findAssistantConversation(ctx context.Context) (domain.Conversation, domain.ConversationAgent, error) {

@@ -259,6 +259,36 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	t.Fatalf("compat run did not complete")
 }
 
+func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	workspace := t.TempDir()
+
+	first := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "支付重构团队",
+		"workspace_path": workspace,
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("first create status = %d body=%s", first.Code, first.Body.String())
+	}
+
+	duplicate := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "支付重构团队",
+		"workspace_path": workspace,
+	})
+	if duplicate.Code != http.StatusConflict {
+		t.Fatalf("duplicate create status = %d body=%s", duplicate.Code, duplicate.Body.String())
+	}
+
+	otherWorkspace := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "支付重构团队",
+		"workspace_path": t.TempDir(),
+	})
+	if otherWorkspace.Code != http.StatusOK {
+		t.Fatalf("other workspace create status = %d body=%s", otherWorkspace.Code, otherWorkspace.Body.String())
+	}
+}
+
 func TestCompatProjectFilesCreateAndSave(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
