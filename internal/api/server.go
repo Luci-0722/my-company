@@ -45,7 +45,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	messageGateway.StartRun = server.StartTrackedRun
 	if rt != nil && rt.Tools != nil {
 		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
-			rt.Tools = registry.With(tools.SendAgentMessageTool{Gateway: messageGateway})
+			rt.Tools = registry.With(tools.SendMessageTool{Gateway: messageGateway})
 		}
 	}
 	return server

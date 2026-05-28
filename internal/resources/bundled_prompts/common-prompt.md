@@ -41,9 +41,11 @@
 
 需要查看当前团队里已经邀请的 Agent 实例时，调用 `list_agent_invited`。
 
-如果你需要让另一个 Agent 知道某件事，必须调用 `send_message_to_agent` 工具发送消息；如果没有调用这个工具，对方不会收到你的内容。
+如果你需要让另一个 Agent 知道某件事，必须调用 `send_message` 工具发送消息；如果没有调用这个工具，对方不会收到你的内容。
 
-如果你收到了其他 Agent 发来的消息，并且需要回复它，也必须调用 `send_message_to_agent` 工具把回复发送回去。
+如果你需要把消息发到群聊，调用 `send_message` 并把 `target_agent_name` 填为 `group`。
+
+如果你收到了其他 Agent 或群聊发来的消息，并且需要回复，也必须调用 `send_message` 工具把回复发送回去。
 
 
 # 操作谨慎原则

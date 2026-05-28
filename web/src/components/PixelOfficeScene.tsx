@@ -523,7 +523,7 @@ function buildAgentData(
 
 function buildMailEvents(items: TimelineItem[]): MailEvent[] {
   return items.flatMap((item) => {
-    if (item.kind !== 'tool' || item.name !== 'send_message_to_agent') return [];
+    if (item.kind !== 'tool' || item.name !== 'send_message') return [];
     const targetAgentName = targetAgentNameFromTool(item);
     if (!targetAgentName) return [];
     return [{

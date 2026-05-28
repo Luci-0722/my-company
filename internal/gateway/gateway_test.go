@@ -117,6 +117,58 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	}
 }
 
+func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	conversation.Participants = append(conversation.Participants, domain.ConversationAgent{ID: "plan-1", Type: "plan", Name: "Planner", JoinedAt: time.Now().UTC()})
+	if err := mem.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	rt := &runtime.Runtime{Store: mem}
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
+
+	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "大家看一下方案", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if groupMessageID == "" || len(runIDs) != 2 {
+		t.Fatalf("groupMessageID=%s runIDs=%#v", groupMessageID, runIDs)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	for _, message := range messages {
+		if message.AgentID == "main" {
+			t.Fatalf("sender should not receive group notice: %#v", messages)
+		}
+		var notice map[string]any
+		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
+			t.Fatalf("message content is not json: %q", message.Content[0].Text)
+		}
+		if notice["scope"] != "group" || notice["group_message_id"] != string(groupMessageID) || notice["read_tool"] != "read_message" {
+			t.Fatalf("notice = %#v", notice)
+		}
+	}
+	events := bus.Events()
+	if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
+		t.Fatalf("events = %#v", events)
+	}
+	payload, ok := events[0].Payload.(map[string]any)
+	if !ok || payload["scope"] != "group" || payload["groupMessageId"] != groupMessageID {
+		t.Fatalf("event payload = %#v", events[0].Payload)
+	}
+	messageIDs, ok := payload["messageIds"].(map[string]any)
+	if !ok || messageIDs["explorer-1"] == "" || messageIDs["plan-1"] == "" {
+		t.Fatalf("message ids = %#v", payload["messageIds"])
+	}
+}
+
 func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
 	t.Helper()
 	now := time.Now().UTC()

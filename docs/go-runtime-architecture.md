@@ -249,11 +249,11 @@ GET /api/tools
 invite_agent
 list_agent_types
 list_agent_invited
-send_message_to_agent
-read_agent_message
+send_message
+read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前参与者列表。新会话只包含入口参与者；系统提示词不注入完整人才配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的类型招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_agent_invited` 只列当前会话参与者。发送工具按姓名给已加入参与者发送消息，会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_agent_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前参与者列表。新会话只包含入口参与者；系统提示词不注入完整人才配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的类型招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_agent_invited` 只列当前会话参与者。发送工具按姓名给已加入参与者发送消息，或把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 
@@ -288,7 +288,7 @@ AgentPermissions {
 - 邀请时必须检查 `allowedInviteTypes`、会话最大成员数和单 Agent 最大邀请数。
 - Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
 - 每次招聘新成员时，必须给被招聘参与者写入一条 system message，说明邀请者和当前会话姓名。
-- `send_message_to_agent` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标。
+- `send_message` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标；`target_agent_name=group` 表示发送到群聊。
 - 为防止爆发，gateway 还需要限制单个 run 的邀请次数、发消息次数和同一 causation 链的最大转发深度。
 
 前端人才配置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许招聘、可招聘人才类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大招聘数等。

@@ -107,6 +107,64 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	return message.ID, runID, nil
 }
 
+// DeliverGroupMessage 将一个 Agent 的消息投递到当前会话群聊，并通知除发送者外的所有参与者。
+func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+	if s == nil || s.Store == nil {
+		return "", nil, fmt.Errorf("missing conversation gateway")
+	}
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return "", nil, fmt.Errorf("content is required")
+	}
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return "", nil, err
+	}
+	groupMessageID := domain.NewID("gmsg")
+	sourceName := fromAgent.Name
+	if sourceName == "" {
+		sourceName = fromAgent.ID
+	}
+	targets := make([]domain.ConversationAgent, 0, len(conversation.Participants))
+	messages := make(map[string]domain.Message)
+	for _, participant := range conversation.Participants {
+		if participant.ID == fromAgent.ID {
+			continue
+		}
+		message := domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: conversation.ID,
+			AgentID:        participant.ID,
+			Role:           domain.RoleUser,
+			RunID:          sourceRunID,
+			CreatedAt:      time.Now().UTC(),
+		}
+		message.Content = []domain.ContentBlock{{
+			Type: domain.ContentText,
+			Text: renderGroupMessageNotice(sourceName, fromAgent.ID, groupMessageID, message.ID, metadata),
+		}}
+		targets = append(targets, participant)
+		messages[participant.ID] = message
+	}
+	if len(targets) == 0 {
+		return "", nil, fmt.Errorf("group has no recipients")
+	}
+	if err := s.publishGroupMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, targets, groupMessageID, messages, content, metadata); err != nil {
+		return "", nil, err
+	}
+	startedRunIDs := make([]domain.ID, 0, len(targets))
+	for _, target := range targets {
+		runID, err := s.deliverToAgent(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode)
+		if err != nil {
+			return "", startedRunIDs, err
+		}
+		if runID != "" {
+			startedRunIDs = append(startedRunIDs, runID)
+		}
+	}
+	return groupMessageID, startedRunIDs, nil
+}
+
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
 	if s.agentIsRunning(ctx, conversation.ID, agentID) {
 		if s.Inbox == nil {
@@ -193,6 +251,56 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
+func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targets []domain.ConversationAgent, groupMessageID domain.ID, messages map[string]domain.Message, content string, metadata map[string]any) error {
+	sourceName := fromAgent.Name
+	if sourceName == "" {
+		sourceName = fromAgent.ID
+	}
+	toAgentIDs := make([]string, 0, len(targets))
+	toAgentNames := make([]string, 0, len(targets))
+	messageIDs := make(map[string]any, len(targets))
+	noticeContents := make(map[string]any, len(targets))
+	for _, target := range targets {
+		message := messages[target.ID]
+		toAgentIDs = append(toAgentIDs, target.ID)
+		toAgentNames = append(toAgentNames, target.Name)
+		messageIDs[target.ID] = string(message.ID)
+		if len(message.Content) > 0 {
+			noticeContents[target.ID] = message.Content[0].Text
+		}
+	}
+	payload := map[string]any{
+		"scope":          "group",
+		"groupMessageId": groupMessageID,
+		"messageId":      groupMessageID,
+		"messageIds":     messageIDs,
+		"fromAgentId":    fromAgent.ID,
+		"fromAgentName":  sourceName,
+		"toAgentIds":     toAgentIDs,
+		"toAgentNames":   toAgentNames,
+		"content":        content,
+		"noticeContents": noticeContents,
+	}
+	if len(metadata) > 0 {
+		payload["metadata"] = cloneMetadata(metadata)
+	}
+	event := domain.Event{
+		ID:             domain.NewID("evt"),
+		Type:           domain.EventAgentMessageDelivered,
+		RunID:          sourceRunID,
+		ConversationID: conversationID,
+		Payload:        payload,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.Store.AppendEvent(ctx, event); err != nil {
+		return err
+	}
+	if s.Events != nil {
+		return s.Events.Publish(ctx, event)
+	}
+	return nil
+}
+
 func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID domain.ID, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":            "agent_message_notice",
@@ -200,15 +308,37 @@ func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID d
 		"from_agent_id":   fromAgentID,
 		"from_agent_name": sourceName,
 		"message_id":      messageID,
-		"read_tool":       "read_agent_message",
-		"instruction":     fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_agent_message"),
+		"read_tool":       "read_message",
+		"instruction":     fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_message"),
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_agent_message"}`, fromAgentID, messageID)
+		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_message"}`, fromAgentID, messageID)
+	}
+	return string(encoded)
+}
+
+func renderGroupMessageNotice(sourceName string, fromAgentID string, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
+	payload := map[string]any{
+		"type":             "agent_message_notice",
+		"scope":            "group",
+		"system_message":   fmt.Sprintf("群聊收到来自 %q 的消息。", sourceName),
+		"from_agent_id":    fromAgentID,
+		"from_agent_name":  sourceName,
+		"group_message_id": groupMessageID,
+		"message_id":       messageID,
+		"read_tool":        "read_message",
+		"instruction":      fmt.Sprintf("请调用 %q 并传入 message_id 读取完整群聊消息。", "read_message"),
+	}
+	if len(metadata) > 0 {
+		payload["metadata"] = cloneMetadata(metadata)
+	}
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return fmt.Sprintf(`{"type":"agent_message_notice","scope":"group","from_agent_id":%q,"group_message_id":%q,"message_id":%q,"read_tool":"read_message"}`, fromAgentID, groupMessageID, messageID)
 	}
 	return string(encoded)
 }

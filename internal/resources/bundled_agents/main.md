@@ -5,8 +5,8 @@ tools:
   - invite_agent
   - list_agent_types
   - list_agent_invited
-  - send_message_to_agent
-  - read_agent_message
+  - send_message
+  - read_message
   - read
   - write
   - edit

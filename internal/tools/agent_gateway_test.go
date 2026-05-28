@@ -155,7 +155,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		RunID:              "run-1",
 		Store:              mem,
 	}
-	sendResult, err := (SendAgentMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
+	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
 		"target_agent_name": "Explorer",
 		"content":           "看一下目录",
 		"need_reply":        true,
@@ -171,7 +171,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	}
 	readExec := exec
 	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
-	readResult, err := ReadAgentMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadAgentMessageToolName, map[string]any{
+	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
 		"message_id": string(deliveredMessageID),
 	}))
 	if err != nil {
@@ -183,6 +183,90 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	}
 	metadata, _ := readPayload["metadata"].(map[string]any)
 	if readPayload["from_agent_id"] != "main" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
+		t.Fatalf("read result = %q", readResult.Content)
+	}
+}
+
+func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
+		{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
+		{ID: "plan-1", Type: "plan", Name: "Planner", JoinedAt: now},
+	})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateRun(ctx, domain.Run{ID: "run-1", ConversationID: conversation.ID, AgentID: "main", Status: domain.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	groupMessageID := domain.ID("gmsg-delivered")
+	explorerNoticeID := domain.ID("msg-explorer-notice")
+	gateway := fakeAgentMessageGateway{
+		deliverGroup: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+			if content != "大家看一下方案" || metadata["need_reply"] != true || toolPermissionMode != "full_access" {
+				t.Fatalf("deliverGroup content=%q metadata=%#v mode=%q", content, metadata, toolPermissionMode)
+			}
+			if err := mem.AppendEvent(ctx, domain.Event{
+				ID:             domain.NewID("evt"),
+				Type:           domain.EventAgentMessageDelivered,
+				RunID:          "run-1",
+				ConversationID: conversation.ID,
+				Payload: map[string]any{
+					"scope":          "group",
+					"groupMessageId": groupMessageID,
+					"messageId":      groupMessageID,
+					"messageIds": map[string]any{
+						"explorer-1": explorerNoticeID,
+						"plan-1":     "msg-plan-notice",
+					},
+					"fromAgentId":   "main",
+					"fromAgentName": "Main",
+					"toAgentIds":    []string{"explorer-1", "plan-1"},
+					"content":       content,
+					"metadata":      metadata,
+				},
+				CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return "", nil, err
+			}
+			return groupMessageID, []domain.ID{"run-2", "run-3"}, nil
+		},
+	}
+	exec := Execution{
+		Conversation:       conversation,
+		AgentConfig:        domain.AgentConfig{ID: "main", Name: "Main"},
+		ToolPermissionMode: "full_access",
+		RunID:              "run-1",
+		Store:              mem,
+	}
+	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
+		"target_agent_name": "group",
+		"content":           "大家看一下方案",
+		"need_reply":        true,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sendResult.Content, "已发送到群聊") || !strings.Contains(sendResult.Content, "run_ids=run-2,run-3") {
+		t.Fatalf("send result = %q", sendResult.Content)
+	}
+	readExec := exec
+	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
+	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
+		"message_id": string(explorerNoticeID),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readPayload map[string]any
+	if err := json.Unmarshal([]byte(readResult.Content), &readPayload); err != nil {
+		t.Fatalf("read result is not json: %q", readResult.Content)
+	}
+	metadata, _ := readPayload["metadata"].(map[string]any)
+	if readPayload["scope"] != "group" || readPayload["group_message_id"] != string(groupMessageID) || readPayload["content"] != "大家看一下方案" || metadata["need_reply"] != true {
 		t.Fatalf("read result = %q", readResult.Content)
 	}
 }
@@ -201,7 +285,7 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	_, err := (SendAgentMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send", SendAgentMessageToolName, map[string]any{
+	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
 		"target_agent_id": "explorer",
 		"content":         "看一下这里",
 	}))
@@ -211,7 +295,8 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 }
 
 type fakeAgentMessageGateway struct {
-	deliver func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	deliver      func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	deliverGroup func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
 }
 
 func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
@@ -219,6 +304,13 @@ func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conver
 		return "", "", nil
 	}
 	return g.deliver(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content, metadata, toolPermissionMode)
+}
+
+func (g fakeAgentMessageGateway) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+	if g.deliverGroup == nil {
+		return "", nil, nil
+	}
+	return g.deliverGroup(ctx, conversationID, sourceRunID, fromAgent, content, metadata, toolPermissionMode)
 }
 
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {

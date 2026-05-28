@@ -15,7 +15,7 @@ func TestRepairIncompleteToolResultsReusesSeparatedRepairMessage(t *testing.T) {
 		AgentID:        "main",
 		Role:           domain.RoleAssistant,
 		ToolCalls: []domain.ToolCall{
-			{ID: "call-1", Name: "send_message_to_agent"},
+			{ID: "call-1", Name: "send_message"},
 		},
 		RunID:     "run-1",
 		CreatedAt: now,
@@ -37,7 +37,7 @@ func TestRepairIncompleteToolResultsReusesSeparatedRepairMessage(t *testing.T) {
 		Content:        textBlocks("工具调用因上次运行中断没有结果，已自动补齐为取消结果。"),
 		ToolResult: &domain.ToolResult{
 			ToolCallID: "call-1",
-			Name:       "send_message_to_agent",
+			Name:       "send_message",
 			Content:    "工具调用因上次运行中断没有结果，已自动补齐为取消结果。",
 			IsError:    true,
 		},

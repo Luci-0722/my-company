@@ -19,10 +19,12 @@ const (
 	ListAgentTypesToolName = "list_agent_types"
 	// ListAgentInvitedToolName 是查看当前团队已邀请 Agent 实例的工具名。
 	ListAgentInvitedToolName = "list_agent_invited"
-	// SendAgentMessageToolName 是向另一个 Agent 投递消息通知的工具名。
-	SendAgentMessageToolName = "send_message_to_agent"
-	// ReadAgentMessageToolName 是读取投递消息正文的工具名。
-	ReadAgentMessageToolName = "read_agent_message"
+	// SendMessageToolName 是向 Agent 或群聊投递消息通知的工具名。
+	SendMessageToolName = "send_message"
+	// ReadMessageToolName 是读取投递消息正文的工具名。
+	ReadMessageToolName = "read_message"
+	// GroupMessageTargetName 是 send_message 的群聊目标名。
+	GroupMessageTargetName = "group"
 )
 
 // InviteAgentTool 按类型招聘一个 Agent 实例加入当前会话。
@@ -50,35 +52,35 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if agentType == "" {
 		return domain.ToolResult{}, fmt.Errorf("agent_type is required")
 	}
-		config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
+	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
+	if err != nil {
+		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+	}
+	var participant domain.ConversationAgent
+	if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
+		conversation, err := ensureConversationParticipants(ctx, exec, conversation)
 		if err != nil {
-			return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+			return conversation, err
 		}
-		var participant domain.ConversationAgent
-		if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
-			conversation, err := ensureConversationParticipants(ctx, exec, conversation)
-			if err != nil {
-				return conversation, err
+		if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
+			return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
+		}
+		if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
+			for _, p := range conversation.Participants {
+				if p.Type == agentType {
+					return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
+				}
 			}
-			if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-					return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
-				}
-				if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
-					for _, p := range conversation.Participants {
-						if p.Type == agentType {
-							return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
-						}
-					}
-				}
-				participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
-				conversation.Participants = append(conversation.Participants, participant)
-				return conversation, nil
-		}); err != nil {
-			return domain.ToolResult{}, err
 		}
+		participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
+		conversation.Participants = append(conversation.Participants, participant)
+		return conversation, nil
+	}); err != nil {
+		return domain.ToolResult{}, err
+	}
 	if err := exec.Store.AddMessage(ctx, domain.Message{
 		ID:             domain.NewID("msg"),
-			ConversationID: exec.Conversation.ID,
+		ConversationID: exec.Conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。邀请者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),
@@ -173,26 +175,27 @@ func (ListAgentInvitedTool) Execute(ctx context.Context, exec Execution) (domain
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// SendAgentMessageTool 向同一会话中的另一个 Agent 投递消息通知。
-type SendAgentMessageTool struct {
-	Gateway AgentMessageGateway
+// SendMessageTool 向同一会话中的另一个 Agent 或群聊投递消息通知。
+type SendMessageTool struct {
+	Gateway MessageGateway
 }
 
-// AgentMessageGateway 投递同一会话内的 Agent 间消息。
-type AgentMessageGateway interface {
+// MessageGateway 投递同一会话内的 Agent 间消息。
+type MessageGateway interface {
 	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
 }
 
 // Spec 返回工具规格。
-func (SendAgentMessageTool) Spec() Spec {
+func (SendMessageTool) Spec() Spec {
 	return Spec{
-		Name:           SendAgentMessageToolName,
-		Description:    "通过 MessageGateway 给同一会话中的另一个平级 Agent 发送异步消息通知。",
+		Name:           SendMessageToolName,
+		Description:    "通过 MessageGateway 给同一会话中的另一个平级 Agent 或群聊发送异步消息通知。target_agent_name 填 Agent 姓名表示私聊，填 group 表示发送到群聊。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名。"},
+				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名；填 group 表示发送到当前会话群聊。"},
 				"content":           map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply":        map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
 			},
@@ -202,7 +205,7 @@ func (SendAgentMessageTool) Spec() Spec {
 }
 
 // Execute 执行工具。
-func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	targetAgentName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_name", "targetAgentName", "target_agent_id", "targetAgentId", "agent_id", "agentId"))
 	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
 	if targetAgentName == "" {
@@ -219,14 +222,33 @@ func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (doma
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	targetAgent, ok := findConversationAgent(conversation.Participants, targetAgentName)
-	if !ok {
-		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentName, InviteAgentToolName)
-	}
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
+	if isGroupMessageTarget(targetAgentName) {
+		groupMessageID, startedRunIDs, err := t.Gateway.DeliverGroupMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		summary := fmt.Sprintf("已发送到群聊，message_id=%s", groupMessageID)
+		if len(startedRunIDs) > 0 {
+			runIDs := make([]string, 0, len(startedRunIDs))
+			for _, runID := range startedRunIDs {
+				if runID != "" {
+					runIDs = append(runIDs, string(runID))
+				}
+			}
+			if len(runIDs) > 0 {
+				summary = fmt.Sprintf("%s，run_ids=%s", summary, strings.Join(runIDs, ","))
+			}
+		}
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
+	}
+	targetAgent, ok := findConversationAgent(conversation.Participants, targetAgentName)
+	if !ok {
+		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentName, InviteAgentToolName)
+	}
 	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, exec.ToolPermissionMode)
 	if err != nil {
 		return domain.ToolResult{}, err
@@ -238,13 +260,13 @@ func (t SendAgentMessageTool) Execute(ctx context.Context, exec Execution) (doma
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 }
 
-// ReadAgentMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
-type ReadAgentMessageTool struct{}
+// ReadMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
+type ReadMessageTool struct{}
 
 // Spec 返回工具规格。
-func (ReadAgentMessageTool) Spec() Spec {
+func (ReadMessageTool) Spec() Spec {
 	return Spec{
-		Name:           ReadAgentMessageToolName,
+		Name:           ReadMessageToolName,
 		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息；如果返回的 metadata.need_reply 为 true，表示发送方需要你回复。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
@@ -258,7 +280,7 @@ func (ReadAgentMessageTool) Spec() Spec {
 }
 
 // Execute 执行工具。
-func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+func (ReadMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	messageID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "message_id", "messageId"))
 	if messageID == "" {
 		return domain.ToolResult{}, fmt.Errorf("message_id is required")
@@ -277,7 +299,7 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 				continue
 			}
 			payload, ok := event.Payload.(map[string]any)
-			if !ok || fmt.Sprint(payload["messageId"]) != messageID || fmt.Sprint(payload["toAgentId"]) != exec.AgentConfig.ID {
+			if !ok || !messagePayloadBelongsToAgent(payload, messageID, exec.AgentConfig.ID) {
 				continue
 			}
 			content := renderAgentMessagePayload(payload)
@@ -287,11 +309,30 @@ func (ReadAgentMessageTool) Execute(ctx context.Context, exec Execution) (domain
 	return domain.ToolResult{}, fmt.Errorf("message %s not found for Agent %s", messageID, exec.AgentConfig.ID)
 }
 
+func isGroupMessageTarget(value string) bool {
+	return strings.EqualFold(strings.TrimSpace(value), GroupMessageTargetName)
+}
+
+func messagePayloadBelongsToAgent(payload map[string]any, messageID string, agentID string) bool {
+	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
+		messageIDs, ok := payload["messageIds"].(map[string]any)
+		if !ok {
+			return false
+		}
+		return fmt.Sprint(messageIDs[agentID]) == messageID
+	}
+	return fmt.Sprint(payload["messageId"]) == messageID && fmt.Sprint(payload["toAgentId"]) == agentID
+}
+
 func renderAgentMessagePayload(payload map[string]any) string {
 	out := map[string]any{
 		"from_agent_id":   fmt.Sprint(payload["fromAgentId"]),
 		"from_agent_name": fmt.Sprint(payload["fromAgentName"]),
 		"content":         fmt.Sprint(payload["content"]),
+	}
+	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
+		out["scope"] = GroupMessageTargetName
+		out["group_message_id"] = fmt.Sprint(payload["groupMessageId"])
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
 		out["metadata"] = metadata

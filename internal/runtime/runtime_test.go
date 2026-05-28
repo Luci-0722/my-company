@@ -821,8 +821,8 @@ description: 设计技能
 			tools.InviteAgentTool{},
 			tools.ListAgentTypesTool{},
 			tools.ListAgentInvitedTool{},
-			tools.SendAgentMessageTool{},
-			tools.ReadAgentMessageTool{},
+			tools.SendMessageTool{},
+			tools.ReadMessageTool{},
 			tools.InvokeSkillTool{},
 		),
 		Store:  store,
@@ -842,7 +842,7 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 6 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agent_types" || client.requests[0].Tools[2].Name != "list_agent_invited" || client.requests[0].Tools[3].Name != "send_message_to_agent" || client.requests[0].Tools[4].Name != "read_agent_message" || client.requests[0].Tools[5].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 6 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agent_types" || client.requests[0].Tools[2].Name != "list_agent_invited" || client.requests[0].Tools[3].Name != "send_message" || client.requests[0].Tools[4].Name != "read_message" || client.requests[0].Tools[5].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }

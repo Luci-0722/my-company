@@ -444,7 +444,9 @@ function replayConversation(
     }
     if (event.type === 'agent.message_delivered') {
       assistantId = null;
-      items.push({ id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'delivery', agentId });
+      const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
+      const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
+      items.push({ id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId });
       return;
     }
     if (event.type === 'run.failed') {
@@ -1019,12 +1021,14 @@ function App() {
     if (event.type === 'agent.message_delivered') {
       clearAssistantItemId(event.runId);
       setItems((current) => {
-        if (current.some((item) => item.id === `${event.runId}-${event.messageId}`)) {
+        const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
+        if (current.some((item) => item.id === statusId)) {
           return current;
         }
+        const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
         return [
           ...current,
-          { id: `${event.runId}-${event.messageId}`, kind: 'status', text: `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`, tone: 'delivery', agentId: eventAgentId },
+          { id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId: eventAgentId },
         ];
       });
       return;
