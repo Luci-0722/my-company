@@ -105,3 +105,19 @@ func TestInitialParticipantsCreatesEveryTeamAgentWithDefaultFirst(t *testing.T) 
 		}
 	}
 }
+
+func TestParticipantNamesAreLargeAndUnique(t *testing.T) {
+	if len(participantNames) < 120 {
+		t.Fatalf("员工姓名池数量 = %d, want at least 120", len(participantNames))
+	}
+	seen := map[string]bool{}
+	for _, name := range participantNames {
+		if name == "" {
+			t.Fatal("员工姓名池不能包含空名字")
+		}
+		if seen[name] {
+			t.Fatalf("员工姓名池包含重复名字: %s", name)
+		}
+		seen[name] = true
+	}
+}
