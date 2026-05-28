@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestDefaultModelUsesSavedSettings(t *testing.T) {

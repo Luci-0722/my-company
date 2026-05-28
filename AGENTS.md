@@ -53,14 +53,14 @@
 
 4. 编译发布产物
    - 先确保前端已经构建完成，因为 Go 程序会内嵌 `web/dist`。
-   - 本机命令行的 `nocode` 指向 `dist/darwin-arm64/nocode`，需要在命令行验证最新版本时，编译到这个位置，不要只编译到项目根目录的 `nocode`。
+   - 本机命令行的 `opc` 指向 `dist/darwin-arm64/opc`，需要在命令行验证最新版本时，编译到这个位置，不要只编译到项目根目录的 `opc`。
    - Windows x64：
      ```bash
-     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/windows-amd64/nocode.exe ./cmd/nocode
+     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/windows-amd64/opc.exe ./cmd/opc
      ```
    - macOS Apple Silicon：
      ```bash
-     GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/nocode ./cmd/nocode
+     GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/opc ./cmd/opc
      ```
    - 如果 PATH 中没有 `go`，把上面命令里的 `go` 替换为 `/Users/lucheng/sdk/go1.26.3/bin/go`。
 
@@ -68,7 +68,7 @@
    - 再次确认 `go test ./...` 和 `npm --prefix web run build` 均通过。
    - 确认生成文件存在：
      ```text
-     dist/windows-amd64/nocode.exe
-     dist/darwin-arm64/nocode
+     dist/windows-amd64/opc.exe
+     dist/darwin-arm64/opc
      ```
    - 不要把 `dist/`、`web/dist/`、`web/node_modules/` 加入提交，除非用户明确要求。

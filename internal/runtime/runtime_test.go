@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/events"
-	"nocode_go/internal/llm"
-	"nocode_go/internal/permissions"
-	"nocode_go/internal/store"
-	"nocode_go/internal/tools"
+	"opc/internal/domain"
+	"opc/internal/events"
+	"opc/internal/llm"
+	"opc/internal/permissions"
+	"opc/internal/store"
+	"opc/internal/tools"
 )
 
 func TestRunCompletesTextResponse(t *testing.T) {
@@ -807,7 +807,7 @@ func TestRunInjectsSkillListing(t *testing.T) {
 	if err := store.UpdateConversation(ctx, conversation); err != nil {
 		t.Fatalf("UpdateConversation() error = %v", err)
 	}
-	writeRuntimeTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
+	writeRuntimeTestFile(t, filepath.Join(workspace, ".opc", "skills", "design", "SKILL.md"), `---
 name: design
 description: 设计技能
 ---
@@ -881,7 +881,7 @@ func TestRunInjectsDefaultAgentPromptAndInstructions(t *testing.T) {
 	}
 	systemText := client.requests[0].Messages[0].Content[0].Text
 	for _, want := range []string{
-		"你是 nocode_agent",
+		"你是 opc_agent",
 		"# 会话系统消息",
 		"`<system message>`",
 		"# 环境上下文",

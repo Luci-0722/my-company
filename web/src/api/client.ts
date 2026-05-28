@@ -1,6 +1,6 @@
 import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
-const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
+const API_BASE = import.meta.env.VITE_OPC_API_BASE ?? '';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {

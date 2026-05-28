@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"nocode_go/internal/channels"
-	"nocode_go/internal/domain"
+	"opc/internal/channels"
+	"opc/internal/domain"
 )
 
 func (s *Server) handleCompatChannels(w http.ResponseWriter, r *http.Request) {

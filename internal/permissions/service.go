@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/tools"
+	"opc/internal/domain"
+	"opc/internal/tools"
 )
 
 // Request 是一次工具执行前的授权请求。

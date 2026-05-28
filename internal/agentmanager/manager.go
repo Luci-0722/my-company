@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/store"
 )
 
 // Manager 负责读取和解析平级 Agent 配置。

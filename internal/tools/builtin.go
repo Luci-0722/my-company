@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 // Builtins 返回第一批安全内建工具。

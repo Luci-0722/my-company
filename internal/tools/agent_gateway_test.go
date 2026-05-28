@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/store"
 )
 
 func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {

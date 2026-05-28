@@ -130,7 +130,7 @@ func skillSources(workspace string) []resourceSource {
 		sources = append(sources, resourceSource{kind: "project", dir: dir})
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "skills")})
+		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".opc", "skills")})
 	}
 	for _, dir := range builtinDirs("bundled_skills") {
 		sources = append(sources, resourceSource{kind: "builtin", dir: dir})
@@ -192,8 +192,8 @@ func scanEmbeddedSkillDir(files fs.FS, skillsDir string, source string) ([]Skill
 		if !entry.IsDir() {
 			continue
 		}
-			skillDir := path.Join(skillsDir, entry.Name())
-			skillPath := path.Join(skillDir, "SKILL.md")
+		skillDir := path.Join(skillsDir, entry.Name())
+		skillPath := path.Join(skillDir, "SKILL.md")
 		raw, err := fs.ReadFile(files, skillPath)
 		if err != nil {
 			continue

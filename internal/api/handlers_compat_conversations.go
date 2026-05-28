@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/application/selfreview"
-	"nocode_go/internal/domain"
-	"nocode_go/internal/runtime"
-	"nocode_go/internal/teammanager"
+	"opc/internal/application/selfreview"
+	"opc/internal/domain"
+	"opc/internal/runtime"
+	"opc/internal/teammanager"
 )
 
 func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Request) {

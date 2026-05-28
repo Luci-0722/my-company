@@ -1,6 +1,6 @@
 package api
 
-import "nocode_go/internal/domain"
+import "opc/internal/domain"
 
 type createConversationRequest struct {
 	Title         string `json:"title"`

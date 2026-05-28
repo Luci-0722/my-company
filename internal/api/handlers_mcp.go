@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/mcp"
-	"nocode_go/internal/tools"
+	"opc/internal/domain"
+	"opc/internal/mcp"
+	"opc/internal/tools"
 )
 
 func (s *Server) handleCompatMcpSettings(w http.ResponseWriter, r *http.Request) {

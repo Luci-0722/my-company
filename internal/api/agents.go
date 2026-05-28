@@ -1,6 +1,6 @@
 package api
 
-import "nocode_go/internal/domain"
+import "opc/internal/domain"
 
 func conversationHasAgent(conversation domain.Conversation, agentID string) bool {
 	for _, agent := range conversation.Participants {

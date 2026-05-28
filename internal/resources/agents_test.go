@@ -80,7 +80,7 @@ func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 }
 
 func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
-	t.Setenv("NOCODE_BUILTIN_DIR", filepath.Join(t.TempDir(), "missing"))
+	t.Setenv("OPC_BUILTIN_DIR", filepath.Join(t.TempDir(), "missing"))
 	t.Chdir(t.TempDir())
 
 	definition, ok := FindAgentDefinition(t.TempDir(), "Explore")
@@ -94,7 +94,7 @@ func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
 
 func TestAgentDefinitionParsesToolboxMetadata(t *testing.T) {
 	workspace := t.TempDir()
-	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
+	path := filepath.Join(workspace, ".opc", "agents", "worker.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

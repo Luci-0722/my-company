@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/store"
 )
 
 func TestWeixinSendReply(t *testing.T) {

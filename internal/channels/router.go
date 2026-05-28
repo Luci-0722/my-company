@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/runtime"
-	"nocode_go/internal/store"
-	"nocode_go/internal/teammanager"
+	"opc/internal/domain"
+	"opc/internal/runtime"
+	"opc/internal/store"
+	"opc/internal/teammanager"
 )
 
 // RouteResult 描述一条外部消息的路由结果。

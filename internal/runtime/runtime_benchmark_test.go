@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/store"
 )
 
 func BenchmarkJSONFileStoreAppendDeltaEvent(b *testing.B) {

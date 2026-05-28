@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {

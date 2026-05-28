@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestWeixinFetchUpdatesParsesTextMessages(t *testing.T) {

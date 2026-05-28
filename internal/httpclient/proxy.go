@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 // New 创建会使用应用内代理设置的 HTTP client。

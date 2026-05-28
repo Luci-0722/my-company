@@ -42,7 +42,7 @@ func extract() (string, error) {
 	if err != nil || root == "" {
 		root = os.TempDir()
 	}
-	targetDir := filepath.Join(root, "nocode_go", "ripgrep", Version, runtime.GOOS+"-"+runtime.GOARCH)
+	targetDir := filepath.Join(root, "opc", "ripgrep", Version, runtime.GOOS+"-"+runtime.GOARCH)
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return "", err
 	}

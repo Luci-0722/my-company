@@ -3,7 +3,7 @@ package channels
 import (
 	"testing"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestChannelBindingLifecycle(t *testing.T) {

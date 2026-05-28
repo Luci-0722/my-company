@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/agentmanager"
-	"nocode_go/internal/domain"
-	"nocode_go/internal/teammanager"
+	"opc/internal/agentmanager"
+	"opc/internal/domain"
+	"opc/internal/teammanager"
 )
 
 const (
@@ -50,35 +50,35 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if agentType == "" {
 		return domain.ToolResult{}, fmt.Errorf("agent_type is required")
 	}
-		config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
+	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
+	if err != nil {
+		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+	}
+	var participant domain.ConversationAgent
+	if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
+		conversation, err := ensureConversationParticipants(ctx, exec, conversation)
 		if err != nil {
-			return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+			return conversation, err
 		}
-		var participant domain.ConversationAgent
-		if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
-			conversation, err := ensureConversationParticipants(ctx, exec, conversation)
-			if err != nil {
-				return conversation, err
+		if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
+			return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
+		}
+		if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
+			for _, p := range conversation.Participants {
+				if p.Type == agentType {
+					return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
+				}
 			}
-			if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-					return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
-				}
-				if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
-					for _, p := range conversation.Participants {
-						if p.Type == agentType {
-							return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
-						}
-					}
-				}
-				participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
-				conversation.Participants = append(conversation.Participants, participant)
-				return conversation, nil
-		}); err != nil {
-			return domain.ToolResult{}, err
 		}
+		participant = teammanager.NewParticipant(config, conversation.Participants, time.Now().UTC())
+		conversation.Participants = append(conversation.Participants, participant)
+		return conversation, nil
+	}); err != nil {
+		return domain.ToolResult{}, err
+	}
 	if err := exec.Store.AddMessage(ctx, domain.Message{
 		ID:             domain.NewID("msg"),
-			ConversationID: exec.Conversation.ID,
+		ConversationID: exec.Conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。邀请者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),

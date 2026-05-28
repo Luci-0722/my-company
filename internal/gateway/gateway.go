@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/events"
-	"nocode_go/internal/runtime"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/events"
+	"opc/internal/runtime"
+	"opc/internal/store"
 )
 
 // Service 是会话内消息网关，统一处理用户消息和 Agent 间消息投递。

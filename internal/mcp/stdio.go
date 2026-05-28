@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/tools"
+	"opc/internal/domain"
+	"opc/internal/tools"
 )
 
 // LoadTools 从 MCP 设置中加载可用工具。
@@ -109,7 +109,7 @@ func (c stdioClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	if _, err := session.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
 	}); err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (c stdioClient) callTool(ctx context.Context, name string, arguments map[st
 	if _, err := session.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
 	}); err != nil {
 		return "", err
 	}
@@ -157,7 +157,7 @@ func (c httpClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
 	}); err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (c httpClient) callTool(ctx context.Context, name string, arguments map[str
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "opc", "version": "0.1.0"},
 	}); err != nil {
 		return "", err
 	}

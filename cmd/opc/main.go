@@ -6,18 +6,18 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"nocode_go/internal/api"
-	"nocode_go/internal/channels"
-	"nocode_go/internal/config"
-	"nocode_go/internal/domain"
-	"nocode_go/internal/events"
-	"nocode_go/internal/llm/configured"
-	"nocode_go/internal/mcp"
-	"nocode_go/internal/permissions"
-	"nocode_go/internal/runtime"
-	"nocode_go/internal/store"
-	"nocode_go/internal/tools"
-	"nocode_go/web"
+	"opc/internal/api"
+	"opc/internal/channels"
+	"opc/internal/config"
+	"opc/internal/domain"
+	"opc/internal/events"
+	"opc/internal/llm/configured"
+	"opc/internal/mcp"
+	"opc/internal/permissions"
+	"opc/internal/runtime"
+	"opc/internal/store"
+	"opc/internal/tools"
+	"opc/web"
 )
 
 func main() {
@@ -27,8 +27,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer appStore.Close()
-	log.Printf("NoCode config path: %s", cfg.ConfigPath)
-	log.Printf("NoCode workspace state path: %s", cfg.StatePath)
+	log.Printf("One Person Company config path: %s", cfg.ConfigPath)
+	log.Printf("One Person Company workspace state path: %s", cfg.StatePath)
 	bus := events.NewMemoryBus()
 	model := configured.Client{Store: appStore}
 	permissionService := permissions.NewInteractiveService()
@@ -61,7 +61,7 @@ func main() {
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
 	_ = weixinPoller.Start(context.Background())
-	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
+	log.Println("One Person Company backend listening on http://" + cfg.Addr())
 	log.Fatal(http.ListenAndServe(cfg.Addr(), server.Routes()))
 }
 

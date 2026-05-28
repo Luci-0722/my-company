@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 // MemoryBus 是用于开发和测试的内存事件总线。

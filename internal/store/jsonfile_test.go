@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestJSONFileStorePersistsSettingsToConfigYAML(t *testing.T) {

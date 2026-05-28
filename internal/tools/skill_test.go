@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func TestInvokeSkillTool(t *testing.T) {
 	workspace := t.TempDir()
-	writeToolTestFile(t, filepath.Join(workspace, ".nocode", "skills", "design", "SKILL.md"), `---
+	writeToolTestFile(t, filepath.Join(workspace, ".opc", "skills", "design", "SKILL.md"), `---
 name: design
 description: 设计技能
 allowed-tools: [read, write]

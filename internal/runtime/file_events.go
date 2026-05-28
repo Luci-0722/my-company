@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 func fileChangePayload(runID domain.ID, call domain.ToolCall, result domain.ToolResult) map[string]any {

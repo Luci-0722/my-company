@@ -7,12 +7,12 @@ import (
 	"os"
 	"strings"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/httpclient"
-	"nocode_go/internal/llm"
-	openai "nocode_go/internal/llm/openai"
-	"nocode_go/internal/modelcatalog"
-	"nocode_go/internal/store"
+	"opc/internal/domain"
+	"opc/internal/httpclient"
+	"opc/internal/llm"
+	openai "opc/internal/llm/openai"
+	"opc/internal/modelcatalog"
+	"opc/internal/store"
 )
 
 // Client 根据持久化模型设置为每次请求解析真实供应商客户端。
@@ -125,7 +125,7 @@ func resolveAPIKey(model ResolvedModel) string {
 			return value
 		}
 	}
-	if value := strings.TrimSpace(os.Getenv("NOCODE_API_KEY")); value != "" {
+	if value := strings.TrimSpace(os.Getenv("OPC_API_KEY")); value != "" {
 		return value
 	}
 	if isLocalBaseURL(model.BaseURL) {

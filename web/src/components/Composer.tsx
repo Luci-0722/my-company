@@ -583,7 +583,7 @@ export function Composer({
                           <strong>{formatTokenCount(contextUsage.cacheRead)} token</strong>
                         </div>
                       )}
-                      <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>
+                      <div className="context-usage-popover-note">One Person Company 会在接近上限时自动压缩背景信息。</div>
                     </div>
                   </>
                 );

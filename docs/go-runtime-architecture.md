@@ -68,7 +68,7 @@ internal/permissions 工具授权边界。
 
 OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_content`，将其作为 `assistant.thinking` 推给前端，并保存在 assistant 消息上。后续工具回填或多轮对话会把该字段带回模型，满足 DeepSeek thinking 模式对推理内容回传的要求。
 
-配置项统一保存在 `$HOME/.nocode/config.yaml`，包括模型 provider、代理、MCP 和渠道配置。会话、消息、run 和事件等运行状态按工作路径和会话 ID 拆分保存到 `$HOME/.nocode/workspaces/<workspace>/<conversation-id>/`，每个会话目录包含 `conversation.json`、`messages.json`、`runs.json` 和 `events.json`。
+配置项统一保存在 `$HOME/.opc/config.yaml`，包括模型 provider、代理、MCP 和渠道配置。会话、消息、run 和事件等运行状态按工作路径和会话 ID 拆分保存到 `$HOME/.opc/workspaces/<workspace>/<conversation-id>/`，每个会话目录包含 `conversation.json`、`messages.json`、`runs.json` 和 `events.json`。
 
 ## 内建工具
 
@@ -105,15 +105,15 @@ runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件�
 ## 环境变量
 
 ```text
-NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
-NOCODE_PORT              HTTP 监听端口，默认 8765
-NOCODE_MODEL             默认模型，格式 provider/model，默认空，需要在设置中配置
-NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
-NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces
-NOCODE_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制
-NOCODE_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认不限制
-NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制
-NOCODE_API_KEY           通用模型 API key fallback
+OPC_HOST              HTTP 监听地址，默认 127.0.0.1
+OPC_PORT              HTTP 监听端口，默认 8765
+OPC_MODEL             默认模型，格式 provider/model，默认空，需要在设置中配置
+OPC_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.opc/config.yaml
+OPC_STATE_PATH        JSON 运行状态目录，默认 $HOME/.opc/workspaces
+OPC_MAX_ITERATIONS    单次 run 最大模型轮次，默认不限制
+OPC_MAX_TOOL_CALLS    单次 run 最大工具调用数，默认不限制
+OPC_RUN_TIMEOUT       单次 run 超时时间，默认不限制
+OPC_API_KEY           通用模型 API key fallback
 OPENAI_API_KEY           OpenAI API key
 DEEPSEEK_API_KEY         DeepSeek API key
 ZHIPU_API_KEY            GLM/智谱 API key
@@ -127,7 +127,7 @@ ANTHROPIC_API_KEY        Anthropic API key
 开发时可以在 Go 项目根目录执行：
 
 ```bash
-go run ./cmd/nocode
+go run ./cmd/opc
 ```
 
 服务会启动 Go 后端并使用已构建的内嵌前端。默认访问地址是 `http://127.0.0.1:8765/`。
@@ -135,8 +135,8 @@ go run ./cmd/nocode
 常用覆盖项：
 
 ```bash
-NOCODE_PORT=18765 go run ./cmd/nocode
-NOCODE_CONFIG_PATH=/path/to/.nocode/config.yaml go run ./cmd/nocode
+OPC_PORT=18765 go run ./cmd/opc
+OPC_CONFIG_PATH=/path/to/.opc/config.yaml go run ./cmd/opc
 ```
 
 ## 初始 HTTP 契约
@@ -227,7 +227,7 @@ POST /api/settings/models/fetch
 GET /api/skills
 ```
 
-`/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
+`/api/skills` 会扫描工作区向上的 `.opc/skills/*/SKILL.md`、`~/.opc/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
 人才架构已经改为会话内平级参与者。每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标参与者读取自己的消息记忆和配置。内置人才配置是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
 

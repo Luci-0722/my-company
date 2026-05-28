@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"nocode_go/internal/domain"
-	"nocode_go/internal/runtime"
-	"nocode_go/internal/store"
-	"nocode_go/internal/teammanager"
+	"opc/internal/domain"
+	"opc/internal/runtime"
+	"opc/internal/store"
+	"opc/internal/teammanager"
 )
 
 func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request) {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"nocode_go/internal/domain"
+	"opc/internal/domain"
 )
 
 const (
