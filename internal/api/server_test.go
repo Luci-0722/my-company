@@ -680,6 +680,32 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 	}
 }
 
+func TestCompatSaveModelSettingsFallsBackWhenDefaultModelEmpty(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "custom",
+		"base_url":      "https://example.test/v1",
+		"api_key":       "secret",
+		"model":         "demo-model",
+		"default_model": "",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("save model settings status = %d body=%s", response.Code, response.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Model.DefaultModel != "custom/demo-model" {
+		t.Fatalf("default model = %q", settings.Model.DefaultModel)
+	}
+	if settings.Model.ProviderName != "custom" || settings.Model.Model != "demo-model" {
+		t.Fatalf("model selection = %#v", settings.Model)
+	}
+}
+
 func TestCompatSaveModelSettingsUsesProviderDraftsForDefaultModel(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

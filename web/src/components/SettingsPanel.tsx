@@ -235,7 +235,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       name: providerName.trim(),
       baseUrl,
       apiKey,
-      models: providerModels,
+      models: providerModelsForSave(),
       apiKeyConfigured: apiKeyConfigured || Boolean(apiKey.trim()),
       enabled: nextDefaultProviderName === providerName.trim(),
     };
@@ -280,6 +280,22 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return defaultModelName;
     }
     return provider?.models?.[0] || '';
+  }
+
+  function providerModelsForSave() {
+    const currentModel = model.trim();
+    if (!currentModel) {
+      return providerModels;
+    }
+    const currentProviderName = providerName.trim();
+    const parsed = splitModelName(currentModel);
+    const modelName = parsed.providerName
+      ? (parsed.providerName === currentProviderName ? parsed.modelName : '')
+      : currentModel;
+    if (!modelName || providerModels.includes(modelName)) {
+      return providerModels;
+    }
+    return [...providerModels, modelName];
   }
 
   function removeLocalProvider(name: string) {

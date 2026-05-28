@@ -251,7 +251,7 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 			APIKeyConfigured: apiKey != "",
 			Enabled:          enableProvider,
 		})
-		if defaultModelProvided {
+		if defaultModelProvided && defaultModel != "" {
 			settings.Model.DefaultModel = defaultModel
 		} else if enableProvider {
 			settings.Model.DefaultModel = providerName + "/" + model
