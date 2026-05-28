@@ -12,7 +12,7 @@ One Person Company（OPC）是一个用 Go 实现的本地 Agent Runtime，内�
 
 ![OPC 项目概览](docs/images/opc-overview.png)
 
-![OPC 终端](docs/images/opc-terminal.png)
+![OPC 文件修改](docs/images/opc-changes.png)
 
 ## 快速开始
 
