@@ -901,7 +901,7 @@ description: 只读探索代码库。
 	decodeBody(t, skillsResponse, &skillsBody)
 	var projectSkill map[string]any
 	var builtinSkill map[string]any
-	var pptCraftSkill map[string]any
+	var pptxCraftSkill map[string]any
 	for _, skill := range skillsBody.Skills {
 		if skill["name"] == "design" {
 			projectSkill = skill
@@ -909,8 +909,8 @@ description: 只读探索代码库。
 		if skill["sourceLabel"] == "系统" {
 			builtinSkill = skill
 		}
-		if skill["name"] == "ppt-craft" {
-			pptCraftSkill = skill
+		if skill["name"] == "pptx-craft" {
+			pptxCraftSkill = skill
 		}
 	}
 	if projectSkill == nil {
@@ -925,11 +925,11 @@ description: 只读探索代码库。
 	if builtinSkill == nil {
 		t.Fatalf("builtin skill missing: %s", skillsResponse.Body.String())
 	}
-	if pptCraftSkill == nil {
-		t.Fatalf("ppt-craft builtin skill missing: %s", skillsResponse.Body.String())
+	if pptxCraftSkill == nil {
+		t.Fatalf("pptx-craft builtin skill missing: %s", skillsResponse.Body.String())
 	}
-	if got := pptCraftSkill["sourceLabel"]; got != "系统" {
-		t.Fatalf("ppt-craft sourceLabel = %v", got)
+	if got := pptxCraftSkill["sourceLabel"]; got != "系统" {
+		t.Fatalf("pptx-craft sourceLabel = %v", got)
 	}
 
 	agentsResponse := httptest.NewRecorder()

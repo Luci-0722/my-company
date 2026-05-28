@@ -12,7 +12,7 @@ import (
 
 // embeddedBundledSkills 保存内置技能，确保发布版二进制不依赖外部 bundled_skills 目录。
 //
-//go:embed bundled_skills/* bundled_skills/*/* bundled_skills/*/*/*
+//go:embed bundled_skills/* bundled_skills/*/* bundled_skills/*/*/* bundled_skills/*/*/*/*
 var embeddedBundledSkills embed.FS
 
 // SkillOption 是前端技能选择器需要的精简视图。
@@ -192,8 +192,8 @@ func scanEmbeddedSkillDir(files fs.FS, skillsDir string, source string) ([]Skill
 		if !entry.IsDir() {
 			continue
 		}
-			skillDir := path.Join(skillsDir, entry.Name())
-			skillPath := path.Join(skillDir, "SKILL.md")
+		skillDir := path.Join(skillsDir, entry.Name())
+		skillPath := path.Join(skillDir, "SKILL.md")
 		raw, err := fs.ReadFile(files, skillPath)
 		if err != nil {
 			continue
