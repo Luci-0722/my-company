@@ -901,12 +901,16 @@ description: 只读探索代码库。
 	decodeBody(t, skillsResponse, &skillsBody)
 	var projectSkill map[string]any
 	var builtinSkill map[string]any
+	var pptCraftSkill map[string]any
 	for _, skill := range skillsBody.Skills {
 		if skill["name"] == "design" {
 			projectSkill = skill
 		}
 		if skill["sourceLabel"] == "系统" {
 			builtinSkill = skill
+		}
+		if skill["name"] == "ppt-craft" {
+			pptCraftSkill = skill
 		}
 	}
 	if projectSkill == nil {
@@ -920,6 +924,12 @@ description: 只读探索代码库。
 	}
 	if builtinSkill == nil {
 		t.Fatalf("builtin skill missing: %s", skillsResponse.Body.String())
+	}
+	if pptCraftSkill == nil {
+		t.Fatalf("ppt-craft builtin skill missing: %s", skillsResponse.Body.String())
+	}
+	if got := pptCraftSkill["sourceLabel"]; got != "系统" {
+		t.Fatalf("ppt-craft sourceLabel = %v", got)
 	}
 
 	agentsResponse := httptest.NewRecorder()
