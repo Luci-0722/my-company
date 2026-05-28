@@ -1431,6 +1431,11 @@ class OfficeScene extends Phaser.Scene {
     actor.deskSprite.y = keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
     actor.sprite.setVisible(!keepDeskLook);
+    if (keepDeskLook) {
+      actor.root.x = actor.deskRoot.x;
+      actor.root.y = actor.deskRoot.y;
+      actor.baseY = actor.deskRoot.y;
+    }
     this.applyActorCharacterPose(actor, this.actorCharacterPose(actor));
   }
 
