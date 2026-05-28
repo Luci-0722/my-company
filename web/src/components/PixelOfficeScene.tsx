@@ -2423,7 +2423,7 @@ export function PixelOfficeScene({
       {detailDatum && (
         <aside className="pixel-office-detail" onPointerDown={(event) => event.stopPropagation()}>
           <strong>{agentName(detailDatum.agent)} - {officeDisplayRole(detailDatum)}</strong>
-          <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>
+          {!detailDatum.isUser && <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>}
           <p>{detailDatum.work}</p>
           {!detailDatum.isUser && (
             <div className="pixel-office-menu-actions">
