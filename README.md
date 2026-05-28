@@ -1,6 +1,18 @@
-# NoCode Go
+# One Person Company (OPC)
 
-NoCode Go 是一个用 Go 实现的本地 Agent Runtime，内置网页端，可以作为单个 Windows 可执行程序运行。启动后，浏览器访问本地地址即可创建会话、配置模型、选择工作区，并让 Agent 调用内建工具完成读写文件、搜索、执行命令等任务。
+One Person Company（OPC）是一个用 Go 实现的本地 Agent Runtime，内置网页端，可以把一个项目组织成像素办公室里的小团队。启动后，浏览器访问本地地址即可创建会话、配置模型、选择工作区，并让 Agent 调用内建工具完成读写文件、搜索、执行命令等任务。
+
+> 当前代码入口、可执行文件名和环境变量仍沿用 `nocode` / `NOCODE_*` 命名，后续再单独做代码层改名。
+
+## 效果预览
+
+![OPC 像素办公室](docs/images/opc-office.png)
+
+![OPC 团队聊天](docs/images/opc-chat.png)
+
+![OPC 项目概览](docs/images/opc-overview.png)
+
+![OPC 终端](docs/images/opc-terminal.png)
 
 ## 快速开始
 
@@ -9,7 +21,7 @@ NoCode Go 是一个用 Go 实现的本地 Agent Runtime，内置网页端，可�
 下载最新版一体化程序：
 
 ```text
-https://github.com/Luci-0722/nocode_go/releases/latest/download/nocode.exe
+https://github.com/Luci-0722/one-person-company/releases/latest/download/nocode.exe
 ```
 
 建议放到固定目录，例如：
@@ -92,8 +104,8 @@ NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制
 克隆仓库：
 
 ```bash
-git clone https://github.com/Luci-0722/nocode_go.git
-cd nocode_go
+git clone https://github.com/Luci-0722/one-person-company.git
+cd one-person-company
 ```
 
 安装前端依赖并构建：
