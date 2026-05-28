@@ -330,6 +330,9 @@ func renderAgentMessagePayload(payload map[string]any) string {
 		"from_agent_name": fmt.Sprint(payload["fromAgentName"]),
 		"content":         fmt.Sprint(payload["content"]),
 	}
+	if role := strings.TrimSpace(fmt.Sprint(payload["fromAgentRole"])); role != "" && role != "<nil>" {
+		out["from_agent_role"] = role
+	}
 	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
 		out["scope"] = GroupMessageTargetName
 		out["group_message_id"] = fmt.Sprint(payload["groupMessageId"])

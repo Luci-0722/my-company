@@ -125,6 +125,10 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
+	conversation.Team.UserIdentity = domain.UserIdentitySettings{Name: "陆总", Role: "产品负责人"}
+	if err := mem.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
 		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
@@ -161,7 +165,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
 		}
-		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["read_tool"] != "read_message" {
+		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_role"] != "产品负责人" || notice["read_tool"] != "read_message" {
 			t.Fatalf("notice = %#v", notice)
 		}
 	}
@@ -181,7 +185,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 			t.Fatalf("events for %s = %#v", run.ID, events)
 		}
 		payload, ok := events[0].Payload.(map[string]any)
-		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" {
+		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" || payload["fromAgentName"] != "陆总" || payload["fromAgentRole"] != "产品负责人" {
 			t.Fatalf("payload = %#v", events[0].Payload)
 		}
 	}

@@ -82,6 +82,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	messages := make(map[string]domain.Message, len(conversation.Participants))
 	runIDs := make(map[string]domain.ID, len(conversation.Participants))
 	eventRunIDs := make([]domain.ID, 0, len(conversation.Participants))
+	userName, userRole := conversationUserIdentity(conversation)
 	for _, participant := range conversation.Participants {
 		notice := domain.Message{
 			ID:             domain.NewID("msg"),
@@ -92,7 +93,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		}
 		notice.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice("用户", "user", publicMessage.ID, notice.ID, nil),
+			Text: renderGroupMessageNotice(userDisplayName(userName, userRole), "user", userRole, publicMessage.ID, notice.ID, nil),
 		}}
 		runID, ok := s.activeRunID(ctx, conversation.ID, participant.ID)
 		if !ok {
@@ -102,7 +103,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		runIDs[participant.ID] = runID
 		eventRunIDs = append(eventRunIDs, runID)
 	}
-	if err := s.appendUserGroupMessageEvents(ctx, conversation.ID, eventRunIDs, publicMessage.ID, messages, contentBlocksText(content)); err != nil {
+	if err := s.appendUserGroupMessageEvents(ctx, conversation.ID, eventRunIDs, publicMessage.ID, messages, contentBlocksText(content), userName, userRole); err != nil {
 		return UserMessageResult{}, err
 	}
 	var firstRunID domain.ID
@@ -200,7 +201,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 		}
 		message.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(sourceName, fromAgent.ID, groupMessageID, message.ID, metadata),
+			Text: renderGroupMessageNotice(sourceName, fromAgent.ID, "", groupMessageID, message.ID, metadata),
 		}}
 		targets = append(targets, participant)
 		messages[participant.ID] = message
@@ -372,7 +373,7 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
-func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversationID domain.ID, runIDs []domain.ID, groupMessageID domain.ID, messages map[string]domain.Message, content string) error {
+func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversationID domain.ID, runIDs []domain.ID, groupMessageID domain.ID, messages map[string]domain.Message, content string, userName string, userRole string) error {
 	toAgentIDs := make([]string, 0, len(messages))
 	messageIDs := make(map[string]any, len(messages))
 	noticeContents := make(map[string]any, len(messages))
@@ -389,7 +390,8 @@ func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversation
 		"messageId":      groupMessageID,
 		"messageIds":     messageIDs,
 		"fromAgentId":    "user",
-		"fromAgentName":  "用户",
+		"fromAgentName":  userName,
+		"fromAgentRole":  userRole,
 		"toAgentIds":     toAgentIDs,
 		"content":        content,
 		"noticeContents": noticeContents,
@@ -434,7 +436,7 @@ func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID d
 	return string(encoded)
 }
 
-func renderGroupMessageNotice(sourceName string, fromAgentID string, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
+func renderGroupMessageNotice(sourceName string, fromAgentID string, sourceRole string, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":             "agent_message_notice",
 		"scope":            "group",
@@ -445,6 +447,9 @@ func renderGroupMessageNotice(sourceName string, fromAgentID string, groupMessag
 		"message_id":       messageID,
 		"read_tool":        "read_message",
 		"instruction":      fmt.Sprintf("请调用 %q 并传入 message_id 读取完整群聊消息。", "read_message"),
+	}
+	if strings.TrimSpace(sourceRole) != "" {
+		payload["from_agent_role"] = strings.TrimSpace(sourceRole)
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
@@ -481,6 +486,30 @@ func contentBlocksText(blocks []domain.ContentBlock) string {
 		}
 	}
 	return strings.TrimSpace(builder.String())
+}
+
+func conversationUserIdentity(conversation domain.Conversation) (string, string) {
+	name := strings.TrimSpace(conversation.Team.UserIdentity.Name)
+	role := strings.TrimSpace(conversation.Team.UserIdentity.Role)
+	if name == "" {
+		name = "我"
+	}
+	if role == "" {
+		role = "用户"
+	}
+	return name, role
+}
+
+func userDisplayName(name string, role string) string {
+	name = strings.TrimSpace(name)
+	role = strings.TrimSpace(role)
+	if name == "" {
+		name = "我"
+	}
+	if role == "" {
+		return name
+	}
+	return fmt.Sprintf("%s（%s）", name, role)
 }
 
 func findConversationAgent(agents []domain.ConversationAgent, id string) (domain.ConversationAgent, bool) {
