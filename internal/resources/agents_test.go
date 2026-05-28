@@ -54,7 +54,7 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "edit") {
 			t.Fatalf("%s should not enable edit by default", agent.ID)
 		}
-		if agent.ID != "main" && !containsString(agent.Toolbox.Skills, "agent-browser") {
+		if agent.ID != "main" && agent.ID != "executive_assistant" && !containsString(agent.Toolbox.Skills, "agent-browser") {
 			t.Fatalf("%s should have skills from metadata", agent.ID)
 		}
 		if agent.ID != "main" && agent.SystemPrompt == "" {

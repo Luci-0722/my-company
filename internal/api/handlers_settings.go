@@ -1,13 +1,18 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/tools"
 )
@@ -74,6 +79,57 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
+}
+
+func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if strings.TrimSpace(settings.Model.DefaultModel) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先配置默认模型"))
+		return
+	}
+	if settings.Company.Assistant.Generated {
+		conversation, _ := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"settings":     settings.Company,
+			"conversation": conversation,
+		})
+		return
+	}
+	profile, err := s.generateAssistantProfile(r.Context(), settings)
+	if err != nil {
+		profile = fallbackAssistantProfile()
+	}
+	profile.AgentID = "executive_assistant"
+	profile.Title = "董事长助理"
+	profile.Enabled = true
+	profile.Generated = true
+	if strings.TrimSpace(profile.Appearance) == "" {
+		profile.Appearance = "assistant-01"
+	}
+	settings, err = s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if settings.Company.Assistant.Generated {
+			return settings, nil
+		}
+		settings.Company.Assistant = profile
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	conversation, err := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"settings":     settings.Company,
+		"conversation": conversation,
+	})
 }
 
 func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
@@ -459,6 +515,173 @@ func sameOwnerProfile(left domain.OwnerProfile, right domain.OwnerProfile) bool 
 		strings.TrimSpace(left.Title) == strings.TrimSpace(right.Title) &&
 		strings.TrimSpace(left.Description) == strings.TrimSpace(right.Description) &&
 		strings.TrimSpace(left.Appearance) == strings.TrimSpace(right.Appearance)
+}
+
+func (s *Server) generateAssistantProfile(ctx context.Context, settings domain.Settings) (domain.AssistantProfile, error) {
+	if s.runtime == nil || s.runtime.LLM == nil {
+		return domain.AssistantProfile{}, fmt.Errorf("missing model runtime")
+	}
+	request := llm.Request{
+		Model:           settings.Model.DefaultModel,
+		ReasoningEffort: settings.Model.DefaultReasoningEffort,
+		Messages: []domain.Message{
+			{
+				ID:        "assistant-profile-system",
+				Role:      domain.RoleSystem,
+				Content:   []domain.ContentBlock{{Type: domain.ContentText, Text: assistantProfileSystemPrompt()}},
+				CreatedAt: time.Now().UTC(),
+			},
+			{
+				ID:        "assistant-profile-user",
+				Role:      domain.RoleUser,
+				Content:   []domain.ContentBlock{{Type: domain.ContentText, Text: assistantProfileUserPrompt(settings.Company.Owner)}},
+				CreatedAt: time.Now().UTC(),
+			},
+		},
+	}
+	stream, err := s.runtime.LLM.Stream(ctx, request)
+	if err != nil {
+		return domain.AssistantProfile{}, err
+	}
+	defer stream.Close()
+	var builder strings.Builder
+	for {
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return domain.AssistantProfile{}, err
+		}
+		if chunk.Type == llm.ChunkText {
+			builder.WriteString(chunk.Text)
+		}
+		if chunk.Type == llm.ChunkDone {
+			break
+		}
+	}
+	profile, err := parseAssistantProfileJSON(builder.String())
+	if err != nil {
+		return domain.AssistantProfile{}, err
+	}
+	if strings.TrimSpace(profile.Name) == "" {
+		return domain.AssistantProfile{}, fmt.Errorf("assistant name is required")
+	}
+	if profile.Age < 18 || profile.Age > 65 {
+		return domain.AssistantProfile{}, fmt.Errorf("assistant age out of range")
+	}
+	if strings.TrimSpace(profile.Personality.Summary) == "" {
+		return domain.AssistantProfile{}, fmt.Errorf("assistant personality summary is required")
+	}
+	profile.Raw = map[string]interface{}{"generatedText": builder.String()}
+	return profile, nil
+}
+
+func assistantProfileSystemPrompt() string {
+	return strings.Join([]string{
+		"你要为一个公司经营游戏生成一个董事长助理角色档案。",
+		"必须只输出 JSON，不要 Markdown，不要代码块，不要解释。",
+		"硬性规则：职位必须是董事长助理；角色只能提醒董事长、整理状态、向团队 leader 传话、接收 leader 汇报。",
+		"她不能创建团队、修改团队配置、配置模型、招聘员工或替董事长做最终决策。",
+		"性格要随机、有趣、有明显差异，但工作可靠、边界清晰。",
+		"JSON 字段：name:string, age:number, appearance:string, personality:{summary:string, traits:string[], speakingStyle:string, workStyle:string, quirks:string[], boundaries:string[]}",
+	}, "\n")
+}
+
+func assistantProfileUserPrompt(owner domain.OwnerProfile) string {
+	ownerName := strings.TrimSpace(owner.Name)
+	if ownerName == "" {
+		ownerName = "董事长"
+	}
+	ownerTitle := strings.TrimSpace(owner.Title)
+	if ownerTitle == "" {
+		ownerTitle = "董事长"
+	}
+	return fmt.Sprintf("董事长称呼：%s\n董事长职位：%s\n请生成一位全新的董事长助理。appearance 使用简短稳定 ID，例如 assistant-01。", ownerName, ownerTitle)
+}
+
+func parseAssistantProfileJSON(text string) (domain.AssistantProfile, error) {
+	cleaned := strings.TrimSpace(text)
+	cleaned = strings.TrimPrefix(cleaned, "```json")
+	cleaned = strings.TrimPrefix(cleaned, "```")
+	cleaned = strings.TrimSuffix(cleaned, "```")
+	start := strings.Index(cleaned, "{")
+	end := strings.LastIndex(cleaned, "}")
+	if start < 0 || end < start {
+		return domain.AssistantProfile{}, fmt.Errorf("assistant profile json not found")
+	}
+	cleaned = cleaned[start : end+1]
+	var profile domain.AssistantProfile
+	if err := json.Unmarshal([]byte(cleaned), &profile); err != nil {
+		return domain.AssistantProfile{}, err
+	}
+	return profile, nil
+}
+
+func fallbackAssistantProfile() domain.AssistantProfile {
+	return domain.AssistantProfile{
+		AgentID:    "executive_assistant",
+		Name:       "林知夏",
+		Title:      "董事长助理",
+		Age:        27,
+		Appearance: "assistant-01",
+		Personality: domain.AssistantPersonality{
+			Summary:       "冷静专业，偶尔用轻微吐槽提醒董事长别拖延。",
+			Traits:        []string{"细致", "克制", "可靠"},
+			SpeakingStyle: "先给结论，再列下一步。",
+			WorkStyle:     "习惯整理待办、风险和需要董事长拍板的事项。",
+			Quirks:        []string{"会把复杂事项压缩成短清单"},
+			Boundaries:    []string{"不会替董事长创建团队", "不会直接修改模型配置", "不会替董事长做最终决策"},
+		},
+		Enabled:   true,
+		Generated: true,
+	}
+}
+
+func (s *Server) ensureAssistantConversation(ctx context.Context, assistant domain.AssistantProfile) (domain.Conversation, error) {
+	conversations, err := s.store.ListConversations(ctx)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+	assistantID := strings.TrimSpace(assistant.AgentID)
+	if assistantID == "" {
+		assistantID = "executive_assistant"
+	}
+	for _, conversation := range conversations {
+		if conversation.Kind != domain.ConversationKindCompany {
+			continue
+		}
+		for _, participant := range conversation.Participants {
+			if participant.ID == assistantID || participant.Type == assistantID {
+				return conversation, nil
+			}
+		}
+	}
+	now := time.Now().UTC()
+	name := strings.TrimSpace(assistant.Name)
+	if name == "" {
+		name = "董事长助理"
+	}
+	conversation := domain.Conversation{
+		ID:       domain.NewID("conv"),
+		Kind:     domain.ConversationKindCompany,
+		Title:    "董事长办公室",
+		ThreadID: domain.NewID("thread"),
+		Participants: []domain.ConversationAgent{{
+			ID:          assistantID,
+			Type:        assistantID,
+			Name:        name,
+			Description: assistant.Title,
+			Appearance:  assistant.Appearance,
+			JoinedAt:    now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := s.store.CreateConversation(ctx, conversation); err != nil {
+		return domain.Conversation{}, err
+	}
+	return conversation, nil
 }
 
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {

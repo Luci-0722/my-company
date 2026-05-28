@@ -19,6 +19,7 @@ func DefaultAgentConfigs() []domain.AgentConfig {
 		defaultDefinitionAgent("plan", "Plan", "Plan", "style-03", definitionByID),
 		defaultDefinitionAgent("general-purpose", "general-purpose", "general-purpose", "style-04", definitionByID),
 		defaultDefinitionAgent("verification", "verification", "verification", "style-05", definitionByID),
+		defaultDefinitionAgent("executive_assistant", "董事长助理", "executive_assistant", "assistant-01", definitionByID),
 	}
 }
 

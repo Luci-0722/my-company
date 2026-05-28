@@ -108,6 +108,62 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	}
 }
 
+func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Model.DefaultModel = "test/model"
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: `{"name":"许清禾","age":29,"appearance":"assistant-03","personality":{"summary":"冷静但会用短句催办。","traits":["冷静","直接"],"speakingStyle":"先结论后提醒。","workStyle":"整理风险和待办。","quirks":["喜欢把事项编号"],"boundaries":["不会替董事长配置模型"]}}`},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    memStore,
+		Events:   bus,
+		EventLog: memStore,
+	}
+	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{})
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Settings     domain.CompanySettings `json:"settings"`
+		Conversation domain.Conversation    `json:"conversation"`
+	}
+	decodeBody(t, response, &body)
+	if !body.Settings.Assistant.Generated || body.Settings.Assistant.Name != "许清禾" || body.Settings.Assistant.Title != "董事长助理" {
+		t.Fatalf("assistant = %#v", body.Settings.Assistant)
+	}
+	if body.Conversation.Kind != domain.ConversationKindCompany || len(body.Conversation.Participants) != 1 {
+		t.Fatalf("conversation = %#v", body.Conversation)
+	}
+	assistant := body.Conversation.Participants[0]
+	if assistant.ID != "executive_assistant" || assistant.Type != "executive_assistant" || assistant.Name != "许清禾" {
+		t.Fatalf("assistant participant = %#v", assistant)
+	}
+
+	second := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{})
+	if second.Code != http.StatusOK {
+		t.Fatalf("second status = %d body=%s", second.Code, second.Body.String())
+	}
+	conversations, err := memStore.ListConversations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conversations) != 1 {
+		t.Fatalf("conversations = %#v", conversations)
+	}
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

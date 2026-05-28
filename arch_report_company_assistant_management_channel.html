@@ -29,6 +29,7 @@
   <h2>总体说明</h2>
   <ul>
     <li>新增 <code>CompanySettings</code>，保存董事长档案和董事长助理档案。</li>
+    <li>新增董事长助理生成接口，使用默认模型生成一次性助理档案并持久化。</li>
     <li>新增 <code>ConversationKind</code>，区分公司级助理会话和普通团队会话。</li>
     <li>新增 <code>ConversationAgent.IsLeader</code>，把团队 leader 作为通信权限边界。</li>
     <li>新增 <code>send_management_message</code> 和 <code>list_team_leaders</code> 工具。</li>
@@ -43,7 +44,8 @@
       <tr><td><code>internal/domain/types.go</code></td><td>新增会话类型和团队 leader 标记。</td></tr>
       <tr><td><code>internal/gateway/gateway.go</code></td><td>新增管理消息投递到 leader 或助理的跨会话方法。</td></tr>
       <tr><td><code>internal/tools/agent_gateway.go</code></td><td>新增管理通道工具和 leader/助理权限判断。</td></tr>
-      <tr><td><code>internal/api/handlers_settings.go</code></td><td>新增公司设置读写 API，并在后端锁定董事长档案。</td></tr>
+      <tr><td><code>internal/resources/bundled_agents/executive_assistant.md</code></td><td>新增内置董事长助理 Agent，限制工具箱和权限边界。</td></tr>
+      <tr><td><code>internal/api/handlers_settings.go</code></td><td>新增公司设置读写 API、助理生成接口，并在后端锁定董事长档案。</td></tr>
       <tr><td><code>web/src/types/events.ts</code></td><td>补充公司设置和 leader 字段的前端类型。</td></tr>
     </tbody>
   </table>
@@ -99,6 +101,14 @@
   </div>
 
   <h2>数据流变化</h2>
+  <p>助理激活数据流：</p>
+  <ol>
+    <li>前端在默认模型配置完成后调用 <code>POST /api/settings/company/assistant/generate</code>。</li>
+    <li>后端使用默认模型生成结构化 JSON 助理档案。</li>
+    <li>后端强制写入 <code>agentId=executive_assistant</code> 和 <code>title=董事长助理</code>。</li>
+    <li>后端保存档案，并创建 <code>kind=company</code> 的“董事长办公室”会话。</li>
+  </ol>
+  <p>管理消息数据流：</p>
   <ol>
     <li>模型调用工具 <code>send_management_message</code>。</li>
     <li>工具判断调用者是否为董事长助理或团队 leader。</li>

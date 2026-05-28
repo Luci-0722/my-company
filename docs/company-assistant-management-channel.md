@@ -21,12 +21,31 @@ API：
 
 - `GET /api/settings/company` 读取公司设置。
 - `PUT /api/settings/company` 保存公司设置。
+- `POST /api/settings/company/assistant/generate` 使用默认模型生成董事长助理档案，并创建公司级助理会话。
 
 保存规则：
 
 - 助理职位强制为 `董事长助理`。
 - 董事长称呼首次填写后会设置 `owner.locked=true`。
 - 董事长档案锁定后，后端拒绝修改。
+- 助理档案只生成一次；已经生成后再次调用生成接口只会返回现有档案和公司会话。
+- 如果模型生成失败，后端使用内置默认助理档案兜底，避免阻断游戏启动。
+
+## 助理激活
+
+助理激活流程：
+
+1. 前端确认默认模型已配置。
+2. 调用 `POST /api/settings/company/assistant/generate`。
+3. 后端调用默认模型生成结构化 JSON 档案。
+4. 后端强制覆盖 `agentId=executive_assistant` 和 `title=董事长助理`。
+5. 后端保存档案，并创建 `kind=company` 的“董事长办公室”会话。
+
+公司级助理会话只包含一个参与者：
+
+- `id=executive_assistant`
+- `type=executive_assistant`
+- `name` 使用生成档案里的助理姓名
 
 ## 管理通道
 

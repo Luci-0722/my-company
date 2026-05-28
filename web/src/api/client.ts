@@ -68,6 +68,13 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
   return payload.settings;
 }
 
+export async function generateAssistantProfile(): Promise<{ settings: CompanySettings; conversation: Conversation }> {
+  return request<{ settings: CompanySettings; conversation: Conversation }>('/api/settings/company/assistant/generate', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 export async function listToolOptions(): Promise<ToolOption[]> {
   const payload = await request<{ tools: ToolOption[] }>('/api/tools');
   return payload.tools;
