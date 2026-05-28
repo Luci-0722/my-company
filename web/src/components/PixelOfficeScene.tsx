@@ -2123,7 +2123,7 @@ export function PixelOfficeScene({
             <div className="pixel-office-onboarding-pin two" />
             <header className="pixel-office-onboarding-header">
               <span>今日入职任务</span>
-              <strong>开始组建你的 One Person Company</strong>
+              <strong>开始组建你的 Company</strong>
               <p>先配置模型，再创建团队，让员工进入办公室协作。</p>
             </header>
             <div className="pixel-office-onboarding-steps">
