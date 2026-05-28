@@ -133,8 +133,8 @@ const OFFICE_USER_AGENT_ID = '__office_user__';
 const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
 const CHAIRMAN_BOSS_DESK_WIDTH = 440;
 const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
-const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 456;
-const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 250;
+const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
+const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   idle: '/assets/office-sprites/workstation-idle.png',
@@ -890,7 +890,7 @@ class OfficeScene extends Phaser.Scene {
     desk.setInteractive(
       new Phaser.Geom.Rectangle(
         -CHAIRMAN_BOSS_DESK_HIT_WIDTH / 2,
-        -CHAIRMAN_BOSS_DESK_HIT_HEIGHT * 0.74,
+        -64,
         CHAIRMAN_BOSS_DESK_HIT_WIDTH,
         CHAIRMAN_BOSS_DESK_HIT_HEIGHT,
       ),
