@@ -2234,7 +2234,10 @@ export function PixelOfficeScene({
           <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
         </div>
       </div>
-      <section className="pixel-office-company-card" aria-label="当前公司状态">
+      <section
+        className={officeKind === 'company' ? 'pixel-office-company-card company' : 'pixel-office-company-card'}
+        aria-label="当前公司状态"
+      >
         <strong>{currentDisplayName}</strong>
         {officeKind !== 'company' && <span>{currentProjectName} · {currentTeamName}</span>}
       </section>
@@ -2286,26 +2289,30 @@ export function PixelOfficeScene({
         </section>
       )}
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
-        <button type="button" onClick={() => onOpenConsoleTab('overview')}>
-          <span>项目概览</span>
-          <em>状态 / 成员 / Git</em>
-        </button>
-        <button type="button" onClick={() => onOpenConsoleTab('chat')}>
-          <span>团队聊天</span>
-          <em>员工头像 / 状态 / 消息</em>
-        </button>
-        <button type="button" onClick={() => onOpenConsoleTab('changes')}>
-          <span>文件修改</span>
-          <em>查看本轮改动</em>
-        </button>
-        <button type="button" onClick={() => onOpenConsoleTab('terminal')}>
-          <span>终端</span>
-          <em>运行项目命令</em>
-        </button>
-        <button type="button" onClick={() => onOpenConsoleTab('files')}>
-          <span>项目文件</span>
-          <em>浏览工作区</em>
-        </button>
+        {officeKind !== 'company' && (
+          <>
+            <button type="button" onClick={() => onOpenConsoleTab('overview')}>
+              <span>项目概览</span>
+              <em>状态 / 成员 / Git</em>
+            </button>
+            <button type="button" onClick={() => onOpenConsoleTab('chat')}>
+              <span>团队聊天</span>
+              <em>员工头像 / 状态 / 消息</em>
+            </button>
+            <button type="button" onClick={() => onOpenConsoleTab('changes')}>
+              <span>文件修改</span>
+              <em>查看本轮改动</em>
+            </button>
+            <button type="button" onClick={() => onOpenConsoleTab('terminal')}>
+              <span>终端</span>
+              <em>运行项目命令</em>
+            </button>
+            <button type="button" onClick={() => onOpenConsoleTab('files')}>
+              <span>项目文件</span>
+              <em>浏览工作区</em>
+            </button>
+          </>
+        )}
         <button type="button" onClick={onOpenCompanyManagement}>
           <span>公司管理</span>
           <em>模型 / 员工 / 团队模版</em>

@@ -967,6 +967,13 @@ body.resizing-sidebar {
   padding: 12px 14px;
 }
 
+.pixel-office-company-card.company {
+  width: auto;
+  min-width: 180px;
+  max-width: calc(100vw - 48px);
+  padding-right: 18px;
+}
+
 .pixel-office-company-card strong {
   font-size: 18px;
   font-weight: 900;
