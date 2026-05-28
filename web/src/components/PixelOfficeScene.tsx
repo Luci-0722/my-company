@@ -7,6 +7,7 @@ import type { TeamHomeTab } from './TeamHome';
 
 type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping';
+type CharacterPose = 'standing' | 'walking';
 
 type AgentOfficeDatum = {
   agent: ConversationAgent;
@@ -135,63 +136,24 @@ const CHAIRMAN_BOSS_DESK_WIDTH = 440;
 const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
 const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
 const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
+const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
+const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
+const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
-  idle: '/assets/office-sprites/workstation-idle.png',
-  working: '/assets/office-sprites/workstation-working.png',
-  thinking: '/assets/office-sprites/workstation-thinking.png',
-  sleeping: '/assets/office-sprites/workstation-sleeping.png',
-  'style-01-idle': '/assets/office-sprites/workstation-style-01-idle.png',
-  'style-01-selected': '/assets/office-sprites/workstation-style-01-selected.png',
-  'style-01-working': '/assets/office-sprites/workstation-style-01-working.png',
-  'style-01-thinking': '/assets/office-sprites/workstation-style-01-thinking.png',
-  'style-01-sleeping': '/assets/office-sprites/workstation-style-01-sleeping.png',
-  'style-02-idle': '/assets/office-sprites/workstation-style-02-idle.png',
-  'style-02-selected': '/assets/office-sprites/workstation-style-02-selected.png',
-  'style-02-working': '/assets/office-sprites/workstation-style-02-working.png',
-  'style-02-thinking': '/assets/office-sprites/workstation-style-02-thinking.png',
-  'style-02-sleeping': '/assets/office-sprites/workstation-style-02-sleeping.png',
-  'style-03-idle': '/assets/office-sprites/workstation-style-03-idle.png',
-  'style-03-selected': '/assets/office-sprites/workstation-style-03-selected.png',
-  'style-03-working': '/assets/office-sprites/workstation-style-03-working.png',
-  'style-03-thinking': '/assets/office-sprites/workstation-style-03-thinking.png',
-  'style-03-sleeping': '/assets/office-sprites/workstation-style-03-sleeping.png',
-  'style-04-idle': '/assets/office-sprites/workstation-style-04-idle.png',
-  'style-04-selected': '/assets/office-sprites/workstation-style-04-selected.png',
-  'style-04-working': '/assets/office-sprites/workstation-style-04-working.png',
-  'style-04-thinking': '/assets/office-sprites/workstation-style-04-thinking.png',
-  'style-04-sleeping': '/assets/office-sprites/workstation-style-04-sleeping.png',
-  'style-05-idle': '/assets/office-sprites/workstation-style-05-idle.png',
-  'style-05-selected': '/assets/office-sprites/workstation-style-05-selected.png',
-  'style-05-working': '/assets/office-sprites/workstation-style-05-working.png',
-  'style-05-thinking': '/assets/office-sprites/workstation-style-05-thinking.png',
-  'style-05-sleeping': '/assets/office-sprites/workstation-style-05-sleeping.png',
-  'style-06-idle': '/assets/office-sprites/workstation-style-06-idle.png',
-  'style-06-selected': '/assets/office-sprites/workstation-style-06-selected.png',
-  'style-06-working': '/assets/office-sprites/workstation-style-06-working.png',
-  'style-06-thinking': '/assets/office-sprites/workstation-style-06-thinking.png',
-  'style-06-sleeping': '/assets/office-sprites/workstation-style-06-sleeping.png',
-  'style-07-idle': '/assets/office-sprites/workstation-style-07-idle.png',
-  'style-07-selected': '/assets/office-sprites/workstation-style-07-selected.png',
-  'style-07-working': '/assets/office-sprites/workstation-style-07-working.png',
-  'style-07-thinking': '/assets/office-sprites/workstation-style-07-thinking.png',
-  'style-07-sleeping': '/assets/office-sprites/workstation-style-07-sleeping.png',
-  'style-08-idle': '/assets/office-sprites/workstation-style-08-idle.png',
-  'style-08-selected': '/assets/office-sprites/workstation-style-08-selected.png',
-  'style-08-working': '/assets/office-sprites/workstation-style-08-working.png',
-  'style-08-thinking': '/assets/office-sprites/workstation-style-08-thinking.png',
-  'style-08-sleeping': '/assets/office-sprites/workstation-style-08-sleeping.png',
-};
-const CHARACTER_ASSETS = {
-  'style-01-walking': '/assets/office-sprites/character-style-01-walking.png',
-  'style-02-walking': '/assets/office-sprites/character-style-02-walking.png',
-  'style-03-walking': '/assets/office-sprites/character-style-03-walking.png',
-  'style-04-walking': '/assets/office-sprites/character-style-04-walking.png',
-  'style-05-walking': '/assets/office-sprites/character-style-05-walking.png',
-  'style-06-walking': '/assets/office-sprites/character-style-06-walking.png',
-  'style-07-walking': '/assets/office-sprites/character-style-07-walking.png',
-  'style-08-walking': '/assets/office-sprites/character-style-08-walking.png',
-};
+  ...Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
+    WORKSTATION_STATES.map((state) => [
+      `${appearance}-${state}`,
+      `/assets/office-sprites/workstation-${appearance}-${state}.png`,
+    ])
+  ))),
+} as Record<string, string>;
+const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
+  CHARACTER_POSES.map((pose) => [
+    `${appearance}-${pose}`,
+    `/assets/office-sprites/character-${appearance}-${pose}.png`,
+  ])
+))) as Record<string, string>;
 const AMENITY_ASSETS = {
   'water-cooler': '/assets/office-amenities-v2/water-cooler.png',
   'coffee-machine': '/assets/office-amenities-v2/coffee-machine.png',
@@ -595,13 +557,13 @@ function workstationImageKey(datum: AgentOfficeDatum, index: number) {
   return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
 }
 
-function characterImageKey(datum: AgentOfficeDatum, index: number) {
-  return `character-${agentAppearance(datum.agent, index)}-walking`;
+function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  return `character-${agentAppearance(datum.agent, index)}-${pose}`;
 }
 
 function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
-    characterImageKey(datum, index),
+    characterImageKey(datum, index, 'standing'),
     workstationImageKey(datum, index),
     datum.status,
     datum.mood,
@@ -838,6 +800,8 @@ class OfficeScene extends Phaser.Scene {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
       this.updateActorIdleAction(actor, time);
+      const characterPose = this.actorCharacterPose(actor);
+      this.applyActorCharacterPose(actor, characterPose);
       actor.effectPixels.forEach((pixel, pixelIndex) => {
         pixel.y = -18 - ((Math.floor(time / 140) + pixelIndex * 7) % 30);
         pixel.alpha = 0.25 + Math.sin(time / 120 + pixelIndex) * 0.35;
@@ -851,7 +815,7 @@ class OfficeScene extends Phaser.Scene {
       }
       actor.sprite.y = actor.motionMode === 'at-desk'
         ? 6
-        : 6 + Math.round(Math.sin(time / 110 + actor.phase) * 2);
+        : 6 + (characterPose === 'walking' ? Math.round(Math.sin(time / 110 + actor.phase) * 2) : 0);
       this.applyActorDepth(actor);
     });
     this.sortWorldByDepth();
@@ -1454,6 +1418,7 @@ class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser || actor.datum.officeKind === 'company') {
       actor.deskSprite.setVisible(false);
       actor.sprite.setVisible(true);
+      this.applyActorCharacterPose(actor, this.actorCharacterPose(actor));
       return;
     }
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
@@ -1466,6 +1431,16 @@ class OfficeScene extends Phaser.Scene {
     actor.deskSprite.y = keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
     actor.sprite.setVisible(!keepDeskLook);
+    this.applyActorCharacterPose(actor, this.actorCharacterPose(actor));
+  }
+
+  private actorCharacterPose(actor: AgentActor): CharacterPose {
+    if (actor.motionTween || (actor.datum.isUser && this.userKeyboardMoving)) return 'walking';
+    return 'standing';
+  }
+
+  private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
+    actor.sprite.setTexture(characterImageKey(actor.datum, this.actorIndex(actor), pose));
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
@@ -2142,10 +2117,11 @@ export function PixelOfficeScene({
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
-  const chatWorkstationKey = chatDatum
-    ? `${agentAppearance(chatDatum.agent, chatDatumIndex)}-${workstationState(chatDatum)}` as keyof typeof WORKSTATION_ASSETS
-    : 'idle';
-  const chatWorkstationSrc = WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS.idle;
+  const chatAppearance = chatDatum ? agentAppearance(chatDatum.agent, chatDatumIndex) : '';
+  const chatWorkstationKey = chatDatum ? `${chatAppearance}-${workstationState(chatDatum)}` : '';
+  const chatWorkstationSrc = chatDatum
+    ? WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS[`${chatAppearance}-idle`]
+    : WORKSTATION_ASSETS.empty;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);

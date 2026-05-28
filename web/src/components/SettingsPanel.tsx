@@ -24,14 +24,14 @@ const AGENT_REASONING_OPTIONS = [
 ];
 
 const OFFICE_APPEARANCE_OPTIONS = [
-  { value: 'style-01', label: '形象 1', src: '/assets/office-sprites/character-style-01-walking.png' },
-  { value: 'style-02', label: '形象 2', src: '/assets/office-sprites/character-style-02-walking.png' },
-  { value: 'style-03', label: '形象 3', src: '/assets/office-sprites/character-style-03-walking.png' },
-  { value: 'style-04', label: '形象 4', src: '/assets/office-sprites/character-style-04-walking.png' },
-  { value: 'style-05', label: '形象 5', src: '/assets/office-sprites/character-style-05-walking.png' },
-  { value: 'style-06', label: '形象 6', src: '/assets/office-sprites/character-style-06-walking.png' },
-  { value: 'style-07', label: '形象 7', src: '/assets/office-sprites/character-style-07-walking.png' },
-  { value: 'style-08', label: '形象 8', src: '/assets/office-sprites/character-style-08-walking.png' },
+  { value: 'style-01', label: '形象 1', src: '/assets/office-sprites/character-style-01-standing.png' },
+  { value: 'style-02', label: '形象 2', src: '/assets/office-sprites/character-style-02-standing.png' },
+  { value: 'style-03', label: '形象 3', src: '/assets/office-sprites/character-style-03-standing.png' },
+  { value: 'style-04', label: '形象 4', src: '/assets/office-sprites/character-style-04-standing.png' },
+  { value: 'style-05', label: '形象 5', src: '/assets/office-sprites/character-style-05-standing.png' },
+  { value: 'style-06', label: '形象 6', src: '/assets/office-sprites/character-style-06-standing.png' },
+  { value: 'style-07', label: '形象 7', src: '/assets/office-sprites/character-style-07-standing.png' },
+  { value: 'style-08', label: '形象 8', src: '/assets/office-sprites/character-style-08-standing.png' },
 ] as const;
 
 function normalizeOfficeAppearance(value: string | undefined, index = 0) {
