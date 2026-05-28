@@ -27,7 +27,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
-import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -116,6 +116,17 @@ function removeCachedContextUsage(conversationId: string) {
       localStorage.removeItem(key);
     }
   }
+}
+
+function hasConfiguredModel(settings: ModelSettings) {
+  if (settings.defaultModel?.trim()) {
+    return true;
+  }
+  return settings.providers.some((provider) => (
+    provider.enabled
+    && provider.apiKeyConfigured
+    && (provider.models.length > 0 || settings.model.trim() !== '')
+  ));
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
@@ -617,6 +628,7 @@ function App() {
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [defaultTeamId, setDefaultTeamId] = useState('dev');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
+  const [modelConfigured, setModelConfigured] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
@@ -721,7 +733,10 @@ function App() {
       })
       .catch((caught) => setError(String(caught)));
     loadModelSettings()
-      .then((settings) => setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || ''))
+      .then((settings) => {
+        setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+        setModelConfigured(hasConfiguredModel(settings));
+      })
       .catch((caught) => setError(String(caught)));
     return () => eventSource.current?.close();
   }, []);
@@ -1279,6 +1294,7 @@ function App() {
       initialTab={settingsTab}
       onSaved={(settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+        setModelConfigured(hasConfiguredModel(settings));
       }}
       onAgentsSaved={(settings) => {
         setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
@@ -1344,6 +1360,9 @@ function App() {
           onDeleteConversation={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('appearance')}
+          onOpenModelSettings={() => openSettings('model')}
+          onRefreshConversations={() => refreshConversations(undefined, { selectFallback: false }).catch((caught) => setError(String(caught)))}
+          isModelConfigured={modelConfigured}
         />
         {appOverlays}
       </>
