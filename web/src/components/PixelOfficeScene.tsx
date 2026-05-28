@@ -199,7 +199,6 @@ const STROLL_MAX_DELAY = 42000;
 const STROLL_SPEED = 92;
 const RETURN_SPEED = 420;
 const USER_CONTROL_SPEED = 150;
-const USER_AUTO_SEAT_DISTANCE = 76;
 const STROLL_RETURN_PAUSE_MIN = 1600;
 const STROLL_RETURN_PAUSE_MAX = 4200;
 const AUTO_STROLL_MAX_ACTIVE = 1;
@@ -276,6 +275,7 @@ const WALK_SPOTS: OfficePosition[] = [
   { x: 310, y: 724 }, { x: 585, y: 704 }, { x: 875, y: 706 }, { x: 1188, y: 704 },
   { x: 522, y: 890 }, { x: 875, y: 884 }, { x: 1260, y: 872 },
 ];
+const OFFICE_USER_PATROL_POSITION: OfficePosition = { x: 430, y: 535 };
 const OFFICE_AMENITY_CATALOG: OfficeAmenityCatalogItem[] = [
   {
     id: 'water-cooler',
@@ -441,7 +441,7 @@ function canAgentIdleAct(datum: AgentOfficeDatum) {
 }
 
 function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
-  return !canAgentStroll(datum);
+  return !datum.isUser && !canAgentStroll(datum);
 }
 
 function isOfficeUserAgent(agent: ConversationAgent) {
@@ -532,6 +532,16 @@ function buildMailEvents(items: TimelineItem[]): MailEvent[] {
       targetAgentName,
     }];
   }).slice(-4);
+}
+
+function seatedWorkstationIndex(data: AgentOfficeDatum[], datumIndex: number) {
+  let workstationIndex = 0;
+  for (let index = 0; index < datumIndex; index += 1) {
+    if (actorUsesSeatedWorkstation(data[index])) {
+      workstationIndex += 1;
+    }
+  }
+  return workstationIndex;
 }
 
 function targetAgentNameFromTool(item: TimelineItem) {
@@ -886,11 +896,13 @@ class OfficeScene extends Phaser.Scene {
       const nextVisualKey = actorVisualKey(datum, index);
       if (existing && existing.visualKey === nextVisualKey) {
         existing.datum = datum;
-        existing.homePosition = this.nearestDeskSlot(this.layout[datum.agent.id] ?? existing.homePosition, datum.agent.id, index);
+        existing.homePosition = this.homePositionForDatum(datum, index, this.layout[datum.agent.id] ?? existing.homePosition);
         existing.deskRoot.x = existing.homePosition.x;
         existing.deskRoot.y = existing.homePosition.y;
-        this.reservedDeskSlots.add(`${existing.homePosition.x}:${existing.homePosition.y}`);
-        const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y });
+        if (actorUsesSeatedWorkstation(datum)) {
+          this.reservedDeskSlots.add(`${existing.homePosition.x}:${existing.homePosition.y}`);
+        }
+        const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y }, datum.isUser);
         existing.root.x = nextPosition.x;
         existing.root.y = nextPosition.y;
         existing.baseY = nextPosition.y;
@@ -989,6 +1001,17 @@ class OfficeScene extends Phaser.Scene {
     return index >= 0 ? index : 0;
   }
 
+  private workstationIndex(datumIndex: number) {
+    return seatedWorkstationIndex(this.agentData, datumIndex);
+  }
+
+  private homePositionForDatum(datum: AgentOfficeDatum, index: number, savedPosition?: OfficePosition) {
+    if (datum.isUser) {
+      return clampOfficePosition(savedPosition ?? OFFICE_USER_PATROL_POSITION, true);
+    }
+    return this.nearestDeskSlot(savedPosition ?? slotFor(this.workstationIndex(index)), datum.agent.id, index);
+  }
+
   private nearestDeskSlot(position: OfficePosition, agentId: string, fallbackIndex: number) {
     const occupiedSlots = new Set(
       this.actors
@@ -1015,11 +1038,8 @@ class OfficeScene extends Phaser.Scene {
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
     if (actor.datum.isUser && actor.datum.status === 'idle') {
-      if (actor.motionMode === 'returning' || actor.motionTween) return;
-      if (isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition)) {
-        actor.motionMode = 'at-desk';
-        this.applyDeskPosture(actor, this.actorIndex(actor));
-      }
+      actor.motionMode = 'strolling';
+      this.applyDeskPosture(actor, this.actorIndex(actor));
       return;
     }
     if (!canAgentStroll(actor.datum)) {
@@ -1038,9 +1058,8 @@ class OfficeScene extends Phaser.Scene {
   private updateActorMotion(actor: AgentActor, time: number) {
     if (actor.datum.isUser && actor.datum.status === 'idle') {
       if (actor.motionMode === 'strolling' || actor.motionMode === 'returning' || actor.motionTween) return;
-      if (officeDistance({ x: actor.root.x, y: actor.root.y }, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
-        this.returnActorToDesk(actor, true);
-      }
+      actor.motionMode = 'strolling';
+      this.applyDeskPosture(actor, this.actorIndex(actor));
       return;
     }
     if (!canAgentStroll(actor.datum)) {
@@ -1134,9 +1153,6 @@ class OfficeScene extends Phaser.Scene {
     if (inputX === 0 && inputY === 0) {
       if (this.userKeyboardMoving) {
         this.userKeyboardMoving = false;
-        if (officeDistance({ x: actor.root.x, y: actor.root.y }, actor.homePosition) <= USER_AUTO_SEAT_DISTANCE) {
-          this.returnActorToDesk(actor, true);
-        }
       }
       return;
     }
@@ -1318,6 +1334,11 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private applyDeskPosture(actor: AgentActor, index: number) {
+    if (actor.datum.isUser) {
+      actor.deskSprite.setVisible(false);
+      actor.sprite.setVisible(true);
+      return;
+    }
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     const keepDeskLook = seated || actor.dragging;
     const deskKey = keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty';
@@ -1695,10 +1716,11 @@ class OfficeScene extends Phaser.Scene {
     position?: { currentPosition?: OfficePosition; homePosition?: OfficePosition },
     animate = true,
   ): AgentActor {
-    const slot = slotFor(index);
     const savedPosition = position?.homePosition ?? this.layout[datum.agent.id];
-    const homePosition = this.nearestDeskSlot(savedPosition ?? slot, datum.agent.id, index);
-    this.reservedDeskSlots.add(`${homePosition.x}:${homePosition.y}`);
+    const homePosition = this.homePositionForDatum(datum, index, savedPosition);
+    if (actorUsesSeatedWorkstation(datum)) {
+      this.reservedDeskSlots.add(`${homePosition.x}:${homePosition.y}`);
+    }
     const currentPosition = position?.currentPosition
       ? clampOfficePosition(position.currentPosition, datum.isUser)
       : actorUsesSeatedWorkstation(datum)
@@ -1756,7 +1778,9 @@ class OfficeScene extends Phaser.Scene {
         dragHomePosition = { ...actor.homePosition };
         actor.dragging = true;
         this.draggedActor = actor;
-        this.showDeskSlotGuides(datum.agent.id);
+        if (!datum.isUser) {
+          this.showDeskSlotGuides(datum.agent.id);
+        }
         this.applyDeskPosture(actor, index);
         this.applyActorDepth(actor, ACTOR_DRAG_DEPTH);
       }
@@ -1764,8 +1788,8 @@ class OfficeScene extends Phaser.Scene {
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const actor = this.draggedActor;
-      const pointerPosition = clampOfficePosition({ x: world.x, y: world.y });
-      dropSlot = actor?.root === root ? this.deskSlotAtPosition(pointerPosition, datum.agent.id) : null;
+      const pointerPosition = clampOfficePosition({ x: world.x, y: world.y }, datum.isUser);
+      dropSlot = actor?.root === root && !datum.isUser ? this.deskSlotAtPosition(pointerPosition, datum.agent.id) : null;
       const nextPosition = dropSlot ?? pointerPosition;
       root.x = nextPosition.x;
       root.y = nextPosition.y;
@@ -1781,7 +1805,18 @@ class OfficeScene extends Phaser.Scene {
       if (actor?.root === root) {
         actor.dragging = false;
         actor.baseY = root.y;
-        if (moved && dropSlot) {
+        if (moved && datum.isUser) {
+          actor.homePosition = clampOfficePosition({ x: root.x, y: root.y }, true);
+          root.x = actor.homePosition.x;
+          root.y = actor.homePosition.y;
+          actor.deskRoot.x = actor.homePosition.x;
+          actor.deskRoot.y = actor.homePosition.y;
+          actor.motionMode = 'strolling';
+          actor.nextStrollAt = Number.POSITIVE_INFINITY;
+          this.applyDeskPosture(actor, index);
+          this.applyActorDepth(actor);
+          this.onAgentMove(datum.agent.id, actor.homePosition);
+        } else if (moved && dropSlot) {
           actor.homePosition = { x: dropSlot.x, y: dropSlot.y };
           root.x = actor.homePosition.x;
           root.y = actor.homePosition.y;
