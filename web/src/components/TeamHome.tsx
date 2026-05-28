@@ -613,7 +613,7 @@ export function TeamHome({
     [items, selectedAgentId],
   );
   const composerContextUsage = selectedAgentId === GROUP_CHAT_ID
-    ? contextUsage
+    ? null
     : agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
   const subtitle = conversation

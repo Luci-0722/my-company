@@ -1277,7 +1277,7 @@ function App() {
     }),
     [agentSelectValue, items],
   );
-  const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? contextUsage : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
+  const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? Object.keys(runningRunByAgent).length > 0 : Boolean(runningRunByAgent[agentSelectValue] || '');
 
   function conversationAgentLabel(agent: ConversationAgent) {
