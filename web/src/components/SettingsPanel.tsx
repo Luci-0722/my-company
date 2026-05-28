@@ -92,33 +92,6 @@ function isBuiltInMainTeamMember(team: TeamConfig, agentType: string) {
   return agentType === 'main' && (team.builtInKey === 'dev' || team.id === 'dev');
 }
 
-function formString(formData: FormData, key: string, fallback: string) {
-  const value = formData.get(key);
-  return typeof value === 'string' ? value : fallback;
-}
-
-function mergeActiveTeamIdentityFromForm(settings: TeamSettings, activeTeamID: string, form: HTMLFormElement): TeamSettings {
-  const formData = new FormData(form);
-  return {
-    ...settings,
-    items: settings.items.map((team) => {
-      if (team.id !== activeTeamID) {
-        return team;
-      }
-      const currentIdentity = { ...DEFAULT_USER_IDENTITY, ...team.userIdentity };
-      return {
-        ...team,
-        userIdentity: {
-          ...currentIdentity,
-          name: formString(formData, 'teamUserIdentityName', currentIdentity.name),
-          role: formString(formData, 'teamUserIdentityRole', currentIdentity.role),
-          description: formString(formData, 'teamUserIdentityDescription', currentIdentity.description),
-        },
-      };
-    }),
-  };
-}
-
 function splitModelName(value: string) {
   const [providerName = '', modelName = ''] = value.split('/', 2);
   return { providerName, modelName };
@@ -188,7 +161,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
   const [activeTeamId, setActiveTeamId] = useState('dev');
   const [teamSaving, setTeamSaving] = useState(false);
-  const [teamConfigDialog, setTeamConfigDialog] = useState<'identity' | 'details' | 'members' | null>(null);
+  const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
@@ -666,22 +639,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return agentSettings.items.find((agent) => agent.id === activeAgentId) ?? agentSettings.items[0];
   }
 
-  function updateUserIdentity(patch: Partial<UserIdentityConfig>) {
-    const active = activeTeam();
-    if (!active) {
-      return;
-    }
-    const previousID = active.id;
-    setTeamSettings((current) => ({
-      ...current,
-      items: current.items.map((team) => (
-        team.id === previousID
-          ? { ...team, userIdentity: { ...DEFAULT_USER_IDENTITY, ...team.userIdentity, ...patch } }
-          : team
-      )),
-    }));
-  }
-
   function updateActiveAgent(patch: Partial<AgentConfig>) {
     const active = activeAgent();
     if (!active || active.builtIn) {
@@ -908,9 +865,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setError('');
     setMessage('');
     try {
-      const active = activeTeam();
-      const payload = active ? mergeActiveTeamIdentityFromForm(teamSettings, active.id, event.currentTarget) : teamSettings;
-      const settings = normalizeTeamSettings(await saveTeamSettings(payload));
+      const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
       setTeamSettings(settings);
       savedTeamRef.current = JSON.stringify(settings);
       setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
@@ -1003,8 +958,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
   const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
   const weixin = channels.find((channel) => channel.id === 'weixin');
-  const activeTeamIdentity = { ...DEFAULT_USER_IDENTITY, ...(activeTeamConfig?.userIdentity || {}) };
-  const activeTeamAppearance = OFFICE_APPEARANCE_OPTIONS.find((option) => option.value === activeTeamIdentity.appearance) ?? OFFICE_APPEARANCE_OPTIONS[0];
   const activeTeamEntranceAgent = activeTeamConfig ? agentSettings.items.find((agent) => agent.id === activeTeamConfig.defaultAgentType) : undefined;
   const activeTeamMemberNames = activeTeamConfig?.agentTypes.map((member) => agentSettings.items.find((agent) => agent.id === member.type)?.name || member.type) || [];
   const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
@@ -1653,17 +1606,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       <div className="config-card-list">
                         <article className="config-summary-card">
                           <div className="config-summary-main">
-                            <span className="config-summary-title">我的身份</span>
-                            <em>{activeTeamIdentity.name || activeTeamIdentity.role ? `${activeTeamIdentity.name || '未填写称呼'} · ${activeTeamIdentity.role || '未填写身份'}` : '未配置称呼和身份'}</em>
-                            <p>{activeTeamIdentity.description || `当前形象：${activeTeamAppearance.label}`}</p>
-                          </div>
-                          <button className="secondary-button" type="button" onClick={() => setTeamConfigDialog('identity')}>
-                            配置
-                          </button>
-                        </article>
-
-                        <article className="config-summary-card">
-                          <div className="config-summary-main">
                             <span className="config-summary-title">团队说明</span>
                             <em>{activeTeamConfig.description || '未填写描述'}</em>
                             <p>{activeTeamConfig.collaborationProtocol || '未配置协作协议'}</p>
@@ -2163,7 +2105,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             <section className="config-editor-dialog" aria-label="配置团队模版">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>{teamConfigDialog === 'identity' ? '我的身份' : teamConfigDialog === 'details' ? '团队说明' : '员工配置'}</h3>
+                  <h3>{teamConfigDialog === 'details' ? '团队说明' : '员工配置'}</h3>
                   <span>{activeTeamConfig.name}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setTeamConfigDialog(null)}>
@@ -2172,47 +2114,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               </div>
 
               <div className="config-editor-body">
-                {teamConfigDialog === 'identity' && (
-                  <>
-                    <div className="settings-row">
-                      <label className="field">
-                        <span>称呼</span>
-                        <input name="teamUserIdentityName" value={activeTeamIdentity.name} onChange={(event) => updateUserIdentity({ name: event.target.value })} placeholder="例如：我、陆总" />
-                      </label>
-                      <label className="field">
-                        <span>身份</span>
-                        <input name="teamUserIdentityRole" value={activeTeamIdentity.role} onChange={(event) => updateUserIdentity({ role: event.target.value })} placeholder="例如：董事长、产品负责人" />
-                      </label>
-                    </div>
-                    <div className="field">
-                      <span>我的形象</span>
-                      <div className="office-appearance-grid">
-                        {OFFICE_APPEARANCE_OPTIONS.map((option) => {
-                          const selected = activeTeamIdentity.appearance === option.value;
-                          return (
-                            <button
-                              aria-pressed={selected}
-                              className={`office-appearance-option${selected ? ' active' : ''}`}
-                              key={option.value}
-                              onClick={() => updateUserIdentity({ appearance: option.value })}
-                              type="button"
-                            >
-                              <span className="office-appearance-preview">
-                                <img alt="" src={option.src} />
-                              </span>
-                              <strong>{option.label}</strong>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <label className="field">
-                      <span>身份说明</span>
-                      <textarea name="teamUserIdentityDescription" value={activeTeamIdentity.description} onChange={(event) => updateUserIdentity({ description: event.target.value })} placeholder="例如：在这个团队里我是最终决策者，成员需要优先给出可执行方案。" />
-                    </label>
-                  </>
-                )}
-
                 {teamConfigDialog === 'details' && (
                   <>
                     <label className="field">

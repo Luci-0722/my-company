@@ -1574,6 +1574,7 @@ function App() {
           selectedAgentId={agentSelectValue}
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
+          ownerProfile={companySettings?.owner}
           chatPanel={(
             <>
               <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />

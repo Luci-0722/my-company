@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { Conversation, ConversationAgent, TimelineItem } from '../types/events';
+import type { Conversation, ConversationAgent, OwnerProfile, TimelineItem } from '../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
 import type { ContextUsage } from './Composer';
 import type { TeamHomeTab } from './TeamHome';
@@ -10,6 +10,7 @@ type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping
 
 type AgentOfficeDatum = {
   agent: ConversationAgent;
+  officeKind: 'team' | 'company';
   isUser: boolean;
   status: AgentOfficeStatus;
   work: string;
@@ -95,6 +96,7 @@ type Props = {
   selectedAgentId: string;
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
+  ownerProfile?: OwnerProfile;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string) => void;
   onCreateConversation: () => void;
@@ -126,7 +128,9 @@ const SCENE_WIDTH = 1536;
 const SCENE_HEIGHT = 960;
 const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg-v2.png';
 const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/pixel-chairman-office-bg.png';
+const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 const OFFICE_USER_AGENT_ID = '__office_user__';
+const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   idle: '/assets/office-sprites/workstation-idle.png',
@@ -278,6 +282,9 @@ const WALK_SPOTS: OfficePosition[] = [
   { x: 522, y: 890 }, { x: 875, y: 884 }, { x: 1260, y: 872 },
 ];
 const OFFICE_USER_PATROL_POSITION: OfficePosition = { x: 430, y: 535 };
+const COMPANY_OWNER_POSITION: OfficePosition = { x: 690, y: 500 };
+const COMPANY_ASSISTANT_POSITION: OfficePosition = { x: 430, y: 540 };
+const COMPANY_BOSS_DESK_POSITION: OfficePosition = { x: 640, y: 690 };
 const OFFICE_AMENITY_CATALOG: OfficeAmenityCatalogItem[] = [
   {
     id: 'water-cooler',
@@ -327,6 +334,7 @@ const FIXED_OFFICE_AMENITY_LAYOUT: OfficeAmenityLayout = [
     position: { x: 1268, y: 690 },
   },
 ];
+const COMPANY_OFFICE_AMENITY_LAYOUT: OfficeAmenityLayout = [];
 
 function itemAgentId(item: TimelineItem) {
   return 'agentId' in item ? item.agentId || '' : '';
@@ -439,11 +447,11 @@ function shouldReturnForStatus(datum: AgentOfficeDatum) {
 }
 
 function canAgentIdleAct(datum: AgentOfficeDatum) {
-  return datum.status === 'idle' && datum.mood !== '打瞌睡';
+  return !datum.isUser && datum.status === 'idle' && datum.mood !== '打瞌睡';
 }
 
 function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
-  return !datum.isUser && !canAgentStroll(datum);
+  return datum.officeKind !== 'company' && !datum.isUser && !canAgentStroll(datum);
 }
 
 function isOfficeUserAgent(agent: ConversationAgent) {
@@ -457,26 +465,27 @@ function isTextEditingElement(element: Element | null) {
     || (element instanceof HTMLElement && element.isContentEditable);
 }
 
-function createOfficeUserAgent(conversation: Conversation | null): ConversationAgent | null {
+function createOfficeUserAgent(conversation: Conversation | null, ownerProfile?: OwnerProfile): ConversationAgent | null {
   if (!conversation) return null;
   const identity = conversation.team?.userIdentity;
   return {
     id: OFFICE_USER_AGENT_ID,
     type: 'user',
-    name: identity?.name?.trim() || '我',
-    description: identity?.role?.trim() || '老板',
+    name: ownerProfile?.name?.trim() || identity?.name?.trim() || '我',
+    description: ownerProfile?.title?.trim() || identity?.role?.trim() || '老板',
     joinedAt: conversation.createdAt || new Date(0).toISOString(),
-    appearance: identity?.appearance?.trim() || 'style-01',
+    appearance: ownerProfile?.appearance?.trim() || identity?.appearance?.trim() || 'style-01',
   };
 }
 
-function officeAgents(conversation: Conversation | null) {
-  const userAgent = createOfficeUserAgent(conversation);
+function officeAgents(conversation: Conversation | null, ownerProfile?: OwnerProfile) {
+  const userAgent = createOfficeUserAgent(conversation, ownerProfile);
   return userAgent ? [userAgent, ...(conversation?.participants || [])] : conversation?.participants || [];
 }
 
 function buildAgentData(
   agents: ConversationAgent[],
+  officeKind: 'team' | 'company',
   items: TimelineItem[],
   runningRunByAgent: Record<string, string>,
   officeSelectedAgentId: string,
@@ -513,6 +522,7 @@ function buildAgentData(
           : idleMood;
     return {
       agent,
+      officeKind,
       isUser: isOfficeUserAgent(agent),
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
@@ -717,6 +727,7 @@ class OfficeScene extends Phaser.Scene {
   private agentData: AgentOfficeDatum[] = [];
   private officeKind: 'team' | 'company' = 'team';
   private background?: Phaser.GameObjects.Image;
+  private chairmanDesk?: Phaser.GameObjects.Image;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
     notes: Phaser.GameObjects.Rectangle[];
@@ -769,6 +780,7 @@ class OfficeScene extends Phaser.Scene {
   preload() {
     this.load.image('office-background', OFFICE_BACKGROUND_SRC);
     this.load.image('chairman-office-background', CHAIRMAN_OFFICE_BACKGROUND_SRC);
+    this.load.image('chairman-boss-desk', CHAIRMAN_BOSS_DESK_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-${key}`, path);
     });
@@ -794,7 +806,8 @@ class OfficeScene extends Phaser.Scene {
     });
     this.worldRoot.add(background);
     this.cursorKeys = this.input.keyboard?.createCursorKeys();
-    this.createTaskBoard();
+    this.syncChairmanFurniture();
+    this.syncTaskBoard();
     this.syncAmenities();
     this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
@@ -845,6 +858,8 @@ class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     this.background?.setTexture(this.backgroundKey());
     this.background?.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
+    this.syncChairmanFurniture();
+    this.syncTaskBoard();
     this.syncAmenities();
     this.syncActors();
     this.playNewMailEvents();
@@ -852,6 +867,51 @@ class OfficeScene extends Phaser.Scene {
 
   private backgroundKey() {
     return this.officeKind === 'company' ? 'chairman-office-background' : 'office-background';
+  }
+
+  private syncChairmanFurniture() {
+    if (!this.worldRoot) return;
+    this.chairmanDesk?.destroy();
+    this.chairmanDesk = undefined;
+    if (this.officeKind !== 'company') {
+      return;
+    }
+    const position = clampOfficePosition(this.layout[CHAIRMAN_BOSS_DESK_ID] ?? COMPANY_BOSS_DESK_POSITION, true);
+    const desk = this.add.image(position.x, position.y, 'chairman-boss-desk');
+    desk.setOrigin(0.5, 0.72);
+    desk.setDisplaySize(440, 440);
+    desk.setDepth(ACTOR_DEPTH_BASE + position.y + 20);
+    desk.setInteractive(new Phaser.Geom.Rectangle(-210, -145, 420, 210), Phaser.Geom.Rectangle.Contains);
+    this.input.setDraggable(desk);
+    desk.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
+      this.onInspectAgent(null);
+    });
+    desk.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      const next = clampOfficePosition(world, true);
+      desk.x = next.x;
+      desk.y = next.y;
+      desk.setDepth(ACTOR_DEPTH_BASE + next.y + 20);
+    });
+    desk.on('dragend', () => {
+      const next = clampOfficePosition({ x: desk.x, y: desk.y }, true);
+      desk.x = next.x;
+      desk.y = next.y;
+      this.onAgentMove(CHAIRMAN_BOSS_DESK_ID, next);
+    });
+    this.worldRoot.add(desk);
+    this.chairmanDesk = desk;
+  }
+
+  private syncTaskBoard() {
+    if (this.officeKind === 'company') {
+      this.clearTaskBoard();
+      return;
+    }
+    if (!this.taskBoard) {
+      this.createTaskBoard();
+    }
   }
 
   commandActorReturnToDesk(agentId: string) {
@@ -1018,6 +1078,12 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private homePositionForDatum(datum: AgentOfficeDatum, index: number, savedPosition?: OfficePosition) {
+    if (datum.officeKind === 'company' && datum.isUser) {
+      return clampOfficePosition(COMPANY_OWNER_POSITION, true);
+    }
+    if (datum.officeKind === 'company') {
+      return clampOfficePosition(COMPANY_ASSISTANT_POSITION);
+    }
     if (datum.isUser) {
       return clampOfficePosition(savedPosition ?? OFFICE_USER_PATROL_POSITION, true);
     }
@@ -1346,7 +1412,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private applyDeskPosture(actor: AgentActor, index: number) {
-    if (actor.datum.isUser) {
+    if (actor.datum.isUser || actor.datum.officeKind === 'company') {
       actor.deskSprite.setVisible(false);
       actor.sprite.setVisible(true);
       return;
@@ -1645,6 +1711,11 @@ class OfficeScene extends Phaser.Scene {
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
     this.taskBoard = { root: board, notes };
+  }
+
+  private clearTaskBoard() {
+    this.taskBoard?.root.destroy();
+    this.taskBoard = undefined;
   }
 
   private syncAmenities() {
@@ -1997,6 +2068,7 @@ export function PixelOfficeScene({
   selectedAgentId,
   contextUsage,
   agentContextUsage,
+  ownerProfile,
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -2020,10 +2092,12 @@ export function PixelOfficeScene({
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
-  const agents = useMemo(() => officeAgents(conversation), [conversation]);
+  const companyOfficeConversation = conversations.find((item) => item.kind === 'company') || null;
+  const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company'), [conversations]);
+  const agents = useMemo(() => officeAgents(conversation, ownerProfile), [conversation, ownerProfile]);
   const data = useMemo(
-    () => buildAgentData(agents, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
-    [agentContextUsage, agents, contextUsage, inspectedAgentId, items, runningRunByAgent],
+    () => buildAgentData(agents, officeKind, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
+    [agentContextUsage, agents, contextUsage, inspectedAgentId, items, officeKind, runningRunByAgent],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
@@ -2035,12 +2109,14 @@ export function PixelOfficeScene({
   const chatWorkstationSrc = WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS.idle;
   const detailDatum = inspectedDatum;
   const task = currentTask(conversation, items);
-  const projectGroups = useMemo(() => groupConversationsByProject(conversations), [conversations]);
+  const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showFirstRunGuide = data.length === 0;
-  const hasExistingTeams = conversations.length > 0;
+  const hasExistingTeams = teamConversations.length > 0;
+  const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
+  const activeAmenityLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
@@ -2086,7 +2162,7 @@ export function PixelOfficeScene({
       officeKind,
       selectedAgentId,
       layout: officeLayout,
-      amenityLayout: FIXED_OFFICE_AMENITY_LAYOUT,
+      amenityLayout: activeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
       onSelectAgent,
@@ -2128,7 +2204,7 @@ export function PixelOfficeScene({
       officeKind,
       selectedAgentId,
       layout: officeLayout,
-      amenityLayout: FIXED_OFFICE_AMENITY_LAYOUT,
+      amenityLayout: activeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
       onSelectAgent,
@@ -2137,7 +2213,7 @@ export function PixelOfficeScene({
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onAgentMove: handleAgentMove,
     });
-  }, [data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId]);
+  }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
@@ -2160,9 +2236,12 @@ export function PixelOfficeScene({
       </div>
       <section className="pixel-office-company-card" aria-label="当前公司状态">
         <strong>{currentDisplayName}</strong>
-        <span>{currentProjectName} · {currentTeamName}</span>
+        {officeKind !== 'company' && <span>{currentProjectName} · {currentTeamName}</span>}
       </section>
       <nav className="pixel-office-quick-actions" aria-label="办公室团队入口">
+        {showReturnToOffice && companyOfficeConversation && (
+          <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
+        )}
         <button type="button" onClick={onCreateConversation}>创建团队</button>
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
       </nav>
@@ -2302,7 +2381,9 @@ export function PixelOfficeScene({
           <p>{detailDatum.work}</p>
           {!detailDatum.isUser && (
             <div className="pixel-office-menu-actions">
-              <button type="button" onClick={() => sceneRef.current?.commandActorReturnToDesk(detailDatum.agent.id)}>回到座位</button>
+              {actorUsesSeatedWorkstation(detailDatum) && (
+                <button type="button" onClick={() => sceneRef.current?.commandActorReturnToDesk(detailDatum.agent.id)}>回到座位</button>
+              )}
               <button type="button" onClick={() => sceneRef.current?.commandActorTakeBreak(detailDatum.agent.id)}>休息一下</button>
               <button
                 type="button"
