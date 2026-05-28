@@ -32,6 +32,7 @@ import type { AgentEvent, Conversation, ConversationAgent, ImageAttachment, Mess
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
 const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
+const GROUP_CHAT_ID = 'group';
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
@@ -1150,7 +1151,7 @@ function App() {
   async function sendMessage(text: string, attachments: ImageAttachment[]) {
     setError(null);
     const command = text.trim().toLowerCase();
-    const activeRunId = runningRunByAgent[agentSelectValue] || '';
+    const activeRunId = agentSelectValue === GROUP_CHAT_ID ? '' : runningRunByAgent[agentSelectValue] || '';
     if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
         setError('Wait for this agent to finish before starting self review');
@@ -1256,18 +1257,25 @@ function App() {
   }
 
   const conversationAgents = activeConversation?.participants || [];
-  const agentSelectValue = conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
+  const agentSelectValue = activeAgentId === GROUP_CHAT_ID && activeConversation
+    ? GROUP_CHAT_ID
+    : conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
   useEffect(() => {
     if (activeConversation && agentSelectValue !== activeAgentId) {
       setActiveAgentId(agentSelectValue);
     }
   }, [activeAgentId, activeConversation, agentSelectValue]);
   const visibleItems = useMemo(
-    () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue),
+    () => items.filter((item) => {
+      if (agentSelectValue === GROUP_CHAT_ID) {
+        return !('agentId' in item) || !item.agentId || item.agentId === GROUP_CHAT_ID || item.kind !== 'message' || item.role !== 'user';
+      }
+      return !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue;
+    }),
     [agentSelectValue, items],
   );
-  const composerContextUsage = agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
-  const activeAgentRunning = Boolean(runningRunByAgent[agentSelectValue] || '');
+  const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? contextUsage : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
+  const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? Object.keys(runningRunByAgent).length > 0 : Boolean(runningRunByAgent[agentSelectValue] || '');
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;

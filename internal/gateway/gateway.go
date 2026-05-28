@@ -28,6 +28,8 @@ type UserMessageResult struct {
 	RunID   domain.ID
 }
 
+const groupMessageTargetName = "group"
+
 // DeliverUserMessage 将用户消息投递给会话内指定 Agent。
 func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
 	if s == nil || s.Store == nil {
@@ -40,6 +42,9 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 	conversation, err := s.Store.GetConversation(ctx, conversationID)
 	if err != nil {
 		return UserMessageResult{}, err
+	}
+	if strings.EqualFold(targetAgentID, groupMessageTargetName) {
+		return s.deliverUserGroupMessage(ctx, conversation, content, reasoningEffort, toolPermissionMode)
 	}
 	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
 		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
@@ -57,6 +62,42 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 		return UserMessageResult{}, err
 	}
 	return UserMessageResult{Message: message, RunID: runID}, nil
+}
+
+func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+	if len(conversation.Participants) == 0 {
+		return UserMessageResult{}, fmt.Errorf("group has no recipients")
+	}
+	publicMessage := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        groupMessageTargetName,
+		Role:           domain.RoleUser,
+		Content:        content,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.Store.AddMessage(ctx, publicMessage); err != nil {
+		return UserMessageResult{}, err
+	}
+	var firstRunID domain.ID
+	for _, participant := range conversation.Participants {
+		message := domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: conversation.ID,
+			AgentID:        participant.ID,
+			Role:           domain.RoleUser,
+			Content:        content,
+			CreatedAt:      publicMessage.CreatedAt,
+		}
+		runID, err := s.deliverToAgent(ctx, conversation, participant.ID, message, reasoningEffort, toolPermissionMode)
+		if err != nil {
+			return UserMessageResult{}, err
+		}
+		if firstRunID == "" && runID != "" {
+			firstRunID = runID
+		}
+	}
+	return UserMessageResult{Message: publicMessage, RunID: firstRunID}, nil
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。

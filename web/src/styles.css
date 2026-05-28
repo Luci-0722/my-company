@@ -5283,6 +5283,43 @@ body {
   background: var(--pixel-paper);
 }
 
+.team-chat-group {
+  margin-bottom: 8px;
+  border-color: rgba(25, 32, 43, 0.28);
+  background: rgba(246, 229, 197, 0.42);
+}
+
+.team-group-avatar {
+  position: relative;
+  display: block;
+  width: 42px;
+  height: 42px;
+}
+
+.team-group-avatar span {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--pixel-ink);
+  background: #f4dfb9;
+  box-shadow: 2px 2px 0 rgba(25, 32, 43, 0.18);
+}
+
+.team-group-avatar span:nth-child(1) {
+  top: 4px;
+  left: 12px;
+}
+
+.team-group-avatar span:nth-child(2) {
+  top: 18px;
+  left: 4px;
+}
+
+.team-group-avatar span:nth-child(3) {
+  top: 18px;
+  right: 4px;
+}
+
 .team-chat-agent span {
   display: grid;
   gap: 3px;

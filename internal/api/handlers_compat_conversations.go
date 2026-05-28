@@ -186,7 +186,7 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	agentID := defaultString(req.AgentID, conversationDefaultAgentID(conversation))
-	if !conversationHasAgent(conversation, agentID) {
+	if agentID != "group" && !conversationHasAgent(conversation, agentID) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
@@ -235,7 +235,7 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		return
 	}
 	agentID := defaultString(req.AgentID, conversationDefaultAgentID(conversation))
-	if !conversationHasAgent(conversation, agentID) {
+	if agentID != "group" && !conversationHasAgent(conversation, agentID) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}

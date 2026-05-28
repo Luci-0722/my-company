@@ -39,6 +39,8 @@ type Props = {
   onSubmit: (text: string, attachments: ImageAttachment[]) => Promise<void>;
 };
 
+const GROUP_CHAT_ID = 'group';
+
 function projectNameFromPath(path: string) {
   const cleaned = path.trim().replace(/[\\/]+$/, '');
   if (!cleaned) return '未选择项目';
@@ -144,6 +146,16 @@ function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeI
   return <img alt="" className="team-agent-avatar" src={src} />;
 }
 
+function GroupChatIcon() {
+  return (
+    <span className="team-group-avatar" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 function OverviewTab({
   conversation,
   items,
@@ -231,10 +243,22 @@ function ChatTab({
   onSubmit,
 }: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'contextUsage' | 'onSelectAgent' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
   const agents = conversation?.participants || [];
+  const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId) || agents[0];
   return (
     <div className="team-chat-layout">
       <aside className="team-chat-agents" aria-label="员工列表">
+        <button
+          className={groupSelected ? 'team-chat-agent team-chat-group active' : 'team-chat-agent team-chat-group'}
+          type="button"
+          onClick={() => onSelectAgent(GROUP_CHAT_ID)}
+        >
+          <GroupChatIcon />
+          <span>
+            <strong>群聊</strong>
+            <em>{agents.length} 位成员</em>
+          </span>
+        </button>
         {agents.map((agent, index) => (
           <button
             className={agent.id === selectedAgentId ? 'team-chat-agent active' : 'team-chat-agent'}
@@ -252,8 +276,8 @@ function ChatTab({
       </aside>
       <section className="team-chat-main">
         <header className="team-chat-header">
-          <strong>{activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
-          <span>{activeAgent ? agentRole(activeAgent) : '未选择员工'}</span>
+          <strong>{groupSelected ? '团队群聊' : activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
+          <span>{groupSelected ? `${agents.length} 位成员` : activeAgent ? agentRole(activeAgent) : '未选择员工'}</span>
         </header>
         <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
         <Composer
@@ -579,10 +603,17 @@ export function TeamHome({
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusError, setProjectStatusError] = useState('');
   const visibleItems = useMemo(
-    () => items.filter((item) => !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId),
+    () => items.filter((item) => {
+      if (selectedAgentId === GROUP_CHAT_ID) {
+        return !('agentId' in item) || !item.agentId || item.agentId === GROUP_CHAT_ID || item.kind !== 'message' || item.role !== 'user';
+      }
+      return !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId;
+    }),
     [items, selectedAgentId],
   );
-  const composerContextUsage = agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
+  const composerContextUsage = selectedAgentId === GROUP_CHAT_ID
+    ? contextUsage
+    : agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`

@@ -88,8 +88,12 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
-	rt := &runtime.Runtime{Store: mem}
-	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
+		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-explorer", domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}, "main", "已收到", map[string]any{"need_reply": false}, "")
 	if err != nil {
@@ -114,6 +118,47 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
+	}
+}
+
+func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
+		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	result, err := service.DeliverUserMessage(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "大家同步一下进展"}}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Message.AgentID != "group" || result.RunID == "" {
+		t.Fatalf("result = %#v", result)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 3 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	seen := map[string]int{}
+	for _, message := range messages {
+		seen[message.AgentID]++
+	}
+	if seen["group"] != 1 || seen["main"] != 1 || seen["explorer-1"] != 1 {
+		t.Fatalf("seen messages = %#v", seen)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("runs = %#v", runs)
 	}
 }
 
