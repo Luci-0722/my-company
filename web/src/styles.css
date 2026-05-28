@@ -5930,6 +5930,7 @@ body {
 }
 
 .team-file-dialog span,
+.team-file-delete-dialog p,
 .team-file-error-dialog p {
   margin: 0;
   color: #6d5d49;

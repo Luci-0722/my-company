@@ -16,6 +16,11 @@ type TerminalEntry = {
   status: 'running' | 'done' | 'error';
 };
 
+type PendingDeleteEntry = {
+  path: string;
+  type: ProjectFileEntry['type'] | 'file';
+};
+
 type Props = {
   conversation: Conversation | null;
   items: TimelineItem[];
@@ -389,6 +394,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [createKind, setCreateKind] = useState<'file' | 'directory' | null>(null);
   const [createName, setCreateName] = useState('');
   const [openMenuPath, setOpenMenuPath] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<PendingDeleteEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -404,6 +410,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setCreateKind(null);
     setCreateName('');
     setOpenMenuPath('');
+    setPendingDelete(null);
     setError('');
   }, [workspacePath]);
 
@@ -525,14 +532,27 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     }
   }
 
-  async function deleteEntry(path: string, type: ProjectFileEntry['type'] | 'file') {
-    if (!workspacePath || saving) {
-      return;
-    }
-    if (path === '.' || !window.confirm(`确定删除 ${type === 'directory' ? '文件夹' : '文件'} ${path}？`)) {
+  function requestDeleteEntry(path: string, type: ProjectFileEntry['type'] | 'file') {
+    if (!path || path === '.') {
       return;
     }
     setOpenMenuPath('');
+    setPendingDelete({ path, type });
+  }
+
+  async function confirmDeleteEntry() {
+    if (!pendingDelete) {
+      return;
+    }
+    const { path, type } = pendingDelete;
+    if (!workspacePath || saving) {
+      return;
+    }
+    if (path === '.') {
+      return;
+    }
+    setOpenMenuPath('');
+    setPendingDelete(null);
     setSaving(true);
     setError('');
     try {
@@ -618,7 +638,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             {openMenuPath === entry.path && (
               <div className="team-file-row-menu" role="menu">
                 <button type="button" role="menuitem" onClick={() => copyPath(entry.path)}>复制路径</button>
-                <button type="button" role="menuitem" onClick={() => deleteEntry(entry.path, entry.type)}>删除</button>
+                <button type="button" role="menuitem" onClick={() => requestDeleteEntry(entry.path, entry.type)}>删除</button>
               </div>
             )}
           </div>
@@ -637,7 +657,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
               {saving ? '保存中' : '保存'}
             </button>
-            <button type="button" onClick={() => deleteEntry(selectedPath, 'file')} disabled={!selectedPath || saving}>删除</button>
+            <button type="button" onClick={() => requestDeleteEntry(selectedPath, 'file')} disabled={!selectedPath || saving}>删除</button>
           </div>
         </header>
         {canEdit ? (
@@ -675,6 +695,18 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
               <button type="button" onClick={() => submitCreate()} disabled={saving || !createName.trim()}>{saving ? '创建中' : '创建'}</button>
             </div>
           </form>
+        </div>
+      )}
+      {pendingDelete && (
+        <div className="team-file-dialog-backdrop" role="presentation">
+          <div className="team-file-dialog team-file-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="team-file-delete-title">
+            <strong id="team-file-delete-title">确认删除</strong>
+            <p>确定删除{pendingDelete.type === 'directory' ? '文件夹' : '文件'} {pendingDelete.path}？</p>
+            <div>
+              <button type="button" onClick={() => setPendingDelete(null)} disabled={saving}>取消</button>
+              <button type="button" onClick={confirmDeleteEntry} disabled={saving}>{saving ? '删除中' : '删除'}</button>
+            </div>
+          </div>
         </div>
       )}
       {error && (
