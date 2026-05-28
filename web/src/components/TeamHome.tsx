@@ -653,12 +653,14 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
             <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '文件过大，只能预览' : dirty ? '有未保存修改' : workspacePath || '未选择项目'}</span>
           </div>
-          <div className="team-file-preview-actions">
-            <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
-              {saving ? '保存中' : '保存'}
-            </button>
-            <button type="button" onClick={() => requestDeleteEntry(selectedPath, 'file')} disabled={!selectedPath || saving}>删除</button>
-          </div>
+          {selectedPath && (
+            <div className="team-file-preview-actions">
+              <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
+                {saving ? '保存中' : '保存'}
+              </button>
+              <button type="button" onClick={() => requestDeleteEntry(selectedPath, 'file')} disabled={saving}>删除</button>
+            </div>
+          )}
         </header>
         {canEdit ? (
           <textarea
