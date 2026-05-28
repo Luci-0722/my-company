@@ -617,7 +617,6 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             </button>
             {openMenuPath === entry.path && (
               <div className="team-file-row-menu" role="menu">
-                <button type="button" role="menuitem" onClick={() => openEntry(entry)}>{entry.type === 'directory' ? '进入' : '打开'}</button>
                 <button type="button" role="menuitem" onClick={() => copyPath(entry.path)}>复制路径</button>
                 <button type="button" role="menuitem" onClick={() => deleteEntry(entry.path, entry.type)}>删除</button>
               </div>
