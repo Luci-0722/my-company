@@ -133,6 +133,10 @@ function hasConfiguredModel(settings: ModelSettings) {
   ));
 }
 
+function appTeamName(conversation: Conversation | null | undefined) {
+  return conversation?.team?.name?.trim() || conversation?.team?.id || conversation?.title?.trim() || '这个团队';
+}
+
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
   if (preferredId === GROUP_CHAT_ID) {
     return agents[0]?.id || 'main';
@@ -715,6 +719,8 @@ function App() {
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const [agentContextUsage, setAgentContextUsage] = useState<Record<string, ContextUsage>>({});
+  const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
+  const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
   const runAgentIds = useRef<Map<string, string>>(new Map());
   const eventSource = useRef<EventSource | null>(null);
@@ -1029,35 +1035,41 @@ function App() {
   }
 
   async function deleteConversationById(conversationId: string) {
-    if (!window.confirm('确定删除这个会话吗？')) {
+    if (deletingTeamId) {
       return;
     }
+    setDeletingTeamId(conversationId);
     setError(null);
-    await deleteConversation(conversationId);
-    removeCachedContextUsage(conversationId);
-    if (conversationId === activeId) {
-      eventSource.current?.close();
-      eventSource.current = null;
-      eventSourceConversationId.current = null;
-      setRunningRunByAgent({});
-      setCancellingRunIds({});
-      clearAssistantItemIds();
-    }
-    setConversations((current) => {
-      const next = current.filter((conversation) => conversation.id !== conversationId);
+    try {
+      await deleteConversation(conversationId);
+      removeCachedContextUsage(conversationId);
       if (conversationId === activeId) {
-        const nextActive = next[0]?.id ?? null;
-        setActiveId(nextActive);
-        if (!nextActive) {
-          setItems([]);
-          setContextUsage(null);
-          setAgentContextUsage({});
-          setActiveAgentId('main');
-          clearAssistantItemIds();
-        }
+        eventSource.current?.close();
+        eventSource.current = null;
+        eventSourceConversationId.current = null;
+        setRunningRunByAgent({});
+        setCancellingRunIds({});
+        clearAssistantItemIds();
       }
-      return next;
-    });
+      setConversations((current) => {
+        const next = current.filter((conversation) => conversation.id !== conversationId);
+        if (conversationId === activeId) {
+          const nextActive = next[0]?.id ?? null;
+          setActiveId(nextActive);
+          if (!nextActive) {
+            setItems([]);
+            setContextUsage(null);
+            setAgentContextUsage({});
+            setActiveAgentId('main');
+            clearAssistantItemIds();
+          }
+        }
+        return next;
+      });
+      setDeleteTeamConfirmationId(null);
+    } finally {
+      setDeletingTeamId(null);
+    }
   }
 
   async function renameConversationById(conversationId: string, title: string) {
@@ -1446,6 +1458,7 @@ function App() {
   const assistantSummary = companySettings?.assistant?.personality?.summary?.trim() || '模型配置完成后会随机生成一位董事长助理。';
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const showAssistantActivation = Boolean(companySettings) && !showOwnerSetup && (!assistantGenerated || !assistantConversation);
+  const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
@@ -1568,6 +1581,54 @@ function App() {
           </div>
         </section>
       )}
+      {deleteTeamConfirmation && (
+        <div
+          className="modal-backdrop team-delete-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deletingTeamId) {
+              setDeleteTeamConfirmationId(null);
+            }
+          }}
+        >
+          <section className="team-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-delete-title">
+            <div className="dialog-header">
+              <h2 id="team-delete-title">解散团队</h2>
+              <button
+                className="dialog-close"
+                type="button"
+                onClick={() => setDeleteTeamConfirmationId(null)}
+                aria-label="关闭"
+                disabled={Boolean(deletingTeamId)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="dialog-body team-delete-dialog-body">
+              <strong>确定解散这个团队吗？</strong>
+              <p>“{appTeamName(deleteTeamConfirmation)}”会从团队列表中移除，相关聊天记录也会删除。</p>
+            </div>
+            <div className="dialog-actions">
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => setDeleteTeamConfirmationId(null)}
+                disabled={Boolean(deletingTeamId)}
+              >
+                取消
+              </button>
+              <button
+                className="danger-button"
+                type="button"
+                onClick={() => deleteConversationById(deleteTeamConfirmation.id).catch((caught) => setError(String(caught)))}
+                disabled={Boolean(deletingTeamId)}
+              >
+                {deletingTeamId ? '解散中...' : '解散团队'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {error && <div className="team-floating-error">{error}</div>}
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
@@ -1613,7 +1674,7 @@ function App() {
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
-          onDeleteConversation={(conversationId) => deleteConversationById(conversationId).catch((caught) => setError(String(caught)))}
+          onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('appearance')}
           onOpenModelSettings={() => openSettings('model')}
