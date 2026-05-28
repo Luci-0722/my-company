@@ -1174,6 +1174,10 @@ class OfficeScene extends Phaser.Scene {
     this.sendActorToTarget(actor, { position: target.position, amenity: target });
   }
 
+  private faceActorTowardX(actor: AgentActor, targetX: number, currentX = actor.root.x) {
+    actor.sprite.setFlipX(targetX > currentX);
+  }
+
   private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }) {
     if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
@@ -1190,7 +1194,7 @@ class OfficeScene extends Phaser.Scene {
     actor.motionMode = 'strolling';
     actor.targetAmenity = target.amenity;
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    actor.sprite.setFlipX(target.position.x < current.x);
+    this.faceActorTowardX(actor, target.position.x, current.x);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
       x: target.position.x,
@@ -1250,7 +1254,7 @@ class OfficeScene extends Phaser.Scene {
     if (isSameOfficePosition(current, target, 0)) return;
     actor.motionMode = 'strolling';
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    actor.sprite.setFlipX(target.x < current.x);
+    this.faceActorTowardX(actor, target.x, current.x);
     actor.root.x = target.x;
     actor.root.y = target.y;
     actor.baseY = target.y;
@@ -1329,7 +1333,7 @@ class OfficeScene extends Phaser.Scene {
     const speed = urgent ? RETURN_SPEED : STROLL_SPEED * 1.25;
     actor.motionMode = 'returning';
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    actor.sprite.setFlipX(actor.homePosition.x < current.x);
+    this.faceActorTowardX(actor, actor.homePosition.x, current.x);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
       x: actor.homePosition.x,
@@ -1630,7 +1634,7 @@ class OfficeScene extends Phaser.Scene {
     actor.actionMode = 'use-amenity';
     actor.actionUntil = this.time.now + IDLE_ACTION_DURATION + 900;
     actor.nextActionAt = actor.actionUntil + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
-    actor.sprite.setFlipX(target.amenity.position.x < actor.root.x);
+    this.faceActorTowardX(actor, target.amenity.position.x);
     this.showActorSelfTalk(actor, target.catalog.lines[Phaser.Math.Between(0, target.catalog.lines.length - 1)] ?? target.catalog.label);
     if (target.catalog.kind === 'coffee-machine') {
       this.playCoffeeVisit(actor);
