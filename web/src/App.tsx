@@ -415,17 +415,29 @@ function timeValue(value?: string) {
   return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
 }
 
+function stableSortByCreatedAt<T extends { createdAt?: string }>(values: T[]) {
+  return values
+    .map((value, index) => ({ value, index }))
+    .sort((left, right) => {
+      const delta = timeValue(left.value.createdAt) - timeValue(right.value.createdAt);
+      return delta !== 0 ? delta : left.index - right.index;
+    })
+    .map(({ value }) => value);
+}
+
 function replayConversation(
   messages: Message[],
   runs: RunSnapshot[],
 ): { items: TimelineItem[]; contextUsage: ContextUsage | null; agentContextUsage: Record<string, ContextUsage> } {
   const items: TimelineItem[] = [];
-  const runsById = new Map(runs.map((run) => [run.id, run]));
+  const sortedMessages = stableSortByCreatedAt(messages);
+  const sortedRuns = stableSortByCreatedAt(runs);
+  const runsById = new Map(sortedRuns.map((run) => [run.id, run]));
   const runsByUserMessage = new Map<string, RunSnapshot[]>();
   const assistantMessagesByRun = new Map<string, Message[]>();
   const replayedMessageIds = new Set<string>();
   const unattachedRuns: RunSnapshot[] = [];
-  for (const message of messages) {
+  for (const message of sortedMessages) {
     if (message.role !== 'assistant' || !message.runId) {
       continue;
     }
@@ -433,7 +445,7 @@ function replayConversation(
     runMessages.push(message);
     assistantMessagesByRun.set(message.runId, runMessages);
   }
-  for (const run of runs) {
+  for (const run of sortedRuns) {
     if (!run.userMessageId) {
       unattachedRuns.push(run);
       continue;
@@ -616,7 +628,7 @@ function replayConversation(
     }
   }
 
-  for (const message of messages) {
+  for (const message of sortedMessages) {
     applyUnattachedRunsBefore(message.createdAt);
     if (message.role === 'user' || message.role === 'system') {
       resetMessageCursors();
