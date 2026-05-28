@@ -476,7 +476,7 @@ function createOfficeUserAgent(conversation: Conversation | null, ownerProfile?:
     id: OFFICE_USER_AGENT_ID,
     type: 'user',
     name: ownerProfile?.name?.trim() || identity?.name?.trim() || '我',
-    description: ownerProfile?.title?.trim() || identity?.role?.trim() || '老板',
+    description: identity?.role?.trim() || ownerProfile?.title?.trim() || '老板',
     joinedAt: conversation.createdAt || new Date(0).toISOString(),
     appearance: ownerProfile?.appearance?.trim() || identity?.appearance?.trim() || 'style-01',
   };
@@ -2422,7 +2422,7 @@ export function PixelOfficeScene({
       )}
       {detailDatum && (
         <aside className="pixel-office-detail" onPointerDown={(event) => event.stopPropagation()}>
-          <strong>{agentName(detailDatum.agent)} - {agentRole(detailDatum.agent)}</strong>
+          <strong>{agentName(detailDatum.agent)} - {officeDisplayRole(detailDatum)}</strong>
           <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>
           <p>{detailDatum.work}</p>
           {!detailDatum.isUser && (
@@ -2454,20 +2454,22 @@ export function PixelOfficeScene({
               <button type="button" onClick={() => setInspectedAgentId(detailDatum.agent.id)}>查看状态</button>
             </div>
           )}
-          <dl>
-            <div>
-              <dt>Agent ID</dt>
-              <dd>{detailDatum.agent.id}</dd>
-            </div>
-            <div>
-              <dt>活动数量</dt>
-              <dd>{detailDatum.activityCount}</dd>
-            </div>
-            <div>
-              <dt>Agent Token</dt>
-              <dd>{detailDatum.tokenText}</dd>
-            </div>
-          </dl>
+          {!detailDatum.isUser && (
+            <dl>
+              <div>
+                <dt>Agent ID</dt>
+                <dd>{detailDatum.agent.id}</dd>
+              </div>
+              <div>
+                <dt>活动数量</dt>
+                <dd>{detailDatum.activityCount}</dd>
+              </div>
+              <div>
+                <dt>Agent Token</dt>
+                <dd>{detailDatum.tokenText}</dd>
+              </div>
+            </dl>
+          )}
         </aside>
       )}
       {chatOpen && (
