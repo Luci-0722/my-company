@@ -5701,7 +5701,6 @@ body {
 .team-file-create-actions button,
 .team-file-preview-header button,
 .team-file-dialog button,
-.team-file-menu-trigger,
 .team-file-row-menu button {
   min-height: 30px;
   border: 2px solid var(--pixel-ink);
@@ -5717,7 +5716,6 @@ body {
 .team-file-create-actions button:hover:not(:disabled),
 .team-file-preview-header button:hover:not(:disabled),
 .team-file-dialog button:hover:not(:disabled),
-.team-file-menu-trigger:hover:not(:disabled),
 .team-file-row-menu button:hover {
   background: var(--pixel-paper);
 }
@@ -5777,13 +5775,28 @@ body {
 }
 
 .team-file-menu-trigger {
-  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   margin-top: 5px;
+  border: 0;
+  border-radius: 4px;
   background: transparent;
+  color: #6d5d49;
+  cursor: pointer;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 14px;
+  font-size: 20px;
+  font-weight: 900;
   line-height: 1;
-  padding: 0 6px;
+  padding: 0 0 2px;
+}
+
+.team-file-menu-trigger:hover:not(:disabled),
+.team-file-menu-trigger[aria-expanded="true"] {
+  background: rgba(255, 247, 232, 0.78);
+  color: var(--pixel-ink);
 }
 
 .team-file-row-menu {

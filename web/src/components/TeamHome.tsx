@@ -613,7 +613,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
               aria-expanded={openMenuPath === entry.path}
               aria-label={`${entry.name} 更多操作`}
             >
-              ...
+              ⋯
             </button>
             {openMenuPath === entry.path && (
               <div className="team-file-row-menu" role="menu">
