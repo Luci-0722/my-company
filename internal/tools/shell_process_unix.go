@@ -7,6 +7,10 @@ import (
 	"syscall"
 )
 
+func newShellCommand(command string) *exec.Cmd {
+	return exec.Command("sh", "-lc", command)
+}
+
 func configureShellCommand(cmd *exec.Cmd) {
 	// shell 命令可能启动后台子进程，放入新进程组后超时可以整体终止。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

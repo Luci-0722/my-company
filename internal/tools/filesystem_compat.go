@@ -327,7 +327,7 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.Command("sh", "-lc", command)
+	cmd := newShellCommand(command)
 	cmd.Dir = workspace
 	configureShellCommand(cmd)
 	stdoutPipe, err := cmd.StdoutPipe()
