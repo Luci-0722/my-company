@@ -293,7 +293,7 @@ function ChatTab({
         <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
         <Composer
           disabled={!conversation}
-          running={activeAgentRunning}
+          running={!groupSelected && activeAgentRunning}
           workspacePath={workspacePath}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}
