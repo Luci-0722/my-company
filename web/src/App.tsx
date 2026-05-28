@@ -205,6 +205,52 @@ function appendMessageItem(items: TimelineItem[], message: Message) {
   return item ? [...items, item] : items;
 }
 
+function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>): TimelineItem[] {
+  if (event.scope !== GROUP_CHAT_ID) {
+    return [];
+  }
+  const groupMessageId = event.groupMessageId || event.messageId;
+  const out: TimelineItem[] = [];
+  if (event.fromAgentId !== 'user') {
+    out.push({
+      id: `group-message-${groupMessageId}`,
+      kind: 'message',
+      role: 'assistant',
+      content: `**${event.fromAgentName}**\n\n${event.content}`,
+      agentId: GROUP_CHAT_ID,
+      runId: event.runId,
+    });
+  }
+  const noticeContents = event.noticeContents || {};
+  const messageIds = event.messageIds || {};
+  for (const targetAgentId of event.toAgentIds || []) {
+    const noticeContent = noticeContents[targetAgentId];
+    const content = noticeContent ? agentMessageNoticeText(noticeContent) || noticeContent : `${event.fromAgentName} 在群聊发送了一条消息。`;
+    out.push({
+      id: `group-notice-${messageIds[targetAgentId] || groupMessageId}-${targetAgentId}`,
+      kind: 'message',
+      role: 'system',
+      content,
+      agentId: targetAgentId,
+      runId: event.runId,
+    });
+  }
+  return out;
+}
+
+function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
+  const seen = new Set(items.map((item) => item.id));
+  const out = [...items];
+  for (const item of nextItems) {
+    if (seen.has(item.id)) {
+      continue;
+    }
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
+
 function assistantMessageId(runId: string) {
   return `assistant-${runId}`;
 }
@@ -448,6 +494,10 @@ function replayConversation(
     }
     if (event.type === 'agent.message_delivered') {
       assistantId = null;
+      if (event.scope === GROUP_CHAT_ID) {
+        items.splice(0, items.length, ...appendUniqueItems(items, groupDeliveryItems(event)));
+        return;
+      }
       const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
       const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
       items.push({ id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId });
@@ -1024,6 +1074,10 @@ function App() {
 
     if (event.type === 'agent.message_delivered') {
       clearAssistantItemId(event.runId);
+      if (event.scope === GROUP_CHAT_ID) {
+        setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
+        return;
+      }
       setItems((current) => {
         const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
         if (current.some((item) => item.id === statusId)) {
