@@ -212,6 +212,17 @@ func TestCompatProjectFilesCreateAndSave(t *testing.T) {
 	if body["preview"] != "更新内容\n" {
 		t.Fatalf("preview = %#v", body["preview"])
 	}
+
+	deleteFile := performJSON(t, handler, http.MethodDelete, "/api/project-files", map[string]any{
+		"workspace_path": workspace,
+		"path":           "docs/notes.txt",
+	})
+	if deleteFile.Code != http.StatusOK {
+		t.Fatalf("delete file status = %d body=%s", deleteFile.Code, deleteFile.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "docs", "notes.txt")); !os.IsNotExist(err) {
+		t.Fatalf("deleted file should not exist, err=%v", err)
+	}
 }
 
 func TestCompatProjectFilesRejectsOutsidePath(t *testing.T) {

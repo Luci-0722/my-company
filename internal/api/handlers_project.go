@@ -35,6 +35,11 @@ type projectFileWriteRequest struct {
 	Content       string `json:"content"`
 }
 
+type projectFileDeleteRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+	Path          string `json:"path"`
+}
+
 func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Request) {
 	workspace, err := cleanWorkspacePath(r.URL.Query().Get("workspace_path"))
 	if err != nil {
@@ -176,6 +181,40 @@ func (s *Server) handleCompatSaveProjectFile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeProjectFilePayload(w, target, cleanRelative, info)
+}
+
+func (s *Server) handleCompatDeleteProjectFile(w http.ResponseWriter, r *http.Request) {
+	var payload projectFileDeleteRequest
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	target, cleanRelative, err := safeWorkspacePath(workspace, payload.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if cleanRelative == "." {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("cannot delete workspace root"))
+		return
+	}
+	if _, err := os.Stat(target); err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if err := os.RemoveAll(target); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    cleanRelative,
+		"deleted": true,
+	})
 }
 
 func (s *Server) handleCompatProjectTerminalRun(w http.ResponseWriter, r *http.Request) {

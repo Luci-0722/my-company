@@ -12,7 +12,14 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || `Request failed: ${response.status}`);
+    let message = text || `Request failed: ${response.status}`;
+    try {
+      const payload = JSON.parse(text) as { error?: string };
+      message = payload.error || message;
+    } catch {
+      // 后端有些错误不是 JSON，保留原始响应文本。
+    }
+    throw new Error(message);
   }
   return response.json() as Promise<T>;
 }
@@ -86,6 +93,16 @@ export async function saveProjectFile(workspacePath: string, path: string, conte
       workspace_path: workspacePath,
       path,
       content,
+    }),
+  });
+}
+
+export async function deleteProjectFile(workspacePath: string, path: string): Promise<void> {
+  await request<{ deleted: boolean }>('/api/project-files', {
+    method: 'DELETE',
+    body: JSON.stringify({
+      workspace_path: workspacePath,
+      path,
     }),
   });
 }

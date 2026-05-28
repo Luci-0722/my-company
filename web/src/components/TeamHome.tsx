@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { createProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
+import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -386,7 +386,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [editorValue, setEditorValue] = useState('');
   const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState('');
-  const [createKind, setCreateKind] = useState<'file' | 'directory'>('file');
+  const [createKind, setCreateKind] = useState<'file' | 'directory' | null>(null);
   const [createName, setCreateName] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -400,6 +400,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setFilePayload(null);
     setEditorValue('');
     setDirty(false);
+    setCreateKind(null);
     setCreateName('');
     setError('');
   }, [workspacePath]);
@@ -488,7 +489,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = createName.trim();
-    if (!workspacePath || !name || saving) {
+    if (!workspacePath || !name || !createKind || saving) {
       return;
     }
     setSaving(true);
@@ -497,12 +498,38 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
       const nextPath = joinProjectPath(currentPath, name);
       const payload = await createProjectFile(workspacePath, nextPath, createKind);
       setCreateName('');
+      setCreateKind(null);
       setRefreshKey((value) => value + 1);
       if (payload.type === 'file') {
         if (confirmUnsaved()) {
           setSelectedPath(payload.path);
         }
       }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteEntry(path: string, type: ProjectFileEntry['type'] | 'file') {
+    if (!workspacePath || saving) {
+      return;
+    }
+    if (path === '.' || !window.confirm(`确定删除 ${type === 'directory' ? '文件夹' : '文件'} ${path}？`)) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await deleteProjectFile(workspacePath, path);
+      if (selectedPath === path || selectedPath.startsWith(`${path}/`)) {
+        setSelectedPath('');
+        setFilePayload(null);
+        setEditorValue('');
+        setDirty(false);
+      }
+      setRefreshKey((value) => value + 1);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -540,21 +567,10 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             placeholder="搜索当前目录..."
             aria-label="搜索当前目录"
           />
-          <form className="team-file-create" onSubmit={submitCreate}>
-            <div className="team-file-create-kind" role="group" aria-label="新建类型">
-              <button className={createKind === 'file' ? 'active' : ''} type="button" onClick={() => setCreateKind('file')}>文件</button>
-              <button className={createKind === 'directory' ? 'active' : ''} type="button" onClick={() => setCreateKind('directory')}>文件夹</button>
-            </div>
-            <div className="team-file-create-line">
-              <input
-                value={createName}
-                onChange={(event) => setCreateName(event.target.value)}
-                placeholder={createKind === 'file' ? '新文件名...' : '新文件夹名...'}
-                aria-label={createKind === 'file' ? '新文件名' : '新文件夹名'}
-              />
-              <button type="submit" disabled={saving || !createName.trim()}>新建</button>
-            </div>
-          </form>
+          <div className="team-file-create-actions">
+            <button type="button" onClick={() => setCreateKind('file')} disabled={saving}>新建文件</button>
+            <button type="button" onClick={() => setCreateKind('directory')} disabled={saving}>新建文件夹</button>
+          </div>
         </div>
         {currentPath !== '.' && (
           <button className="team-file-row" type="button" onClick={openParent}>
@@ -564,19 +580,20 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
           </button>
         )}
         {visibleEntries.map((entry) => (
-          <button
-            className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
-            key={entry.path}
-            type="button"
-            onClick={() => openEntry(entry)}
-          >
-            <span>{entry.type === 'directory' ? '▸' : '◆'}</span>
-            <strong>{entry.name}</strong>
-            <em>{formatFileSize(entry.size)}</em>
-          </button>
+          <div className="team-file-row-shell" key={entry.path}>
+            <button
+              className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
+              type="button"
+              onClick={() => openEntry(entry)}
+            >
+              <span>{entry.type === 'directory' ? '▸' : '◆'}</span>
+              <strong>{entry.name}</strong>
+              <em>{formatFileSize(entry.size)}</em>
+            </button>
+            <button className="team-file-delete-entry" type="button" onClick={() => deleteEntry(entry.path, entry.type)} disabled={saving} aria-label={`删除 ${entry.name}`}>删除</button>
+          </div>
         ))}
         {loading && <div className="team-empty-state">正在读取项目文件...</div>}
-        {error && <div className="team-empty-state">{error}</div>}
         {!loading && !error && entries.length === 0 && <div className="team-empty-state">这个目录为空。</div>}
         {!loading && !error && entries.length > 0 && visibleEntries.length === 0 && <div className="team-empty-state">没有匹配的文件。</div>}
       </aside>
@@ -586,9 +603,12 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
             <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '文件过大，只能预览' : dirty ? '有未保存修改' : workspacePath || '未选择项目'}</span>
           </div>
-          <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
-            {saving ? '保存中' : '保存'}
-          </button>
+          <div className="team-file-preview-actions">
+            <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
+              {saving ? '保存中' : '保存'}
+            </button>
+            <button type="button" onClick={() => deleteEntry(selectedPath, 'file')} disabled={!selectedPath || saving}>删除</button>
+          </div>
         </header>
         {canEdit ? (
           <textarea
@@ -605,6 +625,39 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
           <pre>{filePayload?.binary ? '无法预览二进制文件。' : filePayload?.truncated ? filePayload.preview || '文件过大，无法编辑。' : '选择左侧文件后在这里预览内容。'}</pre>
         )}
       </section>
+      {createKind && (
+        <div className="team-file-dialog-backdrop" role="presentation">
+          <form className="team-file-dialog" onSubmit={submitCreate}>
+            <strong>{createKind === 'file' ? '新建文件' : '新建文件夹'}</strong>
+            <span>创建位置：{currentPath === '.' ? projectNameFromPath(workspacePath) : currentPath}</span>
+            <input
+              autoFocus
+              value={createName}
+              onChange={(event) => setCreateName(event.target.value)}
+              placeholder={createKind === 'file' ? '输入文件名...' : '输入文件夹名...'}
+              aria-label={createKind === 'file' ? '文件名' : '文件夹名'}
+            />
+            <div>
+              <button type="button" onClick={() => {
+                setCreateKind(null);
+                setCreateName('');
+              }}>取消</button>
+              <button type="submit" disabled={saving || !createName.trim()}>{saving ? '创建中' : '创建'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {error && (
+        <div className="team-file-dialog-backdrop" role="presentation">
+          <div className="team-file-dialog team-file-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-file-error-title">
+            <strong id="team-file-error-title">操作失败</strong>
+            <p>{error}</p>
+            <div>
+              <button type="button" onClick={() => setError('')}>知道了</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

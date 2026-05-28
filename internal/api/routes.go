@@ -57,6 +57,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/project-files", s.handleCompatProjectFiles)
 	mux.HandleFunc("POST /api/project-files", s.handleCompatCreateProjectFile)
 	mux.HandleFunc("PUT /api/project-files", s.handleCompatSaveProjectFile)
+	mux.HandleFunc("DELETE /api/project-files", s.handleCompatDeleteProjectFile)
 	mux.HandleFunc("POST /api/project-terminal/run", s.handleCompatProjectTerminalRun)
 }
 

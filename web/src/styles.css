@@ -5665,6 +5665,7 @@ body {
 }
 
 .team-files-layout {
+  position: relative;
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
   width: 100%;
@@ -5691,20 +5692,16 @@ body {
   padding: 0 10px;
 }
 
-.team-file-create {
-  display: grid;
-  gap: 7px;
-}
-
-.team-file-create-kind {
+.team-file-create-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 
-.team-file-create-kind button,
-.team-file-create-line button,
-.team-file-preview-header button {
+.team-file-create-actions button,
+.team-file-preview-header button,
+.team-file-dialog button,
+.team-file-delete-entry {
   min-height: 30px;
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
@@ -5716,34 +5713,26 @@ body {
   padding: 0 10px;
 }
 
-.team-file-create-kind button.active,
-.team-file-create-line button:hover:not(:disabled),
-.team-file-preview-header button:hover:not(:disabled) {
+.team-file-create-actions button:hover:not(:disabled),
+.team-file-preview-header button:hover:not(:disabled),
+.team-file-dialog button:hover:not(:disabled),
+.team-file-delete-entry:hover:not(:disabled) {
   background: var(--pixel-paper);
 }
 
-.team-file-create-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 58px;
-  gap: 6px;
-}
-
-.team-file-create-line input {
-  min-width: 0;
-  min-height: 30px;
-  border: 2px solid var(--pixel-ink);
-  border-radius: 4px;
-  background: var(--pixel-paper);
-  color: #27313d;
-  font-size: 12px;
-  font-weight: 850;
-  padding: 0 9px;
-}
-
-.team-file-create-line button:disabled,
-.team-file-preview-header button:disabled {
+.team-file-create-actions button:disabled,
+.team-file-preview-header button:disabled,
+.team-file-dialog button:disabled,
+.team-file-delete-entry:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+.team-file-row-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 5px;
 }
 
 .team-file-row {
@@ -5782,6 +5771,14 @@ body {
   font-weight: 900;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.team-file-delete-entry {
+  min-height: 30px;
+  margin-top: 5px;
+  background: transparent;
+  font-size: 11px;
+  padding: 0 6px;
 }
 
 .team-file-preview {
@@ -5831,6 +5828,12 @@ body {
   min-width: 70px;
 }
 
+.team-file-preview-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
 .team-file-preview pre {
   overflow: auto;
   margin: 0;
@@ -5857,6 +5860,60 @@ body {
   line-height: 1.55;
   padding: 16px;
   tab-size: 2;
+}
+
+.team-file-dialog-backdrop {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(39, 49, 61, 0.28);
+  padding: 18px;
+}
+
+.team-file-dialog {
+  display: grid;
+  gap: 10px;
+  width: min(360px, 100%);
+  border: 3px solid var(--pixel-ink);
+  border-radius: 6px;
+  background: var(--pixel-paper);
+  box-shadow: 6px 6px 0 rgba(39, 49, 61, 0.22);
+  color: var(--pixel-ink);
+  padding: 16px;
+}
+
+.team-file-dialog strong {
+  font-size: 15px;
+  font-weight: 950;
+}
+
+.team-file-dialog span,
+.team-file-error-dialog p {
+  margin: 0;
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.team-file-dialog input {
+  min-height: 36px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7e8;
+  color: #27313d;
+  font-size: 13px;
+  font-weight: 850;
+  padding: 0 10px;
+}
+
+.team-file-dialog div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .team-empty-state {
