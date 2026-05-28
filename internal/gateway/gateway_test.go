@@ -153,12 +153,37 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	if seen["group"] != 1 || seen["main"] != 1 || seen["explorer-1"] != 1 {
 		t.Fatalf("seen messages = %#v", seen)
 	}
+	for _, message := range messages {
+		if message.AgentID == "group" {
+			continue
+		}
+		var notice map[string]any
+		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
+			t.Fatalf("notice is not json: %q", message.Content[0].Text)
+		}
+		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["read_tool"] != "read_message" {
+			t.Fatalf("notice = %#v", notice)
+		}
+	}
 	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) != 2 {
 		t.Fatalf("runs = %#v", runs)
+	}
+	for _, run := range runs {
+		events, err := mem.ListRunEvents(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
+			t.Fatalf("events for %s = %#v", run.ID, events)
+		}
+		payload, ok := events[0].Payload.(map[string]any)
+		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" {
+			t.Fatalf("payload = %#v", events[0].Payload)
+		}
 	}
 }
 

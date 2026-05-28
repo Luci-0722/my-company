@@ -79,17 +79,35 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	if err := s.Store.AddMessage(ctx, publicMessage); err != nil {
 		return UserMessageResult{}, err
 	}
-	var firstRunID domain.ID
+	messages := make(map[string]domain.Message, len(conversation.Participants))
+	runIDs := make(map[string]domain.ID, len(conversation.Participants))
+	eventRunIDs := make([]domain.ID, 0, len(conversation.Participants))
 	for _, participant := range conversation.Participants {
-		message := domain.Message{
+		notice := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: conversation.ID,
 			AgentID:        participant.ID,
 			Role:           domain.RoleUser,
-			Content:        content,
 			CreatedAt:      publicMessage.CreatedAt,
 		}
-		runID, err := s.deliverToAgent(ctx, conversation, participant.ID, message, reasoningEffort, toolPermissionMode)
+		notice.Content = []domain.ContentBlock{{
+			Type: domain.ContentText,
+			Text: renderGroupMessageNotice("用户", "user", publicMessage.ID, notice.ID, nil),
+		}}
+		runID, ok := s.activeRunID(ctx, conversation.ID, participant.ID)
+		if !ok {
+			runID = domain.NewID("run")
+		}
+		messages[participant.ID] = notice
+		runIDs[participant.ID] = runID
+		eventRunIDs = append(eventRunIDs, runID)
+	}
+	if err := s.appendUserGroupMessageEvents(ctx, conversation.ID, eventRunIDs, publicMessage.ID, messages, contentBlocksText(content)); err != nil {
+		return UserMessageResult{}, err
+	}
+	var firstRunID domain.ID
+	for _, participant := range conversation.Participants {
+		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, runIDs[participant.ID])
 		if err != nil {
 			return UserMessageResult{}, err
 		}
@@ -207,7 +225,11 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 }
 
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
-	if s.agentIsRunning(ctx, conversation.ID, agentID) {
+	return s.deliverToAgentWithRunID(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "")
+}
+
+func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID) (domain.ID, error) {
+	if _, ok := s.activeRunID(ctx, conversation.ID, agentID); ok {
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
 		}
@@ -220,7 +242,10 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 	if s.Runtime == nil {
 		return "", nil
 	}
-	runID := domain.NewID("run")
+	runID := preferredRunID
+	if runID == "" {
+		runID = domain.NewID("run")
+	}
 	input := runtime.RunInput{
 		RunID:              runID,
 		ConversationID:     conversation.ID,
@@ -240,9 +265,14 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 }
 
 func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, agentID string) bool {
+	_, ok := s.activeRunID(ctx, conversationID, agentID)
+	return ok
+}
+
+func (s *Service) activeRunID(ctx context.Context, conversationID domain.ID, agentID string) (domain.ID, bool) {
 	runs, err := s.Store.ListRunsByConversation(ctx, conversationID)
 	if err != nil {
-		return false
+		return "", false
 	}
 	for _, run := range runs {
 		if run.AgentID != agentID {
@@ -252,10 +282,10 @@ func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, 
 		case domain.RunCompleted, domain.RunCancelled, domain.RunFailed:
 			continue
 		default:
-			return true
+			return run.ID, true
 		}
 	}
-	return false
+	return "", false
 }
 
 func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
@@ -342,6 +372,48 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
+func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversationID domain.ID, runIDs []domain.ID, groupMessageID domain.ID, messages map[string]domain.Message, content string) error {
+	toAgentIDs := make([]string, 0, len(messages))
+	messageIDs := make(map[string]any, len(messages))
+	noticeContents := make(map[string]any, len(messages))
+	for agentID, message := range messages {
+		toAgentIDs = append(toAgentIDs, agentID)
+		messageIDs[agentID] = string(message.ID)
+		if len(message.Content) > 0 {
+			noticeContents[agentID] = message.Content[0].Text
+		}
+	}
+	payload := map[string]any{
+		"scope":          "group",
+		"groupMessageId": groupMessageID,
+		"messageId":      groupMessageID,
+		"messageIds":     messageIDs,
+		"fromAgentId":    "user",
+		"fromAgentName":  "用户",
+		"toAgentIds":     toAgentIDs,
+		"content":        content,
+		"noticeContents": noticeContents,
+	}
+	seen := map[domain.ID]bool{}
+	for _, runID := range runIDs {
+		if runID == "" || seen[runID] {
+			continue
+		}
+		seen[runID] = true
+		if err := s.Store.AppendEvent(ctx, domain.Event{
+			ID:             domain.NewID("evt"),
+			Type:           domain.EventAgentMessageDelivered,
+			RunID:          runID,
+			ConversationID: conversationID,
+			Payload:        payload,
+			CreatedAt:      time.Now().UTC(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID domain.ID, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":            "agent_message_notice",
@@ -393,6 +465,22 @@ func cloneMetadata(metadata map[string]any) map[string]any {
 		out[key] = value
 	}
 	return out
+}
+
+func contentBlocksText(blocks []domain.ContentBlock) string {
+	var builder strings.Builder
+	for _, block := range blocks {
+		switch block.Type {
+		case domain.ContentText:
+			builder.WriteString(block.Text)
+		case domain.ContentImageURL:
+			if builder.Len() > 0 {
+				builder.WriteString("\n")
+			}
+			builder.WriteString("[图片]")
+		}
+	}
+	return strings.TrimSpace(builder.String())
 }
 
 func findConversationAgent(agents []domain.ConversationAgent, id string) (domain.ConversationAgent, bool) {
