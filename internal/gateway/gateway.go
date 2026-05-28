@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -326,7 +327,7 @@ func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath 
 		if conversation.Kind == domain.ConversationKindCompany {
 			continue
 		}
-		if strings.TrimSpace(conversation.WorkspacePath) != workspacePath || strings.TrimSpace(conversation.Team.Name) != teamName {
+		if !managementWorkspaceMatches(conversation.WorkspacePath, workspacePath) || !managementTeamMatches(conversation.Team, teamName) {
 			continue
 		}
 		if leader, ok := conversationLeader(conversation); ok {
@@ -334,6 +335,38 @@ func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath 
 		}
 	}
 	return domain.Conversation{}, domain.ConversationAgent{}, fmt.Errorf("team leader not found: %s/%s", workspacePath, teamName)
+}
+
+func managementWorkspaceMatches(conversationWorkspacePath string, targetWorkspacePath string) bool {
+	conversationPath := normalizeManagementPath(conversationWorkspacePath)
+	targetPath := normalizeManagementPath(targetWorkspacePath)
+	if conversationPath == "" || targetPath == "" {
+		return false
+	}
+	if conversationPath == targetPath {
+		return true
+	}
+	return filepath.Base(conversationPath) == targetPath || filepath.Base(targetPath) == filepath.Base(conversationPath)
+}
+
+func managementTeamMatches(team domain.ConversationTeam, targetTeamName string) bool {
+	target := normalizeManagementLabel(targetTeamName)
+	if target == "" {
+		return false
+	}
+	return normalizeManagementLabel(team.Name) == target || normalizeManagementLabel(team.ID) == target
+}
+
+func normalizeManagementPath(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	return filepath.Clean(value)
+}
+
+func normalizeManagementLabel(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func (s *Service) findAssistantConversation(ctx context.Context) (domain.Conversation, domain.ConversationAgent, error) {

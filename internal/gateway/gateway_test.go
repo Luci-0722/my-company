@@ -282,6 +282,29 @@ func TestDeliverManagementMessageToLeaderCrossesConversation(t *testing.T) {
 	}
 }
 
+func TestDeliverManagementMessageToLeaderAcceptsProjectDirectoryName(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "project", "dev", "同步一下进度", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "main" {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
 func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
