@@ -131,6 +131,10 @@ const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/pixel-chairman-office-bg.png';
 const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 const OFFICE_USER_AGENT_ID = '__office_user__';
 const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
+const CHAIRMAN_BOSS_DESK_WIDTH = 440;
+const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
+const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 456;
+const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 250;
 const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   idle: '/assets/office-sprites/workstation-idle.png',
@@ -727,7 +731,7 @@ class OfficeScene extends Phaser.Scene {
   private agentData: AgentOfficeDatum[] = [];
   private officeKind: 'team' | 'company' = 'team';
   private background?: Phaser.GameObjects.Image;
-  private chairmanDesk?: Phaser.GameObjects.Image;
+  private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
     notes: Phaser.GameObjects.Rectangle[];
@@ -877,15 +881,45 @@ class OfficeScene extends Phaser.Scene {
       return;
     }
     const position = clampOfficePosition(this.layout[CHAIRMAN_BOSS_DESK_ID] ?? COMPANY_BOSS_DESK_POSITION, true);
-    const desk = this.add.image(position.x, position.y, 'chairman-boss-desk');
-    desk.setOrigin(0.5, 0.72);
-    desk.setDisplaySize(440, 440);
+    const desk = this.add.container(position.x, position.y);
+    const sprite = this.add.image(0, 0, 'chairman-boss-desk');
+    sprite.setOrigin(0.5, 0.72);
+    sprite.setDisplaySize(CHAIRMAN_BOSS_DESK_WIDTH, CHAIRMAN_BOSS_DESK_HEIGHT);
+    desk.add(sprite);
+    desk.setSize(CHAIRMAN_BOSS_DESK_HIT_WIDTH, CHAIRMAN_BOSS_DESK_HIT_HEIGHT);
+    desk.setInteractive(
+      new Phaser.Geom.Rectangle(
+        -CHAIRMAN_BOSS_DESK_HIT_WIDTH / 2,
+        -CHAIRMAN_BOSS_DESK_HIT_HEIGHT * 0.74,
+        CHAIRMAN_BOSS_DESK_HIT_WIDTH,
+        CHAIRMAN_BOSS_DESK_HIT_HEIGHT,
+      ),
+      Phaser.Geom.Rectangle.Contains,
+    );
     desk.setDepth(ACTOR_DEPTH_BASE + position.y + 20);
-    desk.setInteractive(new Phaser.Geom.Rectangle(-210, -145, 420, 210), Phaser.Geom.Rectangle.Contains);
     this.input.setDraggable(desk);
+    let moved = false;
+    let downX = position.x;
+    let downY = position.y;
     desk.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
+      moved = false;
+      downX = desk.x;
+      downY = desk.y;
       this.onInspectAgent(null);
+    });
+    desk.on('pointerover', () => {
+      this.tweens.add({ targets: desk, scaleX: 1.018, scaleY: 1.018, duration: 110, ease: 'Quad.easeOut' });
+    });
+    desk.on('pointerout', () => {
+      if (moved) return;
+      this.tweens.add({ targets: desk, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+    });
+    desk.on('dragstart', () => {
+      moved = false;
+      desk.setDepth(ACTOR_DRAG_DEPTH);
+      this.tweens.killTweensOf(desk);
+      desk.setScale(1.025);
     });
     desk.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
@@ -893,12 +927,17 @@ class OfficeScene extends Phaser.Scene {
       desk.x = next.x;
       desk.y = next.y;
       desk.setDepth(ACTOR_DEPTH_BASE + next.y + 20);
+      moved = moved || Math.abs(desk.x - downX) > 4 || Math.abs(desk.y - downY) > 4;
     });
     desk.on('dragend', () => {
       const next = clampOfficePosition({ x: desk.x, y: desk.y }, true);
       desk.x = next.x;
       desk.y = next.y;
-      this.onAgentMove(CHAIRMAN_BOSS_DESK_ID, next);
+      desk.setDepth(ACTOR_DEPTH_BASE + next.y + 20);
+      this.tweens.add({ targets: desk, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+      if (moved) {
+        this.onAgentMove(CHAIRMAN_BOSS_DESK_ID, next);
+      }
     });
     this.worldRoot.add(desk);
     this.chairmanDesk = desk;
