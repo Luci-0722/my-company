@@ -1266,7 +1266,7 @@ function App() {
           : conversation,
         ),
     );
-    if (delivery.run) {
+    if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
       rememberRunningRun(delivery.run.id, delivery.run.agentId);
     }
     if (isNewConversation) {

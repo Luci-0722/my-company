@@ -417,15 +417,21 @@ func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversation
 			continue
 		}
 		seen[runID] = true
-		if err := s.Store.AppendEvent(ctx, domain.Event{
+		event := domain.Event{
 			ID:             domain.NewID("evt"),
 			Type:           domain.EventAgentMessageDelivered,
 			RunID:          runID,
 			ConversationID: conversationID,
 			Payload:        payload,
 			CreatedAt:      time.Now().UTC(),
-		}); err != nil {
+		}
+		if err := s.Store.AppendEvent(ctx, event); err != nil {
 			return err
+		}
+		if s.Events != nil {
+			if err := s.Events.Publish(ctx, event); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
