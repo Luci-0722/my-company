@@ -5296,28 +5296,52 @@ body {
   height: 42px;
 }
 
-.team-group-avatar span {
+.team-group-avatar-board {
   position: absolute;
-  width: 18px;
+  left: 5px;
+  bottom: 5px;
+  width: 32px;
   height: 18px;
   border: 2px solid var(--pixel-ink);
   background: #f4dfb9;
   box-shadow: 2px 2px 0 rgba(25, 32, 43, 0.18);
 }
 
-.team-group-avatar span:nth-child(1) {
-  top: 4px;
-  left: 12px;
-}
-
-.team-group-avatar span:nth-child(2) {
-  top: 18px;
+.team-group-avatar-board::before {
+  position: absolute;
+  top: -5px;
   left: 4px;
+  width: 20px;
+  height: 3px;
+  background: var(--pixel-ink);
+  content: "";
 }
 
-.team-group-avatar span:nth-child(3) {
-  top: 18px;
-  right: 4px;
+.team-group-avatar-head {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--pixel-ink);
+  background: #283243;
+  box-shadow: 1px 1px 0 rgba(25, 32, 43, 0.22);
+}
+
+.team-group-avatar-head.one {
+  top: 3px;
+  left: 16px;
+  background: #283243;
+}
+
+.team-group-avatar-head.two {
+  top: 12px;
+  left: 7px;
+  background: #c9824d;
+}
+
+.team-group-avatar-head.three {
+  top: 12px;
+  right: 7px;
+  background: #5d6f8c;
 }
 
 .team-chat-agent span {

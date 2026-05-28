@@ -131,6 +131,9 @@ function hasConfiguredModel(settings: ModelSettings) {
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
+  if (preferredId === GROUP_CHAT_ID) {
+    return agents[0]?.id || 'main';
+  }
   if (agents.some((agent) => agent.id === preferredId)) {
     return preferredId;
   }
@@ -1268,7 +1271,7 @@ function App() {
   const visibleItems = useMemo(
     () => items.filter((item) => {
       if (agentSelectValue === GROUP_CHAT_ID) {
-        return !('agentId' in item) || !item.agentId || item.agentId === GROUP_CHAT_ID || item.kind !== 'message' || item.role !== 'user';
+        return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
       }
       return !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue;
     }),

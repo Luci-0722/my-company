@@ -149,9 +149,10 @@ function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeI
 function GroupChatIcon() {
   return (
     <span className="team-group-avatar" aria-hidden="true">
-      <span />
-      <span />
-      <span />
+      <span className="team-group-avatar-board" />
+      <span className="team-group-avatar-head one" />
+      <span className="team-group-avatar-head two" />
+      <span className="team-group-avatar-head three" />
     </span>
   );
 }
@@ -605,7 +606,7 @@ export function TeamHome({
   const visibleItems = useMemo(
     () => items.filter((item) => {
       if (selectedAgentId === GROUP_CHAT_ID) {
-        return !('agentId' in item) || !item.agentId || item.agentId === GROUP_CHAT_ID || item.kind !== 'message' || item.role !== 'user';
+        return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
       }
       return !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId;
     }),
