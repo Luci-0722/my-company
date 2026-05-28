@@ -191,7 +191,13 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
 	defer r.runSnapshots.Delete(run.ID)
-	if err := r.Store.CreateRun(durableContext(ctx), run); err != nil {
+	if existingRun, err := r.Store.GetRun(durableContext(ctx), run.ID); err == nil {
+		run = existingRun
+	} else if errors.Is(err, store.ErrNotFound) {
+		if err := r.Store.CreateRun(durableContext(ctx), run); err != nil {
+			return run, err
+		}
+	} else {
 		return run, err
 	}
 	state := &domain.AgentState{

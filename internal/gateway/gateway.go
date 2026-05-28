@@ -82,6 +82,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	messages := make(map[string]domain.Message, len(conversation.Participants))
 	runIDs := make(map[string]domain.ID, len(conversation.Participants))
 	eventRunIDs := make([]domain.ID, 0, len(conversation.Participants))
+	precreatedRunIDs := map[domain.ID]bool{}
 	userName, userRole := conversationUserIdentity(conversation)
 	for _, participant := range conversation.Participants {
 		notice := domain.Message{
@@ -98,6 +99,17 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		runID, ok := s.activeRunID(ctx, conversation.ID, participant.ID)
 		if !ok {
 			runID = domain.NewID("run")
+			if err := s.Store.CreateRun(ctx, domain.Run{
+				ID:             runID,
+				ConversationID: conversation.ID,
+				AgentID:        participant.ID,
+				UserMessageID:  notice.ID,
+				Status:         domain.RunQueued,
+				CreatedAt:      publicMessage.CreatedAt,
+			}); err != nil {
+				return UserMessageResult{}, err
+			}
+			precreatedRunIDs[runID] = true
 		}
 		messages[participant.ID] = notice
 		runIDs[participant.ID] = runID
@@ -108,7 +120,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	}
 	var firstRunID domain.ID
 	for _, participant := range conversation.Participants {
-		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, runIDs[participant.ID])
+		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, runIDs[participant.ID], precreatedRunIDs[runIDs[participant.ID]])
 		if err != nil {
 			return UserMessageResult{}, err
 		}
@@ -226,26 +238,29 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 }
 
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
-	return s.deliverToAgentWithRunID(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "")
+	return s.deliverToAgentWithRunID(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "", false)
 }
 
-func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID) (domain.ID, error) {
-	if _, ok := s.activeRunID(ctx, conversation.ID, agentID); ok {
+func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool) (domain.ID, error) {
+	if activeRunID, ok := s.activeRunID(ctx, conversation.ID, agentID); ok && (!runAlreadyCreated || activeRunID != preferredRunID) {
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
 		}
 		s.Inbox.Add(message)
 		return "", nil
 	}
+	runID := preferredRunID
+	if runID == "" {
+		runID = domain.NewID("run")
+	}
+	if runAlreadyCreated {
+		message.RunID = runID
+	}
 	if err := s.Store.AddMessage(ctx, message); err != nil {
 		return "", err
 	}
 	if s.Runtime == nil {
 		return "", nil
-	}
-	runID := preferredRunID
-	if runID == "" {
-		runID = domain.NewID("run")
 	}
 	input := runtime.RunInput{
 		RunID:              runID,
