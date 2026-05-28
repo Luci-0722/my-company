@@ -664,6 +664,11 @@ function workspaceOptionsFromConversations(conversations: Conversation[]): Works
   return options;
 }
 
+function isNotFoundError(caught: unknown) {
+  const message = caught instanceof Error ? caught.message : String(caught);
+  return message.trim() === 'not found' || message.includes('not found');
+}
+
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
@@ -762,6 +767,16 @@ function App() {
       if (!stillExists && (options.selectFallback ?? true) && next[0]) {
         activeIdRef.current = next[0].id;
         setActiveId(next[0].id);
+      } else if (!stillExists) {
+        activeIdRef.current = null;
+        setActiveId(null);
+        setItems([]);
+        setContextUsage(null);
+        setAgentContextUsage({});
+        setRunningRunByAgent({});
+        setCancellingRunIds({});
+        clearAssistantItemIds();
+        setError(null);
       }
     }
   }
@@ -886,6 +901,18 @@ function App() {
       })
       .catch((caught) => {
         if (activeIdRef.current === conversationId) {
+          if (isNotFoundError(caught)) {
+            activeIdRef.current = null;
+            setActiveId(null);
+            setItems([]);
+            setContextUsage(null);
+            setAgentContextUsage({});
+            setRunningRunByAgent({});
+            setCancellingRunIds({});
+            clearAssistantItemIds();
+            setError(null);
+            return;
+          }
           setError(String(caught));
         }
       });
