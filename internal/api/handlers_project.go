@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -91,8 +93,7 @@ func (s *Server) handleCompatProjectFiles(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleCompatCreateProjectFile(w http.ResponseWriter, r *http.Request) {
 	var payload projectFileWriteRequest
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !decodeProjectFileJSON(w, r, &payload) {
 		return
 	}
 	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
@@ -107,6 +108,10 @@ func (s *Server) handleCompatCreateProjectFile(w http.ResponseWriter, r *http.Re
 	}
 	if cleanRelative == "." {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("path is required"))
+		return
+	}
+	if payload.Type == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("type is required"))
 		return
 	}
 	switch payload.Type {
@@ -148,8 +153,7 @@ func (s *Server) handleCompatCreateProjectFile(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleCompatSaveProjectFile(w http.ResponseWriter, r *http.Request) {
 	var payload projectFileWriteRequest
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !decodeProjectFileJSON(w, r, &payload) {
 		return
 	}
 	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
@@ -185,8 +189,7 @@ func (s *Server) handleCompatSaveProjectFile(w http.ResponseWriter, r *http.Requ
 
 func (s *Server) handleCompatDeleteProjectFile(w http.ResponseWriter, r *http.Request) {
 	var payload projectFileDeleteRequest
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !decodeProjectFileJSON(w, r, &payload) {
 		return
 	}
 	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
@@ -215,6 +218,19 @@ func (s *Server) handleCompatDeleteProjectFile(w http.ResponseWriter, r *http.Re
 		"path":    cleanRelative,
 		"deleted": true,
 	})
+}
+
+func decodeProjectFileJSON(w http.ResponseWriter, r *http.Request, out any) bool {
+	defer r.Body.Close()
+	if err := json.NewDecoder(r.Body).Decode(out); err != nil {
+		if errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请求内容为空，请重新填写后提交"))
+			return false
+		}
+		writeError(w, http.StatusBadRequest, err)
+		return false
+	}
+	return true
 }
 
 func (s *Server) handleCompatProjectTerminalRun(w http.ResponseWriter, r *http.Request) {

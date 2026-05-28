@@ -5701,7 +5701,8 @@ body {
 .team-file-create-actions button,
 .team-file-preview-header button,
 .team-file-dialog button,
-.team-file-delete-entry {
+.team-file-menu-trigger,
+.team-file-row-menu button {
   min-height: 30px;
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
@@ -5716,21 +5717,23 @@ body {
 .team-file-create-actions button:hover:not(:disabled),
 .team-file-preview-header button:hover:not(:disabled),
 .team-file-dialog button:hover:not(:disabled),
-.team-file-delete-entry:hover:not(:disabled) {
+.team-file-menu-trigger:hover:not(:disabled),
+.team-file-row-menu button:hover {
   background: var(--pixel-paper);
 }
 
 .team-file-create-actions button:disabled,
 .team-file-preview-header button:disabled,
 .team-file-dialog button:disabled,
-.team-file-delete-entry:disabled {
+.team-file-menu-trigger:disabled {
   cursor: default;
   opacity: 0.55;
 }
 
 .team-file-row-shell {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px;
+  grid-template-columns: minmax(0, 1fr) 34px;
   align-items: center;
   gap: 5px;
 }
@@ -5773,12 +5776,36 @@ body {
   white-space: nowrap;
 }
 
-.team-file-delete-entry {
+.team-file-menu-trigger {
   min-height: 30px;
   margin-top: 5px;
   background: transparent;
-  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1;
   padding: 0 6px;
+}
+
+.team-file-row-menu {
+  position: absolute;
+  z-index: 20;
+  top: 38px;
+  right: 0;
+  display: grid;
+  min-width: 112px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: var(--pixel-paper);
+  box-shadow: 4px 4px 0 rgba(39, 49, 61, 0.2);
+  padding: 4px;
+}
+
+.team-file-row-menu button {
+  justify-content: flex-start;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  text-align: left;
 }
 
 .team-file-preview {

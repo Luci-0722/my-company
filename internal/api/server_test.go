@@ -242,6 +242,21 @@ func TestCompatProjectFilesRejectsOutsidePath(t *testing.T) {
 	}
 }
 
+func TestCompatProjectFilesEmptyBodyReturnsFriendlyError(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/project-files", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), "EOF") {
+		t.Fatalf("response should not expose EOF: %s", response.Body.String())
+	}
+}
+
 func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()

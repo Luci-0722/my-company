@@ -388,6 +388,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [query, setQuery] = useState('');
   const [createKind, setCreateKind] = useState<'file' | 'directory' | null>(null);
   const [createName, setCreateName] = useState('');
+  const [openMenuPath, setOpenMenuPath] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -402,6 +403,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setDirty(false);
     setCreateKind(null);
     setCreateName('');
+    setOpenMenuPath('');
     setError('');
   }, [workspacePath]);
 
@@ -470,6 +472,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     if (!confirmUnsaved()) {
       return;
     }
+    setOpenMenuPath('');
     if (entry.type === 'directory') {
       setCurrentPath(entry.path);
       setSelectedPath('');
@@ -484,10 +487,11 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     }
     setCurrentPath(parentPath);
     setSelectedPath('');
+    setOpenMenuPath('');
   }
 
-  async function submitCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitCreate(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     const name = createName.trim();
     if (!workspacePath || !name || !createKind || saving) {
       return;
@@ -512,6 +516,15 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     }
   }
 
+  async function copyPath(path: string) {
+    setOpenMenuPath('');
+    try {
+      await navigator.clipboard.writeText(path);
+    } catch {
+      setError('复制路径失败，请手动复制。');
+    }
+  }
+
   async function deleteEntry(path: string, type: ProjectFileEntry['type'] | 'file') {
     if (!workspacePath || saving) {
       return;
@@ -519,6 +532,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     if (path === '.' || !window.confirm(`确定删除 ${type === 'directory' ? '文件夹' : '文件'} ${path}？`)) {
       return;
     }
+    setOpenMenuPath('');
     setSaving(true);
     setError('');
     try {
@@ -590,7 +604,24 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
               <strong>{entry.name}</strong>
               <em>{formatFileSize(entry.size)}</em>
             </button>
-            <button className="team-file-delete-entry" type="button" onClick={() => deleteEntry(entry.path, entry.type)} disabled={saving} aria-label={`删除 ${entry.name}`}>删除</button>
+            <button
+              className="team-file-menu-trigger"
+              type="button"
+              onClick={() => setOpenMenuPath(openMenuPath === entry.path ? '' : entry.path)}
+              disabled={saving}
+              aria-haspopup="menu"
+              aria-expanded={openMenuPath === entry.path}
+              aria-label={`${entry.name} 更多操作`}
+            >
+              ...
+            </button>
+            {openMenuPath === entry.path && (
+              <div className="team-file-row-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => openEntry(entry)}>{entry.type === 'directory' ? '进入' : '打开'}</button>
+                <button type="button" role="menuitem" onClick={() => copyPath(entry.path)}>复制路径</button>
+                <button type="button" role="menuitem" onClick={() => deleteEntry(entry.path, entry.type)}>删除</button>
+              </div>
+            )}
           </div>
         ))}
         {loading && <div className="team-empty-state">正在读取项目文件...</div>}
@@ -639,10 +670,10 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             />
             <div>
               <button type="button" onClick={() => {
-                setCreateKind(null);
-                setCreateName('');
-              }}>取消</button>
-              <button type="submit" disabled={saving || !createName.trim()}>{saving ? '创建中' : '创建'}</button>
+        setCreateKind(null);
+        setCreateName('');
+      }}>取消</button>
+              <button type="button" onClick={() => submitCreate()} disabled={saving || !createName.trim()}>{saving ? '创建中' : '创建'}</button>
             </div>
           </form>
         </div>
