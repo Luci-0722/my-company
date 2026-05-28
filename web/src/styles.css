@@ -402,6 +402,36 @@ body.resizing-sidebar {
   animation: team-delete-pop 160ms ease-out;
 }
 
+.team-error-backdrop {
+  z-index: 40;
+}
+
+.team-error-dialog {
+  width: min(420px, 100%);
+  max-height: min(520px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 6px;
+  background: var(--pixel-paper);
+  box-shadow: 6px 6px 0 var(--pixel-shadow);
+  animation: team-delete-pop 160ms ease-out;
+}
+
+.team-error-dialog-body {
+  gap: 8px;
+}
+
+.team-error-dialog-body p {
+  margin: 0;
+  color: #8d2f20;
+  font-size: 14px;
+  font-weight: 850;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
 .team-delete-dialog-body {
   gap: 8px;
 }
@@ -6156,7 +6186,6 @@ body {
   padding: 14px;
 }
 
-.team-floating-error,
 .team-floating-compact {
   position: fixed;
   left: calc(var(--sidebar-width, 320px) + 24px);

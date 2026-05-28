@@ -9,7 +9,7 @@ import (
 	"nocode_go/internal/domain"
 )
 
-var errDuplicateTeamName = errors.New("team name already exists")
+var errDuplicateTeamName = errors.New("团队名称已存在")
 
 func requestedConversationTeamName(team domain.ConversationTeam, requestedName string) string {
 	name := strings.TrimSpace(requestedName)
@@ -34,7 +34,7 @@ func (s *Server) ensureUniqueConversationTeamName(ctx context.Context, workspace
 			continue
 		}
 		if strings.TrimSpace(conversation.WorkspacePath) == workspacePath && strings.TrimSpace(conversation.Team.Name) == name {
-			return fmt.Errorf("%w: %s/%s", errDuplicateTeamName, workspacePath, name)
+			return fmt.Errorf("%w：%s", errDuplicateTeamName, name)
 		}
 	}
 	return nil

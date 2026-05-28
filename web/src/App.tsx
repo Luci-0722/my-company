@@ -688,6 +688,10 @@ function isNotFoundError(caught: unknown) {
   return message.trim() === 'not found' || message.includes('not found');
 }
 
+function errorMessage(caught: unknown) {
+  return caught instanceof Error ? caught.message : String(caught);
+}
+
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
@@ -816,28 +820,28 @@ function App() {
   }
 
   useEffect(() => {
-    refreshConversations().catch((caught) => setError(String(caught)));
-    refreshWorkspaceOptions().catch((caught) => setError(String(caught)));
+    refreshConversations().catch((caught) => setError(errorMessage(caught)));
+    refreshWorkspaceOptions().catch((caught) => setError(errorMessage(caught)));
     loadAgentSettings()
       .then((settings) => {
         setActiveAgentId(settings.items[0]?.id || 'main');
       })
-      .catch((caught) => setError(String(caught)));
+      .catch((caught) => setError(errorMessage(caught)));
     loadTeamSettings()
       .then((settings) => {
         setTeamOptions(settings.items.filter((team) => team.enabled));
         setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       })
-      .catch((caught) => setError(String(caught)));
+      .catch((caught) => setError(errorMessage(caught)));
     loadCompanySettings()
       .then(setCompanySettings)
-      .catch((caught) => setError(String(caught)));
+      .catch((caught) => setError(errorMessage(caught)));
     loadModelSettings()
       .then((settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         setModelConfigured(hasConfiguredModel(settings));
       })
-      .catch((caught) => setError(String(caught)));
+      .catch((caught) => setError(errorMessage(caught)));
     return () => eventSource.current?.close();
   }, []);
 
@@ -950,7 +954,7 @@ function App() {
             setError(null);
             return;
           }
-          setError(String(caught));
+          setError(errorMessage(caught));
         }
       });
   }, [activeId]);
@@ -981,7 +985,7 @@ function App() {
       setActiveAgentId(selectConversationAgent(result.conversation.participants || [], 'executive_assistant'));
       setSessionView('office');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     } finally {
       setAssistantGenerating(false);
     }
@@ -1010,7 +1014,7 @@ function App() {
       });
       setCompanySettings(nextSettings);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     } finally {
       setOwnerSaving(false);
     }
@@ -1409,7 +1413,7 @@ function App() {
         delete next[runId];
         return next;
       });
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     }
   }
 
@@ -1418,7 +1422,7 @@ function App() {
       await approvePermission(permissionId);
       setPendingPermissions((current) => current.filter((item) => item.request.id !== permissionId));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     }
   }
 
@@ -1427,7 +1431,7 @@ function App() {
       await rejectPermission(permissionId);
       setPendingPermissions((current) => current.filter((item) => item.request.id !== permissionId));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     }
   }
 
@@ -1511,7 +1515,7 @@ function App() {
         teams={teamOptions}
         defaultTeamId={defaultTeamId}
         onCancel={() => setNewConversationOpen(false)}
-        onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(String(caught)))}
+        onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(errorMessage(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
       {showOwnerSetup && (
@@ -1620,7 +1624,7 @@ function App() {
               <button
                 className="danger-button"
                 type="button"
-                onClick={() => deleteConversationById(deleteTeamConfirmation.id).catch((caught) => setError(String(caught)))}
+                onClick={() => deleteConversationById(deleteTeamConfirmation.id).catch((caught) => setError(errorMessage(caught)))}
                 disabled={Boolean(deletingTeamId)}
               >
                 {deletingTeamId ? '解散中...' : '解散团队'}
@@ -1629,7 +1633,32 @@ function App() {
           </section>
         </div>
       )}
-      {error && <div className="team-floating-error">{error}</div>}
+      {error && (
+        <div
+          className="modal-backdrop team-error-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setError(null);
+            }
+          }}
+        >
+          <section className="team-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-error-title">
+            <div className="dialog-header">
+              <h2 id="team-error-title">操作失败</h2>
+              <button className="dialog-close" type="button" onClick={() => setError(null)} aria-label="关闭">
+                ×
+              </button>
+            </div>
+            <div className="dialog-body team-error-dialog-body">
+              <p>{error}</p>
+            </div>
+            <div className="dialog-actions">
+              <button type="button" onClick={() => setError(null)}>知道了</button>
+            </div>
+          </section>
+        </div>
+      )}
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
     </>
@@ -1678,7 +1707,7 @@ function App() {
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('appearance')}
           onOpenModelSettings={() => openSettings('model')}
-          onRefreshConversations={() => refreshConversations(undefined, { selectFallback: false }).catch((caught) => setError(String(caught)))}
+          onRefreshConversations={() => refreshConversations(undefined, { selectFallback: false }).catch((caught) => setError(errorMessage(caught)))}
           isModelConfigured={modelConfigured}
         />
         {appOverlays}

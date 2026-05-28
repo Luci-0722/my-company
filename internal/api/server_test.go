@@ -279,6 +279,13 @@ func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *test
 	if duplicate.Code != http.StatusConflict {
 		t.Fatalf("duplicate create status = %d body=%s", duplicate.Code, duplicate.Body.String())
 	}
+	duplicateBody := duplicate.Body.String()
+	if !strings.Contains(duplicateBody, "团队名称已存在：支付重构团队") {
+		t.Fatalf("duplicate body = %s, want user-facing duplicate team name message", duplicateBody)
+	}
+	if strings.Contains(duplicateBody, workspace) {
+		t.Fatalf("duplicate body leaks workspace path: %s", duplicateBody)
+	}
 
 	otherWorkspace := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":          "支付重构团队",
