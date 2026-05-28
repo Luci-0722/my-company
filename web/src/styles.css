@@ -1262,6 +1262,54 @@ body.resizing-sidebar {
   white-space: nowrap;
 }
 
+.owner-setup-card {
+  align-items: end;
+}
+
+.owner-setup-main {
+  gap: 10px;
+}
+
+.owner-setup-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
+  gap: 10px;
+}
+
+.owner-setup-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.owner-setup-fields label span {
+  color: #3b2b16;
+  font-size: 12px;
+  font-weight: 950;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.owner-setup-fields input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 3px solid #0b1119;
+  background: #fff8e8;
+  color: #17202c;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  outline: 0;
+  padding: 0 10px;
+  box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%);
+}
+
+.owner-setup-fields input:focus {
+  background: #ffffff;
+  box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%), 0 0 0 3px rgb(240 180 70 / 28%);
+}
+
 .assistant-activation-actions button {
   min-height: 42px;
   border: 3px solid #0b1119;
@@ -1437,6 +1485,24 @@ body.resizing-sidebar {
   .pixel-office-onboarding-steps button {
     grid-column: 1 / -1;
     width: 100%;
+  }
+
+  .assistant-activation-panel {
+    inset: auto 14px 96px;
+  }
+
+  .assistant-activation-card {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    width: calc(100vw - 28px);
+  }
+
+  .assistant-activation-actions button {
+    width: 100%;
+  }
+
+  .owner-setup-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

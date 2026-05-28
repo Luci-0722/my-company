@@ -35,11 +35,12 @@ API：
 
 助理激活流程：
 
-1. 前端确认默认模型已配置。
-2. 调用 `POST /api/settings/company/assistant/generate`。
-3. 后端调用默认模型生成结构化 JSON 档案。
-4. 后端强制覆盖 `agentId=executive_assistant` 和 `title=董事长助理`。
-5. 后端保存档案，并创建 `kind=company` 的“董事长办公室”会话。
+1. 前端要求玩家先填写董事长称呼和职位，并通过 `PUT /api/settings/company` 锁定档案。
+2. 前端确认默认模型已配置。
+3. 调用 `POST /api/settings/company/assistant/generate`。
+4. 后端调用默认模型生成结构化 JSON 档案。
+5. 后端强制覆盖 `agentId=executive_assistant` 和 `title=董事长助理`。
+6. 后端保存档案，并创建 `kind=company` 的“董事长办公室”会话。
 
 公司级助理会话只包含一个参与者：
 
@@ -49,6 +50,8 @@ API：
 
 前端当前在像素办公室底部显示激活面板：
 
+- 董事长档案未锁定时，优先显示首次身份确认面板。
+- 董事长称呼和职位保存后不可在前端继续修改。
 - 默认模型未配置时，引导进入模型配置。
 - 默认模型已配置但助理未生成时，允许生成董事长助理。
 - 生成成功后自动选择“董事长办公室”公司级会话。

@@ -20,6 +20,7 @@ import {
   pickWorkspaceDirectory,
   rejectPermission,
   renameConversation,
+  saveCompanySettings,
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
@@ -693,6 +694,9 @@ function App() {
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [ownerDraftName, setOwnerDraftName] = useState('');
+  const [ownerDraftTitle, setOwnerDraftTitle] = useState('董事长');
+  const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
@@ -829,6 +833,14 @@ function App() {
   }, [toolPermissionMode]);
 
   useEffect(() => {
+    if (!companySettings || companySettings.owner.locked) {
+      return;
+    }
+    setOwnerDraftName(companySettings.owner.name || '');
+    setOwnerDraftTitle(companySettings.owner.title || '董事长');
+  }, [companySettings]);
+
+  useEffect(() => {
     const hasRunningRuns = Object.keys(runningRunByAgent).length > 0;
     if (!hasRunningRuns) {
       setPendingPermissions([]);
@@ -954,6 +966,35 @@ function App() {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setAssistantGenerating(false);
+    }
+  }
+
+  async function saveOwnerProfile() {
+    if (!companySettings || ownerSaving) {
+      return;
+    }
+    const nextName = ownerDraftName.trim();
+    if (!nextName) {
+      setError('请先填写董事长称呼。');
+      return;
+    }
+    setOwnerSaving(true);
+    setError(null);
+    try {
+      const nextSettings = await saveCompanySettings({
+        ...companySettings,
+        owner: {
+          ...companySettings.owner,
+          name: nextName,
+          title: ownerDraftTitle.trim() || '董事长',
+          locked: true,
+        },
+      });
+      setCompanySettings(nextSettings);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setOwnerSaving(false);
     }
   }
 
@@ -1386,11 +1427,13 @@ function App() {
   );
   const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? Object.keys(runningRunByAgent).length > 0 : Boolean(runningRunByAgent[agentSelectValue] || '');
+  const ownerLocked = Boolean(companySettings?.owner?.locked);
+  const showOwnerSetup = Boolean(companySettings && !ownerLocked);
   const assistantGenerated = Boolean(companySettings?.assistant?.generated);
   const assistantName = companySettings?.assistant?.name?.trim() || '董事长助理';
   const assistantSummary = companySettings?.assistant?.personality?.summary?.trim() || '模型配置完成后会随机生成一位董事长助理。';
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
-  const showAssistantActivation = !assistantGenerated || !assistantConversation;
+  const showAssistantActivation = Boolean(companySettings) && !showOwnerSetup && (!assistantGenerated || !assistantConversation);
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
@@ -1446,6 +1489,49 @@ function App() {
         onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(String(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
+      {showOwnerSetup && (
+        <section className="assistant-activation-panel" aria-label="董事长身份确认">
+          <form
+            className="assistant-activation-card owner-setup-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveOwnerProfile();
+            }}
+          >
+            <div className="assistant-activation-main owner-setup-main">
+              <strong>确认董事长身份</strong>
+              <p>称呼保存后不可修改，会作为公司最高身份进入董事长办公室。</p>
+              <div className="owner-setup-fields">
+                <label>
+                  <span>称呼</span>
+                  <input
+                    value={ownerDraftName}
+                    onChange={(event) => setOwnerDraftName(event.target.value)}
+                    maxLength={24}
+                    placeholder="例如：陆总"
+                    autoComplete="off"
+                  />
+                </label>
+                <label>
+                  <span>职位</span>
+                  <input
+                    value={ownerDraftTitle}
+                    onChange={(event) => setOwnerDraftTitle(event.target.value)}
+                    maxLength={16}
+                    placeholder="董事长"
+                    autoComplete="off"
+                  />
+                </label>
+              </div>
+            </div>
+            <div className="assistant-activation-actions">
+              <button type="submit" disabled={ownerSaving}>
+                {ownerSaving ? '保存中...' : '保存身份'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
       {showAssistantActivation && (
         <section className="assistant-activation-panel" aria-label="董事长助理激活">
           <div className="assistant-activation-card">
