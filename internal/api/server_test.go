@@ -70,6 +70,44 @@ func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
 	}
 }
 
+func TestCompanySettingsLockOwnerProfile(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	first := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
+		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
+		Assistant: domain.AssistantProfile{
+			AgentID:    "executive_assistant",
+			Name:       "林知夏",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+		},
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("first save status = %d body=%s", first.Code, first.Body.String())
+	}
+	var body struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, first, &body)
+	if !body.Settings.Owner.Locked || body.Settings.Assistant.Title != "董事长助理" {
+		t.Fatalf("settings = %#v", body.Settings)
+	}
+
+	second := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
+		Owner: domain.OwnerProfile{Name: "新名字", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
+		Assistant: domain.AssistantProfile{
+			AgentID:    "executive_assistant",
+			Name:       "林知夏",
+			Title:      "CEO",
+			Appearance: "assistant-01",
+		},
+	})
+	if second.Code != http.StatusBadRequest {
+		t.Fatalf("second save status = %d body=%s", second.Code, second.Body.String())
+	}
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

@@ -38,6 +38,8 @@ func (s *Server) registerPermissionRoutes(mux *http.ServeMux) {
 func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/model", s.handleCompatModelSettings)
 	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
+	mux.HandleFunc("GET /api/settings/company", s.handleCompanySettings)
+	mux.HandleFunc("PUT /api/settings/company", s.handleSaveCompanySettings)
 	mux.HandleFunc("DELETE /api/settings/model/providers/", s.handleCompatDeleteModelProvider)
 	mux.HandleFunc("GET /api/settings/proxy", s.handleCompatProxySettings)
 	mux.HandleFunc("PUT /api/settings/proxy", s.handleCompatSaveProxySettings)

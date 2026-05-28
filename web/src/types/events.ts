@@ -29,6 +29,7 @@ export type PendingPermission = {
 
 export type Conversation = {
   id: string;
+  kind?: 'team' | 'company';
   title: string;
   threadId: string;
   team: ConversationTeam;
@@ -56,6 +57,7 @@ export type ConversationAgent = {
   description?: string;
   joinedAt: string;
   appearance?: string;
+  isLeader?: boolean;
 };
 
 export type WorkspaceOption = {
@@ -158,6 +160,42 @@ export type ModelSettings = {
   providers: ProviderSettings[];
   temperature: number;
   maxOutputTokens: number;
+};
+
+export type AssistantPersonality = {
+  summary: string;
+  traits: string[];
+  speakingStyle: string;
+  workStyle: string;
+  quirks: string[];
+  boundaries: string[];
+};
+
+export type OwnerProfile = {
+  name: string;
+  title: string;
+  description: string;
+  appearance: string;
+  locked: boolean;
+};
+
+export type AssistantProfile = {
+  agentId: string;
+  name: string;
+  title: string;
+  age: number;
+  appearance: string;
+  personality: AssistantPersonality;
+  modelName: string;
+  reasoningEffort: string;
+  enabled: boolean;
+  generated: boolean;
+  raw?: Record<string, unknown>;
+};
+
+export type CompanySettings = {
+  owner: OwnerProfile;
+  assistant: AssistantProfile;
 };
 
 export type ProxySettings = {

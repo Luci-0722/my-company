@@ -2,6 +2,16 @@ package domain
 
 import "time"
 
+// ConversationKind 表示会话在公司里的职责边界。
+type ConversationKind string
+
+const (
+	// ConversationKindTeam 表示普通团队工作会话。
+	ConversationKindTeam ConversationKind = "team"
+	// ConversationKindCompany 表示董事长助理所在的公司级会话。
+	ConversationKindCompany ConversationKind = "company"
+)
+
 // ID 是领域对象通用的唯一标识类型。
 type ID string
 
@@ -67,6 +77,8 @@ type Message struct {
 type Conversation struct {
 	// ID 唯一标识这个会话。
 	ID ID `json:"id"`
+	// Kind 表示会话类型；团队工作会话和公司级助理会话使用不同通信边界。
+	Kind ConversationKind `json:"kind,omitempty"`
 	// Title 是 UI 中展示的会话名称。
 	Title string `json:"title"`
 	// ThreadID 是运行时 checkpoint 使用的可恢复执行标识。
@@ -115,6 +127,8 @@ type ConversationAgent struct {
 	Description string `json:"description,omitempty"`
 	// Appearance 是该实例在像素办公室里使用的形象。
 	Appearance string `json:"appearance,omitempty"`
+	// IsLeader 标记该实例是否是团队 leader，用于管理通道权限判断。
+	IsLeader bool `json:"isLeader,omitempty"`
 	// JoinedAt 记录该 Agent 加入会话的时间。
 	JoinedAt time.Time `json:"joinedAt"`
 }

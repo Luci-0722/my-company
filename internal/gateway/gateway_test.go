@@ -243,11 +243,83 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
+func TestDeliverManagementMessageToLeaderCrossesConversation(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "dev", "请评估需求风险", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "main" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	var notice map[string]any
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("notice is not json: %q", messages[0].Content[0].Text)
+	}
+	metadata, ok := notice["metadata"].(map[string]any)
+	if !ok || metadata["management_channel"] != true || metadata["source_conversation_id"] != "conv-company" {
+		t.Fatalf("notice metadata = %#v", notice["metadata"])
+	}
+	events := bus.Events()
+	if len(events) != 1 || events[0].ConversationID != conversation.ID {
+		t.Fatalf("events = %#v", events)
+	}
+	payload, ok := events[0].Payload.(map[string]any)
+	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "main" {
+		t.Fatalf("payload = %#v", events[0].Payload)
+	}
+}
+
+func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	seedGatewayConversation(t, ctx, mem)
+	company := seedAssistantConversation(t, ctx, mem)
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	messageID, runID, err := service.DeliverManagementMessageToAssistant(ctx, "conv-1", "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "需要董事长确认方案", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	messages, err := mem.ListMessages(ctx, company.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "assistant-1" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	events := bus.Events()
+	if len(events) != 1 || events[0].ConversationID != company.ID {
+		t.Fatalf("events = %#v", events)
+	}
+	payload, ok := events[0].Payload.(map[string]any)
+	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "assistant-1" {
+		t.Fatalf("payload = %#v", events[0].Payload)
+	}
+}
+
 func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
 	t.Helper()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID:       "conv-1",
+		Kind:     domain.ConversationKindTeam,
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
@@ -257,8 +329,28 @@ func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.Memor
 			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
 		},
 		Participants: []domain.ConversationAgent{
-			{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
+			{ID: "main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now},
 			{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	return conversation
+}
+
+func seedAssistantConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
+	t.Helper()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-company",
+		Kind:     domain.ConversationKindCompany,
+		Title:    "董事长办公室",
+		ThreadID: "thread-company",
+		Participants: []domain.ConversationAgent{
+			{ID: "assistant-1", Type: "executive_assistant", Name: "林知夏", JoinedAt: now},
 		},
 		CreatedAt: now,
 		UpdatedAt: now,

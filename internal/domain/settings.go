@@ -5,11 +5,52 @@ import "os"
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
 	Model    ModelSettings   `json:"model" yaml:"model"`
+	Company  CompanySettings `json:"company" yaml:"company"`
 	Proxy    ProxySettings   `json:"proxy" yaml:"proxy"`
 	MCP      McpSettings     `json:"mcp" yaml:"mcp"`
 	Channels ChannelSettings `json:"channels" yaml:"channels"`
 	Agents   AgentSettings   `json:"agents" yaml:"agents"`
 	Teams    TeamSettings    `json:"teams" yaml:"teams"`
+}
+
+// CompanySettings 保存公司级游戏状态。
+type CompanySettings struct {
+	Owner     OwnerProfile     `json:"owner" yaml:"owner"`
+	Assistant AssistantProfile `json:"assistant" yaml:"assistant"`
+}
+
+// OwnerProfile 保存董事长档案；首次确认后由后端锁定。
+type OwnerProfile struct {
+	Name        string `json:"name" yaml:"name"`
+	Title       string `json:"title" yaml:"title"`
+	Description string `json:"description" yaml:"description"`
+	Appearance  string `json:"appearance" yaml:"appearance"`
+	Locked      bool   `json:"locked" yaml:"locked"`
+}
+
+// AssistantProfile 保存董事长助理档案。
+type AssistantProfile struct {
+	AgentID         string                 `json:"agentId" yaml:"agentId"`
+	Name            string                 `json:"name" yaml:"name"`
+	Title           string                 `json:"title" yaml:"title"`
+	Age             int                    `json:"age" yaml:"age"`
+	Appearance      string                 `json:"appearance" yaml:"appearance"`
+	Personality     AssistantPersonality   `json:"personality" yaml:"personality"`
+	ModelName       string                 `json:"modelName" yaml:"modelName"`
+	ReasoningEffort string                 `json:"reasoningEffort" yaml:"reasoningEffort"`
+	Enabled         bool                   `json:"enabled" yaml:"enabled"`
+	Generated       bool                   `json:"generated" yaml:"generated"`
+	Raw             map[string]interface{} `json:"raw,omitempty" yaml:"raw,omitempty"`
+}
+
+// AssistantPersonality 是模型生成并持久化的助理性格档案。
+type AssistantPersonality struct {
+	Summary       string   `json:"summary" yaml:"summary"`
+	Traits        []string `json:"traits" yaml:"traits"`
+	SpeakingStyle string   `json:"speakingStyle" yaml:"speakingStyle"`
+	WorkStyle     string   `json:"workStyle" yaml:"workStyle"`
+	Quirks        []string `json:"quirks" yaml:"quirks"`
+	Boundaries    []string `json:"boundaries" yaml:"boundaries"`
 }
 
 // ModelSettings 保存模型供应商和默认模型配置。
@@ -182,6 +223,17 @@ func DefaultSettings() Settings {
 			Temperature:     0.7,
 			MaxOutputTokens: 16384,
 			Providers:       []ProviderSettings{},
+		},
+		Company: CompanySettings{
+			Owner: OwnerProfile{
+				Title:      "董事长",
+				Appearance: "style-01",
+			},
+			Assistant: AssistantProfile{
+				AgentID:    "executive_assistant",
+				Title:      "董事长助理",
+				Appearance: "assistant-01",
+			},
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},
 		MCP:   McpSettings{Servers: []McpServerSettings{}},

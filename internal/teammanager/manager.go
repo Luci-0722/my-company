@@ -96,7 +96,11 @@ func (m Manager) InitialParticipants(ctx context.Context, team domain.Conversati
 		if err != nil {
 			return nil, err
 		}
-		participants = append(participants, NewParticipant(config, participants, now))
+		participant := NewParticipant(config, participants, now)
+		if agentType == team.DefaultAgentType {
+			participant.IsLeader = true
+		}
+		participants = append(participants, participant)
 	}
 	return participants, nil
 }

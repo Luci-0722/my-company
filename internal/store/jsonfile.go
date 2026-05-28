@@ -603,6 +603,21 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Model.Providers == nil {
 		settings.Model.Providers = []domain.ProviderSettings{}
 	}
+	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
+		settings.Company.Owner.Title = defaults.Company.Owner.Title
+	}
+	if strings.TrimSpace(settings.Company.Owner.Appearance) == "" {
+		settings.Company.Owner.Appearance = defaults.Company.Owner.Appearance
+	}
+	if strings.TrimSpace(settings.Company.Assistant.AgentID) == "" {
+		settings.Company.Assistant.AgentID = defaults.Company.Assistant.AgentID
+	}
+	if strings.TrimSpace(settings.Company.Assistant.Title) == "" {
+		settings.Company.Assistant.Title = defaults.Company.Assistant.Title
+	}
+	if strings.TrimSpace(settings.Company.Assistant.Appearance) == "" {
+		settings.Company.Assistant.Appearance = defaults.Company.Assistant.Appearance
+	}
 	if settings.Proxy.NoProxy == nil {
 		settings.Proxy.NoProxy = []string{}
 	}

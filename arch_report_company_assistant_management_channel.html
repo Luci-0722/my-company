@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>董事长助理管理通道架构报告</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 32px; color: #20242a; background: #f7f8fa; }
+    main { max-width: 1080px; margin: 0 auto; background: #fff; border: 1px solid #dde2ea; border-radius: 8px; padding: 28px; }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    h2 { margin-top: 28px; font-size: 18px; border-bottom: 1px solid #e7ebf0; padding-bottom: 8px; }
+    p, li { line-height: 1.7; }
+    code { background: #eef2f7; padding: 2px 5px; border-radius: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #e1e6ee; padding: 10px; text-align: left; vertical-align: top; }
+    th { background: #f0f4f8; }
+    .diagram { background: #f8fafc; border: 1px solid #dfe6ef; border-radius: 8px; padding: 18px; overflow-x: auto; }
+    .box { fill: #ffffff; stroke: #697386; stroke-width: 1.4; rx: 6; }
+    .accent { fill: #edf7f0; stroke: #4f8f5f; }
+    .warn { fill: #fff7e8; stroke: #c88728; }
+    .line { stroke: #596579; stroke-width: 1.5; marker-end: url(#arrow); }
+    text { font-size: 13px; fill: #20242a; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>董事长助理管理通道架构报告</h1>
+  <p>本次改动建立公司级基础状态，并在不引入完整企业 IM 的前提下，实现董事长助理和团队 leader 之间的受控跨会话通信。</p>
+
+  <h2>总体说明</h2>
+  <ul>
+    <li>新增 <code>CompanySettings</code>，保存董事长档案和董事长助理档案。</li>
+    <li>新增 <code>ConversationKind</code>，区分公司级助理会话和普通团队会话。</li>
+    <li>新增 <code>ConversationAgent.IsLeader</code>，把团队 leader 作为通信权限边界。</li>
+    <li>新增 <code>send_management_message</code> 和 <code>list_team_leaders</code> 工具。</li>
+    <li>扩展 <code>gateway.Service</code>，支持管理消息跨会话投递并触发目标 Agent run。</li>
+  </ul>
+
+  <h2>新增与变更模块</h2>
+  <table>
+    <thead><tr><th>文件</th><th>变更</th></tr></thead>
+    <tbody>
+      <tr><td><code>internal/domain/settings.go</code></td><td>新增公司、董事长、董事长助理和助理性格档案结构。</td></tr>
+      <tr><td><code>internal/domain/types.go</code></td><td>新增会话类型和团队 leader 标记。</td></tr>
+      <tr><td><code>internal/gateway/gateway.go</code></td><td>新增管理消息投递到 leader 或助理的跨会话方法。</td></tr>
+      <tr><td><code>internal/tools/agent_gateway.go</code></td><td>新增管理通道工具和 leader/助理权限判断。</td></tr>
+      <tr><td><code>internal/api/handlers_settings.go</code></td><td>新增公司设置读写 API，并在后端锁定董事长档案。</td></tr>
+      <tr><td><code>web/src/types/events.ts</code></td><td>补充公司设置和 leader 字段的前端类型。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>类与方法关系</h2>
+  <div class="diagram">
+    <svg width="980" height="300" role="img" aria-label="管理消息架构图">
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#596579"></path>
+        </marker>
+      </defs>
+      <rect class="accent" x="30" y="40" width="170" height="70"></rect>
+      <text x="52" y="70">董事长助理 Agent</text>
+      <text x="52" y="92">company conversation</text>
+
+      <rect class="box" x="300" y="40" width="190" height="70"></rect>
+      <text x="326" y="70">send_management_message</text>
+      <text x="326" y="92">权限与参数校验</text>
+
+      <rect class="box" x="590" y="40" width="170" height="70"></rect>
+      <text x="624" y="70">gateway.Service</text>
+      <text x="612" y="92">跨会话投递</text>
+
+      <rect class="warn" x="820" y="40" width="140" height="70"></rect>
+      <text x="846" y="70">团队 leader</text>
+      <text x="844" y="92">team conversation</text>
+
+      <line class="line" x1="200" y1="75" x2="300" y2="75"></line>
+      <line class="line" x1="490" y1="75" x2="590" y2="75"></line>
+      <line class="line" x1="760" y1="75" x2="820" y2="75"></line>
+
+      <rect class="warn" x="30" y="190" width="170" height="70"></rect>
+      <text x="64" y="220">团队 leader</text>
+      <text x="58" y="242">team conversation</text>
+
+      <rect class="box" x="300" y="190" width="190" height="70"></rect>
+      <text x="326" y="220">send_management_message</text>
+      <text x="340" y="242">只能发给助理</text>
+
+      <rect class="box" x="590" y="190" width="170" height="70"></rect>
+      <text x="624" y="220">gateway.Service</text>
+      <text x="612" y="242">定位助理会话</text>
+
+      <rect class="accent" x="820" y="190" width="140" height="70"></rect>
+      <text x="848" y="220">董事长助理</text>
+      <text x="840" y="242">company conversation</text>
+
+      <line class="line" x1="200" y1="225" x2="300" y2="225"></line>
+      <line class="line" x1="490" y1="225" x2="590" y2="225"></line>
+      <line class="line" x1="760" y1="225" x2="820" y2="225"></line>
+    </svg>
+  </div>
+
+  <h2>数据流变化</h2>
+  <ol>
+    <li>模型调用工具 <code>send_management_message</code>。</li>
+    <li>工具判断调用者是否为董事长助理或团队 leader。</li>
+    <li>董事长助理发送时，网关按 <code>target_team_id</code> 查找团队 leader。</li>
+    <li>团队 leader 发送时，网关查找公司级助理会话。</li>
+    <li>网关给目标 Agent 写入通知消息，触发或排队目标运行时。</li>
+    <li>网关记录 <code>agent.message_delivered</code> 事件，事件 <code>scope</code> 为 <code>management</code>。</li>
+  </ol>
+</main>
+</body>
+</html>

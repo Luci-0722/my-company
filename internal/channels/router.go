@@ -212,6 +212,7 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
+		Kind:          domain.ConversationKindTeam,
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
@@ -333,6 +334,7 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
 	return domain.Conversation{
 		ID:            domain.NewID("conv"),
+		Kind:          domain.ConversationKindTeam,
 		Title:         channelConversationTitle(message),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
@@ -364,6 +366,7 @@ func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (do
 		ID:       "main",
 		Type:     "main",
 		Name:     "Main",
+		IsLeader: true,
 		JoinedAt: now,
 	}}
 	return fallbackTeam, fallbackParticipants

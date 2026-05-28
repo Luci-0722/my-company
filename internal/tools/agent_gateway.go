@@ -21,6 +21,10 @@ const (
 	ListAgentInvitedToolName = "list_agent_invited"
 	// SendMessageToolName 是向 Agent 或群聊投递消息通知的工具名。
 	SendMessageToolName = "send_message"
+	// ListTeamLeadersToolName 是列出公司里各团队 leader 的工具名。
+	ListTeamLeadersToolName = "list_team_leaders"
+	// SendManagementMessageToolName 是董事长助理与团队 leader 之间的管理通道工具名。
+	SendManagementMessageToolName = "send_management_message"
 	// ReadMessageToolName 是读取投递消息正文的工具名。
 	ReadMessageToolName = "read_message"
 	// GroupMessageTargetName 是 send_message 的群聊目标名。
@@ -186,6 +190,12 @@ type MessageGateway interface {
 	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
 }
 
+// ManagementMessageGateway 投递董事长助理和团队 leader 之间的跨会话管理消息。
+type ManagementMessageGateway interface {
+	DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetTeamID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverManagementMessageToAssistant(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+}
+
 // Spec 返回工具规格。
 func (SendMessageTool) Spec() Spec {
 	return Spec{
@@ -258,6 +268,115 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
+}
+
+// ListTeamLeadersTool 列出公司里已经创建的团队 leader。
+type ListTeamLeadersTool struct{}
+
+// Spec 返回工具规格。
+func (ListTeamLeadersTool) Spec() Spec {
+	return Spec{
+		Name:           ListTeamLeadersToolName,
+		Description:    "列出公司里当前已创建团队的 leader。董事长助理给团队传话前应先用它确认 team_id 和 leader 姓名。",
+		PermissionMode: PermissionNone,
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		},
+	}
+}
+
+// Execute 执行工具。
+func (ListTeamLeadersTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	conversations, err := exec.Store.ListConversations(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	lines := make([]string, 0)
+	for _, conversation := range conversations {
+		if conversation.Kind == domain.ConversationKindCompany {
+			continue
+		}
+		leader, ok := conversationLeader(conversation)
+		if !ok {
+			continue
+		}
+		teamName := strings.TrimSpace(conversation.Team.Name)
+		if teamName == "" {
+			teamName = conversation.Team.ID
+		}
+		lines = append(lines, fmt.Sprintf("- team_id=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_agent_id=%s; leader_type=%s", conversation.Team.ID, teamName, conversation.ID, leader.Name, leader.ID, leader.Type))
+	}
+	if len(lines) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "公司里还没有可联系的团队 leader。"}, nil
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
+// SendManagementMessageTool 允许董事长助理和团队 leader 通过管理通道传话。
+type SendManagementMessageTool struct {
+	Gateway ManagementMessageGateway
+}
+
+// Spec 返回工具规格。
+func (SendManagementMessageTool) Spec() Spec {
+	return Spec{
+		Name:           SendManagementMessageToolName,
+		Description:    "董事长助理与团队 leader 之间的管理通道。董事长助理可发给指定 team_id 的 leader；团队 leader 可发给董事长助理。普通员工不可使用。",
+		PermissionMode: PermissionNone,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"target_team_id": map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队 ID。团队 leader 回复助理时可省略。"},
+				"content":        map[string]any{"type": "string", "description": "要传达的管理消息正文。"},
+				"need_reply":     map[string]any{"type": "boolean", "description": "是否需要对方回复。该值会作为消息元信息传递给对方。"},
+			},
+			"required": []string{"content"},
+		},
+	}
+}
+
+// Execute 执行工具。
+func (t SendManagementMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
+	if content == "" {
+		return domain.ToolResult{}, fmt.Errorf("content is required")
+	}
+	if t.Gateway == nil {
+		return domain.ToolResult{}, fmt.Errorf("missing management message gateway")
+	}
+	settings, err := exec.Store.GetSettings(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	metadata := agentMessageMetadata(exec.Call.Arguments)
+	if isAssistantActor(exec, settings) {
+		targetTeamID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_team_id", "targetTeamId", "team_id", "teamId"))
+		if targetTeamID == "" {
+			return domain.ToolResult{}, fmt.Errorf("target_team_id is required when assistant sends a management message")
+		}
+		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToLeader(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetTeamID, content, metadata, exec.ToolPermissionMode)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		summary := fmt.Sprintf("已发送给团队 %s 的 leader，message_id=%s", targetTeamID, messageID)
+		if startedRunID != "" {
+			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
+		}
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
+	}
+	if isLeaderActor(exec) {
+		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToAssistant(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		summary := fmt.Sprintf("已发送给董事长助理，message_id=%s", messageID)
+		if startedRunID != "" {
+			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
+		}
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
+	}
+	return domain.ToolResult{}, fmt.Errorf("只有董事长助理和团队 leader 可以使用管理通道")
 }
 
 // ReadMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
@@ -403,11 +522,50 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 	if err != nil {
 		return conversation, err
 	}
-	conversation.Participants = []domain.ConversationAgent{teammanager.NewParticipant(config, nil, conversation.CreatedAt)}
+	participant := teammanager.NewParticipant(config, nil, conversation.CreatedAt)
+	participant.IsLeader = true
+	conversation.Participants = []domain.ConversationAgent{participant}
 	if err := exec.Store.UpdateConversation(ctx, conversation); err != nil {
 		return conversation, err
 	}
 	return conversation, nil
+}
+
+func conversationLeader(conversation domain.Conversation) (domain.ConversationAgent, bool) {
+	for _, participant := range conversation.Participants {
+		if participant.IsLeader {
+			return participant, true
+		}
+	}
+	if len(conversation.Participants) > 0 {
+		return conversation.Participants[0], true
+	}
+	return domain.ConversationAgent{}, false
+}
+
+func isLeaderActor(exec Execution) bool {
+	for _, participant := range exec.Conversation.Participants {
+		if participant.ID == exec.AgentConfig.ID {
+			return participant.IsLeader
+		}
+	}
+	return false
+}
+
+func isAssistantActor(exec Execution, settings domain.Settings) bool {
+	assistantID := strings.TrimSpace(settings.Company.Assistant.AgentID)
+	if assistantID == "" {
+		assistantID = "executive_assistant"
+	}
+	if exec.AgentConfig.ID == assistantID {
+		return true
+	}
+	for _, participant := range exec.Conversation.Participants {
+		if participant.ID == exec.AgentConfig.ID && participant.Type == assistantID {
+			return true
+		}
+	}
+	return exec.Conversation.Kind == domain.ConversationKindCompany
 }
 
 func findConversationAgent(agents []domain.ConversationAgent, value string) (domain.ConversationAgent, bool) {

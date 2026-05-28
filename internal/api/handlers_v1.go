@@ -39,6 +39,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 	}
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
+		Kind:          domain.ConversationKindTeam,
 		Title:         defaultString(req.Title, conversationTeam.Name),
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,

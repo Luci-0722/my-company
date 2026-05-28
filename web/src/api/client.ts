@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -49,6 +49,19 @@ export async function loadTeamSettings(): Promise<TeamSettings> {
 
 export async function saveTeamSettings(settings: TeamSettings): Promise<TeamSettings> {
   const payload = await request<{ settings: TeamSettings }>('/api/settings/teams', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+  return payload.settings;
+}
+
+export async function loadCompanySettings(): Promise<CompanySettings> {
+  const payload = await request<{ settings: CompanySettings }>('/api/settings/company');
+  return payload.settings;
+}
+
+export async function saveCompanySettings(settings: CompanySettings): Promise<CompanySettings> {
+  const payload = await request<{ settings: CompanySettings }>('/api/settings/company', {
     method: 'PUT',
     body: JSON.stringify(settings),
   });

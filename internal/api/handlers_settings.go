@@ -21,6 +21,61 @@ func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
+func (s *Server) handleCompanySettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
+}
+
+func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Request) {
+	var req domain.CompanySettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	req.Owner.Name = strings.TrimSpace(req.Owner.Name)
+	req.Owner.Title = strings.TrimSpace(req.Owner.Title)
+	req.Owner.Description = strings.TrimSpace(req.Owner.Description)
+	req.Owner.Appearance = strings.TrimSpace(req.Owner.Appearance)
+	req.Assistant.AgentID = strings.TrimSpace(req.Assistant.AgentID)
+	req.Assistant.Name = strings.TrimSpace(req.Assistant.Name)
+	req.Assistant.Title = strings.TrimSpace(req.Assistant.Title)
+	req.Assistant.Appearance = strings.TrimSpace(req.Assistant.Appearance)
+	req.Assistant.ModelName = strings.TrimSpace(req.Assistant.ModelName)
+	req.Assistant.ReasoningEffort = normalizeReasoningEffort(req.Assistant.ReasoningEffort)
+	if req.Owner.Title == "" {
+		req.Owner.Title = "董事长"
+	}
+	if req.Owner.Appearance == "" {
+		req.Owner.Appearance = "style-01"
+	}
+	if req.Assistant.AgentID == "" {
+		req.Assistant.AgentID = "executive_assistant"
+	}
+	req.Assistant.Title = "董事长助理"
+	if req.Assistant.Appearance == "" {
+		req.Assistant.Appearance = "assistant-01"
+	}
+	if req.Owner.Name != "" {
+		req.Owner.Locked = true
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if settings.Company.Owner.Locked && !sameOwnerProfile(settings.Company.Owner, req.Owner) {
+			return domain.Settings{}, fmt.Errorf("董事长档案已锁定，不能修改")
+		}
+		settings.Company = req
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
+}
+
 func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
 	if err != nil {
@@ -397,6 +452,13 @@ func normalizeReasoningEffort(value string) string {
 	default:
 		return ""
 	}
+}
+
+func sameOwnerProfile(left domain.OwnerProfile, right domain.OwnerProfile) bool {
+	return strings.TrimSpace(left.Name) == strings.TrimSpace(right.Name) &&
+		strings.TrimSpace(left.Title) == strings.TrimSpace(right.Title) &&
+		strings.TrimSpace(left.Description) == strings.TrimSpace(right.Description) &&
+		strings.TrimSpace(left.Appearance) == strings.TrimSpace(right.Appearance)
 }
 
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {
