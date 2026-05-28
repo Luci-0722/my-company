@@ -290,7 +290,12 @@ function ChatTab({
           <strong>{groupSelected ? '团队群聊' : activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
           <span>{groupSelected ? `${agents.length} 位成员` : activeAgent ? agentRole(activeAgent) : '未选择员工'}</span>
         </header>
-        <ChatTimeline items={visibleItems} scrollToBottomKey={scrollToBottomKey} />
+        <ChatTimeline
+          agents={agents}
+          items={visibleItems}
+          selectedAgentId={selectedAgentId}
+          scrollToBottomKey={scrollToBottomKey}
+        />
         <Composer
           disabled={!conversation}
           running={!groupSelected && activeAgentRunning}

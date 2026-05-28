@@ -2,26 +2,34 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import type { ImageAttachment, TimelineItem } from '../types/events';
+import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
 import { FileChangeCard } from './FileChangeCard';
 import { SelfReviewCard } from './SelfReviewCard';
 import { ToolCallCard } from './ToolCallCard';
 
 type Props = {
   items: TimelineItem[];
+  agents?: ConversationAgent[];
+  selectedAgentId?: string;
   scrollToBottomKey?: string | number | null;
 };
 
 const BOTTOM_THRESHOLD = 16;
 
-function roleLabel(role: 'user' | 'assistant' | 'system') {
+function agentLabel(agent: ConversationAgent | undefined) {
+  return agent?.name?.trim() || agent?.id || '';
+}
+
+function roleLabel(role: 'user' | 'assistant' | 'system', agentId: string | undefined, agents: ConversationAgent[], selectedAgentId: string | undefined) {
   if (role === 'user') {
     return '我';
   }
   if (role === 'system') {
     return '系统';
   }
-  return 'Agent';
+  return agentLabel(agents.find((agent) => agent.id === agentId))
+    || agentLabel(agents.find((agent) => agent.id === selectedAgentId))
+    || 'Agent';
 }
 
 function isAtBottom(element: HTMLDivElement) {
@@ -46,6 +54,7 @@ function canMergeAssistantMessage(left: TimelineItem | undefined, right: Timelin
     right.role === 'assistant' &&
     left.runId &&
     left.runId === right.runId &&
+    left.agentId === right.agentId &&
     !left.attachments?.length &&
     !right.attachments?.length,
   );
@@ -108,7 +117,7 @@ function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachme
   );
 }
 
-export function ChatTimeline({ items, scrollToBottomKey }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
@@ -156,7 +165,7 @@ export function ChatTimeline({ items, scrollToBottomKey }: Props) {
             const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
             return (
               <div className={`message ${item.role}`} key={item.id}>
-                <div className="message-role">{roleLabel(item.role)}</div>
+                <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
                 {item.attachments && item.attachments.length > 0 && (
                   <div className="message-attachments">
                     {item.attachments.map((attachment, index) => (
