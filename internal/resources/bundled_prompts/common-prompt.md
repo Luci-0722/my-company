@@ -39,7 +39,7 @@
 
 需要了解可邀请的 Agent 类型时，调用 `list_agent_types`。
 
-需要查看当前团队里已经邀请的 Agent 实例时，调用 `list_agent_invited`。
+需要查看当前团队里已经招聘的员工时，调用 `list_employees`；需要先确认可查询岗位或权限角色时，调用 `list_positions`。
 
 ## 消息可见性
 

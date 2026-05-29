@@ -30,11 +30,9 @@ const (
 var settingsToolNames = []string{
 	"invite_agent",
 	"list_agent_types",
-	"list_agent_invited",
 	"list_positions",
 	"list_employees",
 	"send_message",
-	"send_management_message",
 	"read_message",
 	"read",
 	"write",

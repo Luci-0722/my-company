@@ -1072,7 +1072,7 @@ description: 只读探索代码库。
 	toolsResponse := httptest.NewRecorder()
 	toolsRequest := httptest.NewRequest(http.MethodGet, "/api/tools", nil)
 	handler.ServeHTTP(toolsResponse, toolsRequest)
-	if toolsResponse.Code != http.StatusOK || !strings.Contains(toolsResponse.Body.String(), `"name":"list_agent_types"`) || !strings.Contains(toolsResponse.Body.String(), `"name":"list_agent_invited"`) || strings.Contains(toolsResponse.Body.String(), `"name":"list_agents"`) {
+	if toolsResponse.Code != http.StatusOK || !strings.Contains(toolsResponse.Body.String(), `"name":"list_agent_types"`) || !strings.Contains(toolsResponse.Body.String(), `"name":"list_employees"`) || strings.Contains(toolsResponse.Body.String(), `"name":"list_agents"`) {
 		t.Fatalf("tools status = %d body=%s", toolsResponse.Code, toolsResponse.Body.String())
 	}
 

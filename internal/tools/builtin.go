@@ -15,12 +15,9 @@ func Builtins() []Tool {
 	return []Tool{
 		InviteAgentTool{},
 		ListAgentTypesTool{},
-		ListAgentInvitedTool{},
 		SendMessageTool{},
 		ListPositionsTool{},
 		ListEmployeesTool{},
-		ListTeamLeadersTool{},
-		SendManagementMessageTool{},
 		ReadMessageTool{},
 		ReadTool{},
 		WriteTool{},

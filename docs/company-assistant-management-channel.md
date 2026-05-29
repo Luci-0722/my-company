@@ -80,6 +80,6 @@ API：
 2. 网关按工号定位目标员工、目标会话和目标 Agent。
 3. 给目标 Agent 追加一条公司消息通知。
 4. 如果目标 Agent 空闲，则触发目标 Agent run；如果正在运行，则进入 inbox。
-5. 记录 `agent.message_delivered` 事件，`scope=management`。
+5. 记录 `agent.message_delivered` 事件，`scope=company`。
 
 公司消息事件仍由 `read_message` 读取完整正文，避免把完整消息直接塞进通知里。

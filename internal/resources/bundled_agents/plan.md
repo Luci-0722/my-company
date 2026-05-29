@@ -4,7 +4,8 @@ description: 软件架构师子代理，用于设计实施方案。当需要规�
 tools:
   - invite_agent
   - list_agent_types
-  - list_agent_invited
+  - list_positions
+  - list_employees
   - send_message
   - read_message
   - read

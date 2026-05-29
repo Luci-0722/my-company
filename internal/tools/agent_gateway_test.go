@@ -13,12 +13,15 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
+func TestInviteAgentAndListEmployeesShowsRecruitedAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	exec := Execution{
@@ -42,11 +45,11 @@ func TestInviteAgentAndListInvitedConversationAgents(t *testing.T) {
 		t.Fatalf("invite system messages = %#v", messages)
 	}
 
-	listResult, err := ListAgentInvitedTool{}.Execute(ctx, withCall(exec, "call-list", ListAgentInvitedToolName, map[string]any{}))
+	listResult, err := ListEmployeesTool{}.Execute(ctx, withCall(exec, "call-list", ListEmployeesToolName, map[string]any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"name=Main; type=main", "type=explorer"} {
+	for _, want := range []string{"name=Main", "title=Explorer"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}

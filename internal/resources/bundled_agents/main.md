@@ -4,7 +4,6 @@ description: 默认对话 Agent，负责帮助用户完成软件工程任务。
 tools:
   - invite_agent
   - list_agent_types
-  - list_agent_invited
   - list_positions
   - list_employees
   - send_message

@@ -195,7 +195,7 @@ func TestNormalizeSettingsRemovesLegacyToolAliases(t *testing.T) {
 	if containsString(plan.Toolbox.Tools, "list_agents") || containsString(plan.Toolbox.Tools, "read_file") || containsString(plan.Toolbox.Tools, "shell") {
 		t.Fatalf("legacy aliases should be removed: %#v", plan.Toolbox.Tools)
 	}
-	if !containsString(plan.Toolbox.Tools, "list_agent_types") || !containsString(plan.Toolbox.Tools, "list_agent_invited") || !containsString(plan.Toolbox.Tools, "read") || !containsString(plan.Toolbox.Tools, "bash") {
+	if !containsString(plan.Toolbox.Tools, "list_agent_types") || !containsString(plan.Toolbox.Tools, "list_employees") || !containsString(plan.Toolbox.Tools, "read") || !containsString(plan.Toolbox.Tools, "bash") {
 		t.Fatalf("builtin defaults should fill current tool names: %#v", plan.Toolbox.Tools)
 	}
 }

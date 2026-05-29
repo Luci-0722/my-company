@@ -20,18 +20,12 @@ const (
 	InviteAgentToolName = "invite_agent"
 	// ListAgentTypesToolName 是列出可邀请 Agent 类型的工具名。
 	ListAgentTypesToolName = "list_agent_types"
-	// ListAgentInvitedToolName 是查看当前团队已邀请 Agent 实例的工具名。
-	ListAgentInvitedToolName = "list_agent_invited"
 	// SendMessageToolName 是向 Agent 或群聊投递消息通知的工具名。
 	SendMessageToolName = "send_message"
-	// ListTeamLeadersToolName 是列出公司里各团队 leader 的工具名。
-	ListTeamLeadersToolName = "list_team_leaders"
 	// ListEmployeesToolName 是列出当前 Agent 可联系员工的工具名。
 	ListEmployeesToolName = "list_employees"
 	// ListPositionsToolName 是列出当前 Agent 可查询岗位的工具名。
 	ListPositionsToolName = "list_positions"
-	// SendManagementMessageToolName 是董事长助理与团队 leader 之间的管理通道工具名。
-	SendManagementMessageToolName = "send_management_message"
 	// ReadMessageToolName 是读取投递消息正文的工具名。
 	ReadMessageToolName = "read_message"
 	// GroupMessageTargetName 是 send_message 的群聊目标名。
@@ -154,47 +148,6 @@ func (ListAgentTypesTool) Execute(ctx context.Context, exec Execution) (domain.T
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// ListAgentInvitedTool 列出当前会话里已经加入的 Agent。
-type ListAgentInvitedTool struct{}
-
-// Spec 返回工具规格。
-func (ListAgentInvitedTool) Spec() Spec {
-	return Spec{
-		Name:           ListAgentInvitedToolName,
-		Description:    "列出当前会话里已经加入的 Agent，包含姓名、类型和描述。给其他 Agent 发消息前先用它确认目标姓名。",
-		PermissionMode: PermissionNone,
-		Parameters: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{},
-		},
-	}
-}
-
-// Execute 执行工具。
-func (ListAgentInvitedTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	conversation, err = ensureConversationParticipants(ctx, exec, conversation)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	if len(conversation.Participants) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前团队里没有 Agent。"}, nil
-	}
-	lines := make([]string, 0, len(conversation.Participants))
-	for _, agent := range conversation.Participants {
-		description := strings.TrimSpace(agent.Description)
-		if description != "" {
-			lines = append(lines, fmt.Sprintf("- name=%s; type=%s; description=%s", agent.Name, agent.Type, description))
-		} else {
-			lines = append(lines, fmt.Sprintf("- name=%s; type=%s", agent.Name, agent.Type))
-		}
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
-}
-
 // SendMessageTool 向同一会话中的另一个 Agent 或群聊投递消息通知。
 type SendMessageTool struct {
 	Gateway MessageGateway
@@ -204,12 +157,6 @@ type SendMessageTool struct {
 type MessageGateway interface {
 	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
-}
-
-// ManagementMessageGateway 投递董事长助理和团队 leader 之间的跨会话管理消息。
-type ManagementMessageGateway interface {
-	DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetWorkspacePath string, targetTeamName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
-	DeliverManagementMessageToAssistant(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
 // CompanyMessageGateway 按公司员工工号投递跨团队消息。
@@ -435,120 +382,6 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// ListTeamLeadersTool 列出公司里已经创建的团队 leader。
-type ListTeamLeadersTool struct{}
-
-// Spec 返回工具规格。
-func (ListTeamLeadersTool) Spec() Spec {
-	return Spec{
-		Name:           ListTeamLeadersToolName,
-		Description:    "列出公司里当前已创建团队的 leader。董事长助理给团队传话前应先用它确认 workspace_path 和 team_name。",
-		PermissionMode: PermissionNone,
-		Parameters: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{},
-		},
-	}
-}
-
-// Execute 执行工具。
-func (ListTeamLeadersTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	conversations, err := exec.Store.ListConversations(ctx)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	lines := make([]string, 0)
-	for _, conversation := range conversations {
-		if conversation.Kind == domain.ConversationKindCompany {
-			continue
-		}
-		leader, ok := conversationLeader(conversation)
-		if !ok {
-			continue
-		}
-		teamName := strings.TrimSpace(conversation.Team.Name)
-		if teamName == "" {
-			teamName = conversation.Team.ID
-		}
-		lines = append(lines, fmt.Sprintf("- workspace_path=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_employee_id=%s; leader_agent_id=%s; leader_type=%s", conversation.WorkspacePath, teamName, conversation.ID, leader.Name, leader.EmployeeID, leader.ID, leader.Type))
-	}
-	if len(lines) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "公司里还没有可联系的团队 leader。"}, nil
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
-}
-
-// SendManagementMessageTool 允许董事长助理和团队 leader 通过管理通道传话。
-type SendManagementMessageTool struct {
-	Gateway ManagementMessageGateway
-}
-
-// Spec 返回工具规格。
-func (SendManagementMessageTool) Spec() Spec {
-	return Spec{
-		Name:           SendManagementMessageToolName,
-		Description:    "董事长助理与团队 leader 之间的管理通道。董事长助理可按项目路径和团队名称发给指定团队的 leader；团队 leader 可发给董事长助理。普通员工不可使用。",
-		PermissionMode: PermissionNone,
-		Parameters: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"target_workspace_path": map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队所在项目路径。团队 leader 回复助理时可省略。"},
-				"target_team_name":      map[string]any{"type": "string", "description": "董事长助理发送时必填，目标团队名称。团队 leader 回复助理时可省略。"},
-				"content":               map[string]any{"type": "string", "description": "要传达的管理消息正文。"},
-				"need_reply":            map[string]any{"type": "boolean", "description": "是否需要对方回复。该值会作为消息元信息传递给对方。"},
-			},
-			"required": []string{"content"},
-		},
-	}
-}
-
-// Execute 执行工具。
-func (t SendManagementMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
-	if content == "" {
-		return domain.ToolResult{}, fmt.Errorf("content is required")
-	}
-	if t.Gateway == nil {
-		return domain.ToolResult{}, fmt.Errorf("missing management message gateway")
-	}
-	settings, err := exec.Store.GetSettings(ctx)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	metadata := agentMessageMetadata(exec.Call.Arguments)
-	if isAssistantActor(exec, settings) {
-		targetWorkspacePath := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_workspace_path", "targetWorkspacePath", "workspace_path", "workspacePath"))
-		targetTeamName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_team_name", "targetTeamName", "team_name", "teamName"))
-		if targetWorkspacePath == "" {
-			return domain.ToolResult{}, fmt.Errorf("target_workspace_path is required when assistant sends a management message")
-		}
-		if targetTeamName == "" {
-			return domain.ToolResult{}, fmt.Errorf("target_team_name is required when assistant sends a management message")
-		}
-		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToLeader(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetWorkspacePath, targetTeamName, content, metadata, exec.ToolPermissionMode)
-		if err != nil {
-			return domain.ToolResult{}, err
-		}
-		summary := fmt.Sprintf("已发送给项目 %s 的团队 %s leader，message_id=%s", targetWorkspacePath, targetTeamName, messageID)
-		if startedRunID != "" {
-			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
-		}
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
-	}
-	if isLeaderActor(exec) {
-		messageID, startedRunID, err := t.Gateway.DeliverManagementMessageToAssistant(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
-		if err != nil {
-			return domain.ToolResult{}, err
-		}
-		summary := fmt.Sprintf("已发送给董事长助理，message_id=%s", messageID)
-		if startedRunID != "" {
-			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
-		}
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
-	}
-	return domain.ToolResult{}, fmt.Errorf("只有董事长助理和团队 leader 可以使用管理通道")
-}
-
 // ReadMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
 type ReadMessageTool struct{}
 
@@ -708,43 +541,6 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 		return conversation, err
 	}
 	return conversation, nil
-}
-
-func conversationLeader(conversation domain.Conversation) (domain.ConversationAgent, bool) {
-	for _, participant := range conversation.Participants {
-		if participant.IsLeader {
-			return participant, true
-		}
-	}
-	if len(conversation.Participants) > 0 {
-		return conversation.Participants[0], true
-	}
-	return domain.ConversationAgent{}, false
-}
-
-func isLeaderActor(exec Execution) bool {
-	for _, participant := range exec.Conversation.Participants {
-		if participant.ID == exec.AgentConfig.ID {
-			return participant.IsLeader
-		}
-	}
-	return false
-}
-
-func isAssistantActor(exec Execution, settings domain.Settings) bool {
-	assistantID := strings.TrimSpace(settings.Company.Assistant.AgentID)
-	if assistantID == "" {
-		assistantID = "executive_assistant"
-	}
-	if exec.AgentConfig.ID == assistantID {
-		return true
-	}
-	for _, participant := range exec.Conversation.Participants {
-		if participant.ID == exec.AgentConfig.ID && participant.Type == assistantID {
-			return true
-		}
-	}
-	return exec.Conversation.Kind == domain.ConversationKindCompany
 }
 
 func currentEmployee(ctx context.Context, st store.Store, conversation domain.Conversation, agentID string) (domain.Employee, bool) {

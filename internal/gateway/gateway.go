@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -238,40 +237,6 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	return groupMessageID, startedRunIDs, nil
 }
 
-// DeliverManagementMessageToLeader 将董事长助理的管理消息投递给指定项目里的团队 leader。
-func (s *Service) DeliverManagementMessageToLeader(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetWorkspacePath string, targetTeamName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
-	targetWorkspacePath = strings.TrimSpace(targetWorkspacePath)
-	targetTeamName = strings.TrimSpace(targetTeamName)
-	content = strings.TrimSpace(content)
-	if targetWorkspacePath == "" {
-		return "", "", fmt.Errorf("target_workspace_path is required")
-	}
-	if targetTeamName == "" {
-		return "", "", fmt.Errorf("target_team_name is required")
-	}
-	if content == "" {
-		return "", "", fmt.Errorf("content is required")
-	}
-	conversation, leader, err := s.findTeamLeaderConversation(ctx, targetWorkspacePath, targetTeamName)
-	if err != nil {
-		return "", "", err
-	}
-	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, conversation, leader, content, metadata, toolPermissionMode)
-}
-
-// DeliverManagementMessageToAssistant 将团队 leader 的管理消息投递给董事长助理。
-func (s *Service) DeliverManagementMessageToAssistant(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
-	content = strings.TrimSpace(content)
-	if content == "" {
-		return "", "", fmt.Errorf("content is required")
-	}
-	conversation, assistant, err := s.findAssistantConversation(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, conversation, assistant, content, metadata, toolPermissionMode)
-}
-
 // DeliverCompanyMessageToEmployee 按员工工号和姓名投递公司消息，并执行跨团队权限检查。
 func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	content = strings.TrimSpace(content)
@@ -322,10 +287,10 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	companyMetadata["source_employee_id"] = string(sourceEmployee.ID)
 	companyMetadata["target_employee_id"] = string(targetEmployee.ID)
 	companyMetadata["target_employee_name"] = targetEmployee.Name
-	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
+	return s.deliverCompanyMessage(ctx, sourceConversationID, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
 }
 
-func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
 	}
@@ -333,13 +298,13 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 	if sourceName == "" {
 		sourceName = fromAgent.ID
 	}
-	managementMetadata := cloneMetadata(metadata)
-	if managementMetadata == nil {
-		managementMetadata = map[string]any{}
+	companyMetadata := cloneMetadata(metadata)
+	if companyMetadata == nil {
+		companyMetadata = map[string]any{}
 	}
-	managementMetadata["management_channel"] = true
+	companyMetadata["company_channel"] = true
 	if sourceConversationID != "" {
-		managementMetadata["source_conversation_id"] = string(sourceConversationID)
+		companyMetadata["source_conversation_id"] = string(sourceConversationID)
 	}
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
@@ -351,7 +316,7 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, managementMetadata),
+		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, companyMetadata),
 	}}
 	noticeContent := message.Content[0].Text
 	eventRunID, active := s.activeRunID(ctx, targetConversation.ID, target.ID)
@@ -380,7 +345,7 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 	if eventRunID == "" {
 		eventRunID = sourceRunID
 	}
-	if err := s.publishManagementMessageDelivered(ctx, targetConversation.ID, eventRunID, fromAgent, target, message.ID, content, noticeContent, managementMetadata); err != nil {
+	if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, eventRunID, fromAgent, target, message.ID, content, noticeContent, companyMetadata); err != nil {
 		return "", "", err
 	}
 	return message.ID, startedRunID, nil
@@ -430,83 +395,6 @@ func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
 
 func employeeNameMatches(stored string, provided string) bool {
 	return strings.EqualFold(strings.TrimSpace(stored), strings.TrimSpace(provided))
-}
-
-func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath string, teamName string) (domain.Conversation, domain.ConversationAgent, error) {
-	conversations, err := s.Store.ListConversations(ctx)
-	if err != nil {
-		return domain.Conversation{}, domain.ConversationAgent{}, err
-	}
-	for _, conversation := range conversations {
-		if conversation.Kind == domain.ConversationKindCompany {
-			continue
-		}
-		if !managementWorkspaceMatches(conversation.WorkspacePath, workspacePath) || !managementTeamMatches(conversation.Team, teamName) {
-			continue
-		}
-		if leader, ok := conversationLeader(conversation); ok {
-			return conversation, leader, nil
-		}
-	}
-	return domain.Conversation{}, domain.ConversationAgent{}, fmt.Errorf("team leader not found: %s/%s", workspacePath, teamName)
-}
-
-func managementWorkspaceMatches(conversationWorkspacePath string, targetWorkspacePath string) bool {
-	conversationPath := normalizeManagementPath(conversationWorkspacePath)
-	targetPath := normalizeManagementPath(targetWorkspacePath)
-	if conversationPath == "" || targetPath == "" {
-		return false
-	}
-	if conversationPath == targetPath {
-		return true
-	}
-	return filepath.Base(conversationPath) == targetPath || filepath.Base(targetPath) == filepath.Base(conversationPath)
-}
-
-func managementTeamMatches(team domain.ConversationTeam, targetTeamName string) bool {
-	target := normalizeManagementLabel(targetTeamName)
-	if target == "" {
-		return false
-	}
-	return normalizeManagementLabel(team.Name) == target || normalizeManagementLabel(team.ID) == target
-}
-
-func normalizeManagementPath(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-	return filepath.Clean(value)
-}
-
-func normalizeManagementLabel(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
-}
-
-func (s *Service) findAssistantConversation(ctx context.Context) (domain.Conversation, domain.ConversationAgent, error) {
-	settings, err := s.Store.GetSettings(ctx)
-	if err != nil {
-		return domain.Conversation{}, domain.ConversationAgent{}, err
-	}
-	assistantID := strings.TrimSpace(settings.Company.Assistant.AgentID)
-	if assistantID == "" {
-		assistantID = "executive_assistant"
-	}
-	conversations, err := s.Store.ListConversations(ctx)
-	if err != nil {
-		return domain.Conversation{}, domain.ConversationAgent{}, err
-	}
-	for _, conversation := range conversations {
-		if conversation.Kind != domain.ConversationKindCompany {
-			continue
-		}
-		for _, participant := range conversation.Participants {
-			if participant.ID == assistantID || participant.Type == assistantID {
-				return conversation, participant, nil
-			}
-		}
-	}
-	return domain.Conversation{}, domain.ConversationAgent{}, fmt.Errorf("董事长助理会话尚未创建")
 }
 
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
@@ -660,13 +548,13 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
-func (s *Service) publishManagementMessageDelivered(ctx context.Context, conversationID domain.ID, runID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
+func (s *Service) publishCompanyMessageDelivered(ctx context.Context, conversationID domain.ID, runID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	sourceName := fromAgent.Name
 	if sourceName == "" {
 		sourceName = fromAgent.ID
 	}
 	payload := map[string]any{
-		"scope":         "management",
+		"scope":         "company",
 		"messageId":     messageID,
 		"fromAgentId":   fromAgent.ID,
 		"fromAgentName": sourceName,
@@ -846,18 +734,6 @@ func findConversationAgent(agents []domain.ConversationAgent, id string) (domain
 		if agent.ID == id {
 			return agent, true
 		}
-	}
-	return domain.ConversationAgent{}, false
-}
-
-func conversationLeader(conversation domain.Conversation) (domain.ConversationAgent, bool) {
-	for _, agent := range conversation.Participants {
-		if agent.IsLeader {
-			return agent, true
-		}
-	}
-	if len(conversation.Participants) > 0 {
-		return conversation.Participants[0], true
 	}
 	return domain.ConversationAgent{}, false
 }

@@ -69,39 +69,20 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 
 }
 
-func TestDefaultAgentsDoNotExposeLegacyManagementMessageTool(t *testing.T) {
-	for _, agent := range DefaultAgentConfigs() {
-		if containsString(agent.Toolbox.Tools, "send_management_message") {
-			t.Fatalf("%s should use send_message instead of send_management_message", agent.ID)
-		}
-	}
-}
-
-func TestMainAndExecutiveAssistantEnableEmployeeDirectoryTool(t *testing.T) {
+func TestDefaultAgentsUseEmployeeDirectoryTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
 		hasTool := containsString(agent.Toolbox.Tools, "list_employees")
 		hasPositionTool := containsString(agent.Toolbox.Tools, "list_positions")
-		switch agent.ID {
-		case "main", "executive_assistant":
-			if !hasTool || !hasPositionTool {
-				t.Fatalf("%s should enable employee directory tools", agent.ID)
-			}
-		default:
-			if hasTool || hasPositionTool {
-				t.Fatalf("%s should not enable employee directory tools", agent.ID)
-			}
+		if !hasTool || !hasPositionTool {
+			t.Fatalf("%s should enable employee directory tools", agent.ID)
 		}
 	}
 }
 
-func TestMainAndExecutiveAssistantEnableCompanyMessageTool(t *testing.T) {
+func TestDefaultAgentsEnableCompanyMessageTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
-		hasTool := containsString(agent.Toolbox.Tools, "send_message")
-		switch agent.ID {
-		case "main", "executive_assistant":
-			if !hasTool {
-				t.Fatalf("%s should enable company message tool", agent.ID)
-			}
+		if !containsString(agent.Toolbox.Tools, "send_message") {
+			t.Fatalf("%s should enable company message tool", agent.ID)
 		}
 	}
 }

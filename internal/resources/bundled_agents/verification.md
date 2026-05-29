@@ -4,7 +4,8 @@ description: 验证子代理，用于检查实现是否满足要求、运行测�
 tools:
   - invite_agent
   - list_agent_types
-  - list_agent_invited
+  - list_positions
+  - list_employees
   - send_message
   - read_message
   - read

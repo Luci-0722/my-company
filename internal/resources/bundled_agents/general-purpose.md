@@ -4,7 +4,8 @@ description: 通用子代理，用于处理复杂但不需要特殊角色的任�
 tools:
   - invite_agent
   - list_agent_types
-  - list_agent_invited
+  - list_positions
+  - list_employees
   - send_message
   - read_message
   - read

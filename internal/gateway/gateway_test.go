@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -244,136 +243,6 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
-func TestDeliverManagementMessageToLeaderCrossesConversation(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation := seedGatewayConversation(t, ctx, mem)
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
-
-	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "/tmp/project", "开发团队", "请评估需求风险", map[string]any{"need_reply": true}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messageID == "" || runID == "" {
-		t.Fatalf("messageID=%s runID=%s", messageID, runID)
-	}
-	messages, err := mem.ListMessages(ctx, conversation.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 1 || messages[0].AgentID != "main" {
-		t.Fatalf("messages = %#v", messages)
-	}
-	var notice map[string]any
-	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
-		t.Fatalf("notice is not json: %q", messages[0].Content[0].Text)
-	}
-	metadata, ok := notice["metadata"].(map[string]any)
-	if !ok || metadata["management_channel"] != true || metadata["source_conversation_id"] != "conv-company" {
-		t.Fatalf("notice metadata = %#v", notice["metadata"])
-	}
-	events := bus.Events()
-	if len(events) != 1 || events[0].ConversationID != conversation.ID {
-		t.Fatalf("events = %#v", events)
-	}
-	payload, ok := events[0].Payload.(map[string]any)
-	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "main" {
-		t.Fatalf("payload = %#v", events[0].Payload)
-	}
-}
-
-func TestDeliverManagementMessageToLeaderAcceptsProjectDirectoryName(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation := seedGatewayConversation(t, ctx, mem)
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
-
-	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "project", "dev", "同步一下进度", nil, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messageID == "" || runID == "" {
-		t.Fatalf("messageID=%s runID=%s", messageID, runID)
-	}
-	messages, err := mem.ListMessages(ctx, conversation.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 1 || messages[0].AgentID != "main" {
-		t.Fatalf("messages = %#v", messages)
-	}
-}
-
-func TestDeliverManagementMessageToLeaderPrecreatesRunForSQLiteEvents(t *testing.T) {
-	ctx := context.Background()
-	sqliteStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = sqliteStore.Close()
-	})
-	bus := events.NewMemoryBus()
-	conversation := seedGatewayConversationInStore(t, ctx, sqliteStore)
-	service := &Service{Store: sqliteStore, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: sqliteStore}}
-
-	messageID, runID, err := service.DeliverManagementMessageToLeader(ctx, "conv-company", "run-assistant", domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"}, "/tmp/project", "开发团队", "请汇报团队人员组成", map[string]any{"need_reply": true}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messageID == "" || runID == "" {
-		t.Fatalf("messageID=%s runID=%s", messageID, runID)
-	}
-	run, err := sqliteStore.GetRun(ctx, runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if run.ConversationID != conversation.ID || run.AgentID != "main" || run.UserMessageID != messageID {
-		t.Fatalf("run = %#v", run)
-	}
-	events, err := sqliteStore.ListRunEvents(ctx, runID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
-		t.Fatalf("events = %#v", events)
-	}
-}
-
-func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	seedGatewayConversation(t, ctx, mem)
-	company := seedAssistantConversation(t, ctx, mem)
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
-
-	messageID, runID, err := service.DeliverManagementMessageToAssistant(ctx, "conv-1", "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "需要董事长确认方案", map[string]any{"need_reply": true}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messageID == "" || runID == "" {
-		t.Fatalf("messageID=%s runID=%s", messageID, runID)
-	}
-	messages, err := mem.ListMessages(ctx, company.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 1 || messages[0].AgentID != "assistant-1" {
-		t.Fatalf("messages = %#v", messages)
-	}
-	events := bus.Events()
-	if len(events) != 1 || events[0].ConversationID != company.ID {
-		t.Fatalf("events = %#v", events)
-	}
-	payload, ok := events[0].Payload.(map[string]any)
-	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "assistant-1" {
-		t.Fatalf("payload = %#v", events[0].Payload)
-	}
-}
-
 func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -401,7 +270,7 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 	payload, ok := events[0].Payload.(map[string]any)
-	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "main-b" {
+	if !ok || payload["scope"] != "company" || payload["toAgentId"] != "main-b" {
 		t.Fatalf("payload = %#v", events[0].Payload)
 	}
 	metadata, ok := payload["metadata"].(map[string]any)

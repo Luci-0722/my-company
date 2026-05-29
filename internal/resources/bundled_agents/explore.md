@@ -4,7 +4,8 @@ description: 快速搜索子代理，专门用于探索代码库。当需要通�
 tools:
   - invite_agent
   - list_agent_types
-  - list_agent_invited
+  - list_positions
+  - list_employees
   - send_message
   - read_message
   - read
