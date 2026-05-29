@@ -257,6 +257,15 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
   return out;
 }
 
+function deliveryStatusItem(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>, agentId?: string): TimelineItem | null {
+  if (event.scope === 'company') {
+    return null;
+  }
+  const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
+  const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
+  return { id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId };
+}
+
 function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
   const seen = new Set(items.map((item) => item.id));
   const out = [...items];
@@ -529,9 +538,10 @@ function replayConversation(
         items.splice(0, items.length, ...appendUniqueItems(items, groupDeliveryItems(event)));
         return;
       }
-      const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
-      const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
-      items.push({ id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId });
+      const item = deliveryStatusItem(event, agentId);
+      if (item) {
+        items.push(item);
+      }
       return;
     }
     if (event.type === 'run.failed') {
@@ -1256,14 +1266,13 @@ function App() {
         return;
       }
       setItems((current) => {
-        const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
-        if (current.some((item) => item.id === statusId)) {
+        const item = deliveryStatusItem(event, eventAgentId);
+        if (!item || current.some((currentItem) => currentItem.id === item.id)) {
           return current;
         }
-        const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
         return [
           ...current,
-          { id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId: eventAgentId },
+          item,
         ];
       });
       return;

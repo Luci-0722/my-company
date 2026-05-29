@@ -341,7 +341,7 @@ export type AgentEvent = AgentEventBase & (
   | { type: 'tool.completed'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
   | { type: 'tool.cancelled'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
   | { type: 'file.changed'; runId: string; conversationId?: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
-  | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
+  | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group' | 'company'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
   | { type: 'runtime.auto_compact_start'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_done'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_failed'; runId: string; conversationId?: string; payload: Record<string, unknown> }
