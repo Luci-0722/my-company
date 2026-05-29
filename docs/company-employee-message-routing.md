@@ -47,16 +47,19 @@
 
 - `list_employees`
 
-`list_employees` 按当前调用者权限过滤可见员工，返回工号、姓名、职位、权限角色、团队、会话和会话内 Agent ID。
+`list_employees` 按当前调用者权限过滤结果，返回工号、姓名、职位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
+
+普通员工只能查询本团队员工；团队负责人可以查询本团队员工、其他团队负责人和董事长助理；董事长助理可以查询全公司员工。董事长助理查询团队负责人时使用 `role=team_leader` 或 `title=团队负责人`，可以替代旧的 `list_team_leaders`。
 
 ## 公司消息路由
 
-`send_message` 新增 `target_employee_id` 参数。填写该参数时，消息会走公司级路由：
+`send_message` 新增 `target_employee_id` 和 `target_employee_name` 参数。两者必须同时填写，消息才会走公司级路由：
 
 1. 根据当前 Agent 的 `employeeId` 找到发送方员工档案。
 2. 根据 `target_employee_id` 找到目标员工档案。
-3. 执行公司消息权限检查。
-4. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标 Agent。
+3. 校验 `target_employee_name` 和员工档案姓名一致，避免只凭工号误投递。
+4. 执行公司消息权限检查。
+5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标 Agent。
 
 权限规则：
 

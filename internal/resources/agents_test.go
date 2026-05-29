@@ -85,6 +85,22 @@ func TestOnlyMainAndExecutiveAssistantEnableManagementMessageTool(t *testing.T) 
 	}
 }
 
+func TestMainAndExecutiveAssistantEnableEmployeeDirectoryTool(t *testing.T) {
+	for _, agent := range DefaultAgentConfigs() {
+		hasTool := containsString(agent.Toolbox.Tools, "list_employees")
+		switch agent.ID {
+		case "main", "executive_assistant":
+			if !hasTool {
+				t.Fatalf("%s should enable list_employees", agent.ID)
+			}
+		default:
+			if hasTool {
+				t.Fatalf("%s should not enable list_employees", agent.ID)
+			}
+		}
+	}
+}
+
 func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 	definition, ok := FindAgentDefinition(t.TempDir(), "explore")
 	if !ok {

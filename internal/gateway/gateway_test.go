@@ -382,7 +382,7 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	target := seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 
-	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "同步一下接口风险", map[string]any{"need_reply": true}, "")
+	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,9 +417,22 @@ func TestDeliverCompanyMessageToEmployeeBlocksEmployeeCrossTeam(t *testing.T) {
 	seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 
-	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-worker-a", domain.AgentConfig{ID: "worker-a", Name: "一组员工"}, "emp-leader-b", "我想直接找你", nil, "")
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-worker-a", domain.AgentConfig{ID: "worker-a", Name: "一组员工"}, "emp-leader-b", "团队负责人", "我想直接找你", nil, "")
 	if err == nil {
 		t.Fatal("expected cross-team permission error")
+	}
+}
+
+func TestDeliverCompanyMessageToEmployeeRejectsMismatchedName(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-a", "dev-a", "开发一组", "main-a", "emp-leader-a", true)
+	seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "张三", "同步一下接口风险", nil, "")
+	if err == nil {
+		t.Fatal("expected employee name mismatch error")
 	}
 }
 

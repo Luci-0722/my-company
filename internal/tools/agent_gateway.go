@@ -211,14 +211,14 @@ type ManagementMessageGateway interface {
 
 // CompanyMessageGateway 按公司员工工号投递跨团队消息。
 type CompanyMessageGateway interface {
-	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
 // Spec 返回工具规格。
 func (SendMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendMessageToolName,
-		Description:    "发送异步消息通知。target_agent_name 填当前会话 Agent 姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 填员工工号表示走公司消息路由。",
+		Description:    "发送异步消息通知。target_agent_name 填当前会话 Agent 姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 和 target_employee_name 同时填写时表示走公司消息路由。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -227,6 +227,10 @@ func (SendMessageTool) Spec() Spec {
 				"target_employee_id": map[string]any{
 					"type":        "string",
 					"description": "目标员工工号。填写后将按公司消息路由投递，并由权限系统判断是否允许跨团队发送。",
+				},
+				"target_employee_name": map[string]any{
+					"type":        "string",
+					"description": "目标员工姓名。走公司消息路由时必须和 target_employee_id 同时填写，用于校验工号对应的人。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
@@ -240,21 +244,25 @@ func (SendMessageTool) Spec() Spec {
 func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	targetAgentName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_name", "targetAgentName", "target_agent_id", "targetAgentId", "agent_id", "agentId"))
 	targetEmployeeID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id", "targetEmployeeId", "employee_id", "employeeId"))
+	targetEmployeeName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_name", "targetEmployeeName", "employee_name", "employeeName"))
 	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
 	if content == "" {
 		return domain.ToolResult{}, fmt.Errorf("content is required")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
 	if targetEmployeeID != "" {
+		if targetEmployeeName == "" {
+			return domain.ToolResult{}, fmt.Errorf("target_employee_name is required when target_employee_id is provided")
+		}
 		companyGateway, ok := t.Gateway.(CompanyMessageGateway)
 		if !ok {
 			return domain.ToolResult{}, fmt.Errorf("missing company message gateway")
 		}
-		messageID, startedRunID, err := companyGateway.DeliverCompanyMessageToEmployee(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, domain.ID(targetEmployeeID), content, metadata, exec.ToolPermissionMode)
+		messageID, startedRunID, err := companyGateway.DeliverCompanyMessageToEmployee(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, domain.ID(targetEmployeeID), targetEmployeeName, content, metadata, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
-		summary := fmt.Sprintf("已发送给员工 %s，message_id=%s", targetEmployeeID, messageID)
+		summary := fmt.Sprintf("已发送给员工 %s(%s)，message_id=%s", targetEmployeeName, targetEmployeeID, messageID)
 		if startedRunID != "" {
 			summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 		}
@@ -315,11 +323,15 @@ type ListEmployeesTool struct{}
 func (ListEmployeesTool) Spec() Spec {
 	return Spec{
 		Name:           ListEmployeesToolName,
-		Description:    "列出当前 Agent 可联系的公司员工，包含工号、姓名、职位、权限角色、团队和会话内 Agent ID。跨团队发消息前先用它确认 target_employee_id。",
+		Description:    "按权限列出当前 Agent 可查询的公司员工，包含工号、姓名、职位、权限角色、团队和会话内 Agent ID。可用 role、title、team_name 缩小范围；跨团队发消息前先用它确认 target_employee_id 和 target_employee_name。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{},
+			"type": "object",
+			"properties": map[string]any{
+				"role":      map[string]any{"type": "string", "description": "按权限角色过滤，例如 team_leader、employee、executive_assistant。"},
+				"title":     map[string]any{"type": "string", "description": "按职位过滤，例如 团队负责人、董事长助理、员工。"},
+				"team_name": map[string]any{"type": "string", "description": "按团队名称过滤。普通员工只能看到本团队员工。"},
+			},
 		},
 	}
 }
@@ -331,12 +343,24 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 		return domain.ToolResult{}, err
 	}
 	source, _ := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	roleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "role"))
+	titleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "title", "position"))
+	teamFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "team_name", "teamName"))
 	lines := make([]string, 0, len(employees))
 	for _, employee := range employees {
 		if employee.Status != domain.EmployeeStatusActive {
 			continue
 		}
 		if source.ID != "" && !canViewEmployee(source, employee) {
+			continue
+		}
+		if roleFilter != "" && normalizeEmployeeFilterLabel(string(employee.Role)) != roleFilter {
+			continue
+		}
+		if titleFilter != "" && normalizeEmployeeFilterLabel(employee.Title) != titleFilter {
+			continue
+		}
+		if teamFilter != "" && normalizeEmployeeFilterLabel(employee.TeamName) != teamFilter {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("- employee_id=%s; name=%s; title=%s; role=%s; team=%s; conversation_id=%s; agent_id=%s", employee.ID, employee.Name, employee.Title, employee.Role, employee.TeamName, employee.ConversationID, employee.ParticipantID))
@@ -382,7 +406,7 @@ func (ListTeamLeadersTool) Execute(ctx context.Context, exec Execution) (domain.
 		if teamName == "" {
 			teamName = conversation.Team.ID
 		}
-		lines = append(lines, fmt.Sprintf("- workspace_path=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_agent_id=%s; leader_type=%s", conversation.WorkspacePath, teamName, conversation.ID, leader.Name, leader.ID, leader.Type))
+		lines = append(lines, fmt.Sprintf("- workspace_path=%s; team_name=%s; conversation_id=%s; leader_name=%s; leader_employee_id=%s; leader_agent_id=%s; leader_type=%s", conversation.WorkspacePath, teamName, conversation.ID, leader.Name, leader.EmployeeID, leader.ID, leader.Type))
 	}
 	if len(lines) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "公司里还没有可联系的团队 leader。"}, nil
@@ -580,6 +604,10 @@ func boolArgAny(values map[string]any, keys ...string) (bool, bool) {
 	return false, false
 }
 
+func normalizeEmployeeFilterLabel(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
 func stringArgAny(values map[string]any, keys ...string) string {
 	for _, key := range keys {
 		if value, ok := values[key]; ok {
@@ -674,7 +702,7 @@ func canViewEmployee(source domain.Employee, target domain.Employee) bool {
 	case domain.EmployeeRoleChairman:
 		return true
 	case domain.EmployeeRoleExecutiveAssistant:
-		return target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
+		return true
 	case domain.EmployeeRoleTeamLeader:
 		return source.TeamID == target.TeamID || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
 	default:

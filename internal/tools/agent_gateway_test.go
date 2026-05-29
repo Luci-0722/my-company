@@ -294,6 +294,54 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 	}
 }
 
+func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
+		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "explorer", Name: "一组员工", JoinedAt: now},
+	})
+	conversation.Team.ID = "dev-a"
+	conversation.Team.Name = "开发一组"
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		testEmployee("emp-main-a", "main-a", conversation.ID, "dev-a", "开发一组", "一组负责人", "团队负责人", domain.EmployeeRoleTeamLeader),
+		testEmployee("emp-worker-a", "worker-a", conversation.ID, "dev-a", "开发一组", "一组员工", "员工", domain.EmployeeRoleEmployee),
+		testEmployee("emp-main-b", "main-b", "conv-b", "dev-b", "开发二组", "二组负责人", "团队负责人", domain.EmployeeRoleTeamLeader),
+		testEmployee("emp-worker-b", "worker-b", "conv-b", "dev-b", "开发二组", "二组员工", "员工", domain.EmployeeRoleEmployee),
+	} {
+		employee.CreatedAt = now
+		employee.UpdatedAt = now
+		if err := mem.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "worker-a", Name: "一组员工"},
+		RunID:        "run-worker-a",
+		Store:        mem,
+	}
+	workerResult, err := ListEmployeesTool{}.Execute(ctx, withCall(exec, "call-list-workers", ListEmployeesToolName, map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(workerResult.Content, "一组负责人") || strings.Contains(workerResult.Content, "二组负责人") || strings.Contains(workerResult.Content, "二组员工") {
+		t.Fatalf("worker list result = %q", workerResult.Content)
+	}
+	exec.AgentConfig = domain.AgentConfig{ID: "main-a", Name: "一组负责人"}
+	leaderResult, err := ListEmployeesTool{}.Execute(ctx, withCall(exec, "call-list-leaders", ListEmployeesToolName, map[string]any{"role": "team_leader"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(leaderResult.Content, "二组负责人") || strings.Contains(leaderResult.Content, "二组员工") {
+		t.Fatalf("leader list result = %q", leaderResult.Content)
+	}
+}
+
 type fakeAgentMessageGateway struct {
 	deliver      func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	deliverGroup func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
@@ -332,6 +380,21 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		Participants: agents,
 		CreatedAt:    now,
 		UpdatedAt:    now,
+	}
+}
+
+func testEmployee(id domain.ID, participantID string, conversationID domain.ID, teamID string, teamName string, name string, title string, role domain.EmployeeRole) domain.Employee {
+	return domain.Employee{
+		ID:             id,
+		AgentType:      "main",
+		ParticipantID:  participantID,
+		ConversationID: conversationID,
+		TeamID:         teamID,
+		TeamName:       teamName,
+		Name:           name,
+		Title:          title,
+		Role:           role,
+		Status:         domain.EmployeeStatusActive,
 	}
 }
 

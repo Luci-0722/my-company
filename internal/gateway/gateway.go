@@ -272,11 +272,15 @@ func (s *Service) DeliverManagementMessageToAssistant(ctx context.Context, sourc
 	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, conversation, assistant, content, metadata, toolPermissionMode)
 }
 
-// DeliverCompanyMessageToEmployee 按员工工号投递公司消息，并执行跨团队权限检查。
-func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+// DeliverCompanyMessageToEmployee 按员工工号和姓名投递公司消息，并执行跨团队权限检查。
+func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	content = strings.TrimSpace(content)
+	targetEmployeeName = strings.TrimSpace(targetEmployeeName)
 	if targetEmployeeID == "" {
 		return "", "", fmt.Errorf("target_employee_id is required")
+	}
+	if targetEmployeeName == "" {
+		return "", "", fmt.Errorf("target_employee_name is required")
 	}
 	if content == "" {
 		return "", "", fmt.Errorf("content is required")
@@ -296,6 +300,9 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	if targetEmployee.Status != domain.EmployeeStatusActive {
 		return "", "", fmt.Errorf("目标员工已停用，无法发送消息")
 	}
+	if !employeeNameMatches(targetEmployee.Name, targetEmployeeName) {
+		return "", "", fmt.Errorf("目标员工姓名和工号不匹配")
+	}
 	if !canSendCompanyMessage(sourceEmployee, targetEmployee) {
 		return "", "", fmt.Errorf("当前职位无权向员工 %s 发送跨公司消息", targetEmployee.ID)
 	}
@@ -314,6 +321,7 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	companyMetadata["company_channel"] = true
 	companyMetadata["source_employee_id"] = string(sourceEmployee.ID)
 	companyMetadata["target_employee_id"] = string(targetEmployee.ID)
+	companyMetadata["target_employee_name"] = targetEmployee.Name
 	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
 }
 
@@ -418,6 +426,10 @@ func canSendCompanyMessage(source domain.Employee, target domain.Employee) bool 
 
 func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
 	return strings.TrimSpace(left.TeamID) != "" && left.TeamID == right.TeamID
+}
+
+func employeeNameMatches(stored string, provided string) bool {
+	return strings.EqualFold(strings.TrimSpace(stored), strings.TrimSpace(provided))
 }
 
 func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath string, teamName string) (domain.Conversation, domain.ConversationAgent, error) {

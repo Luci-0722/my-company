@@ -34,7 +34,7 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 	if participant == nil {
 		return config, nil
 	}
-	return applyParticipant(config, *participant), nil
+	return b.applyParticipant(ctx, config, conversation, *participant), nil
 }
 
 func findParticipant(participants []domain.ConversationAgent, requestedID string) *domain.ConversationAgent {
@@ -46,7 +46,7 @@ func findParticipant(participants []domain.ConversationAgent, requestedID string
 	return nil
 }
 
-func applyParticipant(config domain.AgentConfig, participant domain.ConversationAgent) domain.AgentConfig {
+func (b Builder) applyParticipant(ctx context.Context, config domain.AgentConfig, conversation domain.Conversation, participant domain.ConversationAgent) domain.AgentConfig {
 	config.ID = participant.ID
 	if participant.Name != "" {
 		config.Name = participant.Name
@@ -54,12 +54,18 @@ func applyParticipant(config domain.AgentConfig, participant domain.Conversation
 	if participant.Description != "" {
 		config.Description = participant.Description
 	}
-	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, participant)
+	var employee *domain.Employee
+	if participant.EmployeeID != "" && b.store != nil {
+		if loaded, err := b.store.GetEmployee(ctx, domain.ID(participant.EmployeeID)); err == nil {
+			employee = &loaded
+		}
+	}
+	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)
 	return config
 }
 
-func injectParticipantPrompt(base string, participant domain.ConversationAgent) string {
-	injection := renderParticipantPrompt(participant)
+func injectParticipantPrompt(base string, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
+	injection := renderParticipantPrompt(conversation, participant, employee)
 	if injection == "" {
 		return base
 	}
@@ -70,12 +76,22 @@ func injectParticipantPrompt(base string, participant domain.ConversationAgent) 
 	return injection + "\n\n" + base
 }
 
-func renderParticipantPrompt(participant domain.ConversationAgent) string {
+func renderParticipantPrompt(conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
 	name := strings.TrimSpace(participant.Name)
 	id := strings.TrimSpace(participant.ID)
 	agentType := strings.TrimSpace(participant.Type)
 	description := strings.TrimSpace(participant.Description)
-	if name == "" && id == "" && agentType == "" && description == "" {
+	teamID := strings.TrimSpace(conversation.Team.ID)
+	teamName := strings.TrimSpace(conversation.Team.Name)
+	employeeID := strings.TrimSpace(participant.EmployeeID)
+	title := ""
+	role := ""
+	if employee != nil {
+		employeeID = strings.TrimSpace(string(employee.ID))
+		title = strings.TrimSpace(employee.Title)
+		role = strings.TrimSpace(string(employee.Role))
+	}
+	if name == "" && id == "" && agentType == "" && description == "" && teamID == "" && teamName == "" && employeeID == "" && title == "" && role == "" {
 		return ""
 	}
 	lines := []string{
@@ -88,8 +104,23 @@ func renderParticipantPrompt(participant domain.ConversationAgent) string {
 	if id != "" {
 		lines = append(lines, fmt.Sprintf("- 会话内 ID：%s", id))
 	}
+	if employeeID != "" {
+		lines = append(lines, fmt.Sprintf("- 员工工号：%s", employeeID))
+	}
 	if agentType != "" {
 		lines = append(lines, fmt.Sprintf("- Agent 类型：%s", agentType))
+	}
+	if title != "" {
+		lines = append(lines, fmt.Sprintf("- 职位：%s", title))
+	}
+	if role != "" {
+		lines = append(lines, fmt.Sprintf("- 权限角色：%s", role))
+	}
+	if teamName != "" {
+		lines = append(lines, fmt.Sprintf("- 所属团队：%s", teamName))
+	}
+	if teamID != "" {
+		lines = append(lines, fmt.Sprintf("- 团队 ID：%s", teamID))
 	}
 	if description != "" {
 		lines = append(lines, fmt.Sprintf("- 介绍：%s", description))
