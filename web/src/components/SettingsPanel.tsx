@@ -617,7 +617,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function updateActiveAgent(patch: Partial<AgentConfig>) {
     const active = activeAgent();
-    if (!active || active.builtIn) {
+    if (!active) {
       return;
     }
     const previousID = active.id;
@@ -691,8 +691,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!active) {
       return;
     }
-    const all = key === 'tools' ? toolOptions.map((item) => item.name) : key === 'skills' ? skillOptions.map((item) => item.name) : mcpServers.map((item) => item.name);
-    const current = (active.toolbox[key] || []).includes('*') ? all : active.toolbox[key] || [];
+    const all = capabilityNames(key);
+    const configured = active.toolbox[key] || [];
+    const current = configured.includes('*') ? all : configured;
     const next = enabled ? [...new Set([...current, value])] : current.filter((item) => item !== value);
     updateActiveAgent({ toolbox: { ...active.toolbox, [key]: next } });
   }
@@ -985,6 +986,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function capabilityEnabled(values: string[] | undefined, name: string) {
     const enabled = values || [];
     return enabled.includes('*') || enabled.includes(name);
+  }
+
+  function capabilityNames(key: keyof AgentConfig['toolbox']) {
+    if (key === 'tools') return toolOptions.map((item) => item.name);
+    if (key === 'skills') return skillOptions.map((item) => item.name);
+    return mcpServers.map((item) => item.name);
   }
 
   function enabledCapabilityCount(values: string[] | undefined, total: number) {
