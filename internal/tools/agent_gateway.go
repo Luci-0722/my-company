@@ -60,6 +60,13 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	if agentType == "" {
 		return domain.ToolResult{}, fmt.Errorf("position_type is required")
 	}
+	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if _, err := ensureConversationParticipants(ctx, exec, conversation); err != nil {
+		return domain.ToolResult{}, err
+	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("岗位类型 %s 当前不可用", agentType)
@@ -67,17 +74,28 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	var participant domain.ConversationAgent
 	var employee domain.Employee
 	now := time.Now().UTC()
+	existingEmployees, err := exec.Store.ListEmployees(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
 	if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
-		conversation, err := ensureConversationParticipants(ctx, exec, conversation)
-		if err != nil {
-			return conversation, err
-		}
 		decision := (permissions.CompanyRolePolicy{}).CanRecruitInTeam(source, conversation.Team, conversation.Participants, agentType)
 		if !decision.Allowed {
 			return conversation, fmt.Errorf("%s", decision.Reason)
 		}
 		participant = teammanager.NewParticipant(config, conversation.Participants, now)
 		employee = employees.NewEmployee(conversation, participant, now)
+		usedEmployeeIDs := employees.UsedEmployeeIDs(existingEmployees)
+		for _, existingParticipant := range conversation.Participants {
+			if strings.TrimSpace(existingParticipant.EmployeeID) != "" {
+				usedEmployeeIDs[domain.ID(existingParticipant.EmployeeID)] = true
+			}
+		}
+		employeeID, err := employees.NextEmployeeIDFromUsed(employee.Role, usedEmployeeIDs)
+		if err != nil {
+			return conversation, err
+		}
+		employee.ID = employeeID
 		participant.EmployeeID = string(employee.ID)
 		conversation.Participants = append(conversation.Participants, participant)
 		return conversation, nil
@@ -553,6 +571,10 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 	participant := teammanager.NewParticipant(config, nil, conversation.CreatedAt)
 	participant.IsLeader = true
 	employee := employees.NewEmployee(conversation, participant, time.Now().UTC())
+	employee, err = employees.AssignEmployeeID(ctx, exec.Store, employee)
+	if err != nil {
+		return conversation, err
+	}
 	participant.EmployeeID = string(employee.ID)
 	conversation.Participants = []domain.ConversationAgent{participant}
 	if err := exec.Store.CreateEmployee(ctx, employee); err != nil {
@@ -588,6 +610,7 @@ func findConversationAgent(agents []domain.ConversationAgent, value string) (dom
 func renderRecruitedEmployee(agent domain.ConversationAgent) string {
 	lines := []string{
 		"已招聘员工",
+		fmt.Sprintf("employee_id: %s", agent.EmployeeID),
 		fmt.Sprintf("name: %s", agent.Name),
 		fmt.Sprintf("position_type: %s", agent.Type),
 	}

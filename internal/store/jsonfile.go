@@ -90,6 +90,9 @@ func (s *JSONFileStore) CreateEmployee(ctx context.Context, employee domain.Empl
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.state.Employees[employee.ID]; ok {
+		return ErrAlreadyExists
+	}
 	s.state.Employees[employee.ID] = employee
 	return s.saveEmployeesLocked()
 }

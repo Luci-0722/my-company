@@ -1,0 +1,56 @@
+package employees
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
+)
+
+func TestBindConversationParticipantsAssignsShortEmployeeIDs(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-dev",
+		Team: domain.ConversationTeam{
+			ID:   "dev",
+			Name: "开发团队",
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "main", Type: "main", Name: "负责人", IsLeader: true, JoinedAt: now},
+			{ID: "worker", Type: "explorer", Name: "员工", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+
+	updated, err := BindConversationParticipants(ctx, mem, conversation, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Participants[0].EmployeeID != "0001" || updated.Participants[1].EmployeeID != "0002" {
+		t.Fatalf("employee ids = %q, %q", updated.Participants[0].EmployeeID, updated.Participants[1].EmployeeID)
+	}
+}
+
+func TestChairmanEmployeeIDIsReserved(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	employee := domain.Employee{
+		Name:   "董事长",
+		Title:  "董事长",
+		Role:   domain.EmployeeRoleChairman,
+		Status: domain.EmployeeStatusActive,
+	}
+
+	assigned, err := AssignEmployeeID(ctx, mem, employee)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assigned.ID != ChairmanEmployeeID {
+		t.Fatalf("chairman id = %q", assigned.ID)
+	}
+}

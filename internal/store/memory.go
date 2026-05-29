@@ -39,6 +39,9 @@ func (s *MemoryStore) CreateEmployee(ctx context.Context, employee domain.Employ
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.employees[employee.ID]; ok {
+		return ErrAlreadyExists
+	}
 	s.employees[employee.ID] = employee
 	return nil
 }

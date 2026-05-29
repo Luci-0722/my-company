@@ -2,11 +2,18 @@ package employees
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+)
+
+const (
+	// ChairmanEmployeeID 是董事长固定工号。
+	ChairmanEmployeeID domain.ID = "0000"
+	employeeIDLimit              = 9999
 )
 
 // BindConversationParticipants 为会话参与者创建公司员工档案，并把工号写回参与者。
@@ -17,6 +24,11 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 			continue
 		}
 		employee := NewEmployee(conversation, *participant, now)
+		assigned, err := AssignEmployeeID(ctx, st, employee)
+		if err != nil {
+			return conversation, err
+		}
+		employee = assigned
 		participant.EmployeeID = string(employee.ID)
 		if err := st.CreateEmployee(ctx, employee); err != nil {
 			return conversation, err
@@ -29,7 +41,6 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 func NewEmployee(conversation domain.Conversation, participant domain.ConversationAgent, now time.Time) domain.Employee {
 	role := EmployeeRole(conversation, participant)
 	return domain.Employee{
-		ID:             domain.NewID("emp"),
 		AgentType:      participant.Type,
 		ParticipantID:  participant.ID,
 		ConversationID: conversation.ID,
@@ -45,6 +56,57 @@ func NewEmployee(conversation domain.Conversation, participant domain.Conversati
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+}
+
+// AssignEmployeeID 为员工档案分配公司内短工号。
+func AssignEmployeeID(ctx context.Context, st store.Store, employee domain.Employee) (domain.Employee, error) {
+	if strings.TrimSpace(string(employee.ID)) != "" {
+		return employee, nil
+	}
+	id, err := NextEmployeeID(ctx, st, employee.Role)
+	if err != nil {
+		return employee, err
+	}
+	employee.ID = id
+	return employee, nil
+}
+
+// NextEmployeeID 返回下一个可用的四位员工工号。
+func NextEmployeeID(ctx context.Context, st store.Store, role domain.EmployeeRole) (domain.ID, error) {
+	employees, err := st.ListEmployees(ctx)
+	if err != nil {
+		return "", err
+	}
+	return NextEmployeeIDFromUsed(role, UsedEmployeeIDs(employees))
+}
+
+// UsedEmployeeIDs 汇总已有员工工号。
+func UsedEmployeeIDs(employees []domain.Employee) map[domain.ID]bool {
+	used := make(map[domain.ID]bool, len(employees))
+	for _, employee := range employees {
+		if strings.TrimSpace(string(employee.ID)) == "" {
+			continue
+		}
+		used[employee.ID] = true
+	}
+	return used
+}
+
+// NextEmployeeIDFromUsed 从已占用工号集合里挑选下一个可用四位工号。
+func NextEmployeeIDFromUsed(role domain.EmployeeRole, used map[domain.ID]bool) (domain.ID, error) {
+	if role == domain.EmployeeRoleChairman {
+		if !used[ChairmanEmployeeID] {
+			return ChairmanEmployeeID, nil
+		}
+		return "", fmt.Errorf("董事长工号 %s 已存在", ChairmanEmployeeID)
+	}
+	for index := 1; index <= employeeIDLimit; index++ {
+		id := domain.ID(fmt.Sprintf("%04d", index))
+		if !used[id] {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("员工工号已用尽")
 }
 
 // EmployeeRole 根据会话和参与者身份决定员工权限角色。
