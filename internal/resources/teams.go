@@ -16,12 +16,6 @@ import (
 //go:embed bundled_teams/*.md
 var embeddedBundledTeams embed.FS
 
-// BuiltInTeamConfigs 返回内置团队配置。
-// 当前架构不再提供内置团队，团队由用户配置创建。
-func BuiltInTeamConfigs() []domain.TeamConfig {
-	return []domain.TeamConfig{}
-}
-
 func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, error) {
 	var paths []string
 	if err := fs.WalkDir(files, teamsDir, func(path string, entry fs.DirEntry, err error) error {

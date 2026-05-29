@@ -6,15 +6,6 @@ import (
 	"testing"
 )
 
-func TestDefaultAgentConfigsEmpty(t *testing.T) {
-	if got := DefaultAgentConfigs(); len(got) != 0 {
-		t.Fatalf("默认岗位配置应该为空: %#v", got)
-	}
-	if got := BuiltInAgentConfigs(); len(got) != 0 {
-		t.Fatalf("内置岗位配置应该为空: %#v", got)
-	}
-}
-
 func TestAgentDefinitionParsesToolboxMetadata(t *testing.T) {
 	workspace := t.TempDir()
 	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
