@@ -374,9 +374,113 @@ func TestDeliverManagementMessageToAssistantCrossesConversation(t *testing.T) {
 	}
 }
 
+func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-a", "dev-a", "开发一组", "main-a", "emp-leader-a", true)
+	target := seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "同步一下接口风险", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	messages, err := mem.ListMessages(ctx, target.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "main-b" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	events := bus.Events()
+	if len(events) != 1 {
+		t.Fatalf("events = %#v", events)
+	}
+	payload, ok := events[0].Payload.(map[string]any)
+	if !ok || payload["scope"] != "management" || payload["toAgentId"] != "main-b" {
+		t.Fatalf("payload = %#v", events[0].Payload)
+	}
+	metadata, ok := payload["metadata"].(map[string]any)
+	if !ok || metadata["company_channel"] != true || metadata["source_employee_id"] != "emp-leader-a" || metadata["target_employee_id"] != "emp-leader-b" {
+		t.Fatalf("metadata = %#v", payload["metadata"])
+	}
+}
+
+func TestDeliverCompanyMessageToEmployeeBlocksEmployeeCrossTeam(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-a", "dev-a", "开发一组", "worker-a", "emp-worker-a", false)
+	seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-worker-a", domain.AgentConfig{ID: "worker-a", Name: "一组员工"}, "emp-leader-b", "我想直接找你", nil, "")
+	if err == nil {
+		t.Fatal("expected cross-team permission error")
+	}
+}
+
 func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
 	t.Helper()
 	return seedGatewayConversationInStore(t, ctx, mem)
+}
+
+func seedEmployeeRoutedConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore, conversationID domain.ID, teamID string, teamName string, participantID string, employeeID domain.ID, leader bool) domain.Conversation {
+	t.Helper()
+	now := time.Now().UTC()
+	role := domain.EmployeeRoleEmployee
+	title := "员工"
+	if leader {
+		role = domain.EmployeeRoleTeamLeader
+		title = "团队负责人"
+	}
+	conversation := domain.Conversation{
+		ID:       conversationID,
+		Kind:     domain.ConversationKindTeam,
+		Title:    teamName,
+		ThreadID: domain.ID("thread-" + string(conversationID)),
+		Team: domain.ConversationTeam{
+			ID:               teamID,
+			Name:             teamName,
+			DefaultAgentType: "main",
+			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         participantID,
+			EmployeeID: string(employeeID),
+			Type:       "main",
+			Name:       title,
+			IsLeader:   leader,
+			JoinedAt:   now,
+		}},
+		WorkspacePath: "/tmp/" + teamID,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := mem.CreateEmployee(ctx, domain.Employee{
+		ID:             employeeID,
+		AgentType:      "main",
+		ParticipantID:  participantID,
+		ConversationID: conversation.ID,
+		WorkspacePath:  conversation.WorkspacePath,
+		TeamID:         teamID,
+		TeamName:       teamName,
+		Name:           title,
+		Title:          title,
+		Role:           role,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	return conversation
 }
 
 func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversationStore store.Store) domain.Conversation {

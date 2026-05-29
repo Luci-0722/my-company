@@ -72,6 +72,16 @@ func (s *SQLiteStore) init() error {
 			updated_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS employees (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			role TEXT NOT NULL,
+			team_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS messages (
 			id TEXT PRIMARY KEY,
 			conversation_id TEXT NOT NULL,
@@ -98,6 +108,8 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
+		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 	}
@@ -107,6 +119,71 @@ func (s *SQLiteStore) init() error {
 		}
 	}
 	return nil
+}
+
+func (s *SQLiteStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(employee)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO employees(id, value_json, status, role, team_id, conversation_id, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		employee.ID, value, employee.Status, employee.Role, employee.TeamID, employee.ConversationID, timeString(employee.UpdatedAt), timeString(employee.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) GetEmployee(ctx context.Context, id domain.ID) (domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Employee{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM employees WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.Employee{}, sqliteNotFound(err)
+	}
+	var employee domain.Employee
+	if err := json.Unmarshal([]byte(value), &employee); err != nil {
+		return domain.Employee{}, err
+	}
+	return employee, nil
+}
+
+func (s *SQLiteStore) ListEmployees(ctx context.Context) ([]domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM employees ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var employees []domain.Employee
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var employee domain.Employee
+		if err := json.Unmarshal([]byte(value), &employee); err != nil {
+			return nil, err
+		}
+		employees = append(employees, employee)
+	}
+	return employees, rows.Err()
+}
+
+func (s *SQLiteStore) UpdateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(employee)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE employees SET value_json = ?, status = ?, role = ?, team_id = ?, conversation_id = ?, updated_at = ?, created_at = ? WHERE id = ?`,
+		value, employee.Status, employee.Role, employee.TeamID, employee.ConversationID, timeString(employee.UpdatedAt), timeString(employee.CreatedAt), employee.ID)
+	return sqliteRequireAffected(result, err)
 }
 
 func (s *SQLiteStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {

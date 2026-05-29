@@ -10,6 +10,7 @@ import (
 // MemoryStore 是用于开发和测试的内存持久化实现。
 type MemoryStore struct {
 	mu            sync.RWMutex
+	employees     map[domain.ID]domain.Employee
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
 	runs          map[domain.ID]domain.Run
@@ -21,6 +22,7 @@ type MemoryStore struct {
 // NewMemoryStore 创建一个空的内存 store。
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
+		employees:     make(map[domain.ID]domain.Employee),
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
 		runs:          make(map[domain.ID]domain.Run),
@@ -28,6 +30,59 @@ func NewMemoryStore() *MemoryStore {
 		selfReviews:   make(map[domain.ID][]string),
 		settings:      domain.DefaultSettings(),
 	}
+}
+
+// CreateEmployee 持久化一个公司员工档案。
+func (s *MemoryStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.employees[employee.ID] = employee
+	return nil
+}
+
+// GetEmployee 根据工号加载员工档案。
+func (s *MemoryStore) GetEmployee(ctx context.Context, id domain.ID) (domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Employee{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	employee, ok := s.employees[id]
+	if !ok {
+		return domain.Employee{}, ErrNotFound
+	}
+	return employee, nil
+}
+
+// ListEmployees 返回公司员工目录。
+func (s *MemoryStore) ListEmployees(ctx context.Context) ([]domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	employees := make([]domain.Employee, 0, len(s.employees))
+	for _, employee := range s.employees {
+		employees = append(employees, employee)
+	}
+	return employees, nil
+}
+
+// UpdateEmployee 持久化员工档案变更。
+func (s *MemoryStore) UpdateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.employees[employee.ID]; !ok {
+		return ErrNotFound
+	}
+	s.employees[employee.ID] = employee
+	return nil
 }
 
 // CreateConversation 持久化一个新会话。

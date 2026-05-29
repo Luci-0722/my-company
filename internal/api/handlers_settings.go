@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/employees"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/tools"
@@ -677,6 +678,10 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 		}},
 		CreatedAt: now,
 		UpdatedAt: now,
+	}
+	conversation, err = employees.BindConversationParticipants(ctx, s.store, conversation, now)
+	if err != nil {
+		return domain.Conversation{}, err
 	}
 	if err := s.store.CreateConversation(ctx, conversation); err != nil {
 		return domain.Conversation{}, err

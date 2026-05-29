@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/employees"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -48,8 +49,9 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	conversationID := domain.NewID("conv")
 	conversation := domain.Conversation{
-		ID:            domain.NewID("conv"),
+		ID:            conversationID,
 		Kind:          domain.ConversationKindTeam,
 		Title:         teamName,
 		ThreadID:      domain.NewID("thread"),
@@ -58,6 +60,11 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		WorkspacePath: req.WorkspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
 	}
 	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)

@@ -20,6 +20,7 @@ import (
 
 const (
 	conversationFile = "conversation.json"
+	employeesFile    = "employees.json"
 	messagesFile     = "messages.json"
 	runsFile         = "runs.json"
 	eventsFile       = "events.json"
@@ -30,7 +31,9 @@ var settingsToolNames = []string{
 	"invite_agent",
 	"list_agent_types",
 	"list_agent_invited",
+	"list_employees",
 	"send_message",
+	"send_management_message",
 	"read_message",
 	"read",
 	"write",
@@ -55,6 +58,7 @@ type JSONFileStore struct {
 }
 
 type jsonState struct {
+	Employees     map[domain.ID]domain.Employee
 	Conversations map[domain.ID]domain.Conversation
 	Messages      map[domain.ID][]domain.Message
 	Runs          map[domain.ID]domain.Run
@@ -78,6 +82,59 @@ func NewJSONFileStoreWithConfig(path string, configPath string) (*JSONFileStore,
 		return nil, err
 	}
 	return store, nil
+}
+
+// CreateEmployee 持久化一个公司员工档案。
+func (s *JSONFileStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Employees[employee.ID] = employee
+	return s.saveEmployeesLocked()
+}
+
+// GetEmployee 根据工号加载员工档案。
+func (s *JSONFileStore) GetEmployee(ctx context.Context, id domain.ID) (domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.Employee{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	employee, ok := s.state.Employees[id]
+	if !ok {
+		return domain.Employee{}, ErrNotFound
+	}
+	return employee, nil
+}
+
+// ListEmployees 返回公司员工目录。
+func (s *JSONFileStore) ListEmployees(ctx context.Context) ([]domain.Employee, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	employees := make([]domain.Employee, 0, len(s.state.Employees))
+	for _, employee := range s.state.Employees {
+		employees = append(employees, employee)
+	}
+	return employees, nil
+}
+
+// UpdateEmployee 持久化员工档案变更。
+func (s *JSONFileStore) UpdateEmployee(ctx context.Context, employee domain.Employee) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Employees[employee.ID]; !ok {
+		return ErrNotFound
+	}
+	s.state.Employees[employee.ID] = employee
+	return s.saveEmployeesLocked()
 }
 
 // CreateConversation 持久化一个新会话。
@@ -393,6 +450,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadSettings(); err != nil {
 		return err
 	}
+	if err := s.loadEmployees(); err != nil {
+		return err
+	}
 	return s.loadConversations()
 }
 
@@ -415,6 +475,22 @@ func (s *JSONFileStore) loadSettings() error {
 		return err
 	}
 	s.settings = normalizeSettings(settings)
+	return nil
+}
+
+func (s *JSONFileStore) loadEmployees() error {
+	if s.path == "" {
+		return nil
+	}
+	var employees []domain.Employee
+	if err := readOptionalJSON(filepath.Join(s.path, employeesFile), &employees); err != nil {
+		return err
+	}
+	for _, employee := range employees {
+		if employee.ID != "" {
+			s.state.Employees[employee.ID] = employee
+		}
+	}
 	return nil
 }
 
@@ -470,6 +546,20 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 		s.state.Events[runID] = runEvents
 	}
 	return nil
+}
+
+func (s *JSONFileStore) saveEmployeesLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	employees := make([]domain.Employee, 0, len(s.state.Employees))
+	for _, employee := range s.state.Employees {
+		employees = append(employees, employee)
+	}
+	return writeJSON(filepath.Join(s.path, employeesFile), employees)
 }
 
 func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
@@ -585,6 +675,7 @@ func writeJSON(path string, value any) error {
 
 func newJSONState() jsonState {
 	return jsonState{
+		Employees:     make(map[domain.ID]domain.Employee),
 		Conversations: make(map[domain.ID]domain.Conversation),
 		Messages:      make(map[domain.ID][]domain.Message),
 		Runs:          make(map[domain.ID]domain.Run),

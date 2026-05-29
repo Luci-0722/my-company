@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/employees"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -78,6 +79,10 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 			return RouteResult{}, err
 		}
 		conversation := r.newChannelConversation(ctx, message, resolvedWorkspace)
+		conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, conversation.CreatedAt)
+		if err != nil {
+			return RouteResult{}, err
+		}
 		if err := r.store.CreateConversation(ctx, conversation); err != nil {
 			return RouteResult{}, err
 		}
@@ -220,6 +225,10 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 		WorkspacePath: resolvedWorkspace,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, now)
+	if err != nil {
+		return "", fmt.Errorf("创建员工档案失败: %w", err)
 	}
 	if err := r.store.CreateConversation(ctx, conversation); err != nil {
 		return "", fmt.Errorf("创建会话失败: %w", err)

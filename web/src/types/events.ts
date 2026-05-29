@@ -52,6 +52,7 @@ export type ConversationTeam = {
 
 export type ConversationAgent = {
   id: string;
+  employeeId?: string;
   type: string;
   name: string;
   description?: string;

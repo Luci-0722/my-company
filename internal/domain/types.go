@@ -119,6 +119,8 @@ type ConversationTeam struct {
 type ConversationAgent struct {
 	// ID 是会话内发送消息和运行时选择使用的 Agent 实例 ID。
 	ID string `json:"id"`
+	// EmployeeID 是该实例绑定的公司员工工号。
+	EmployeeID string `json:"employeeId,omitempty"`
 	// Type 是该实例来源的全局 Agent 配置 ID。
 	Type string `json:"type"`
 	// Name 是该实例的显示名称。
@@ -131,6 +133,64 @@ type ConversationAgent struct {
 	IsLeader bool `json:"isLeader,omitempty"`
 	// JoinedAt 记录该 Agent 加入会话的时间。
 	JoinedAt time.Time `json:"joinedAt"`
+}
+
+// EmployeeRole 表示员工在公司消息网络里的权限身份。
+type EmployeeRole string
+
+const (
+	// EmployeeRoleEmployee 表示普通员工，只能联系本团队成员。
+	EmployeeRoleEmployee EmployeeRole = "employee"
+	// EmployeeRoleTeamLeader 表示团队 leader，可联系本团队、其他 leader 和董事长助理。
+	EmployeeRoleTeamLeader EmployeeRole = "team_leader"
+	// EmployeeRoleExecutiveAssistant 表示董事长助理，可联系所有团队 leader。
+	EmployeeRoleExecutiveAssistant EmployeeRole = "executive_assistant"
+	// EmployeeRoleChairman 表示董事长，可联系全公司员工。
+	EmployeeRoleChairman EmployeeRole = "chairman"
+)
+
+// EmployeeStatus 表示员工档案状态。
+type EmployeeStatus string
+
+const (
+	// EmployeeStatusActive 表示员工当前可被公司消息路由寻址。
+	EmployeeStatusActive EmployeeStatus = "active"
+	// EmployeeStatusInactive 表示员工已停用，不能作为新消息目标。
+	EmployeeStatusInactive EmployeeStatus = "inactive"
+)
+
+// Employee 是公司级员工档案，提供稳定工号、职位和权限来源。
+type Employee struct {
+	// ID 是全公司唯一工号。
+	ID ID `json:"id"`
+	// AgentType 是员工来源的 Agent 类型。
+	AgentType string `json:"agentType"`
+	// ParticipantID 是当前主会话中的 Agent 实例 ID。
+	ParticipantID string `json:"participantId,omitempty"`
+	// ConversationID 是员工当前所在的主工作会话。
+	ConversationID ID `json:"conversationId,omitempty"`
+	// WorkspacePath 是员工所属团队的工作区路径。
+	WorkspacePath string `json:"workspacePath,omitempty"`
+	// TeamID 是员工所属团队 ID。
+	TeamID string `json:"teamId,omitempty"`
+	// TeamName 是员工所属团队名称。
+	TeamName string `json:"teamName,omitempty"`
+	// Name 是员工姓名。
+	Name string `json:"name"`
+	// Title 是员工职位。
+	Title string `json:"title"`
+	// Role 是员工在公司消息网络中的权限身份。
+	Role EmployeeRole `json:"role"`
+	// Status 表示员工是否可被寻址。
+	Status EmployeeStatus `json:"status"`
+	// Appearance 是员工像素办公室形象。
+	Appearance string `json:"appearance,omitempty"`
+	// Description 是员工能力说明。
+	Description string `json:"description,omitempty"`
+	// CreatedAt 记录员工档案创建时间。
+	CreatedAt time.Time `json:"createdAt"`
+	// UpdatedAt 记录员工档案更新时间。
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // RunStatus 表示一次 agent 执行的生命周期状态。

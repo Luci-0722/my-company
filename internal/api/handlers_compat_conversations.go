@@ -12,6 +12,7 @@ import (
 
 	"nocode_go/internal/application/selfreview"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/employees"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/teammanager"
 )
@@ -66,8 +67,10 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	conversationID := domain.NewID("conv")
 	conversation := domain.Conversation{
-		ID:            domain.NewID("conv"),
+		ID:            conversationID,
+		Kind:          domain.ConversationKindTeam,
 		Title:         teamName,
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
@@ -75,6 +78,11 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
 	}
 	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)

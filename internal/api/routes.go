@@ -18,6 +18,7 @@ func (s *Server) Routes() http.Handler {
 func (s *Server) registerCoreRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /v1/conversations", s.handleListConversations)
+	mux.HandleFunc("GET /v1/employees", s.handleListEmployees)
 	mux.HandleFunc("POST /v1/conversations", s.handleCreateConversation)
 	mux.HandleFunc("GET /v1/conversations/", s.handleConversationAction)
 	mux.HandleFunc("POST /v1/conversations/", s.handleConversationAction)
@@ -51,6 +52,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/teams", s.handleTeamSettings)
 	mux.HandleFunc("PUT /api/settings/teams", s.handleSaveTeamSettings)
 	mux.HandleFunc("GET /api/tools", s.handleToolOptions)
+	mux.HandleFunc("GET /api/employees", s.handleListEmployees)
 	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
 	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
 	mux.HandleFunc("GET /api/skills", s.handleCompatSkills)

@@ -272,6 +272,51 @@ func (s *Service) DeliverManagementMessageToAssistant(ctx context.Context, sourc
 	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, conversation, assistant, content, metadata, toolPermissionMode)
 }
 
+// DeliverCompanyMessageToEmployee 按员工工号投递公司消息，并执行跨团队权限检查。
+func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+	content = strings.TrimSpace(content)
+	if targetEmployeeID == "" {
+		return "", "", fmt.Errorf("target_employee_id is required")
+	}
+	if content == "" {
+		return "", "", fmt.Errorf("content is required")
+	}
+	sourceConversation, err := s.Store.GetConversation(ctx, sourceConversationID)
+	if err != nil {
+		return "", "", err
+	}
+	sourceEmployee, err := s.sourceEmployee(ctx, sourceConversation, fromAgent.ID)
+	if err != nil {
+		return "", "", err
+	}
+	targetEmployee, err := s.Store.GetEmployee(ctx, targetEmployeeID)
+	if err != nil {
+		return "", "", err
+	}
+	if targetEmployee.Status != domain.EmployeeStatusActive {
+		return "", "", fmt.Errorf("目标员工已停用，无法发送消息")
+	}
+	if !canSendCompanyMessage(sourceEmployee, targetEmployee) {
+		return "", "", fmt.Errorf("当前职位无权向员工 %s 发送跨公司消息", targetEmployee.ID)
+	}
+	targetConversation, err := s.Store.GetConversation(ctx, targetEmployee.ConversationID)
+	if err != nil {
+		return "", "", err
+	}
+	targetParticipant, ok := findConversationAgentByEmployee(targetConversation.Participants, targetEmployee.ID)
+	if !ok {
+		return "", "", fmt.Errorf("目标员工 %s 当前没有可投递的会话参与者", targetEmployee.ID)
+	}
+	companyMetadata := cloneMetadata(metadata)
+	if companyMetadata == nil {
+		companyMetadata = map[string]any{}
+	}
+	companyMetadata["company_channel"] = true
+	companyMetadata["source_employee_id"] = string(sourceEmployee.ID)
+	companyMetadata["target_employee_id"] = string(targetEmployee.ID)
+	return s.deliverManagementMessage(ctx, sourceConversationID, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
+}
+
 func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
@@ -331,6 +376,48 @@ func (s *Service) deliverManagementMessage(ctx context.Context, sourceConversati
 		return "", "", err
 	}
 	return message.ID, startedRunID, nil
+}
+
+func (s *Service) sourceEmployee(ctx context.Context, conversation domain.Conversation, agentID string) (domain.Employee, error) {
+	for _, participant := range conversation.Participants {
+		if participant.ID != agentID {
+			continue
+		}
+		if strings.TrimSpace(participant.EmployeeID) == "" {
+			return domain.Employee{}, fmt.Errorf("当前 Agent 尚未绑定员工工号")
+		}
+		return s.Store.GetEmployee(ctx, domain.ID(participant.EmployeeID))
+	}
+	return domain.Employee{}, fmt.Errorf("当前 Agent 不在源会话中")
+}
+
+func findConversationAgentByEmployee(agents []domain.ConversationAgent, employeeID domain.ID) (domain.ConversationAgent, bool) {
+	for _, agent := range agents {
+		if agent.EmployeeID == string(employeeID) {
+			return agent, true
+		}
+	}
+	return domain.ConversationAgent{}, false
+}
+
+func canSendCompanyMessage(source domain.Employee, target domain.Employee) bool {
+	if source.ID == "" || target.ID == "" || source.ID == target.ID {
+		return false
+	}
+	switch source.Role {
+	case domain.EmployeeRoleChairman:
+		return true
+	case domain.EmployeeRoleExecutiveAssistant:
+		return target.Role == domain.EmployeeRoleTeamLeader
+	case domain.EmployeeRoleTeamLeader:
+		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
+	default:
+		return sameEmployeeTeam(source, target)
+	}
+}
+
+func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
+	return strings.TrimSpace(left.TeamID) != "" && left.TeamID == right.TeamID
 }
 
 func (s *Service) findTeamLeaderConversation(ctx context.Context, workspacePath string, teamName string) (domain.Conversation, domain.ConversationAgent, error) {
