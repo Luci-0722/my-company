@@ -1144,7 +1144,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               onClick={() => { setTab('appearance'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" fill="none" stroke="currentColor"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-              <span>外观</span>
+              <span>公司形象</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'model' ? ' active' : ''}`}
@@ -1207,7 +1207,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           <div className="settings-content">
             {tab === 'appearance' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">外观</h3>
+                <h3 className="settings-section-title">公司形象</h3>
                 <p className="settings-section-desc">调整会话阅读设置。</p>
                 <div className="appearance-settings">
                   <div className="appearance-row">
