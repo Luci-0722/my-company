@@ -726,7 +726,6 @@ function App() {
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [ownerDraftName, setOwnerDraftName] = useState('');
-  const [ownerDraftTitle, setOwnerDraftTitle] = useState('董事长');
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
@@ -871,7 +870,6 @@ function App() {
       return;
     }
     setOwnerDraftName(companySettings.owner.name || '');
-    setOwnerDraftTitle(companySettings.owner.title || '董事长');
     setOwnerDraftAppearance(normalizeOwnerAppearance(companySettings.owner.appearance));
   }, [companySettings]);
 
@@ -1021,7 +1019,7 @@ function App() {
         owner: {
           ...companySettings.owner,
           name: nextName,
-          title: ownerDraftTitle.trim() || '董事长',
+          title: '董事长',
           appearance: normalizeOwnerAppearance(ownerDraftAppearance),
           locked: true,
         },
@@ -1544,6 +1542,59 @@ function App() {
     />
   );
 
+  const ownerSetupPanel = showOwnerSetup && (
+    <section className="assistant-activation-panel owner-setup-panel" aria-label="董事长身份确认">
+      <form
+        className="assistant-activation-card owner-setup-card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          saveOwnerProfile();
+        }}
+      >
+        <div className="assistant-activation-main owner-setup-main">
+          <strong>确认董事长身份</strong>
+          <p>称呼和形象保存后不可修改，会作为公司最高身份进入董事长办公室。</p>
+          <div className="owner-setup-fields">
+            <label>
+              <span>称呼</span>
+              <input
+                value={ownerDraftName}
+                onChange={(event) => setOwnerDraftName(event.target.value)}
+                maxLength={24}
+                placeholder="例如：陆总"
+                autoComplete="off"
+              />
+            </label>
+          </div>
+          <div className="owner-appearance-picker" aria-label="选择董事长形象">
+            {OWNER_APPEARANCE_OPTIONS.map((option) => {
+              const selected = ownerDraftAppearance === option.value;
+              return (
+                <button
+                  aria-pressed={selected}
+                  className={`owner-appearance-option${selected ? ' active' : ''}`}
+                  key={option.value}
+                  onClick={() => setOwnerDraftAppearance(option.value)}
+                  type="button"
+                >
+                  <span className="owner-appearance-preview">
+                    <img alt="" src={option.src} />
+                  </span>
+                  <strong>{option.label}</strong>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="assistant-activation-actions">
+          <button type="submit" disabled={ownerSaving}>
+            {ownerSaving ? '保存中...' : '保存身份'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+
   const appOverlays = (
     <>
       <NewConversationDialog
@@ -1556,68 +1607,6 @@ function App() {
         onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(errorMessage(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
-      {showOwnerSetup && (
-        <section className="assistant-activation-panel" aria-label="董事长身份确认">
-          <form
-            className="assistant-activation-card owner-setup-card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveOwnerProfile();
-            }}
-          >
-            <div className="assistant-activation-main owner-setup-main">
-              <strong>确认董事长身份</strong>
-              <p>称呼保存后不可修改，会作为公司最高身份进入董事长办公室。</p>
-              <div className="owner-setup-fields">
-                <label>
-                  <span>称呼</span>
-                  <input
-                    value={ownerDraftName}
-                    onChange={(event) => setOwnerDraftName(event.target.value)}
-                    maxLength={24}
-                    placeholder="例如：陆总"
-                    autoComplete="off"
-                  />
-                </label>
-                <label>
-                  <span>职位</span>
-                  <input
-                    value={ownerDraftTitle}
-                    onChange={(event) => setOwnerDraftTitle(event.target.value)}
-                    maxLength={16}
-                    placeholder="董事长"
-                    autoComplete="off"
-                  />
-                </label>
-              </div>
-              <div className="owner-appearance-picker" aria-label="选择董事长形象">
-                {OWNER_APPEARANCE_OPTIONS.map((option) => {
-                  const selected = ownerDraftAppearance === option.value;
-                  return (
-                    <button
-                      aria-pressed={selected}
-                      className={`owner-appearance-option${selected ? ' active' : ''}`}
-                      key={option.value}
-                      onClick={() => setOwnerDraftAppearance(option.value)}
-                      type="button"
-                    >
-                      <span className="owner-appearance-preview">
-                        <img alt="" src={option.src} />
-                      </span>
-                      <strong>{option.label}</strong>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="assistant-activation-actions">
-              <button type="submit" disabled={ownerSaving}>
-                {ownerSaving ? '保存中...' : '保存身份'}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
       {showAssistantActivation && (
         <section className="assistant-activation-panel" aria-label="董事长助理激活">
           <div className="assistant-activation-card">
@@ -1720,6 +1709,15 @@ function App() {
       {settingsPanel}
     </>
   );
+
+  if (showOwnerSetup) {
+    return (
+      <main className="owner-setup-screen">
+        {ownerSetupPanel}
+        {appOverlays}
+      </main>
+    );
+  }
 
   if (sessionView === 'office') {
     return (
