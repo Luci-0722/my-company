@@ -8,7 +8,6 @@ tools:
   - list_positions
   - list_employees
   - send_message
-  - send_management_message
   - read_message
   - read
   - write

@@ -45,7 +45,10 @@
 
 新增 Agent 工具：
 
+- `list_positions`
 - `list_employees`
+
+`list_positions` 按当前调用者权限列出可查询的岗位、权限角色和人数，供 Agent 在按岗位查员工前确认 `title` 或 `role`。
 
 `list_employees` 按当前调用者权限过滤结果，返回工号、姓名、岗位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
 
@@ -68,4 +71,4 @@
 - 董事长助理可以联系所有团队负责人。
 - 董事长可以联系任意员工。
 
-`send_management_message` 暂时保留，作为董事长助理管理通道的过渡工具。后续可以在 `send_message` 稳定后移除特殊管理通道。
+内置团队负责人和董事长助理默认都使用 `send_message` 发送公司消息；`send_management_message` 仅作为旧配置可选工具保留，不再作为内置岗位默认通道。

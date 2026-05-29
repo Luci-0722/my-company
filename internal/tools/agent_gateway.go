@@ -253,6 +253,9 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		return domain.ToolResult{}, fmt.Errorf("content is required")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
+	if targetEmployeeName != "" && targetEmployeeID == "" {
+		return domain.ToolResult{}, fmt.Errorf("target_employee_id is required when target_employee_name is provided")
+	}
 	if targetEmployeeID != "" {
 		if targetEmployeeName == "" {
 			return domain.ToolResult{}, fmt.Errorf("target_employee_name is required when target_employee_id is provided")

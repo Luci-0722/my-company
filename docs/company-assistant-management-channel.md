@@ -1,6 +1,6 @@
-# 董事长助理管理通道
+# 董事长助理公司消息通道
 
-本文记录公司化改造第一阶段的后端基础能力：公司设置、董事长助理档案、团队 leader 标记，以及董事长助理和团队 leader 之间的跨会话管理消息。
+本文记录公司化改造第一阶段的后端基础能力：公司设置、董事长助理档案、团队 leader 标记，以及董事长助理和团队 leader 之间的跨会话公司消息。
 
 ## 角色边界
 
@@ -56,32 +56,30 @@ API：
 - 默认模型已配置但助理未生成时，允许生成董事长助理。
 - 生成成功后自动选择“董事长办公室”公司级会话。
 
-## 管理通道
+## 公司消息通道
 
-保留原有团队内工具：
+公司级消息统一使用员工目录和 `send_message`：
 
-- `send_message` 只负责当前团队会话内的 Agent 私聊或群聊。
+- `list_positions` 列出当前权限可查询的岗位和角色。
+- `list_employees role=team_leader` 列出当前公司里可联系的团队 leader，并返回姓名和工号。
+- `send_message` 通过 `target_employee_id` 和 `target_employee_name` 投递跨会话公司消息。
 - `read_message` 读取投递给当前 Agent 的消息。
 
-新增管理工具：
+`send_message` 公司路由权限规则：
 
-- `list_employees role=team_leader` 列出当前公司里可联系的团队 leader。
-- `send_management_message` 负责董事长助理和团队 leader 之间的跨会话消息。
-
-`send_management_message` 权限规则：
-
-- 董事长助理可以发给指定 `target_team_id` 的 leader。
+- 董事长助理可以发给团队 leader。
 - 团队 leader 可以发给董事长助理。
-- 普通员工调用会失败。
+- 团队 leader 之间可以互相发送消息。
+- 普通员工只能发给本团队员工，跨团队调用会失败。
 
 ## 运行时投递
 
-跨会话管理消息复用运行时消息和事件机制：
+跨会话公司消息复用运行时消息和事件机制：
 
 1. 工具解析发送者身份。
-2. 网关定位目标会话和目标 Agent。
-3. 给目标 Agent 追加一条管理通知消息。
+2. 网关按工号定位目标员工、目标会话和目标 Agent。
+3. 给目标 Agent 追加一条公司消息通知。
 4. 如果目标 Agent 空闲，则触发目标 Agent run；如果正在运行，则进入 inbox。
 5. 记录 `agent.message_delivered` 事件，`scope=management`。
 
-管理消息事件仍由 `read_message` 读取完整正文，避免把完整消息直接塞进通知里。
+公司消息事件仍由 `read_message` 读取完整正文，避免把完整消息直接塞进通知里。

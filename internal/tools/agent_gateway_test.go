@@ -294,6 +294,76 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 	}
 }
 
+func TestSendMessageRoutesCompanyMessageByEmployeeIDAndName(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
+	})
+	conversation.Team.ID = "dev-a"
+	conversation.Team.Name = "开发一组"
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main-a", "main-a", conversation.ID, "dev-a", "开发一组", "一组负责人", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
+	var deliveredEmployeeID domain.ID
+	var deliveredEmployeeName string
+	gateway := fakeAgentMessageGateway{
+		deliverCompany: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+			deliveredEmployeeID = targetEmployeeID
+			deliveredEmployeeName = targetEmployeeName
+			if conversationID != conversation.ID || sourceRunID != "run-main-a" || content != "同步一下接口风险" || metadata["need_reply"] != true {
+				t.Fatalf("company delivery args: conversationID=%s sourceRunID=%s content=%q metadata=%#v", conversationID, sourceRunID, content, metadata)
+			}
+			return "msg-company", "run-target", nil
+		},
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main-a", Name: "一组负责人"},
+		RunID:        "run-main-a",
+		Store:        mem,
+	}
+	result, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send-company", SendMessageToolName, map[string]any{
+		"target_employee_id":   "emp-main-b",
+		"target_employee_name": "二组负责人",
+		"content":              "同步一下接口风险",
+		"need_reply":           true,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deliveredEmployeeID != "emp-main-b" || deliveredEmployeeName != "二组负责人" || !strings.Contains(result.Content, "run_id=run-target") {
+		t.Fatalf("result=%q deliveredEmployeeID=%s deliveredEmployeeName=%s", result.Content, deliveredEmployeeID, deliveredEmployeeName)
+	}
+}
+
+func TestSendMessageRequiresEmployeeIDAndNameTogether(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send-name-only", SendMessageToolName, map[string]any{
+		"target_employee_name": "二组负责人",
+		"content":              "同步一下接口风险",
+	}))
+	if err == nil || !strings.Contains(err.Error(), "target_employee_id is required") {
+		t.Fatalf("expected target_employee_id error, got %v", err)
+	}
+}
+
 func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -343,8 +413,9 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 }
 
 type fakeAgentMessageGateway struct {
-	deliver      func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
-	deliverGroup func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
+	deliver        func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	deliverGroup   func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
+	deliverCompany func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
 func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
@@ -359,6 +430,13 @@ func (g fakeAgentMessageGateway) DeliverGroupMessage(ctx context.Context, conver
 		return "", nil, nil
 	}
 	return g.deliverGroup(ctx, conversationID, sourceRunID, fromAgent, content, metadata, toolPermissionMode)
+}
+
+func (g fakeAgentMessageGateway) DeliverCompanyMessageToEmployee(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+	if g.deliverCompany == nil {
+		return "", "", nil
+	}
+	return g.deliverCompany(ctx, conversationID, sourceRunID, fromAgent, targetEmployeeID, targetEmployeeName, content, metadata, toolPermissionMode)
 }
 
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {
