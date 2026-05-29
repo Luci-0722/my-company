@@ -606,7 +606,10 @@ function actorVisualKey(datum: AgentOfficeDatum, index: number) {
 }
 
 function agentRole(agent: ConversationAgent) {
-  return agent.type?.trim() || 'agent';
+  const title = agent.title?.trim();
+  if (title) return title;
+  if (agent.type?.trim() === 'executive_assistant') return '董事长助理';
+  return agent.type?.trim() || '成员';
 }
 
 function officeDisplayRole(datum: AgentOfficeDatum) {
