@@ -4,13 +4,13 @@
 
 ## 员工目录
 
-员工目录使用 `Employee` 作为公司级身份来源。`ConversationAgent` 仍表示某个会话里的 Agent 实例，但会通过 `employeeId` 绑定到稳定工号。
+员工目录使用 `Employee` 作为公司级身份来源。`ConversationAgent` 仍是内部会话参与者结构体，但会通过 `employeeId` 绑定到稳定工号。
 
 员工档案包含：
 
 - `id`：全公司唯一工号。
 - `agentType`：来源岗位类型。
-- `participantId`：主会话里的 Agent 实例 ID。
+- `participantId`：主会话里的员工实例 ID。
 - `conversationId`：主工作会话。
 - `workspacePath`：所属工作区。
 - `teamId` / `teamName`：所属团队。
@@ -30,7 +30,7 @@
 
 新创建的团队会话会为初始参与者创建员工档案，并把工号写入参与者。
 
-招聘新 Agent 时会创建新的员工档案。
+招聘新员工时会创建新的员工档案。
 
 董事长助理会话创建时会为助理创建员工档案。
 
@@ -43,14 +43,14 @@
 - `GET /api/employees`
 - `GET /v1/employees`
 
-新增 Agent 工具：
+新增员工工具：
 
 - `list_positions`
 - `list_employees`
 
 `list_positions` 按当前调用者权限列出岗位：董事长助理按全公司员工目录汇总所有岗位、权限角色和人数；团队负责人只列出自己当前团队配置里的可招聘岗位；普通员工只按本团队员工目录汇总岗位。
 
-`list_employees` 按当前调用者权限过滤结果，返回工号、姓名、岗位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
+`list_employees` 按当前调用者权限过滤结果，返回工号、姓名、岗位、权限角色、团队、会话和会话内员工 ID。它支持 `role`、`title`、`team_name` 过滤。
 
 普通员工只能查询本团队员工；团队负责人可以查询本团队员工、其他团队负责人和董事长助理；董事长助理可以查询全公司员工。查询团队负责人应使用 `role=team_leader`，不要依赖岗位名称。
 
@@ -58,11 +58,11 @@
 
 `send_message` 新增 `target_employee_id` 和 `target_employee_name` 参数。两者必须同时填写，消息才会走公司级路由：
 
-1. 根据当前 Agent 的 `employeeId` 找到发送方员工档案。
+1. 根据当前员工的 `employeeId` 找到发送方员工档案。
 2. 根据 `target_employee_id` 找到目标员工档案。
 3. 校验 `target_employee_name` 和员工档案姓名一致，避免只凭工号误投递。
 4. 执行公司消息权限检查。
-5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标 Agent。
+5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标员工所在会话。
 
 权限规则：
 

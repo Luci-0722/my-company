@@ -174,7 +174,7 @@ function agentMessageNoticeText(content: string) {
     const lines = [notice.system_message, notice.instruction]
       .map((value) => typeof value === 'string' ? value.trim() : '')
       .filter(Boolean);
-    return lines.length > 0 ? lines.join('\n') : '收到一条 Agent 消息通知。';
+    return lines.length > 0 ? lines.join('\n') : '收到一条员工消息通知。';
   } catch {
     return null;
   }
@@ -1353,7 +1353,7 @@ function App() {
     const activeRunId = agentSelectValue === GROUP_CHAT_ID ? '' : runningRunByAgent[agentSelectValue] || '';
     if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
-        setError('Wait for this agent to finish before starting self review');
+        setError('请等待当前员工完成后再自审');
         return;
       }
       if (!activeId) {
@@ -1509,7 +1509,7 @@ function App() {
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
-    const role = agent.type?.trim() || 'agent';
+    const role = agent.type?.trim() || '员工';
     return `${name} - ${role}`;
   }
 

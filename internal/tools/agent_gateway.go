@@ -19,11 +19,11 @@ import (
 const (
 	// RecruitEmployeeToolName 是招聘员工加入当前团队的工具名。
 	RecruitEmployeeToolName = "recruit_employee"
-	// SendMessageToolName 是向 Agent 或群聊投递消息通知的工具名。
+	// SendMessageToolName 是向员工或群聊投递消息通知的工具名。
 	SendMessageToolName = "send_message"
-	// ListEmployeesToolName 是列出当前 Agent 可联系员工的工具名。
+	// ListEmployeesToolName 是列出当前员工可联系员工的工具名。
 	ListEmployeesToolName = "list_employees"
-	// ListPositionsToolName 是列出当前 Agent 可查询岗位的工具名。
+	// ListPositionsToolName 是列出当前员工可查询岗位的工具名。
 	ListPositionsToolName = "list_positions"
 	// ReadMessageToolName 是读取投递消息正文的工具名。
 	ReadMessageToolName = "read_message"
@@ -103,12 +103,12 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRecruitedEmployee(participant)}, nil
 }
 
-// SendMessageTool 向同一会话中的另一个 Agent 或群聊投递消息通知。
+// SendMessageTool 向同一会话中的另一个员工或群聊投递消息通知。
 type SendMessageTool struct {
 	Gateway MessageGateway
 }
 
-// MessageGateway 投递同一会话内的 Agent 间消息。
+// MessageGateway 投递同一会话内的员工间消息。
 type MessageGateway interface {
 	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
@@ -123,12 +123,12 @@ type CompanyMessageGateway interface {
 func (SendMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendMessageToolName,
-		Description:    "发送异步消息通知。target_agent_name 填当前会话 Agent 姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 和 target_employee_name 同时填写时表示走公司消息路由。",
+		Description:    "发送异步消息通知。target_agent_name 填当前会话员工姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 和 target_employee_name 同时填写时表示走公司消息路由。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"target_agent_name": map[string]any{"type": "string", "description": "目标 Agent 姓名；填 group 表示发送到当前会话群聊。"},
+				"target_agent_name": map[string]any{"type": "string", "description": "目标员工姓名；填 group 表示发送到当前会话群聊。"},
 				"target_employee_id": map[string]any{
 					"type":        "string",
 					"description": "目标员工工号。填写后将按公司消息路由投递，并由权限系统判断是否允许跨团队发送。",
@@ -138,7 +138,7 @@ func (SendMessageTool) Spec() Spec {
 					"description": "目标员工姓名。走公司消息路由时必须和 target_employee_id 同时填写，用于校验工号对应的人。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
-				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标 Agent 回复。该值会作为消息元信息传递给对方。"},
+				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标员工回复。该值会作为消息元信息传递给对方。"},
 			},
 			"required": []string{"content"},
 		},
@@ -224,14 +224,14 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 }
 
-// ListPositionsTool 列出当前 Agent 按权限可查询的岗位。
+// ListPositionsTool 列出当前员工按权限可查询的岗位。
 type ListPositionsTool struct{}
 
 // Spec 返回工具规格。
 func (ListPositionsTool) Spec() Spec {
 	return Spec{
 		Name:           ListPositionsToolName,
-		Description:    "按权限列出当前 Agent 可查询的岗位和权限角色。需要按岗位查询员工前先用它确认 title 或 role。",
+		Description:    "按权限列出当前员工可查询的岗位和权限角色。需要按岗位查询员工前先用它确认 title 或 role。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":       "object",
@@ -244,7 +244,7 @@ func (ListPositionsTool) Spec() Spec {
 func (ListPositionsTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
 	if !ok {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 Agent 尚未绑定员工工号，不能查询岗位。"}, nil
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前员工尚未绑定工号，不能查询岗位。"}, nil
 	}
 	switch (permissions.CompanyRolePolicy{}).PositionScope(source) {
 	case permissions.CompanyPositionScopeCompanyEmployees:
@@ -345,14 +345,14 @@ func renderEmployeePositionSummaries(employees []domain.Employee, include func(d
 	return lines
 }
 
-// ListEmployeesTool 列出当前 Agent 按公司权限可联系的员工。
+// ListEmployeesTool 列出当前员工按公司权限可联系的员工。
 type ListEmployeesTool struct{}
 
 // Spec 返回工具规格。
 func (ListEmployeesTool) Spec() Spec {
 	return Spec{
 		Name:           ListEmployeesToolName,
-		Description:    "按权限列出当前 Agent 可查询的公司员工，包含工号、姓名、岗位、权限角色、团队和会话内 Agent ID。可用 role、title、team_name 缩小范围；跨团队发消息前先用它确认 target_employee_id 和 target_employee_name。",
+		Description:    "按权限列出当前员工可查询的公司员工，包含工号、姓名、岗位、权限角色、团队和会话内员工 ID。可用 role、title、team_name 缩小范围；跨团队发消息前先用它确认 target_employee_id 和 target_employee_name。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -373,7 +373,7 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
 	if !ok {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 Agent 尚未绑定员工工号，不能查询员工。"}, nil
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前员工尚未绑定工号，不能查询员工。"}, nil
 	}
 	roleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "role"))
 	titleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "title", "position"))
@@ -403,14 +403,14 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// ReadMessageTool 读取 MessageGateway 投递给当前 Agent 的完整消息。
+// ReadMessageTool 读取 MessageGateway 投递给当前员工的完整消息。
 type ReadMessageTool struct{}
 
 // Spec 返回工具规格。
 func (ReadMessageTool) Spec() Spec {
 	return Spec{
 		Name:           ReadMessageToolName,
-		Description:    "读取 MessageGateway 投递给当前 Agent 的完整 JSON 消息；如果返回的 metadata.need_reply 为 true，表示发送方需要你回复。",
+		Description:    "读取消息网关投递给当前员工的完整 JSON 消息；如果返回的 metadata.need_reply 为 true，表示发送方需要你回复。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -449,7 +449,7 @@ func (ReadMessageTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 		}
 	}
-	return domain.ToolResult{}, fmt.Errorf("message %s not found for Agent %s", messageID, exec.AgentConfig.ID)
+	return domain.ToolResult{}, fmt.Errorf("message %s not found for employee %s", messageID, exec.AgentConfig.ID)
 }
 
 func isGroupMessageTarget(value string) bool {

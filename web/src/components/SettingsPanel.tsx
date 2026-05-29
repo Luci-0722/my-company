@@ -1596,7 +1596,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'channels' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">渠道配置</h3>
-                <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由 Agent 回复到原渠道。</p>
+                <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由员工回复到原渠道。</p>
 
                 <article className="settings-channel-card config-summary-card channel-summary-card">
                   <div className="settings-channel-main">

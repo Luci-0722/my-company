@@ -58,7 +58,7 @@ function agentLabel(agent: ConversationAgent) {
 }
 
 function agentRole(agent: ConversationAgent) {
-  return agent.type?.trim() || 'agent';
+  return agent.type?.trim() || '员工';
 }
 
 function formatTokenCount(value: number) {
@@ -307,7 +307,7 @@ function OverviewTab({
           <strong>项目状态</strong>
         </div>
         <div className="team-metrics">
-          <div className="team-metric"><strong>{runningCount}</strong><span>运行中的 agent</span></div>
+          <div className="team-metric"><strong>{runningCount}</strong><span>运行中的员工</span></div>
           <div className="team-metric"><strong>{agents.length}</strong><span>团队成员</span></div>
           <div className="team-metric"><strong>{tokenText}</strong><span>总 token 消耗</span></div>
           <div className="team-metric"><strong>{pendingPermissions.length}</strong><span>待审批权限</span></div>
@@ -326,7 +326,7 @@ function OverviewTab({
       </section>
       <section className="team-panel team-agent-panel">
         <div className="team-panel-header">
-          <strong>Agent 运行状态</strong>
+          <strong>员工运行状态</strong>
         </div>
         <div className="team-agent-rows">
           {agents.map((agent, index) => {
@@ -432,14 +432,14 @@ function ChatTab({
 
 function ChangesTab({ items }: { items: TimelineItem[] }) {
   const fileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
-  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || 'agent')));
+  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '员工')));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
   const [diffOnly, setDiffOnly] = useState(false);
   const visibleItems = fileItems.filter((item) => {
     const kind = fileChangeKind(item);
-    if (agentFilter !== 'all' && (item.agentId || 'agent') !== agentFilter) return false;
+    if (agentFilter !== 'all' && (item.agentId || '员工') !== agentFilter) return false;
     if (kindFilter !== 'all' && kind !== kindFilter) return false;
     if (diffOnly && !item.diff) return false;
     return true;
@@ -457,8 +457,8 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
   return (
     <section className="team-panel team-changes-panel">
       <div className="team-change-filters">
-        <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按 agent 过滤">
-          <option value="all">全部 agent</option>
+        <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按员工过滤">
+          <option value="all">全部员工</option>
           {agentOptions.map((agentId) => (
             <option key={agentId} value={agentId}>{agentId}</option>
           ))}
@@ -482,7 +482,7 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
                 <strong>{item.path}</strong>
                 <span>{item.summary}</span>
               </button>
-              <div className="team-change-agent">{item.agentId || 'agent'}</div>
+              <div className="team-change-agent">{item.agentId || '员工'}</div>
               <button className="team-change-open" type="button" onClick={() => toggle(item.id)}>{expanded ? '收起' : '查看 diff'}</button>
               {expanded && (
                 <div className="team-change-diff">

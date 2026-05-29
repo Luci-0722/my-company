@@ -29,7 +29,7 @@ function roleLabel(role: 'user' | 'assistant' | 'system', agentId: string | unde
   }
   return agentLabel(agents.find((agent) => agent.id === agentId))
     || agentLabel(agents.find((agent) => agent.id === selectedAgentId))
-    || 'Agent';
+    || '员工';
 }
 
 function isAtBottom(element: HTMLDivElement) {

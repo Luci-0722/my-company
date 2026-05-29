@@ -68,7 +68,7 @@ const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string;
 ];
 
 const SLASH_COMMANDS = [
-  { name: 'self-review', label: 'Self Review', description: 'fork the current agent conversation and summarize harness improvements' },
+  { name: 'self-review', label: '自审', description: '让当前员工检查本次会话并总结可改进点' },
 ];
 
 type PickerItem =

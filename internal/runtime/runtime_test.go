@@ -881,7 +881,7 @@ func TestRunInjectsDefaultAgentPromptAndInstructions(t *testing.T) {
 	}
 	systemText := client.requests[0].Messages[0].Content[0].Text
 	for _, want := range []string{
-		"你是 nocode_agent",
+		"你是 nocode 的主负责人员工",
 		"# 会话系统消息",
 		"`<system message>`",
 		"# 环境上下文",

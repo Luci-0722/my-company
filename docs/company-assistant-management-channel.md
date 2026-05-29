@@ -63,7 +63,7 @@ API：
 - `list_positions` 对董事长助理列出公司所有岗位和角色；对团队负责人列出当前团队可招聘岗位。
 - `list_employees role=team_leader` 列出当前公司里可联系的团队 leader，并返回姓名和工号。
 - `send_message` 通过 `target_employee_id` 和 `target_employee_name` 投递跨会话公司消息。
-- `read_message` 读取投递给当前 Agent 的消息。
+- `read_message` 读取投递给当前员工的消息。
 
 `send_message` 公司路由权限规则：
 
@@ -77,9 +77,9 @@ API：
 跨会话公司消息复用运行时消息和事件机制：
 
 1. 工具解析发送者身份。
-2. 网关按工号定位目标员工、目标会话和目标 Agent。
-3. 给目标 Agent 追加一条公司消息通知。
-4. 如果目标 Agent 空闲，则触发目标 Agent run；如果正在运行，则进入 inbox。
+2. 网关按工号定位目标员工、目标会话和会话内员工。
+3. 给目标员工追加一条公司消息通知。
+4. 如果目标员工空闲，则触发目标员工 run；如果正在运行，则进入 inbox。
 5. 记录 `agent.message_delivered` 事件，`scope=company`。
 
 公司消息事件仍由 `read_message` 读取完整正文，避免把完整消息直接塞进通知里。

@@ -229,7 +229,7 @@ GET /api/skills
 
 `/api/skills` 会扫描工作区向上的 `.nocode/skills/*/SKILL.md`、`~/.nocode/skills/*/SKILL.md` 和可选内置 `bundled_skills`。响应包含 `name`、`label`、`description`、`source`、`sourceLabel`、`userInvocable`、`disableModelInvocation`。
 
-人才架构已经改为会话内平级参与者。每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标参与者读取自己的消息记忆和配置。内置人才配置是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
+人才架构已经改为会话内平级员工。每条 `Message` 和每个 `Run` 都带 `agentId`，runtime 会按目标员工读取自己的消息记忆和配置。内置岗位配置是初始化时创建的普通 `AgentConfig`，默认值来自 `internal/resources/bundled_agents/*.md`，用户可在设置中修改提示词、工具、Skill、MCP 和模型偏好。
 
 内置和文件型 Agent 使用同一种 Markdown 定义格式。frontmatter 只保留正向配置：`name`、`description`、`tools`、`skills`、`mcp`；正文就是系统提示词。`disallowedTools` 和独立的 main prompt 文件已经移除，默认限制通过 `tools` 白名单表达。
 
@@ -243,7 +243,7 @@ GET /api/tools
 
 系统提示词由 `AgentConfig.systemPrompt`、团队协作协议、工作区内的 `AGENTS.md` 和运行时环境上下文组合。新会话和未指定目标的消息会进入团队负责人。
 
-`delegate_agent` 和 `subagent.*` 事件已经移除。Agent 间通信改为 MessageGateway 风格的工具：
+`delegate_agent` 和 `subagent.*` 事件已经移除。员工间通信改为 MessageGateway 风格的工具：
 
 ```text
 recruit_employee
@@ -253,7 +253,7 @@ send_message
 read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前参与者列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。参与者需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具按姓名给已加入参与者发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前员工列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。员工需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一名新员工，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具按姓名给已加入员工发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标员工的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标员工可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 
