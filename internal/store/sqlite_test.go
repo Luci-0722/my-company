@@ -50,6 +50,57 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreRefreshesBuiltinAgentsBackToConfigYAML(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(configPath, []byte(`agents:
+  items:
+    - id: executive_assistant
+      name: 董事长助理
+      builtIn: true
+      builtInKey: executive_assistant
+      enabled: true
+      systemPrompt: "使用 send_management_message"
+      toolbox:
+        tools:
+          - list_team_leaders
+          - send_management_message
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), configPath)
+	if err != nil {
+		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	defer store.Close()
+	settings, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings() error = %v", err)
+	}
+	var assistant domain.AgentConfig
+	for _, agent := range settings.Agents.Items {
+		if agent.ID == "executive_assistant" {
+			assistant = agent
+			break
+		}
+	}
+	if containsString(assistant.Toolbox.Tools, "send_management_message") || !containsString(assistant.Toolbox.Tools, "send_message") {
+		t.Fatalf("assistant toolbox was not refreshed: %#v", assistant.Toolbox.Tools)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if strings.Contains(text, "send_management_message") || strings.Contains(text, "list_team_leaders") {
+		t.Fatalf("config.yaml should be overwritten with current bundled agent config:\n%s", text)
+	}
+	if !strings.Contains(text, "send_message") || !strings.Contains(text, "list_employees") {
+		t.Fatalf("config.yaml missing refreshed tools:\n%s", text)
+	}
+}
+
 func TestSQLiteStorePersistsConversationState(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

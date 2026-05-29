@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -472,7 +473,11 @@ func (s *JSONFileStore) loadSettings() error {
 	if err := yaml.Unmarshal(data, &settings); err != nil {
 		return err
 	}
-	s.settings = normalizeSettings(settings)
+	normalized := normalizeSettings(settings)
+	s.settings = normalized
+	if !reflect.DeepEqual(settings, normalized) {
+		return s.saveSettingsLocked()
+	}
 	return nil
 }
 
