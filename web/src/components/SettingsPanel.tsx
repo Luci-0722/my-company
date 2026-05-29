@@ -9,6 +9,7 @@ export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channel
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 type InstalledProjectSkillGroup = { workspace: WorkspaceOption; skills: SkillOption[] };
+type InstalledSkillFilter = 'company' | 'builtin' | `project:${string}`;
 
 const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   disconnected: '未连接',
@@ -153,6 +154,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [installedSystemSkills, setInstalledSystemSkills] = useState<SkillOption[]>([]);
   const [installedProjectSkillGroups, setInstalledProjectSkillGroups] = useState<InstalledProjectSkillGroup[]>([]);
   const [installedSkillsLoading, setInstalledSkillsLoading] = useState(false);
+  const [installedSkillFilter, setInstalledSkillFilter] = useState<InstalledSkillFilter>('company');
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
@@ -1110,6 +1112,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
   const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置岗位要求';
+  const installedSkillFilterOptions: Array<{ value: InstalledSkillFilter; label: string; detail: string; skills: SkillOption[] }> = [
+    { value: 'company', label: '公司级', detail: '~/.nocode/skills', skills: installedCompanySkills },
+    ...installedProjectSkillGroups.map((group) => ({
+      value: `project:${group.workspace.path}` as InstalledSkillFilter,
+      label: `项目：${group.workspace.label || group.workspace.path}`,
+      detail: `${group.workspace.path}/.nocode/skills`,
+      skills: group.skills,
+    })),
+    { value: 'builtin', label: '系统内置', detail: '随应用提供', skills: installedSystemSkills },
+  ];
+  const activeInstalledSkillGroup = installedSkillFilterOptions.find((option) => option.value === installedSkillFilter) ?? installedSkillFilterOptions[0];
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -2054,66 +2067,43 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <div className="installed-skills-header">
                     <div>
                       <h4>已有技能</h4>
-                      <p>按公司级、项目级和系统内置分类查看当前可用技能。</p>
+                      <p>{activeInstalledSkillGroup.detail}</p>
                     </div>
-                    <button className="secondary-button" type="button" disabled={installedSkillsLoading} onClick={() => refreshInstalledSkills()}>
-                      {installedSkillsLoading ? '刷新中...' : '刷新'}
-                    </button>
+                    <div className="installed-skills-controls">
+                      <select
+                        value={activeInstalledSkillGroup.value}
+                        onChange={(event) => setInstalledSkillFilter(event.target.value as InstalledSkillFilter)}
+                        aria-label="筛选已有技能"
+                      >
+                        {installedSkillFilterOptions.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                      <button className="secondary-button" type="button" disabled={installedSkillsLoading} onClick={() => refreshInstalledSkills()}>
+                        {installedSkillsLoading ? '刷新中...' : '刷新'}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="installed-skills-layout">
-                    <article className="installed-skill-group">
-                      <div className="installed-skill-group-title">
-                        <strong>公司级</strong>
-                        <span>~/.nocode/skills</span>
+                  <div className="installed-skills-list" aria-live="polite">
+                    {activeInstalledSkillGroup.skills.length > 0 ? (
+                      activeInstalledSkillGroup.skills.map((skill) => (
+                        <article className="installed-skill-row" key={`${activeInstalledSkillGroup.value}-${skill.name}`}>
+                          <div className="installed-skill-main">
+                            <strong>{skill.label || skill.name}</strong>
+                            <span>{skill.name}</span>
+                          </div>
+                          <p>{skill.description || '暂无技能说明'}</p>
+                          <em>{skill.sourceLabel}</em>
+                        </article>
+                      ))
+                    ) : (
+                      <div className="installed-skill-empty-row">
+                        <div>
+                          <strong>暂无技能</strong>
+                          <span>{activeInstalledSkillGroup.detail}</span>
+                        </div>
                       </div>
-                      {installedCompanySkills.length > 0 ? (
-                        <div className="installed-skill-list">
-                          {installedCompanySkills.map((skill) => (
-                            <span className="installed-skill-pill" key={`company-${skill.name}`}>{skill.label || skill.name}</span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="installed-skill-empty">暂无公司级技能</p>
-                      )}
-                    </article>
-
-                    {installedProjectSkillGroups.map((group) => (
-                      <article className="installed-skill-group" key={group.workspace.path}>
-                        <div className="installed-skill-group-title">
-                          <strong>项目级</strong>
-                          <span>{group.workspace.label || group.workspace.path}</span>
-                        </div>
-                        <div className="installed-skill-list">
-                          {group.skills.map((skill) => (
-                            <span className="installed-skill-pill" key={`${group.workspace.path}-${skill.name}`}>{skill.label || skill.name}</span>
-                          ))}
-                        </div>
-                      </article>
-                    ))}
-
-                    {installedProjectSkillGroups.length === 0 && (
-                      <article className="installed-skill-group">
-                        <div className="installed-skill-group-title">
-                          <strong>项目级</strong>
-                          <span>.nocode/skills</span>
-                        </div>
-                        <p className="installed-skill-empty">暂无项目级技能</p>
-                      </article>
-                    )}
-
-                    {installedSystemSkills.length > 0 && (
-                      <article className="installed-skill-group installed-skill-group-system">
-                        <div className="installed-skill-group-title">
-                          <strong>系统内置</strong>
-                          <span>随应用提供</span>
-                        </div>
-                        <div className="installed-skill-list">
-                          {installedSystemSkills.map((skill) => (
-                            <span className="installed-skill-pill" key={`system-${skill.name}`}>{skill.label || skill.name}</span>
-                          ))}
-                        </div>
-                      </article>
                     )}
                   </div>
                 </section>
