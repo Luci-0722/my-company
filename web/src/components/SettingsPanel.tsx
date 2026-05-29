@@ -8,6 +8,7 @@ const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', descript
 export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy' | 'skillMarket';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
+type InstalledProjectSkillGroup = { workspace: WorkspaceOption; skills: SkillOption[] };
 
 const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   disconnected: '未连接',
@@ -148,6 +149,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [skillPurchaseBusy, setSkillPurchaseBusy] = useState<'project' | 'company' | null>(null);
   const [skillProjectOptions, setSkillProjectOptions] = useState<WorkspaceOption[]>([]);
   const [skillProjectPath, setSkillProjectPath] = useState(workspacePath);
+  const [installedCompanySkills, setInstalledCompanySkills] = useState<SkillOption[]>([]);
+  const [installedSystemSkills, setInstalledSystemSkills] = useState<SkillOption[]>([]);
+  const [installedProjectSkillGroups, setInstalledProjectSkillGroups] = useState<InstalledProjectSkillGroup[]>([]);
+  const [installedSkillsLoading, setInstalledSkillsLoading] = useState(false);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
@@ -333,6 +338,30 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function refreshInstalledSkills(projects = skillProjectOptions) {
+    setInstalledSkillsLoading(true);
+    try {
+      const globalSkills = await listSkills();
+      setInstalledCompanySkills(globalSkills.filter((skill) => skill.source === 'user'));
+      setInstalledSystemSkills(globalSkills.filter((skill) => skill.source === 'builtin'));
+
+      const groups = await Promise.all(projects.map(async (workspace) => {
+        try {
+          const skills = await listSkills(workspace.path);
+          return {
+            workspace,
+            skills: skills.filter((skill) => skill.source === 'project'),
+          };
+        } catch {
+          return { workspace, skills: [] };
+        }
+      }));
+      setInstalledProjectSkillGroups(groups.filter((group) => group.skills.length > 0));
+    } finally {
+      setInstalledSkillsLoading(false);
+    }
+  }
+
   async function buySkill(scope: 'project' | 'company') {
     if (!skillPurchaseTarget) {
       return;
@@ -346,6 +375,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setSkillOptions(result.skills);
       setMessage(scope === 'company' ? `已采购到公司：${skillPurchaseTarget.displayName}` : `已采购到项目：${skillPurchaseTarget.displayName}`);
       setSkillPurchaseTarget(null);
+      refreshInstalledSkills().catch(() => {});
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -413,6 +443,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .then((options) => {
         setSkillProjectOptions(options);
         setSkillProjectPath((current) => current || workspacePath || options[0]?.path || '');
+        refreshInstalledSkills(options).catch(() => {});
       })
       .catch(() => {});
     refreshSkillMarket('');
@@ -2011,6 +2042,74 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <span>项目目录：采购时选择已有项目</span>
                   <span>公司目录：~/.nocode/skills</span>
                 </div>
+
+                <section className="installed-skills-panel" aria-label="已有技能">
+                  <div className="installed-skills-header">
+                    <div>
+                      <h4>已有技能</h4>
+                      <p>按公司级、项目级和系统内置分类查看当前可用技能。</p>
+                    </div>
+                    <button className="secondary-button" type="button" disabled={installedSkillsLoading} onClick={() => refreshInstalledSkills()}>
+                      {installedSkillsLoading ? '刷新中...' : '刷新'}
+                    </button>
+                  </div>
+
+                  <div className="installed-skills-layout">
+                    <article className="installed-skill-group">
+                      <div className="installed-skill-group-title">
+                        <strong>公司级</strong>
+                        <span>~/.nocode/skills</span>
+                      </div>
+                      {installedCompanySkills.length > 0 ? (
+                        <div className="installed-skill-list">
+                          {installedCompanySkills.map((skill) => (
+                            <span className="installed-skill-pill" key={`company-${skill.name}`}>{skill.label || skill.name}</span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="installed-skill-empty">暂无公司级技能</p>
+                      )}
+                    </article>
+
+                    {installedProjectSkillGroups.map((group) => (
+                      <article className="installed-skill-group" key={group.workspace.path}>
+                        <div className="installed-skill-group-title">
+                          <strong>项目级</strong>
+                          <span>{group.workspace.label || group.workspace.path}</span>
+                        </div>
+                        <div className="installed-skill-list">
+                          {group.skills.map((skill) => (
+                            <span className="installed-skill-pill" key={`${group.workspace.path}-${skill.name}`}>{skill.label || skill.name}</span>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+
+                    {installedProjectSkillGroups.length === 0 && (
+                      <article className="installed-skill-group">
+                        <div className="installed-skill-group-title">
+                          <strong>项目级</strong>
+                          <span>.nocode/skills</span>
+                        </div>
+                        <p className="installed-skill-empty">暂无项目级技能</p>
+                      </article>
+                    )}
+
+                    {installedSystemSkills.length > 0 && (
+                      <article className="installed-skill-group installed-skill-group-system">
+                        <div className="installed-skill-group-title">
+                          <strong>系统内置</strong>
+                          <span>随应用提供</span>
+                        </div>
+                        <div className="installed-skill-list">
+                          {installedSystemSkills.map((skill) => (
+                            <span className="installed-skill-pill" key={`system-${skill.name}`}>{skill.label || skill.name}</span>
+                          ))}
+                        </div>
+                      </article>
+                    )}
+                  </div>
+                </section>
 
                 <div className="skill-market-grid">
                   {skillMarketItems.map((skill) => (
