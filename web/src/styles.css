@@ -3508,54 +3508,50 @@ body.resizing-sidebar {
   color: #8b8174;
 }
 
-.skill-market-grid {
+.skill-market-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.skill-market-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.35fr) minmax(0, 1fr) auto auto;
   gap: 12px;
-}
-
-.skill-market-card {
-  display: flex;
-  min-height: 210px;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid #d8d1c4;
+  align-items: center;
+  border: 1px solid #d6c199;
   border-radius: 8px;
-  background: #fffdf7;
-  padding: 14px;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 80%) inset;
+  background: color-mix(in srgb, #ecd4a8 74%, #fff8e8);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%);
+  padding: 10px 12px;
 }
 
-.skill-market-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+.skill-market-row-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
 
-.skill-market-card h4 {
+.skill-market-row h4 {
   margin: 0 0 3px;
   color: #201f1b;
-  font-size: 15px;
-  font-weight: 850;
+  font-size: 14px;
+  font-weight: 900;
   line-height: 1.25;
 }
 
-.skill-market-card-top span,
-.skill-market-card-top em,
-.skill-market-stats {
+.skill-market-row-main span {
   color: #766f65;
   font-size: 11px;
-  font-style: normal;
-  font-weight: 800;
+  font-weight: 850;
+  overflow-wrap: anywhere;
 }
 
-.skill-market-card p {
-  flex: 1;
+.skill-market-row p {
   margin: 0;
   color: #4f4a42;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
 }
 
 .skill-market-stats {
@@ -3566,12 +3562,16 @@ body.resizing-sidebar {
 
 .skill-market-stats span {
   border-radius: 999px;
-  background: #f0eadf;
+  background: rgb(255 248 232 / 72%);
+  color: #6e6252;
+  font-size: 11px;
+  font-weight: 900;
   padding: 3px 7px;
+  white-space: nowrap;
 }
 
 .skill-market-buy {
-  width: 100%;
+  min-width: 96px;
 }
 
 .skill-purchase-dialog {

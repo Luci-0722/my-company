@@ -2108,18 +2108,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   </div>
                 </section>
 
-                <div className="skill-market-grid">
+                <div className="skill-market-list">
                   {skillMarketItems.map((skill) => (
-                    <article className="skill-market-card" key={skill.slug}>
-                      <div className="skill-market-card-top">
-                        <div>
-                          <h4>{skill.displayName || skill.slug}</h4>
-                          <span>{skill.slug}{skill.owner ? ` · @${skill.owner}` : ''}</span>
-                        </div>
-                        <em>{skill.version ? `v${skill.version}` : skill.score ? skill.score.toFixed(2) : 'skill'}</em>
+                    <article className="skill-market-row" key={skill.slug}>
+                      <div className="skill-market-row-main">
+                        <h4>{skill.displayName || skill.slug}</h4>
+                        <span>{skill.slug}{skill.owner ? ` · @${skill.owner}` : ''}</span>
                       </div>
                       <p>{skill.summary || '这个技能暂无简介。'}</p>
                       <div className="skill-market-stats">
+                        <span>{skill.version ? `v${skill.version}` : skill.score ? skill.score.toFixed(2) : 'skill'}</span>
                         <span>{skill.downloads ? `${skill.downloads.toLocaleString()} 下载` : 'ClawHub'}</span>
                         <span>{skill.installs ? `${skill.installs.toLocaleString()} 安装` : '可采购'}</span>
                         <span>{skill.stars ? `${skill.stars.toLocaleString()} 收藏` : skill.security.status}</span>
