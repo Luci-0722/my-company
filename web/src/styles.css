@@ -3500,6 +3500,32 @@ body.resizing-sidebar {
   gap: 10px;
 }
 
+.skill-purchase-project-field {
+  margin: 0;
+}
+
+.skill-purchase-company-path {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #d8c7ad;
+  border-radius: 8px;
+  background: #fff8e8;
+  padding: 10px 12px;
+}
+
+.skill-purchase-company-path span {
+  color: #7a674f;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.skill-purchase-company-path strong {
+  color: #2b241b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 850;
+}
+
 .skill-purchase-paths {
   display: grid;
   gap: 5px;

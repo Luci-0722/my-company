@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig } from '../types/events';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig, WorkspaceOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '', appearance: 'style-01' };
@@ -146,6 +146,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [skillMarketLoading, setSkillMarketLoading] = useState(false);
   const [skillPurchaseTarget, setSkillPurchaseTarget] = useState<SkillMarketItem | null>(null);
   const [skillPurchaseBusy, setSkillPurchaseBusy] = useState<'project' | 'company' | null>(null);
+  const [skillProjectOptions, setSkillProjectOptions] = useState<WorkspaceOption[]>([]);
+  const [skillProjectPath, setSkillProjectPath] = useState(workspacePath);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
@@ -335,11 +337,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!skillPurchaseTarget) {
       return;
     }
+    const targetWorkspacePath = scope === 'project' ? skillProjectPath : '';
     setSkillPurchaseBusy(scope);
     setError('');
     setMessage('');
     try {
-      const result = await purchaseSkill(skillPurchaseTarget.slug, scope, workspacePath);
+      const result = await purchaseSkill(skillPurchaseTarget.slug, scope, targetWorkspacePath);
       setSkillOptions(result.skills);
       setMessage(scope === 'company' ? `已采购到公司：${skillPurchaseTarget.displayName}` : `已采购到项目：${skillPurchaseTarget.displayName}`);
       setSkillPurchaseTarget(null);
@@ -406,6 +409,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
     listSkills().then(setSkillOptions).catch(() => {});
+    listWorkspaceOptions()
+      .then((options) => {
+        setSkillProjectOptions(options);
+        setSkillProjectPath((current) => current || workspacePath || options[0]?.path || '');
+      })
+      .catch(() => {});
     refreshSkillMarket('');
     refreshChannels();
     refreshChannelTargets();
@@ -427,6 +436,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     document.addEventListener('mousedown', closeModelMenu);
     return () => document.removeEventListener('mousedown', closeModelMenu);
   }, []);
+
+  useEffect(() => {
+    if (!skillProjectPath && workspacePath) {
+      setSkillProjectPath(workspacePath);
+    }
+  }, [skillProjectPath, workspacePath]);
 
   useEffect(() => {
     const weixin = channels.find((channel) => channel.id === 'weixin');
@@ -1993,7 +2008,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 </div>
 
                 <div className="skill-market-scope-note">
-                  <span>项目目录：{workspacePath || '未选择项目'}</span>
+                  <span>项目目录：采购时选择已有项目</span>
                   <span>公司目录：~/.nocode/skills</span>
                 </div>
 
@@ -2046,8 +2061,26 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               <div className="config-editor-body skill-purchase-body">
                 <strong>{skillPurchaseTarget.displayName || skillPurchaseTarget.slug}</strong>
                 <p>{skillPurchaseTarget.summary || '这个技能暂无简介。'}</p>
+                <label className="field skill-purchase-project-field">
+                  <span>采购到项目</span>
+                  <select
+                    value={skillProjectPath}
+                    onChange={(event) => setSkillProjectPath(event.target.value)}
+                    disabled={skillPurchaseBusy !== null}
+                  >
+                    <option value="">选择已有项目</option>
+                    {skillProjectOptions.map((option) => (
+                      <option key={option.path} value={option.path}>{option.label || option.path}</option>
+                    ))}
+                  </select>
+                  <p className="field-hint">{skillProjectPath ? `${skillProjectPath}/.nocode/skills` : '请选择要安装项目级技能的项目目录'}</p>
+                </label>
+                <div className="skill-purchase-company-path">
+                  <span>采购到公司</span>
+                  <strong>~/.nocode/skills</strong>
+                </div>
                 <div className="skill-purchase-options">
-                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null || !workspacePath} onClick={() => buySkill('project')}>
+                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null || !skillProjectPath} onClick={() => buySkill('project')}>
                     {skillPurchaseBusy === 'project' ? '采购中...' : '采购到项目'}
                   </button>
                   <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null} onClick={() => buySkill('company')}>
@@ -2055,7 +2088,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   </button>
                 </div>
                 <div className="skill-purchase-paths">
-                  <span>项目级：当前项目的 .nocode/skills，只有该项目员工拥有</span>
+                  <span>项目级：写入所选项目的 .nocode/skills，只有该项目员工拥有</span>
                   <span>公司级：~/.nocode/skills，每个员工自动拥有</span>
                 </div>
               </div>
