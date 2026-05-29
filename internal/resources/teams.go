@@ -80,7 +80,7 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 }
 
 // parseTeamAgentConfigs 将 getList 返回的字符串列表解析为 TeamAgentConfig 列表。
-// 支持 "explorer"（纯类型名）和 "type:main;maxCount:1;autoJoin:true"（属性格式）两种写法。
+// 支持 "plan"（纯类型名）和 "type:main;maxCount:1;autoJoin:true"（属性格式）两种写法。
 func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
 	members := make([]domain.TeamAgentConfig, 0, len(entries))
 	seen := map[string]bool{}

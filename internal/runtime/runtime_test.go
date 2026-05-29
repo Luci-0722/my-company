@@ -746,9 +746,9 @@ func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 	inbox.Add(domain.Message{
 		ID:             "msg-other-agent",
 		ConversationID: conversation.ID,
-		AgentID:        "explorer-1",
+		AgentID:        "general-1",
 		Role:           domain.RoleUser,
-		Content:        textContent("给 explorer 的消息"),
+		Content:        textContent("给 general 的消息"),
 		CreatedAt:      time.Now().UTC(),
 	})
 	client := &scriptedClient{
@@ -1315,7 +1315,7 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},

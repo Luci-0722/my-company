@@ -26,7 +26,7 @@ func BenchmarkJSONFileStoreAppendDeltaEvent(b *testing.B) {
 		ThreadID: "thread-bench",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},
@@ -80,7 +80,7 @@ func BenchmarkSQLiteStoreAppendDeltaEvent(b *testing.B) {
 		ThreadID: "thread-bench",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},

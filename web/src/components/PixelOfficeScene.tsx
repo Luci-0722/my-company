@@ -2588,7 +2588,7 @@ export function PixelOfficeScene({
             </button>
             <button type="button" onClick={onOpenCompanyManagement}>
               <span>公司管理</span>
-              <em>模型 / 岗位 / 团队模版</em>
+              <em>模型 / 岗位配置 / 团队模版</em>
             </button>
           </>
         )}

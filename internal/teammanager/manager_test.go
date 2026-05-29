@@ -92,7 +92,7 @@ func TestInitialParticipantsCreatesOnlyTeamLeader(t *testing.T) {
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
 		ID:              "dev",
-		Name:            "开发团队",
+		Name:            "内置团队",
 		LeaderAgentType: "main",
 		AgentTypes: []domain.TeamAgentConfig{
 			{Type: "explore"},
@@ -126,7 +126,7 @@ func TestInitialParticipantsCreatesAutoJoinPositions(t *testing.T) {
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
 		ID:              "dev",
-		Name:            "开发团队",
+		Name:            "内置团队",
 		LeaderAgentType: "main",
 		AgentTypes: []domain.TeamAgentConfig{
 			{Type: "explore", AutoJoin: true},

@@ -20,7 +20,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	rt := &runtime.Runtime{Store: mem}
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "探索目录", map[string]any{"need_reply": true}, "")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "探索目录", map[string]any{"need_reply": true}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "explorer-1" || messages[0].Role != domain.RoleUser {
+	if len(messages) != 1 || messages[0].AgentID != "general-1" || messages[0].Role != domain.RoleUser {
 		t.Fatalf("messages = %#v", messages)
 	}
 	var notice map[string]any
@@ -46,7 +46,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 	payload, ok := events[0].Payload.(map[string]any)
-	if !ok || payload["noticeContent"] == "" || payload["toAgentId"] != "explorer-1" {
+	if !ok || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" {
 		t.Fatalf("event payload = %#v", events[0].Payload)
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
@@ -60,11 +60,11 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox}
-	if err := mem.CreateRun(ctx, domain.Run{ID: "run-explorer", ConversationID: conversation.ID, AgentID: "explorer-1", Status: domain.RunRunning}); err != nil {
+	if err := mem.CreateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunRunning}); err != nil {
 		t.Fatal(err)
 	}
 
-	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "explorer-1", "继续探索", nil, "")
+	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	if len(messages) != 0 {
 		t.Fatalf("running agent message should wait in inbox, messages=%#v", messages)
 	}
-	queued := inbox.Drain(conversation.ID, "explorer-1")
+	queued := inbox.Drain(conversation.ID, "general-1")
 	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
 		t.Fatalf("queued = %#v", queued)
 	}
@@ -95,7 +95,7 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 		}
 	}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-explorer", domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}, "main", "已收到", map[string]any{"need_reply": false}, "")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-general", domain.AgentConfig{ID: "general-1", Name: "通用工程师"}, "main", "已收到", map[string]any{"need_reply": false}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	for _, message := range messages {
 		seen[message.AgentID]++
 	}
-	if seen["group"] != 1 || seen["main"] != 1 || seen["explorer-1"] != 1 {
+	if seen["group"] != 1 || seen["main"] != 1 || seen["general-1"] != 1 {
 		t.Fatalf("seen messages = %#v", seen)
 	}
 	for _, message := range messages {
@@ -238,7 +238,7 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		t.Fatalf("event payload = %#v", events[0].Payload)
 	}
 	messageIDs, ok := payload["messageIds"].(map[string]any)
-	if !ok || messageIDs["explorer-1"] == "" || messageIDs["plan-1"] == "" {
+	if !ok || messageIDs["general-1"] == "" || messageIDs["plan-1"] == "" {
 		t.Fatalf("message ids = %#v", payload["messageIds"])
 	}
 }
@@ -375,13 +375,13 @@ func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversat
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
-			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}},
 		},
 		Participants: []domain.ConversationAgent{
 			{ID: "main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now},
-			{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
+			{ID: "general-1", Type: "general", Name: "通用工程师", JoinedAt: now},
 		},
 		WorkspacePath: "/tmp/project",
 		CreatedAt:     now,

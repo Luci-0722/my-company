@@ -8,11 +8,10 @@ import (
 
 func TestBuiltinAgentsAvailable(t *testing.T) {
 	want := map[string]bool{
-		"Main":            false,
-		"Explore":         false,
-		"Plan":            false,
-		"general-purpose": false,
-		"verification":    false,
+		"main":         false,
+		"plan":         false,
+		"general":      false,
+		"verification": false,
 	}
 	definitions, err := DiscoverAgentDefinitions(t.TempDir())
 	if err != nil {
@@ -35,11 +34,11 @@ func TestBuiltinAgentsAvailable(t *testing.T) {
 
 func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 	want := map[string]bool{
-		"main":            false,
-		"explorer":        false,
-		"plan":            false,
-		"general-purpose": false,
-		"verification":    false,
+		"main":                false,
+		"plan":                false,
+		"verification":        false,
+		"general":             false,
+		"executive_assistant": false,
 	}
 	for _, agent := range DefaultAgentConfigs() {
 		if _, ok := want[agent.ID]; ok {
@@ -69,6 +68,18 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 
 }
 
+func TestDefaultAgentConfigsExcludeCodingSpecialists(t *testing.T) {
+	removed := map[string]bool{
+		"explorer":        true,
+		"general-purpose": true,
+	}
+	for _, agent := range DefaultAgentConfigs() {
+		if removed[agent.ID] {
+			t.Fatalf("coding specialist %q should not be a default built-in position", agent.ID)
+		}
+	}
+}
+
 func TestDefaultAgentsUseEmployeeDirectoryTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
 		hasTool := containsString(agent.Toolbox.Tools, "list_employees")
@@ -88,11 +99,11 @@ func TestDefaultAgentsEnableCompanyMessageTool(t *testing.T) {
 }
 
 func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
-	definition, ok := FindAgentDefinition(t.TempDir(), "explore")
+	definition, ok := FindAgentDefinition(t.TempDir(), "PLAN")
 	if !ok {
-		t.Fatal("expected case-insensitive Explore lookup")
+		t.Fatal("expected case-insensitive plan lookup")
 	}
-	if definition.ID != "Explore" {
+	if definition.ID != "plan" {
 		t.Fatalf("definition.ID = %q", definition.ID)
 	}
 }
@@ -101,9 +112,9 @@ func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
 	t.Setenv("NOCODE_BUILTIN_DIR", filepath.Join(t.TempDir(), "missing"))
 	t.Chdir(t.TempDir())
 
-	definition, ok := FindAgentDefinition(t.TempDir(), "Explore")
+	definition, ok := FindAgentDefinition(t.TempDir(), "plan")
 	if !ok {
-		t.Fatal("expected embedded Explore definition")
+		t.Fatal("expected embedded plan definition")
 	}
 	if definition.Source != "builtin" {
 		t.Fatalf("Source = %q, want builtin", definition.Source)

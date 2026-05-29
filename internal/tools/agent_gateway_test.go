@@ -30,11 +30,11 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	recruitResult, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
+	recruitResult, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit", RecruitEmployeeToolName, map[string]any{"position_type": "general"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(recruitResult.Content, "已招聘员工") || !strings.Contains(recruitResult.Content, "employee_id: 0001") || !strings.Contains(recruitResult.Content, "name: ") || !strings.Contains(recruitResult.Content, "position_type: explorer") {
+	if !strings.Contains(recruitResult.Content, "已招聘员工") || !strings.Contains(recruitResult.Content, "employee_id: 0001") || !strings.Contains(recruitResult.Content, "name: ") || !strings.Contains(recruitResult.Content, "position_type: general") {
 		t.Fatalf("recruit result = %q", recruitResult.Content)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
@@ -49,7 +49,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"name=Main", "title=Explorer"} {
+	for _, want := range []string{"name=Main", "title=通用工程师"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
@@ -73,16 +73,16 @@ func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	first, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
+	first, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "general"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
+	second, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "general"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Content == second.Content || strings.Contains(second.Content, "已在当前团队") {
-		t.Fatalf("expected two distinct explorer instances, first=%q second=%q", first.Content, second.Content)
+		t.Fatalf("expected two distinct general instances, first=%q second=%q", first.Content, second.Content)
 	}
 }
 
@@ -91,7 +91,7 @@ func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now}})
-	conversation.Team.AgentTypes = []domain.TeamAgentConfig{{Type: "main", MaxCount: 1}, {Type: "explorer", MaxCount: 1}}
+	conversation.Team.AgentTypes = []domain.TeamAgentConfig{{Type: "main", MaxCount: 1}, {Type: "general", MaxCount: 1}}
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +104,10 @@ func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	if _, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"})); err != nil {
+	if _, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "general"})); err != nil {
 		t.Fatal(err)
 	}
-	_, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
+	_, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "general"}))
 	if err == nil || !strings.Contains(err.Error(), "已达到招聘数量上限 1") {
 		t.Fatalf("expected max count error, got %v", err)
 	}
@@ -119,7 +119,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{
 		{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
-		{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
+		{ID: "general-1", Type: "general", Name: "通用工程师", JoinedAt: now},
 	})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -165,21 +165,21 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		Store:              mem,
 	}
 	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
-		"target_agent_name": "Explorer",
+		"target_agent_name": "通用工程师",
 		"content":           "看一下目录",
 		"need_reply":        true,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deliveredTarget != "explorer-1" || deliveredContent != "看一下目录" || deliveredMetadata["need_reply"] != true || !strings.Contains(sendResult.Content, "run_id=run-2") {
+	if deliveredTarget != "general-1" || deliveredContent != "看一下目录" || deliveredMetadata["need_reply"] != true || !strings.Contains(sendResult.Content, "run_id=run-2") {
 		t.Fatalf("sendResult=%q deliveredTarget=%s deliveredContent=%s metadata=%#v", sendResult.Content, deliveredTarget, deliveredContent, deliveredMetadata)
 	}
 	if deliveredPermissionMode != "full_access" {
 		t.Fatalf("tool permission mode = %q, want full_access", deliveredPermissionMode)
 	}
 	readExec := exec
-	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
+	readExec.AgentConfig = domain.AgentConfig{ID: "general-1", Name: "通用工程师"}
 	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
 		"message_id": string(deliveredMessageID),
 	}))
@@ -202,7 +202,7 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{
 		{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
-		{ID: "explorer-1", Type: "explorer", Name: "Explorer", JoinedAt: now},
+		{ID: "general-1", Type: "general", Name: "通用工程师", JoinedAt: now},
 		{ID: "plan-1", Type: "plan", Name: "Planner", JoinedAt: now},
 	})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
@@ -212,7 +212,7 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 		t.Fatal(err)
 	}
 	groupMessageID := domain.ID("gmsg-delivered")
-	explorerNoticeID := domain.ID("msg-explorer-notice")
+	generalNoticeID := domain.ID("msg-general-notice")
 	gateway := fakeAgentMessageGateway{
 		deliverGroup: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
 			if content != "大家看一下方案" || metadata["need_reply"] != true || toolPermissionMode != "full_access" {
@@ -228,12 +228,12 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 					"groupMessageId": groupMessageID,
 					"messageId":      groupMessageID,
 					"messageIds": map[string]any{
-						"explorer-1": explorerNoticeID,
-						"plan-1":     "msg-plan-notice",
+						"general-1": generalNoticeID,
+						"plan-1":    "msg-plan-notice",
 					},
 					"fromAgentId":   "main",
 					"fromAgentName": "Main",
-					"toAgentIds":    []string{"explorer-1", "plan-1"},
+					"toAgentIds":    []string{"general-1", "plan-1"},
 					"content":       content,
 					"metadata":      metadata,
 				},
@@ -263,9 +263,9 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 		t.Fatalf("send result = %q", sendResult.Content)
 	}
 	readExec := exec
-	readExec.AgentConfig = domain.AgentConfig{ID: "explorer-1", Name: "Explorer"}
+	readExec.AgentConfig = domain.AgentConfig{ID: "general-1", Name: "通用工程师"}
 	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
-		"message_id": string(explorerNoticeID),
+		"message_id": string(generalNoticeID),
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +295,7 @@ func TestSendMessageRequiresRecruitedEmployee(t *testing.T) {
 		Store:        mem,
 	}
 	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
-		"target_agent_id": "explorer",
+		"target_agent_id": "general",
 		"content":         "看一下这里",
 	}))
 	if err == nil || !strings.Contains(err.Error(), "不在当前团队中") {
@@ -379,7 +379,7 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{
 		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
-		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "explorer", Name: "一组员工", JoinedAt: now},
+		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "general", Name: "一组员工", JoinedAt: now},
 	})
 	conversation.Team.ID = "dev-a"
 	conversation.Team.Name = "开发一组"
@@ -501,7 +501,7 @@ func TestListPositionsLeaderSeesTeamRecruitablePositions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"position_type=main", "position_type=explorer", "position_type=plan", "position_type=verification"} {
+	for _, want := range []string{"position_type=main", "position_type=general", "position_type=plan", "position_type=verification"} {
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("leader positions missing %q in %q", want, result.Content)
 		}
@@ -552,9 +552,9 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
-			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}, {Type: "plan"}, {Type: "verification"}},
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}, {Type: "plan"}, {Type: "verification"}},
 		},
 		Participants: agents,
 		CreatedAt:    now,
@@ -589,7 +589,7 @@ func TestRecruitEmployeeConcurrentRecruitPreservesAllParticipants(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	agentTypes := []string{"explorer", "plan", "verification"}
+	agentTypes := []string{"general", "plan", "verification"}
 	var wg sync.WaitGroup
 	results := make([]domain.ToolResult, len(agentTypes))
 	errors := make([]error, len(agentTypes))

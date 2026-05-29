@@ -17,11 +17,11 @@ func TestBindConversationParticipantsAssignsShortEmployeeIDs(t *testing.T) {
 		ID: "conv-dev",
 		Team: domain.ConversationTeam{
 			ID:   "dev",
-			Name: "开发团队",
+			Name: "内置团队",
 		},
 		Participants: []domain.ConversationAgent{
 			{ID: "main", Type: "main", Name: "负责人", IsLeader: true, JoinedAt: now},
-			{ID: "worker", Type: "explorer", Name: "员工", JoinedAt: now},
+			{ID: "worker", Type: "general", Name: "员工", JoinedAt: now},
 		},
 		CreatedAt: now,
 		UpdatedAt: now,

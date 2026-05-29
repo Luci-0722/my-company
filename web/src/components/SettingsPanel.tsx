@@ -709,7 +709,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
-      setMessage('岗位设置已保存');
+      setMessage('岗位配置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1005,7 +1005,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       case 'agents':
         return (
           <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
-            {agentSaving ? '保存中...' : '保存岗位'}
+            {agentSaving ? '保存中...' : '保存岗位配置'}
           </button>
         );
       case 'teams':
@@ -1075,7 +1075,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               onClick={() => { setTab('agents'); setError(''); setMessage(''); }}
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-              <span>岗位</span>
+              <span>岗位配置</span>
             </button>
             <button
               className={`settings-nav-item${tab === 'teams' ? ' active' : ''}`}
@@ -1394,8 +1394,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
             {tab === 'agents' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">岗位</h3>
-                <p className="settings-section-desc">管理可招聘类型的岗位要求、模型和工具箱。</p>
+                <h3 className="settings-section-title">岗位配置</h3>
+                <p className="settings-section-desc">管理可招聘岗位的要求、模型和工具箱。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">

@@ -870,13 +870,13 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 		ThreadID: "thread-self-review",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
-			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}},
 		},
 		Participants: []domain.ConversationAgent{
 			{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
-			{ID: "explorer-abc234", Type: "explorer", Name: "Explorer", JoinedAt: now},
+			{ID: "general-abc234", Type: "general", Name: "通用工程师", JoinedAt: now},
 		},
 		WorkspacePath: t.TempDir(),
 		CreatedAt:     now,
@@ -887,7 +887,7 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 	}
 
 	response := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-self-review/self-review", map[string]any{
-		"agent_id": "explorer-abc234",
+		"agent_id": "general-abc234",
 	})
 	if response.Code != http.StatusOK {
 		t.Fatalf("self review status = %d body=%s", response.Code, response.Body.String())
@@ -898,7 +898,7 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 		} `json:"run"`
 	}
 	decodeBody(t, response, &body)
-	if body.Run.AgentID != "explorer-abc234" {
+	if body.Run.AgentID != "general-abc234" {
 		t.Fatalf("agent id = %q", body.Run.AgentID)
 	}
 }

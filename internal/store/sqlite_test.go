@@ -117,7 +117,7 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},
@@ -194,11 +194,11 @@ func TestSQLiteStoreUpdateConversationParticipants(t *testing.T) {
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID:       "conv-1",
-		Title:    "开发团队",
+		Title:    "内置团队",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
 			ID:              "dev",
-			Name:            "开发团队",
+			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "verification"}},
 		},

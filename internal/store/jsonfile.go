@@ -752,8 +752,8 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 		defaultByKey[item.ID] = item
 	}
 	seen := make(map[string]bool, len(items))
-	out := append([]domain.AgentConfig(nil), items...)
-	for index, item := range out {
+	out := make([]domain.AgentConfig, 0, len(items)+len(defaults))
+	for _, item := range items {
 		if item.BuiltInKey != "" {
 			seen[item.BuiltInKey] = true
 		}
@@ -764,15 +764,17 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 				key = item.ID
 			}
 			if builtin, ok := defaultByKey[key]; ok {
-				out[index] = builtin
+				out = append(out, builtin)
 				continue
 			}
+			continue
 		}
 		defaultToolbox := domain.AgentToolboxConfig{}
 		if defaultAgent, ok := defaultByKey[item.BuiltInKey]; ok {
 			defaultToolbox = defaultAgent.Toolbox
 		}
-		out[index].Toolbox = normalizeAgentToolbox(item.Toolbox, defaultToolbox)
+		item.Toolbox = normalizeAgentToolbox(item.Toolbox, defaultToolbox)
+		out = append(out, item)
 	}
 	for _, item := range defaults {
 		if seen[item.BuiltInKey] || seen[item.ID] {

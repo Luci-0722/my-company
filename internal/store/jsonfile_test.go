@@ -140,15 +140,22 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 
 	got := normalizeSettings(settings)
 	wantIDs := map[string]bool{
-		"main":            false,
-		"explorer":        false,
-		"plan":            false,
-		"general-purpose": false,
-		"verification":    false,
+		"main":                false,
+		"plan":                false,
+		"verification":        false,
+		"general":             false,
+		"executive_assistant": false,
+	}
+	removedIDs := map[string]bool{
+		"explorer":        true,
+		"general-purpose": true,
 	}
 	for _, agent := range got.Agents.Items {
 		if _, ok := wantIDs[agent.ID]; ok {
 			wantIDs[agent.ID] = true
+		}
+		if removedIDs[agent.ID] {
+			t.Fatalf("obsolete built-in Agent %q should be removed: %#v", agent.ID, got.Agents.Items)
 		}
 	}
 	for id, found := range wantIDs {
@@ -156,8 +163,34 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 			t.Fatalf("expected normalized settings to contain Agent %q: %#v", id, got.Agents.Items)
 		}
 	}
-	if got.Agents.Items[0].Name == "Custom Main" || got.Agents.Items[1].Name == "Custom Explorer" {
-		t.Fatalf("builtin Agent configs should be refreshed from bundled metadata: %#v", got.Agents.Items[:2])
+	if got.Agents.Items[0].Name == "Custom Main" {
+		t.Fatalf("builtin Agent configs should be refreshed from bundled metadata: %#v", got.Agents.Items)
+	}
+}
+
+func TestNormalizeSettingsDropsObsoleteBuiltinAgent(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "explorer", Name: "Explorer", BuiltIn: true, BuiltInKey: "explorer", Enabled: true},
+		{ID: "general-purpose", Name: "general-purpose", BuiltIn: true, BuiltInKey: "general-purpose", Enabled: true},
+		{ID: "custom-worker", Name: "自定义岗位", BuiltIn: false, Enabled: true},
+	}
+
+	got := normalizeSettings(settings)
+	for _, agent := range got.Agents.Items {
+		if agent.ID == "explorer" || agent.ID == "general-purpose" {
+			t.Fatalf("obsolete built-in Agent should be dropped: %#v", got.Agents.Items)
+		}
+	}
+	var foundCustom bool
+	for _, agent := range got.Agents.Items {
+		if agent.ID == "custom-worker" {
+			foundCustom = true
+			break
+		}
+	}
+	if !foundCustom {
+		t.Fatalf("custom Agent should be preserved: %#v", got.Agents.Items)
 	}
 }
 
@@ -166,7 +199,7 @@ func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
 	settings.Teams.Items = []domain.TeamConfig{
 		{
 			ID:         "dev",
-			Name:       "旧开发团队",
+			Name:       "旧内置团队",
 			BuiltIn:    true,
 			BuiltInKey: "dev",
 			Enabled:    true,
@@ -186,7 +219,7 @@ func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
 			break
 		}
 	}
-	if dev.Name == "旧开发团队" {
+	if dev.Name == "旧内置团队" {
 		t.Fatalf("内置团队基础配置应该从 bundled metadata 刷新: %#v", dev)
 	}
 	if dev.UserIdentity.Name != "陆总" || dev.UserIdentity.Role != "技术负责人" || dev.UserIdentity.Description != "负责架构决策。" {
@@ -197,25 +230,25 @@ func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
 func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
-		{ID: "explorer", Name: "Explorer", BuiltIn: true, BuiltInKey: "explorer", Enabled: true},
+		{ID: "main", Name: "负责人", BuiltIn: true, BuiltInKey: "main", Enabled: true},
 	}
 
 	got := normalizeSettings(settings)
-	var explorer domain.AgentConfig
+	var main domain.AgentConfig
 	for _, agent := range got.Agents.Items {
-		if agent.ID == "explorer" {
-			explorer = agent
+		if agent.ID == "main" {
+			main = agent
 			break
 		}
 	}
-	if len(explorer.Toolbox.Tools) == 0 {
-		t.Fatalf("Explorer tools should be filled from bundled metadata: %#v", explorer)
+	if len(main.Toolbox.Tools) == 0 {
+		t.Fatalf("main tools should be filled from bundled metadata: %#v", main)
 	}
-	if containsString(explorer.Toolbox.Tools, "write") {
-		t.Fatalf("Explorer should not enable write by default: %#v", explorer.Toolbox.Tools)
+	if !containsString(main.Toolbox.Tools, "write") {
+		t.Fatalf("main should keep write from bundled metadata: %#v", main.Toolbox.Tools)
 	}
-	if !containsString(explorer.Toolbox.Tools, "read") {
-		t.Fatalf("Explorer should keep read from bundled metadata: %#v", explorer.Toolbox.Tools)
+	if !containsString(main.Toolbox.Tools, "read") {
+		t.Fatalf("main should keep read from bundled metadata: %#v", main.Toolbox.Tools)
 	}
 }
 

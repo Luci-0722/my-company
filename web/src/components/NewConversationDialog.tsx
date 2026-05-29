@@ -97,7 +97,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
               id="conversation-title"
               value={teamName}
               onChange={(event) => setTeamName(event.target.value)}
-              placeholder="例如：AI 产品开发团队"
+              placeholder="例如：AI 产品团队"
               maxLength={80}
               autoFocus
             />

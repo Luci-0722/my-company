@@ -14,11 +14,10 @@ func DefaultAgentConfigs() []domain.AgentConfig {
 		definitionByID[definition.ID] = definition
 	}
 	return []domain.AgentConfig{
-		defaultDefinitionAgent("main", "Main", "Main", "style-01", definitionByID),
-		defaultDefinitionAgent("explorer", "Explorer", "Explore", "style-02", definitionByID),
-		defaultDefinitionAgent("plan", "Plan", "Plan", "style-03", definitionByID),
-		defaultDefinitionAgent("general-purpose", "general-purpose", "general-purpose", "style-04", definitionByID),
-		defaultDefinitionAgent("verification", "verification", "verification", "style-05", definitionByID),
+		defaultDefinitionAgent("main", "负责人", "main", "style-01", definitionByID),
+		defaultDefinitionAgent("plan", "设计师", "plan", "style-03", definitionByID),
+		defaultDefinitionAgent("verification", "测试工程师", "verification", "style-05", definitionByID),
+		defaultDefinitionAgent("general", "通用工程师", "general", "style-04", definitionByID),
 		defaultDefinitionAgent("executive_assistant", "董事长助理", "executive_assistant", "assistant-01", definitionByID),
 	}
 }

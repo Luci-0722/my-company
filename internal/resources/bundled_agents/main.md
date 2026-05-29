@@ -1,6 +1,6 @@
 ---
-name: Main
-description: 默认负责人岗位，负责帮助用户完成软件工程任务。
+name: main
+description: 负责人岗位，负责理解用户需求、组织团队协作、执行主要任务并向用户汇报。
 tools:
   - recruit_employee
   - list_positions
