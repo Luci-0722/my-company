@@ -516,11 +516,11 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
-	identity := domain.UserIdentitySettings{}
+	owner := domain.OwnerProfile{}
 	if snapshot := r.snapshot(state); snapshot != nil {
-		identity = ownerUserIdentity(snapshot.Settings.Company.Owner)
+		owner = snapshot.Settings.Company.Owner
 	}
-	systemText := buildAgentSystemPrompt(state.Conversation, state.AgentConfig, identity)
+	systemText := buildAgentSystemPrompt(state.Conversation, state.AgentConfig, owner)
 	if listing := r.skillListing(state); listing != "" {
 		if systemText != "" {
 			systemText += "\n\n"

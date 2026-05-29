@@ -9,7 +9,7 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestConversationTeamFromConfigIgnoresLegacyUserIdentity(t *testing.T) {
+func TestConversationTeamFromConfigBuildsTeamSnapshot(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
@@ -26,17 +26,12 @@ func TestConversationTeamFromConfigIgnoresLegacyUserIdentity(t *testing.T) {
 		Enabled:         true,
 		LeaderAgentType: "main",
 		AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
-		UserIdentity: domain.UserIdentitySettings{
-			Name:        "陆总",
-			Role:        "产品负责人",
-			Description: "负责需求优先级。",
-		},
 	})
 	if err != nil {
 		t.Fatalf("ConversationTeamFromConfig() error = %v", err)
 	}
-	if team.UserIdentity.Name != "" || team.UserIdentity.Role != "" || team.UserIdentity.Description != "" || team.UserIdentity.Appearance != "" {
-		t.Fatalf("团队快照不应该保留旧用户身份: %#v", team.UserIdentity)
+	if team.ID != "product" || team.Name != "产品团队" || team.LeaderAgentType != "main" || len(team.AgentTypes) != 1 {
+		t.Fatalf("团队快照不正确: %#v", team)
 	}
 }
 

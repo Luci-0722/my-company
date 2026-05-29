@@ -45,7 +45,6 @@ export type ConversationTeam = {
   name: string;
   description?: string;
   collaborationProtocol?: string;
-  userIdentity?: UserIdentityConfig;
   leaderAgentType: string;
   agentTypes: TeamAgentConfig[];
 };
@@ -291,13 +290,6 @@ export type AgentConfig = {
   appearance?: string;
 };
 
-export type UserIdentityConfig = {
-  name: string;
-  role: string;
-  description: string;
-  appearance: string;
-};
-
 export type AgentSettings = {
   items: AgentConfig[];
 };
@@ -316,7 +308,6 @@ export type TeamConfig = {
   builtIn: boolean;
   builtInKey?: string;
   enabled: boolean;
-  userIdentity?: UserIdentityConfig;
   leaderAgentType: string;
   agentTypes: TeamAgentConfig[];
 };

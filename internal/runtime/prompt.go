@@ -17,11 +17,11 @@ type instructionFile struct {
 	content string
 }
 
-func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig, identity domain.UserIdentitySettings) string {
+func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig, owner domain.OwnerProfile) string {
 	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
-	if identityText := renderUserIdentity(identity); identityText != "" {
-		sections = append(sections, identityText)
+	if ownerIdentity := renderOwnerIdentity(owner); ownerIdentity != "" {
+		sections = append(sections, ownerIdentity)
 	}
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
@@ -34,19 +34,10 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 	return strings.Join(nonEmptySections(sections), "\n\n")
 }
 
-func ownerUserIdentity(owner domain.OwnerProfile) domain.UserIdentitySettings {
-	return domain.UserIdentitySettings{
-		Name:        strings.TrimSpace(owner.Name),
-		Role:        strings.TrimSpace(owner.Title),
-		Description: strings.TrimSpace(owner.Description),
-		Appearance:  strings.TrimSpace(owner.Appearance),
-	}
-}
-
-func renderUserIdentity(identity domain.UserIdentitySettings) string {
-	name := strings.TrimSpace(identity.Name)
-	role := strings.TrimSpace(identity.Role)
-	description := strings.TrimSpace(identity.Description)
+func renderOwnerIdentity(owner domain.OwnerProfile) string {
+	name := strings.TrimSpace(owner.Name)
+	role := strings.TrimSpace(owner.Title)
+	description := strings.TrimSpace(owner.Description)
 	if name == "" && role == "" && description == "" {
 		return ""
 	}

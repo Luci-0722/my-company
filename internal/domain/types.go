@@ -107,8 +107,6 @@ type ConversationTeam struct {
 	Description string `json:"description,omitempty"`
 	// CollaborationProtocol 是团队成员共享的协作协议。
 	CollaborationProtocol string `json:"collaborationProtocol,omitempty"`
-	// UserIdentity 是历史团队身份快照，新代码统一使用公司董事长档案。
-	UserIdentity UserIdentitySettings `json:"userIdentity,omitempty"`
 	// LeaderAgentType 是新建会话时自动招聘为团队负责人的岗位类型。
 	LeaderAgentType string `json:"leaderAgentType"`
 	// AgentTypes 保存该团队允许招聘的岗位类型。

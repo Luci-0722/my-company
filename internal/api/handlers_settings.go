@@ -268,7 +268,6 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		item.Name = strings.TrimSpace(item.Name)
 		item.LeaderAgentType = strings.TrimSpace(item.LeaderAgentType)
 		item.CollaborationProtocol = strings.TrimSpace(item.CollaborationProtocol)
-		item.UserIdentity = domain.UserIdentitySettings{}
 		if item.ID == "" || item.Name == "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Team id and name are required"))
 			return

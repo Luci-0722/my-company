@@ -133,10 +133,6 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversation := seedGatewayConversation(t, ctx, mem)
-	conversation.Team.UserIdentity = domain.UserIdentitySettings{Name: "陆总", Role: "产品负责人"}
-	if err := mem.UpdateConversation(ctx, conversation); err != nil {
-		t.Fatal(err)
-	}
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
 		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {

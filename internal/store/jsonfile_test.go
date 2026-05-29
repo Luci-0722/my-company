@@ -155,39 +155,6 @@ func TestNormalizeSettingsPreservesDeletedOrObsoleteBuiltinAgents(t *testing.T) 
 	}
 }
 
-func TestNormalizeSettingsClearsLegacyTeamUserIdentity(t *testing.T) {
-	settings := domain.DefaultSettings()
-	settings.Teams.Items = []domain.TeamConfig{
-		{
-			ID:         "dev",
-			Name:       "旧内置团队",
-			BuiltIn:    true,
-			BuiltInKey: "dev",
-			Enabled:    true,
-			UserIdentity: domain.UserIdentitySettings{
-				Name:        "陆总",
-				Role:        "技术负责人",
-				Description: "负责架构决策。",
-			},
-		},
-	}
-
-	got := normalizeSettings(settings)
-	var dev domain.TeamConfig
-	for _, team := range got.Teams.Items {
-		if team.ID == "dev" {
-			dev = team
-			break
-		}
-	}
-	if dev.Name != "旧内置团队" {
-		t.Fatalf("内置团队基础配置应该保留用户配置: %#v", dev)
-	}
-	if dev.UserIdentity.Name != "" || dev.UserIdentity.Role != "" || dev.UserIdentity.Description != "" || dev.UserIdentity.Appearance != "" {
-		t.Fatalf("旧团队用户身份应该清空: %#v", dev.UserIdentity)
-	}
-}
-
 func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{

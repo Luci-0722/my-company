@@ -93,14 +93,6 @@ type AgentSettings struct {
 	Items []AgentConfig `json:"items" yaml:"items"`
 }
 
-// UserIdentitySettings 保存用户身份提示词片段；当前来源统一为董事长档案。
-type UserIdentitySettings struct {
-	Name        string `json:"name" yaml:"name"`
-	Role        string `json:"role" yaml:"role"`
-	Description string `json:"description" yaml:"description"`
-	Appearance  string `json:"appearance" yaml:"appearance"`
-}
-
 // AgentConfig 是一个可配置、平级的 Agent。
 type AgentConfig struct {
 	ID              string             `json:"id" yaml:"id"`
@@ -145,8 +137,6 @@ type TeamConfig struct {
 	BuiltIn               bool   `json:"builtIn" yaml:"builtIn"`
 	BuiltInKey            string `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
 	Enabled               bool   `json:"enabled" yaml:"enabled"`
-	// UserIdentity 是历史团队身份字段，新代码统一使用公司董事长档案。
-	UserIdentity UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
 	// LeaderAgentType 是团队负责人岗位。
 	LeaderAgentType string `json:"leaderAgentType" yaml:"leaderAgentType"`
 	// AgentTypes 是团队可招聘岗位池。
