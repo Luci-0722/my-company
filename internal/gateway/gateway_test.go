@@ -191,6 +191,52 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	}
 }
 
+func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	settings, err := mem.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Owner = domain.OwnerProfile{Name: "路总", Title: "董事长", Locked: true}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	conversation := seedAssistantConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
+		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err = service.DeliverUserMessage(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "同步公司事项"}}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	for _, message := range messages {
+		if message.AgentID != "assistant-1" {
+			continue
+		}
+		var notice map[string]any
+		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
+			t.Fatalf("notice is not json: %q", message.Content[0].Text)
+		}
+		if notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" {
+			t.Fatalf("notice = %#v", notice)
+		}
+		return
+	}
+	t.Fatal("missing assistant notice")
+}
+
 func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

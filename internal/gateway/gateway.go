@@ -84,7 +84,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	runIDs := make(map[string]domain.ID, len(conversation.Participants))
 	eventRunIDs := make([]domain.ID, 0, len(conversation.Participants))
 	precreatedRunIDs := map[domain.ID]bool{}
-	userName, userRole := conversationUserIdentity(conversation)
+	userName, userRole := s.conversationUserIdentity(ctx, conversation)
 	for _, participant := range conversation.Participants {
 		notice := domain.Message{
 			ID:             domain.NewID("msg"),
@@ -685,9 +685,20 @@ func contentBlocksText(blocks []domain.ContentBlock) string {
 	return strings.TrimSpace(builder.String())
 }
 
-func conversationUserIdentity(conversation domain.Conversation) (string, string) {
+func (s *Service) conversationUserIdentity(ctx context.Context, conversation domain.Conversation) (string, string) {
 	name := strings.TrimSpace(conversation.Team.UserIdentity.Name)
 	role := strings.TrimSpace(conversation.Team.UserIdentity.Role)
+	if conversation.Kind == domain.ConversationKindCompany && (name == "" || role == "") && s != nil && s.Store != nil {
+		settings, err := s.Store.GetSettings(ctx)
+		if err == nil {
+			if name == "" {
+				name = strings.TrimSpace(settings.Company.Owner.Name)
+			}
+			if role == "" {
+				role = strings.TrimSpace(settings.Company.Owner.Title)
+			}
+		}
+	}
 	if name == "" {
 		name = "我"
 	}
