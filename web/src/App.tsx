@@ -258,11 +258,8 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
 }
 
 function deliveryStatusItem(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>, agentId?: string): TimelineItem | null {
-  if (event.scope === 'company') {
-    return null;
-  }
   const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
-  const statusText = event.scope === 'group' ? `${event.fromAgentName} 已发送群聊消息` : `${event.fromAgentName} 已向 ${event.toAgentName} 发送消息`;
+  const statusText = event.scope === 'group' ? `${event.fromAgentName} · 群聊消息已送达` : `${event.fromAgentName} → ${event.toAgentName || '员工'} · 已送达`;
   return { id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId };
 }
 

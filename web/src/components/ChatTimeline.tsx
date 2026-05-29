@@ -46,6 +46,47 @@ function MarkdownContent({ content }: { content: string }) {
   );
 }
 
+function agentNoticeContent(content: string) {
+  const trimmed = content.trim();
+  const directMatch = trimmed.match(/^收到来自\s+"([^"]+)"\s+的消息。(?:\s+|\n+)([\s\S]*)$/);
+  if (directMatch) {
+    return {
+      source: directMatch[1],
+      title: '发来一条消息',
+      detail: '等待读取完整内容',
+      instruction: directMatch[2].trim(),
+    };
+  }
+  const groupMatch = trimmed.match(/^群聊收到来自\s+"([^"]+)"\s+的消息。(?:\s+|\n+)([\s\S]*)$/);
+  if (groupMatch) {
+    return {
+      source: groupMatch[1],
+      title: '在群聊发来一条消息',
+      detail: '等待读取完整内容',
+      instruction: groupMatch[2].trim(),
+    };
+  }
+  return null;
+}
+
+function AgentNotice({ content }: { content: string }) {
+  const notice = agentNoticeContent(content);
+  if (!notice) {
+    return <MarkdownContent content={content} />;
+  }
+  return (
+    <div className="system-notice-content">
+      <div className="system-notice-main">
+        <span className="system-notice-source">{notice.source}</span>
+        {' '}
+        {notice.title}
+      </div>
+      <div className="system-notice-detail">{notice.detail}</div>
+      {notice.instruction && <div className="system-notice-tool">{notice.instruction}</div>}
+    </div>
+  );
+}
+
 function canMergeAssistantMessage(left: TimelineItem | undefined, right: TimelineItem | undefined) {
   return Boolean(
     left?.kind === 'message' &&
@@ -164,7 +205,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
             const hasCollapsedThinking = item.role === 'assistant' && Boolean(displayMessage.thinkingContent) && !displayMessage.showingThinking;
             const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
             return (
-              <div className={`message ${item.role}`} key={item.id}>
+              <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
                 <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
                 {item.attachments && item.attachments.length > 0 && (
                   <div className="message-attachments">
@@ -187,7 +228,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                 )}
                 {(hasContent || shouldShowPlaceholder) && (
                   <div className="message-content">
-                    <MarkdownContent content={hasContent ? displayMessage.content : '...'} />
+                    {item.role === 'system'
+                      ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
+                      : <MarkdownContent content={hasContent ? displayMessage.content : '...'} />}
                   </div>
                 )}
                 {hasCollapsedThinking && (
