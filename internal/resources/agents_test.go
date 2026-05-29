@@ -69,6 +69,22 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 
 }
 
+func TestOnlyMainAndExecutiveAssistantEnableManagementMessageTool(t *testing.T) {
+	for _, agent := range DefaultAgentConfigs() {
+		hasTool := containsString(agent.Toolbox.Tools, "send_management_message")
+		switch agent.ID {
+		case "main", "executive_assistant":
+			if !hasTool {
+				t.Fatalf("%s should enable send_management_message", agent.ID)
+			}
+		default:
+			if hasTool {
+				t.Fatalf("%s should not enable send_management_message", agent.ID)
+			}
+		}
+	}
+}
+
 func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 	definition, ok := FindAgentDefinition(t.TempDir(), "explore")
 	if !ok {

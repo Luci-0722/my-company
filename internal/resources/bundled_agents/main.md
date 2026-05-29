@@ -6,6 +6,7 @@ tools:
   - list_agent_types
   - list_agent_invited
   - send_message
+  - send_management_message
   - read_message
   - read
   - write
