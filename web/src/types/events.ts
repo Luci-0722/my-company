@@ -148,6 +148,22 @@ export type SkillOption = {
   disableModelInvocation: boolean;
 };
 
+export type SkillMarketItem = {
+  slug: string;
+  displayName: string;
+  summary: string;
+  owner?: string;
+  version?: string;
+  downloads?: number;
+  installs?: number;
+  stars?: number;
+  score?: number;
+  security: {
+    status: string;
+    hasWarnings: boolean;
+  };
+};
+
 export type Message = {
   id: string;
   conversationId: string;

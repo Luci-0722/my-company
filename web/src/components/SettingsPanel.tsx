@@ -1,11 +1,11 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig } from '../types/events';
+import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '', appearance: 'style-01' };
 
-export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy';
+export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy' | 'skillMarket';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 
@@ -97,9 +97,10 @@ type Props = {
   onSaved: (settings: ModelSettings) => void;
   onAgentsSaved: (settings: AgentSettings) => void;
   onTeamsSaved: (settings: TeamSettings) => void;
+  workspacePath: string;
 };
 
-export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onAgentsSaved, onTeamsSaved }: Props) {
+export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onAgentsSaved, onTeamsSaved, workspacePath }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -140,10 +141,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
+  const [skillMarketItems, setSkillMarketItems] = useState<SkillMarketItem[]>([]);
+  const [skillMarketQuery, setSkillMarketQuery] = useState('');
+  const [skillMarketLoading, setSkillMarketLoading] = useState(false);
+  const [skillPurchaseTarget, setSkillPurchaseTarget] = useState<SkillMarketItem | null>(null);
+  const [skillPurchaseBusy, setSkillPurchaseBusy] = useState<'project' | 'company' | null>(null);
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
+  const [channelDefaultConversationId, setChannelDefaultConversationId] = useState('');
+  const [channelDefaultAgentId, setChannelDefaultAgentId] = useState('');
+  const [channelConversations, setChannelConversations] = useState<Conversation[]>([]);
   const [channelSaving, setChannelSaving] = useState(false);
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
@@ -291,6 +300,56 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function refreshChannelTargets() {
+    try {
+      setChannelConversations(await listConversations());
+    } catch {
+      // 远程办公默认接收人选项加载失败时，不影响其它设置项使用。
+    }
+  }
+
+  function updateChannelDefaultTarget(value: string) {
+    if (!value) {
+      setChannelDefaultConversationId('');
+      setChannelDefaultAgentId('');
+      return;
+    }
+    const [conversationId = '', agentId = ''] = value.split('::');
+    setChannelDefaultConversationId(conversationId);
+    setChannelDefaultAgentId(agentId);
+  }
+
+  async function refreshSkillMarket(query = skillMarketQuery) {
+    setSkillMarketLoading(true);
+    setError('');
+    try {
+      setSkillMarketItems(await listSkillMarket(query));
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setSkillMarketLoading(false);
+    }
+  }
+
+  async function buySkill(scope: 'project' | 'company') {
+    if (!skillPurchaseTarget) {
+      return;
+    }
+    setSkillPurchaseBusy(scope);
+    setError('');
+    setMessage('');
+    try {
+      const result = await purchaseSkill(skillPurchaseTarget.slug, scope, workspacePath);
+      setSkillOptions(result.skills);
+      setMessage(scope === 'company' ? `已采购到公司：${skillPurchaseTarget.displayName}` : `已采购到项目：${skillPurchaseTarget.displayName}`);
+      setSkillPurchaseTarget(null);
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setSkillPurchaseBusy(null);
+    }
+  }
+
   useEffect(() => {
     if (!open) {
       return;
@@ -347,9 +406,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
     listSkills().then(setSkillOptions).catch(() => {});
+    refreshSkillMarket('');
     refreshChannels();
+    refreshChannelTargets();
     loadChannelSettings()
-      .then((settings) => setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || ''))
+      .then((settings) => {
+        setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
+        setChannelDefaultConversationId(settings.defaultConversationId || '');
+        setChannelDefaultAgentId(settings.defaultAgentId || '');
+      })
       .catch(() => {});
   }, [open]);
 
@@ -890,9 +955,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setError('');
     setMessage('');
     try {
-      const settings = await saveChannelSettings({ defaultWorkspacePath: channelDefaultWorkspacePath });
+      const settings = await saveChannelSettings({
+        defaultWorkspacePath: channelDefaultWorkspacePath,
+        defaultConversationId: channelDefaultConversationId,
+        defaultAgentId: channelDefaultAgentId,
+      });
       setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
-      setMessage('渠道设置已保存');
+      setChannelDefaultConversationId(settings.defaultConversationId || '');
+      setChannelDefaultAgentId(settings.defaultAgentId || '');
+      setMessage('远程办公设置已保存');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -934,6 +1005,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
   const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
   const weixin = channels.find((channel) => channel.id === 'weixin');
+  const channelDefaultTargetValue = channelDefaultConversationId && channelDefaultAgentId ? `${channelDefaultConversationId}::${channelDefaultAgentId}` : '';
+  const channelTargetOptions = channelConversations.flatMap((conversation) =>
+    (conversation.participants || []).map((participant) => ({
+      value: `${conversation.id}::${participant.id}`,
+      label: `${conversation.kind === 'company' ? '董事长办公室' : conversation.team?.name || conversation.title || '项目'} / ${participant.name || participant.id}`,
+    })),
+  );
   const activeTeamEntranceAgent = activeTeamConfig ? agentSettings.items.find((agent) => agent.id === activeTeamConfig.leaderAgentType) : undefined;
   const activeTeamMemberNames = activeTeamConfig?.agentTypes.map((member) => agentSettings.items.find((agent) => agent.id === member.type)?.name || member.type) || [];
   const defaultProvider = providers.find((provider) => provider.name === defaultProviderName) ?? providers.find((provider) => provider.enabled) ?? providers[0];
@@ -1115,6 +1193,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
               <span>MCP</span>
+            </button>
+            <button
+              className={`settings-nav-item${tab === 'skillMarket' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('skillMarket'); setError(''); setMessage(''); if (skillMarketItems.length === 0) refreshSkillMarket(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M4 8.5 12 4l8 4.5-8 4.5-8-4.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M4 13.5 12 18l8-4.5M4 18.5 12 23l8-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>技能市场</span>
             </button>
           </nav>
 
@@ -1602,7 +1688,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
             {tab === 'channels' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">渠道配置</h3>
+                <h3 className="settings-section-title">远程办公</h3>
                 <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由员工回复到原渠道。</p>
 
                 <article className="settings-channel-card config-summary-card channel-summary-card">
@@ -1871,8 +1957,111 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 {message && <div className="settings-message">{message}</div>}
               </div>
             )}
+
+            {tab === 'skillMarket' && (
+              <div className="settings-section">
+                <div className="skill-market-header">
+                  <div>
+                    <h3 className="settings-section-title">技能市场</h3>
+                    <p className="settings-section-desc">从 ClawHub 采购 Agent Skill。公司级技能会进入用户目录，项目级技能会进入当前项目目录。</p>
+                  </div>
+                  <a className="skill-market-source" href="https://clawhub.ai/skills" target="_blank" rel="noreferrer">ClawHub</a>
+                </div>
+
+                <div className="skill-market-toolbar">
+                  <label className="field skill-market-search">
+                    <span>搜索技能</span>
+                    <input
+                      value={skillMarketQuery}
+                      onChange={(event) => setSkillMarketQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          refreshSkillMarket(skillMarketQuery);
+                        }
+                      }}
+                      placeholder="frontend、github、docs..."
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => refreshSkillMarket(skillMarketQuery)}>
+                    {skillMarketLoading ? '搜索中...' : '搜索'}
+                  </button>
+                  <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => { setSkillMarketQuery(''); refreshSkillMarket(''); }}>
+                    热门
+                  </button>
+                </div>
+
+                <div className="skill-market-scope-note">
+                  <span>项目目录：{workspacePath || '未选择项目'}</span>
+                  <span>公司目录：~/.nocode/skills</span>
+                </div>
+
+                <div className="skill-market-grid">
+                  {skillMarketItems.map((skill) => (
+                    <article className="skill-market-card" key={skill.slug}>
+                      <div className="skill-market-card-top">
+                        <div>
+                          <h4>{skill.displayName || skill.slug}</h4>
+                          <span>{skill.slug}{skill.owner ? ` · @${skill.owner}` : ''}</span>
+                        </div>
+                        <em>{skill.version ? `v${skill.version}` : skill.score ? skill.score.toFixed(2) : 'skill'}</em>
+                      </div>
+                      <p>{skill.summary || '这个技能暂无简介。'}</p>
+                      <div className="skill-market-stats">
+                        <span>{skill.downloads ? `${skill.downloads.toLocaleString()} 下载` : 'ClawHub'}</span>
+                        <span>{skill.installs ? `${skill.installs.toLocaleString()} 安装` : '可采购'}</span>
+                        <span>{skill.stars ? `${skill.stars.toLocaleString()} 收藏` : skill.security.status}</span>
+                      </div>
+                      <button className="primary-button skill-market-buy" type="button" onClick={() => setSkillPurchaseTarget(skill)}>
+                        采购
+                      </button>
+                    </article>
+                  ))}
+                </div>
+
+                {!skillMarketLoading && skillMarketItems.length === 0 && (
+                  <div className="mcp-empty">没有找到匹配的 ClawHub 技能</div>
+                )}
+
+                {error && <div className="settings-error">{error}</div>}
+                {message && <div className="settings-message">{message}</div>}
+              </div>
+            )}
           </div>
         </div>
+        {skillPurchaseTarget && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog skill-purchase-dialog" aria-label="采购技能">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>采购技能</h3>
+                  <span>{skillPurchaseTarget.slug}</span>
+                </div>
+                <button className="ghost-button" type="button" disabled={skillPurchaseBusy !== null} onClick={() => setSkillPurchaseTarget(null)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body skill-purchase-body">
+                <strong>{skillPurchaseTarget.displayName || skillPurchaseTarget.slug}</strong>
+                <p>{skillPurchaseTarget.summary || '这个技能暂无简介。'}</p>
+                <div className="skill-purchase-options">
+                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null || !workspacePath} onClick={() => buySkill('project')}>
+                    {skillPurchaseBusy === 'project' ? '采购中...' : '采购到项目'}
+                  </button>
+                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null} onClick={() => buySkill('company')}>
+                    {skillPurchaseBusy === 'company' ? '采购中...' : '采购到公司'}
+                  </button>
+                </div>
+                <div className="skill-purchase-paths">
+                  <span>项目级：当前项目的 .nocode/skills，只有该项目员工拥有</span>
+                  <span>公司级：~/.nocode/skills，每个员工自动拥有</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
         {deleteConfirmation && (
           <div className="prompt-editor-backdrop">
             <section className="config-editor-dialog delete-confirm-dialog" aria-label="确认删除">
@@ -2004,6 +2193,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <button className="secondary-button" type="button" onClick={refreshChannels} disabled={channelBusy || channelLoading}>
                     刷新状态
                   </button>
+                </div>
+
+                <div className="field">
+                  <span>微信默认接收人</span>
+                  <select value={channelDefaultTargetValue} onChange={(event) => updateChannelDefaultTarget(event.target.value)}>
+                    <option value="">董事长助理（默认）</option>
+                    {channelTargetOptions.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                  <p className="field-hint">新的微信聊天没有绑定会话时，先发送给这里的员工；也可以在微信里使用 /switch 切换到其它会话。</p>
                 </div>
 
                 <div className="field">

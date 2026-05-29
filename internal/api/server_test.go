@@ -1123,6 +1123,55 @@ func TestCompatWorkspaceOptions(t *testing.T) {
 	}
 }
 
+func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
+	workspace := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	projectWorkdir, projectPath, err := skillPurchaseTarget("project", workspace, "frontend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projectWorkdir != filepath.Join(workspace, ".nocode") {
+		t.Fatalf("project workdir = %q", projectWorkdir)
+	}
+	if projectPath != filepath.Join(workspace, ".nocode", "skills", "frontend") {
+		t.Fatalf("project path = %q", projectPath)
+	}
+
+	companyWorkdir, companyPath, err := skillPurchaseTarget("company", "", "frontend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if companyWorkdir != filepath.Join(home, ".nocode") {
+		t.Fatalf("company workdir = %q", companyWorkdir)
+	}
+	if companyPath != filepath.Join(home, ".nocode", "skills", "frontend") {
+		t.Fatalf("company path = %q", companyPath)
+	}
+}
+
+func TestParseClawhubExploreOutput(t *testing.T) {
+	items, err := parseClawhubExplore([]byte(`- Fetching latest skills
+{
+  "items": [
+    {
+      "slug": "github",
+      "displayName": "Github",
+      "summary": "Interact with GitHub using the gh CLI.",
+      "tags": { "latest": "1.0.0" },
+      "stats": { "downloads": 184990, "installsAllTime": 4366, "installsCurrent": 4234, "stars": 618 }
+    }
+  ]
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Slug != "github" || items[0].Version != "1.0.0" || items[0].Installs != 4234 {
+		t.Fatalf("items = %#v", items)
+	}
+}
+
 func TestCompatWeixinChannelState(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

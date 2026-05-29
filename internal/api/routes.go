@@ -56,6 +56,8 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
 	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
 	mux.HandleFunc("GET /api/skills", s.handleCompatSkills)
+	mux.HandleFunc("GET /api/skill-market", s.handleSkillMarket)
+	mux.HandleFunc("POST /api/skill-market/purchase", s.handlePurchaseSkill)
 	mux.HandleFunc("GET /api/workspace-options", s.handleCompatWorkspaceOptions)
 	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
 	mux.HandleFunc("GET /api/project-status", s.handleCompatProjectStatus)

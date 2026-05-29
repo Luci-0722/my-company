@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -145,6 +145,8 @@ export async function runProjectTerminalCommand(workspacePath: string, cwd: stri
 
 export type ChannelSettings = {
   defaultWorkspacePath: string;
+  defaultConversationId?: string;
+  defaultAgentId?: string;
 };
 
 export async function loadChannelSettings(): Promise<ChannelSettings> {
@@ -189,6 +191,23 @@ export async function listSkills(workspacePath?: string): Promise<SkillOption[]>
   const query = workspacePath ? `?workspace_path=${encodeURIComponent(workspacePath)}` : '';
   const payload = await request<{ skills: SkillOption[] }>(`/api/skills${query}`);
   return payload.skills;
+}
+
+export async function listSkillMarket(query = ''): Promise<SkillMarketItem[]> {
+  const params = query.trim() ? `?query=${encodeURIComponent(query.trim())}` : '';
+  const payload = await request<{ skills: SkillMarketItem[] }>(`/api/skill-market${params}`);
+  return payload.skills;
+}
+
+export async function purchaseSkill(slug: string, scope: 'project' | 'company', workspacePath?: string): Promise<{ installed: boolean; path: string; skills: SkillOption[] }> {
+  return request<{ installed: boolean; path: string; skills: SkillOption[] }>('/api/skill-market/purchase', {
+    method: 'POST',
+    body: JSON.stringify({
+      slug,
+      scope,
+      workspace_path: workspacePath || '',
+    }),
+  });
 }
 
 export async function pickWorkspaceDirectory(initialPath?: string): Promise<string | null> {

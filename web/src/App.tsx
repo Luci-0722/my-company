@@ -1556,6 +1556,7 @@ function App() {
         setTeamOptions(settings.items.filter((team) => team.enabled));
         setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       }}
+      workspacePath={defaultConversationWorkspacePath}
     />
   );
 
