@@ -81,7 +81,7 @@ func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	}
 }
 
-func TestJSONFileStoreRefreshesBuiltinAgentsBackToConfigYAML(t *testing.T) {
+func TestJSONFileStorePreservesConfiguredBuiltinAgents(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")
@@ -115,23 +115,20 @@ func TestJSONFileStoreRefreshesBuiltinAgentsBackToConfigYAML(t *testing.T) {
 			break
 		}
 	}
-	if containsString(assistant.Toolbox.Tools, "send_management_message") || !containsString(assistant.Toolbox.Tools, "send_message") {
-		t.Fatalf("assistant toolbox was not refreshed: %#v", assistant.Toolbox.Tools)
+	if !containsString(assistant.Toolbox.Tools, "send_management_message") || !containsString(assistant.Toolbox.Tools, "list_team_leaders") {
+		t.Fatalf("assistant toolbox should preserve configured tools: %#v", assistant.Toolbox.Tools)
 	}
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if strings.Contains(text, "send_management_message") || strings.Contains(text, "list_team_leaders") {
-		t.Fatalf("config.yaml should be overwritten with current bundled agent config:\n%s", text)
-	}
-	if !strings.Contains(text, "send_message") || !strings.Contains(text, "list_employees") {
-		t.Fatalf("config.yaml missing refreshed tools:\n%s", text)
+	if !strings.Contains(text, "send_management_message") || !strings.Contains(text, "list_team_leaders") {
+		t.Fatalf("config.yaml should preserve configured builtin agent:\n%s", text)
 	}
 }
 
-func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
+func TestNormalizeSettingsKeepsExistingBuiltinAgentsOnly(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
 		{ID: "main", Name: "Custom Main", BuiltIn: true, BuiltInKey: "main", Enabled: true, SystemPrompt: "custom"},
@@ -139,36 +136,12 @@ func TestNormalizeSettingsAddsMissingBuiltinAgents(t *testing.T) {
 	}
 
 	got := normalizeSettings(settings)
-	wantIDs := map[string]bool{
-		"main":                false,
-		"plan":                false,
-		"verification":        false,
-		"general":             false,
-		"executive_assistant": false,
-	}
-	removedIDs := map[string]bool{
-		"explorer":        true,
-		"general-purpose": true,
-	}
-	for _, agent := range got.Agents.Items {
-		if _, ok := wantIDs[agent.ID]; ok {
-			wantIDs[agent.ID] = true
-		}
-		if removedIDs[agent.ID] {
-			t.Fatalf("obsolete built-in Agent %q should be removed: %#v", agent.ID, got.Agents.Items)
-		}
-	}
-	for id, found := range wantIDs {
-		if !found {
-			t.Fatalf("expected normalized settings to contain Agent %q: %#v", id, got.Agents.Items)
-		}
-	}
-	if got.Agents.Items[0].Name == "Custom Main" {
-		t.Fatalf("builtin Agent configs should be refreshed from bundled metadata: %#v", got.Agents.Items)
+	if len(got.Agents.Items) != 2 || got.Agents.Items[0].Name != "Custom Main" || got.Agents.Items[1].Name != "Custom Explorer" {
+		t.Fatalf("builtin Agent configs should not be overwritten or supplemented: %#v", got.Agents.Items)
 	}
 }
 
-func TestNormalizeSettingsDropsObsoleteBuiltinAgent(t *testing.T) {
+func TestNormalizeSettingsPreservesDeletedOrObsoleteBuiltinAgents(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
 		{ID: "explorer", Name: "Explorer", BuiltIn: true, BuiltInKey: "explorer", Enabled: true},
@@ -177,20 +150,8 @@ func TestNormalizeSettingsDropsObsoleteBuiltinAgent(t *testing.T) {
 	}
 
 	got := normalizeSettings(settings)
-	for _, agent := range got.Agents.Items {
-		if agent.ID == "explorer" || agent.ID == "general-purpose" {
-			t.Fatalf("obsolete built-in Agent should be dropped: %#v", got.Agents.Items)
-		}
-	}
-	var foundCustom bool
-	for _, agent := range got.Agents.Items {
-		if agent.ID == "custom-worker" {
-			foundCustom = true
-			break
-		}
-	}
-	if !foundCustom {
-		t.Fatalf("custom Agent should be preserved: %#v", got.Agents.Items)
+	if len(got.Agents.Items) != 3 {
+		t.Fatalf("configured Agents should be preserved exactly: %#v", got.Agents.Items)
 	}
 }
 
@@ -219,15 +180,15 @@ func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
 			break
 		}
 	}
-	if dev.Name == "旧内置团队" {
-		t.Fatalf("内置团队基础配置应该从 bundled metadata 刷新: %#v", dev)
+	if dev.Name != "旧内置团队" {
+		t.Fatalf("内置团队基础配置应该保留用户配置: %#v", dev)
 	}
 	if dev.UserIdentity.Name != "陆总" || dev.UserIdentity.Role != "技术负责人" || dev.UserIdentity.Description != "负责架构决策。" {
 		t.Fatalf("内置团队用户身份应该保留: %#v", dev.UserIdentity)
 	}
 }
 
-func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
+func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
 		{ID: "main", Name: "负责人", BuiltIn: true, BuiltInKey: "main", Enabled: true},
@@ -241,18 +202,12 @@ func TestNormalizeSettingsFillsMissingBuiltinToolbox(t *testing.T) {
 			break
 		}
 	}
-	if len(main.Toolbox.Tools) == 0 {
-		t.Fatalf("main tools should be filled from bundled metadata: %#v", main)
-	}
-	if !containsString(main.Toolbox.Tools, "write") {
-		t.Fatalf("main should keep write from bundled metadata: %#v", main.Toolbox.Tools)
-	}
-	if !containsString(main.Toolbox.Tools, "read") {
-		t.Fatalf("main should keep read from bundled metadata: %#v", main.Toolbox.Tools)
+	if len(main.Toolbox.Tools) != 0 {
+		t.Fatalf("main tools should keep configured empty toolbox: %#v", main.Toolbox.Tools)
 	}
 }
 
-func TestNormalizeSettingsRemovesLegacyToolAliases(t *testing.T) {
+func TestNormalizeSettingsKeepsConfiguredToolNames(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
 		{
@@ -275,11 +230,8 @@ func TestNormalizeSettingsRemovesLegacyToolAliases(t *testing.T) {
 			break
 		}
 	}
-	if containsString(plan.Toolbox.Tools, "list_agents") || containsString(plan.Toolbox.Tools, "read_file") || containsString(plan.Toolbox.Tools, "shell") {
-		t.Fatalf("legacy aliases should be removed: %#v", plan.Toolbox.Tools)
-	}
-	if !containsString(plan.Toolbox.Tools, "recruit_employee") || !containsString(plan.Toolbox.Tools, "list_employees") || !containsString(plan.Toolbox.Tools, "read") || !containsString(plan.Toolbox.Tools, "bash") {
-		t.Fatalf("builtin defaults should fill current tool names: %#v", plan.Toolbox.Tools)
+	if !containsString(plan.Toolbox.Tools, "list_agents") || !containsString(plan.Toolbox.Tools, "read_file") || !containsString(plan.Toolbox.Tools, "shell") {
+		t.Fatalf("configured tool names should be preserved: %#v", plan.Toolbox.Tools)
 	}
 }
 

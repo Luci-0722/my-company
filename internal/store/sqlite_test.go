@@ -85,19 +85,16 @@ func TestSQLiteStoreRefreshesBuiltinAgentsBackToConfigYAML(t *testing.T) {
 			break
 		}
 	}
-	if containsString(assistant.Toolbox.Tools, "send_management_message") || !containsString(assistant.Toolbox.Tools, "send_message") {
-		t.Fatalf("assistant toolbox was not refreshed: %#v", assistant.Toolbox.Tools)
+	if !containsString(assistant.Toolbox.Tools, "send_management_message") {
+		t.Fatalf("assistant toolbox should preserve configured tools: %#v", assistant.Toolbox.Tools)
 	}
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if strings.Contains(text, "send_management_message") || strings.Contains(text, "list_team_leaders") {
-		t.Fatalf("config.yaml should be overwritten with current bundled agent config:\n%s", text)
-	}
-	if !strings.Contains(text, "send_message") || !strings.Contains(text, "list_employees") {
-		t.Fatalf("config.yaml missing refreshed tools:\n%s", text)
+	if !strings.Contains(text, "send_management_message") || !strings.Contains(text, "list_team_leaders") {
+		t.Fatalf("config.yaml should preserve configured builtin agent:\n%s", text)
 	}
 }
 

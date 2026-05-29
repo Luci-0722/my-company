@@ -655,9 +655,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       systemPrompt: '',
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
       toolbox: {
-        tools: ['recruit_employee', 'list_positions', 'list_employees', 'send_message', 'read_message'],
-        skills: [],
-        mcpServers: [],
+        tools: ['*'],
+        skills: ['*'],
+        mcpServers: ['*'],
       },
       modelName: '',
       reasoningEffort: '',
@@ -672,7 +672,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function removeAgent(id: string) {
     setAgentSettings((current) => {
       const agent = current.items.find((item) => item.id === id);
-      if (!agent || agent.builtIn) {
+      if (!agent) {
         return current;
       }
       const next = current.items.filter((item) => item.id !== id);
@@ -737,7 +737,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function updateActiveTeam(patch: Partial<TeamConfig>) {
     const active = activeTeam();
-    if (!active || active.builtIn) {
+    if (!active) {
       return;
     }
     const previousID = active.id;
@@ -773,7 +773,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function removeTeam(id: string) {
     setTeamSettings((current) => {
       const team = current.items.find((item) => item.id === id);
-      if (!team || team.builtIn) {
+      if (!team) {
         return current;
       }
       const next = current.items.filter((item) => item.id !== id);
@@ -818,7 +818,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function addAgentToActiveTeam(agentType: string) {
     const active = activeTeam();
-    if (!active || active.builtIn || active.agentTypes.some((agent) => agent.type === agentType)) {
+    if (!active || active.agentTypes.some((agent) => agent.type === agentType)) {
       return;
     }
     updateActiveTeam({ agentTypes: [...active.agentTypes, { type: agentType, autoJoin: false }] });
@@ -826,7 +826,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function removeAgentFromActiveTeam(agentType: string) {
     const active = activeTeam();
-    if (!active || active.builtIn || active.agentTypes.length <= 1) {
+    if (!active || active.agentTypes.length <= 1) {
       return;
     }
     const nextAgents = active.agentTypes.filter((agent) => agent.type !== agentType);
@@ -1421,7 +1421,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           className="provider-delete-button"
                           type="button"
                           onClick={() => setDeleteConfirmation({ kind: 'agent', id: agent.id, name: agent.name })}
-                          disabled={agent.builtIn || agentSettings.items.length <= 1}
+                          disabled={agentSettings.items.length <= 1}
                           aria-label={`删除岗位 ${agent.name}`}
                           title="删除岗位"
                         >
@@ -1445,7 +1445,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             <em>{activeAgentConfig.name} · {activeAgentConfig.enabled ? '启用' : '停用'}</em>
                             <p>{activeAgentConfig.description || '未填写工作描述'}</p>
                           </div>
-                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('basic')} disabled={activeAgentConfig.builtIn}>
+                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('basic')}>
                             配置
                           </button>
                         </article>
@@ -1456,7 +1456,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             <em>{activeAgentModelSummary}</em>
                             <p>思考：{activeAgentReasoningLabel}</p>
                           </div>
-                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('model')} disabled={activeAgentConfig.builtIn}>
+                          <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('model')}>
                             配置
                           </button>
                         </article>
@@ -1467,7 +1467,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             <em>{activeAgentConfig.systemPrompt ? '已配置' : '未配置'}</em>
                             <p>{activeAgentPromptSummary}</p>
                           </div>
-                          <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)} disabled={activeAgentConfig.builtIn}>
+                          <button className="secondary-button" type="button" onClick={() => setAgentPromptOpen(true)}>
                             配置
                           </button>
                         </article>
@@ -1479,7 +1479,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <em>{row.total > 0 ? `${row.selected}/${row.total} 已启用` : '暂无可配置项'}</em>
                               <p>可用项：{row.total}</p>
                             </div>
-                            <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)} disabled={activeAgentConfig.builtIn}>
+                            <button className="secondary-button" type="button" onClick={() => setAgentToolboxDialog(row.key)}>
                               配置
                             </button>
                           </article>
@@ -1522,7 +1522,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           className="provider-delete-button"
                           type="button"
                           onClick={() => setDeleteConfirmation({ kind: 'team', id: team.id, name: team.name })}
-                          disabled={team.builtIn || teamSettings.items.length <= 1}
+                          disabled={teamSettings.items.length <= 1}
                           aria-label={`删除团队模版 ${team.name}`}
                           title="删除团队模版"
                         >
@@ -1542,11 +1542,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       <div className="settings-row">
                         <label className="field">
                           <span>名称</span>
-                          <input value={activeTeamConfig.name} onChange={(event) => updateActiveTeam({ name: event.target.value })} disabled={activeTeamConfig.builtIn} />
+                          <input value={activeTeamConfig.name} onChange={(event) => updateActiveTeam({ name: event.target.value })} />
                         </label>
                         <label className="field mcp-enabled-field">
                           <span>启用</span>
-                          <input type="checkbox" checked={activeTeamConfig.enabled} onChange={(event) => updateActiveTeam({ enabled: event.target.checked })} disabled={activeTeamConfig.builtIn || activeTeamConfig.id === teamSettings.defaultTeamId} />
+                          <input type="checkbox" checked={activeTeamConfig.enabled} onChange={(event) => updateActiveTeam({ enabled: event.target.checked })} disabled={activeTeamConfig.id === teamSettings.defaultTeamId} />
                         </label>
                       </div>
 
@@ -1914,17 +1914,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <div className="settings-row">
                       <label className="field">
                         <span>岗位名称</span>
-                        <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} disabled={activeAgentConfig.builtIn} />
+                        <input value={activeAgentConfig.name} onChange={(event) => updateActiveAgent({ name: event.target.value })} />
                       </label>
                       <label className="field mcp-enabled-field">
                         <span>启用</span>
-                        <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} disabled={activeAgentConfig.builtIn} />
+                        <input type="checkbox" checked={activeAgentConfig.enabled} onChange={(event) => updateActiveAgent({ enabled: event.target.checked })} />
                       </label>
                     </div>
 
                     <label className="field">
                       <span>工作描述</span>
-                      <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} disabled={activeAgentConfig.builtIn} />
+                      <input value={activeAgentConfig.description} onChange={(event) => updateActiveAgent({ description: event.target.value })} />
                     </label>
                   </>
                 )}
@@ -1933,7 +1933,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <div className="settings-row agent-model-row">
                     <label className="field">
                       <span>模型</span>
-                      <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })} disabled={activeAgentConfig.builtIn}>
+                      <select value={activeAgentConfig.modelName} onChange={(event) => updateActiveAgent({ modelName: event.target.value })}>
                         <option value="">使用全局默认模型</option>
                         {agentModelOptions.map((option) => (
                           <option key={option} value={option}>{option}</option>
@@ -1942,7 +1942,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </label>
                     <label className="field">
                       <span>思考</span>
-                      <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })} disabled={activeAgentConfig.builtIn}>
+                      <select value={activeAgentConfig.reasoningEffort} onChange={(event) => updateActiveAgent({ reasoningEffort: event.target.value })}>
                         {AGENT_REASONING_OPTIONS.map((option) => (
                           <option key={option.value || 'default'} value={option.value}>{option.label}</option>
                         ))}
@@ -2050,7 +2050,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <>
                     <label className="field">
                       <span>描述</span>
-                      <input value={activeTeamConfig.description} onChange={(event) => updateActiveTeam({ description: event.target.value })} disabled={activeTeamConfig.builtIn} />
+                      <input value={activeTeamConfig.description} onChange={(event) => updateActiveTeam({ description: event.target.value })} />
                     </label>
 
                     <label className="field">
@@ -2059,7 +2059,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         className="team-protocol-textarea"
                         value={activeTeamConfig.collaborationProtocol || ''}
                         onChange={(event) => updateActiveTeam({ collaborationProtocol: event.target.value })}
-                        disabled={activeTeamConfig.builtIn}
+                       
                         placeholder="描述团队成员如何分工、何时招聘其他员工、如何同步结果。"
                       />
                     </label>
@@ -2076,7 +2076,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           leaderAgentType: nextLeaderType,
                           agentTypes: activeTeamConfig.agentTypes.map((member) => member.type === nextLeaderType ? { ...member, autoJoin: true } : member),
                         });
-                      }} disabled={activeTeamConfig.builtIn}>
+                      }}>
                         {activeTeamConfig.agentTypes.map((member) => {
                           const agent = agentSettings.items.find((item) => item.id === member.type);
                           return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
@@ -2098,13 +2098,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <input type="number" min="0" step="1" value={isBuiltInMainTeamMember(activeTeamConfig, member.type) ? 1 : member.maxCount || 0} onChange={(event) => {
                                 const maxCount = Math.max(0, Number.parseInt(event.target.value, 10) || 0);
                                 updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, maxCount } : m) });
-                              }} disabled={activeTeamConfig.builtIn} />
+                              }} />
                             </label>
                             <label className="field mcp-enabled-field">
                               <span>自动招聘</span>
-                              <input type="checkbox" checked={member.type === activeTeamConfig.leaderAgentType || !!member.autoJoin} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, autoJoin: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn || member.type === activeTeamConfig.leaderAgentType} />
+                              <input type="checkbox" checked={member.type === activeTeamConfig.leaderAgentType || !!member.autoJoin} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, autoJoin: event.target.checked } : m) })} disabled={member.type === activeTeamConfig.leaderAgentType} />
                             </label>
-                            <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.builtIn || activeTeamConfig.agentTypes.length <= 1}>
+                            <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.agentTypes.length <= 1}>
                               移除
                             </button>
                           </div>
@@ -2112,7 +2112,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       })}
                     </div>
 
-                    {!activeTeamConfig.builtIn && availableTeamAgents.length > 0 && (
+                    {availableTeamAgents.length > 0 && (
                       <label className="field">
                         <span>添加岗位</span>
                         <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>

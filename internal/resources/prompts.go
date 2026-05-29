@@ -41,9 +41,9 @@ func defaultDefinitionAgent(id string, name string, definitionID string, appeara
 			{Path: "AGENTS.md", Enabled: true},
 		},
 		Toolbox: domain.AgentToolboxConfig{
-			Tools:      cloneStringList(definition.Tools),
-			Skills:     cloneStringList(definition.Skills),
-			MCPServers: cloneStringList(definition.MCPServers),
+			Tools:      []string{"*"},
+			Skills:     []string{"*"},
+			MCPServers: []string{"*"},
 		},
 		Appearance: appearance,
 	}

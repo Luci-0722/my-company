@@ -44,17 +44,8 @@ func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
 		if _, ok := want[agent.ID]; ok {
 			want[agent.ID] = true
 		}
-		if agent.ID != "main" && len(agent.Toolbox.Tools) == 0 {
-			t.Fatalf("%s should have explicit tools from metadata", agent.ID)
-		}
-		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "write") {
-			t.Fatalf("%s should not enable write by default", agent.ID)
-		}
-		if agent.ID != "main" && containsString(agent.Toolbox.Tools, "edit") {
-			t.Fatalf("%s should not enable edit by default", agent.ID)
-		}
-		if agent.ID != "main" && agent.ID != "executive_assistant" && !containsString(agent.Toolbox.Skills, "agent-browser") {
-			t.Fatalf("%s should have skills from metadata", agent.ID)
+		if !containsString(agent.Toolbox.Tools, "*") || !containsString(agent.Toolbox.Skills, "*") || !containsString(agent.Toolbox.MCPServers, "*") {
+			t.Fatalf("%s should enable all toolbox capabilities by default: %#v", agent.ID, agent.Toolbox)
 		}
 		if agent.ID != "main" && agent.SystemPrompt == "" {
 			t.Fatalf("%s should have bundled prompt", agent.ID)
@@ -82,18 +73,16 @@ func TestDefaultAgentConfigsExcludeCodingSpecialists(t *testing.T) {
 
 func TestDefaultAgentsUseEmployeeDirectoryTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
-		hasTool := containsString(agent.Toolbox.Tools, "list_employees")
-		hasPositionTool := containsString(agent.Toolbox.Tools, "list_positions")
-		if !hasTool || !hasPositionTool {
-			t.Fatalf("%s should enable employee directory tools", agent.ID)
+		if !containsString(agent.Toolbox.Tools, "*") {
+			t.Fatalf("%s should enable all tools", agent.ID)
 		}
 	}
 }
 
 func TestDefaultAgentsEnableCompanyMessageTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
-		if !containsString(agent.Toolbox.Tools, "send_message") {
-			t.Fatalf("%s should enable company message tool", agent.ID)
+		if !containsString(agent.Toolbox.Tools, "*") {
+			t.Fatalf("%s should enable all tools", agent.ID)
 		}
 	}
 }
