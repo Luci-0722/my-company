@@ -1162,6 +1162,53 @@ func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
 	}
 }
 
+func TestDeleteSkillRemovesCompanyAndProjectSkillDirs(t *testing.T) {
+	workspace := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	companySkillPath := filepath.Join(home, ".nocode", "skills", "company-skill", "SKILL.md")
+	projectSkillPath := filepath.Join(workspace, ".nocode", "skills", "project-skill", "SKILL.md")
+	writeTestFile(t, companySkillPath, `---
+name: company-skill
+description: 公司技能
+---
+# Company
+`)
+	writeTestFile(t, projectSkillPath, `---
+name: project-skill
+description: 项目技能
+---
+# Project
+`)
+
+	server := newTestServer()
+	handler := server.Routes()
+
+	companyDeleted := performJSON(t, handler, http.MethodDelete, "/api/skills", map[string]any{
+		"name":   "company-skill",
+		"source": "user",
+	})
+	if companyDeleted.Code != http.StatusOK {
+		t.Fatalf("delete company skill status = %d body=%s", companyDeleted.Code, companyDeleted.Body.String())
+	}
+	if _, err := os.Stat(filepath.Dir(companySkillPath)); !os.IsNotExist(err) {
+		t.Fatalf("company skill dir still exists or stat error = %v", err)
+	}
+
+	projectDeleted := performJSON(t, handler, http.MethodDelete, "/api/skills", map[string]any{
+		"name":           "project-skill",
+		"source":         "project",
+		"workspace_path": workspace,
+	})
+	if projectDeleted.Code != http.StatusOK {
+		t.Fatalf("delete project skill status = %d body=%s", projectDeleted.Code, projectDeleted.Body.String())
+	}
+	if _, err := os.Stat(filepath.Dir(projectSkillPath)); !os.IsNotExist(err) {
+		t.Fatalf("project skill dir still exists or stat error = %v", err)
+	}
+}
+
 func TestParseClawhubExploreOutput(t *testing.T) {
 	items, err := parseClawhubExplore([]byte(`- Fetching latest skills
 {

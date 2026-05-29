@@ -49,6 +49,51 @@ func (s *Server) handleCompatSkills(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"skills": skills})
 }
 
+func (s *Server) handleDeleteSkill(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		Name          string `json:"name"`
+		Source        string `json:"source"`
+		WorkspacePath string `json:"workspace_path"`
+	}
+	if err := readJSON(r, &payload); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("删除请求格式不正确"))
+		return
+	}
+	name := strings.TrimSpace(payload.Name)
+	source := strings.TrimSpace(payload.Source)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("技能名称不能为空"))
+		return
+	}
+	if source != "user" && source != "project" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("只能删除公司级或项目级技能"))
+		return
+	}
+
+	entries, err := resources.DiscoverSkillEntries(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	for _, entry := range entries {
+		if entry.Name != name || entry.Source != source {
+			continue
+		}
+		if err := validateDeletableSkillDir(entry.SkillDir, source, payload.WorkspacePath); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := os.RemoveAll(entry.SkillDir); err != nil {
+			writeError(w, http.StatusInternalServerError, fmt.Errorf("删除技能失败：%w", err))
+			return
+		}
+		skills, _ := resources.DiscoverSkills(payload.WorkspacePath)
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "skills": skills})
+		return
+	}
+	writeError(w, http.StatusNotFound, fmt.Errorf("未找到要删除的技能"))
+}
+
 func (s *Server) handleSkillMarket(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("query"))
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
@@ -106,6 +151,61 @@ func (s *Server) handlePurchaseSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"installed": true, "path": installPath, "skills": skills})
+}
+
+func validateDeletableSkillDir(skillDir string, source string, workspacePath string) error {
+	absSkillDir, err := filepath.Abs(skillDir)
+	if err != nil {
+		return fmt.Errorf("技能目录不正确")
+	}
+	var roots []string
+	switch source {
+	case "user":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("无法读取用户主目录")
+		}
+		roots = append(roots, filepath.Join(home, ".nocode", "skills"))
+	case "project":
+		if strings.TrimSpace(workspacePath) == "" {
+			return fmt.Errorf("请先选择一个项目目录")
+		}
+		workspace, err := filepath.Abs(workspacePath)
+		if err != nil {
+			return fmt.Errorf("项目目录不正确")
+		}
+		for _, dir := range ancestorDirs(workspace) {
+			roots = append(roots, filepath.Join(dir, ".nocode", "skills"))
+		}
+	}
+	for _, root := range roots {
+		if pathInside(root, absSkillDir) {
+			return nil
+		}
+	}
+	return fmt.Errorf("技能目录不在可删除范围内")
+}
+
+func pathInside(root string, candidate string) bool {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absRoot, candidate)
+	return err == nil && rel != "." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".."
+}
+
+func ancestorDirs(dir string) []string {
+	var dirs []string
+	current := dir
+	for {
+		dirs = append(dirs, current)
+		parent := filepath.Dir(current)
+		if parent == current {
+			return dirs
+		}
+		current = parent
+	}
 }
 
 func skillPurchaseTarget(scope string, workspacePath string, slug string) (string, string, error) {

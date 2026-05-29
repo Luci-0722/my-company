@@ -210,6 +210,17 @@ export async function purchaseSkill(slug: string, scope: 'project' | 'company', 
   });
 }
 
+export async function deleteSkill(name: string, source: 'project' | 'user', workspacePath?: string): Promise<{ deleted: boolean; skills: SkillOption[] }> {
+  return request<{ deleted: boolean; skills: SkillOption[] }>('/api/skills', {
+    method: 'DELETE',
+    body: JSON.stringify({
+      name,
+      source,
+      workspace_path: workspacePath || '',
+    }),
+  });
+}
+
 export async function pickWorkspaceDirectory(initialPath?: string): Promise<string | null> {
   const payload = await request<{ path: string | null }>('/api/workspace-options/pick-directory', {
     method: 'POST',

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
@@ -8,6 +8,7 @@ type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 type InstalledProjectSkillGroup = { workspace: WorkspaceOption; skills: SkillOption[] };
 type InstalledSkillFilter = 'company' | 'builtin' | `project:${string}`;
+type InstalledSkillFilterOption = { value: InstalledSkillFilter; label: string; detail: string; skills: SkillOption[]; source: 'user' | 'project' | 'builtin'; workspacePath?: string };
 
 const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
   disconnected: '未连接',
@@ -143,6 +144,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [installedProjectSkillGroups, setInstalledProjectSkillGroups] = useState<InstalledProjectSkillGroup[]>([]);
   const [installedSkillsLoading, setInstalledSkillsLoading] = useState(false);
   const [installedSkillFilter, setInstalledSkillFilter] = useState<InstalledSkillFilter>('company');
+  const [deletingSkillName, setDeletingSkillName] = useState('');
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
@@ -377,6 +379,29 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     const path = await pickWorkspaceDirectory(skillProjectPath || workspacePath || undefined);
     if (path) {
       setSkillProjectPath(path);
+    }
+  }
+
+  async function removeInstalledSkill(skill: SkillOption) {
+    if (activeInstalledSkillGroup.source === 'builtin') {
+      return;
+    }
+    const confirmed = window.confirm(`确定删除技能“${skill.label || skill.name}”吗？`);
+    if (!confirmed) {
+      return;
+    }
+    setDeletingSkillName(skill.name);
+    setError('');
+    setMessage('');
+    try {
+      const result = await deleteSkill(skill.name, activeInstalledSkillGroup.source, activeInstalledSkillGroup.workspacePath);
+      setSkillOptions(result.skills);
+      setMessage(`已删除技能：${skill.label || skill.name}`);
+      await refreshInstalledSkills();
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setDeletingSkillName('');
     }
   }
 
@@ -1099,15 +1124,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
   const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置岗位要求';
-  const installedSkillFilterOptions: Array<{ value: InstalledSkillFilter; label: string; detail: string; skills: SkillOption[] }> = [
-    { value: 'company', label: '公司级', detail: '~/.nocode/skills', skills: installedCompanySkills },
+  const installedSkillFilterOptions: InstalledSkillFilterOption[] = [
+    { value: 'company', label: '公司级', detail: '~/.nocode/skills', skills: installedCompanySkills, source: 'user' },
     ...installedProjectSkillGroups.map((group) => ({
       value: `project:${group.workspace.path}` as InstalledSkillFilter,
       label: `项目：${group.workspace.label || group.workspace.path}`,
       detail: `${group.workspace.path}/.nocode/skills`,
       skills: group.skills,
+      source: 'project' as const,
+      workspacePath: group.workspace.path,
     })),
-    { value: 'builtin', label: '系统内置', detail: '随应用提供', skills: installedSystemSkills },
+    { value: 'builtin', label: '系统内置', detail: '随应用提供', skills: installedSystemSkills, source: 'builtin' },
   ];
   const activeInstalledSkillGroup = installedSkillFilterOptions.find((option) => option.value === installedSkillFilter) ?? installedSkillFilterOptions[0];
   useEffect(() => {
@@ -2082,6 +2109,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           </div>
                           <p>{skill.description || '暂无技能说明'}</p>
                           <em>{skill.sourceLabel}</em>
+                          {activeInstalledSkillGroup.source !== 'builtin' && (
+                            <button
+                              className="secondary-button installed-skill-delete"
+                              type="button"
+                              disabled={deletingSkillName === skill.name}
+                              onClick={() => removeInstalledSkill(skill)}
+                            >
+                              {deletingSkillName === skill.name ? '删除中...' : '删除'}
+                            </button>
+                          )}
                         </article>
                       ))
                     ) : (
