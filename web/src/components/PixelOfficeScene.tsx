@@ -776,6 +776,7 @@ class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
+    this.cursorKeys = this.input.keyboard?.createCursorKeys();
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
@@ -799,6 +800,7 @@ class OfficeScene extends Phaser.Scene {
         note.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
       });
     }
+    this.updateOfficeUserKeyboard(delta);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
