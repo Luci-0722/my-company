@@ -62,6 +62,11 @@ func IsSeen(settings domain.ChannelSettings, channelID string, externalMessageID
 
 // BindConversation 绑定外部聊天和本地会话；重复绑定会保留创建时间并更新会话信息。
 func BindConversation(settings domain.ChannelSettings, channelID string, externalChatID string, conversationID domain.ID, workspacePath string) (domain.ChannelSettings, domain.ChannelBinding) {
+	return BindConversationTarget(settings, channelID, externalChatID, conversationID, "", workspacePath)
+}
+
+// BindConversationTarget 绑定外部聊天、本地会话和指定员工实例。
+func BindConversationTarget(settings domain.ChannelSettings, channelID string, externalChatID string, conversationID domain.ID, agentID string, workspacePath string) (domain.ChannelSettings, domain.ChannelBinding) {
 	settings = NormalizeSettings(settings)
 	now := nowISO()
 	createdAt := now
@@ -72,6 +77,7 @@ func BindConversation(settings domain.ChannelSettings, channelID string, externa
 		ChannelID:      channelID,
 		ExternalChatID: externalChatID,
 		ConversationID: conversationID,
+		AgentID:        agentID,
 		WorkspacePath:  workspacePath,
 		CreatedAt:      createdAt,
 		UpdatedAt:      now,

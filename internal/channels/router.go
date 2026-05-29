@@ -74,25 +74,22 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		ok = exists
 	}
 	if !ok {
-		resolvedWorkspace, err := resolveWorkspace(resolveWorkspacePath(workspacePath, initialSettings.Channels.DefaultWorkspacePath))
-		if err != nil {
-			return RouteResult{}, err
-		}
-		conversation := r.newChannelConversation(ctx, message, resolvedWorkspace)
-		conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, conversation.CreatedAt)
-		if err != nil {
-			return RouteResult{}, err
-		}
-		if err := r.store.CreateConversation(ctx, conversation); err != nil {
-			return RouteResult{}, err
-		}
-		binding = domain.ChannelBinding{
-			ChannelID:      message.Source.ChannelID,
-			ExternalChatID: message.Source.ExternalChatID,
-			ConversationID: conversation.ID,
-			WorkspacePath:  resolvedWorkspace,
-			CreatedAt:      conversation.CreatedAt.Format(time.RFC3339Nano),
-			UpdatedAt:      conversation.UpdatedAt.Format(time.RFC3339Nano),
+		if targetConversation, targetAgentID, targetOk := r.defaultChannelTarget(ctx, initialSettings.Channels); targetOk {
+			initialSettings.Channels, binding = BindConversationTarget(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, targetConversation.ID, targetAgentID, targetConversation.WorkspacePath)
+		} else {
+			resolvedWorkspace, err := resolveWorkspace(resolveWorkspacePath(workspacePath, initialSettings.Channels.DefaultWorkspacePath))
+			if err != nil {
+				return RouteResult{}, err
+			}
+			conversation := r.newChannelConversation(ctx, message, resolvedWorkspace)
+			conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, conversation.CreatedAt)
+			if err != nil {
+				return RouteResult{}, err
+			}
+			if err := r.store.CreateConversation(ctx, conversation); err != nil {
+				return RouteResult{}, err
+			}
+			initialSettings.Channels, binding = BindConversationTarget(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, firstParticipantID(conversation), resolvedWorkspace)
 		}
 	}
 
@@ -101,14 +98,16 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		return RouteResult{}, err
 	}
 	targetAgentID := ""
-	if len(conversation.Participants) > 0 {
+	if binding.AgentID != "" && conversationHasParticipant(conversation, binding.AgentID) {
+		targetAgentID = binding.AgentID
+	} else if len(conversation.Participants) > 0 {
 		targetAgentID = conversation.Participants[0].ID
 	}
 	userMessage := newChannelUserMessage(binding.ConversationID, targetAgentID, message.Text)
 	if err := r.store.AddMessage(ctx, userMessage); err != nil {
 		return RouteResult{}, err
 	}
-	initialSettings.Channels, binding = BindConversation(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, binding.ConversationID, binding.WorkspacePath)
+	initialSettings.Channels, binding = BindConversationTarget(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, binding.ConversationID, targetAgentID, binding.WorkspacePath)
 	initialSettings.Channels = SaveBindingContextToken(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, message.ContextToken)
 	initialSettings.Channels, _ = MarkSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID)
 	if err := r.store.SaveSettings(ctx, initialSettings); err != nil {
@@ -234,7 +233,7 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 		return "", fmt.Errorf("创建会话失败: %w", err)
 	}
 
-	settings.Channels, _ = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, resolvedWorkspace)
+	settings.Channels, _ = BindConversationTarget(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, conversation.ID, firstParticipantID(conversation), resolvedWorkspace)
 	return fmt.Sprintf("已创建新会话 %s 并切换到该会话。\n工作区: %s", conversation.ID, resolvedWorkspace), nil
 }
 
@@ -305,7 +304,7 @@ func (r *Router) cmdSwitch(ctx context.Context, message ChannelMessage, arg stri
 		return fmt.Sprintf("未找到会话: %s\n使用 /list 查看所有会话。", arg), nil
 	}
 
-	settings.Channels, _ = BindConversation(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, targetConv.ID, targetConv.WorkspacePath)
+	settings.Channels, _ = BindConversationTarget(settings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, targetConv.ID, firstParticipantID(*targetConv), targetConv.WorkspacePath)
 	wp := targetConv.WorkspacePath
 	if wp == "" {
 		wp = "."
@@ -324,6 +323,43 @@ func (r *Router) conversationExists(ctx context.Context, conversationID domain.I
 		return false, err
 	}
 	return true, nil
+}
+
+func (r *Router) defaultChannelTarget(ctx context.Context, settings domain.ChannelSettings) (domain.Conversation, string, bool) {
+	if settings.DefaultConversationID != "" && settings.DefaultAgentID != "" {
+		conversation, err := r.store.GetConversation(ctx, settings.DefaultConversationID)
+		if err == nil && conversationHasParticipant(conversation, settings.DefaultAgentID) {
+			return conversation, settings.DefaultAgentID, true
+		}
+	}
+	conversations, err := r.store.ListConversations(ctx)
+	if err != nil {
+		return domain.Conversation{}, "", false
+	}
+	for _, conversation := range conversations {
+		for _, participant := range conversation.Participants {
+			if participant.ID == "executive_assistant" || participant.Type == "executive_assistant" {
+				return conversation, participant.ID, true
+			}
+		}
+	}
+	return domain.Conversation{}, "", false
+}
+
+func conversationHasParticipant(conversation domain.Conversation, agentID string) bool {
+	for _, participant := range conversation.Participants {
+		if participant.ID == agentID {
+			return true
+		}
+	}
+	return false
+}
+
+func firstParticipantID(conversation domain.Conversation) string {
+	if len(conversation.Participants) == 0 {
+		return ""
+	}
+	return conversation.Participants[0].ID
 }
 
 func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {

@@ -75,7 +75,9 @@ func (s *Server) startWeixinPollerIfConnected() {
 }
 
 type compatChannelSettingsRequest struct {
-	DefaultWorkspacePath string `json:"defaultWorkspacePath"`
+	DefaultWorkspacePath  string    `json:"defaultWorkspacePath"`
+	DefaultConversationID domain.ID `json:"defaultConversationId"`
+	DefaultAgentID        string    `json:"defaultAgentId"`
 }
 
 func (s *Server) handleCompatChannelSettings(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +87,9 @@ func (s *Server) handleCompatChannelSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"defaultWorkspacePath": settings.Channels.DefaultWorkspacePath,
+		"defaultWorkspacePath":  settings.Channels.DefaultWorkspacePath,
+		"defaultConversationId": settings.Channels.DefaultConversationID,
+		"defaultAgentId":        settings.Channels.DefaultAgentID,
 	})
 }
 
@@ -97,6 +101,8 @@ func (s *Server) handleCompatSaveChannelSettings(w http.ResponseWriter, r *http.
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		settings.Channels.DefaultWorkspacePath = strings.TrimSpace(req.DefaultWorkspacePath)
+		settings.Channels.DefaultConversationID = req.DefaultConversationID
+		settings.Channels.DefaultAgentID = strings.TrimSpace(req.DefaultAgentID)
 		return settings, nil
 	})
 	if err != nil {
@@ -104,6 +110,8 @@ func (s *Server) handleCompatSaveChannelSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"defaultWorkspacePath": settings.Channels.DefaultWorkspacePath,
+		"defaultWorkspacePath":  settings.Channels.DefaultWorkspacePath,
+		"defaultConversationId": settings.Channels.DefaultConversationID,
+		"defaultAgentId":        settings.Channels.DefaultAgentID,
 	})
 }

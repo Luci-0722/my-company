@@ -39,7 +39,7 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conversation.Title != "微信机器人 DM" || len(conversation.Participants) != 1 || conversation.Participants[0].Type != "main" || !conversation.Participants[0].IsLeader || conversation.WorkspacePath == "" {
+	if conversation.Title != "微信机器人 DM" || !conversationHasLeaderType(conversation, "main") || conversation.WorkspacePath == "" {
 		t.Fatalf("conversation = %#v", conversation)
 	}
 	messages, err := memStore.ListMessages(t.Context(), result.ConversationID)
@@ -66,6 +66,83 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 
 	run := waitForRun(t, memStore, result.RunID)
 	if run.ConversationID != result.ConversationID || run.UserMessageID != result.MessageID {
+		t.Fatalf("run = %#v", run)
+	}
+}
+
+func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	now := time.Now().UTC()
+	assistantConversation := domain.Conversation{
+		ID:              "conv-company",
+		Kind:            domain.ConversationKindCompany,
+		Title:           "董事长办公室",
+		ThreadID:        "thread-company",
+		WorkspacePath:   "/tmp/company",
+		ReasoningEffort: "low",
+		Team: domain.ConversationTeam{
+			ID:              "company",
+			Name:            "公司",
+			LeaderAgentType: "executive_assistant",
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:       "executive_assistant",
+			Type:     "executive_assistant",
+			Name:     "董事长助理",
+			Title:    "董事长助理",
+			IsLeader: true,
+			JoinedAt: now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memStore.CreateConversation(t.Context(), assistantConversation); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(memStore, testRuntime(memStore))
+	message := ChannelMessage{
+		Source: ChannelSource{
+			ChannelID:         "weixin",
+			Label:             "微信机器人",
+			ExternalChatID:    "chat-1",
+			ExternalMessageID: "msg-external-1",
+			SenderID:          "chat-1",
+		},
+		Text:         "找助理",
+		ContextToken: "ctx-1",
+	}
+
+	result, err := router.RouteMessage(t.Context(), message, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ConversationID != assistantConversation.ID {
+		t.Fatalf("conversation id = %s", result.ConversationID)
+	}
+	conversations, err := memStore.ListConversations(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conversations) != 1 {
+		t.Fatalf("conversations = %#v", conversations)
+	}
+	messages, err := memStore.ListMessages(t.Context(), assistantConversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "executive_assistant" || messages[0].Content[0].Text != "找助理" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	settings, err := memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, ok := GetBinding(settings.Channels, "weixin", "chat-1")
+	if !ok || binding.ConversationID != assistantConversation.ID || binding.AgentID != "executive_assistant" {
+		t.Fatalf("binding = %#v ok=%v", binding, ok)
+	}
+	run := waitForRun(t, memStore, result.RunID)
+	if run.ConversationID != assistantConversation.ID || run.AgentID != "executive_assistant" || run.UserMessageID != result.MessageID {
 		t.Fatalf("run = %#v", run)
 	}
 }
@@ -218,4 +295,13 @@ func waitForRun(t *testing.T, store store.Store, runID domain.ID) domain.Run {
 	}
 	t.Fatalf("run %s was not created", runID)
 	return domain.Run{}
+}
+
+func conversationHasLeaderType(conversation domain.Conversation, agentType string) bool {
+	for _, participant := range conversation.Participants {
+		if participant.Type == agentType && participant.IsLeader {
+			return true
+		}
+	}
+	return false
 }

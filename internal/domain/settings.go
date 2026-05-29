@@ -185,10 +185,12 @@ type McpServerSettings struct {
 
 // ChannelSettings 保存外部消息通道状态。
 type ChannelSettings struct {
-	Connections          []ChannelConnection  `json:"connections" yaml:"connections"`
-	Bindings             []ChannelBinding     `json:"bindings" yaml:"bindings"`
-	SeenMessages         []ChannelSeenMessage `json:"seenMessages" yaml:"seenMessages"`
-	DefaultWorkspacePath string               `json:"defaultWorkspacePath,omitempty" yaml:"defaultWorkspacePath,omitempty"`
+	Connections           []ChannelConnection  `json:"connections" yaml:"connections"`
+	Bindings              []ChannelBinding     `json:"bindings" yaml:"bindings"`
+	SeenMessages          []ChannelSeenMessage `json:"seenMessages" yaml:"seenMessages"`
+	DefaultWorkspacePath  string               `json:"defaultWorkspacePath,omitempty" yaml:"defaultWorkspacePath,omitempty"`
+	DefaultConversationID ID                   `json:"defaultConversationId,omitempty" yaml:"defaultConversationId,omitempty"`
+	DefaultAgentID        string               `json:"defaultAgentId,omitempty" yaml:"defaultAgentId,omitempty"`
 }
 
 // ChannelConnection 是旧前端显示的通道连接状态。
@@ -208,6 +210,7 @@ type ChannelBinding struct {
 	ChannelID      string `json:"channelId" yaml:"channelId"`
 	ExternalChatID string `json:"externalChatId" yaml:"externalChatId"`
 	ConversationID ID     `json:"conversationId" yaml:"conversationId"`
+	AgentID        string `json:"agentId,omitempty" yaml:"agentId,omitempty"`
 	WorkspacePath  string `json:"workspacePath" yaml:"workspacePath"`
 	ContextToken   string `json:"contextToken,omitempty" yaml:"contextToken,omitempty"`
 	CreatedAt      string `json:"createdAt" yaml:"createdAt"`
