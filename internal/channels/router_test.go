@@ -14,6 +14,7 @@ import (
 
 func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	seedChannelTeam(t, memStore)
 	router := NewRouter(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
@@ -39,7 +40,7 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conversation.Title != "微信机器人 DM" || !conversationHasLeaderType(conversation, "main") || conversation.WorkspacePath == "" {
+	if conversation.Title != "微信机器人 DM" || !conversationHasLeaderType(conversation, "001") || conversation.WorkspacePath == "" {
 		t.Fatalf("conversation = %#v", conversation)
 	}
 	messages, err := memStore.ListMessages(t.Context(), result.ConversationID)
@@ -72,6 +73,14 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 
 func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	settings, err := memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "董事长助理", Enabled: true}}
+	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	assistantConversation := domain.Conversation{
 		ID:              "conv-company",
@@ -83,11 +92,11 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 		Team: domain.ConversationTeam{
 			ID:              "company",
 			Name:            "公司",
-			LeaderAgentType: "executive_assistant",
+			LeaderAgentType: "001",
 		},
 		Participants: []domain.ConversationAgent{{
-			ID:       "executive_assistant",
-			Type:     "executive_assistant",
+			ID:       "001",
+			Type:     "001",
 			Name:     "董事长助理",
 			Title:    "董事长助理",
 			IsLeader: true,
@@ -130,25 +139,26 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "executive_assistant" || messages[0].Content[0].Text != "找助理" {
+	if len(messages) != 1 || messages[0].AgentID != "001" || messages[0].Content[0].Text != "找助理" {
 		t.Fatalf("messages = %#v", messages)
 	}
-	settings, err := memStore.GetSettings(t.Context())
+	settings, err = memStore.GetSettings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	binding, ok := GetBinding(settings.Channels, "weixin", "chat-1")
-	if !ok || binding.ConversationID != assistantConversation.ID || binding.AgentID != "executive_assistant" {
+	if !ok || binding.ConversationID != assistantConversation.ID || binding.AgentID != "001" {
 		t.Fatalf("binding = %#v ok=%v", binding, ok)
 	}
 	run := waitForRun(t, memStore, result.RunID)
-	if run.ConversationID != assistantConversation.ID || run.AgentID != "executive_assistant" || run.UserMessageID != result.MessageID {
+	if run.ConversationID != assistantConversation.ID || run.AgentID != "001" || run.UserMessageID != result.MessageID {
 		t.Fatalf("run = %#v", run)
 	}
 }
 
 func TestRouterSkipsDuplicateInboundMessage(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	seedChannelTeam(t, memStore)
 	router := NewRouter(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
@@ -183,6 +193,7 @@ func TestRouterSkipsDuplicateInboundMessage(t *testing.T) {
 
 func TestRouterReusesExistingBinding(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	seedChannelTeam(t, memStore)
 	router := NewRouter(memStore, testRuntime(memStore))
 	first := ChannelMessage{
 		Source: ChannelSource{
@@ -222,6 +233,15 @@ func TestRouterReusesExistingBinding(t *testing.T) {
 func TestRouterRebindsMissingConversation(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
+	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "team",
+		Name:            "测试团队",
+		Enabled:         true,
+		LeaderAgentType: "001",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+	}}
 	settings.Channels, _ = BindConversation(settings.Channels, "weixin", "chat-1", "conv-missing", "/tmp/missing")
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
@@ -266,6 +286,26 @@ func TestRouterRebindsMissingConversation(t *testing.T) {
 	}
 	if !IsSeen(nextSettings.Channels, "weixin", "msg-external-1") {
 		t.Fatalf("seen messages = %#v", nextSettings.Channels.SeenMessages)
+	}
+}
+
+func seedChannelTeam(t *testing.T, st store.Store) {
+	t.Helper()
+	settings, err := st.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
+	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "team",
+		Name:            "测试团队",
+		Enabled:         true,
+		LeaderAgentType: "001",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+	}}
+	if err := st.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
 	}
 }
 

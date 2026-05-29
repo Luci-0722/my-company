@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/runtime"
@@ -23,6 +24,15 @@ func TestPollerFetchOnceRoutesMessagesAndSavesCursor(t *testing.T) {
 	}
 	settings.Channels = ConnectWeixinWithClient(t.Context(), settings.Channels, "token-1", WeixinClient{})
 	settings.Channels = SaveWeixinUpdateCursor(settings.Channels, "cursor-1")
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
+	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "team",
+		Name:            "测试团队",
+		Enabled:         true,
+		LeaderAgentType: "001",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+	}}
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +103,15 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Channels = ConnectWeixinWithClient(t.Context(), settings.Channels, "token-1", WeixinClient{})
-	settings.Teams.DefaultTeamID = "dev"
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
+	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "team",
+		Name:            "测试团队",
+		Enabled:         true,
+		LeaderAgentType: "001",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+	}}
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +137,7 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Teams.DefaultTeamID = "dev"
+	settings.Teams.DefaultTeamID = "team"
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +149,7 @@ func TestPollerCursorSaveDoesNotOverwriteConcurrentSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.Teams.DefaultTeamID != "dev" {
+	if settings.Teams.DefaultTeamID != "team" {
 		t.Fatalf("default team overwritten = %q", settings.Teams.DefaultTeamID)
 	}
 	if got := WeixinUpdateCursor(settings.Channels); got != "cursor-2" {

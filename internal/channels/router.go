@@ -81,7 +81,10 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 			if err != nil {
 				return RouteResult{}, err
 			}
-			conversation := r.newChannelConversation(ctx, message, resolvedWorkspace)
+			conversation, err := r.newChannelConversation(ctx, message, resolvedWorkspace)
+			if err != nil {
+				return RouteResult{}, err
+			}
 			conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, conversation.CreatedAt)
 			if err != nil {
 				return RouteResult{}, err
@@ -213,7 +216,10 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	}
 
 	now := time.Now().UTC()
-	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
+	conversationTeam, participants, err := r.defaultConversationTeam(ctx, now)
+	if err != nil {
+		return "", err
+	}
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Kind:          domain.ConversationKindTeam,
@@ -337,10 +343,11 @@ func (r *Router) defaultChannelTarget(ctx context.Context, settings domain.Chann
 		return domain.Conversation{}, "", false
 	}
 	for _, conversation := range conversations {
-		for _, participant := range conversation.Participants {
-			if participant.ID == "executive_assistant" || participant.Type == "executive_assistant" {
-				return conversation, participant.ID, true
-			}
+		if conversation.Kind != domain.ConversationKindCompany {
+			continue
+		}
+		if participantID := firstParticipantID(conversation); participantID != "" {
+			return conversation, participantID, true
 		}
 	}
 	return domain.Conversation{}, "", false
@@ -374,9 +381,12 @@ func (r *Router) chatLock(channelID string, externalChatID string) *sync.Mutex {
 	return lock
 }
 
-func (r *Router) newChannelConversation(ctx context.Context, message ChannelMessage, workspacePath string) domain.Conversation {
+func (r *Router) newChannelConversation(ctx context.Context, message ChannelMessage, workspacePath string) (domain.Conversation, error) {
 	now := time.Now().UTC()
-	conversationTeam, participants := r.defaultConversationTeam(ctx, now)
+	conversationTeam, participants, err := r.defaultConversationTeam(ctx, now)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
 	return domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Kind:          domain.ConversationKindTeam,
@@ -387,35 +397,20 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
-	}
+	}, nil
 }
 
-func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent) {
+func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent, error) {
 	manager := teammanager.New(r.store)
 	config, err := manager.Resolve(ctx, "")
 	if err == nil {
 		if team, err := manager.ConversationTeamFromConfig(ctx, config); err == nil {
 			if participants, err := manager.InitialParticipants(ctx, team, now); err == nil {
-				return team, participants
+				return team, participants, nil
 			}
 		}
 	}
-	fallbackTeam := domain.ConversationTeam{
-		ID:                    "dev",
-		Name:                  "内置团队",
-		CollaborationProtocol: "你属于内置团队。团队成员通过团队工具显式传递消息和协作结果。",
-		LeaderAgentType:       "main",
-		AgentTypes:            []domain.TeamAgentConfig{{Type: "main"}},
-	}
-	fallbackParticipants := []domain.ConversationAgent{{
-		ID:       "main",
-		Type:     "main",
-		Name:     "负责人",
-		Title:    "负责人",
-		IsLeader: true,
-		JoinedAt: now,
-	}}
-	return fallbackTeam, fallbackParticipants
+	return domain.ConversationTeam{}, nil, fmt.Errorf("请先创建并启用团队和岗位")
 }
 
 func newChannelUserMessage(conversationID domain.ID, agentID string, text string) domain.Message {

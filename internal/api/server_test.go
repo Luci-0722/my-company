@@ -77,7 +77,7 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	first := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
 		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
 		Assistant: domain.AssistantProfile{
-			AgentID:    "executive_assistant",
+			AgentID:    "002",
 			Name:       "林知夏",
 			Title:      "董事长助理",
 			Appearance: "assistant-01",
@@ -97,7 +97,7 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	second := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
 		Owner: domain.OwnerProfile{Name: "新名字", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
 		Assistant: domain.AssistantProfile{
-			AgentID:    "executive_assistant",
+			AgentID:    "002",
 			Name:       "林知夏",
 			Title:      "CEO",
 			Appearance: "assistant-01",
@@ -115,6 +115,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Model.DefaultModel = "test/model"
+	settings.Agents.Items = []domain.AgentConfig{{ID: "002", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
 	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 		t.Fatalf("conversation = %#v", body.Conversation)
 	}
 	assistant := body.Conversation.Participants[0]
-	if assistant.ID != "executive_assistant" || assistant.Type != "executive_assistant" || assistant.Name != "许清禾" {
+	if assistant.ID != "002" || assistant.Type != "002" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
 	}
 
@@ -390,6 +391,7 @@ func TestCompatProjectFilesEmptyBodyReturnsFriendlyError(t *testing.T) {
 
 func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
 	bus := events.NewMemoryBus()
 	service := permissions.NewInteractiveService()
 	rt := &runtime.Runtime{
@@ -447,6 +449,7 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 
 func TestCompatMessageStartedRunCanBeCancelled(t *testing.T) {
 	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
 	bus := events.NewMemoryBus()
 	rt := &runtime.Runtime{
 		LLM:      blockingClient{},
@@ -1077,7 +1080,7 @@ description: 只读探索代码库。
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"team_id":        "dev",
+		"team_id":        "team",
 		"workspace_path": workspace,
 	})
 	if createResponse.Code != http.StatusOK {
@@ -1310,6 +1313,7 @@ func TestCompatWeixinQRCodeLogin(t *testing.T) {
 
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
+	seedAPITestSettings(nil, memStore)
 	bus := events.NewMemoryBus()
 	rt := &runtime.Runtime{
 		LLM: llm.FakeClient{Chunks: []llm.Chunk{
@@ -1322,6 +1326,37 @@ func newTestServer() *Server {
 		Limits:   runtime.Limits{MaxIterations: 2, MaxToolCalls: 2},
 	}
 	return NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+}
+
+func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
+	if t != nil {
+		t.Helper()
+	}
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		if t != nil {
+			t.Fatal(err)
+		}
+		panic(err)
+	}
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
+		{ID: "002", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
+	}
+	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "team",
+		Name:            "测试团队",
+		Enabled:         true,
+		LeaderAgentType: "001",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+	}}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		if t != nil {
+			t.Fatal(err)
+		}
+		panic(err)
+	}
 }
 
 func performJSON(t *testing.T, handler http.Handler, method string, path string, body any) *httptest.ResponseRecorder {

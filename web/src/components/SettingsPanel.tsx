@@ -25,10 +25,6 @@ const AGENT_REASONING_OPTIONS = [
   { value: 'high', label: '高' },
 ];
 
-function slugifyAgentId(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
-}
-
 function slugifyTeamId(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'team';
 }
@@ -61,13 +57,8 @@ function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
 function normalizeTeamAgentTypes(team: TeamConfig) {
   return (team.agentTypes || []).map((member) => ({
     ...member,
-    maxCount: isBuiltInMainTeamMember(team, member.type) ? 1 : member.maxCount,
     autoJoin: member.type === team.leaderAgentType ? true : member.autoJoin,
   }));
-}
-
-function isBuiltInMainTeamMember(team: TeamConfig, agentType: string) {
-  return agentType === 'main' && (team.builtInKey === 'dev' || team.id === 'dev');
 }
 
 function splitModelName(value: string) {
@@ -132,13 +123,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
-  const [activeAgentId, setActiveAgentId] = useState('main');
+  const [activeAgentId, setActiveAgentId] = useState('');
   const [agentSaving, setAgentSaving] = useState(false);
   const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'model' | null>(null);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
-  const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
-  const [activeTeamId, setActiveTeamId] = useState('dev');
+  const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: '', items: [] });
+  const [activeTeamId, setActiveTeamId] = useState('');
   const [teamSaving, setTeamSaving] = useState(false);
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
@@ -435,7 +426,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         const normalized = normalizeAgentSettings(settings);
         setAgentSettings(normalized);
         savedAgentRef.current = JSON.stringify(normalized);
-        setActiveAgentId(normalized.items[0]?.id || 'main');
+        setActiveAgentId(normalized.items[0]?.id || '');
       })
       .catch((caught) => setError(String(caught)));
     loadTeamSettings()
@@ -443,7 +434,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         const normalized = normalizeTeamSettings(settings);
         setTeamSettings(normalized);
         savedTeamRef.current = JSON.stringify(normalized);
-        setActiveTeamId(normalized.defaultTeamId || normalized.items[0]?.id || 'dev');
+        setActiveTeamId(normalized.defaultTeamId || normalized.items[0]?.id || '');
       })
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
@@ -750,14 +741,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  function nextAgentId(base: string) {
-    const root = slugifyAgentId(base);
+  function nextAgentId() {
     const used = new Set(agentSettings.items.map((agent) => agent.id));
-    if (!used.has(root)) {
-      return root;
-    }
-    for (let index = 2; ; index += 1) {
-      const candidate = `${root}-${index}`;
+    for (let index = 1; ; index += 1) {
+      const candidate = String(index).padStart(3, '0');
       if (!used.has(candidate)) {
         return candidate;
       }
@@ -765,7 +752,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function createAgent() {
-    const id = nextAgentId('agent');
+    const id = nextAgentId();
     const next: AgentConfig = {
       id,
       name: '新岗位',
@@ -827,7 +814,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = normalizeAgentSettings(await saveAgentSettings(withDefaultAgentPromptSource(agentSettings)));
       setAgentSettings(settings);
       savedAgentRef.current = JSON.stringify(settings);
-      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || 'main';
+      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || '';
       setActiveAgentId(nextActive);
       onAgentsSaved(settings);
       setMessage('岗位配置已保存');
@@ -873,7 +860,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function createTeam() {
-    const firstAgent = agentSettings.items.find((agent) => agent.enabled)?.id || agentSettings.items[0]?.id || 'main';
+    const firstAgent = agentSettings.items.find((agent) => agent.enabled)?.id || agentSettings.items[0]?.id || '';
+    if (!firstAgent) {
+      setError('请先创建并启用岗位');
+      return;
+    }
     const id = nextTeamId('team');
     const next: TeamConfig = {
       id,
@@ -964,7 +955,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
       setTeamSettings(settings);
       savedTeamRef.current = JSON.stringify(settings);
-      setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || 'dev');
+      setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || '');
       onTeamsSaved(settings);
       setMessage('团队模版设置已保存');
     } catch (caught) {
@@ -1574,7 +1565,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           }}
                         >
                           <span>{agent.name}</span>
-                          <em>{agent.builtIn ? '内置' : agent.enabled ? '启用' : '停用'}</em>
+                          <em>{agent.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"
@@ -1675,7 +1666,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           }}
                         >
                           <span>{team.name}</span>
-                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
+                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"
@@ -2436,7 +2427,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             </div>
                             <label className="field position-limit-field">
                               <span>数量上限</span>
-                              <input type="number" min="0" step="1" value={isBuiltInMainTeamMember(activeTeamConfig, member.type) ? 1 : member.maxCount || 0} onChange={(event) => {
+                              <input type="number" min="0" step="1" value={member.maxCount || 0} onChange={(event) => {
                                 const maxCount = Math.max(0, Number.parseInt(event.target.value, 10) || 0);
                                 updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, maxCount } : m) });
                               }} />

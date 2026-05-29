@@ -43,7 +43,7 @@ func (RecruitEmployeeTool) Spec() Spec {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"position_type": map[string]any{"type": "string", "description": "要招聘的岗位类型，也就是 list_positions 返回的 position_type，例如 plan、verification、general。"},
+				"position_type": map[string]any{"type": "string", "description": "要招聘的岗位编号，也就是 list_positions 返回的 position_type。"},
 			},
 			"required": []string{"position_type"},
 		},

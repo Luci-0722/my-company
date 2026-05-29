@@ -111,7 +111,7 @@ func NextEmployeeIDFromUsed(role domain.EmployeeRole, used map[domain.ID]bool) (
 
 // EmployeeRole 根据会话和参与者身份决定员工权限角色。
 func EmployeeRole(conversation domain.Conversation, participant domain.ConversationAgent) domain.EmployeeRole {
-	if conversation.Kind == domain.ConversationKindCompany || participant.Type == "executive_assistant" {
+	if conversation.Kind == domain.ConversationKindCompany {
 		return domain.EmployeeRoleExecutiveAssistant
 	}
 	if participant.IsLeader {

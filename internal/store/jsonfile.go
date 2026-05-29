@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
-	"nocode_go/internal/resources"
 
 	"gopkg.in/yaml.v3"
 )
@@ -714,19 +713,15 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if strings.TrimSpace(settings.Channels.DefaultWorkspacePath) == "" {
 		settings.Channels.DefaultWorkspacePath = defaults.Channels.DefaultWorkspacePath
 	}
-	settings.Agents.Items = mergeBuiltInAgents(settings.Agents.Items)
-	settings.Teams.Items = mergeBuiltInTeams(settings.Teams.Items)
+	settings.Agents.Items = preserveConfiguredAgents(settings.Agents.Items)
+	settings.Teams.Items = preserveConfiguredTeams(settings.Teams.Items)
 	if settings.Teams.DefaultTeamID == "" || !enabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
 		settings.Teams.DefaultTeamID = firstEnabledTeamID(settings.Teams.Items)
 	}
 	return settings
 }
 
-func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
-	defaults := resources.BuiltInAgentConfigs()
-	if len(items) == 0 {
-		return defaults
-	}
+func preserveConfiguredAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	out := make([]domain.AgentConfig, 0, len(items))
 	for _, item := range items {
 		out = append(out, item)
@@ -734,11 +729,7 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	return out
 }
 
-func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
-	defaults := resources.BuiltInTeamConfigs()
-	if len(items) == 0 {
-		return defaults
-	}
+func preserveConfiguredTeams(items []domain.TeamConfig) []domain.TeamConfig {
 	return append([]domain.TeamConfig(nil), items...)
 }
 

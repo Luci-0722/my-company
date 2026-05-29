@@ -6,107 +6,12 @@ import (
 	"testing"
 )
 
-func TestBuiltinAgentsAvailable(t *testing.T) {
-	want := map[string]bool{
-		"main":         false,
-		"plan":         false,
-		"general":      false,
-		"verification": false,
+func TestDefaultAgentConfigsEmpty(t *testing.T) {
+	if got := DefaultAgentConfigs(); len(got) != 0 {
+		t.Fatalf("默认岗位配置应该为空: %#v", got)
 	}
-	definitions, err := DiscoverAgentDefinitions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, definition := range definitions {
-		if _, ok := want[definition.ID]; ok {
-			if definition.Source != "builtin" {
-				t.Fatalf("%s source = %q", definition.ID, definition.Source)
-			}
-			want[definition.ID] = true
-		}
-	}
-	for id, found := range want {
-		if !found {
-			t.Fatalf("expected builtin agent %q in %#v", id, definitions)
-		}
-	}
-}
-
-func TestDefaultAgentConfigsIncludeBuiltinPeerAgents(t *testing.T) {
-	want := map[string]bool{
-		"main":                false,
-		"plan":                false,
-		"verification":        false,
-		"general":             false,
-		"executive_assistant": false,
-	}
-	for _, agent := range DefaultAgentConfigs() {
-		if _, ok := want[agent.ID]; ok {
-			want[agent.ID] = true
-		}
-		if !containsString(agent.Toolbox.Tools, "*") || !containsString(agent.Toolbox.Skills, "*") || !containsString(agent.Toolbox.MCPServers, "*") {
-			t.Fatalf("%s should enable all toolbox capabilities by default: %#v", agent.ID, agent.Toolbox)
-		}
-		if agent.ID != "main" && agent.SystemPrompt == "" {
-			t.Fatalf("%s should have bundled prompt", agent.ID)
-		}
-	}
-	for id, found := range want {
-		if !found {
-			t.Fatalf("expected default Agent %q", id)
-		}
-	}
-
-}
-
-func TestDefaultAgentConfigsExcludeCodingSpecialists(t *testing.T) {
-	removed := map[string]bool{
-		"explorer":        true,
-		"general-purpose": true,
-	}
-	for _, agent := range DefaultAgentConfigs() {
-		if removed[agent.ID] {
-			t.Fatalf("coding specialist %q should not be a default built-in position", agent.ID)
-		}
-	}
-}
-
-func TestDefaultAgentsUseEmployeeDirectoryTool(t *testing.T) {
-	for _, agent := range DefaultAgentConfigs() {
-		if !containsString(agent.Toolbox.Tools, "*") {
-			t.Fatalf("%s should enable all tools", agent.ID)
-		}
-	}
-}
-
-func TestDefaultAgentsEnableCompanyMessageTool(t *testing.T) {
-	for _, agent := range DefaultAgentConfigs() {
-		if !containsString(agent.Toolbox.Tools, "*") {
-			t.Fatalf("%s should enable all tools", agent.ID)
-		}
-	}
-}
-
-func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
-	definition, ok := FindAgentDefinition(t.TempDir(), "PLAN")
-	if !ok {
-		t.Fatal("expected case-insensitive plan lookup")
-	}
-	if definition.ID != "plan" {
-		t.Fatalf("definition.ID = %q", definition.ID)
-	}
-}
-
-func TestBuiltinAgentsAvailableOutsideRepoWorkingDirectory(t *testing.T) {
-	t.Setenv("NOCODE_BUILTIN_DIR", filepath.Join(t.TempDir(), "missing"))
-	t.Chdir(t.TempDir())
-
-	definition, ok := FindAgentDefinition(t.TempDir(), "plan")
-	if !ok {
-		t.Fatal("expected embedded plan definition")
-	}
-	if definition.Source != "builtin" {
-		t.Fatalf("Source = %q, want builtin", definition.Source)
+	if got := BuiltInAgentConfigs(); len(got) != 0 {
+		t.Fatalf("内置岗位配置应该为空: %#v", got)
 	}
 }
 
@@ -152,11 +57,26 @@ mcp:
 	}
 }
 
-func containsString(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
+func TestFindAgentDefinitionCaseInsensitiveForProjectPosition(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, ".nocode", "agents", "worker.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	return false
+	if err := os.WriteFile(path, []byte(`---
+name: Worker
+description: 执行任务
+---
+你是 Worker。
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	definition, ok := FindAgentDefinition(workspace, "worker")
+	if !ok {
+		t.Fatal("expected case-insensitive project position lookup")
+	}
+	if definition.ID != "Worker" {
+		t.Fatalf("definition.ID = %q", definition.ID)
+	}
 }

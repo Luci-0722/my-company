@@ -541,8 +541,27 @@ func (g fakeAgentMessageGateway) DeliverCompanyMessageToEmployee(ctx context.Con
 }
 
 func withCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {
+	seedToolTestAgents(exec.Store)
 	exec.Call = domain.ToolCall{ID: id, Name: name, Arguments: args}
 	return exec
+}
+
+func seedToolTestAgents(st store.Store) {
+	if st == nil {
+		return
+	}
+	ctx := context.Background()
+	settings, err := st.GetSettings(ctx)
+	if err != nil || len(settings.Agents.Items) > 0 {
+		return
+	}
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "Main", Enabled: true},
+		{ID: "general", Name: "通用工程师", Enabled: true},
+		{ID: "plan", Name: "设计师", Enabled: true},
+		{ID: "verification", Name: "测试工程师", Enabled: true},
+	}
+	_ = st.SaveSettings(ctx, settings)
 }
 
 func testConversation(now time.Time, agents []domain.ConversationAgent) domain.Conversation {

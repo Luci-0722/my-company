@@ -58,9 +58,6 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	if req.Owner.Appearance == "" {
 		req.Owner.Appearance = "style-01"
 	}
-	if req.Assistant.AgentID == "" {
-		req.Assistant.AgentID = "executive_assistant"
-	}
 	req.Assistant.Title = "董事长助理"
 	if req.Assistant.Appearance == "" {
 		req.Assistant.Appearance = "assistant-01"
@@ -104,7 +101,7 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		profile = fallbackAssistantProfile()
 	}
-	profile.AgentID = "executive_assistant"
+	profile.AgentID = strings.TrimSpace(settings.Company.Assistant.AgentID)
 	profile.Title = "董事长助理"
 	profile.Enabled = true
 	profile.Generated = true
@@ -162,14 +159,17 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Agent id and name are required"))
 			return
 		}
+		if !isNumericID(item.ID) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("岗位编号必须是纯数字: %s", item.ID))
+			return
+		}
 		if seen[item.ID] {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("duplicate Agent id: %s", item.ID))
 			return
 		}
 		seen[item.ID] = true
-		if item.BuiltIn {
-			continue
-		}
+		item.BuiltIn = false
+		item.BuiltInKey = ""
 		item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
@@ -181,6 +181,18 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func isNumericID(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, ch := range value {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) handleTeamSettings(w http.ResponseWriter, r *http.Request) {
@@ -241,9 +253,8 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 			hasDefault = true
 			item.Enabled = true
 		}
-		if item.BuiltIn {
-			continue
-		}
+		item.BuiltIn = false
+		item.BuiltInKey = ""
 		if len(item.AgentTypes) == 0 {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Team must contain at least one recruitable Agent type: %s", item.ID))
 			return
@@ -621,7 +632,6 @@ func parseAssistantProfileJSON(text string) (domain.AssistantProfile, error) {
 
 func fallbackAssistantProfile() domain.AssistantProfile {
 	return domain.AssistantProfile{
-		AgentID:    "executive_assistant",
 		Name:       "林知夏",
 		Title:      "董事长助理",
 		Age:        27,
@@ -646,7 +656,10 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	}
 	assistantID := strings.TrimSpace(assistant.AgentID)
 	if assistantID == "" {
-		assistantID = "executive_assistant"
+		assistantID, err = s.resolveAssistantPositionID(ctx, assistant)
+		if err != nil {
+			return domain.Conversation{}, err
+		}
 	}
 	for _, conversation := range conversations {
 		if conversation.Kind != domain.ConversationKindCompany {
@@ -688,6 +701,23 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 		return domain.Conversation{}, err
 	}
 	return conversation, nil
+}
+
+func (s *Server) resolveAssistantPositionID(ctx context.Context, assistant domain.AssistantProfile) (string, error) {
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return "", err
+	}
+	title := strings.TrimSpace(assistant.Title)
+	if title == "" {
+		title = "董事长助理"
+	}
+	for _, item := range settings.Agents.Items {
+		if item.Enabled && strings.TrimSpace(item.Name) == title {
+			return item.ID, nil
+		}
+	}
+	return "", fmt.Errorf("请先创建并启用“%s”岗位", title)
 }
 
 func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Request) {

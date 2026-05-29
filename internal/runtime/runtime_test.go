@@ -1331,6 +1331,29 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 	if err != nil {
 		t.Fatalf("GetSettings() error = %v", err)
 	}
+	settings.Agents.Items = []domain.AgentConfig{
+		{
+			ID:           "main",
+			Name:         "Main",
+			Enabled:      true,
+			ModelName:    "fake-model",
+			SystemPrompt: "你是 nocode 的主负责人员工。",
+			Toolbox: domain.AgentToolboxConfig{
+				Tools:  []string{"*"},
+				Skills: []string{"*"},
+			},
+		},
+		{
+			ID:           "plan",
+			Name:         "Plan",
+			Enabled:      true,
+			SystemPrompt: "你是规划型 Agent，只做方案设计。",
+			Toolbox: domain.AgentToolboxConfig{
+				Tools:  []string{"*"},
+				Skills: []string{"*"},
+			},
+		},
+	}
 	for index := range settings.Agents.Items {
 		if settings.Agents.Items[index].ID == "main" {
 			settings.Agents.Items[index].BuiltIn = false

@@ -141,7 +141,7 @@ function appTeamName(conversation: Conversation | null | undefined) {
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
   if (preferredId === GROUP_CHAT_ID) {
-    return agents[0]?.id || 'main';
+    return agents[0]?.id || '';
   }
   if (agents.some((agent) => agent.id === preferredId)) {
     return preferredId;
@@ -722,7 +722,7 @@ function App() {
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
-  const [defaultTeamId, setDefaultTeamId] = useState('dev');
+  const [defaultTeamId, setDefaultTeamId] = useState('');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
@@ -731,7 +731,7 @@ function App() {
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
-  const [activeAgentId, setActiveAgentId] = useState<string>('main');
+  const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
@@ -838,13 +838,13 @@ function App() {
     refreshWorkspaceOptions().catch((caught) => setError(errorMessage(caught)));
     loadAgentSettings()
       .then((settings) => {
-        setActiveAgentId(settings.items[0]?.id || 'main');
+        setActiveAgentId(settings.items[0]?.id || '');
       })
       .catch((caught) => setError(errorMessage(caught)));
     loadTeamSettings()
       .then((settings) => {
         setTeamOptions(settings.items.filter((team) => team.enabled));
-        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
+        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || '');
       })
       .catch((caught) => setError(errorMessage(caught)));
     loadCompanySettings()
@@ -940,7 +940,7 @@ function App() {
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
         const pendingAgentId = pendingAgentSelection.current;
         pendingAgentSelection.current = null;
-        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], pendingAgentId || payload.conversation.participants?.[0]?.id || 'main'));
+        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], pendingAgentId || payload.conversation.participants?.[0]?.id || ''));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
@@ -982,7 +982,7 @@ function App() {
     setItems([]);
     setContextUsage(null);
     setAgentContextUsage({});
-    setActiveAgentId(selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || 'main'));
+    setActiveAgentId(selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || ''));
     setScrollToBottomKey((current) => current + 1);
     clearAssistantItemIds();
     setNewConversationOpen(false);
@@ -998,7 +998,7 @@ function App() {
       const result = await generateAssistantProfile();
       setCompanySettings(result.settings);
       await refreshConversations(result.conversation.id, { selectFallback: false });
-      setActiveAgentId(selectConversationAgent(result.conversation.participants || [], 'executive_assistant'));
+      setActiveAgentId(selectConversationAgent(result.conversation.participants || [], result.conversation.participants?.[0]?.id || ''));
       setSessionView('office');
     } catch (caught) {
       setError(errorMessage(caught));
@@ -1085,7 +1085,7 @@ function App() {
             setItems([]);
             setContextUsage(null);
             setAgentContextUsage({});
-            setActiveAgentId('main');
+            setActiveAgentId('');
             clearAssistantItemIds();
           }
         }
@@ -1385,7 +1385,7 @@ function App() {
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
-      targetAgentId = selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || 'main');
+      targetAgentId = selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || '');
       setActiveAgentId(targetAgentId);
     }
     const selectedEffort = sessionReasoningEffort.trim();
@@ -1550,11 +1550,11 @@ function App() {
         loadCompanySettings().then(setCompanySettings).catch(() => undefined);
       }}
       onAgentsSaved={(settings) => {
-        setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || 'main');
+        setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || '');
       }}
       onTeamsSaved={(settings) => {
         setTeamOptions(settings.items.filter((team) => team.enabled));
-        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
+        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || '');
       }}
       workspacePath={defaultConversationWorkspacePath}
     />

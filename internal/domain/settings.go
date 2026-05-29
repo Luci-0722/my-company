@@ -238,7 +238,6 @@ func DefaultSettings() Settings {
 				Appearance: "style-01",
 			},
 			Assistant: AssistantProfile{
-				AgentID:    "executive_assistant",
 				Title:      "董事长助理",
 				Appearance: "assistant-01",
 			},
@@ -255,8 +254,7 @@ func DefaultSettings() Settings {
 			Items: []AgentConfig{},
 		},
 		Teams: TeamSettings{
-			DefaultTeamID: "dev",
-			Items:         []TeamConfig{},
+			Items: []TeamConfig{},
 		},
 	}
 }

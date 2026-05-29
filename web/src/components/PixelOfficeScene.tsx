@@ -608,7 +608,6 @@ function actorVisualKey(datum: AgentOfficeDatum, index: number) {
 function agentRole(agent: ConversationAgent) {
   const title = agent.title?.trim();
   if (title) return title;
-  if (agent.type?.trim() === 'executive_assistant') return '董事长助理';
   return agent.type?.trim() || '成员';
 }
 
@@ -2221,7 +2220,6 @@ class OfficeScene extends Phaser.Scene {
   private playMailEvent(event: MailEvent) {
     if (!this.worldRoot) return;
     const sourceActor = this.actors.find((actor) => actor.datum.agent.id === event.fromAgentId)
-      ?? this.actors.find((actor) => agentRole(actor.datum.agent) === 'main')
       ?? this.actors[0];
     const targetActor = this.actors.find((actor) => agentName(actor.datum.agent) === event.targetAgentName || actor.datum.agent.id === event.targetAgentName);
     if (!sourceActor || !targetActor || sourceActor === targetActor) return;

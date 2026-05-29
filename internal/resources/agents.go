@@ -57,16 +57,6 @@ func DiscoverAgentDefinitions(workspacePath string) ([]AgentDefinition, error) {
 			agents = append(agents, item)
 		}
 	}
-	items, err := scanEmbeddedAgentDir(embeddedBundledAgents, "bundled_agents", "builtin")
-	if err == nil {
-		for _, item := range items {
-			if seen[item.ID] {
-				continue
-			}
-			seen[item.ID] = true
-			agents = append(agents, item)
-		}
-	}
 	return agents, nil
 }
 
@@ -97,9 +87,6 @@ func agentSources(workspace string) []resourceSource {
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
-	}
-	for _, dir := range builtinDirs("bundled_agents") {
-		sources = append(sources, resourceSource{kind: "builtin", dir: dir})
 	}
 	return sources
 }
