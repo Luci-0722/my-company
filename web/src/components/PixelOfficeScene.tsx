@@ -2586,12 +2586,12 @@ export function PixelOfficeScene({
               <span>员工管理</span>
               <em>姓名 / 工号 / 权限</em>
             </button>
+            <button type="button" onClick={onOpenCompanyManagement}>
+              <span>公司管理</span>
+              <em>模型 / 岗位 / 团队模版</em>
+            </button>
           </>
         )}
-        <button type="button" onClick={onOpenCompanyManagement}>
-          <span>公司管理</span>
-          <em>模型 / 岗位 / 团队模版</em>
-        </button>
       </nav>
       {teamListOpen && (
         <aside className="pixel-office-team-panel" aria-label="团队列表">
