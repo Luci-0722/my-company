@@ -601,6 +601,8 @@ function characterImageKey(datum: AgentOfficeDatum, index: number, pose: Charact
 
 function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
+    datum.officeKind,
+    datum.isUser ? 'user' : 'agent',
     characterImageKey(datum, index, 'standing'),
     workstationImageKey(datum, index),
     datum.status,
@@ -1153,8 +1155,11 @@ class OfficeScene extends Phaser.Scene {
         existingById.delete(datum.agent.id);
         return;
       }
-      const preservedHome = existing?.homePosition ?? this.layout[datum.agent.id];
-      const preservedCurrent = existing ? { x: existing.root.x, y: existing.root.y } : preservedHome;
+      const changingOfficeKind = Boolean(existing && existing.datum.officeKind !== datum.officeKind);
+      const preservedHome = changingOfficeKind ? this.layout[datum.agent.id] : existing?.homePosition ?? this.layout[datum.agent.id];
+      const preservedCurrent = existing && !changingOfficeKind && datum.officeKind !== 'company'
+        ? { x: existing.root.x, y: existing.root.y }
+        : undefined;
       if (existing) {
         this.destroyActor(existing);
       }
@@ -1279,7 +1284,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
-    if (actor.datum.isUser && actor.datum.status === 'idle') {
+    if (actor.datum.isUser && actor.datum.officeKind !== 'company' && actor.datum.status === 'idle') {
       actor.motionMode = 'strolling';
       this.applyDeskPosture(actor, this.actorIndex(actor));
       return;
