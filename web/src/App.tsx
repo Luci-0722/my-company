@@ -729,6 +729,7 @@ function App() {
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
+  const [companyChatOpen, setCompanyChatOpen] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
@@ -741,6 +742,7 @@ function App() {
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
@@ -935,7 +937,9 @@ function App() {
           writeCachedAgentContextUsage(conversationId, agentId, usage);
         }
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
-        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], payload.conversation.participants?.[0]?.id || 'main'));
+        const pendingAgentId = pendingAgentSelection.current;
+        pendingAgentSelection.current = null;
+        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], pendingAgentId || payload.conversation.participants?.[0]?.id || 'main'));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
@@ -1032,10 +1036,14 @@ function App() {
     }
   }
 
-  function selectConversation(conversationId: string) {
+  function selectConversation(conversationId: string, preferredAgentId = '') {
     if (conversationId === activeId) {
+      if (preferredAgentId) {
+        setActiveAgentId(preferredAgentId);
+      }
       return;
     }
+    pendingAgentSelection.current = preferredAgentId || null;
     activeIdRef.current = conversationId;
     eventSource.current?.close();
     eventSource.current = null;
@@ -1494,10 +1502,9 @@ function App() {
       updatedAt: now,
     };
   }, []);
-  const officeConversation = showOwnerSetup || showAssistantActivation
+  const officeConversation = companyChatOpen || showOwnerSetup || showAssistantActivation
     ? (assistantConversation || companySetupConversation)
     : activeConversation;
-  const officeActiveConversationId = officeConversation?.id || activeId;
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
@@ -1508,6 +1515,11 @@ function App() {
 
   function selectOfficeAgent(agentId: string) {
     setActiveAgentId(agentId);
+  }
+
+  function selectCompanyContact(conversationId: string, agentId: string) {
+    setCompanyChatOpen(true);
+    selectConversation(conversationId, agentId);
   }
 
   function openSettings(tab: SettingsTab = 'appearance') {
@@ -1725,7 +1737,7 @@ function App() {
         <PixelOfficeScene
           conversation={officeConversation}
           conversations={conversations}
-          activeConversationId={officeActiveConversationId}
+          activeConversationId={activeId}
           items={items}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
@@ -1758,6 +1770,9 @@ function App() {
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
+          onSelectCompanyContact={selectCompanyContact}
+          companyChatOpen={companyChatOpen}
+          onCompanyChatOpenChange={setCompanyChatOpen}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('appearance')}

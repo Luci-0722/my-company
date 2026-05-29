@@ -2085,7 +2085,8 @@ body.resizing-sidebar {
 }
 
 .pixel-office-chat-agent-card,
-.pixel-office-chat-panel {
+.pixel-office-chat-panel,
+.pixel-office-company-directory {
   min-width: 0;
   min-height: 0;
   border: 4px solid var(--pixel-ink);
@@ -2103,6 +2104,180 @@ body.resizing-sidebar {
   overflow: auto;
   padding: 16px;
   scrollbar-color: #7e6549 #ead6b4;
+}
+
+.pixel-office-company-directory {
+  grid-area: directory;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.pixel-office-company-directory header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 3px solid #7e6549;
+  background: #fff0d3;
+  color: var(--pixel-ink);
+  padding: 14px 16px;
+}
+
+.pixel-office-company-directory header strong {
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.pixel-office-company-directory header span {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.pixel-office-company-directory-pinned,
+.pixel-office-company-directory-list {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+}
+
+.pixel-office-company-directory-pinned {
+  border-bottom: 3px solid #7e6549;
+  background: rgb(255 240 211 / 54%);
+}
+
+.pixel-office-company-directory-list {
+  gap: 14px;
+  overflow: auto;
+  scrollbar-color: #7e6549 #ead6b4;
+}
+
+.pixel-office-company-directory-list section {
+  display: grid;
+  gap: 8px;
+}
+
+.pixel-office-company-directory-pinned section {
+  display: grid;
+  gap: 8px;
+}
+
+.pixel-office-company-directory-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #5d4e3a;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.pixel-office-company-directory button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  min-height: 62px;
+  border: 3px solid #7e6549;
+  border-radius: 4px;
+  background: #fff5df;
+  box-shadow: 3px 3px 0 rgb(67 49 31 / 24%);
+  color: var(--pixel-ink);
+  cursor: pointer;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.pixel-office-company-directory button:hover,
+.pixel-office-company-directory button:focus-visible,
+.pixel-office-company-directory button.active {
+  border-color: var(--pixel-ink);
+  background: #ffe4ad;
+  outline: 0;
+}
+
+.pixel-office-company-directory button strong,
+.pixel-office-company-directory button span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-company-directory button strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.pixel-office-company-directory button span {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pixel-office-company-directory button em {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  border: 2px solid #7e6549;
+  background: #ead6b4;
+  color: #5d4e3a;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  padding: 3px 6px;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 42px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #5d4e3a;
+  padding: 6px 0;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle::before {
+  content: "▸";
+  align-self: center;
+  color: #7e6549;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle[aria-expanded="true"]::before {
+  content: "▾";
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle:hover,
+.pixel-office-company-directory .pixel-office-company-directory-toggle:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: var(--pixel-ink);
+  outline: 0;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle strong {
+  font-size: 15px;
+  color: inherit;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle span {
+  justify-self: end;
+  color: inherit;
+  font-size: 13px;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle.team-toggle {
+  margin-left: 16px;
+  min-height: 36px;
+  color: #6d5d49;
+}
+
+.pixel-office-company-directory .pixel-office-company-directory-toggle.team-toggle strong {
+  font-size: 13px;
 }
 
 .pixel-office-chat-agent-window {
@@ -6822,6 +6997,11 @@ button.composer-stop:not(:disabled):hover {
   padding: 22px;
 }
 
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
+  grid-template-areas: "directory agent chat";
+  grid-template-columns: minmax(240px, 300px) minmax(260px, 330px) minmax(0, 1fr);
+}
+
 .pixel-office-chat-agent-card {
   grid-area: agent;
 }
@@ -7402,6 +7582,19 @@ button.composer-stop:not(:disabled):hover {
     grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     padding: 12px;
+  }
+
+  .pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
+    grid-template-areas:
+      "directory"
+      "agent"
+      "chat";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .pixel-office-company-directory {
+    max-height: 28vh;
   }
 
   .pixel-office-chat-agent-card {
