@@ -75,12 +75,8 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 		if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
 			return conversation, fmt.Errorf("岗位类型 %s 不在团队 %s 的可招聘范围内", agentType, conversation.Team.Name)
 		}
-		if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
-			for _, p := range conversation.Participants {
-				if p.Type == agentType {
-					return conversation, fmt.Errorf("岗位类型 %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
-				}
-			}
+		if maxCount := teamAgentTypeMaxCount(conversation.Team.AgentTypes, agentType); maxCount > 0 && countParticipantsByType(conversation.Participants, agentType) >= maxCount {
+			return conversation, fmt.Errorf("岗位类型 %s 已达到招聘数量上限 %d", agentType, maxCount)
 		}
 		participant = teammanager.NewParticipant(config, conversation.Participants, now)
 		employee = employees.NewEmployee(conversation, participant, now)
@@ -312,7 +308,7 @@ func listTeamRecruitablePositions(ctx context.Context, exec Execution) (domain.T
 		if title == "" {
 			title = agentType
 		}
-		lines = append(lines, fmt.Sprintf("- title=%s; position_type=%s; unique=%t; auto_join=%t", title, agentType, item.Unique, item.AutoJoin))
+		lines = append(lines, fmt.Sprintf("- title=%s; position_type=%s; max_count=%d; auto_join=%t", title, agentType, item.MaxCount, item.AutoJoin))
 	}
 	sort.Strings(lines)
 	if len(lines) == 0 {
@@ -613,12 +609,22 @@ func teamAllowsAgentType(agentTypes []domain.TeamAgentConfig, agentType string) 
 	return false
 }
 
-func teamAgentTypeUnique(agentTypes []domain.TeamAgentConfig, agentType string) bool {
+func teamAgentTypeMaxCount(agentTypes []domain.TeamAgentConfig, agentType string) int {
 	agentType = strings.TrimSpace(agentType)
 	for _, item := range agentTypes {
 		if item.Type == agentType {
-			return item.Unique
+			return item.MaxCount
 		}
 	}
-	return false
+	return 0
+}
+
+func countParticipantsByType(participants []domain.ConversationAgent, agentType string) int {
+	count := 0
+	for _, participant := range participants {
+		if participant.Type == agentType {
+			count++
+		}
+	}
+	return count
 }

@@ -84,7 +84,7 @@ function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
 function normalizeTeamAgentTypes(team: TeamConfig) {
   return (team.agentTypes || []).map((member) => ({
     ...member,
-    unique: isBuiltInMainTeamMember(team, member.type) ? true : member.unique,
+    maxCount: isBuiltInMainTeamMember(team, member.type) ? 1 : member.maxCount,
     autoJoin: member.type === team.leaderAgentType ? true : member.autoJoin,
   }));
 }
@@ -2162,9 +2162,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <span>{agent?.name || member.type}</span>
                               <em>{member.type === activeTeamConfig.leaderAgentType ? '团队负责人' : member.type}</em>
                             </div>
-                            <label className="field mcp-enabled-field">
-                              <span>唯一</span>
-                              <input type="checkbox" checked={isBuiltInMainTeamMember(activeTeamConfig, member.type) || !!member.unique} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, unique: event.target.checked } : m) })} disabled={activeTeamConfig.builtIn} />
+                            <label className="field position-limit-field">
+                              <span>数量上限</span>
+                              <input type="number" min="0" step="1" value={isBuiltInMainTeamMember(activeTeamConfig, member.type) ? 1 : member.maxCount || 0} onChange={(event) => {
+                                const maxCount = Math.max(0, Number.parseInt(event.target.value, 10) || 0);
+                                updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, maxCount } : m) });
+                              }} disabled={activeTeamConfig.builtIn} />
                             </label>
                             <label className="field mcp-enabled-field">
                               <span>自动招聘</span>

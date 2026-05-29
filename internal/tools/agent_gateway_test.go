@@ -86,6 +86,33 @@ func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 	}
 }
 
+func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now}})
+	conversation.Team.AgentTypes = []domain.TeamAgentConfig{{Type: "main", MaxCount: 1}, {Type: "explorer", MaxCount: 1}}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	if _, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"})); err != nil {
+		t.Fatal(err)
+	}
+	_, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
+	if err == nil || !strings.Contains(err.Error(), "已达到招聘数量上限 1") {
+		t.Fatalf("expected max count error, got %v", err)
+	}
+}
+
 func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

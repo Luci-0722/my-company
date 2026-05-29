@@ -60,7 +60,7 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		if err != nil {
 			return domain.ConversationTeam{}, fmt.Errorf("unknown Agent type in team %s: %s", config.ID, agentType)
 		}
-		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID, Unique: member.Unique, AutoJoin: member.AutoJoin})
+		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID, MaxCount: member.MaxCount, AutoJoin: member.AutoJoin})
 	}
 	if len(agentTypes) == 0 {
 		return domain.ConversationTeam{}, fmt.Errorf("team has no enabled Agent: %s", config.ID)

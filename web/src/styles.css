@@ -4211,6 +4211,10 @@ body.resizing-sidebar {
   padding: 8px 10px;
 }
 
+.agent-toolbox-row-member {
+  grid-template-columns: minmax(0, 1fr) 110px 90px auto;
+}
+
 .agent-toolbox-row span {
   display: block;
   color: var(--text, #1f1f1c);
@@ -4223,6 +4227,11 @@ body.resizing-sidebar {
   color: var(--muted, #6f6f67);
   font-size: 12px;
   font-style: normal;
+}
+
+.position-limit-field {
+  width: 110px;
+  margin-top: 0;
 }
 
 .agent-check-list {

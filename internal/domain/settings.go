@@ -154,8 +154,9 @@ type TeamConfig struct {
 
 // TeamAgentConfig 保存团队允许招聘的岗位类型。
 type TeamAgentConfig struct {
-	Type   string `json:"type" yaml:"type"`
-	Unique bool   `json:"unique,omitempty" yaml:"unique,omitempty"`
+	Type string `json:"type" yaml:"type"`
+	// MaxCount 是当前团队内该岗位允许招聘的最大人数，0 表示不限制。
+	MaxCount int `json:"maxCount,omitempty" yaml:"maxCount,omitempty"`
 	// AutoJoin 表示新建团队会话时是否自动招聘该岗位。
 	AutoJoin bool `json:"autoJoin,omitempty" yaml:"autoJoin,omitempty"`
 }

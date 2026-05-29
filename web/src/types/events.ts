@@ -269,7 +269,7 @@ export type AgentSettings = {
 
 export type TeamAgentConfig = {
   type: string;
-  unique?: boolean;
+  maxCount?: number;
   autoJoin?: boolean;
 };
 
