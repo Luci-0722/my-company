@@ -1186,6 +1186,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               <span>团队模版</span>
             </button>
             <button
+              className={`settings-nav-item${tab === 'skillMarket' ? ' active' : ''}`}
+              type="button"
+              onClick={() => { setTab('skillMarket'); setError(''); setMessage(''); if (skillMarketItems.length === 0) refreshSkillMarket(''); }}
+            >
+              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M4 8.5 12 4l8 4.5-8 4.5-8-4.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M4 13.5 12 18l8-4.5M4 18.5 12 23l8-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span>技能市场</span>
+            </button>
+            <button
               className={`settings-nav-item${tab === 'proxy' ? ' active' : ''}`}
               type="button"
               onClick={() => { setTab('proxy'); setError(''); setMessage(''); }}
@@ -1208,14 +1216,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             >
               <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
               <span>MCP</span>
-            </button>
-            <button
-              className={`settings-nav-item${tab === 'skillMarket' ? ' active' : ''}`}
-              type="button"
-              onClick={() => { setTab('skillMarket'); setError(''); setMessage(''); if (skillMarketItems.length === 0) refreshSkillMarket(''); }}
-            >
-              <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18"><path d="M4 8.5 12 4l8 4.5-8 4.5-8-4.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M4 13.5 12 18l8-4.5M4 18.5 12 23l8-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              <span>技能市场</span>
             </button>
           </nav>
 
