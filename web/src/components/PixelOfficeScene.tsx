@@ -1298,7 +1298,9 @@ class OfficeScene extends Phaser.Scene {
     if (isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition)) {
       actor.motionMode = 'at-desk';
       actor.nextStrollAt = this.nextStrollTime(this.actorIndex(actor) * 4200);
+      return;
     }
+    this.returnActorToDesk(actor, false);
   }
 
   private updateActorMotion(actor: AgentActor, time: number) {
@@ -2045,6 +2047,7 @@ class OfficeScene extends Phaser.Scene {
     root.setScale(animate ? 0.76 : 1);
     root.setSize(178, 178);
     root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
+    this.input.setDraggable(root);
     let moved = false;
     let downX = 0;
     let downY = 0;
