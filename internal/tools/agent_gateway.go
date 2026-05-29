@@ -53,7 +53,7 @@ func (RecruitEmployeeTool) Spec() Spec {
 // Execute 执行工具。
 func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
-	if !ok || !(permissions.CompanyRolePolicy{}).CanRecruitInTeam(source) {
+	if !ok {
 		return domain.ToolResult{}, fmt.Errorf("当前权限不能招聘员工")
 	}
 	agentType := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "position_type", "positionType"))
@@ -62,7 +62,7 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
-		return domain.ToolResult{}, fmt.Errorf("unknown position type: %s", agentType)
+		return domain.ToolResult{}, fmt.Errorf("岗位类型 %s 当前不可用", agentType)
 	}
 	var participant domain.ConversationAgent
 	var employee domain.Employee
@@ -72,11 +72,9 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 		if err != nil {
 			return conversation, err
 		}
-		if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-			return conversation, fmt.Errorf("岗位类型 %s 不在团队 %s 的可招聘范围内", agentType, conversation.Team.Name)
-		}
-		if maxCount := teamAgentTypeMaxCount(conversation.Team.AgentTypes, agentType); maxCount > 0 && countParticipantsByType(conversation.Participants, agentType) >= maxCount {
-			return conversation, fmt.Errorf("岗位类型 %s 已达到招聘数量上限 %d", agentType, maxCount)
+		decision := (permissions.CompanyRolePolicy{}).CanRecruitInTeam(source, conversation.Team, conversation.Participants, agentType)
+		if !decision.Allowed {
+			return conversation, fmt.Errorf("%s", decision.Reason)
 		}
 		participant = teammanager.NewParticipant(config, conversation.Participants, now)
 		employee = employees.NewEmployee(conversation, participant, now)
@@ -597,34 +595,4 @@ func renderRecruitedEmployee(agent domain.ConversationAgent) string {
 		lines = append(lines, fmt.Sprintf("description: %s", agent.Description))
 	}
 	return strings.Join(lines, "\n")
-}
-
-func teamAllowsAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
-	agentType = strings.TrimSpace(agentType)
-	for _, item := range agentTypes {
-		if item.Type == agentType {
-			return true
-		}
-	}
-	return false
-}
-
-func teamAgentTypeMaxCount(agentTypes []domain.TeamAgentConfig, agentType string) int {
-	agentType = strings.TrimSpace(agentType)
-	for _, item := range agentTypes {
-		if item.Type == agentType {
-			return item.MaxCount
-		}
-	}
-	return 0
-}
-
-func countParticipantsByType(participants []domain.ConversationAgent, agentType string) int {
-	count := 0
-	for _, participant := range participants {
-		if participant.Type == agentType {
-			count++
-		}
-	}
-	return count
 }

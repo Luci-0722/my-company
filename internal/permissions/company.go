@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"strconv"
 	"strings"
 
 	"nocode_go/internal/domain"
@@ -22,6 +23,12 @@ const (
 
 // CompanyRolePolicy 集中管理公司员工角色权限。
 type CompanyRolePolicy struct{}
+
+// RecruitDecision 是岗位招聘策略的判断结果。
+type RecruitDecision struct {
+	Allowed bool
+	Reason  string
+}
 
 // CanViewEmployee 判断 source 是否可以在员工目录中看到 target。
 func (CompanyRolePolicy) CanViewEmployee(source domain.Employee, target domain.Employee) bool {
@@ -74,11 +81,44 @@ func (CompanyRolePolicy) PositionScope(source domain.Employee) CompanyPositionSc
 	}
 }
 
-// CanRecruitInTeam 判断员工是否可以查看可招聘岗位并执行招聘。
-func (CompanyRolePolicy) CanRecruitInTeam(source domain.Employee) bool {
-	return source.ID != "" && source.Role == domain.EmployeeRoleTeamLeader
+// CanRecruitInTeam 判断员工是否可以在当前团队招聘指定岗位。
+func (CompanyRolePolicy) CanRecruitInTeam(source domain.Employee, team domain.ConversationTeam, participants []domain.ConversationAgent, positionType string) RecruitDecision {
+	positionType = strings.TrimSpace(positionType)
+	if source.ID == "" || source.Role != domain.EmployeeRoleTeamLeader {
+		return RecruitDecision{Reason: "当前权限不能招聘员工"}
+	}
+	if positionType == "" {
+		return RecruitDecision{Reason: "position_type is required"}
+	}
+	position, ok := findRecruitablePosition(team.AgentTypes, positionType)
+	if !ok {
+		return RecruitDecision{Reason: "岗位类型 " + positionType + " 不在团队 " + team.Name + " 的可招聘范围内"}
+	}
+	if position.MaxCount > 0 && countParticipantsByType(participants, positionType) >= position.MaxCount {
+		return RecruitDecision{Reason: "岗位类型 " + positionType + " 已达到招聘数量上限 " + strconv.Itoa(position.MaxCount)}
+	}
+	return RecruitDecision{Allowed: true}
 }
 
 func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
 	return strings.TrimSpace(left.TeamID) != "" && left.TeamID == right.TeamID
+}
+
+func findRecruitablePosition(agentTypes []domain.TeamAgentConfig, positionType string) (domain.TeamAgentConfig, bool) {
+	for _, item := range agentTypes {
+		if strings.TrimSpace(item.Type) == positionType {
+			return item, true
+		}
+	}
+	return domain.TeamAgentConfig{}, false
+}
+
+func countParticipantsByType(participants []domain.ConversationAgent, positionType string) int {
+	count := 0
+	for _, participant := range participants {
+		if participant.Type == positionType {
+			count++
+		}
+	}
+	return count
 }
