@@ -1515,7 +1515,7 @@ function App() {
     [agentSelectValue, items],
   );
   const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
-  const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? Object.keys(runningRunByAgent).length > 0 : Boolean(runningRunByAgent[agentSelectValue] || '');
+  const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? false : Boolean(runningRunByAgent[agentSelectValue] || '');
   const ownerLocked = Boolean(companySettings?.owner?.locked);
   const showOwnerSetup = Boolean(companySettings && !ownerLocked);
   const assistantGenerated = Boolean(companySettings?.assistant?.generated);
