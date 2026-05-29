@@ -977,7 +977,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   ] : [];
   const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
-  const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置工作指导';
+  const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置岗位要求';
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -1395,7 +1395,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'agents' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">岗位</h3>
-                <p className="settings-section-desc">管理可招聘类型的工作指导、模型和工具箱。</p>
+                <p className="settings-section-desc">管理可招聘类型的岗位要求、模型和工具箱。</p>
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
@@ -1463,7 +1463,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                         <article className="config-summary-card">
                           <div className="config-summary-main">
-                            <span className="config-summary-title">工作指导</span>
+                            <span className="config-summary-title">岗位要求</span>
                             <em>{activeAgentConfig.systemPrompt ? '已配置' : '未配置'}</em>
                             <p>{activeAgentPromptSummary}</p>
                           </div>
@@ -2137,10 +2137,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         )}
         {activeAgentConfig && agentPromptOpen && (
           <div className="prompt-editor-backdrop">
-            <section className="prompt-editor-dialog" aria-label="配置工作指导">
+            <section className="prompt-editor-dialog" aria-label="配置岗位要求">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>工作指导</h3>
+                  <h3>岗位要求</h3>
                   <span>{activeAgentConfig.name} · {activeAgentConfig.id}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setAgentPromptOpen(false)}>
