@@ -92,6 +92,7 @@ type CompanyDirectoryContact = {
   key: string;
   conversationId: string;
   agent: ConversationAgent;
+  appearance: string;
   projectName: string;
   teamName: string;
   isAssistant: boolean;
@@ -662,11 +663,12 @@ function buildCompanyDirectoryGroups(conversations: Conversation[]) {
   const projectGroups = new Map<string, CompanyDirectoryGroup & { teamMap: Map<string, CompanyDirectoryTeam> }>();
   conversations.forEach((conversation) => {
     if (conversation.kind === 'company') {
-      (conversation.participants || []).forEach((agent) => {
+      (conversation.participants || []).forEach((agent, index) => {
         assistantContacts.push({
           key: companyDirectoryContactKey(conversation.id, agent.id),
           conversationId: conversation.id,
           agent,
+          appearance: agentAppearance(agent, index + 1),
           projectName: '董事长办公室',
           teamName: '董事长办公室',
           isAssistant: true,
@@ -691,11 +693,12 @@ function buildCompanyDirectoryGroups(conversations: Conversation[]) {
       label: teamName,
       contacts: [],
     };
-    (conversation.participants || []).forEach((agent) => {
+    (conversation.participants || []).forEach((agent, index) => {
       team.contacts.push({
         key: companyDirectoryContactKey(conversation.id, agent.id),
         conversationId: conversation.id,
         agent,
+        appearance: agentAppearance(agent, index + 1),
         projectName,
         teamName,
         isAssistant: false,
@@ -754,11 +757,26 @@ function companyDirectoryTotal(groups: CompanyDirectoryGroup[]) {
 
 function companyContactSpriteSrc(contact: CompanyDirectoryContact | null) {
   if (!contact) return WORKSTATION_ASSETS.empty;
-  const appearance = agentAppearance(contact.agent, 0);
+  const appearance = contact.appearance;
   if (contact.isAssistant) {
     return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'];
   }
   return WORKSTATION_ASSETS[`${appearance}-idle`] || WORKSTATION_ASSETS.empty;
+}
+
+function contactTokenText(agent: ConversationAgent, contextUsage: ContextUsage | null, agentContextUsage: Record<string, ContextUsage>) {
+  const usage = agentContextUsage[agent.id];
+  if (usage) {
+    return `${usage.input + usage.output} tokens，剩余 ${Math.round(usage.tokensLeftPercent)}%`;
+  }
+  if (contextUsage) {
+    return `暂无个人统计，会话 ${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`;
+  }
+  return '暂无个人 token 统计';
+}
+
+function contactActivityCount(agent: ConversationAgent, items: TimelineItem[]) {
+  return items.filter((item) => itemAgentId(item) === agent.id).length;
 }
 
 function officeRelativeTime(value: string) {
@@ -2335,6 +2353,12 @@ export function PixelOfficeScene({
   const chatWork = activeChatContact
     ? activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.projectName} / ${activeChatContact.teamName}`
     : chatDatum?.work || '等待新的任务';
+  const chatTokenText = activeChatContact
+    ? contactTokenText(activeChatContact.agent, contextUsage, agentContextUsage)
+    : chatDatum?.tokenText || '暂无 token';
+  const chatActivityText = activeChatContact
+    ? String(contactActivityCount(activeChatContact.agent, items))
+    : String(chatDatum?.activityCount ?? 0);
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
@@ -2763,11 +2787,11 @@ export function PixelOfficeScene({
                 </div>
                 <div>
                   <dt>Agent Token</dt>
-                  <dd>{companyChatOpen ? '切换成员后沿用对应团队上下文' : chatDatum?.tokenText || '暂无 token'}</dd>
+                  <dd>{chatTokenText}</dd>
                 </div>
                 <div>
                   <dt>活动数量</dt>
-                  <dd>{companyChatOpen ? (activeChatContact?.isAssistant ? '公司级' : activeChatContact?.isLeader ? 'leader' : '成员') : chatDatum?.activityCount ?? 0}</dd>
+                  <dd>{chatActivityText}</dd>
                 </div>
               </dl>
             </aside>
