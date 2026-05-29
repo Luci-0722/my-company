@@ -131,6 +131,7 @@ type Props = {
   onCompanyChatOpenChange: (open: boolean) => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
+  onOpenEmployeeManagement: () => void;
   onOpenCompanyManagement: () => void;
 };
 
@@ -2291,6 +2292,7 @@ export function PixelOfficeScene({
   onCompanyChatOpenChange,
   onDeleteConversation,
   onOpenConsoleTab,
+  onOpenEmployeeManagement,
   onOpenCompanyManagement,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -2575,14 +2577,20 @@ export function PixelOfficeScene({
           </>
         )}
         {officeKind === 'company' && (
-          <button type="button" onClick={openCompanyChat}>
-            <span>公司通讯</span>
-            <em>助理 / 项目组 / 员工</em>
-          </button>
+          <>
+            <button type="button" onClick={openCompanyChat}>
+              <span>公司通讯</span>
+              <em>助理 / 项目组 / 员工</em>
+            </button>
+            <button type="button" onClick={onOpenEmployeeManagement}>
+              <span>员工管理</span>
+              <em>姓名 / 工号 / 权限</em>
+            </button>
+          </>
         )}
         <button type="button" onClick={onOpenCompanyManagement}>
           <span>公司管理</span>
-          <em>模型 / 员工 / 团队模版</em>
+          <em>模型 / 岗位 / 团队模版</em>
         </button>
       </nav>
       {teamListOpen && (

@@ -24,6 +24,7 @@ import {
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
+import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -712,7 +713,7 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<'chat' | 'settings'>('chat');
+  const [page, setPage] = useState<'chat' | 'settings' | 'employees'>('chat');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
@@ -1533,6 +1534,10 @@ function App() {
     setSessionView('workspace');
   }
 
+  function openEmployeeManagement() {
+    setPage('employees');
+  }
+
   const settingsPanel = page === 'settings' && (
     <SettingsPanel
       chatFontSize={chatFontSize}
@@ -1552,6 +1557,10 @@ function App() {
         setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || 'dev');
       }}
     />
+  );
+
+  const employeeManagementPanel = page === 'employees' && (
+    <EmployeeManagementPanel onClose={() => setPage('chat')} />
   );
 
   const ownerSetupPanel = showOwnerSetup && (
@@ -1719,6 +1728,7 @@ function App() {
       )}
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
+      {employeeManagementPanel}
     </>
   );
 
@@ -1775,7 +1785,8 @@ function App() {
           onCompanyChatOpenChange={setCompanyChatOpen}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
-          onOpenCompanyManagement={() => openConsoleTab('employees')}
+          onOpenEmployeeManagement={openEmployeeManagement}
+          onOpenCompanyManagement={() => openSettings('model')}
         />
         {appOverlays}
       </>

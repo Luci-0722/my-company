@@ -5559,6 +5559,18 @@ body {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
+.employee-management-page {
+  z-index: 70;
+}
+
+.employee-management-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.employee-management-panel {
+  margin: 18px;
+}
+
 .team-employee-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
