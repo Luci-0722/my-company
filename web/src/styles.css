@@ -1413,20 +1413,20 @@ body.resizing-sidebar {
 .owner-appearance-picker {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
 }
 
 .owner-appearance-option {
   display: grid;
   justify-items: center;
-  gap: 4px;
+  gap: 7px;
   min-width: 0;
   border: 3px solid #0b1119;
   background: #fff1d2;
   color: #17202c;
   cursor: pointer;
   font-family: inherit;
-  padding: 5px 4px 6px;
+  padding: 9px 7px 10px;
   box-shadow: 3px 3px 0 rgb(74 50 30 / 22%);
 }
 
@@ -1444,16 +1444,16 @@ body.resizing-sidebar {
 .owner-appearance-preview {
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 42px;
+  width: 78px;
+  height: 78px;
   overflow: hidden;
   background: #ead8b8;
   border: 2px solid #0b1119;
 }
 
 .owner-appearance-preview img {
-  width: 58px;
-  height: 58px;
+  width: 92px;
+  height: 92px;
   object-fit: contain;
   image-rendering: pixelated;
 }
@@ -1462,7 +1462,7 @@ body.resizing-sidebar {
   max-width: 100%;
   overflow: hidden;
   color: #3b2b16;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 950;
   line-height: 1.1;
   text-overflow: ellipsis;
