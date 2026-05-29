@@ -199,9 +199,9 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		seen[item.ID] = true
-		item.BuiltIn = false
-		item.BuiltInKey = ""
-		item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
+		if !item.BuiltIn {
+			item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
+		}
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		settings.Agents = req
@@ -284,8 +284,6 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 			hasDefault = true
 			item.Enabled = true
 		}
-		item.BuiltIn = false
-		item.BuiltInKey = ""
 		if len(item.AgentTypes) == 0 {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Team must contain at least one recruitable Agent type: %s", item.ID))
 			return

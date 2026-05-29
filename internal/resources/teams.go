@@ -16,6 +16,12 @@ import (
 //go:embed bundled_teams/*.md
 var embeddedBundledTeams embed.FS
 
+// BuiltInTeamConfigs 返回由 bundled_teams 资源定义的内置团队配置。
+func BuiltInTeamConfigs() []domain.TeamConfig {
+	teams, _ := scanEmbeddedTeamDir(embeddedBundledTeams, "bundled_teams")
+	return teams
+}
+
 func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, error) {
 	var paths []string
 	if err := fs.WalkDir(files, teamsDir, func(path string, entry fs.DirEntry, err error) error {

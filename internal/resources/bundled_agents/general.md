@@ -1,5 +1,6 @@
 ---
-name: general
+id: 004
+name: 通用工程师
 description: 通用工程师岗位，用于处理复杂但不需要特殊岗位的任务，适合跨文件调查、整理信息和执行中等规模分析。
 tools:
   - recruit_employee

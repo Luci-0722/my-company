@@ -1,5 +1,6 @@
 ---
-name: plan
+id: 002
+name: 设计师
 description: 设计岗位，用于梳理任务方案、拆解步骤、识别风险和规划执行顺序。
 tools:
   - recruit_employee

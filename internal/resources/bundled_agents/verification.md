@@ -1,5 +1,6 @@
 ---
-name: verification
+id: 003
+name: 测试工程师
 description: 测试岗位，用于检查任务结果是否满足要求、运行测试、寻找回归风险和遗漏。
 tools:
   - recruit_employee

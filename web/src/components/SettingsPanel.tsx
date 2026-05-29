@@ -1565,7 +1565,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           }}
                         >
                           <span>{agent.name}</span>
-                          <em>{agent.enabled ? '启用' : '停用'}</em>
+                          <em>{agent.builtIn ? '内置' : agent.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"
@@ -1666,7 +1666,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           }}
                         >
                           <span>{team.name}</span>
-                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.enabled ? '启用' : '停用'}</em>
+                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"

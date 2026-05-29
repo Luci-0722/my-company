@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"nocode_go/internal/domain"
 )
 
 // embeddedBundledAgents 确保发布版二进制不依赖外部 bundled_agents 目录。
@@ -16,8 +18,10 @@ var embeddedBundledAgents embed.FS
 
 // AgentDefinition 是运行时可使用的完整 agent 定义。
 type AgentDefinition struct {
-	// ID 是 agent 类型名。
+	// ID 是岗位编号。
 	ID string `json:"id"`
+	// Name 是岗位名称。
+	Name string `json:"name"`
 	// Description 是使用场景说明。
 	Description string `json:"description"`
 	// WhenNotToUse 是不适合使用该 agent 的场景说明。
@@ -57,7 +61,59 @@ func DiscoverAgentDefinitions(workspacePath string) ([]AgentDefinition, error) {
 			agents = append(agents, item)
 		}
 	}
+	items, err := scanEmbeddedAgentDir(embeddedBundledAgents, "bundled_agents", "builtin")
+	if err == nil {
+		for _, item := range items {
+			if seen[item.ID] {
+				continue
+			}
+			seen[item.ID] = true
+			agents = append(agents, item)
+		}
+	}
 	return agents, nil
+}
+
+// BuiltInAgentConfigs 返回由 bundled_agents 资源定义的内置岗位配置。
+func BuiltInAgentConfigs() []domain.AgentConfig {
+	definitions, _ := scanEmbeddedAgentDir(embeddedBundledAgents, "bundled_agents", "builtin")
+	configs := make([]domain.AgentConfig, 0, len(definitions))
+	for _, definition := range definitions {
+		configs = append(configs, agentConfigFromDefinition(definition))
+	}
+	sort.Slice(configs, func(i, j int) bool {
+		return configs[i].ID < configs[j].ID
+	})
+	return configs
+}
+
+func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
+	return domain.AgentConfig{
+		ID:           definition.ID,
+		Name:         definition.Name,
+		Description:  definition.Description,
+		BuiltIn:      definition.Source == "builtin",
+		BuiltInKey:   definition.ID,
+		Enabled:      true,
+		SystemPrompt: strings.TrimSpace(definition.Prompt),
+		PromptSources: []domain.PromptSource{
+			{Path: "AGENTS.md", Enabled: true},
+		},
+		Toolbox: domain.AgentToolboxConfig{
+			Tools:      cloneStringList(definition.Tools),
+			Skills:     cloneStringList(definition.Skills),
+			MCPServers: cloneStringList(definition.MCPServers),
+		},
+	}
+}
+
+func cloneStringList(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	cloned := make([]string, len(values))
+	copy(cloned, values)
+	return cloned
 }
 
 // FindAgentDefinition 查找指定 agent 类型。
@@ -88,6 +144,9 @@ func agentSources(workspace string) []resourceSource {
 	if home, err := os.UserHomeDir(); err == nil {
 		sources = append(sources, resourceSource{kind: "user", dir: filepath.Join(home, ".nocode", "agents")})
 	}
+	for _, dir := range builtinDirs("bundled_agents") {
+		sources = append(sources, resourceSource{kind: "builtin", dir: dir})
+	}
 	return sources
 }
 
@@ -111,9 +170,13 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 			continue
 		}
 		fm, body := parseFrontmatter(string(raw))
-		id := strings.TrimSpace(fm.get("name"))
+		id := strings.TrimSpace(fm.get("id"))
 		if id == "" {
 			id = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		}
+		name := strings.TrimSpace(fm.get("name", "title"))
+		if name == "" {
+			name = id
 		}
 		description := fm.get("description", "when_to_use", "when-to-use")
 		if strings.TrimSpace(body) == "" || strings.TrimSpace(description) == "" {
@@ -122,6 +185,7 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 		tools := fm.getList("tools")
 		agents = append(agents, AgentDefinition{
 			ID:           id,
+			Name:         name,
 			Description:  description,
 			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
 			Tools:        tools,
@@ -154,9 +218,13 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 			continue
 		}
 		fm, body := parseFrontmatter(string(raw))
-		id := strings.TrimSpace(fm.get("name"))
+		id := strings.TrimSpace(fm.get("id"))
 		if id == "" {
 			id = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		}
+		name := strings.TrimSpace(fm.get("name", "title"))
+		if name == "" {
+			name = id
 		}
 		description := fm.get("description", "when_to_use", "when-to-use")
 		if strings.TrimSpace(body) == "" || strings.TrimSpace(description) == "" {
@@ -165,6 +233,7 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 		tools := fm.getList("tools")
 		agents = append(agents, AgentDefinition{
 			ID:           id,
+			Name:         name,
 			Description:  description,
 			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
 			Tools:        tools,

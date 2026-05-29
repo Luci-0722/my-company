@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <title>岗位配置去内置化架构调整</title>
+  <title>岗位配置资源驱动架构调整</title>
   <style>
     body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#1f2933}
     main{max-width:960px;margin:32px auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:28px}
@@ -17,14 +17,15 @@
 </head>
 <body>
 <main>
-  <h1>岗位配置去内置化架构调整</h1>
-  <p>本次调整移除启动时自动注入的内置岗位和内置团队，岗位改为纯配置数据，由用户创建和维护。</p>
+  <h1>岗位配置资源驱动架构调整</h1>
+  <p>本次调整移除 Go 代码里的硬编码岗位表，用户初始可用的内置岗位和内置团队改为从 bundled 资源文件加载。</p>
 
   <h2>核心变化</h2>
   <table>
     <tr><th>模块</th><th>变化</th></tr>
-    <tr><td><code>internal/resources/prompts.go</code></td><td><code>DefaultAgentConfigs</code> 和 <code>BuiltInAgentConfigs</code> 不再返回硬编码岗位。</td></tr>
-    <tr><td><code>internal/store/jsonfile.go</code></td><td>配置归一化只保留已有岗位和团队，不再合并内置配置。</td></tr>
+    <tr><td><code>internal/resources/agents.go</code></td><td><code>BuiltInAgentConfigs</code> 从 <code>bundled_agents/*.md</code> 读取岗位编号、岗位名称和提示词。</td></tr>
+    <tr><td><code>internal/resources/teams.go</code></td><td><code>BuiltInTeamConfigs</code> 从 <code>bundled_teams/*.md</code> 读取初始团队。</td></tr>
+    <tr><td><code>internal/store/jsonfile.go</code></td><td>配置为空时使用 bundled 资源作为初始岗位和团队；已有配置不做旧字段迁移或兼容转换。</td></tr>
     <tr><td><code>web/src/components/SettingsPanel.tsx</code></td><td>新建岗位自动生成三位纯数字岗位编号。</td></tr>
     <tr><td><code>internal/api/handlers_settings.go</code></td><td>保存岗位时校验岗位编号必须是纯数字；保存团队时不再允许内置团队绕过校验。</td></tr>
     <tr><td><code>internal/channels/router.go</code></td><td>外部消息新建会话时要求已有可用团队和岗位，不再创建内置兜底团队。</td></tr>
@@ -42,7 +43,7 @@
 
   <h2>运行流程</h2>
   <div class="flow">
-    用户创建岗位 → 用户创建团队并选择岗位编号 → 新建会话按团队岗位招聘员工 → 绑定员工工号 → 运行时按员工实例解析岗位配置。
+    首次启动读取 bundled 岗位和团队 → 用户可直接使用或编辑配置 → 新建会话按团队岗位招聘员工 → 绑定员工工号 → 运行时按员工实例解析岗位配置。
   </div>
 </main>
 </body>

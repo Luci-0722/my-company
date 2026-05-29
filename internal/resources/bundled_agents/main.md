@@ -1,5 +1,6 @@
 ---
-name: main
+id: 001
+name: 负责人
 description: 负责人岗位，负责理解用户需求、组织团队协作、执行主要任务并向用户汇报。
 tools:
   - recruit_employee
