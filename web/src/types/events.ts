@@ -62,6 +62,24 @@ export type ConversationAgent = {
   isLeader?: boolean;
 };
 
+export type Employee = {
+  id: string;
+  agentType: string;
+  participantId: string;
+  conversationId: string;
+  workspacePath: string;
+  teamId: string;
+  teamName: string;
+  name: string;
+  title: string;
+  role: string;
+  status: string;
+  appearance?: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type WorkspaceOption = {
   path: string;
   label: string;

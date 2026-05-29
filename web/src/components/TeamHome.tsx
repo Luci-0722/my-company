@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
+import { createProjectFile, deleteProjectFile, listEmployees, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
-import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
+import type { Conversation, ConversationAgent, Employee, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
-export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
+export type TeamHomeTab = 'overview' | 'employees' | 'chat' | 'changes' | 'terminal' | 'files';
 
 type TerminalEntry = {
   id: string;
@@ -127,6 +127,25 @@ function statusClass(label: string) {
   return 'idle';
 }
 
+function employeeRoleLabel(role: string) {
+  switch (role) {
+    case 'chairman':
+      return '董事长';
+    case 'executive_assistant':
+      return '董事长助理';
+    case 'team_leader':
+      return '团队负责人';
+    case 'employee':
+      return '普通员工';
+    default:
+      return role || '-';
+  }
+}
+
+function employeeStatusLabel(status: string) {
+  return status === 'active' ? '在职' : status || '-';
+}
+
 function fileChangeKind(item: Extract<TimelineItem, { kind: 'file' }>) {
   const changeType = item.changeType?.toLowerCase() || '';
   if (changeType.includes('delete') || changeType.includes('remove')) return '删除';
@@ -149,6 +168,103 @@ function diffLineClass(line: string) {
   if (line.startsWith('@@')) return 'diff-hunk';
   if (line.startsWith('diff --git') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++')) return 'diff-meta';
   return 'diff-context';
+}
+
+function EmployeesTab() {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    listEmployees()
+      .then((items) => {
+        if (cancelled) return;
+        setEmployees(items || []);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
+
+  const visibleEmployees = employees.filter((employee) => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return [
+      employee.name,
+      employee.id,
+      employee.title,
+      employee.role,
+      employee.teamName,
+      employee.status,
+    ].some((value) => value?.toLowerCase().includes(needle));
+  });
+
+  return (
+    <section className="team-panel team-employees-panel">
+      <div className="team-panel-header">
+        <strong>员工管理</strong>
+        <span>{employees.length} 名员工</span>
+      </div>
+      <div className="team-employee-toolbar">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索姓名、工号、岗位或团队"
+          aria-label="搜索员工"
+        />
+        <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
+          {loading ? '刷新中' : '刷新'}
+        </button>
+      </div>
+      <div className="team-employee-table-wrap">
+        <table className="team-employee-table">
+          <thead>
+            <tr>
+              <th>姓名</th>
+              <th>工号</th>
+              <th>岗位</th>
+              <th>Role</th>
+              <th>团队</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleEmployees.map((employee) => (
+              <tr key={employee.id}>
+                <td>
+                  <strong>{employee.name || '-'}</strong>
+                  <span>{employee.description || employee.participantId}</span>
+                </td>
+                <td><code>{employee.id}</code></td>
+                <td>{employee.title || employee.agentType || '-'}</td>
+                <td>{employeeRoleLabel(employee.role)}</td>
+                <td>
+                  <strong>{employee.teamName || '-'}</strong>
+                  <span>{employee.teamId || '-'}</span>
+                </td>
+                <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {loading && <div className="team-empty-state">正在读取员工目录...</div>}
+        {!loading && error && <div className="team-empty-state">读取员工目录失败：{error}</div>}
+        {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
+        {!loading && !error && employees.length > 0 && visibleEmployees.length === 0 && <div className="team-empty-state">没有符合条件的员工。</div>}
+      </div>
+    </section>
+  );
 }
 
 function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeIndex: number }) {
@@ -892,6 +1008,7 @@ export function TeamHome({
       </header>
       <nav className="team-tabs" aria-label="团队主页分类">
         <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('overview')}>概览</button>
+        <button className={activeTab === 'employees' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('employees')}>员工</button>
         <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天</button>
         <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>文件修改</button>
         <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('terminal')}>终端</button>
@@ -911,6 +1028,7 @@ export function TeamHome({
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
+        {activeTab === 'employees' && <EmployeesTab />}
         {activeTab === 'chat' && (
           <ChatTab
             conversation={conversation}

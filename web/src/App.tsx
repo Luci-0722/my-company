@@ -1775,7 +1775,7 @@ function App() {
           onCompanyChatOpenChange={setCompanyChatOpen}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
-          onOpenCompanyManagement={() => openSettings('appearance')}
+          onOpenCompanyManagement={() => openConsoleTab('employees')}
         />
         {appOverlays}
       </>

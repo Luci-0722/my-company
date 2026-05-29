@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -78,6 +78,11 @@ export async function generateAssistantProfile(): Promise<{ settings: CompanySet
 export async function listToolOptions(): Promise<ToolOption[]> {
   const payload = await request<{ tools: ToolOption[] }>('/api/tools');
   return payload.tools;
+}
+
+export async function listEmployees(): Promise<Employee[]> {
+  const payload = await request<{ employees: Employee[] }>('/api/employees');
+  return payload.employees;
 }
 
 export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
