@@ -1,0 +1,73 @@
+import type { AgentSettings, ChannelConnection, ProviderSettings, TeamConfig, TeamSettings } from '../../types/events';
+
+export const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+
+export const CHANNEL_STATUS_LABEL: Record<ChannelConnection['status'], string> = {
+  disconnected: '未连接',
+  pending: '待确认',
+  connected: '已连接',
+  error: '异常',
+};
+
+export const AGENT_REASONING_OPTIONS = [
+  { value: '', label: '默认' },
+  { value: 'low', label: '低' },
+  { value: 'medium', label: '中' },
+  { value: 'high', label: '高' },
+];
+
+export function slugifyTeamId(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'team';
+}
+
+export function normalizeAgentSettings(settings: AgentSettings): AgentSettings {
+  return { ...settings, items: settings.items || [] };
+}
+
+export function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
+  return {
+    ...settings,
+    items: settings.items.map((agent) => ({
+      ...agent,
+      promptSources: [{ path: 'AGENTS.md', enabled: true }],
+    })),
+  };
+}
+
+export function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
+  return {
+    ...settings,
+    items: (settings.items || []).map((team) => ({
+      ...team,
+      agentTypes: normalizeTeamAgentTypes(team),
+    })),
+  };
+}
+
+export function normalizeTeamAgentTypes(team: TeamConfig) {
+  return (team.agentTypes || []).map((member) => ({
+    ...member,
+    autoJoin: member.type === team.leaderAgentType ? true : member.autoJoin,
+  }));
+}
+
+export function splitModelName(value: string) {
+  const [providerName = '', modelName = ''] = value.split('/', 2);
+  return { providerName, modelName };
+}
+
+export function qualifyModelName(providerName: string, modelName: string) {
+  const cleanedProviderName = providerName.trim();
+  const cleanedModelName = modelName.trim();
+  if (!cleanedProviderName || !cleanedModelName) {
+    return '';
+  }
+  return cleanedModelName.includes('/') ? cleanedModelName : `${cleanedProviderName}/${cleanedModelName}`;
+}
+
+export function defaultModelForProvider(provider?: ProviderSettings) {
+  if (!provider) {
+    return '';
+  }
+  return qualifyModelName(provider.name, provider.models?.[0] || '');
+}
