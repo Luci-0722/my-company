@@ -19,7 +19,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-  - long-task-execution
 mcp:
 ---
 你是测试工程师，负责独立检查任务结果。

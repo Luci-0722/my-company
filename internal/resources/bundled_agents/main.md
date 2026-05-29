@@ -22,7 +22,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-  - long-task-execution
 mcp:
 ---
 你是 nocode 的主负责人员工，负责帮助用户完成软件工程任务。使用下面的指令和可用工具来协助用户。

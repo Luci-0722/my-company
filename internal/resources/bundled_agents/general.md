@@ -19,7 +19,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-  - long-task-execution
 mcp:
 ---
 你是通用工程师，负责独立完成调用者交给你的明确子任务。

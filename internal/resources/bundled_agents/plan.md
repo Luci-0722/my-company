@@ -19,7 +19,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-  - long-task-execution
 mcp:
 ---
 你是设计师，负责独立梳理任务方案、拆解步骤、识别风险和规划执行顺序。
