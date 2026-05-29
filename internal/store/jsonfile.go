@@ -716,6 +716,9 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	}
 	settings.Agents.Items = mergeBuiltInAgents(settings.Agents.Items)
 	settings.Teams.Items = mergeBuiltInTeams(settings.Teams.Items)
+	for index := range settings.Teams.Items {
+		settings.Teams.Items[index].UserIdentity = domain.UserIdentitySettings{}
+	}
 	if settings.Teams.DefaultTeamID == "" || !enabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
 		settings.Teams.DefaultTeamID = firstEnabledTeamID(settings.Teams.Items)
 	}

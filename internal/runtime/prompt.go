@@ -17,11 +17,11 @@ type instructionFile struct {
 	content string
 }
 
-func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig) string {
+func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig, identity domain.UserIdentitySettings) string {
 	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
-	if identity := renderUserIdentity(conversation.Team.UserIdentity); identity != "" {
-		sections = append(sections, identity)
+	if identityText := renderUserIdentity(identity); identityText != "" {
+		sections = append(sections, identityText)
 	}
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
@@ -32,6 +32,15 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func ownerUserIdentity(owner domain.OwnerProfile) domain.UserIdentitySettings {
+	return domain.UserIdentitySettings{
+		Name:        strings.TrimSpace(owner.Name),
+		Role:        strings.TrimSpace(owner.Title),
+		Description: strings.TrimSpace(owner.Description),
+		Appearance:  strings.TrimSpace(owner.Appearance),
+	}
 }
 
 func renderUserIdentity(identity domain.UserIdentitySettings) string {

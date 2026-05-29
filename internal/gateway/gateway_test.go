@@ -124,6 +124,14 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
+	settings, err := mem.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Owner = domain.OwnerProfile{Name: "路总", Title: "董事长", Locked: true}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
 	conversation := seedGatewayConversation(t, ctx, mem)
 	conversation.Team.UserIdentity = domain.UserIdentitySettings{Name: "陆总", Role: "产品负责人"}
 	if err := mem.UpdateConversation(ctx, conversation); err != nil {
@@ -165,7 +173,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
 		}
-		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_role"] != "产品负责人" || notice["read_tool"] != "read_message" {
+		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" || notice["read_tool"] != "read_message" {
 			t.Fatalf("notice = %#v", notice)
 		}
 	}
@@ -185,7 +193,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 			t.Fatalf("events for %s = %#v", run.ID, events)
 		}
 		payload, ok := events[0].Payload.(map[string]any)
-		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" || payload["fromAgentName"] != "陆总" || payload["fromAgentRole"] != "产品负责人" {
+		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" || payload["fromAgentName"] != "路总" || payload["fromAgentRole"] != "董事长" {
 			t.Fatalf("payload = %#v", events[0].Payload)
 		}
 	}

@@ -466,14 +466,13 @@ function isTextEditingElement(element: Element | null) {
 
 function createOfficeUserAgent(conversation: Conversation | null, ownerProfile?: OwnerProfile): ConversationAgent | null {
   if (!conversation) return null;
-  const identity = conversation.team?.userIdentity;
   return {
     id: OFFICE_USER_AGENT_ID,
     type: 'user',
-    name: ownerProfile?.name?.trim() || identity?.name?.trim() || '我',
-    description: identity?.role?.trim() || ownerProfile?.title?.trim() || '老板',
+    name: ownerProfile?.name?.trim() || '我',
+    description: ownerProfile?.title?.trim() || '老板',
     joinedAt: conversation.createdAt || new Date(0).toISOString(),
-    appearance: ownerProfile?.appearance?.trim() || identity?.appearance?.trim() || 'style-01',
+    appearance: ownerProfile?.appearance?.trim() || 'style-01',
   };
 }
 

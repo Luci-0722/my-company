@@ -9,7 +9,7 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {
+func TestConversationTeamFromConfigIgnoresLegacyUserIdentity(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
@@ -35,8 +35,8 @@ func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConversationTeamFromConfig() error = %v", err)
 	}
-	if team.UserIdentity.Name != "陆总" || team.UserIdentity.Role != "产品负责人" || team.UserIdentity.Description != "负责需求优先级。" {
-		t.Fatalf("团队快照没有保留用户身份: %#v", team.UserIdentity)
+	if team.UserIdentity.Name != "" || team.UserIdentity.Role != "" || team.UserIdentity.Description != "" || team.UserIdentity.Appearance != "" {
+		t.Fatalf("团队快照不应该保留旧用户身份: %#v", team.UserIdentity)
 	}
 }
 

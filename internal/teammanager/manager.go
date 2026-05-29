@@ -77,7 +77,6 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		Name:                  config.Name,
 		Description:           config.Description,
 		CollaborationProtocol: config.CollaborationProtocol,
-		UserIdentity:          config.UserIdentity,
 		LeaderAgentType:       leaderAgentType,
 		AgentTypes:            agentTypes,
 	}, nil

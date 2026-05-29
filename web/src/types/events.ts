@@ -316,7 +316,7 @@ export type TeamConfig = {
   builtIn: boolean;
   builtInKey?: string;
   enabled: boolean;
-  userIdentity: UserIdentityConfig;
+  userIdentity?: UserIdentityConfig;
   leaderAgentType: string;
   agentTypes: TeamAgentConfig[];
 };

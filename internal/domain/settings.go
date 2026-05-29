@@ -93,7 +93,7 @@ type AgentSettings struct {
 	Items []AgentConfig `json:"items" yaml:"items"`
 }
 
-// UserIdentitySettings 保存用户在团队对话中的身份。
+// UserIdentitySettings 保存用户身份提示词片段；当前来源统一为董事长档案。
 type UserIdentitySettings struct {
 	Name        string `json:"name" yaml:"name"`
 	Role        string `json:"role" yaml:"role"`
@@ -138,14 +138,15 @@ type TeamSettings struct {
 
 // TeamConfig 是一个可配置的会话团队，保存可招聘的全局 Agent 类型。
 type TeamConfig struct {
-	ID                    string               `json:"id" yaml:"id"`
-	Name                  string               `json:"name" yaml:"name"`
-	Description           string               `json:"description" yaml:"description"`
-	CollaborationProtocol string               `json:"collaborationProtocol" yaml:"collaborationProtocol"`
-	BuiltIn               bool                 `json:"builtIn" yaml:"builtIn"`
-	BuiltInKey            string               `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
-	Enabled               bool                 `json:"enabled" yaml:"enabled"`
-	UserIdentity          UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
+	ID                    string `json:"id" yaml:"id"`
+	Name                  string `json:"name" yaml:"name"`
+	Description           string `json:"description" yaml:"description"`
+	CollaborationProtocol string `json:"collaborationProtocol" yaml:"collaborationProtocol"`
+	BuiltIn               bool   `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey            string `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled               bool   `json:"enabled" yaml:"enabled"`
+	// UserIdentity 是历史团队身份字段，新代码统一使用公司董事长档案。
+	UserIdentity UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
 	// LeaderAgentType 是团队负责人岗位。
 	LeaderAgentType string `json:"leaderAgentType" yaml:"leaderAgentType"`
 	// AgentTypes 是团队可招聘岗位池。

@@ -1,10 +1,8 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, UserIdentityConfig, WorkspaceOption } from '../types/events';
+import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
-const DEFAULT_USER_IDENTITY: UserIdentityConfig = { name: '', role: '', description: '', appearance: 'style-01' };
-
 export type SettingsTab = 'appearance' | 'model' | 'agents' | 'teams' | 'channels' | 'mcp' | 'proxy' | 'skillMarket';
 type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
@@ -48,7 +46,6 @@ function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
     ...settings,
     items: (settings.items || []).map((team) => ({
       ...team,
-      userIdentity: { ...DEFAULT_USER_IDENTITY, ...(team.userIdentity || {}) },
       agentTypes: normalizeTeamAgentTypes(team),
     })),
   };
@@ -873,7 +870,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       collaborationProtocol: '',
       builtIn: false,
       enabled: true,
-      userIdentity: { ...DEFAULT_USER_IDENTITY },
       leaderAgentType: firstAgent,
       agentTypes: [{ type: firstAgent, autoJoin: true }],
     };

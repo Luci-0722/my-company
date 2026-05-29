@@ -686,17 +686,13 @@ func contentBlocksText(blocks []domain.ContentBlock) string {
 }
 
 func (s *Service) conversationUserIdentity(ctx context.Context, conversation domain.Conversation) (string, string) {
-	name := strings.TrimSpace(conversation.Team.UserIdentity.Name)
-	role := strings.TrimSpace(conversation.Team.UserIdentity.Role)
-	if conversation.Kind == domain.ConversationKindCompany && (name == "" || role == "") && s != nil && s.Store != nil {
+	name := ""
+	role := ""
+	if s != nil && s.Store != nil {
 		settings, err := s.Store.GetSettings(ctx)
 		if err == nil {
-			if name == "" {
-				name = strings.TrimSpace(settings.Company.Owner.Name)
-			}
-			if role == "" {
-				role = strings.TrimSpace(settings.Company.Owner.Title)
-			}
+			name = strings.TrimSpace(settings.Company.Owner.Name)
+			role = strings.TrimSpace(settings.Company.Owner.Title)
 		}
 	}
 	if name == "" {

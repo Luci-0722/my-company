@@ -155,7 +155,7 @@ func TestNormalizeSettingsPreservesDeletedOrObsoleteBuiltinAgents(t *testing.T) 
 	}
 }
 
-func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
+func TestNormalizeSettingsClearsLegacyTeamUserIdentity(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Teams.Items = []domain.TeamConfig{
 		{
@@ -183,8 +183,8 @@ func TestNormalizeSettingsPreservesBuiltinTeamUserIdentity(t *testing.T) {
 	if dev.Name != "旧内置团队" {
 		t.Fatalf("内置团队基础配置应该保留用户配置: %#v", dev)
 	}
-	if dev.UserIdentity.Name != "陆总" || dev.UserIdentity.Role != "技术负责人" || dev.UserIdentity.Description != "负责架构决策。" {
-		t.Fatalf("内置团队用户身份应该保留: %#v", dev.UserIdentity)
+	if dev.UserIdentity.Name != "" || dev.UserIdentity.Role != "" || dev.UserIdentity.Description != "" || dev.UserIdentity.Appearance != "" {
+		t.Fatalf("旧团队用户身份应该清空: %#v", dev.UserIdentity)
 	}
 }
 
