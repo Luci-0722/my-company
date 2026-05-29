@@ -2308,7 +2308,6 @@ export function PixelOfficeScene({
         {showReturnToOffice && companyOfficeConversation && (
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
         )}
-        <button type="button" onClick={onCreateConversation}>创建团队</button>
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
@@ -2348,7 +2347,17 @@ export function PixelOfficeScene({
             <button type="button" onClick={() => setTeamListOpen(false)} aria-label="关闭团队列表">×</button>
           </header>
           <div className="pixel-office-team-list">
-            {conversations.length === 0 && <p>还没有团队。</p>}
+            <button
+              className="pixel-office-create-team-button"
+              type="button"
+              onClick={() => {
+                setTeamListOpen(false);
+                onCreateConversation();
+              }}
+            >
+              创建团队
+            </button>
+            {teamConversations.length === 0 && <p>还没有团队。</p>}
             {projectGroups.map((group) => (
               <section className="pixel-office-team-group" key={group.workspacePath || group.projectName}>
                 <div className="pixel-office-team-group-title">
