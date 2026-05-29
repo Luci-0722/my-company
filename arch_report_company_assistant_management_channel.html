@@ -32,8 +32,8 @@
     <li>新增董事长助理生成接口，使用默认模型生成一次性助理档案并持久化。</li>
     <li>新增 <code>ConversationKind</code>，区分公司级助理会话和普通团队会话。</li>
     <li>新增 <code>ConversationAgent.IsLeader</code>，把团队 leader 作为通信权限边界。</li>
-    <li>新增 <code>send_management_message</code> 和 <code>list_team_leaders</code> 工具。</li>
-    <li>扩展 <code>gateway.Service</code>，支持管理消息跨会话投递并触发目标 Agent run。</li>
+    <li>统一使用 <code>list_employees</code> 查询员工目录，使用 <code>send_message</code> 按工号和姓名发送公司消息。</li>
+    <li>扩展 <code>gateway.Service</code>，支持公司消息跨会话投递并触发目标员工 run。</li>
   </ul>
 
   <h2>新增与变更模块</h2>
@@ -42,8 +42,8 @@
     <tbody>
       <tr><td><code>internal/domain/settings.go</code></td><td>新增公司、董事长、董事长助理和助理性格档案结构。</td></tr>
       <tr><td><code>internal/domain/types.go</code></td><td>新增会话类型和团队 leader 标记。</td></tr>
-      <tr><td><code>internal/gateway/gateway.go</code></td><td>新增管理消息投递到 leader 或助理的跨会话方法。</td></tr>
-      <tr><td><code>internal/tools/agent_gateway.go</code></td><td>新增管理通道工具和 leader/助理权限判断。</td></tr>
+      <tr><td><code>internal/gateway/gateway.go</code></td><td>新增公司消息按员工工号投递的跨会话方法。</td></tr>
+      <tr><td><code>internal/tools/agent_gateway.go</code></td><td>统一员工目录查询和 <code>send_message</code> 公司消息路由。</td></tr>
       <tr><td><code>internal/resources/bundled_agents/executive_assistant.md</code></td><td>新增内置董事长助理 Agent，限制工具箱和权限边界。</td></tr>
       <tr><td><code>internal/api/handlers_settings.go</code></td><td>新增公司设置读写 API、助理生成接口，并在后端锁定董事长档案。</td></tr>
       <tr><td><code>web/src/types/events.ts</code></td><td>补充公司设置和 leader 字段的前端类型。</td></tr>
@@ -63,8 +63,8 @@
       <text x="52" y="92">company conversation</text>
 
       <rect class="box" x="300" y="40" width="190" height="70"></rect>
-      <text x="326" y="70">send_management_message</text>
-      <text x="326" y="92">权限与参数校验</text>
+      <text x="326" y="70">send_message</text>
+      <text x="326" y="92">工号/姓名校验</text>
 
       <rect class="box" x="590" y="40" width="170" height="70"></rect>
       <text x="624" y="70">gateway.Service</text>
@@ -83,8 +83,8 @@
       <text x="58" y="242">team conversation</text>
 
       <rect class="box" x="300" y="190" width="190" height="70"></rect>
-      <text x="326" y="220">send_management_message</text>
-      <text x="340" y="242">只能发给助理</text>
+      <text x="326" y="220">send_message</text>
+      <text x="340" y="242">权限策略校验</text>
 
       <rect class="box" x="590" y="190" width="170" height="70"></rect>
       <text x="624" y="220">gateway.Service</text>
@@ -110,12 +110,11 @@
   </ol>
   <p>管理消息数据流：</p>
   <ol>
-    <li>模型调用工具 <code>send_management_message</code>。</li>
-    <li>工具判断调用者是否为董事长助理或团队 leader。</li>
-    <li>董事长助理发送时，网关按 <code>target_team_id</code> 查找团队 leader。</li>
-    <li>团队 leader 发送时，网关查找公司级助理会话。</li>
-    <li>网关给目标 Agent 写入通知消息，触发或排队目标运行时。</li>
-    <li>网关记录 <code>agent.message_delivered</code> 事件，事件 <code>scope</code> 为 <code>management</code>。</li>
+    <li>模型先调用 <code>list_employees</code> 查询目标员工姓名和工号。</li>
+    <li>模型调用 <code>send_message</code>，同时填写 <code>target_employee_id</code> 和 <code>target_employee_name</code>。</li>
+    <li>工具按员工目录校验目标身份，并通过权限策略判断是否允许发送。</li>
+    <li>网关给目标员工写入通知消息，触发或排队目标运行时。</li>
+    <li>网关记录 <code>agent.message_delivered</code> 事件，事件 <code>scope</code> 为 <code>company</code>。</li>
   </ol>
 </main>
 </body>
