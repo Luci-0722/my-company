@@ -383,6 +383,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function chooseSkillProjectDirectory() {
+    const path = await pickWorkspaceDirectory(skillProjectPath || workspacePath || undefined);
+    if (path) {
+      setSkillProjectPath(path);
+    }
+  }
+
   useEffect(() => {
     if (!open) {
       return;
@@ -2160,35 +2167,42 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               <div className="config-editor-body skill-purchase-body">
                 <strong>{skillPurchaseTarget.displayName || skillPurchaseTarget.slug}</strong>
                 <p>{skillPurchaseTarget.summary || '这个技能暂无简介。'}</p>
-                <label className="field skill-purchase-project-field">
-                  <span>采购到项目</span>
-                  <select
-                    value={skillProjectPath}
-                    onChange={(event) => setSkillProjectPath(event.target.value)}
-                    disabled={skillPurchaseBusy !== null}
-                  >
-                    <option value="">选择已有项目</option>
-                    {skillProjectOptions.map((option) => (
-                      <option key={option.path} value={option.path}>{option.label || option.path}</option>
-                    ))}
-                  </select>
-                  <p className="field-hint">{skillProjectPath ? `${skillProjectPath}/.nocode/skills` : '请选择要安装项目级技能的项目目录'}</p>
-                </label>
-                <div className="skill-purchase-company-path">
-                  <span>采购到公司</span>
-                  <strong>~/.nocode/skills</strong>
-                </div>
-                <div className="skill-purchase-options">
-                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null || !skillProjectPath} onClick={() => buySkill('project')}>
-                    {skillPurchaseBusy === 'project' ? '采购中...' : '采购到项目'}
-                  </button>
-                  <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null} onClick={() => buySkill('company')}>
-                    {skillPurchaseBusy === 'company' ? '采购中...' : '采购到公司'}
-                  </button>
-                </div>
-                <div className="skill-purchase-paths">
-                  <span>项目级：写入所选项目的 .nocode/skills，只有该项目员工拥有</span>
-                  <span>公司级：~/.nocode/skills，每个员工自动拥有</span>
+                <div className="skill-purchase-targets">
+                  <section className="skill-purchase-target">
+                    <div className="skill-purchase-target-header">
+                      <strong>采购到项目</strong>
+                      <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null || !skillProjectPath} onClick={() => buySkill('project')}>
+                        {skillPurchaseBusy === 'project' ? '采购中...' : '采购到项目'}
+                      </button>
+                    </div>
+                    <div className="skill-purchase-project-picker">
+                      <select
+                        value={skillProjectPath}
+                        onChange={(event) => setSkillProjectPath(event.target.value)}
+                        disabled={skillPurchaseBusy !== null}
+                        aria-label="选择已有项目"
+                      >
+                        <option value="">选择已有项目</option>
+                        {skillProjectOptions.map((option) => (
+                          <option key={option.path} value={option.path}>{option.label || option.path}</option>
+                        ))}
+                      </select>
+                      <button className="secondary-button" type="button" disabled={skillPurchaseBusy !== null} onClick={chooseSkillProjectDirectory}>
+                        选择目录
+                      </button>
+                    </div>
+                    <span className="skill-purchase-path-preview">{skillProjectPath ? `${skillProjectPath}/.nocode/skills` : '请选择要安装项目级技能的项目目录'}</span>
+                  </section>
+
+                  <section className="skill-purchase-target">
+                    <div className="skill-purchase-target-header">
+                      <strong>采购到公司</strong>
+                      <button className="primary-button" type="button" disabled={skillPurchaseBusy !== null} onClick={() => buySkill('company')}>
+                        {skillPurchaseBusy === 'company' ? '采购中...' : '采购到公司'}
+                      </button>
+                    </div>
+                    <span className="skill-purchase-path-preview">~/.nocode/skills</span>
+                  </section>
                 </div>
               </div>
             </section>

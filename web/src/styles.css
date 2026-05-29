@@ -3579,8 +3579,7 @@ body.resizing-sidebar {
   font-weight: 900;
 }
 
-.skill-purchase-body p,
-.skill-purchase-paths {
+.skill-purchase-body p {
   margin: 0;
   color: #6c5a42;
   font-size: 13px;
@@ -3588,41 +3587,45 @@ body.resizing-sidebar {
   line-height: 1.45;
 }
 
-.skill-purchase-options {
+.skill-purchase-targets {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.skill-purchase-target {
+  display: grid;
   gap: 10px;
-}
-
-.skill-purchase-project-field {
-  margin: 0;
-}
-
-.skill-purchase-company-path {
-  display: grid;
-  gap: 4px;
   border: 1px solid #d8c7ad;
   border-radius: 8px;
   background: #fff8e8;
-  padding: 10px 12px;
+  padding: 12px;
 }
 
-.skill-purchase-company-path span {
+.skill-purchase-target-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skill-purchase-target-header strong {
+  color: #2b241b;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.skill-purchase-project-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.skill-purchase-path-preview {
   color: #7a674f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   font-weight: 850;
-}
-
-.skill-purchase-company-path strong {
-  color: #2b241b;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-  font-weight: 850;
-}
-
-.skill-purchase-paths {
-  display: grid;
-  gap: 5px;
+  overflow-wrap: anywhere;
 }
 
 .provider-list {
