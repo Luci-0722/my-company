@@ -1,0 +1,877 @@
+@media (max-width: 900px) {
+  .channel-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conversation-list {
+  gap: 18px;
+  padding: 0 14px 16px;
+}
+
+.conversation-section-title {
+  color: var(--muted-2);
+  font-size: 17px;
+  font-weight: 700;
+  padding: 8px 10px 2px;
+}
+
+.project-group {
+  gap: 8px;
+}
+
+.project-heading {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: zoom-in;
+  font-size: 17px;
+  font-weight: 650;
+  padding: 4px 10px;
+  text-align: left;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.project-heading:hover,
+.project-heading.expanded {
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  color: var(--text-soft);
+}
+
+.project-heading:active {
+  transform: scale(0.985);
+}
+
+.project-icon {
+  stroke: currentColor;
+}
+
+.conversation-row {
+  grid-template-columns: minmax(0, 1fr) 24px;
+  border-radius: 8px;
+}
+
+.conversation-row:hover,
+.conversation-row.active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+.conversation {
+  min-height: 44px;
+  color: var(--text-soft);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.conversation time {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.conversation-team,
+.topbar-subtitle {
+  color: var(--muted);
+}
+
+.conversation-delete,
+.project-toggle,
+.project-empty,
+.empty-note,
+.empty-thread {
+  color: var(--muted);
+}
+
+.sidebar-footer {
+  border-top-color: var(--border);
+  padding: 10px 14px 14px;
+}
+
+.workspace {
+  background: var(--canvas);
+}
+
+.topbar,
+.agent-switcher,
+.compact-banner,
+.composer,
+.settings-panel,
+.new-conversation-dialog {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.topbar h1 {
+  color: var(--text);
+}
+
+.message-role,
+.tool-meta,
+.tool-subtitle,
+.file-summary,
+.status-line,
+.field span,
+.agent-switcher label {
+  color: var(--muted);
+}
+
+.secondary-button,
+.ghost-button,
+.provider-item,
+.add-provider-button,
+.project-option,
+.field input,
+.field select,
+.field textarea,
+.secret-toggle-button,
+.agent-switcher select {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.message,
+.tool-card,
+.file-card,
+.status-line {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.message.user {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.tool-args,
+.tool-result,
+.diff-view {
+  background: color-mix(in srgb, var(--canvas) 82%, var(--surface));
+  color: var(--text-soft);
+}
+
+.composer {
+  display: block;
+  border-top-color: var(--border);
+  padding: 10px 28px 14px;
+}
+
+.composer-input {
+  max-width: 1120px;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 8%);
+  padding: 8px 10px;
+}
+
+.composer textarea {
+  min-height: 56px;
+  max-height: 132px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  line-height: 1.55;
+  padding: 10px 14px 4px;
+}
+
+.composer textarea:focus {
+  border-color: transparent;
+  outline: 0;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted-2);
+  font-weight: 650;
+}
+
+.composer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 2px 0 6px;
+}
+
+.composer-spacer {
+  flex: 1;
+}
+
+.composer button,
+.composer-add-image,
+.composer-send,
+.composer-stop {
+  display: inline-grid;
+  place-items: center;
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+button.composer-add-image {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  color: #8c8c83;
+  font-size: 0;
+  padding: 0;
+}
+
+button.composer-add-image::before,
+button.composer-add-image::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+button.composer-add-image::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+button.composer-add-image:hover {
+  background: transparent;
+  color: #18181b;
+}
+
+.composer-permission-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.composer .composer-permission-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  max-width: 210px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--canvas) 74%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 12px;
+}
+
+.composer .composer-permission-trigger:hover,
+.composer .composer-permission-trigger:focus-visible {
+  background: color-mix(in srgb, var(--canvas) 54%, var(--surface));
+  outline: 0;
+}
+
+.composer .composer-permission-trigger span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer .composer-permission-trigger.permission-full_access {
+  background: color-mix(in srgb, #ff5a1f 13%, var(--canvas));
+  color: #e84d13;
+}
+
+.permission-glyph {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.permission-glyph.hand::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 8px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 7px 7px 5px 5px;
+}
+
+.permission-glyph.hand::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 14px;
+  height: 8px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-radius: 0 0 0 8px;
+}
+
+.permission-glyph.shield::before {
+  content: "";
+  position: absolute;
+  inset: 1px 3px 2px;
+  border: 2px solid currentColor;
+  border-radius: 8px 8px 10px 10px;
+  clip-path: polygon(0 0, 100% 0, 92% 66%, 50% 100%, 8% 66%);
+}
+
+.permission-glyph.shield::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  width: 2px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.composer-permission-caret {
+  color: currentColor;
+  flex: 0 0 auto;
+  opacity: 0.75;
+}
+
+.composer-permission-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 34;
+  width: min(340px, 78vw);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 16%);
+  padding: 6px;
+}
+
+.composer .composer-permission-option {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 22px;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.composer .composer-permission-option:hover,
+.composer .composer-permission-option.active {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.composer .composer-permission-option strong,
+.composer .composer-permission-option small {
+  display: block;
+}
+
+.composer .composer-permission-option .permission-glyph,
+.composer .composer-permission-option .permission-check {
+  justify-self: center;
+}
+
+.composer .composer-permission-option .permission-check {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.composer .composer-permission-option .permission-option-copy {
+  display: grid;
+  align-content: center;
+  justify-self: stretch;
+  width: 100%;
+  min-width: 0;
+}
+
+.composer .composer-permission-option strong {
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.composer .composer-permission-option small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.composer .composer-permission-option.active .permission-check::before {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 6px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.composer-permission-queue {
+  display: grid;
+  gap: 8px;
+  padding: 6px 8px 2px;
+}
+
+.composer-permission-request {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, #ff9f43 38%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, #ff9f43 10%, var(--surface));
+  color: var(--text);
+  padding: 10px;
+}
+
+.composer-permission-request-copy {
+  min-width: 0;
+}
+
+.composer-permission-request-copy strong,
+.composer-permission-request-copy span {
+  display: block;
+}
+
+.composer-permission-request-copy strong {
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.composer-permission-request-copy span {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer .permission-approve-button,
+.composer .permission-reject-button {
+  min-height: 32px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 750;
+  padding: 0 13px;
+}
+
+.composer .permission-approve-button {
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+  color: color-mix(in srgb, var(--success) 78%, var(--text));
+}
+
+.composer .permission-reject-button {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: color-mix(in srgb, var(--danger) 78%, var(--text));
+}
+
+.composer .permission-approve-button:hover,
+.composer .permission-reject-button:hover {
+  filter: brightness(0.98);
+}
+
+.context-usage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.context-usage-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 48px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: default;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+  padding: 0 8px 0 4px;
+}
+
+.context-usage-trigger span {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+}
+
+.context-usage-trigger:hover,
+.context-usage-trigger:focus-visible {
+  background: color-mix(in srgb, var(--canvas) 70%, transparent);
+  color: var(--text);
+  outline: 0;
+}
+
+.context-usage-ring {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  transform: rotate(-90deg);
+}
+
+.context-usage-track,
+.context-usage-value {
+  fill: none;
+  stroke-width: 3;
+}
+
+.context-usage-track {
+  stroke: color-mix(in srgb, var(--border-strong) 54%, transparent);
+}
+
+.context-usage-value {
+  stroke: color-mix(in srgb, var(--success) 86%, var(--text));
+  stroke-linecap: round;
+  transition: stroke-dashoffset 160ms ease;
+}
+
+.context-usage-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 35;
+  width: 236px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 34px rgb(0 0 0 / 14%);
+  color: var(--text);
+  opacity: 0;
+  padding: 10px;
+  pointer-events: none;
+  transform: translateY(3px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.context-usage:hover .context-usage-popover,
+.context-usage:focus-within .context-usage-popover {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.context-usage-popover-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.context-usage-popover-main {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.context-usage-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.context-usage-popover-row strong {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-usage-popover-note {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  padding-top: 8px;
+}
+
+button.composer-send {
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  color: #8c8c83;
+  padding: 0;
+}
+
+.composer-send span {
+  width: 18px;
+  height: 18px;
+  border-left: 3px solid currentColor;
+  border-top: 3px solid currentColor;
+  transform: translateY(4px) rotate(45deg);
+}
+
+button.composer-stop {
+  width: 48px;
+  height: 48px;
+  background: #18181b;
+  color: #fff;
+  padding: 0;
+}
+
+.composer-stop span {
+  width: 15px;
+  height: 15px;
+  border: 0;
+  border-radius: 2px;
+  background: currentColor;
+  transform: none;
+}
+
+button.composer-stop:not(:disabled):hover {
+  background: #303036;
+}
+
+button.composer-send:not(:disabled):hover {
+  background: transparent;
+  color: #18181b;
+}
+
+.composer-send:disabled,
+.composer-stop:disabled {
+  opacity: 0.48;
+}
+
+.skill-picker,
+.settings-panel {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+}
+
+.settings-backdrop {
+  background: rgb(0 0 0 / 34%);
+}
+
+.settings-nav {
+  border-right-color: var(--border);
+  background: color-mix(in srgb, var(--surface-raised) 80%, var(--canvas));
+}
+
+.settings-nav-item {
+  color: var(--muted);
+}
+
+.settings-nav-item:hover {
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--text-soft);
+}
+
+.settings-nav-item.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+.settings-content {
+  border-top-color: var(--border);
+}
+
+.settings-header {
+  border-bottom-color: var(--border);
+}
+
+.settings-section-desc {
+  color: var(--muted);
+}
+
+.appearance-settings {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--canvas));
+  padding: 12px;
+}
+
+.appearance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.appearance-label {
+  color: var(--text-soft);
+  font-weight: 650;
+}
+
+.appearance-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.font-size-control {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) 48px;
+  align-items: center;
+  gap: 12px;
+}
+
+.font-size-control input {
+  accent-color: var(--accent);
+}
+
+.font-size-control output {
+  color: var(--text);
+  font-weight: 700;
+  text-align: right;
+}
+
+.font-preview {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+
+.font-preview p {
+  margin: 0 0 8px;
+}
+
+.font-preview code {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--canvas) 76%, var(--surface));
+  color: var(--text-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 2px 5px;
+}
+
+.provider-item.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.primary-button {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+.settings-error,
+.error-banner {
+  border-color: color-mix(in srgb, var(--danger) 44%, var(--border));
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+}
+
+.settings-message {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+  color: var(--success);
+}
+
+/* 像素办公室外观覆盖：先把传统会话能力包进游戏化外观。 */
+body {
+  background:
+    radial-gradient(circle at 12px 18px, rgb(255 255 255 / 20%) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 28px 7px, rgb(77 55 34 / 12%) 0 1px, transparent 1.7px),
+    linear-gradient(rgb(104 82 59 / 20%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(104 82 59 / 18%) 2px, transparent 2px),
+    linear-gradient(180deg, #dfc7a7 0%, #ceb18b 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+}
+
+.app-shell {
+  background:
+    radial-gradient(circle at 8px 12px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 27px 23px, rgb(73 55 37 / 11%) 0 1px, transparent 1.7px),
+    linear-gradient(rgb(105 82 58 / 18%) 2px, transparent 2px),
+    linear-gradient(90deg, rgb(105 82 58 / 16%) 2px, transparent 2px),
+    linear-gradient(180deg, #e1c8a7 0%, #cdb08a 100%);
+  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+}
+
+.sidebar {
+  border-right: 3px solid var(--pixel-ink);
+  background:
+    radial-gradient(circle at 18px 20px, rgb(255 255 255 / 16%) 0 1px, transparent 2px),
+    linear-gradient(180deg, #e8d0aa 0%, #c9a77e 100%);
+  background-size: 34px 34px, auto;
+  box-shadow: inset -4px 0 0 rgb(74 51 31 / 22%);
+}
+
+.sidebar-resizer {
+  background: var(--pixel-ink);
+}
+
+.sidebar-nav {
+  padding: 16px 16px 12px;
+}
+
+.sidebar-nav-item,
+.settings-button,
+.project-heading,
+.project-toggle {
+  border-radius: 4px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.sidebar-nav-item.primary {
+  min-height: 54px;
+  border: 3px solid var(--pixel-ink);
+  background: linear-gradient(180deg, #f9e8c9, #d9b37e);
+  box-shadow: 4px 4px 0 var(--pixel-shadow);
+  color: var(--pixel-ink);
+}
+
+.sidebar-nav-item.primary:hover {
+  background: linear-gradient(180deg, #f3d28d, #c79652);
+}
+
+.sidebar-footer {
+  border-top: 3px solid var(--pixel-ink);
+  background: #d9bc91;
+}
+
+.sidebar-footer .sidebar-nav-item {
+  width: min(200px, 100%);
+  border: 2px solid var(--border-strong);
+  background: #eddbbd;
+  color: var(--pixel-ink-2);
+}
+
+.sidebar-version {
+  justify-self: end;
+  align-self: end;
+  color: var(--pixel-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 2px 2px 0;
+  white-space: nowrap;
+}
+
