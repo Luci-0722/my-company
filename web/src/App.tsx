@@ -1462,6 +1462,30 @@ function App() {
   const assistantSummary = companySettings?.assistant?.personality?.summary?.trim() || '模型配置完成后会随机生成一位董事长助理。';
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const showAssistantActivation = Boolean(companySettings) && !showOwnerSetup && (!assistantGenerated || !assistantConversation);
+  const companySetupConversation = useMemo<Conversation>(() => {
+    const now = new Date(0).toISOString();
+    return {
+      id: '__company_setup__',
+      kind: 'company',
+      title: '董事长办公室',
+      threadId: '__company_setup_thread__',
+      team: {
+        id: '',
+        name: '',
+        defaultAgentType: '',
+        agentTypes: [],
+      },
+      participants: [],
+      workspacePath: '',
+      reasoningEffort: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+  }, []);
+  const officeConversation = showOwnerSetup || showAssistantActivation
+    ? (assistantConversation || companySetupConversation)
+    : activeConversation;
+  const officeActiveConversationId = officeConversation?.id || activeId;
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
@@ -1668,9 +1692,9 @@ function App() {
     return (
       <>
         <PixelOfficeScene
-          conversation={activeConversation}
+          conversation={officeConversation}
           conversations={conversations}
-          activeConversationId={activeId}
+          activeConversationId={officeActiveConversationId}
           items={items}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
@@ -1706,9 +1730,6 @@ function App() {
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('appearance')}
-          onOpenModelSettings={() => openSettings('model')}
-          onRefreshConversations={() => refreshConversations(undefined, { selectFallback: false }).catch((caught) => setError(errorMessage(caught)))}
-          isModelConfigured={modelConfigured}
         />
         {appOverlays}
       </>

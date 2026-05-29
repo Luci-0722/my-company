@@ -105,9 +105,6 @@ type Props = {
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;
-  onOpenModelSettings: () => void;
-  onRefreshConversations: () => void;
-  isModelConfigured: boolean;
 };
 
 type OfficeScenePayload = {
@@ -2099,9 +2096,6 @@ export function PixelOfficeScene({
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
-  onOpenModelSettings,
-  onRefreshConversations,
-  isModelConfigured,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
@@ -2137,8 +2131,6 @@ export function PixelOfficeScene({
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
-  const showFirstRunGuide = data.length === 0;
-  const hasExistingTeams = teamConversations.length > 0;
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
   const activeAmenityLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
   const taskItems = items
@@ -2272,46 +2264,6 @@ export function PixelOfficeScene({
         <button type="button" onClick={onCreateConversation}>创建团队</button>
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
       </nav>
-      {showFirstRunGuide && (
-        <section className="pixel-office-onboarding" aria-label="首次启动引导">
-          <div className="pixel-office-onboarding-board">
-            <div className="pixel-office-onboarding-pin one" />
-            <div className="pixel-office-onboarding-pin two" />
-            <header className="pixel-office-onboarding-header">
-              <span>今日入职任务</span>
-              <strong>开始组建你的 Company</strong>
-              <p>先配置模型，再创建团队，让员工进入办公室协作。</p>
-            </header>
-            <div className="pixel-office-onboarding-steps">
-              <article className={isModelConfigured ? 'done' : ''}>
-                <div className="pixel-office-onboarding-icon" aria-hidden="true">01</div>
-                <div className="pixel-office-onboarding-copy">
-                  <div>
-                    <strong>配置模型</strong>
-                    <span>{isModelConfigured ? '已配置' : '未配置'}</span>
-                  </div>
-                  <p>添加模型供应商、API Key 和默认模型。</p>
-                </div>
-                <button type="button" onClick={onOpenModelSettings}>{isModelConfigured ? '检查模型' : '去配置模型'}</button>
-              </article>
-              <article className={hasExistingTeams ? 'done' : ''}>
-                <div className="pixel-office-onboarding-icon" aria-hidden="true">02</div>
-                <div className="pixel-office-onboarding-copy">
-                  <div>
-                    <strong>创建团队</strong>
-                    <span>{hasExistingTeams ? '可选择' : '待创建'}</span>
-                  </div>
-                  <p>选择团队模板，设置项目和员工角色。</p>
-                </div>
-                <button type="button" onClick={onCreateConversation}>创建团队</button>
-              </article>
-            </div>
-            <button type="button" className="pixel-office-onboarding-link" onClick={onRefreshConversations}>
-              已有配置？刷新团队列表
-            </button>
-          </div>
-        </section>
-      )}
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
