@@ -40,7 +40,7 @@ func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {
 	}
 }
 
-func TestInitialParticipantsCopiesAgentAppearance(t *testing.T) {
+func TestInitialParticipantsAssignsRandomOfficeAppearance(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
@@ -63,9 +63,18 @@ func TestInitialParticipantsCopiesAgentAppearance(t *testing.T) {
 	if len(participants) != 1 {
 		t.Fatalf("参与者数量 = %d, want 1", len(participants))
 	}
-	if participants[0].Appearance != "style-06" {
-		t.Fatalf("参与者没有继承员工形象: %#v", participants[0])
+	if !containsOfficeAppearance(participants[0].Appearance) {
+		t.Fatalf("参与者没有随机分配有效员工形象: %#v", participants[0])
 	}
+}
+
+func containsOfficeAppearance(value string) bool {
+	for _, appearance := range officeAppearances {
+		if appearance == value {
+			return true
+		}
+	}
+	return false
 }
 
 func TestInitialParticipantsCreatesOnlyTeamLeader(t *testing.T) {

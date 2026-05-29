@@ -23,25 +23,6 @@ const AGENT_REASONING_OPTIONS = [
   { value: 'high', label: '高' },
 ];
 
-const OFFICE_APPEARANCE_OPTIONS = [
-  { value: 'style-01', label: '形象 1', src: '/assets/office-sprites/character-style-01-standing.png' },
-  { value: 'style-02', label: '形象 2', src: '/assets/office-sprites/character-style-02-standing.png' },
-  { value: 'style-03', label: '形象 3', src: '/assets/office-sprites/character-style-03-standing.png' },
-  { value: 'style-04', label: '形象 4', src: '/assets/office-sprites/character-style-04-standing.png' },
-  { value: 'style-05', label: '形象 5', src: '/assets/office-sprites/character-style-05-standing.png' },
-  { value: 'style-06', label: '形象 6', src: '/assets/office-sprites/character-style-06-standing.png' },
-  { value: 'style-07', label: '形象 7', src: '/assets/office-sprites/character-style-07-standing.png' },
-  { value: 'style-08', label: '形象 8', src: '/assets/office-sprites/character-style-08-standing.png' },
-] as const;
-
-function normalizeOfficeAppearance(value: string | undefined, index = 0) {
-  const candidate = value?.trim() || '';
-  if (OFFICE_APPEARANCE_OPTIONS.some((option) => option.value === candidate)) {
-    return candidate;
-  }
-  return OFFICE_APPEARANCE_OPTIONS[index % OFFICE_APPEARANCE_OPTIONS.length].value;
-}
-
 function slugifyAgentId(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
 }
@@ -51,13 +32,7 @@ function slugifyTeamId(value: string) {
 }
 
 function normalizeAgentSettings(settings: AgentSettings): AgentSettings {
-  return {
-    ...settings,
-    items: (settings.items || []).map((agent, index) => ({
-      ...agent,
-      appearance: normalizeOfficeAppearance(agent.appearance, index),
-    })),
-  };
+  return { ...settings, items: settings.items || [] };
 }
 
 function withDefaultAgentPromptSource(settings: AgentSettings): AgentSettings {
@@ -156,7 +131,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
   const [activeAgentId, setActiveAgentId] = useState('main');
   const [agentSaving, setAgentSaving] = useState(false);
-  const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'appearance' | 'model' | null>(null);
+  const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'model' | null>(null);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
   const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: 'dev', items: [] });
@@ -686,7 +661,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       },
       modelName: '',
       reasoningEffort: '',
-      appearance: normalizeOfficeAppearance(undefined, agentSettings.items.length),
     };
     setAgentSettings((current) => ({ ...current, items: [...current.items, next] }));
     setActiveAgentId(id);
@@ -1004,8 +978,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
   const activeAgentPromptSummary = activeAgentConfig?.systemPrompt?.trim() || '未配置工作指导';
-  const activeAgentAppearance = OFFICE_APPEARANCE_OPTIONS.find((option) => option.value === activeAgentConfig?.appearance) ?? OFFICE_APPEARANCE_OPTIONS[0];
-
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -1491,22 +1463,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                         <article className="config-summary-card">
                           <div className="config-summary-main">
-                            <span className="config-summary-title">员工形象</span>
-                            <em>{activeAgentAppearance.label}</em>
-                            <p>{activeAgentConfig.appearance}</p>
-                          </div>
-                          <div className="config-summary-side">
-                            <span className="office-appearance-preview" aria-hidden="true">
-                              <img alt="" src={activeAgentAppearance.src} />
-                            </span>
-                            <button className="secondary-button" type="button" onClick={() => setAgentConfigDialog('appearance')} disabled={activeAgentConfig.builtIn}>
-                              配置
-                            </button>
-                          </div>
-                        </article>
-
-                        <article className="config-summary-card">
-                          <div className="config-summary-main">
                             <span className="config-summary-title">工作指导</span>
                             <em>{activeAgentConfig.systemPrompt ? '已配置' : '未配置'}</em>
                             <p>{activeAgentPromptSummary}</p>
@@ -1944,7 +1900,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             <section className="config-editor-dialog agent-config-dialog" aria-label="配置岗位">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>{agentConfigDialog === 'basic' ? '基础信息' : agentConfigDialog === 'appearance' ? '员工形象' : '模型设置'}</h3>
+                  <h3>{agentConfigDialog === 'basic' ? '基础信息' : '模型设置'}</h3>
                   <span>{activeAgentConfig.name} · {activeAgentConfig.id}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setAgentConfigDialog(null)}>
@@ -1995,31 +1951,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   </div>
                 )}
 
-                {agentConfigDialog === 'appearance' && (
-                  <div className="field">
-                    <span>员工形象</span>
-                    <div className="office-appearance-grid">
-                      {OFFICE_APPEARANCE_OPTIONS.map((option) => {
-                        const selected = activeAgentConfig.appearance === option.value;
-                        return (
-                          <button
-                            aria-pressed={selected}
-                            className={`office-appearance-option${selected ? ' active' : ''}`}
-                            key={option.value}
-                            onClick={() => updateActiveAgent({ appearance: option.value })}
-                            type="button"
-                            disabled={activeAgentConfig.builtIn}
-                          >
-                            <span className="office-appearance-preview">
-                              <img alt="" src={option.src} />
-                            </span>
-                            <strong>{option.label}</strong>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="prompt-editor-actions">

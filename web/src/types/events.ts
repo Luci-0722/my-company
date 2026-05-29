@@ -253,7 +253,7 @@ export type AgentConfig = {
   toolbox: AgentToolboxConfig;
   modelName: string;
   reasoningEffort: string;
-  appearance: string;
+  appearance?: string;
 };
 
 export type UserIdentityConfig = {

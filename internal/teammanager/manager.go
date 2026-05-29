@@ -113,7 +113,7 @@ func NewParticipant(config domain.AgentConfig, existing []domain.ConversationAge
 		Name:        uniqueParticipantName(existing),
 		Title:       config.Name,
 		Description: config.Description,
-		Appearance:  config.Appearance,
+		Appearance:  randomOfficeAppearance(),
 		JoinedAt:    now,
 	}
 }
@@ -211,6 +211,21 @@ func randomIndex(length int) int {
 		panic(err)
 	}
 	return int(index.Int64())
+}
+
+func randomOfficeAppearance() string {
+	return officeAppearances[randomIndex(len(officeAppearances))]
+}
+
+var officeAppearances = []string{
+	"style-01",
+	"style-02",
+	"style-03",
+	"style-04",
+	"style-05",
+	"style-06",
+	"style-07",
+	"style-08",
 }
 
 var participantNames = []string{
