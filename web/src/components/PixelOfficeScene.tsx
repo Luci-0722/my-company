@@ -545,14 +545,19 @@ function buildMailEvents(items: TimelineItem[]): MailEvent[] {
   }).slice(-4);
 }
 
-function seatedWorkstationIndex(data: AgentOfficeDatum[], datumIndex: number) {
+function teamWorkstationIndex(data: AgentOfficeDatum[], datumIndex: number) {
   let workstationIndex = 0;
   for (let index = 0; index < datumIndex; index += 1) {
-    if (actorUsesSeatedWorkstation(data[index])) {
+    const datum = data[index];
+    if (datum.officeKind !== 'company' && !datum.isUser) {
       workstationIndex += 1;
     }
   }
   return workstationIndex;
+}
+
+function actorHasTeamWorkstation(datum: AgentOfficeDatum) {
+  return datum.officeKind !== 'company' && !datum.isUser;
 }
 
 function targetAgentNameFromTool(item: TimelineItem) {
@@ -1134,7 +1139,7 @@ class OfficeScene extends Phaser.Scene {
         existing.homePosition = this.homePositionForDatum(datum, index, this.layout[datum.agent.id] ?? existing.homePosition);
         existing.deskRoot.x = existing.homePosition.x;
         existing.deskRoot.y = existing.homePosition.y;
-        if (actorUsesSeatedWorkstation(datum)) {
+        if (actorHasTeamWorkstation(datum)) {
           this.reservedDeskSlots.add(`${existing.homePosition.x}:${existing.homePosition.y}`);
         }
         const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y }, datum.isUser);
@@ -1236,10 +1241,6 @@ class OfficeScene extends Phaser.Scene {
     return index >= 0 ? index : 0;
   }
 
-  private workstationIndex(datumIndex: number) {
-    return seatedWorkstationIndex(this.agentData, datumIndex);
-  }
-
   private homePositionForDatum(datum: AgentOfficeDatum, index: number, savedPosition?: OfficePosition) {
     if (datum.officeKind === 'company' && datum.isUser) {
       return clampOfficePosition(COMPANY_OWNER_POSITION, true);
@@ -1250,7 +1251,7 @@ class OfficeScene extends Phaser.Scene {
     if (datum.isUser) {
       return clampOfficePosition(savedPosition ?? OFFICE_USER_PATROL_POSITION, true);
     }
-    return this.nearestDeskSlot(savedPosition ?? slotFor(this.workstationIndex(index)), datum.agent.id, index);
+    return this.nearestDeskSlot(savedPosition ?? slotFor(teamWorkstationIndex(this.agentData, index)), datum.agent.id, index);
   }
 
   private nearestDeskSlot(position: OfficePosition, agentId: string, fallbackIndex: number) {
@@ -2018,7 +2019,7 @@ class OfficeScene extends Phaser.Scene {
   ): AgentActor {
     const savedPosition = position?.homePosition ?? this.layout[datum.agent.id];
     const homePosition = this.homePositionForDatum(datum, index, savedPosition);
-    if (actorUsesSeatedWorkstation(datum)) {
+    if (actorHasTeamWorkstation(datum)) {
       this.reservedDeskSlots.add(`${homePosition.x}:${homePosition.y}`);
     }
     const currentPosition = position?.currentPosition
