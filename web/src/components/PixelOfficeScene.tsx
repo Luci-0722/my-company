@@ -105,21 +105,21 @@ export function PixelOfficeScene({
   }, [activeConversationId, companyDirectoryGroups, fallbackCompanyContact, selectedAgentId]);
   const activeChatContact = companyChatOpen ? selectedCompanyContact : null;
   const chatTitle = activeChatContact
-    ? `${agentName(activeChatContact.agent)} - ${activeChatContact.isAssistant ? '董事长助理' : agentRole(activeChatContact.agent)}`
+    ? `${agentName(activeChatContact.agent)} - ${activeChatContact.isGroup ? activeChatContact.teamName : activeChatContact.isAssistant ? '董事长助理' : agentRole(activeChatContact.agent)}`
     : chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天';
   const chatSpriteSrc = activeChatContact ? companyContactSpriteSrc(activeChatContact) : chatWorkstationSrc;
   const chatName = activeChatContact ? agentName(activeChatContact.agent) : chatDatum ? agentName(chatDatum.agent) : 'Agent';
   const chatRole = activeChatContact
-    ? activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.teamName} · ${agentRole(activeChatContact.agent)}`
+    ? activeChatContact.isGroup ? `${activeChatContact.projectName} · ${activeChatContact.teamName}` : activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.teamName} · ${agentRole(activeChatContact.agent)}`
     : chatDatum ? agentRole(chatDatum.agent) : '成员';
   const chatStatus = activeChatContact
-    ? activeChatContact.isLeader ? '团队 leader' : activeChatContact.isAssistant ? '公司中枢' : '团队成员'
+    ? activeChatContact.isGroup ? '团队群聊' : activeChatContact.isLeader ? '团队 leader' : activeChatContact.isAssistant ? '公司中枢' : '团队成员'
     : chatDatum ? `${statusLabel(chatDatum.status)} · ${chatDatum.mood}` : '等待指令';
   const chatWork = activeChatContact
-    ? activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.projectName} / ${activeChatContact.teamName}`
+    ? activeChatContact.isGroup ? `${activeChatContact.teamName} 的公开讨论频道` : activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.projectName} / ${activeChatContact.teamName}`
     : chatDatum?.work || '等待新的任务';
   const chatTokenText = activeChatContact
-    ? contactTokenText(activeChatContact.agent, contextUsage, agentContextUsage)
+    ? activeChatContact.isGroup ? '群聊不统计个人 token' : contactTokenText(activeChatContact.agent, contextUsage, agentContextUsage)
     : chatDatum?.tokenText || '暂无 token';
   const chatActivityText = activeChatContact
     ? String(contactActivityCount(activeChatContact.agent, items))
@@ -212,8 +212,8 @@ export function PixelOfficeScene({
         }}
       >
         <strong>{agentName(contact.agent)}</strong>
-        <span>{contact.isAssistant ? '董事长助理' : contact.teamName}</span>
-        <em>{contact.isLeader ? 'leader' : contact.isAssistant ? 'assistant' : agentRole(contact.agent)}</em>
+        <span>{contact.isGroup ? contact.teamName : contact.isAssistant ? '董事长助理' : contact.teamName}</span>
+        <em>{contact.isGroup ? 'group' : contact.isLeader ? 'leader' : contact.isAssistant ? 'assistant' : agentRole(contact.agent)}</em>
       </button>
     );
   }
@@ -495,7 +495,7 @@ export function PixelOfficeScene({
               <aside className="pixel-office-company-directory" aria-label="公司成员">
                 <header>
                   <strong>公司成员</strong>
-                  <span>{companyDirectoryTotal(companyDirectoryGroups)} 人</span>
+                  <span>{companyDirectoryTotal(companyDirectoryGroups)} 个联系人</span>
                 </header>
                 {assistantDirectoryGroup && (
                   <div className="pixel-office-company-directory-pinned">

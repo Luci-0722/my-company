@@ -97,6 +97,7 @@ export type CompanyDirectoryContact = {
   teamName: string;
   isAssistant: boolean;
   isLeader: boolean;
+  isGroup: boolean;
 };
 
 export type CompanyDirectoryTeam = {
@@ -667,6 +668,28 @@ export function companyDirectoryContactKey(conversationId: string, agentId: stri
   return `${conversationId}:${agentId}`;
 }
 
+function teamGroupContact(conversation: Conversation, projectName: string, teamName: string): CompanyDirectoryContact {
+  return {
+    key: companyDirectoryContactKey(conversation.id, 'group'),
+    conversationId: conversation.id,
+    agent: {
+      id: 'group',
+      type: 'group',
+      name: '团队群聊',
+      title: '项目团队群聊',
+      role: 'group',
+      description: '团队所有成员都能看到的群聊',
+      joinedAt: conversation.createdAt,
+    },
+    appearance: 'style-01',
+    projectName,
+    teamName,
+    isAssistant: false,
+    isLeader: false,
+    isGroup: true,
+  };
+}
+
 export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
   const assistantContacts: CompanyDirectoryContact[] = [];
   const projectGroups = new Map<string, CompanyDirectoryGroup & { teamMap: Map<string, CompanyDirectoryTeam> }>();
@@ -682,6 +705,7 @@ export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
           teamName: '董事长办公室',
           isAssistant: true,
           isLeader: false,
+          isGroup: false,
         });
       });
       return;
@@ -700,7 +724,7 @@ export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
     const team = group.teamMap.get(teamKey) || {
       key: teamKey,
       label: teamName,
-      contacts: [],
+      contacts: [teamGroupContact(conversation, projectName, teamName)],
     };
     (conversation.participants || []).forEach((agent, index) => {
       team.contacts.push({
@@ -712,6 +736,7 @@ export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
         teamName,
         isAssistant: false,
         isLeader: Boolean(agent.isLeader),
+        isGroup: false,
       });
     });
     if (!group.teamMap.has(teamKey)) {
@@ -740,7 +765,7 @@ export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
       teams: group.teams
         .map((team) => ({
           ...team,
-          contacts: team.contacts.sort((a, b) => Number(b.isLeader) - Number(a.isLeader) || agentName(a.agent).localeCompare(agentName(b.agent), 'zh-Hans-CN')),
+          contacts: team.contacts.sort((a, b) => Number(b.isGroup) - Number(a.isGroup) || Number(b.isLeader) - Number(a.isLeader) || agentName(a.agent).localeCompare(agentName(b.agent), 'zh-Hans-CN')),
         }))
         .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN')),
     })),
@@ -766,6 +791,7 @@ export function companyDirectoryTotal(groups: CompanyDirectoryGroup[]) {
 
 export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null) {
   if (!contact) return WORKSTATION_ASSETS.empty;
+  if (contact.isGroup) return WORKSTATION_ASSETS.empty;
   const appearance = contact.appearance;
   if (contact.isAssistant) {
     return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'];
