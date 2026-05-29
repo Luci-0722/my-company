@@ -27,7 +27,7 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 	if participant != nil {
 		configID = participant.Type
 	}
-	config, err := agentmanager.New(b.store).Resolve(ctx, configID, conversation.Team.DefaultAgentType)
+	config, err := agentmanager.New(b.store).Resolve(ctx, configID, conversation.Team.LeaderAgentType)
 	if err != nil {
 		return domain.AgentConfig{}, err
 	}
@@ -111,7 +111,7 @@ func renderParticipantPrompt(conversation domain.Conversation, participant domai
 		lines = append(lines, fmt.Sprintf("- Agent 类型：%s", agentType))
 	}
 	if title != "" {
-		lines = append(lines, fmt.Sprintf("- 职位：%s", title))
+		lines = append(lines, fmt.Sprintf("- 岗位：%s", title))
 	}
 	if role != "" {
 		lines = append(lines, fmt.Sprintf("- 权限角色：%s", role))

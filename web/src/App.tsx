@@ -1492,7 +1492,7 @@ function App() {
       team: {
         id: '',
         name: '',
-        defaultAgentType: '',
+        leaderAgentType: '',
         agentTypes: [],
       },
       participants: [],

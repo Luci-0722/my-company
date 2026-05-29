@@ -65,7 +65,7 @@ API：
 
 新增管理工具：
 
-- `list_team_leaders` 列出当前公司里可联系的团队 leader。
+- `list_employees role=team_leader` 列出当前公司里可联系的团队 leader。
 - `send_management_message` 负责董事长助理和团队 leader 之间的跨会话消息。
 
 `send_management_message` 权限规则：

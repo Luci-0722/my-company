@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 	ListTeamLeadersToolName = "list_team_leaders"
 	// ListEmployeesToolName 是列出当前 Agent 可联系员工的工具名。
 	ListEmployeesToolName = "list_employees"
+	// ListPositionsToolName 是列出当前 Agent 可查询岗位的工具名。
+	ListPositionsToolName = "list_positions"
 	// SendManagementMessageToolName 是董事长助理与团队 leader 之间的管理通道工具名。
 	SendManagementMessageToolName = "send_management_message"
 	// ReadMessageToolName 是读取投递消息正文的工具名。
@@ -316,6 +319,64 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 }
 
+// ListPositionsTool 列出当前 Agent 按权限可查询的岗位。
+type ListPositionsTool struct{}
+
+// Spec 返回工具规格。
+func (ListPositionsTool) Spec() Spec {
+	return Spec{
+		Name:           ListPositionsToolName,
+		Description:    "按权限列出当前 Agent 可查询的岗位和权限角色。需要按岗位查询员工前先用它确认 title 或 role。",
+		PermissionMode: PermissionNone,
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		},
+	}
+}
+
+// Execute 执行工具。
+func (ListPositionsTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	employees, err := exec.Store.ListEmployees(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	source, _ := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	type positionSummary struct {
+		title string
+		role  domain.EmployeeRole
+		count int
+	}
+	summaries := map[string]positionSummary{}
+	for _, employee := range employees {
+		if employee.Status != domain.EmployeeStatusActive {
+			continue
+		}
+		if source.ID != "" && !canViewEmployee(source, employee) {
+			continue
+		}
+		title := strings.TrimSpace(employee.Title)
+		if title == "" {
+			title = "员工"
+		}
+		key := normalizeEmployeeFilterLabel(title) + "|" + string(employee.Role)
+		summary := summaries[key]
+		summary.title = title
+		summary.role = employee.Role
+		summary.count++
+		summaries[key] = summary
+	}
+	lines := make([]string, 0, len(summaries))
+	for _, summary := range summaries {
+		lines = append(lines, fmt.Sprintf("- title=%s; role=%s; count=%d", summary.title, summary.role, summary.count))
+	}
+	sort.Strings(lines)
+	if len(lines) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可查询的岗位。"}, nil
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
 // ListEmployeesTool 列出当前 Agent 按公司权限可联系的员工。
 type ListEmployeesTool struct{}
 
@@ -323,13 +384,13 @@ type ListEmployeesTool struct{}
 func (ListEmployeesTool) Spec() Spec {
 	return Spec{
 		Name:           ListEmployeesToolName,
-		Description:    "按权限列出当前 Agent 可查询的公司员工，包含工号、姓名、职位、权限角色、团队和会话内 Agent ID。可用 role、title、team_name 缩小范围；跨团队发消息前先用它确认 target_employee_id 和 target_employee_name。",
+		Description:    "按权限列出当前 Agent 可查询的公司员工，包含工号、姓名、岗位、权限角色、团队和会话内 Agent ID。可用 role、title、team_name 缩小范围；跨团队发消息前先用它确认 target_employee_id 和 target_employee_name。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"role":      map[string]any{"type": "string", "description": "按权限角色过滤，例如 team_leader、employee、executive_assistant。"},
-				"title":     map[string]any{"type": "string", "description": "按职位过滤，例如 团队负责人、董事长助理、员工。"},
+				"title":     map[string]any{"type": "string", "description": "按岗位过滤，例如 后端工程师、产品经理、董事长助理。"},
 				"team_name": map[string]any{"type": "string", "description": "按团队名称过滤。普通员工只能看到本团队员工。"},
 			},
 		},
@@ -628,7 +689,7 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 	if len(conversation.Participants) > 0 {
 		return conversation, nil
 	}
-	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.Team.DefaultAgentType)
+	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, conversation.Team.LeaderAgentType)
 	if err != nil {
 		return conversation, err
 	}

@@ -951,7 +951,7 @@ func TestRunInjectsRootAgentPrompt(t *testing.T) {
 	workspace := t.TempDir()
 	conversation.WorkspacePath = workspace
 	conversation.Team.CollaborationProtocol = "团队协议：Plan 先给方案，Main 负责执行。"
-	conversation.Team.DefaultAgentType = "plan"
+	conversation.Team.LeaderAgentType = "plan"
 	conversation.Team.AgentTypes = []domain.TeamAgentConfig{{Type: "plan"}}
 	conversation.Participants = []domain.ConversationAgent{{ID: "plan", Type: "plan", Name: "Plan", JoinedAt: time.Now().UTC()}}
 	if err := store.UpdateConversation(ctx, conversation); err != nil {
@@ -1314,10 +1314,10 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:               "dev",
-			Name:             "开发团队",
-			DefaultAgentType: "main",
-			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
+			ID:              "dev",
+			Name:            "开发团队",
+			LeaderAgentType: "main",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},
 		Participants:  []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}},
 		WorkspacePath: "/tmp",

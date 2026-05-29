@@ -88,14 +88,15 @@ func TestOnlyMainAndExecutiveAssistantEnableManagementMessageTool(t *testing.T) 
 func TestMainAndExecutiveAssistantEnableEmployeeDirectoryTool(t *testing.T) {
 	for _, agent := range DefaultAgentConfigs() {
 		hasTool := containsString(agent.Toolbox.Tools, "list_employees")
+		hasPositionTool := containsString(agent.Toolbox.Tools, "list_positions")
 		switch agent.ID {
 		case "main", "executive_assistant":
-			if !hasTool {
-				t.Fatalf("%s should enable list_employees", agent.ID)
+			if !hasTool || !hasPositionTool {
+				t.Fatalf("%s should enable employee directory tools", agent.ID)
 			}
 		default:
-			if hasTool {
-				t.Fatalf("%s should not enable list_employees", agent.ID)
+			if hasTool || hasPositionTool {
+				t.Fatalf("%s should not enable employee directory tools", agent.ID)
 			}
 		}
 	}

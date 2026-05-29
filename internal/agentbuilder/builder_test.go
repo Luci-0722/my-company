@@ -29,8 +29,8 @@ func TestResolveInjectsParticipantIdentityIntoSystemPrompt(t *testing.T) {
 		ID:            "conv-agent-builder",
 		WorkspacePath: t.TempDir(),
 		Team: domain.ConversationTeam{
-			DefaultAgentType: "explorer",
-			AgentTypes:       []domain.TeamAgentConfig{{Type: "explorer"}},
+			LeaderAgentType: "explorer",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "explorer"}},
 		},
 		Participants: []domain.ConversationAgent{{
 			ID:          "explorer-a1b2c3",
@@ -79,7 +79,7 @@ func TestResolveKeepsBaseConfigWhenNoParticipantMatches(t *testing.T) {
 		t.Fatalf("SaveSettings() error = %v", err)
 	}
 	config, err := New(memory).Resolve(ctx, domain.Conversation{
-		Team: domain.ConversationTeam{DefaultAgentType: "explorer"},
+		Team: domain.ConversationTeam{LeaderAgentType: "explorer"},
 	}, "explorer")
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)

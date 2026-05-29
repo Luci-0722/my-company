@@ -15,7 +15,7 @@
 - `workspacePath`：所属工作区。
 - `teamId` / `teamName`：所属团队。
 - `name`：员工姓名。
-- `title`：职位。
+- `title`：岗位。
 - `role`：消息权限角色。
 - `status`：员工状态。
 
@@ -47,9 +47,9 @@
 
 - `list_employees`
 
-`list_employees` 按当前调用者权限过滤结果，返回工号、姓名、职位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
+`list_employees` 按当前调用者权限过滤结果，返回工号、姓名、岗位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
 
-普通员工只能查询本团队员工；团队负责人可以查询本团队员工、其他团队负责人和董事长助理；董事长助理可以查询全公司员工。董事长助理查询团队负责人时使用 `role=team_leader` 或 `title=团队负责人`，可以替代旧的 `list_team_leaders`。
+普通员工只能查询本团队员工；团队负责人可以查询本团队员工、其他团队负责人和董事长助理；董事长助理可以查询全公司员工。查询团队负责人应使用 `role=team_leader`，不要依赖岗位名称。
 
 ## 公司消息路由
 

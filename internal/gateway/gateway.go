@@ -304,7 +304,7 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 		return "", "", fmt.Errorf("目标员工姓名和工号不匹配")
 	}
 	if !canSendCompanyMessage(sourceEmployee, targetEmployee) {
-		return "", "", fmt.Errorf("当前职位无权向员工 %s 发送跨公司消息", targetEmployee.ID)
+		return "", "", fmt.Errorf("当前权限无权向员工 %s 发送跨公司消息", targetEmployee.ID)
 	}
 	targetConversation, err := s.Store.GetConversation(ctx, targetEmployee.ConversationID)
 	if err != nil {

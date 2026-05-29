@@ -176,7 +176,7 @@ POST /api/permissions/{permissionId}/reject
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
 
-前端创建会话时使用 `teamId` 指定团队。后端根据团队的入口人才类型创建第一个会话参与者。
+前端创建会话时使用 `teamId` 指定团队。后端根据团队负责人岗位创建第一个会话参与者，并自动创建团队配置中标记为自动招聘的岗位。
 
 ## 旧前端兼容层
 
@@ -241,7 +241,7 @@ PUT /api/settings/agents
 GET /api/tools
 ```
 
-系统提示词由 `AgentConfig.systemPrompt`、团队协作协议、工作区内的 `AGENTS.md` 和运行时环境上下文组合。新会话和未指定目标的消息会进入入口参与者。
+系统提示词由 `AgentConfig.systemPrompt`、团队协作协议、工作区内的 `AGENTS.md` 和运行时环境上下文组合。新会话和未指定目标的消息会进入团队负责人。
 
 `delegate_agent` 和 `subagent.*` 事件已经移除。Agent 间通信改为 MessageGateway 风格的工具：
 
@@ -253,7 +253,7 @@ send_message
 read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前参与者列表。新会话只包含入口参与者；系统提示词不注入完整人才配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的类型招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_agent_invited` 只列当前会话参与者。发送工具按姓名给已加入参与者发送消息，或把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前参与者列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的岗位招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_agent_invited` 只列当前会话参与者。发送工具按姓名给已加入参与者发送消息，或把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 

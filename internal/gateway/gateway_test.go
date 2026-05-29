@@ -456,10 +456,10 @@ func seedEmployeeRoutedConversation(t *testing.T, ctx context.Context, mem *stor
 		Title:    teamName,
 		ThreadID: domain.ID("thread-" + string(conversationID)),
 		Team: domain.ConversationTeam{
-			ID:               teamID,
-			Name:             teamName,
-			DefaultAgentType: "main",
-			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
+			ID:              teamID,
+			Name:            teamName,
+			LeaderAgentType: "main",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		},
 		Participants: []domain.ConversationAgent{{
 			ID:         participantID,
@@ -505,10 +505,10 @@ func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversat
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:               "dev",
-			Name:             "开发团队",
-			DefaultAgentType: "main",
-			AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
+			ID:              "dev",
+			Name:            "开发团队",
+			LeaderAgentType: "main",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "explorer"}},
 		},
 		Participants: []domain.ConversationAgent{
 			{ID: "main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now},

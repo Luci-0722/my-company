@@ -21,11 +21,11 @@ func TestConversationTeamFromConfigCopiesUserIdentity(t *testing.T) {
 	}
 
 	team, err := New(mem).ConversationTeamFromConfig(ctx, domain.TeamConfig{
-		ID:               "product",
-		Name:             "产品团队",
-		Enabled:          true,
-		DefaultAgentType: "main",
-		AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
+		ID:              "product",
+		Name:            "产品团队",
+		Enabled:         true,
+		LeaderAgentType: "main",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 		UserIdentity: domain.UserIdentitySettings{
 			Name:        "陆总",
 			Role:        "产品负责人",
@@ -52,10 +52,10 @@ func TestInitialParticipantsCopiesAgentAppearance(t *testing.T) {
 	}
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
-		ID:               "product",
-		Name:             "产品团队",
-		DefaultAgentType: "main",
-		AgentTypes:       []domain.TeamAgentConfig{{Type: "main"}},
+		ID:              "product",
+		Name:            "产品团队",
+		LeaderAgentType: "main",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
 	}, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("InitialParticipants() error = %v", err)
@@ -68,7 +68,7 @@ func TestInitialParticipantsCopiesAgentAppearance(t *testing.T) {
 	}
 }
 
-func TestInitialParticipantsCreatesEveryTeamAgentWithDefaultFirst(t *testing.T) {
+func TestInitialParticipantsCreatesOnlyTeamLeader(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
@@ -82,9 +82,9 @@ func TestInitialParticipantsCreatesEveryTeamAgentWithDefaultFirst(t *testing.T) 
 	}
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
-		ID:               "dev",
-		Name:             "开发团队",
-		DefaultAgentType: "main",
+		ID:              "dev",
+		Name:            "开发团队",
+		LeaderAgentType: "main",
 		AgentTypes: []domain.TeamAgentConfig{
 			{Type: "explore"},
 			{Type: "main"},
@@ -94,15 +94,45 @@ func TestInitialParticipantsCreatesEveryTeamAgentWithDefaultFirst(t *testing.T) 
 	if err != nil {
 		t.Fatalf("InitialParticipants() error = %v", err)
 	}
-	if len(participants) != 3 {
-		t.Fatalf("参与者数量 = %d, want 3: %#v", len(participants), participants)
+	if len(participants) != 1 {
+		t.Fatalf("参与者数量 = %d, want 1: %#v", len(participants), participants)
 	}
-	gotTypes := []string{participants[0].Type, participants[1].Type, participants[2].Type}
-	wantTypes := []string{"main", "explore", "verify"}
-	for index := range wantTypes {
-		if gotTypes[index] != wantTypes[index] {
-			t.Fatalf("参与者顺序 = %#v, want %#v", gotTypes, wantTypes)
-		}
+	if participants[0].Type != "main" || !participants[0].IsLeader {
+		t.Fatalf("团队负责人 = %#v", participants[0])
+	}
+}
+
+func TestInitialParticipantsCreatesAutoJoinPositions(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "主 Agent", Enabled: true},
+		{ID: "explore", Name: "探索 Agent", Enabled: true},
+		{ID: "verify", Name: "验证 Agent", Enabled: true},
+	}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+
+	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
+		ID:              "dev",
+		Name:            "开发团队",
+		LeaderAgentType: "main",
+		AgentTypes: []domain.TeamAgentConfig{
+			{Type: "explore", AutoJoin: true},
+			{Type: "main"},
+			{Type: "verify"},
+		},
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("InitialParticipants() error = %v", err)
+	}
+	if len(participants) != 2 {
+		t.Fatalf("参与者数量 = %d, want 2: %#v", len(participants), participants)
+	}
+	if participants[0].Type != "main" || !participants[0].IsLeader || participants[1].Type != "explore" || participants[1].IsLeader {
+		t.Fatalf("自动招聘参与者 = %#v", participants)
 	}
 }
 

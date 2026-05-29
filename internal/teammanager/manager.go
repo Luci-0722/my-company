@@ -60,17 +60,17 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		if err != nil {
 			return domain.ConversationTeam{}, fmt.Errorf("unknown Agent type in team %s: %s", config.ID, agentType)
 		}
-		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID})
+		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID, Unique: member.Unique, AutoJoin: member.AutoJoin})
 	}
 	if len(agentTypes) == 0 {
 		return domain.ConversationTeam{}, fmt.Errorf("team has no enabled Agent: %s", config.ID)
 	}
-	defaultAgentType := strings.TrimSpace(config.DefaultAgentType)
-	if defaultAgentType == "" {
-		defaultAgentType = agentTypes[0].Type
+	leaderAgentType := strings.TrimSpace(config.LeaderAgentType)
+	if leaderAgentType == "" {
+		leaderAgentType = agentTypes[0].Type
 	}
-	if !hasAgentType(agentTypes, defaultAgentType) {
-		return domain.ConversationTeam{}, fmt.Errorf("team default Agent type is not recruitable: %s", defaultAgentType)
+	if !hasAgentType(agentTypes, leaderAgentType) {
+		return domain.ConversationTeam{}, fmt.Errorf("team leader Agent type is not recruitable: %s", leaderAgentType)
 	}
 	return domain.ConversationTeam{
 		ID:                    config.ID,
@@ -78,16 +78,16 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		Description:           config.Description,
 		CollaborationProtocol: config.CollaborationProtocol,
 		UserIdentity:          config.UserIdentity,
-		DefaultAgentType:      defaultAgentType,
+		LeaderAgentType:       leaderAgentType,
 		AgentTypes:            agentTypes,
 	}, nil
 }
 
-// InitialParticipants 按团队配置创建会话的初始参与者，默认 Agent 排在首位。
+// InitialParticipants 按团队配置创建会话初始参与者，团队负责人始终自动招聘。
 func (m Manager) InitialParticipants(ctx context.Context, team domain.ConversationTeam, now time.Time) ([]domain.ConversationAgent, error) {
 	orderedTypes := initialAgentTypes(team)
 	if len(orderedTypes) == 0 {
-		return nil, fmt.Errorf("team has no initial Agent: %s", team.ID)
+		return nil, fmt.Errorf("team has no leader Agent: %s", team.ID)
 	}
 	agentManager := agentmanager.New(m.store)
 	participants := make([]domain.ConversationAgent, 0, len(orderedTypes))
@@ -97,7 +97,7 @@ func (m Manager) InitialParticipants(ctx context.Context, team domain.Conversati
 			return nil, err
 		}
 		participant := NewParticipant(config, participants, now)
-		if agentType == team.DefaultAgentType {
+		if agentType == team.LeaderAgentType {
 			participant.IsLeader = true
 		}
 		participants = append(participants, participant)
@@ -111,6 +111,7 @@ func NewParticipant(config domain.AgentConfig, existing []domain.ConversationAge
 		ID:          shortParticipantID(config.ID),
 		Type:        config.ID,
 		Name:        uniqueParticipantName(existing),
+		Title:       config.Name,
 		Description: config.Description,
 		Appearance:  config.Appearance,
 		JoinedAt:    now,
@@ -147,14 +148,14 @@ func hasAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
 func initialAgentTypes(team domain.ConversationTeam) []string {
 	seen := map[string]bool{}
 	ordered := make([]string, 0, len(team.AgentTypes))
-	defaultAgentType := strings.TrimSpace(team.DefaultAgentType)
-	if defaultAgentType != "" {
-		ordered = append(ordered, defaultAgentType)
-		seen[defaultAgentType] = true
+	leaderAgentType := strings.TrimSpace(team.LeaderAgentType)
+	if leaderAgentType != "" {
+		ordered = append(ordered, leaderAgentType)
+		seen[leaderAgentType] = true
 	}
 	for _, item := range team.AgentTypes {
 		agentType := strings.TrimSpace(item.Type)
-		if agentType == "" || seen[agentType] {
+		if agentType == "" || seen[agentType] || !item.AutoJoin {
 			continue
 		}
 		ordered = append(ordered, agentType)

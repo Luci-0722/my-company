@@ -109,9 +109,9 @@ type ConversationTeam struct {
 	CollaborationProtocol string `json:"collaborationProtocol,omitempty"`
 	// UserIdentity 保存用户在该团队中的身份。
 	UserIdentity UserIdentitySettings `json:"userIdentity,omitempty"`
-	// DefaultAgentType 是新建会话时自动招聘的入口 Agent 类型。
-	DefaultAgentType string `json:"defaultAgentType"`
-	// AgentTypes 保存该团队允许招聘的 Agent 类型。
+	// LeaderAgentType 是新建会话时自动招聘为团队负责人的岗位类型。
+	LeaderAgentType string `json:"leaderAgentType"`
+	// AgentTypes 保存该团队允许招聘的岗位类型。
 	AgentTypes []TeamAgentConfig `json:"agentTypes,omitempty"`
 }
 
@@ -125,6 +125,8 @@ type ConversationAgent struct {
 	Type string `json:"type"`
 	// Name 是该实例的显示名称。
 	Name string `json:"name"`
+	// Title 是该实例在公司中的岗位，来源于岗位配置。
+	Title string `json:"title,omitempty"`
 	// Description 是该实例的能力说明。
 	Description string `json:"description,omitempty"`
 	// Appearance 是该实例在像素办公室里使用的形象。
@@ -159,7 +161,7 @@ const (
 	EmployeeStatusInactive EmployeeStatus = "inactive"
 )
 
-// Employee 是公司级员工档案，提供稳定工号、职位和权限来源。
+// Employee 是公司级员工档案，提供稳定工号、岗位和权限来源。
 type Employee struct {
 	// ID 是全公司唯一工号。
 	ID ID `json:"id"`
@@ -177,7 +179,7 @@ type Employee struct {
 	TeamName string `json:"teamName,omitempty"`
 	// Name 是员工姓名。
 	Name string `json:"name"`
-	// Title 是员工职位。
+	// Title 是员工岗位。
 	Title string `json:"title"`
 	// Role 是员工在公司消息网络中的权限身份。
 	Role EmployeeRole `json:"role"`

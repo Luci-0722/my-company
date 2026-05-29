@@ -223,7 +223,7 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		item := &req.Items[index]
 		item.ID = strings.TrimSpace(item.ID)
 		item.Name = strings.TrimSpace(item.Name)
-		item.DefaultAgentType = strings.TrimSpace(item.DefaultAgentType)
+		item.LeaderAgentType = strings.TrimSpace(item.LeaderAgentType)
 		item.CollaborationProtocol = strings.TrimSpace(item.CollaborationProtocol)
 		item.UserIdentity.Name = strings.TrimSpace(item.UserIdentity.Name)
 		item.UserIdentity.Role = strings.TrimSpace(item.UserIdentity.Role)
@@ -262,12 +262,12 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			memberSeen[agentType] = true
-			if agentType == item.DefaultAgentType {
+			if agentType == item.LeaderAgentType {
 				hasEntry = true
 			}
 		}
 		if !hasEntry {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("Team default Agent type is not recruitable: %s", item.DefaultAgentType))
+			writeError(w, http.StatusBadRequest, fmt.Errorf("Team leader Agent type is not recruitable: %s", item.LeaderAgentType))
 			return
 		}
 	}
@@ -672,6 +672,7 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 			ID:          assistantID,
 			Type:        assistantID,
 			Name:        name,
+			Title:       assistant.Title,
 			Description: assistant.Title,
 			Appearance:  assistant.Appearance,
 			JoinedAt:    now,

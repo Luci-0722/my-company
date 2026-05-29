@@ -368,13 +368,14 @@ func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (do
 		ID:                    "dev",
 		Name:                  "开发团队",
 		CollaborationProtocol: "你属于开发团队。团队成员通过团队工具显式传递消息和协作结果。",
-		DefaultAgentType:      "main",
+		LeaderAgentType:       "main",
 		AgentTypes:            []domain.TeamAgentConfig{{Type: "main"}},
 	}
 	fallbackParticipants := []domain.ConversationAgent{{
 		ID:       "main",
 		Type:     "main",
 		Name:     "Main",
+		Title:    "Main",
 		IsLeader: true,
 		JoinedAt: now,
 	}}

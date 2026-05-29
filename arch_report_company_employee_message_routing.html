@@ -23,9 +23,10 @@
   <h2>新增领域模型</h2>
   <table>
     <tr><th>模型</th><th>职责</th></tr>
-    <tr><td><code>Employee</code></td><td>保存工号、姓名、职位、权限角色、所属团队和当前主会话。</td></tr>
+    <tr><td><code>Employee</code></td><td>保存工号、姓名、岗位、权限角色、所属团队和当前主会话。</td></tr>
     <tr><td><code>ConversationAgent.EmployeeID</code></td><td>把会话参与者绑定到公司员工档案。</td></tr>
     <tr><td><code>EmployeeRole</code></td><td>定义 employee、team_leader、executive_assistant、chairman 四类通信权限身份。</td></tr>
+    <tr><td><code>TeamAgentConfig.AutoJoin</code></td><td>标记某个团队的某个岗位是否在团队生成时自动招聘。</td></tr>
   </table>
 
   <h2>新增模块与接口</h2>
@@ -34,7 +35,7 @@
     <tr><td><code>internal/employees/service.go</code></td><td>创建员工档案并绑定会话参与者。</td></tr>
     <tr><td><code>internal/store/*</code></td><td>新增员工档案的创建、读取、列表和更新接口。</td></tr>
     <tr><td><code>internal/gateway/gateway.go</code></td><td>新增按员工工号投递公司消息的路由和权限检查。</td></tr>
-    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 支持 <code>target_employee_id</code> + <code>target_employee_name</code> 双字段校验；<code>list_employees</code> 支持按职位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
+    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 支持 <code>target_employee_id</code> + <code>target_employee_name</code> 双字段校验；新增 <code>list_positions</code>，<code>list_employees</code> 支持按岗位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
     <tr><td><code>internal/api/handlers_employees.go</code></td><td>新增员工目录查询 API。</td></tr>
   </table>
 
@@ -61,7 +62,7 @@
 
     <rect x="80" y="190" width="200" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
     <text x="116" y="222" font-size="16">Employee Store</text>
-    <text x="110" y="244" font-size="13">工号 / 职位 / 权限</text>
+    <text x="110" y="244" font-size="13">工号 / 岗位 / 权限</text>
     <rect x="400" y="190" width="220" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
     <text x="452" y="222" font-size="16">Conversation</text>
     <text x="438" y="244" font-size="13">employeeId -> participant</text>

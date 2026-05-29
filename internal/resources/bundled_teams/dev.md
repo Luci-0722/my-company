@@ -2,9 +2,9 @@
 id: dev
 name: 开发团队
 description: 默认软件工程协作团队。
-defaultAgentType: main
+leaderAgentType: main
 agentTypes:
-  - type:main;unique:true
+  - type:main;unique:true;autoJoin:true
   - explorer
   - plan
   - verification

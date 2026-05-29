@@ -146,14 +146,18 @@ type TeamConfig struct {
 	BuiltInKey            string               `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
 	Enabled               bool                 `json:"enabled" yaml:"enabled"`
 	UserIdentity          UserIdentitySettings `json:"userIdentity" yaml:"userIdentity"`
-	DefaultAgentType      string               `json:"defaultAgentType" yaml:"defaultAgentType"`
-	AgentTypes            []TeamAgentConfig    `json:"agentTypes" yaml:"agentTypes"`
+	// LeaderAgentType 是团队负责人岗位。
+	LeaderAgentType string `json:"leaderAgentType" yaml:"leaderAgentType"`
+	// AgentTypes 是团队可招聘岗位池。
+	AgentTypes []TeamAgentConfig `json:"agentTypes" yaml:"agentTypes"`
 }
 
-// TeamAgentConfig 保存团队允许招聘的 Agent 类型。
+// TeamAgentConfig 保存团队允许招聘的岗位类型。
 type TeamAgentConfig struct {
 	Type   string `json:"type" yaml:"type"`
 	Unique bool   `json:"unique,omitempty" yaml:"unique,omitempty"`
+	// AutoJoin 表示新建团队会话时是否自动招聘该岗位。
+	AutoJoin bool `json:"autoJoin,omitempty" yaml:"autoJoin,omitempty"`
 }
 
 // McpEnvItem 是 MCP 环境变量或 header 条目。

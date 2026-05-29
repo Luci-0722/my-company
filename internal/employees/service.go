@@ -37,7 +37,7 @@ func NewEmployee(conversation domain.Conversation, participant domain.Conversati
 		TeamID:         conversation.Team.ID,
 		TeamName:       conversation.Team.Name,
 		Name:           participant.Name,
-		Title:          EmployeeTitle(role),
+		Title:          EmployeeTitle(role, participant),
 		Role:           role,
 		Status:         domain.EmployeeStatusActive,
 		Appearance:     participant.Appearance,
@@ -58,8 +58,11 @@ func EmployeeRole(conversation domain.Conversation, participant domain.Conversat
 	return domain.EmployeeRoleEmployee
 }
 
-// EmployeeTitle 返回权限角色对应的默认职位。
-func EmployeeTitle(role domain.EmployeeRole) string {
+// EmployeeTitle 返回员工岗位，缺省时按权限角色给出兜底岗位。
+func EmployeeTitle(role domain.EmployeeRole, participant domain.ConversationAgent) string {
+	if title := strings.TrimSpace(participant.Title); title != "" {
+		return title
+	}
 	switch role {
 	case domain.EmployeeRoleTeamLeader:
 		return "团队负责人"
