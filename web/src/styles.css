@@ -1389,6 +1389,65 @@ body.resizing-sidebar {
   box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%), 0 0 0 3px rgb(240 180 70 / 28%);
 }
 
+.owner-appearance-picker {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.owner-appearance-option {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  border: 3px solid #0b1119;
+  background: #fff1d2;
+  color: #17202c;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 5px 4px 6px;
+  box-shadow: 3px 3px 0 rgb(74 50 30 / 22%);
+}
+
+.owner-appearance-option:hover,
+.owner-appearance-option:focus-visible {
+  background: #ffffff;
+  outline: 0;
+}
+
+.owner-appearance-option.active {
+  background: #f0b446;
+  box-shadow: 3px 3px 0 rgb(74 50 30 / 34%), inset 0 0 0 2px rgb(255 248 232 / 72%);
+}
+
+.owner-appearance-preview {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 42px;
+  overflow: hidden;
+  background: #ead8b8;
+  border: 2px solid #0b1119;
+}
+
+.owner-appearance-preview img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.owner-appearance-option strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: #3b2b16;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .assistant-activation-actions button {
   min-height: 42px;
   border: 3px solid #0b1119;
@@ -1582,6 +1641,10 @@ body.resizing-sidebar {
 
   .owner-setup-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-appearance-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

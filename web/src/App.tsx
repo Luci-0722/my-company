@@ -31,6 +31,7 @@ import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import { AGENT_APPEARANCES } from './utils/officeAppearance';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -149,6 +150,16 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
 
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
 const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
+const OWNER_APPEARANCE_OPTIONS = AGENT_APPEARANCES.map((appearance, index) => ({
+  value: appearance,
+  label: `形象 ${index + 1}`,
+  src: `/assets/office-sprites/character-${appearance}-standing.png`,
+}));
+
+function normalizeOwnerAppearance(value: string | undefined) {
+  const candidate = value?.trim() || '';
+  return AGENT_APPEARANCES.includes(candidate as (typeof AGENT_APPEARANCES)[number]) ? candidate : 'style-01';
+}
 
 function agentMessageNoticeText(content: string) {
   try {
@@ -716,6 +727,7 @@ function App() {
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [ownerDraftName, setOwnerDraftName] = useState('');
   const [ownerDraftTitle, setOwnerDraftTitle] = useState('董事长');
+  const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('main');
@@ -860,6 +872,7 @@ function App() {
     }
     setOwnerDraftName(companySettings.owner.name || '');
     setOwnerDraftTitle(companySettings.owner.title || '董事长');
+    setOwnerDraftAppearance(normalizeOwnerAppearance(companySettings.owner.appearance));
   }, [companySettings]);
 
   useEffect(() => {
@@ -1009,6 +1022,7 @@ function App() {
           ...companySettings.owner,
           name: nextName,
           title: ownerDraftTitle.trim() || '董事长',
+          appearance: normalizeOwnerAppearance(ownerDraftAppearance),
           locked: true,
         },
       });
@@ -1575,6 +1589,25 @@ function App() {
                     autoComplete="off"
                   />
                 </label>
+              </div>
+              <div className="owner-appearance-picker" aria-label="选择董事长形象">
+                {OWNER_APPEARANCE_OPTIONS.map((option) => {
+                  const selected = ownerDraftAppearance === option.value;
+                  return (
+                    <button
+                      aria-pressed={selected}
+                      className={`owner-appearance-option${selected ? ' active' : ''}`}
+                      key={option.value}
+                      onClick={() => setOwnerDraftAppearance(option.value)}
+                      type="button"
+                    >
+                      <span className="owner-appearance-preview">
+                        <img alt="" src={option.src} />
+                      </span>
+                      <strong>{option.label}</strong>
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="assistant-activation-actions">
