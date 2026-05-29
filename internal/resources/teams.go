@@ -80,6 +80,7 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 }
 
 // parseTeamAgentConfigs 将 getList 返回的字符串列表解析为 TeamAgentConfig 列表。
+// 内置团队岗位默认自动招聘；如需关闭，可显式写 autoJoin:false。
 // 支持 "plan"（纯类型名）和 "type:main;maxCount:1;autoJoin:true"（属性格式）两种写法。
 func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
 	members := make([]domain.TeamAgentConfig, 0, len(entries))
@@ -89,7 +90,7 @@ func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
 		if entry == "" {
 			continue
 		}
-		cfg := domain.TeamAgentConfig{}
+		cfg := domain.TeamAgentConfig{AutoJoin: true}
 		if strings.Contains(entry, ":") {
 			for _, field := range strings.Split(entry, ";") {
 				field = strings.TrimSpace(field)

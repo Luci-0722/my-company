@@ -87,6 +87,30 @@ func TestDefaultAgentsEnableCompanyMessageTool(t *testing.T) {
 	}
 }
 
+func TestBuiltInTeamPositionsAutoJoinByDefault(t *testing.T) {
+	teams := BuiltInTeamConfigs()
+	if len(teams) == 0 {
+		t.Fatal("expected built-in teams")
+	}
+	for _, team := range teams {
+		for _, member := range team.AgentTypes {
+			if !member.AutoJoin {
+				t.Fatalf("内置团队岗位应该默认自动招聘: team=%s member=%#v", team.ID, member)
+			}
+		}
+	}
+}
+
+func TestParseTeamAgentConfigsAllowsExplicitAutoJoinFalse(t *testing.T) {
+	members := parseTeamAgentConfigs([]string{"type:plan;autoJoin:false"})
+	if len(members) != 1 {
+		t.Fatalf("members = %#v", members)
+	}
+	if members[0].AutoJoin {
+		t.Fatalf("显式 autoJoin:false 应该保留: %#v", members[0])
+	}
+}
+
 func TestFindAgentDefinitionCaseInsensitive(t *testing.T) {
 	definition, ok := FindAgentDefinition(t.TempDir(), "PLAN")
 	if !ok {
