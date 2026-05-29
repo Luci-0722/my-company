@@ -186,6 +186,7 @@ const TASK_BOARD_HIT_PADDING_X = 28;
 const TASK_BOARD_HIT_PADDING_Y = 22;
 const AMENITY_HIT_PADDING_X = 32;
 const AMENITY_HIT_PADDING_Y = 28;
+const AMENITY_POSITION_PADDING = 20;
 const IDLE_ACTIONS = ['self-talk', 'sip-coffee', 'stretch', 'look-around', 'check-notes', 'keyboard-tap'] as const;
 const WALKING_ACTIONS = ['self-talk', 'look-around'] as const;
 const SELF_TALK_LINES = [
@@ -373,6 +374,13 @@ function clampOfficePosition(position: OfficePosition, isBoss = false): OfficePo
   return {
     x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 230 : 285, isBoss ? SCENE_WIDTH - 230 : SCENE_WIDTH - 285),
     y: Phaser.Math.Clamp(Math.round(position.y), isBoss ? 300 : 335, isBoss ? SCENE_HEIGHT - 110 : SCENE_HEIGHT - 90),
+  };
+}
+
+function clampOfficeObjectPosition(position: OfficePosition, width: number, height: number): OfficePosition {
+  return {
+    x: Phaser.Math.Clamp(Math.round(position.x), AMENITY_POSITION_PADDING, SCENE_WIDTH - width - AMENITY_POSITION_PADDING),
+    y: Phaser.Math.Clamp(Math.round(position.y), AMENITY_POSITION_PADDING, SCENE_HEIGHT - height - AMENITY_POSITION_PADDING),
   };
 }
 
@@ -768,7 +776,6 @@ class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
-    this.cursorKeys = this.input.keyboard?.createCursorKeys();
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
@@ -792,7 +799,6 @@ class OfficeScene extends Phaser.Scene {
         note.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
       });
     }
-    this.updateOfficeUserKeyboard(delta);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
@@ -1752,9 +1758,11 @@ class OfficeScene extends Phaser.Scene {
       if (!catalog) return;
       const existing = this.amenityObjects.get(amenity.instanceId);
       if (existing) {
-        existing.x = amenity.position.x;
-        existing.y = amenity.position.y;
-        existing.setDepth(ACTOR_DEPTH_BASE + amenity.position.y + amenityDisplayHeight(catalog));
+        const displayHeight = amenityDisplayHeight(catalog);
+        const position = clampOfficeObjectPosition(amenity.position, catalog.displayWidth, displayHeight);
+        existing.x = position.x;
+        existing.y = position.y;
+        existing.setDepth(ACTOR_DEPTH_BASE + position.y + displayHeight);
         return;
       }
       this.createPlacedAmenity(amenity, catalog);
@@ -1768,15 +1776,23 @@ class OfficeScene extends Phaser.Scene {
     sprite.setOrigin(0, 0);
     const displayHeight = catalog.displayWidth * (sprite.height / sprite.width);
     sprite.setDisplaySize(catalog.displayWidth, displayHeight);
+    const position = clampOfficeObjectPosition(amenity.position, catalog.displayWidth, displayHeight);
+    root.x = position.x;
+    root.y = position.y;
     const visualWidth = Math.max(80, catalog.displayWidth);
     const visualHeight = Math.max(96, displayHeight);
     setExpandedHitArea(root, visualWidth, visualHeight, AMENITY_HIT_PADDING_X, AMENITY_HIT_PADDING_Y);
-    root.setDepth(ACTOR_DEPTH_BASE + amenity.position.y + displayHeight);
+    root.setDepth(ACTOR_DEPTH_BASE + position.y + displayHeight);
     root.add(sprite);
     let moved = false;
+    let downX = position.x;
+    let downY = position.y;
+    this.input.setDraggable(root);
     root.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
       moved = false;
+      downX = root.x;
+      downY = root.y;
     });
     root.on('pointerup', () => {
       if (!moved) {
@@ -1787,7 +1803,31 @@ class OfficeScene extends Phaser.Scene {
       this.tweens.add({ targets: root, scaleX: 1.025, scaleY: 1.025, duration: 110, ease: 'Quad.easeOut' });
     });
     root.on('pointerout', () => {
+      if (moved) return;
       this.tweens.add({ targets: root, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+    });
+    root.on('dragstart', () => {
+      moved = false;
+      this.tweens.killTweensOf(root);
+      root.setScale(1.025);
+    });
+    root.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      const next = clampOfficeObjectPosition(world, catalog.displayWidth, displayHeight);
+      root.x = next.x;
+      root.y = next.y;
+      root.setDepth(ACTOR_DEPTH_BASE + next.y + displayHeight);
+      moved = moved || Math.abs(root.x - downX) > 4 || Math.abs(root.y - downY) > 4;
+    });
+    root.on('dragend', () => {
+      const next = clampOfficeObjectPosition({ x: root.x, y: root.y }, catalog.displayWidth, displayHeight);
+      root.x = next.x;
+      root.y = next.y;
+      root.setDepth(ACTOR_DEPTH_BASE + next.y + displayHeight);
+      this.tweens.add({ targets: root, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+      if (moved) {
+        this.onAgentMove(amenity.instanceId, next);
+      }
     });
     this.worldRoot.add(root);
     this.amenityObjects.set(amenity.instanceId, root);
@@ -1843,7 +1883,6 @@ class OfficeScene extends Phaser.Scene {
     root.setScale(animate ? 0.76 : 1);
     root.setSize(178, 178);
     root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
-    this.input.setDraggable(root);
     let moved = false;
     let downX = 0;
     let downY = 0;
@@ -2132,7 +2171,13 @@ export function PixelOfficeScene({
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
-  const activeAmenityLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
+  const activeAmenityLayout = useMemo(() => {
+    const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
+    return baseLayout.map((amenity) => ({
+      ...amenity,
+      position: officeLayout[amenity.instanceId] ?? amenity.position,
+    }));
+  }, [officeKind, officeLayout]);
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
