@@ -5,9 +5,9 @@ description: 默认内置协作团队。
 leaderAgentType: main
 agentTypes:
   - type:main;maxCount:1;autoJoin:true
-  - plan
-  - verification
-  - general
+  - type:plan;autoJoin:true
+  - type:verification;autoJoin:true
+  - type:general;autoJoin:true
 ---
 
 你属于内置团队，团队成员围绕当前项目任务分工协作。
