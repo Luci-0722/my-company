@@ -13,7 +13,7 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestInviteAgentAndListEmployeesShowsRecruitedAgent(t *testing.T) {
+func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -30,19 +30,19 @@ func TestInviteAgentAndListEmployeesShowsRecruitedAgent(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	inviteResult, err := InviteAgentTool{}.Execute(ctx, withCall(exec, "call-invite", InviteAgentToolName, map[string]any{"agent_type": "explorer"}))
+	recruitResult, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(inviteResult.Content, "已招聘 Agent") || !strings.Contains(inviteResult.Content, "name: ") || !strings.Contains(inviteResult.Content, "type: explorer") {
-		t.Fatalf("invite result = %q", inviteResult.Content)
+	if !strings.Contains(recruitResult.Content, "已招聘员工") || !strings.Contains(recruitResult.Content, "name: ") || !strings.Contains(recruitResult.Content, "position_type: explorer") {
+		t.Fatalf("recruit result = %q", recruitResult.Content)
 	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被") || !strings.Contains(messages[0].Content[0].Text, "招聘进入当前会话") {
-		t.Fatalf("invite system messages = %#v", messages)
+		t.Fatalf("recruit system messages = %#v", messages)
 	}
 
 	listResult, err := ListEmployeesTool{}.Execute(ctx, withCall(exec, "call-list", ListEmployeesToolName, map[string]any{}))
@@ -56,36 +56,15 @@ func TestInviteAgentAndListEmployeesShowsRecruitedAgent(t *testing.T) {
 	}
 }
 
-func TestListAgentTypesReturnsEnabledAgentConfigs(t *testing.T) {
+func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	exec := Execution{
-		Call:         domain.ToolCall{ID: "call-types", Name: ListAgentTypesToolName, Arguments: map[string]any{}},
-		Conversation: conversation,
-		Store:        mem,
-	}
-	result, err := ListAgentTypesTool{}.Execute(ctx, exec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"type=main; name=Main", "type=explorer; name=Explorer", "description="} {
-		if !strings.Contains(result.Content, want) {
-			t.Fatalf("agent types missing %q in %q", want, result.Content)
-		}
-	}
-}
-
-func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
-	if err := mem.CreateConversation(ctx, conversation); err != nil {
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	exec := Execution{
@@ -94,11 +73,11 @@ func TestInviteAgentAllowsMultipleInstancesOfSameType(t *testing.T) {
 		RunID:        "run-1",
 		Store:        mem,
 	}
-	first, err := InviteAgentTool{}.Execute(ctx, withCall(exec, "call-invite-1", InviteAgentToolName, map[string]any{"agent_type": "explorer"}))
+	first, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-1", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := InviteAgentTool{}.Execute(ctx, withCall(exec, "call-invite-2", InviteAgentToolName, map[string]any{"agent_type": "explorer"}))
+	second, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, "call-recruit-2", RecruitEmployeeToolName, map[string]any{"position_type": "explorer"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +253,7 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 	}
 }
 
-func TestSendMessageRequiresInvitedAgent(t *testing.T) {
+func TestSendMessageRequiresRecruitedEmployee(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -292,8 +271,8 @@ func TestSendMessageRequiresInvitedAgent(t *testing.T) {
 		"target_agent_id": "explorer",
 		"content":         "看一下这里",
 	}))
-	if err == nil || !strings.Contains(err.Error(), "not in the current discussion") {
-		t.Fatalf("expected uninvited target error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "不在当前团队中") {
+		t.Fatalf("expected unrecruited target error, got %v", err)
 	}
 }
 
@@ -415,6 +394,98 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 	}
 }
 
+func TestListPositionsAssistantSeesCompanyEmployeePositions(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-company",
+		Kind:     domain.ConversationKindCompany,
+		Title:    "董事长办公室",
+		ThreadID: "thread-company",
+		Participants: []domain.ConversationAgent{{
+			ID:         "executive_assistant",
+			EmployeeID: "emp-assistant",
+			Type:       "executive_assistant",
+			Name:       "林知夏",
+			Title:      "董事长助理",
+			JoinedAt:   now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		testEmployee("emp-assistant", "executive_assistant", conversation.ID, "company", "董事长办公室", "林知夏", "董事长助理", domain.EmployeeRoleExecutiveAssistant),
+		testEmployee("emp-main-a", "main-a", "conv-a", "dev-a", "开发一组", "一组负责人", "团队负责人", domain.EmployeeRoleTeamLeader),
+		testEmployee("emp-worker-b", "worker-b", "conv-b", "dev-b", "开发二组", "二组员工", "后端工程师", domain.EmployeeRoleEmployee),
+	} {
+		if err := mem.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "executive_assistant", Name: "林知夏"},
+		RunID:        "run-assistant",
+		Store:        mem,
+	}
+	result, err := ListPositionsTool{}.Execute(ctx, withCall(exec, "call-list-positions", ListPositionsToolName, map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"title=董事长助理; role=executive_assistant", "title=团队负责人; role=team_leader", "title=后端工程师; role=employee"} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("assistant positions missing %q in %q", want, result.Content)
+		}
+	}
+}
+
+func TestListPositionsLeaderSeesTeamRecruitablePositions(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
+	})
+	conversation.Team.ID = "dev-a"
+	conversation.Team.Name = "开发一组"
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		testEmployee("emp-main-a", "main-a", conversation.ID, "dev-a", "开发一组", "一组负责人", "团队负责人", domain.EmployeeRoleTeamLeader),
+		testEmployee("emp-assistant", "executive_assistant", "conv-company", "company", "董事长办公室", "林知夏", "董事长助理", domain.EmployeeRoleExecutiveAssistant),
+		testEmployee("emp-main-b", "main-b", "conv-b", "dev-b", "开发二组", "二组负责人", "其他团队负责人", domain.EmployeeRoleTeamLeader),
+	} {
+		if err := mem.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main-a", Name: "一组负责人"},
+		RunID:        "run-main-a",
+		Store:        mem,
+	}
+	result, err := ListPositionsTool{}.Execute(ctx, withCall(exec, "call-list-positions", ListPositionsToolName, map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"position_type=main", "position_type=explorer", "position_type=plan", "position_type=verification"} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("leader positions missing %q in %q", want, result.Content)
+		}
+	}
+	for _, notWant := range []string{"董事长助理", "其他团队负责人", "role=team_leader"} {
+		if strings.Contains(result.Content, notWant) {
+			t.Fatalf("leader positions should not include %q in %q", notWant, result.Content)
+		}
+	}
+}
+
 type fakeAgentMessageGateway struct {
 	deliver        func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	deliverGroup   func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
@@ -479,12 +550,15 @@ func testEmployee(id domain.ID, participantID string, conversationID domain.ID, 
 	}
 }
 
-func TestInviteAgentConcurrentInvitesPreserveAllParticipants(t *testing.T) {
+func TestRecruitEmployeeConcurrentRecruitPreservesAllParticipants(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", IsLeader: true, JoinedAt: now}})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -503,10 +577,10 @@ func TestInviteAgentConcurrentInvitesPreserveAllParticipants(t *testing.T) {
 				RunID:        domain.ID(fmt.Sprintf("run-%d", idx)),
 				Store:        mem,
 			}
-			results[idx], errors[idx] = InviteAgentTool{}.Execute(ctx, withCall(exec,
-				domain.ID(fmt.Sprintf("call-invite-%d", idx)),
-				InviteAgentToolName,
-				map[string]any{"agent_type": at},
+			results[idx], errors[idx] = RecruitEmployeeTool{}.Execute(ctx, withCall(exec,
+				domain.ID(fmt.Sprintf("call-recruit-%d", idx)),
+				RecruitEmployeeToolName,
+				map[string]any{"position_type": at},
 			))
 		}(i, agentType)
 	}
@@ -514,7 +588,7 @@ func TestInviteAgentConcurrentInvitesPreserveAllParticipants(t *testing.T) {
 
 	for i, err := range errors {
 		if err != nil {
-			t.Fatalf("invite %s failed: %v", agentTypes[i], err)
+			t.Fatalf("recruit %s failed: %v", agentTypes[i], err)
 		}
 	}
 
@@ -528,6 +602,6 @@ func TestInviteAgentConcurrentInvitesPreserveAllParticipants(t *testing.T) {
 	}
 
 	if len(updated.Participants) != 4 {
-		t.Fatalf("expected 4 participants (main + 3 invited), got %d — concurrent invite lost updates", len(updated.Participants))
+		t.Fatalf("expected 4 participants (main + 3 recruited), got %d — concurrent recruit lost updates", len(updated.Participants))
 	}
 }

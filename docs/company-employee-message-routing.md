@@ -9,7 +9,7 @@
 员工档案包含：
 
 - `id`：全公司唯一工号。
-- `agentType`：来源 Agent 类型。
+- `agentType`：来源岗位类型。
 - `participantId`：主会话里的 Agent 实例 ID。
 - `conversationId`：主工作会话。
 - `workspacePath`：所属工作区。
@@ -48,7 +48,7 @@
 - `list_positions`
 - `list_employees`
 
-`list_positions` 按当前调用者权限列出可查询的岗位、权限角色和人数，供 Agent 在按岗位查员工前确认 `title` 或 `role`。
+`list_positions` 按当前调用者权限列出岗位：董事长助理按全公司员工目录汇总所有岗位、权限角色和人数；团队负责人只列出自己当前团队配置里的可招聘岗位；普通员工只按本团队员工目录汇总岗位。
 
 `list_employees` 按当前调用者权限过滤结果，返回工号、姓名、岗位、权限角色、团队、会话和会话内 Agent ID。它支持 `role`、`title`、`team_name` 过滤。
 

@@ -2,8 +2,7 @@
 name: verification
 description: 验证子代理，用于检查实现是否满足要求、运行测试、寻找回归风险和遗漏。适合在修改完成后做独立验证；还没有明确实现或验收标准时，先用 Plan 或主 Agent 梳理任务。
 tools:
-  - invite_agent
-  - list_agent_types
+  - recruit_employee
   - list_positions
   - list_employees
   - send_message

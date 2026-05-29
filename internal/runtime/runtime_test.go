@@ -818,8 +818,7 @@ description: 设计技能
 	runtime := Runtime{
 		LLM: client,
 		Tools: tools.NewStaticRegistry(
-			tools.InviteAgentTool{},
-			tools.ListAgentTypesTool{},
+			tools.RecruitEmployeeTool{},
 			tools.ListPositionsTool{},
 			tools.ListEmployeesTool{},
 			tools.SendMessageTool{},
@@ -843,7 +842,7 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 7 || client.requests[0].Tools[0].Name != "invite_agent" || client.requests[0].Tools[1].Name != "list_agent_types" || client.requests[0].Tools[2].Name != "list_positions" || client.requests[0].Tools[3].Name != "list_employees" || client.requests[0].Tools[4].Name != "send_message" || client.requests[0].Tools[5].Name != "read_message" || client.requests[0].Tools[6].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 6 || client.requests[0].Tools[0].Name != "recruit_employee" || client.requests[0].Tools[1].Name != "list_positions" || client.requests[0].Tools[2].Name != "list_employees" || client.requests[0].Tools[3].Name != "send_message" || client.requests[0].Tools[4].Name != "read_message" || client.requests[0].Tools[5].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }

@@ -1195,7 +1195,7 @@ function App() {
             : item,
         );
       });
-      if (event.type === 'tool.completed' && event.name === 'invite_agent' && conversationId) {
+      if (event.type === 'tool.completed' && event.name === 'recruit_employee' && conversationId) {
         loadConversation(conversationId)
           .then((payload) => {
             setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));

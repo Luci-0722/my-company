@@ -6,15 +6,22 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
-	"nocode_go/internal/tools"
 )
+
+// ToolSpec 是权限审批界面需要展示的工具信息。
+type ToolSpec struct {
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Parameters     map[string]any `json:"parameters"`
+	PermissionMode string         `json:"permissionMode"`
+}
 
 // Request 是一次工具执行前的授权请求。
 type Request struct {
 	ID            domain.ID       `json:"id"`
 	RunID         domain.ID       `json:"runId"`
 	ToolCall      domain.ToolCall `json:"toolCall"`
-	ToolSpec      tools.Spec      `json:"toolSpec"`
+	ToolSpec      ToolSpec        `json:"toolSpec"`
 	WorkspacePath string          `json:"workspacePath"`
 	CreatedAt     time.Time       `json:"createdAt"`
 }

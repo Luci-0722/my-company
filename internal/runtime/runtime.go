@@ -828,7 +828,7 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 		ID:            domain.NewID("perm"),
 		RunID:         state.Run.ID,
 		ToolCall:      call,
-		ToolSpec:      spec,
+		ToolSpec:      permissionToolSpec(spec),
 		WorkspacePath: state.Conversation.WorkspacePath,
 		CreatedAt:     time.Now().UTC(),
 	}
@@ -852,6 +852,15 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 		err = restoreErr
 	}
 	return decision, err
+}
+
+func permissionToolSpec(spec tools.Spec) permissions.ToolSpec {
+	return permissions.ToolSpec{
+		Name:           spec.Name,
+		Description:    spec.Description,
+		Parameters:     spec.Parameters,
+		PermissionMode: string(spec.PermissionMode),
+	}
 }
 
 func (r *Runtime) enterPermissionWait(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator) error {

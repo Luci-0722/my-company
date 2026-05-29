@@ -246,50 +246,50 @@ GET /api/tools
 `delegate_agent` 和 `subagent.*` 事件已经移除。Agent 间通信改为 MessageGateway 风格的工具：
 
 ```text
-invite_agent
-list_agent_types
+recruit_employee
+list_positions
 list_employees
 send_message
 read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前参与者列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。参与者需要了解可招聘类型时调用 `list_agent_types`；`invite_agent` 根据团队允许的岗位招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具按姓名给已加入参与者发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前参与者列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。参与者需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位招聘一个新参与者，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具按姓名给已加入参与者发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_agent_name` 填为 `group` 发送到群聊；系统会向目标参与者的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标参与者可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 
-会话内 Agent 不能默认拥有群主级权限。后续需要在 `ConversationAgent` 上保存邀请关系和会话权限，例如：
+会话内 Agent 不能默认拥有群主级权限。后续需要在 `ConversationAgent` 上保存招聘关系和会话权限，例如：
 
 ```text
 ConversationAgent {
   id
   type
   name
-  invitedByAgentId
+  recruitedByAgentId
   permissions
 }
 
 AgentPermissions {
-  canInviteAgents
+  canRecruitEmployees
   canMessageKnownAgents
   canMessageUnknownAgents
-  allowedInviteTypes
-  maxInvites
+  allowedRecruitTypes
+  maxRecruits
   tools
   skills
   mcpServers
 }
 ```
 
-“认识的人”定义为：A 邀请了 B、B 邀请了 A、用户显式授权 A 联系 B，或双方都是会话初始成员并被标记为互相可见。除此之外都是陌生 Agent。
+“认识的人”定义为：A 招聘了 B、B 招聘了 A、用户显式授权 A 联系 B，或双方都是会话初始成员并被标记为互相可见。除此之外都是陌生 Agent。
 
 默认规则应保持保守：
 
-- 默认 Agent 可以邀请成员；普通 Agent 默认不能邀请，除非 `canInviteAgents=true`。
-- 邀请时必须检查 `allowedInviteTypes`、会话最大成员数和单 Agent 最大邀请数。
+- 默认 Agent 可以招聘成员；普通 Agent 默认不能招聘，除非 `canRecruitEmployees=true`。
+- 招聘时必须检查 `allowedRecruitTypes`、会话最大成员数和单 Agent 最大招聘数。
 - Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
-- 每次招聘新成员时，必须给被招聘参与者写入一条 system message，说明邀请者和当前会话姓名。
+- 每次招聘新成员时，必须给被招聘参与者写入一条 system message，说明招聘者和当前会话姓名。
 - `send_message` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标；`target_agent_name=group` 表示发送到群聊。
-- 为防止爆发，gateway 还需要限制单个 run 的邀请次数、发消息次数和同一 causation 链的最大转发深度。
+- 为防止爆发，gateway 还需要限制单个 run 的招聘次数、发消息次数和同一 causation 链的最大转发深度。
 
 前端人才配置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许招聘、可招聘人才类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大招聘数等。
 

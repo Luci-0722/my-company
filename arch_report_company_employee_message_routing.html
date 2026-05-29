@@ -18,7 +18,7 @@
 <body>
 <main>
   <h1>员工目录与公司消息路由架构报告</h1>
-  <p>本次改动把会话内 Agent 实例和公司级员工身份拆开，新增稳定工号、员工档案、员工查询 API，并让 <code>send_message</code> 支持按员工工号进行公司级路由。</p>
+  <p>本次改动把会话内 Agent 实例和公司级员工身份拆开，新增稳定工号、员工档案、员工查询 API，并让 <code>send_message</code> 支持按员工工号进行公司级路由。后续补充了统一公司角色权限策略，所有公司 gateway 工具都通过同一套角色规则裁剪可见范围和投递权限。</p>
 
   <h2>新增领域模型</h2>
   <table>
@@ -34,8 +34,9 @@
     <tr><th>文件</th><th>变化</th></tr>
     <tr><td><code>internal/employees/service.go</code></td><td>创建员工档案并绑定会话参与者。</td></tr>
     <tr><td><code>internal/store/*</code></td><td>新增员工档案的创建、读取、列表和更新接口。</td></tr>
+    <tr><td><code>internal/permissions/company.go</code></td><td>集中管理公司角色权限，包括员工可见性、公司消息投递权限和岗位查询范围。</td></tr>
     <tr><td><code>internal/gateway/gateway.go</code></td><td>新增按员工工号投递公司消息的路由和权限检查。</td></tr>
-    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 支持 <code>target_employee_id</code> + <code>target_employee_name</code> 双字段校验；新增 <code>list_positions</code>，<code>list_employees</code> 支持按岗位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
+    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 支持 <code>target_employee_id</code> + <code>target_employee_name</code> 双字段校验；<code>list_positions</code> 按角色切换查询范围，董事长助理看公司岗位，团队负责人看本团队可招聘岗位；<code>list_employees</code> 支持按岗位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
     <tr><td><code>internal/api/handlers_employees.go</code></td><td>新增员工目录查询 API。</td></tr>
   </table>
 
@@ -54,11 +55,14 @@
     <rect x="520" y="40" width="190" height="70" rx="8" fill="#f0fdf4" stroke="#bbf7d0"/>
     <text x="548" y="72" font-size="16">Company Router</text>
     <text x="548" y="94" font-size="13">权限检查 + 定位会话</text>
+    <rect x="520" y="130" width="190" height="42" rx="8" fill="#fefce8" stroke="#fde68a"/>
+    <text x="548" y="156" font-size="14">CompanyRolePolicy</text>
     <rect x="780" y="40" width="170" height="70" rx="8" fill="#fff7ed" stroke="#fed7aa"/>
     <text x="812" y="80" font-size="16">目标员工 Agent</text>
     <line x1="210" y1="75" x2="280" y2="75" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
     <line x1="450" y1="75" x2="520" y2="75" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
     <line x1="710" y1="75" x2="780" y2="75" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="615" y1="110" x2="615" y2="130" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
 
     <rect x="80" y="190" width="200" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
     <text x="116" y="222" font-size="16">Employee Store</text>

@@ -13,8 +13,7 @@ import (
 // Builtins 返回第一批安全内建工具。
 func Builtins() []Tool {
 	return []Tool{
-		InviteAgentTool{},
-		ListAgentTypesTool{},
+		RecruitEmployeeTool{},
 		SendMessageTool{},
 		ListPositionsTool{},
 		ListEmployeesTool{},

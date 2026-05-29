@@ -2,8 +2,7 @@
 name: Plan
 description: 软件架构师子代理，用于设计实施方案。当需要规划任务的实施策略时使用此代理。返回分步计划，识别关键文件，考虑架构权衡。简单改动或已知具体实现方案时通常不需要委派。
 tools:
-  - invite_agent
-  - list_agent_types
+  - recruit_employee
   - list_positions
   - list_employees
   - send_message

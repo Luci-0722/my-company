@@ -9,6 +9,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
@@ -268,8 +269,8 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	if !employeeNameMatches(targetEmployee.Name, targetEmployeeName) {
 		return "", "", fmt.Errorf("目标员工姓名和工号不匹配")
 	}
-	if !canSendCompanyMessage(sourceEmployee, targetEmployee) {
-		return "", "", fmt.Errorf("当前权限无权向员工 %s 发送跨公司消息", targetEmployee.ID)
+	if !(permissions.CompanyRolePolicy{}).CanSendMessage(sourceEmployee, targetEmployee) {
+		return "", "", fmt.Errorf("无权限向员工 %s 发送消息", targetEmployee.ID)
 	}
 	targetConversation, err := s.Store.GetConversation(ctx, targetEmployee.ConversationID)
 	if err != nil {
@@ -371,26 +372,6 @@ func findConversationAgentByEmployee(agents []domain.ConversationAgent, employee
 		}
 	}
 	return domain.ConversationAgent{}, false
-}
-
-func canSendCompanyMessage(source domain.Employee, target domain.Employee) bool {
-	if source.ID == "" || target.ID == "" || source.ID == target.ID {
-		return false
-	}
-	switch source.Role {
-	case domain.EmployeeRoleChairman:
-		return true
-	case domain.EmployeeRoleExecutiveAssistant:
-		return target.Role == domain.EmployeeRoleTeamLeader
-	case domain.EmployeeRoleTeamLeader:
-		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
-	default:
-		return sameEmployeeTeam(source, target)
-	}
-}
-
-func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
-	return strings.TrimSpace(left.TeamID) != "" && left.TeamID == right.TeamID
 }
 
 func employeeNameMatches(stored string, provided string) bool {

@@ -28,8 +28,7 @@ const (
 )
 
 var settingsToolNames = []string{
-	"invite_agent",
-	"list_agent_types",
+	"recruit_employee",
 	"list_positions",
 	"list_employees",
 	"send_message",

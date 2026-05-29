@@ -11,15 +11,14 @@ import (
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/permissions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
 )
 
 const (
-	// InviteAgentToolName 是把 Agent 拉入当前团队的工具名。
-	InviteAgentToolName = "invite_agent"
-	// ListAgentTypesToolName 是列出可邀请 Agent 类型的工具名。
-	ListAgentTypesToolName = "list_agent_types"
+	// RecruitEmployeeToolName 是招聘员工加入当前团队的工具名。
+	RecruitEmployeeToolName = "recruit_employee"
 	// SendMessageToolName 是向 Agent 或群聊投递消息通知的工具名。
 	SendMessageToolName = "send_message"
 	// ListEmployeesToolName 是列出当前 Agent 可联系员工的工具名。
@@ -32,34 +31,38 @@ const (
 	GroupMessageTargetName = "group"
 )
 
-// InviteAgentTool 按类型招聘一个 Agent 实例加入当前会话。
-type InviteAgentTool struct{}
+// RecruitEmployeeTool 按岗位招聘一个员工加入当前会话。
+type RecruitEmployeeTool struct{}
 
 // Spec 返回工具规格。
-func (InviteAgentTool) Spec() Spec {
+func (RecruitEmployeeTool) Spec() Spec {
 	return Spec{
-		Name:           InviteAgentToolName,
-		Description:    "按类型招聘一个 Agent 加入当前会话。传入 agent_type 后返回新成员的姓名、类型和介绍。",
+		Name:           RecruitEmployeeToolName,
+		Description:    "按岗位招聘一个员工加入当前团队。传入 position_type 后返回新员工的姓名、岗位类型和介绍。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"agent_type": map[string]any{"type": "string", "description": "要邀请的 Agent 类型，也就是设置里的 Agent ID，例如 explorer、plan、verification。"},
+				"position_type": map[string]any{"type": "string", "description": "要招聘的岗位类型，也就是 list_positions 返回的 position_type，例如 explorer、plan、verification。"},
 			},
-			"required": []string{"agent_type"},
+			"required": []string{"position_type"},
 		},
 	}
 }
 
 // Execute 执行工具。
-func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	agentType := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "agent_type", "agentType", "type", "agent_id", "agentId"))
+func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	if !ok || !(permissions.CompanyRolePolicy{}).CanRecruitInTeam(source) {
+		return domain.ToolResult{}, fmt.Errorf("当前权限不能招聘员工")
+	}
+	agentType := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "position_type", "positionType"))
 	if agentType == "" {
-		return domain.ToolResult{}, fmt.Errorf("agent_type is required")
+		return domain.ToolResult{}, fmt.Errorf("position_type is required")
 	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
-		return domain.ToolResult{}, fmt.Errorf("unknown Agent type: %s", agentType)
+		return domain.ToolResult{}, fmt.Errorf("unknown position type: %s", agentType)
 	}
 	var participant domain.ConversationAgent
 	var employee domain.Employee
@@ -70,12 +73,12 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 			return conversation, err
 		}
 		if !teamAllowsAgentType(conversation.Team.AgentTypes, agentType) {
-			return conversation, fmt.Errorf("Agent type %s is not recruitable in Team %s", agentType, conversation.Team.Name)
+			return conversation, fmt.Errorf("岗位类型 %s 不在团队 %s 的可招聘范围内", agentType, conversation.Team.Name)
 		}
 		if teamAgentTypeUnique(conversation.Team.AgentTypes, agentType) {
 			for _, p := range conversation.Participants {
 				if p.Type == agentType {
-					return conversation, fmt.Errorf("Agent type %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
+					return conversation, fmt.Errorf("岗位类型 %s 在团队中已存在且标记为唯一，不可重复招聘", agentType)
 				}
 			}
 		}
@@ -97,55 +100,13 @@ func (InviteAgentTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		ConversationID: exec.Conversation.ID,
 		AgentID:        participant.ID,
 		Role:           domain.RoleUser,
-		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。邀请者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),
+		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。招聘者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),
 		RunID:          exec.RunID,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
 		return domain.ToolResult{}, err
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderInvitedAgent(participant, false)}, nil
-}
-
-// ListAgentTypesTool 列出当前团队可招聘的 Agent 类型。
-type ListAgentTypesTool struct{}
-
-// Spec 返回工具规格。
-func (ListAgentTypesTool) Spec() Spec {
-	return Spec{
-		Name:           ListAgentTypesToolName,
-		Description:    "列出当前团队允许通过 invite_agent 招聘的 Agent 类型，包含类型 ID、名称和描述。",
-		PermissionMode: PermissionNone,
-		Parameters: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{},
-		},
-	}
-}
-
-// Execute 执行工具。
-func (ListAgentTypesTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	if len(conversation.Team.AgentTypes) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可邀请的 Agent 类型。"}, nil
-	}
-	manager := agentmanager.New(exec.Store)
-	lines := make([]string, 0, len(conversation.Team.AgentTypes))
-	for _, agentType := range conversation.Team.AgentTypes {
-		agent, err := manager.FindEnabled(ctx, agentType.Type)
-		if err != nil {
-			continue
-		}
-		description := strings.TrimSpace(agent.Description)
-		if description != "" {
-			lines = append(lines, fmt.Sprintf("- type=%s; name=%s; description=%s", agent.ID, agent.Name, description))
-		} else {
-			lines = append(lines, fmt.Sprintf("- type=%s; name=%s", agent.ID, agent.Name))
-		}
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRecruitedEmployee(participant)}, nil
 }
 
 // SendMessageTool 向同一会话中的另一个 Agent 或群聊投递消息通知。
@@ -159,7 +120,7 @@ type MessageGateway interface {
 	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
 }
 
-// CompanyMessageGateway 按公司员工工号投递跨团队消息。
+// CompanyMessageGateway 按公司员工工号投递消息。
 type CompanyMessageGateway interface {
 	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
@@ -256,7 +217,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	targetAgent, ok := findConversationAgent(conversation.Participants, targetAgentName)
 	if !ok {
-		return domain.ToolResult{}, fmt.Errorf("Agent %s is not in the current discussion; use %s first", targetAgentName, InviteAgentToolName)
+		return domain.ToolResult{}, fmt.Errorf("员工 %s 不在当前团队中；需要时先使用 %s 招聘", targetAgentName, RecruitEmployeeToolName)
 	}
 	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, exec.ToolPermissionMode)
 	if err != nil {
@@ -287,11 +248,80 @@ func (ListPositionsTool) Spec() Spec {
 
 // Execute 执行工具。
 func (ListPositionsTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	if !ok {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 Agent 尚未绑定员工工号，不能查询岗位。"}, nil
+	}
+	switch (permissions.CompanyRolePolicy{}).PositionScope(source) {
+	case permissions.CompanyPositionScopeCompanyEmployees:
+		return listCompanyEmployeePositions(ctx, exec, source)
+	case permissions.CompanyPositionScopeTeamRecruitable:
+		return listTeamRecruitablePositions(ctx, exec)
+	case permissions.CompanyPositionScopeTeamEmployees:
+		return listTeamEmployeePositions(ctx, exec, source)
+	default:
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前权限不能查询岗位。"}, nil
+	}
+}
+
+func listCompanyEmployeePositions(ctx context.Context, exec Execution, source domain.Employee) (domain.ToolResult, error) {
 	employees, err := exec.Store.ListEmployees(ctx)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	source, _ := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	lines := renderEmployeePositionSummaries(employees, func(employee domain.Employee) bool {
+		return employee.Status == domain.EmployeeStatusActive && (permissions.CompanyRolePolicy{}).CanViewEmployee(source, employee)
+	})
+	if len(lines) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可查询的岗位。"}, nil
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
+func listTeamEmployeePositions(ctx context.Context, exec Execution, source domain.Employee) (domain.ToolResult, error) {
+	employees, err := exec.Store.ListEmployees(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	lines := renderEmployeePositionSummaries(employees, func(employee domain.Employee) bool {
+		return employee.Status == domain.EmployeeStatusActive && (permissions.CompanyRolePolicy{}).CanViewEmployee(source, employee)
+	})
+	if len(lines) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可查询的岗位。"}, nil
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
+func listTeamRecruitablePositions(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	manager := agentmanager.New(exec.Store)
+	lines := make([]string, 0, len(conversation.Team.AgentTypes))
+	for _, item := range conversation.Team.AgentTypes {
+		agentType := strings.TrimSpace(item.Type)
+		if agentType == "" {
+			continue
+		}
+		config, err := manager.FindEnabled(ctx, agentType)
+		if err != nil {
+			continue
+		}
+		title := strings.TrimSpace(config.Name)
+		if title == "" {
+			title = agentType
+		}
+		lines = append(lines, fmt.Sprintf("- title=%s; position_type=%s; unique=%t; auto_join=%t", title, agentType, item.Unique, item.AutoJoin))
+	}
+	sort.Strings(lines)
+	if len(lines) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前团队没有可招聘岗位。"}, nil
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+}
+
+func renderEmployeePositionSummaries(employees []domain.Employee, include func(domain.Employee) bool) []string {
 	type positionSummary struct {
 		title string
 		role  domain.EmployeeRole
@@ -299,10 +329,7 @@ func (ListPositionsTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	summaries := map[string]positionSummary{}
 	for _, employee := range employees {
-		if employee.Status != domain.EmployeeStatusActive {
-			continue
-		}
-		if source.ID != "" && !canViewEmployee(source, employee) {
+		if !include(employee) {
 			continue
 		}
 		title := strings.TrimSpace(employee.Title)
@@ -321,10 +348,7 @@ func (ListPositionsTool) Execute(ctx context.Context, exec Execution) (domain.To
 		lines = append(lines, fmt.Sprintf("- title=%s; role=%s; count=%d", summary.title, summary.role, summary.count))
 	}
 	sort.Strings(lines)
-	if len(lines) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可查询的岗位。"}, nil
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
+	return lines
 }
 
 // ListEmployeesTool 列出当前 Agent 按公司权限可联系的员工。
@@ -353,7 +377,10 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	source, _ := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	source, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	if !ok {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 Agent 尚未绑定员工工号，不能查询员工。"}, nil
+	}
 	roleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "role"))
 	titleFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "title", "position"))
 	teamFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "team_name", "teamName"))
@@ -362,7 +389,7 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 		if employee.Status != domain.EmployeeStatusActive {
 			continue
 		}
-		if source.ID != "" && !canViewEmployee(source, employee) {
+		if !(permissions.CompanyRolePolicy{}).CanViewEmployee(source, employee) {
 			continue
 		}
 		if roleFilter != "" && normalizeEmployeeFilterLabel(string(employee.Role)) != roleFilter {
@@ -554,22 +581,6 @@ func currentEmployee(ctx context.Context, st store.Store, conversation domain.Co
 	return domain.Employee{}, false
 }
 
-func canViewEmployee(source domain.Employee, target domain.Employee) bool {
-	if source.ID == target.ID {
-		return true
-	}
-	switch source.Role {
-	case domain.EmployeeRoleChairman:
-		return true
-	case domain.EmployeeRoleExecutiveAssistant:
-		return true
-	case domain.EmployeeRoleTeamLeader:
-		return source.TeamID == target.TeamID || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
-	default:
-		return source.TeamID != "" && source.TeamID == target.TeamID
-	}
-}
-
 func findConversationAgent(agents []domain.ConversationAgent, value string) (domain.ConversationAgent, bool) {
 	value = strings.TrimSpace(value)
 	for _, agent := range agents {
@@ -580,15 +591,11 @@ func findConversationAgent(agents []domain.ConversationAgent, value string) (dom
 	return domain.ConversationAgent{}, false
 }
 
-func renderInvitedAgent(agent domain.ConversationAgent, alreadyInvited bool) string {
-	prefix := "已招聘 Agent"
-	if alreadyInvited {
-		prefix = "Agent 已在当前团队中"
-	}
+func renderRecruitedEmployee(agent domain.ConversationAgent) string {
 	lines := []string{
-		prefix,
+		"已招聘员工",
 		fmt.Sprintf("name: %s", agent.Name),
-		fmt.Sprintf("type: %s", agent.Type),
+		fmt.Sprintf("position_type: %s", agent.Type),
 	}
 	if strings.TrimSpace(agent.Description) != "" {
 		lines = append(lines, fmt.Sprintf("description: %s", agent.Description))
