@@ -730,6 +730,9 @@ function App() {
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
+  const [officeWorkspaceDialogOpen, setOfficeWorkspaceDialogOpen] = useState(false);
+  const [officeWorkspaceConfirmed, setOfficeWorkspaceConfirmed] = useState(false);
+  const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
@@ -750,6 +753,27 @@ function App() {
     [activeId, conversations],
   );
   const defaultConversationWorkspacePath = activeConversation?.workspacePath || conversationWorkspaceOptions[0]?.path || defaultWorkspacePath;
+
+  useEffect(() => {
+    if (officeWorkspacePath || !defaultConversationWorkspacePath) {
+      return;
+    }
+    setOfficeWorkspacePath(defaultConversationWorkspacePath);
+  }, [defaultConversationWorkspacePath, officeWorkspacePath]);
+
+  useEffect(() => {
+    if (!companySettings?.owner?.locked || companySettings.assistant?.generated || officeWorkspaceConfirmed) {
+      return;
+    }
+    setOfficeWorkspacePath((current) => current || defaultConversationWorkspacePath || defaultWorkspacePath);
+    setOfficeWorkspaceDialogOpen(true);
+  }, [
+    companySettings?.owner?.locked,
+    companySettings?.assistant?.generated,
+    defaultConversationWorkspacePath,
+    defaultWorkspacePath,
+    officeWorkspaceConfirmed,
+  ]);
 
   function rememberRunningRun(runId: string, agentId: string) {
     if (!runId || !agentId) {
@@ -992,10 +1016,17 @@ function App() {
     if (assistantGenerating) {
       return;
     }
+    const workspacePath = officeWorkspacePath.trim();
+    if (!workspacePath) {
+      setOfficeWorkspaceDialogOpen(true);
+      setError('请先选择董事长办公室的工作路径。');
+      return;
+    }
+    setOfficeWorkspaceConfirmed(true);
     setAssistantGenerating(true);
     setError(null);
     try {
-      const result = await generateAssistantProfile();
+      const result = await generateAssistantProfile(workspacePath);
       setCompanySettings(result.settings);
       await refreshConversations(result.conversation.id, { selectFallback: false });
       setActiveAgentId(selectConversationAgent(result.conversation.participants || [], result.conversation.participants?.[0]?.id || ''));
@@ -1030,6 +1061,9 @@ function App() {
         },
       });
       setCompanySettings(nextSettings);
+      setOfficeWorkspacePath((current) => current || defaultConversationWorkspacePath || defaultWorkspacePath);
+      setOfficeWorkspaceConfirmed(false);
+      setOfficeWorkspaceDialogOpen(true);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -1617,6 +1651,64 @@ function App() {
     </section>
   );
 
+  const officeWorkspaceDialog = officeWorkspaceDialogOpen && showAssistantActivation && (
+    <div className="modal-backdrop office-workspace-backdrop" role="presentation">
+      <section className="office-workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="office-workspace-title">
+        <div className="dialog-header">
+          <h2 id="office-workspace-title">设置董事长办公室路径</h2>
+        </div>
+        <div className="dialog-body office-workspace-dialog-body">
+          <strong>助理将在这里进行工作</strong>
+          <p>请选择一个项目或公司工作区目录。之后董事长助理读取项目说明、调用工具和执行命令时，会以这个目录作为办公室工作路径。</p>
+          <label>
+            <span>工作路径</span>
+            <div className="office-workspace-input">
+              <input
+                value={officeWorkspacePath}
+                onChange={(event) => setOfficeWorkspacePath(event.target.value)}
+                placeholder="/Users/xxx/projects/company-office"
+                autoComplete="off"
+              />
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={async () => {
+                  const path = await pickWorkspaceDirectory(officeWorkspacePath || defaultConversationWorkspacePath || undefined);
+                  if (path) setOfficeWorkspacePath(path);
+                }}
+              >
+                选择
+              </button>
+            </div>
+          </label>
+        </div>
+        <div className="dialog-actions">
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => setOfficeWorkspacePath(defaultConversationWorkspacePath || defaultWorkspacePath)}
+          >
+            使用默认
+          </button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              if (!officeWorkspacePath.trim()) {
+                setError('请先选择董事长办公室的工作路径。');
+                return;
+              }
+              setOfficeWorkspaceConfirmed(true);
+              setOfficeWorkspaceDialogOpen(false);
+            }}
+          >
+            确认路径
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+
   const appOverlays = (
     <>
       <NewConversationDialog
@@ -1639,13 +1731,14 @@ function App() {
                   ? '默认模型会生成一位随机性格的董事长助理，并创建董事长办公室会话。'
                   : '董事长助理需要在默认模型可用后生成。'}
               </p>
+              {officeWorkspaceConfirmed && officeWorkspacePath.trim() && <span>办公室路径：{officeWorkspacePath.trim()}</span>}
               {assistantGenerated && <span>{assistantName}：{assistantSummary}</span>}
             </div>
             <div className="assistant-activation-actions">
               {!modelConfigured ? (
                 <button type="button" onClick={() => openSettings('model')}>配置模型</button>
               ) : (
-                <button type="button" onClick={activateAssistant} disabled={assistantGenerating}>
+                <button type="button" onClick={officeWorkspaceConfirmed ? activateAssistant : () => setOfficeWorkspaceDialogOpen(true)} disabled={assistantGenerating}>
                   {assistantGenerating ? '生成中...' : '生成助理'}
                 </button>
               )}
@@ -1653,6 +1746,7 @@ function App() {
           </div>
         </section>
       )}
+      {officeWorkspaceDialog}
       {deleteTeamConfirmation && (
         <div
           className="modal-backdrop team-delete-backdrop"

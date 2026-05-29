@@ -406,6 +406,10 @@ body.resizing-sidebar {
   z-index: 40;
 }
 
+.office-workspace-backdrop {
+  z-index: 45;
+}
+
 .team-error-dialog {
   width: min(420px, 100%);
   max-height: min(520px, calc(100vh - 48px));
@@ -416,6 +420,20 @@ body.resizing-sidebar {
   border-radius: 6px;
   background: var(--pixel-paper);
   box-shadow: 6px 6px 0 var(--pixel-shadow);
+  animation: team-delete-pop 160ms ease-out;
+}
+
+.office-workspace-dialog {
+  width: min(560px, 100%);
+  max-height: min(620px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 4px solid #0b1119;
+  background: #f5e5c7;
+  box-shadow: 7px 7px 0 rgb(74 50 30 / 42%);
+  color: #17202c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   animation: team-delete-pop 160ms ease-out;
 }
 
@@ -448,6 +466,64 @@ body.resizing-sidebar {
   color: #66665f;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.office-workspace-dialog-body {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.office-workspace-dialog-body strong {
+  color: #17202c;
+  font-size: 16px;
+  font-weight: 950;
+  line-height: 1.35;
+}
+
+.office-workspace-dialog-body p {
+  margin: 0;
+  color: #5f5444;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+
+.office-workspace-dialog-body label {
+  display: grid;
+  gap: 6px;
+}
+
+.office-workspace-dialog-body label > span {
+  color: #3b2b16;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.office-workspace-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.office-workspace-input input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 3px solid #0b1119;
+  background: #fff8e8;
+  color: #17202c;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  outline: 0;
+  padding: 0 10px;
+  box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%);
+}
+
+.office-workspace-input input:focus {
+  background: #ffffff;
+  box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%), 0 0 0 3px rgb(240 180 70 / 28%);
 }
 
 @keyframes team-delete-pop {

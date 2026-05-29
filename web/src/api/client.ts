@@ -68,10 +68,10 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
   return payload.settings;
 }
 
-export async function generateAssistantProfile(): Promise<{ settings: CompanySettings; conversation: Conversation }> {
+export async function generateAssistantProfile(workspacePath: string): Promise<{ settings: CompanySettings; conversation: Conversation }> {
   return request<{ settings: CompanySettings; conversation: Conversation }>('/api/settings/company/assistant/generate', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ workspace_path: workspacePath }),
   });
 }
 

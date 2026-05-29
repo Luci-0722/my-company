@@ -131,8 +131,11 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	}
 	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
 	handler := server.Routes()
+	workspace := t.TempDir()
 
-	response := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{})
+	response := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{
+		"workspace_path": workspace,
+	})
 	if response.Code != http.StatusCreated {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
@@ -147,12 +150,17 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if body.Conversation.Kind != domain.ConversationKindCompany || len(body.Conversation.Participants) != 1 {
 		t.Fatalf("conversation = %#v", body.Conversation)
 	}
+	if body.Conversation.WorkspacePath != workspace {
+		t.Fatalf("workspace path = %q, want %q", body.Conversation.WorkspacePath, workspace)
+	}
 	assistant := body.Conversation.Participants[0]
 	if assistant.ID != "002" || assistant.Type != "002" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
 	}
 
-	second := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{})
+	second := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{
+		"workspace_path": workspace,
+	})
 	if second.Code != http.StatusOK {
 		t.Fatalf("second status = %d body=%s", second.Code, second.Body.String())
 	}

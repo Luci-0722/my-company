@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -80,6 +82,16 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request) {
+	var req generateAssistantRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspacePath, err := resolveOfficeWorkspacePath(req.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	settings, err := s.store.GetSettings(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -90,7 +102,7 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if settings.Company.Assistant.Generated {
-		conversation, _ := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant)
+		conversation, _ := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant, workspacePath)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"settings":     settings.Company,
 			"conversation": conversation,
@@ -119,7 +131,7 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	conversation, err := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant)
+	conversation, err := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant, workspacePath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -128,6 +140,25 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 		"settings":     settings.Company,
 		"conversation": conversation,
 	})
+}
+
+func resolveOfficeWorkspacePath(rawPath string) (string, error) {
+	path := strings.TrimSpace(rawPath)
+	if path == "" {
+		return "", fmt.Errorf("请选择董事长办公室的工作路径")
+	}
+	workspace, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("工作路径无法解析")
+	}
+	info, err := os.Stat(workspace)
+	if err != nil {
+		return "", fmt.Errorf("工作路径不存在或无法访问")
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("工作路径必须是文件夹")
+	}
+	return workspace, nil
 }
 
 func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
@@ -649,7 +680,7 @@ func fallbackAssistantProfile() domain.AssistantProfile {
 	}
 }
 
-func (s *Server) ensureAssistantConversation(ctx context.Context, assistant domain.AssistantProfile) (domain.Conversation, error) {
+func (s *Server) ensureAssistantConversation(ctx context.Context, assistant domain.AssistantProfile, workspacePath string) (domain.Conversation, error) {
 	conversations, err := s.store.ListConversations(ctx)
 	if err != nil {
 		return domain.Conversation{}, err
@@ -671,16 +702,18 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 			}
 		}
 	}
+	workspacePath = strings.TrimSpace(workspacePath)
 	now := time.Now().UTC()
 	name := strings.TrimSpace(assistant.Name)
 	if name == "" {
 		name = "董事长助理"
 	}
 	conversation := domain.Conversation{
-		ID:       domain.NewID("conv"),
-		Kind:     domain.ConversationKindCompany,
-		Title:    "董事长办公室",
-		ThreadID: domain.NewID("thread"),
+		ID:            domain.NewID("conv"),
+		Kind:          domain.ConversationKindCompany,
+		Title:         "董事长办公室",
+		ThreadID:      domain.NewID("thread"),
+		WorkspacePath: workspacePath,
 		Participants: []domain.ConversationAgent{{
 			ID:          assistantID,
 			Type:        assistantID,
