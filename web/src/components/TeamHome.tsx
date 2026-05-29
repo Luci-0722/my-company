@@ -58,7 +58,28 @@ function agentLabel(agent: ConversationAgent) {
 }
 
 function agentRole(agent: ConversationAgent) {
-  return agent.type?.trim() || '员工';
+  return agent.title?.trim() || agent.type?.trim() || '员工';
+}
+
+function employeeRoleLabel(role?: string) {
+  switch (role) {
+    case 'team_leader':
+      return '团队负责人';
+    case 'executive_assistant':
+      return '董事长助理';
+    case 'chairman':
+      return '董事长';
+    case 'employee':
+      return '普通员工';
+    default:
+      return '';
+  }
+}
+
+function agentMeta(agent: ConversationAgent) {
+  const role = employeeRoleLabel(agent.role);
+  const title = agentRole(agent);
+  return role ? `${title} / ${role}` : title;
 }
 
 function formatTokenCount(value: number) {
@@ -221,7 +242,7 @@ function OverviewTab({
                 <AgentAvatar agent={agent} officeIndex={index + 1} />
                 <div className="team-agent-name">
                   <strong>{agentLabel(agent)}</strong>
-                  <span>{agentRole(agent)}</span>
+                  <span>{agentMeta(agent)}</span>
                 </div>
                 <span className={`team-agent-state ${statusClass(state)}`}>{state}</span>
                 <div className="team-agent-task">{latestAgentTask(agent, items)}</div>
@@ -280,7 +301,7 @@ function ChatTab({
             <AgentAvatar agent={agent} officeIndex={index + 1} />
             <span>
               <strong>{agentLabel(agent)}</strong>
-              <em>{agentRole(agent)}</em>
+              <em>{agentMeta(agent)}</em>
             </span>
           </button>
         ))}
@@ -288,7 +309,7 @@ function ChatTab({
       <section className="team-chat-main">
         <header className="team-chat-header">
           <strong>{groupSelected ? '团队群聊' : activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
-          <span>{groupSelected ? `${agents.length} 位成员` : activeAgent ? agentRole(activeAgent) : '未选择员工'}</span>
+          <span>{groupSelected ? `${agents.length} 位成员` : activeAgent ? agentMeta(activeAgent) : '未选择员工'}</span>
         </header>
         <ChatTimeline
           agents={agents}

@@ -30,6 +30,7 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 		}
 		employee = assigned
 		participant.EmployeeID = string(employee.ID)
+		participant.Role = employee.Role
 		if err := st.CreateEmployee(ctx, employee); err != nil {
 			return conversation, err
 		}

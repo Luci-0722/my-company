@@ -97,6 +97,7 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 		}
 		employee.ID = employeeID
 		participant.EmployeeID = string(employee.ID)
+		participant.Role = employee.Role
 		conversation.Participants = append(conversation.Participants, participant)
 		return conversation, nil
 	}); err != nil {
@@ -576,6 +577,7 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 		return conversation, err
 	}
 	participant.EmployeeID = string(employee.ID)
+	participant.Role = employee.Role
 	conversation.Participants = []domain.ConversationAgent{participant}
 	if err := exec.Store.CreateEmployee(ctx, employee); err != nil {
 		return conversation, err

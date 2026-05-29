@@ -127,6 +127,8 @@ type ConversationAgent struct {
 	Name string `json:"name"`
 	// Title 是该实例在公司中的岗位，来源于岗位配置。
 	Title string `json:"title,omitempty"`
+	// Role 是该实例绑定员工的权限角色快照。
+	Role EmployeeRole `json:"role,omitempty"`
 	// Description 是该实例的能力说明。
 	Description string `json:"description,omitempty"`
 	// Appearance 是该实例在像素办公室里使用的形象。

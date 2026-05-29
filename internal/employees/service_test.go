@@ -34,6 +34,9 @@ func TestBindConversationParticipantsAssignsShortEmployeeIDs(t *testing.T) {
 	if updated.Participants[0].EmployeeID != "0001" || updated.Participants[1].EmployeeID != "0002" {
 		t.Fatalf("employee ids = %q, %q", updated.Participants[0].EmployeeID, updated.Participants[1].EmployeeID)
 	}
+	if updated.Participants[0].Role != domain.EmployeeRoleTeamLeader || updated.Participants[1].Role != domain.EmployeeRoleEmployee {
+		t.Fatalf("employee roles = %q, %q", updated.Participants[0].Role, updated.Participants[1].Role)
+	}
 }
 
 func TestChairmanEmployeeIDIsReserved(t *testing.T) {

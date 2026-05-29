@@ -56,6 +56,7 @@ export type ConversationAgent = {
   type: string;
   name: string;
   title?: string;
+  role?: string;
   description?: string;
   joinedAt: string;
   appearance?: string;
