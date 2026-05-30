@@ -319,6 +319,7 @@ export function PixelOfficeScene({
           <>
             <button type="button" onClick={() => onOpenConsoleTab('overview')}>
               <span>团队管理</span>
+              <em>概览 / 聊天 / 修改 / 终端 / 文件</em>
             </button>
           </>
         )}
