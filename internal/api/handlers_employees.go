@@ -132,7 +132,9 @@ func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id d
 }
 
 func protectedEmployeeRole(role domain.EmployeeRole) bool {
-	return role == domain.EmployeeRoleChairman || role == domain.EmployeeRoleExecutiveAssistant
+	return role == domain.EmployeeRoleChairman ||
+		role == domain.EmployeeRoleExecutiveAssistant ||
+		role == domain.EmployeeRoleTeamLeader
 }
 
 func employeeRoleName(role domain.EmployeeRole) string {
@@ -141,6 +143,8 @@ func employeeRoleName(role domain.EmployeeRole) string {
 		return "董事长"
 	case domain.EmployeeRoleExecutiveAssistant:
 		return "董事长助理"
+	case domain.EmployeeRoleTeamLeader:
+		return "团队负责人"
 	default:
 		return "该员工"
 	}

@@ -1172,6 +1172,43 @@ func TestFireEmployeeRejectsExecutiveAssistant(t *testing.T) {
 	}
 }
 
+func TestFireEmployeeRejectsTeamLeader(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	employee := domain.Employee{
+		ID:             "emp-leader",
+		AgentType:      "001",
+		ParticipantID:  "leader",
+		ConversationID: "conv-team",
+		TeamID:         "team",
+		TeamName:       "测试团队",
+		Name:           "团队负责人",
+		Title:          "团队负责人",
+		Role:           domain.EmployeeRoleTeamLeader,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodDelete, "/api/employees/emp-leader", map[string]any{})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("delete team leader status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "团队负责人不能被开除") {
+		t.Fatalf("delete team leader body = %s", response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-leader")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Status != domain.EmployeeStatusActive {
+		t.Fatalf("team leader status = %q, want active", reloaded.Status)
+	}
+}
+
 func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

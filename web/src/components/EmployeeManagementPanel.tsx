@@ -22,7 +22,7 @@ function employeeStatusLabel(status: string) {
 }
 
 function employeeCanBeDismissed(employee: Employee) {
-  return employee.role !== 'chairman' && employee.role !== 'executive_assistant';
+  return employee.role !== 'chairman' && employee.role !== 'executive_assistant' && employee.role !== 'team_leader';
 }
 
 function modelOptionValue(option: ModelOption) {
