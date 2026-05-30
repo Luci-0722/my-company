@@ -42,12 +42,13 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
 	}
 	events := bus.Events()
-	if len(events) != 1 || events[0].ConversationID != conversation.ID || events[0].Type != domain.EventAgentMessageDelivered {
+	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
+	if !ok || deliveredEvent.ConversationID != conversation.ID {
 		t.Fatalf("events = %#v", events)
 	}
-	payload, ok := events[0].Payload.(map[string]any)
+	payload, ok := deliveredEvent.Payload.(map[string]any)
 	if !ok || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" {
-		t.Fatalf("event payload = %#v", events[0].Payload)
+		t.Fatalf("event payload = %#v", deliveredEvent.Payload)
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
 		t.Fatalf("event metadata = %#v", payload["metadata"])
@@ -227,12 +228,13 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
+		deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
+		if !ok {
 			t.Fatalf("events for %s = %#v", run.ID, events)
 		}
-		payload, ok := events[0].Payload.(map[string]any)
+		payload, ok := deliveredEvent.Payload.(map[string]any)
 		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" || payload["fromAgentName"] != "路总" || payload["fromAgentRole"] != "董事长" {
-			t.Fatalf("payload = %#v", events[0].Payload)
+			t.Fatalf("payload = %#v", deliveredEvent.Payload)
 		}
 	}
 }
@@ -322,12 +324,13 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		}
 	}
 	events := bus.Events()
-	if len(events) != 1 || events[0].Type != domain.EventAgentMessageDelivered {
+	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
+	if !ok {
 		t.Fatalf("events = %#v", events)
 	}
-	payload, ok := events[0].Payload.(map[string]any)
+	payload, ok := deliveredEvent.Payload.(map[string]any)
 	if !ok || payload["scope"] != "group" || payload["groupMessageId"] != groupMessageID {
-		t.Fatalf("event payload = %#v", events[0].Payload)
+		t.Fatalf("event payload = %#v", deliveredEvent.Payload)
 	}
 	messageIDs, ok := payload["messageIds"].(map[string]any)
 	if !ok || messageIDs["general-1"] == "" || messageIDs["plan-1"] == "" {
@@ -358,17 +361,27 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 		t.Fatalf("messages = %#v", messages)
 	}
 	events := bus.Events()
-	if len(events) != 1 {
+	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
+	if !ok {
 		t.Fatalf("events = %#v", events)
 	}
-	payload, ok := events[0].Payload.(map[string]any)
+	payload, ok := deliveredEvent.Payload.(map[string]any)
 	if !ok || payload["scope"] != "company" || payload["toAgentId"] != "main-b" {
-		t.Fatalf("payload = %#v", events[0].Payload)
+		t.Fatalf("payload = %#v", deliveredEvent.Payload)
 	}
 	metadata, ok := payload["metadata"].(map[string]any)
 	if !ok || metadata["company_channel"] != true || metadata["source_employee_id"] != "emp-leader-a" || metadata["target_employee_id"] != "emp-leader-b" {
 		t.Fatalf("metadata = %#v", payload["metadata"])
 	}
+}
+
+func findGatewayEvent(events []domain.Event, eventType domain.EventType) (domain.Event, bool) {
+	for _, event := range events {
+		if event.Type == eventType {
+			return event, true
+		}
+	}
+	return domain.Event{}, false
 }
 
 func TestDeliverCompanyMessageToEmployeeBlocksEmployeeCrossTeam(t *testing.T) {

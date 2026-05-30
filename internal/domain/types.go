@@ -415,6 +415,8 @@ const (
 	EventRuntimeAutoCompactFailed EventType = "runtime.auto_compact_failed"
 	// EventAgentMessageDelivered 表示 MessageGateway 已投递 Agent 间消息通知。
 	EventAgentMessageDelivered EventType = "agent.message_delivered"
+	// EventMessageAdded 表示一条消息已经进入会话消息序列。
+	EventMessageAdded EventType = "message.added"
 	// EventRunRetrying 表示模型调用失败后准备重试。
 	EventRunRetrying EventType = "run.retrying"
 	// EventSelfReviewStarted 表示会话自审开始。

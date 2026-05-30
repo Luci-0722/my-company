@@ -433,6 +433,11 @@ func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation doma
 	if err := s.Store.AddMessage(ctx, message); err != nil {
 		return "", err
 	}
+	if isAgentMessageNotice(message) {
+		if err := s.publishMessageAdded(ctx, conversation.ID, runID, message); err != nil {
+			return "", err
+		}
+	}
 	if s.Runtime == nil {
 		return "", nil
 	}
@@ -468,12 +473,15 @@ func (s *Service) scheduleIdleInboxWake(conversation domain.Conversation, agentI
 		if len(messages) == 0 {
 			return
 		}
+		runID := domain.NewID("run")
 		for _, queued := range messages {
 			if err := s.Store.AddMessage(ctx, queued); err != nil {
 				return
 			}
+			if isAgentMessageNotice(queued) {
+				_ = s.publishMessageAdded(ctx, conversation.ID, runID, queued)
+			}
 		}
-		runID := domain.NewID("run")
 		input := runtime.RunInput{
 			RunID:              runID,
 			ConversationID:     conversation.ID,
@@ -487,6 +495,39 @@ func (s *Service) scheduleIdleInboxWake(conversation domain.Conversation, agentI
 		}
 		_, _ = s.Runtime.Run(ctx, input)
 	}()
+}
+
+func (s *Service) publishMessageAdded(ctx context.Context, conversationID domain.ID, runID domain.ID, message domain.Message) error {
+	event := domain.Event{
+		ID:             domain.NewID("evt"),
+		Type:           domain.EventMessageAdded,
+		RunID:          runID,
+		ConversationID: conversationID,
+		Payload: map[string]any{
+			"message": message,
+		},
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.Store.AppendEvent(ctx, event); err != nil {
+		return err
+	}
+	if s.Events != nil {
+		return s.Events.Publish(ctx, event)
+	}
+	return nil
+}
+
+func isAgentMessageNotice(message domain.Message) bool {
+	if len(message.Content) == 0 {
+		return false
+	}
+	var payload struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(message.Content[0].Text), &payload); err != nil {
+		return false
+	}
+	return payload.Type == "agent_message_notice"
 }
 
 func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, agentID string) bool {

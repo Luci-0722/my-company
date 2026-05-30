@@ -117,6 +117,10 @@ func agentEventPayload(event domain.Event) map[string]any {
 	case domain.EventFileChanged:
 		payload["changeType"] = "modified"
 		payload["summary"] = "文件已修改"
+	case domain.EventMessageAdded:
+		if message, ok := payload["message"].(domain.Message); ok {
+			payload["message"] = messagePayload(message)
+		}
 	case domain.EventRunFailed:
 		if _, ok := payload["error"]; !ok {
 			payload["error"] = "run failed"

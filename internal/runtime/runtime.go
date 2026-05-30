@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -711,8 +712,26 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
+		if isAgentMessageNotice(message) {
+			if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
+				return 0, err
+			}
+		}
 	}
 	return len(messages), nil
+}
+
+func isAgentMessageNotice(message domain.Message) bool {
+	if len(message.Content) == 0 {
+		return false
+	}
+	var payload struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(message.Content[0].Text), &payload); err != nil {
+		return false
+	}
+	return payload.Type == "agent_message_notice"
 }
 
 func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {

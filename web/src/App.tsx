@@ -246,20 +246,6 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
       runId: event.runId,
     });
   }
-  const noticeContents = event.noticeContents || {};
-  const messageIds = event.messageIds || {};
-  for (const targetAgentId of event.toAgentIds || []) {
-    const noticeContent = noticeContents[targetAgentId];
-    const content = noticeContent ? agentMessageNoticeText(noticeContent) || noticeContent : `${event.fromAgentName} 在群聊发送了一条消息。`;
-    out.push({
-      id: `group-notice-${messageIds[targetAgentId] || groupMessageId}-${targetAgentId}`,
-      kind: 'message',
-      role: 'system',
-      content,
-      agentId: targetAgentId,
-      runId: event.runId,
-    });
-  }
   return out;
 }
 
@@ -280,6 +266,13 @@ function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
     out.push(item);
   }
   return out;
+}
+
+function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
+  if (items.some((item) => item.id === message.id)) {
+    return items;
+  }
+  return appendMessageItem(items, message);
 }
 
 function assistantMessageId(runId: string) {
@@ -429,6 +422,7 @@ const RUN_EVENT_NAMES = [
   'tool.cancelled',
   'file.changed',
   'agent.message_delivered',
+  'message.added',
   'runtime.auto_compact_start',
   'runtime.auto_compact_done',
   'runtime.auto_compact_failed',
@@ -558,6 +552,9 @@ function replayConversation(
       if (item) {
         items.push(item);
       }
+      return;
+    }
+    if (event.type === 'message.added') {
       return;
     }
     if (event.type === 'run.failed') {
@@ -1337,6 +1334,11 @@ function App() {
           item,
         ];
       });
+      return;
+    }
+
+    if (event.type === 'message.added') {
+      setItems((current) => appendUniqueMessageItem(current, event.message));
       return;
     }
 
