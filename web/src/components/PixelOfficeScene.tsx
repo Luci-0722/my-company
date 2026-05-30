@@ -318,24 +318,7 @@ export function PixelOfficeScene({
         {officeKind !== 'company' && (
           <>
             <button type="button" onClick={() => onOpenConsoleTab('overview')}>
-              <span>项目概览</span>
-              <em>状态 / 成员 / Git</em>
-            </button>
-            <button type="button" onClick={() => onOpenConsoleTab('chat')}>
-              <span>团队聊天</span>
-              <em>员工头像 / 状态 / 消息</em>
-            </button>
-            <button type="button" onClick={() => onOpenConsoleTab('changes')}>
-              <span>文件修改</span>
-              <em>查看本轮改动</em>
-            </button>
-            <button type="button" onClick={() => onOpenConsoleTab('terminal')}>
-              <span>终端</span>
-              <em>运行项目命令</em>
-            </button>
-            <button type="button" onClick={() => onOpenConsoleTab('files')}>
-              <span>项目文件</span>
-              <em>浏览工作区</em>
+              <span>团队管理</span>
             </button>
           </>
         )}
