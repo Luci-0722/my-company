@@ -49,14 +49,14 @@
 
 ### 群聊可见
 - 需要让所有团队成员和用户看到的信息，必须发送到群聊。
-- 发送群聊消息时，调用 `send_message`，并将 `target_employee_name` 设为 `group`。
+- 发送群聊消息时，先用 `list_employees` 确认当前群聊的群号，再调用 `send_message`，将 `target_id` 填为该群号。
 
 ### 员工通知
-- 需要让某名员工知道信息时，必须调用 `send_message` 发送给该员工。
+- 需要让某名员工知道信息时，必须先用 `list_employees` 确认对方工号，再调用 `send_message`，将 `target_id` 填为该员工工号。
 - 如果没有调用 `send_message`，对方不会收到消息。
 
 ### 回复规则
-- 收到其他员工或群聊消息后，如需回复，必须调用 `send_message` 回复到对应目标。
+- 收到其他员工或群聊消息后，如需回复，必须调用 `send_message` 回复到对应 `target_id`。
 - 用户在群里发送的消息，需要在回复到群里，除非有些信息不想让其他员工看到。
 
 # 操作谨慎原则

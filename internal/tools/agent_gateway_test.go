@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,18 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
+
+func TestSendMessageSpecRequiresTargetIDAndContent(t *testing.T) {
+	spec := SendMessageTool{}.Spec()
+	required, ok := spec.Parameters["required"].([]string)
+	if !ok {
+		t.Fatalf("required schema = %#v", spec.Parameters["required"])
+	}
+	want := []string{"target_id", "content"}
+	if !reflect.DeepEqual(required, want) {
+		t.Fatalf("required = %#v, want %#v", required, want)
+	}
+}
 
 func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	ctx := context.Background()
@@ -49,7 +62,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"name=Main", "title=通用工程师"} {
+	for _, want := range []string{"target_id=group:", "type=group", "name=Main", "title=通用工程师"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
@@ -118,8 +131,8 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
 	conversation := testConversation(now, []domain.ConversationAgent{
-		{ID: "main", Type: "main", Name: "Main", JoinedAt: now},
-		{ID: "general-1", Type: "general", Name: "通用工程师", JoinedAt: now},
+		{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", JoinedAt: now},
+		{ID: "general-1", EmployeeID: "emp-general-1", Type: "general", Name: "通用工程师", JoinedAt: now},
 	})
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -173,9 +186,9 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		Store:              mem,
 	}
 	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
-		"target_employee_name": "通用工程师",
-		"content":              "看一下目录",
-		"need_reply":           true,
+		"target_id":  "emp-general-1",
+		"content":    "看一下目录",
+		"need_reply": true,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -259,10 +272,10 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 		RunID:              "run-1",
 		Store:              mem,
 	}
-	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
-		"target_employee_name": "group",
-		"content":              "大家看一下方案",
-		"need_reply":           true,
+	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send-group", SendMessageToolName, map[string]any{
+		"target_id":  groupTargetID(conversation.ID),
+		"content":    "大家看一下方案",
+		"need_reply": true,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +301,7 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 	}
 }
 
-func TestSendMessageRequiresRecruitedEmployee(t *testing.T) {
+func TestSendMessageRequiresTargetID(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -303,11 +316,10 @@ func TestSendMessageRequiresRecruitedEmployee(t *testing.T) {
 		Store:        mem,
 	}
 	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
-		"target_employee_name": "general",
-		"content":              "看一下这里",
+		"content": "看一下这里",
 	}))
-	if err == nil || !strings.Contains(err.Error(), "不在当前团队中") {
-		t.Fatalf("expected unrecruited target error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "target_id is required") {
+		t.Fatalf("expected target_id error, got %v", err)
 	}
 }
 
@@ -324,6 +336,9 @@ func TestSendMessageRoutesCompanyMessageByEmployeeIDAndName(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := mem.CreateEmployee(ctx, testEmployee("emp-main-a", "main-a", conversation.ID, "dev-a", "开发一组", "一组负责人", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main-b", "main-b", "conv-b", "dev-b", "开发二组", "二组负责人", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	var deliveredEmployeeID domain.ID
@@ -345,39 +360,15 @@ func TestSendMessageRoutesCompanyMessageByEmployeeIDAndName(t *testing.T) {
 		Store:        mem,
 	}
 	result, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send-company", SendMessageToolName, map[string]any{
-		"target_employee_id":   "emp-main-b",
-		"target_employee_name": "二组负责人",
-		"content":              "同步一下接口风险",
-		"need_reply":           true,
+		"target_id":  "emp-main-b",
+		"content":    "同步一下接口风险",
+		"need_reply": true,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if deliveredEmployeeID != "emp-main-b" || deliveredEmployeeName != "二组负责人" || !strings.Contains(result.Content, "run_id=run-target") {
 		t.Fatalf("result=%q deliveredEmployeeID=%s deliveredEmployeeName=%s", result.Content, deliveredEmployeeID, deliveredEmployeeName)
-	}
-}
-
-func TestSendMessageRequiresEmployeeNameWhenEmployeeIDProvided(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	now := time.Now().UTC()
-	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
-	if err := mem.CreateConversation(ctx, conversation); err != nil {
-		t.Fatal(err)
-	}
-	exec := Execution{
-		Conversation: conversation,
-		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
-		RunID:        "run-1",
-		Store:        mem,
-	}
-	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-send-id-only", SendMessageToolName, map[string]any{
-		"target_employee_id": "emp-main-b",
-		"content":            "同步一下接口风险",
-	}))
-	if err == nil || !strings.Contains(err.Error(), "target_employee_name is required") {
-		t.Fatalf("expected target_employee_name error, got %v", err)
 	}
 }
 
@@ -402,7 +393,7 @@ func TestSendMessageRejectsLegacyAgentTargetSchema(t *testing.T) {
 		"target_agent_name": "通用工程师",
 		"content":           "看一下这里",
 	}))
-	if err == nil || !strings.Contains(err.Error(), "target_employee_name or target_employee_id is required") {
+	if err == nil || !strings.Contains(err.Error(), "target_id is required") {
 		t.Fatalf("expected legacy schema rejection, got %v", err)
 	}
 }

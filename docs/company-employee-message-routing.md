@@ -56,11 +56,11 @@
 
 ## 公司消息路由
 
-`send_message` 新增 `target_employee_id` 和 `target_employee_name` 参数。两者必须同时填写，消息才会走公司级路由：
+`send_message` 使用统一的 `target_id` 参数。`target_id` 填员工工号时，消息走员工或公司级路由：
 
 1. 根据当前员工的 `employeeId` 找到发送方员工档案。
-2. 根据 `target_employee_id` 找到目标员工档案。
-3. 校验 `target_employee_name` 和员工档案姓名一致，避免只凭工号误投递。
+2. 根据 `target_id` 找到目标员工档案。
+3. 按员工档案和公司权限判断是否允许投递。
 4. 执行公司消息权限检查。
 5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标员工所在会话。
 
@@ -79,4 +79,4 @@
 - 董事长助理可以联系所有团队负责人。
 - 董事长可以联系任意员工。
 
-内置岗位默认都使用 `list_employees` 查询员工、使用 `send_message` 发送公司消息。旧的独立管理通道已删除。
+内置岗位默认都使用 `list_employees` 查询可发送目标、使用 `send_message` 发送员工或群聊消息。旧的独立管理通道已删除。

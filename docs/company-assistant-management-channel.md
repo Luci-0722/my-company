@@ -63,7 +63,7 @@ API：
 
 - `list_positions` 对董事长助理列出公司所有岗位和角色；对团队负责人列出当前团队可招聘岗位。
 - `list_employees role=team_leader` 列出当前公司里可联系的团队 leader，并返回姓名和工号。
-- `send_message` 通过 `target_employee_id` 和 `target_employee_name` 投递跨会话公司消息。
+- `send_message` 通过 `target_id` 投递消息；员工工号投递跨会话公司消息，群号投递群聊消息。
 - `read_message` 读取投递给当前员工的消息。
 
 `send_message` 公司路由权限规则：

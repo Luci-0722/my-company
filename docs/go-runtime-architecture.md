@@ -253,7 +253,7 @@ send_message
 read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前员工列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。员工需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一名新员工，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具通过 `target_employee_name` 按姓名给已加入员工发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_employee_name` 填为 `group` 发送到群聊；系统会向目标员工的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标员工可通过 `read_message` 读取完整消息。发送方身份由网关统一生成，并写入通知、事件和 `read_message` 输出，包含会话内 ID、工号、岗位类型、岗位名称、权限角色和团队信息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前员工列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。员工需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一名新员工，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可发送消息的目标，同团队成员查询也走员工目录，并包含当前群聊的群号。`send_message` 统一通过 `target_id` 发送消息：员工工号投递到员工，群号投递到当前会话群聊。系统会向目标员工的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标员工可通过 `read_message` 读取完整消息。发送方身份由网关统一生成，并写入通知、事件和 `read_message` 输出，包含会话内 ID、工号、岗位类型、岗位名称、权限角色和团队信息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 
@@ -288,7 +288,7 @@ AgentPermissions {
 - 招聘时必须检查 `allowedRecruitTypes`、会话最大成员数和单 Agent 最大招聘数。
 - Agent 只能给认识的人发消息，除非 `canMessageUnknownAgents=true`。
 - 每次招聘新成员时，必须给被招聘参与者写入一条 system message，说明招聘者和当前会话姓名。
-- `send_message` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标；`target_employee_name=group` 表示发送到群聊。
+- `send_message` 必须拒绝自发消息、拒绝不存在的目标、拒绝没有关系权限的目标；群聊使用 `list_employees` 返回的群号作为 `target_id`。
 - 为防止爆发，gateway 还需要限制单个 run 的招聘次数、发消息次数和同一 causation 链的最大转发深度。
 
 前端人才配置页后续需要增加“会话权限”配置区，和工具、Skill、MCP 配置并列：是否允许招聘、可招聘人才类型、是否允许给认识成员发消息、是否允许给陌生成员发消息、最大招聘数等。
