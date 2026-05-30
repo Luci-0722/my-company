@@ -771,6 +771,7 @@ function App() {
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const activeAgentIdRef = useRef<string>('');
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -899,14 +900,40 @@ function App() {
     }
   }
 
-  function markConversationRead(conversationId: string) {
-    markNoticeTargetRead({ conversationId }).catch(() => undefined);
+  function markConversationTargetRead(conversationId: string, targetId: string) {
+    if (!conversationId || !targetId) {
+      return;
+    }
+    if (targetId === GROUP_CHAT_ID) {
+      markNoticeTargetRead({
+        conversationId,
+        targetType: 'group',
+        targetId: GROUP_CHAT_ID,
+      }).catch(() => undefined);
+      return;
+    }
+    markNoticeTargetRead({
+      conversationId,
+      targetType: 'agent',
+      targetId,
+      agentId: targetId,
+    }).catch(() => undefined);
   }
 
-  function markActiveConversationReadSoon(conversationId: string) {
+  function markTargetReadIfOpenSoon(conversationId: string, targetType: MessageNoticeTargetType, targetId: string) {
+    if (!conversationId || !targetId) {
+      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      return;
+    }
     window.setTimeout(() => {
-      if (activeIdRef.current === conversationId) {
-        markConversationRead(conversationId);
+      const selectedTargetId = activeAgentIdRef.current;
+      const targetOpen = targetType === 'group'
+        ? selectedTargetId === GROUP_CHAT_ID
+        : selectedTargetId === targetId;
+      if (activeIdRef.current === conversationId && targetOpen) {
+        markNoticeTargetRead({ conversationId, targetType, targetId }).catch(() => undefined);
+      } else {
+        refreshMessageNotices().catch(() => undefined);
       }
     }, 120);
   }
@@ -1010,6 +1037,10 @@ function App() {
       localStorage.removeItem('activeConversationId');
     }
   }, [activeId]);
+
+  useEffect(() => {
+    activeAgentIdRef.current = activeAgentId;
+  }, [activeAgentId]);
 
   useEffect(() => {
     if (!activeId) {
@@ -1150,11 +1181,10 @@ function App() {
     if (conversationId === activeId) {
       if (preferredAgentId) {
         setActiveAgentId(preferredAgentId);
+        markConversationTargetRead(conversationId, preferredAgentId);
       }
-      markConversationRead(conversationId);
       return;
     }
-    markConversationRead(conversationId);
     pendingAgentSelection.current = preferredAgentId || null;
     activeIdRef.current = conversationId;
     eventSource.current?.close();
@@ -1331,15 +1361,15 @@ function App() {
       clearAssistantItemId(event.runId);
       if (event.scope === GROUP_CHAT_ID) {
         if (conversationId && activeIdRef.current === conversationId) {
-          markActiveConversationReadSoon(conversationId);
+          markTargetReadIfOpenSoon(conversationId, 'group', GROUP_CHAT_ID);
         } else {
           window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
         }
         setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
         return;
       }
-      if (conversationId && activeIdRef.current === conversationId) {
-        markActiveConversationReadSoon(conversationId);
+      if (conversationId && activeIdRef.current === conversationId && event.toAgentId) {
+        markTargetReadIfOpenSoon(conversationId, 'agent', event.toAgentId);
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       }
@@ -1438,7 +1468,7 @@ function App() {
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
       ]);
       if (conversationId && activeIdRef.current === conversationId) {
-        markActiveConversationReadSoon(conversationId);
+        markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       }
@@ -1456,7 +1486,7 @@ function App() {
       }
       refreshConversations().catch(() => undefined);
       if (conversationId && activeIdRef.current === conversationId) {
-        markActiveConversationReadSoon(conversationId);
+        markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       }
@@ -1605,7 +1635,7 @@ function App() {
     if (!activeId || !agentSelectValue) {
       return;
     }
-    markConversationRead(activeId);
+    markConversationTargetRead(activeId, agentSelectValue);
   }, [activeId, agentSelectValue]);
   const visibleItems = useMemo(
     () => items.filter((item) => {
@@ -1661,7 +1691,7 @@ function App() {
   function selectOfficeAgent(agentId: string) {
     setActiveAgentId(agentId);
     if (activeId) {
-      markConversationRead(activeId);
+      markConversationTargetRead(activeId, agentId);
     }
   }
 
@@ -2062,7 +2092,7 @@ function App() {
         onSelectAgent={(agentId) => {
           setActiveAgentId(agentId);
           if (activeId) {
-            markConversationRead(activeId);
+            markConversationTargetRead(activeId, agentId);
           }
         }}
         onEnterOffice={() => setSessionView('office')}
