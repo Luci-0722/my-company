@@ -7,6 +7,17 @@ import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, I
 
 export type { SettingsTab } from './settings/types';
 
+const COMPANY_OFFICE_TEAM_ID = 'company_office';
+
+function editableTeams(settings: TeamSettings) {
+  return settings.items.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID);
+}
+
+function firstEditableTeamId(settings: TeamSettings) {
+  const teams = editableTeams(settings);
+  return teams.find((team) => team.id === settings.defaultTeamId)?.id || teams[0]?.id || '';
+}
+
 type Props = {
   chatFontSize: number;
   onChatFontSizeChange: (size: number) => void;
@@ -383,7 +394,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         const normalized = normalizeTeamSettings(settings);
         setTeamSettings(normalized);
         savedTeamRef.current = JSON.stringify(normalized);
-        setActiveTeamId(normalized.defaultTeamId || normalized.items[0]?.id || '');
+        setActiveTeamId(firstEditableTeamId(normalized));
       })
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
@@ -775,7 +786,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function activeTeam() {
-    return teamSettings.items.find((team) => team.id === activeTeamId) ?? teamSettings.items[0];
+    const teams = editableTeams(teamSettings);
+    return teams.find((team) => team.id === activeTeamId) ?? teams[0];
   }
 
   function nextTeamId(base: string) {
@@ -841,9 +853,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         return current;
       }
       if (activeTeamId === id) {
-        setActiveTeamId(next[0].id);
+        setActiveTeamId(firstEditableTeamId({ ...current, items: next }));
       }
-      const defaultTeamId = current.defaultTeamId === id ? next[0].id : current.defaultTeamId;
+      const defaultTeamId = current.defaultTeamId === id ? firstEditableTeamId({ ...current, items: next }) || next[0].id : current.defaultTeamId;
       return { ...current, defaultTeamId, items: next };
     });
   }
@@ -903,7 +915,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
       setTeamSettings(settings);
       savedTeamRef.current = JSON.stringify(settings);
-      setActiveTeamId(settings.items.some((team) => team.id === activeTeamId) ? activeTeamId : settings.defaultTeamId || settings.items[0]?.id || '');
+      const editable = editableTeams(settings);
+      setActiveTeamId(editable.some((team) => team.id === activeTeamId) ? activeTeamId : firstEditableTeamId(settings));
       onTeamsSaved(settings);
       setMessage('团队模版设置已保存');
     } catch (caught) {
@@ -995,6 +1008,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   const activeMcp = activeMcpServer();
   const activeAgentConfig = activeAgent();
+  const editableTeamItems = editableTeams(teamSettings);
   const activeTeamConfig = activeTeam();
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
   const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
@@ -1542,7 +1556,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                 <div className="provider-settings-layout">
                   <div className="provider-list">
-                    {teamSettings.items.map((team) => (
+                    {editableTeamItems.map((team) => (
                       <div
                         className={team.id === activeTeamConfig?.id ? 'provider-item active' : 'provider-item'}
                         key={team.id}
@@ -1562,7 +1576,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           className="provider-delete-button"
                           type="button"
                           onClick={() => setDeleteConfirmation({ kind: 'team', id: team.id, name: team.name })}
-                          disabled={teamSettings.items.length <= 1}
+                          disabled={editableTeamItems.length <= 1}
                           aria-label={`删除团队模版 ${team.name}`}
                           title="删除团队模版"
                         >
