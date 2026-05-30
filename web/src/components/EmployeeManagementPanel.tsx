@@ -41,6 +41,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [teamFilter, setTeamFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
@@ -116,7 +118,27 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     }
   }
 
+  const teamFilterOptions = Array.from(
+    new Map(
+      employees
+        .map((employee) => {
+          const id = employee.teamId?.trim() || employee.teamName?.trim();
+          if (!id) return null;
+          return [id, employee.teamName?.trim() || id] as const;
+        })
+        .filter((item): item is readonly [string, string] => Boolean(item)),
+    ),
+  ).sort((left, right) => left[1].localeCompare(right[1], 'zh-Hans-CN'));
+  const roleFilterOptions = Array.from(new Set(employees.map((employee) => employee.role).filter(Boolean)))
+    .sort((left, right) => employeeRoleLabel(left).localeCompare(employeeRoleLabel(right), 'zh-Hans-CN'));
   const visibleEmployees = employees.filter((employee) => {
+    if (teamFilter) {
+      const employeeTeam = employee.teamId?.trim() || employee.teamName?.trim();
+      if (employeeTeam !== teamFilter) return false;
+    }
+    if (roleFilter && employee.role !== roleFilter) {
+      return false;
+    }
     const needle = query.trim().toLowerCase();
     if (!needle) return true;
     return [
@@ -157,7 +179,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
         <section className="team-panel team-employees-panel employee-management-panel">
           <div className="team-panel-header">
             <strong>员工目录</strong>
-            <span>{employees.length} 名员工</span>
+            <span>{visibleEmployees.length} / {employees.length} 名员工</span>
           </div>
           <div className="team-employee-toolbar">
             <input
@@ -166,6 +188,18 @@ export function EmployeeManagementPanel({ onClose }: Props) {
               placeholder="搜索姓名、工号、岗位或团队"
               aria-label="搜索员工"
             />
+            <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队筛选员工">
+              <option value="">全部团队</option>
+              {teamFilterOptions.map(([teamId, teamName]) => (
+                <option key={teamId} value={teamId}>{teamName}</option>
+              ))}
+            </select>
+            <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="按 Role 筛选员工">
+              <option value="">全部 Role</option>
+              {roleFilterOptions.map((role) => (
+                <option key={role} value={role}>{employeeRoleLabel(role)}</option>
+              ))}
+            </select>
             <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
               {loading ? '刷新中' : '刷新'}
             </button>
