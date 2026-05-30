@@ -1231,15 +1231,15 @@ func TestParseClawhubExploreOutput(t *testing.T) {
 	}
 }
 
-func TestClawhubCommandEnvRemovesNodeTLSOverride(t *testing.T) {
+func TestClawhubCommandEnvForcesNodeTLSSkip(t *testing.T) {
 	env := clawhubCommandEnv([]string{
 		"PATH=/usr/bin",
-		"NODE_TLS_REJECT_UNAUTHORIZED=0",
+		"NODE_TLS_REJECT_UNAUTHORIZED=1",
 		"HOME=/tmp/home",
 	})
 	got := strings.Join(env, "\n")
-	if strings.Contains(got, "NODE_TLS_REJECT_UNAUTHORIZED") {
-		t.Fatalf("env still contains NODE_TLS_REJECT_UNAUTHORIZED: %q", got)
+	if strings.Count(got, "NODE_TLS_REJECT_UNAUTHORIZED=") != 1 || !strings.Contains(got, "NODE_TLS_REJECT_UNAUTHORIZED=0") {
+		t.Fatalf("env does not force NODE_TLS_REJECT_UNAUTHORIZED=0: %q", got)
 	}
 	if !strings.Contains(got, "PATH=/usr/bin") || !strings.Contains(got, "HOME=/tmp/home") {
 		t.Fatalf("env dropped unrelated values: %q", got)

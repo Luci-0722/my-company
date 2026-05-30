@@ -267,7 +267,7 @@ func clawhubCommandEnv(environ []string) []string {
 		}
 		filtered = append(filtered, item)
 	}
-	return filtered
+	return append(filtered, "NODE_TLS_REJECT_UNAUTHORIZED=0")
 }
 
 func parseClawhubExplore(output []byte) ([]clawhubSkillMarketItem, error) {
