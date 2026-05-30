@@ -816,12 +816,25 @@
   color: #3b2b16;
 }
 
-.pixel-office-control-dock .notice-badge,
 .pixel-office-team-group-items .notice-badge,
 .pixel-office-company-directory .notice-badge {
   position: absolute;
   top: -7px;
   right: -7px;
+  display: inline-grid;
+  min-width: 18px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pixel-office-control-dock .notice-badge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
   display: inline-grid;
   min-width: 18px;
   color: #ffffff;
