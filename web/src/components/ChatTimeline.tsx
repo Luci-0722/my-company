@@ -93,6 +93,8 @@ function canMergeAssistantMessage(left: TimelineItem | undefined, right: Timelin
     right?.kind === 'message' &&
     left.role === 'assistant' &&
     right.role === 'assistant' &&
+    !left.id.startsWith('group-message-') &&
+    !right.id.startsWith('group-message-') &&
     left.runId &&
     left.runId === right.runId &&
     left.agentId === right.agentId &&
