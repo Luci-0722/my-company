@@ -223,7 +223,9 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
 
-	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{})
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title": "测试团队",
+	})
 	if created.Code != http.StatusOK {
 		t.Fatalf("create compat conversation status = %d", created.Code)
 	}
@@ -313,6 +315,40 @@ func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *test
 	})
 	if otherWorkspace.Code != http.StatusOK {
 		t.Fatalf("other workspace create status = %d body=%s", otherWorkspace.Code, otherWorkspace.Body.String())
+	}
+}
+
+func TestCompatCreateConversationRequiresTeamName(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "  ",
+		"workspace_path": t.TempDir(),
+		"team_id":        "team",
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "请输入团队名称") {
+		t.Fatalf("body = %s, want team name required message", response.Body.String())
+	}
+}
+
+func TestCompatCreateConversationRejectsCompanyOfficeTemplate(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "新项目团队",
+		"workspace_path": t.TempDir(),
+		"team_id":        "company_office",
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "创建团队不能选择董事长办公室模版") {
+		t.Fatalf("body = %s, want company office template rejected message", response.Body.String())
 	}
 }
 
@@ -433,6 +469,7 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "权限测试团队",
 		"workspace_path": t.TempDir(),
 	})
 	var createdBody struct {
@@ -480,7 +517,9 @@ func TestCompatMessageStartedRunCanBeCancelled(t *testing.T) {
 	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
 	handler := server.Routes()
 
-	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{})
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title": "取消测试团队",
+	})
 	var createdBody struct {
 		Conversation map[string]any `json:"conversation"`
 	}
@@ -1099,6 +1138,7 @@ description: 只读探索代码库。
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "工具测试团队",
 		"team_id":        "team",
 		"workspace_path": workspace,
 	})
@@ -1107,6 +1147,7 @@ description: 只读探索代码库。
 	}
 
 	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "缺失模板团队",
 		"team_id":        "missing",
 		"workspace_path": workspace,
 	})
@@ -1121,6 +1162,7 @@ func TestCompatWorkspaceOptions(t *testing.T) {
 	workspace := t.TempDir()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "工作区测试团队",
 		"workspace_path": workspace,
 	})
 	if created.Code != http.StatusOK {

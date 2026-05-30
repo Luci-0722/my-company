@@ -39,10 +39,23 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	teamName, err := validateCreateConversationTeamName(req.Title)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := validateCreateConversationTeamTemplate(req.TeamID); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	workspacePath := defaultString(req.WorkspacePath, ".")
 	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Team: %s", req.TeamID))
+		return
+	}
+	if err := validateCreateConversationTeamTemplate(teamConfig.ID); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	now := time.Now().UTC()
@@ -52,7 +65,6 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	teamName := requestedConversationTeamName(conversationTeam, req.Title)
 	if err := s.ensureUniqueConversationTeamName(r.Context(), workspacePath, teamName, ""); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errDuplicateTeamName) {

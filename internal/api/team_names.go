@@ -10,13 +10,22 @@ import (
 )
 
 var errDuplicateTeamName = errors.New("团队名称已存在")
+var errTeamNameRequired = errors.New("请输入团队名称")
+var errCompanyOfficeTemplateForbidden = errors.New("创建团队不能选择董事长办公室模版")
 
-func requestedConversationTeamName(team domain.ConversationTeam, requestedName string) string {
+func validateCreateConversationTeamName(requestedName string) (string, error) {
 	name := strings.TrimSpace(requestedName)
-	if name != "" {
-		return name
+	if name == "" {
+		return "", errTeamNameRequired
 	}
-	return strings.TrimSpace(team.Name)
+	return name, nil
+}
+
+func validateCreateConversationTeamTemplate(teamID string) error {
+	if strings.TrimSpace(teamID) == companyOfficeTeamID {
+		return errCompanyOfficeTemplateForbidden
+	}
+	return nil
 }
 
 func (s *Server) ensureUniqueConversationTeamName(ctx context.Context, workspacePath string, teamName string, excludeID domain.ID) error {

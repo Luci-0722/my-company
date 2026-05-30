@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TeamConfig, WorkspaceOption } from '../types/events';
 
+const COMPANY_OFFICE_TEAM_ID = 'company_office';
+
 type Props = {
   open: boolean;
   workspaceOptions: WorkspaceOption[];
@@ -28,11 +30,15 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
     if (open) {
       setTeamName('');
       setWorkspacePath(defaultWorkspacePath);
-      setTeamId(defaultTeamId || teams[0]?.id || '');
+      const availableTeams = teams.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID);
+      const initialTeamId = availableTeams.some((team) => team.id === defaultTeamId) ? defaultTeamId : availableTeams[0]?.id || '';
+      setTeamId(initialTeamId);
       setPickError(null);
       setPicking(false);
     }
   }, [defaultTeamId, defaultWorkspacePath, open, teams]);
+
+  const availableTeams = useMemo(() => teams.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID), [teams]);
 
   const normalizedOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -51,8 +57,9 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
 
   const selectedPath = workspacePath.trim();
   const selectedTeamName = teamName.trim();
-  const selectedTeamId = teamId.trim() || defaultTeamId || teams[0]?.id || '';
-  const canCreate = selectedPath.length > 0 && selectedTeamId.length > 0;
+  const defaultAvailableTeamId = availableTeams.some((team) => team.id === defaultTeamId) ? defaultTeamId : availableTeams[0]?.id || '';
+  const selectedTeamId = availableTeams.some((team) => team.id === teamId.trim()) ? teamId.trim() : defaultAvailableTeamId;
+  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && selectedTeamId.length > 0;
 
   async function chooseDirectory() {
     setPicking(true);
@@ -100,6 +107,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
               placeholder="例如：AI 产品团队"
               maxLength={80}
               autoFocus
+              required
             />
           </section>
           <section className="project-section">
@@ -108,10 +116,12 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
               id="conversation-team"
               value={selectedTeamId}
               onChange={(event) => setTeamId(event.target.value)}
+              disabled={availableTeams.length === 0}
             >
-              {teams.map((team) => (
+              {availableTeams.map((team) => (
                 <option key={team.id} value={team.id}>{team.name}</option>
               ))}
+              {availableTeams.length === 0 && <option value="">暂无可用团队模版</option>}
             </select>
           </section>
           <section className="project-section">
