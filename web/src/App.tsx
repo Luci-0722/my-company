@@ -894,13 +894,11 @@ function App() {
   }
 
   function markActiveConversationReadSoon(conversationId: string) {
-    for (const delay of [120, 500, 1200]) {
-      window.setTimeout(() => {
-        if (activeIdRef.current === conversationId) {
-          markConversationRead(conversationId);
-        }
-      }, delay);
-    }
+    window.setTimeout(() => {
+      if (activeIdRef.current === conversationId) {
+        markConversationRead(conversationId);
+      }
+    }, 120);
   }
 
   useEffect(() => {
@@ -1575,12 +1573,6 @@ function App() {
     }
     markConversationRead(activeId);
   }, [activeId, agentSelectValue]);
-  useEffect(() => {
-    if (!activeId || !messageNoticeSummary?.byConversation?.[activeId]) {
-      return;
-    }
-    markConversationRead(activeId);
-  }, [activeId, messageNoticeSummary]);
   const visibleItems = useMemo(
     () => items.filter((item) => {
       if (agentSelectValue === GROUP_CHAT_ID) {
