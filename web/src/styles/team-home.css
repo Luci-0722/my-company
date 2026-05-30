@@ -1131,6 +1131,7 @@
 .team-file-preview-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-flow: row nowrap;
   gap: 7px;
 }
 

@@ -408,10 +408,14 @@ body.resizing-sidebar {
 
 .office-workspace-backdrop {
   z-index: 45;
+  align-items: center;
+  justify-items: center;
 }
 
 .onboarding-model-backdrop {
   z-index: 46;
+  align-items: center;
+  justify-items: center;
 }
 
 .team-error-dialog {

@@ -84,6 +84,48 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	}
 }
 
+func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	if err := mem.CreateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan runtime.RunInput, 1)
+	service.StartRun = func(_ domain.ID, input runtime.RunInput) {
+		started <- input
+	}
+
+	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runID != "" {
+		t.Fatalf("running agent should queue message first: %s", runID)
+	}
+	if err := mem.UpdateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunCompleted}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case input := <-started:
+		if input.AgentID != "general-1" || input.MessageID == "" {
+			t.Fatalf("started input = %#v", input)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("queued inbox message did not wake idle agent")
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].AgentID != "general-1" {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
 func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
