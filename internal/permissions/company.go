@@ -101,7 +101,7 @@ func (CompanyRolePolicy) CanRecruitInTeam(source domain.Employee, team domain.Co
 }
 
 func sameEmployeeTeam(left domain.Employee, right domain.Employee) bool {
-	return strings.TrimSpace(left.TeamID) != "" && left.TeamID == right.TeamID
+	return left.ConversationID != "" && left.ConversationID == right.ConversationID
 }
 
 func findRecruitablePosition(agentTypes []domain.TeamAgentConfig, positionType string) (domain.TeamAgentConfig, bool) {

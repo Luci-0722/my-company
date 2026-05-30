@@ -455,6 +455,44 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 	}
 }
 
+func TestListEmployeesEmployeeCannotSeeSameTemplateOtherConversation(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "general", Name: "一组员工", JoinedAt: now},
+	})
+	conversation.ID = "conv-a"
+	conversation.Team.ID = "dev"
+	conversation.Team.Name = "开发一组"
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		testEmployee("emp-worker-a", "worker-a", "conv-a", "dev", "开发一组", "一组员工", "员工", domain.EmployeeRoleEmployee),
+		testEmployee("emp-worker-b", "worker-b", "conv-b", "dev", "开发二组", "二组员工", "员工", domain.EmployeeRoleEmployee),
+	} {
+		employee.CreatedAt = now
+		employee.UpdatedAt = now
+		if err := mem.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "worker-a", Name: "一组员工"},
+		RunID:        "run-worker-a",
+		Store:        mem,
+	}
+	result, err := ListEmployeesTool{}.Execute(ctx, withCall(exec, "call-list-employees", ListEmployeesToolName, map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(result.Content, "二组员工") || strings.Contains(result.Content, "conv-b") {
+		t.Fatalf("same template employees should not be visible across conversations: %q", result.Content)
+	}
+}
+
 func TestListPositionsAssistantSeesCompanyEmployeePositions(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
