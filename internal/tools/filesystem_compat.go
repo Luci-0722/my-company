@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"hash/fnv"
 	"io"
 	"os"
 	"os/exec"
@@ -39,11 +38,10 @@ func (ReadTool) Spec() Spec {
 		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"file_path":    map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
-			"offset":       map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
-			"limit":        map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
-			"include_refs": map[string]any{"type": "boolean", "description": "是否在行号后包含内容哈希引用，供 edit 的 line_ref 使用。默认 false。"},
-		}, []string{"file_path"}),
+				"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+				"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
+				"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+			}, []string{"file_path"}),
 	}
 }
 
@@ -57,7 +55,6 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		stringArg(exec.Call.Arguments, "file_path"),
 		intArg(exec.Call.Arguments, "offset", 1),
 		intArg(exec.Call.Arguments, "limit", 2000),
-		boolArg(exec.Call.Arguments, "include_refs"),
 	)
 	if err != nil {
 		return domain.ToolResult{}, err
@@ -89,24 +86,27 @@ func (WriteTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult
 	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "file_path"), stringArg(exec.Call.Arguments, "content"))
 }
 
-// EditTool 基于行引用（line_ref）编辑文本文件。
+// EditTool 基于 Search/Replace 模式编辑文本文件。支持4层降级匹配和行号定位。
 type EditTool struct{}
 
 // Spec 返回工具规格。
 func (EditTool) Spec() Spec {
 	return Spec{
 		Name:           "edit",
-		Description:    "基于行引用编辑工作区内文本文件。line_ref 来自 read 工具输出的行前缀，格式为 '行号:内容哈希'。",
+		Description:    "在文件中查找 old_string 并替换为 new_string。支持精确/自动降级匹配和行号定位。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径。"},
-			"line_ref":  map[string]any{"type": "string", "description": "行引用，格式为 '行号:内容哈希'（单行）或 '起始行:起始哈希-结束行:结束哈希'（范围）。哈希值来自 read 工具输出的行前缀。"},
-			"new_text":  map[string]any{"type": "string", "description": "替换后的文本，可包含多行。"},
-		}, []string{"file_path", "line_ref", "new_text"}),
+			"file_path":  map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"old_string": map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
+			"new_string": map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
+			"line_number": map[string]any{"type": "integer", "description": "（可选，从1开始）目标行号。匹配到多处时用此精确定位。多行 old_string 指第一行。传了则必须校验，不符则报错。"},
+			"replace_all": map[string]any{"type": "boolean", "description": "替换所有匹配。L3/L4降级匹配时禁用。", "default": false},
+			"match_mode":  map[string]any{"type": "string", "enum": []any{"auto", "exact"}, "description": "'auto'=先精确后自动降级（默认）；'exact'=只精确匹配。", "default": "auto"},
+		}, []string{"file_path", "old_string"}),
 	}
 }
 
-// Execute 执行工具。
+// Execute 执行编辑操作。
 func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
@@ -115,104 +115,351 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	lineRef := stringArg(exec.Call.Arguments, "line_ref")
-	if lineRef == "" {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "line_ref 不能为空", IsError: true}, nil
+	oldString := stringArg(exec.Call.Arguments, "old_string")
+	if oldString == "" {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "old_string 不能为空", IsError: true}, nil
 	}
-	newText := stringArg(exec.Call.Arguments, "new_text")
-	return editByLineRef(exec.Call.ID, exec.Call.Name, target, lineRef, newText)
+	newString := stringArg(exec.Call.Arguments, "new_string")
+	lineNumber := intArg(exec.Call.Arguments, "line_number", 0)
+	replaceAll := boolArg(exec.Call.Arguments, "replace_all")
+	matchMode := stringArg(exec.Call.Arguments, "match_mode")
+	if matchMode == "" {
+		matchMode = "auto"
+	}
+	return editBySearchReplace(exec.Call.ID, exec.Call.Name, target, oldString, newString, lineNumber, replaceAll, matchMode)
 }
 
-func editByLineRef(callID domain.ID, callName string, target string, lineRef string, newText string) (domain.ToolResult, error) {
-	rangeParts := strings.SplitN(lineRef, "-", 2)
-	startPart := rangeParts[0]
-	endPart := startPart
-	if len(rangeParts) == 2 {
-		endPart = rangeParts[1]
+// 匹配层级
+type matchLevel int
+
+const (
+	matchLevelExact   matchLevel = 1
+	matchLevelTrimmed matchLevel = 2
+	matchLevelQuotes  matchLevel = 3
+	matchLevelIndent  matchLevel = 4
+)
+
+func (l matchLevel) String() string {
+	switch l {
+	case matchLevelExact:
+		return "精确匹配"
+	case matchLevelTrimmed:
+		return "L2行尾空白归一"
+	case matchLevelQuotes:
+		return "L3引号归一"
+	case matchLevelIndent:
+		return "L4缩进去敏感"
+	default:
+		return "未知"
+	}
+}
+
+// 文件级并发锁
+var editFileMu sync.Map
+
+func acquireEditLock(path string, timeout time.Duration) (func(), error) {
+	v, _ := editFileMu.LoadOrStore(path, &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	acquired := make(chan struct{}, 1)
+	go func() {
+		mu.Lock()
+		acquired <- struct{}{}
+	}()
+	select {
+	case <-acquired:
+		return mu.Unlock, nil
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("文件 %s 被其他工具锁定（超时 %v）", path, timeout)
+	}
+}
+
+// editBySearchReplace Search/Replace 模式主函数。
+func editBySearchReplace(callID domain.ID, callName string, target string, oldString, newString string, lineNumber int, replaceAll bool, matchMode string) (domain.ToolResult, error) {
+	// 关卡①：文件守卫
+	info, err := os.Stat(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("文件 %q 不存在", target), IsError: true}, nil
+		}
+		return domain.ToolResult{}, err
+	}
+	if info.Size() > 10*1024*1024 {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "文件超过 10MB，请使用 write 全量覆盖", IsError: true}, nil
+	}
+	if info.IsDir() {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("路径 %q 是目录", target), IsError: true}, nil
 	}
 
-	startLine, startHash, err := parseLineRef(startPart)
-	if err != nil {
-		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("line_ref 起始部分无效: %s", err), IsError: true}, nil
-	}
-	endLine, endHash, err := parseLineRef(endPart)
-	if err != nil {
-		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: fmt.Sprintf("line_ref 结束部分无效: %s", err), IsError: true}, nil
-	}
-	if endLine < startLine {
-		startLine, endLine = endLine, startLine
-		startHash, endHash = endHash, startHash
-	}
-
-	data, err := os.ReadFile(target)
+	raw, err := os.ReadFile(target)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-
-	lines := strings.Split(string(data), "\n")
-	totalLines := len(lines)
-	if startLine < 1 || endLine > totalLines {
-		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: fmt.Sprintf("行号范围 %d-%d 超出文件总行数 %d", startLine, endLine, totalLines), IsError: true}, nil
+	if detectBinary(raw) {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "文件包含空字节，可能为二进制文件，禁止编辑", IsError: true}, nil
 	}
 
-	actualStartHash := contentHash([]byte(lines[startLine-1]))
-	if actualStartHash != startHash {
-		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: fmt.Sprintf("起始行 %d 哈希不匹配：预期 %s，实际 %s。请使用 \"%d:%s\" 重试。", startLine, startHash, actualStartHash, startLine, actualStartHash), IsError: true}, nil
+	lineEnding := detectLineEnding(raw)
+	content := strings.ReplaceAll(string(raw), "\r\n", "\n")
+
+	// 并发锁
+	unlock, err := acquireEditLock(target, 30*time.Second)
+	if err != nil {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: err.Error(), IsError: true}, nil
+	}
+	defer unlock()
+
+	if lineNumber > 0 && replaceAll {
+		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "line_number 和 replace_all 不能同时使用", IsError: true}, nil
 	}
 
-	if len(rangeParts) == 2 {
-		actualEndHash := contentHash([]byte(lines[endLine-1]))
-		if actualEndHash != endHash {
+	// 匹配
+	levels := []matchLevel{matchLevelExact, matchLevelTrimmed, matchLevelQuotes, matchLevelIndent}
+	if matchMode == "exact" {
+		levels = []matchLevel{matchLevelExact}
+	}
+
+	var matches []matchPosition
+	var foundLevel matchLevel
+	for _, level := range levels {
+		matches = findMatches(content, oldString, level)
+		if len(matches) == 0 {
+			continue
+		}
+		foundLevel = level
+		break
+	}
+	if len(matches) == 0 {
+		return domain.ToolResult{ToolCallID: callID, Name: callName,
+			Content: fmt.Sprintf("未找到匹配，已尝试全部 %d 层。建议先 read 确认文件内容。", len(levels)), IsError: true}, nil
+	}
+
+	// 多处匹配处理
+	if len(matches) > 1 {
+		if lineNumber > 0 {
+			var filtered []matchPosition
+			for _, m := range matches {
+				if m.startLine == lineNumber {
+					filtered = append(filtered, m)
+				}
+			}
+			if len(filtered) == 0 {
+				return domain.ToolResult{ToolCallID: callID, Name: callName,
+					Content: fmt.Sprintf("第 %d 行未匹配到。匹配出现在: %s", lineNumber, joinMatchLines(matches)), IsError: true}, nil
+			}
+			if len(filtered) > 1 {
+				return domain.ToolResult{ToolCallID: callID, Name: callName,
+					Content: fmt.Sprintf("第 %d 行仍有 %d 处匹配", lineNumber, len(filtered)), IsError: true}, nil
+			}
+			matches = filtered
+		} else if replaceAll {
+			if foundLevel >= matchLevelQuotes {
+				return domain.ToolResult{ToolCallID: callID, Name: callName,
+					Content: fmt.Sprintf("%s 时禁止使用 replace_all（匹配范围可能过大）", foundLevel), IsError: true}, nil
+			}
+			if foundLevel == matchLevelTrimmed && len(matches) > 3 {
+				return domain.ToolResult{ToolCallID: callID, Name: callName,
+					Content: fmt.Sprintf("L2 匹配到 %d 处，超过上限(3)，请提供更精确的 old_string", len(matches)), IsError: true}, nil
+			}
+		} else {
 			return domain.ToolResult{ToolCallID: callID, Name: callName,
-				Content: fmt.Sprintf("结束行 %d 哈希不匹配：预期 %s，实际 %s。请使用 \"%d:%s\" 重试。", endLine, endHash, actualEndHash, endLine, actualEndHash), IsError: true}, nil
+				Content: fmt.Sprintf("找到 %d 处匹配，请用 line_number 定位或使用 replace_all=true", len(matches)), IsError: true}, nil
 		}
 	}
 
-	newText = strings.TrimSuffix(newText, "\n")
-	var newLines []string
-	if newText != "" {
-		newLines = strings.Split(newText, "\n")
+	// 校验 line_number（单处匹配时也要校验）
+	m := matches[0]
+	if lineNumber > 0 && m.startLine != lineNumber {
+		return domain.ToolResult{ToolCallID: callID, Name: callName,
+			Content: fmt.Sprintf("匹配在第 %d 行，但 line_number=%d，不匹配", m.startLine, lineNumber)}, nil
 	}
 
-	prefix := lines[:startLine-1]
-	suffix := lines[endLine:]
-	updated := make([]string, 0, len(prefix)+len(newLines)+len(suffix))
-	updated = append(updated, prefix...)
-	updated = append(updated, newLines...)
-	updated = append(updated, suffix...)
+	// 替换
+	var newContent string
+	if replaceAll {
+		newContent = strings.ReplaceAll(content, m.matchedText, newString)
+	} else {
+		idx := strings.Index(content, m.matchedText)
+		if idx == -1 {
+			return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换失败：匹配内容已变化", IsError: true}, nil
+		}
+		newContent = content[:idx] + newString + content[idx+len(m.matchedText):]
+	}
 
-	if err := os.WriteFile(target, []byte(strings.Join(updated, "\n")), 0644); err != nil {
+	origContent := content
+	writeContent := newContent
+	if lineEnding == "\r\n" {
+		writeContent = strings.ReplaceAll(newContent, "\n", "\r\n")
+	}
+	if err := os.WriteFile(target, []byte(writeContent), 0644); err != nil {
 		return domain.ToolResult{}, err
 	}
 
-	replacedCount := endLine - startLine + 1
-	desc := fmt.Sprintf("行 %d", startLine)
-	if replacedCount > 1 {
-		desc = fmt.Sprintf("行 %d-%d", startLine, endLine)
+	// 关卡③：替换后校验+回滚
+	verifyRaw, err := os.ReadFile(target)
+	if err == nil {
+		verifyContent := string(verifyRaw)
+		if lineEnding == "\r\n" {
+			verifyContent = strings.ReplaceAll(verifyContent, "\r\n", "\n")
+		}
+		if newString != "" && !strings.Contains(verifyContent, newString) {
+			origWrite := origContent
+			if lineEnding == "\r\n" {
+				origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
+			}
+			_ = os.WriteFile(target, []byte(origWrite), 0644)
+			return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换后校验未通过，已自动回滚", IsError: true}, nil
+		}
+	}
+
+	lineDesc := fmt.Sprintf("第%d行", m.startLine)
+	if m.endLine > m.startLine {
+		lineDesc = fmt.Sprintf("第%d-%d行", m.startLine, m.endLine)
 	}
 	return domain.ToolResult{ToolCallID: callID, Name: callName,
-		Content: fmt.Sprintf("已替换 %s 的 %s，共 %d 行替换为 %d 行。", target, desc, replacedCount, len(newLines))}, nil
+		Content: fmt.Sprintf("已替换（%s，%s）", lineDesc, foundLevel)}, nil
 }
 
-func parseLineRef(ref string) (int, string, error) {
-	parts := strings.SplitN(ref, ":", 2)
-	if len(parts) != 2 {
-		return 0, "", fmt.Errorf("格式无效，应为 '行号:哈希'")
+// ---- 匹配函数 ----
+
+type matchPosition struct {
+	startLine   int
+	endLine     int
+	level       matchLevel
+	matchedText string
+}
+
+func findMatches(content string, oldString string, level matchLevel) []matchPosition {
+	var searchIn string
+	switch level {
+	case matchLevelExact:
+		searchIn = content
+	case matchLevelTrimmed:
+		searchIn = normalizeTrailingWhitespace(content)
+		oldString = normalizeTrailingWhitespace(oldString)
+	case matchLevelQuotes:
+		searchIn = normalizeQuotes(normalizeTrailingWhitespace(content))
+		oldString = normalizeQuotes(normalizeTrailingWhitespace(oldString))
+	case matchLevelIndent:
+		return findIndentMatches(content, oldString)
 	}
-	lineNo, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, "", fmt.Errorf("行号无效: %s", err)
+
+	var results []matchPosition
+	idx := 0
+	for {
+		pos := strings.Index(searchIn[idx:], oldString)
+		if pos == -1 {
+			break
+		}
+		absPos := idx + pos
+		matchedText := content[absPos : absPos+len(oldString)]
+		startLine := strings.Count(content[:absPos], "\n") + 1
+		endLine := startLine + strings.Count(matchedText, "\n")
+		results = append(results, matchPosition{
+			startLine: startLine, endLine: endLine,
+			level: level, matchedText: matchedText,
+		})
+		idx = absPos + len(oldString)
+		if level > matchLevelExact && len(results) >= 10 {
+			break
+		}
 	}
-	hash := parts[1]
-	if hash == "" {
-		return 0, "", fmt.Errorf("哈希不能为空")
+	return results
+}
+
+func findIndentMatches(content, oldString string) []matchPosition {
+	contentLines := strings.Split(content, "\n")
+	oldLines := strings.Split(oldString, "\n")
+	oldBodies := make([]string, len(oldLines))
+	for i, line := range oldLines {
+		oldBodies[i] = strings.TrimSpace(line)
 	}
-	if len(hash) != 4 || !isHex(hash) {
-		return 0, "", fmt.Errorf("哈希 %q 格式无效，应为 read 工具输出的 4 字符十六进制短哈希（如 \"a1b2\"）", hash)
+	var results []matchPosition
+	for i := 0; i <= len(contentLines)-len(oldLines); i++ {
+		match := true
+		matchedLines := make([]string, len(oldLines))
+		for j := 0; j < len(oldLines); j++ {
+			if strings.TrimSpace(contentLines[i+j]) != oldBodies[j] {
+				match = false
+				break
+			}
+			matchedLines[j] = contentLines[i+j]
+		}
+		if match {
+			results = append(results, matchPosition{
+				startLine: i + 1, endLine: i + len(oldLines),
+				level: matchLevelIndent,
+				matchedText: strings.Join(matchedLines, "\n"),
+			})
+			if len(results) >= 3 {
+				break
+			}
+		}
 	}
-	return lineNo, hash, nil
+	return results
+}
+
+func joinMatchLines(matches []matchPosition) string {
+	var parts []string
+	seen := map[int]bool{}
+	for _, m := range matches {
+		if !seen[m.startLine] {
+			parts = append(parts, fmt.Sprintf("%d", m.startLine))
+			seen[m.startLine] = true
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// ---- 归一化函数 ----
+
+func normalizeTrailingWhitespace(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " \t")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func normalizeQuotes(s string) string {
+	return strings.NewReplacer(
+		"\u2018", "'", "\u2019", "'",
+		"\u201c", "\"", "\u201d", "\"",
+	).Replace(s)
+}
+
+func extractLeadingWhitespace(line string) string {
+	trimmed := strings.TrimLeft(line, " \t")
+	return line[:len(line)-len(trimmed)]
+}
+
+func detectLineEnding(raw []byte) string {
+	crlf, lfOnly := 0, 0
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == '\n' {
+			if i > 0 && raw[i-1] == '\r' {
+				crlf++
+			} else {
+				lfOnly++
+			}
+		}
+	}
+	if crlf > lfOnly {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+func detectBinary(raw []byte) bool {
+	checkLen := len(raw)
+	if checkLen > 512 {
+		checkLen = 512
+	}
+	for i := 0; i < checkLen; i++ {
+		if raw[i] == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func isHex(s string) bool {
@@ -506,7 +753,7 @@ func (c *limitedOutputCapture) Close() error {
 	return c.temp.Close()
 }
 
-func readWorkspaceFileRange(workspace string, requested string, offset int, limit int, includeRefs bool) (string, error) {
+func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
 	if offset <= 0 {
 		offset = 1
 	}
@@ -537,7 +784,7 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 		if lineNo < offset || lineNo > requestedEnd || outputStopped {
 			continue
 		}
-		line := renderNumberedLine(lineNo, scanner.Bytes(), includeRefs)
+		line := renderNumberedLine(lineNo, scanner.Bytes())
 		separatorSize := 0
 		if rendered.Len() > 0 {
 			separatorSize = 1
@@ -585,35 +832,16 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	return rendered.String(), nil
 }
 
-// contentHash 计算行的内容哈希（忽略尾部空白），返回 4 字符十六进制短哈希。
-// 缩进差异（Tab vs 空格）不影响 hash 值，使 EditTool 的 line_ref 不受 whitespace 问题干扰。
-func contentHash(line []byte) string {
-	normalized := bytes.TrimRight(line, " \t\r\n")
-	if len(normalized) == 0 {
-		return "0000"
-	}
-	h := fnv.New32a()
-	h.Write(normalized)
-	return fmt.Sprintf("%04x", h.Sum32()>>16)
-}
 
-func renderNumberedLine(lineNo int, raw []byte, includeRefs bool) string {
+func renderNumberedLine(lineNo int, raw []byte) string {
 	raw = bytes.TrimRight(raw, "\r")
 	var builder strings.Builder
-	if includeRefs {
-		builder.Grow(12 + len(raw)) // 6 (number area) + 1 (colon) + 4 (hash) + 1 (tab) + content
-	} else {
-		builder.Grow(7 + len(raw)) // 6 (number area) + 1 (tab) + content
-	}
+	builder.Grow(7 + len(raw)) // 6 (number area) + 1 (tab) + content
 	number := strconv.Itoa(lineNo)
 	for i := len(number); i < 6; i++ {
 		builder.WriteByte(' ')
 	}
 	builder.WriteString(number)
-	if includeRefs {
-		builder.WriteByte(':')
-		builder.WriteString(contentHash(raw))
-	}
 	builder.WriteByte('\t')
 	builder.Write(raw)
 	return builder.String()
