@@ -366,6 +366,19 @@ function appendThinkingToAssistant(items: TimelineItem[], targetId: string, runI
   return targetId;
 }
 
+function removeTransientAssistantMessagesForRun(items: TimelineItem[], runId: string): TimelineItem[] {
+  const baseId = assistantMessageId(runId);
+  return items.filter((item) => {
+    if (item.kind !== 'message' || item.role !== 'assistant') {
+      return true;
+    }
+    if (item.runId === runId) {
+      return false;
+    }
+    return item.id !== baseId && !item.id.startsWith(`${baseId}-`);
+  });
+}
+
 function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string, runId?: string) {
   const matchesScope = (candidate: TimelineItem) => {
     return candidate.kind === 'tool' && (!runId || !candidate.runId || candidate.runId === runId);
@@ -1368,7 +1381,7 @@ function App() {
     if (event.type === 'run.retrying') {
       clearAssistantItemId(event.runId);
       setItems((current) => [
-        ...current,
+        ...removeTransientAssistantMessagesForRun(current, event.runId),
         { id: `${event.runId}-retry-${event.attempt}`, kind: 'status', text: `正在重试：${event.message}`, tone: 'muted', agentId: eventAgentId },
       ]);
       return;

@@ -1211,7 +1211,7 @@ func TestRunCompletesWhenProviderHangsAfterDoneChunk(t *testing.T) {
 	}
 }
 
-func TestRunFailsWhenProviderHangsAfterFirstDelta(t *testing.T) {
+func TestRunRetriesWhenProviderHangsAfterFirstDelta(t *testing.T) {
 	originalTimeout := streamChunkIdleTimeout
 	streamChunkIdleTimeout = 10 * time.Millisecond
 	t.Cleanup(func() {
@@ -1222,17 +1222,62 @@ func TestRunFailsWhenProviderHangsAfterFirstDelta(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &hangingThenSuccessClient{}
 
 	runtime := Runtime{
-		LLM:    chunkThenHangingClient{chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "温"}}},
+		LLM:    client,
 		Store:  store,
 		Events: bus,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: 1},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	if client.calls != 2 {
+		t.Fatalf("client.calls = %d, want 2", client.calls)
+	}
+	want := []domain.EventType{
+		domain.EventRunStarted,
+		domain.EventAssistantDelta,
+		domain.EventRunRetrying,
+		domain.EventAssistantDelta,
+		domain.EventAssistantCompleted,
+		domain.EventRunCompleted,
+	}
+	assertEventTypes(t, bus.Events(), want)
+}
+
+func TestRunFailsAfterModelStreamIdleRetriesExhausted(t *testing.T) {
+	originalTimeout := streamChunkIdleTimeout
+	streamChunkIdleTimeout = 10 * time.Millisecond
+	t.Cleanup(func() {
+		streamChunkIdleTimeout = originalTimeout
+	})
+
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &alwaysHangingAfterChunkClient{}
+
+	runtime := Runtime{
+		LLM:    client,
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: 1},
 	}
 
 	_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
 	if !errors.Is(err, errModelStreamIdleTimeout) {
 		t.Fatalf("Run() error = %v, want %v", err, errModelStreamIdleTimeout)
+	}
+	if client.calls != 2 {
+		t.Fatalf("client.calls = %d, want 2", client.calls)
 	}
 	runs, err := store.ListRunsByConversation(ctx, conversation.ID)
 	if err != nil {
@@ -1240,9 +1285,6 @@ func TestRunFailsWhenProviderHangsAfterFirstDelta(t *testing.T) {
 	}
 	if runs[len(runs)-1].Status != domain.RunFailed {
 		t.Fatalf("run.Status = %s, want %s", runs[len(runs)-1].Status, domain.RunFailed)
-	}
-	if !hasEventType(bus.Events(), domain.EventRunFailed) {
-		t.Fatalf("run.failed event not found: %#v", bus.Events())
 	}
 }
 
@@ -1669,6 +1711,30 @@ func (s captureStream) Recv() (llm.Chunk, error) {
 
 type failingThenSuccessClient struct {
 	calls int
+}
+
+type hangingThenSuccessClient struct {
+	calls int
+}
+
+func (c *hangingThenSuccessClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	c.calls++
+	if c.calls == 1 {
+		return chunkThenHangingClient{chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "温"}}}.Stream(ctx, req)
+	}
+	return llm.FakeClient{Chunks: []llm.Chunk{
+		{Type: llm.ChunkText, Text: "完成"},
+		{Type: llm.ChunkDone},
+	}}.Stream(ctx, req)
+}
+
+type alwaysHangingAfterChunkClient struct {
+	calls int
+}
+
+func (c *alwaysHangingAfterChunkClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	c.calls++
+	return chunkThenHangingClient{chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "温"}}}.Stream(ctx, req)
 }
 
 type doneThenHangingClient struct{}

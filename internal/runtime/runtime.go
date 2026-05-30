@@ -34,6 +34,8 @@ type Limits struct {
 	MaxModelRetries int
 }
 
+const defaultMaxModelRetries = 2
+
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
 	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
@@ -1234,6 +1236,8 @@ func (r *Runtime) limits() Limits {
 	limits := r.Limits
 	if limits.MaxModelRetries < 0 {
 		limits.MaxModelRetries = 0
+	} else if limits.MaxModelRetries == 0 {
+		limits.MaxModelRetries = defaultMaxModelRetries
 	}
 	return limits
 }
