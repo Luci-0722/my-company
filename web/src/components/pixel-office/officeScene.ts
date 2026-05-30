@@ -190,6 +190,9 @@ export const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
 export const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 export const DESK_SPRITE_SCALE = 0.5;
 export const CHARACTER_SPRITE_SCALE = 0.44;
+export const CHARACTER_SPRITE_Y = 6;
+export const CHARACTER_SPRITE_CANVAS_SIZE = 512;
+export const CHARACTER_SPRITE_ORIGIN_Y = 0.68;
 export const DESK_SLOT_WIDTH = 186;
 export const DESK_SLOT_HEIGHT = 132;
 export const STROLL_MIN_DISTANCE = 58;
@@ -647,6 +650,42 @@ export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
 
 export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
   return `character-${agentAppearance(datum.agent, index)}-${pose}`;
+}
+
+type CharacterVisualMetric = {
+  height: number;
+  bottom: number;
+};
+
+const CHARACTER_VISUAL_TARGET: Record<CharacterPose, CharacterVisualMetric> = {
+  standing: { height: 413, bottom: 456 },
+  walking: { height: 365, bottom: 431 },
+};
+
+const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
+  'style-01-standing': { height: 413, bottom: 456 },
+  'style-02-standing': { height: 405, bottom: 457 },
+  'style-03-standing': { height: 400, bottom: 451 },
+  'style-04-standing': { height: 385, bottom: 437 },
+  'style-05-standing': { height: 413, bottom: 461 },
+  'style-06-standing': { height: 410, bottom: 456 },
+  'style-07-standing': { height: 389, bottom: 446 },
+  'style-08-standing': { height: 429, bottom: 466 },
+};
+
+function characterVisualMetric(appearance: string, pose: CharacterPose) {
+  return CHARACTER_VISUAL_METRICS[`${appearance}-${pose}`] || CHARACTER_VISUAL_TARGET[pose];
+}
+
+function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
+  const appearance = agentAppearance(datum.agent, index);
+  const target = CHARACTER_VISUAL_TARGET[pose];
+  const metric = characterVisualMetric(appearance, pose);
+  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height);
+  const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
+  const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
+  const y = targetBottomY - (metric.bottom - originOffset) * scale;
+  return { scale, y };
 }
 
 export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
@@ -1657,7 +1696,7 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionMode = undefined;
     actor.actionUntil = 0;
     actor.sprite.setAngle(0);
-    actor.sprite.setScale(CHARACTER_SPRITE_SCALE);
+    this.applyActorSpriteVisual(actor, this.actorCharacterPose(actor));
     actor.sprite.setAlpha(1);
   }
 
@@ -1693,6 +1732,13 @@ export class OfficeScene extends Phaser.Scene {
 
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
     actor.sprite.setTexture(characterImageKey(actor.datum, this.actorIndex(actor), pose));
+    this.applyActorSpriteVisual(actor, pose);
+  }
+
+  private applyActorSpriteVisual(actor: AgentActor, pose: CharacterPose) {
+    const visual = characterSpriteVisual(actor.datum, this.actorIndex(actor), pose);
+    actor.sprite.setScale(visual.scale);
+    actor.sprite.y = visual.y;
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
@@ -1803,10 +1849,11 @@ export class OfficeScene extends Phaser.Scene {
 
   private playStretchAction(actor: AgentActor) {
     this.maybeShowActorActionText(actor, '伸个懒腰');
+    const baseScale = actor.sprite.scaleY || CHARACTER_SPRITE_SCALE;
     this.trackActorActionTween(actor, this.tweens.add({
       targets: actor.sprite,
-      scaleX: CHARACTER_SPRITE_SCALE - 0.02,
-      scaleY: CHARACTER_SPRITE_SCALE + 0.03,
+      scaleX: baseScale - 0.02,
+      scaleY: baseScale + 0.03,
       y: actor.sprite.y - 8,
       duration: 360,
       yoyo: true,
@@ -2234,9 +2281,11 @@ export class OfficeScene extends Phaser.Scene {
     });
 
     this.drawNameLabel(root, datum);
-    const sprite = this.add.image(0, 6, characterImageKey(datum, index));
-    sprite.setOrigin(0.5, 0.68);
-    sprite.setScale(CHARACTER_SPRITE_SCALE);
+    const sprite = this.add.image(0, CHARACTER_SPRITE_Y, characterImageKey(datum, index));
+    sprite.setOrigin(0.5, CHARACTER_SPRITE_ORIGIN_Y);
+    const visual = characterSpriteVisual(datum, index, 'standing');
+    sprite.setScale(visual.scale);
+    sprite.y = visual.y;
     root.add(sprite);
 
     let statusMark: Phaser.GameObjects.Text | undefined;
