@@ -481,11 +481,13 @@
 
 .assistant-activation-panel {
   position: fixed;
-  inset: auto 24px 112px;
+  inset: 0;
   z-index: 20;
   display: flex;
+  align-items: center;
   justify-content: center;
   pointer-events: none;
+  padding: 24px;
 }
 
 .assistant-activation-card {
@@ -867,7 +869,7 @@
   }
 
   .assistant-activation-panel {
-    inset: auto 14px 96px;
+    padding: 14px;
   }
 
   .assistant-activation-card {
