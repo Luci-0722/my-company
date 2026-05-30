@@ -25,15 +25,27 @@ func proxyFunc(settings domain.ProxySettings) func(*http.Request) (*url.URL, err
 		if request == nil || request.URL == nil || noProxyMatch(request.URL.Hostname(), settings.NoProxy) {
 			return nil, nil
 		}
-		raw := strings.TrimSpace(settings.HTTP)
-		if request.URL.Scheme == "https" && strings.TrimSpace(settings.HTTPS) != "" {
-			raw = strings.TrimSpace(settings.HTTPS)
-		}
+		raw := proxyURLForScheme(settings, request.URL.Scheme)
 		if raw == "" {
 			return http.ProxyFromEnvironment(request)
 		}
 		return url.Parse(raw)
 	}
+}
+
+func proxyURLForScheme(settings domain.ProxySettings, scheme string) string {
+	httpProxy := strings.TrimSpace(settings.HTTP)
+	httpsProxy := strings.TrimSpace(settings.HTTPS)
+	if scheme == "https" {
+		if httpsProxy != "" {
+			return httpsProxy
+		}
+		return httpProxy
+	}
+	if httpProxy != "" {
+		return httpProxy
+	}
+	return httpsProxy
 }
 
 func noProxyMatch(host string, rules []string) bool {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/permissions"
@@ -1072,20 +1072,24 @@ func (r *Runtime) snapshot(state *domain.AgentState) *runSnapshot {
 
 func (r *Runtime) freezeRunModel(ctx context.Context, state *domain.AgentState) {
 	state.ModelName = r.initialModelName(ctx, state)
-	state.ContextWindow = r.initialContextWindow(ctx, state.ModelName)
+	state.ContextWindow = r.initialContextWindow(ctx, state, state.ModelName)
 	state.ReasoningEffort = r.initialReasoningEffort(ctx, state)
 	if snapshot := r.snapshot(state); snapshot != nil {
 		snapshot.TokenLedger.ContextWindow = state.ContextWindow
 	}
 }
 
-func (r *Runtime) initialContextWindow(ctx context.Context, modelName string) int64 {
+func (r *Runtime) initialContextWindow(ctx context.Context, state *domain.AgentState, modelName string) int64 {
 	if r.ContextWindow > 0 {
 		return r.ContextWindow
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if contextWindow, ok, err := modelcatalog.LookupContextWindow(lookupCtx, http.DefaultClient, modelName); err == nil && ok {
+	proxy := domain.ProxySettings{}
+	if snapshot := r.snapshot(state); snapshot != nil {
+		proxy = snapshot.Settings.Proxy
+	}
+	if contextWindow, ok, err := modelcatalog.LookupContextWindow(lookupCtx, httpclient.New(proxy, 3*time.Second), modelName); err == nil && ok {
 		return contextWindow
 	}
 	return 0
