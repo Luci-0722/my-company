@@ -99,6 +99,17 @@ type compatCreatePendingInputRequest struct {
 	Attachments []compatImageAttachment `json:"attachments"`
 }
 
+type markMessageNoticesReadRequest struct {
+	IDs            []string `json:"ids"`
+	Scope          string   `json:"scope"`
+	ConversationID string   `json:"conversation_id"`
+	RunID          string   `json:"run_id"`
+	AgentID        string   `json:"agent_id"`
+	EmployeeID     string   `json:"employee_id"`
+	TargetType     string   `json:"target_type"`
+	TargetID       string   `json:"target_id"`
+}
+
 type compatImageAttachment struct {
 	Type     string `json:"type"`
 	MimeType string `json:"mimeType"`

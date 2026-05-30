@@ -239,6 +239,120 @@ type Run struct {
 	Error string `json:"error,omitempty"`
 }
 
+// MessageNoticeScope 表示提醒归属的入口范围。
+type MessageNoticeScope string
+
+const (
+	// MessageNoticeScopeConversation 表示提醒属于普通会话入口。
+	MessageNoticeScopeConversation MessageNoticeScope = "conversation"
+	// MessageNoticeScopeCompany 表示提醒属于公司级入口。
+	MessageNoticeScopeCompany MessageNoticeScope = "company"
+	// MessageNoticeScopeManagement 表示提醒属于管理入口。
+	MessageNoticeScopeManagement MessageNoticeScope = "management"
+)
+
+// MessageNoticeKind 表示提醒来源。
+type MessageNoticeKind string
+
+const (
+	// MessageNoticeKindRunCompleted 表示员工完成了一轮运行。
+	MessageNoticeKindRunCompleted MessageNoticeKind = "run_completed"
+	// MessageNoticeKindRunFailed 表示员工运行失败。
+	MessageNoticeKindRunFailed MessageNoticeKind = "run_failed"
+	// MessageNoticeKindRunCancelled 表示员工运行被取消。
+	MessageNoticeKindRunCancelled MessageNoticeKind = "run_cancelled"
+	// MessageNoticeKindDirectMessage 表示员工私聊投递。
+	MessageNoticeKindDirectMessage MessageNoticeKind = "direct_message"
+	// MessageNoticeKindGroupMessage 表示群聊消息投递。
+	MessageNoticeKindGroupMessage MessageNoticeKind = "group_message"
+	// MessageNoticeKindCompanyMessage 表示公司通讯消息投递。
+	MessageNoticeKindCompanyMessage MessageNoticeKind = "company_message"
+	// MessageNoticeKindManagement 表示员工或团队管理有待查看内容。
+	MessageNoticeKindManagement MessageNoticeKind = "management"
+)
+
+// MessageNoticeStatus 表示提醒读取状态。
+type MessageNoticeStatus string
+
+const (
+	// MessageNoticeStatusUnread 表示提醒尚未读。
+	MessageNoticeStatusUnread MessageNoticeStatus = "unread"
+	// MessageNoticeStatusRead 表示提醒已读。
+	MessageNoticeStatusRead MessageNoticeStatus = "read"
+)
+
+// MessageNoticeTargetType 表示提醒在前端哪个入口上显示。
+type MessageNoticeTargetType string
+
+const (
+	// MessageNoticeTargetConversation 表示会话列表入口。
+	MessageNoticeTargetConversation MessageNoticeTargetType = "conversation"
+	// MessageNoticeTargetAgent 表示会话内员工私聊入口。
+	MessageNoticeTargetAgent MessageNoticeTargetType = "agent"
+	// MessageNoticeTargetGroup 表示会话内群聊入口。
+	MessageNoticeTargetGroup MessageNoticeTargetType = "group"
+	// MessageNoticeTargetCompanyCommunication 表示公司通讯入口。
+	MessageNoticeTargetCompanyCommunication MessageNoticeTargetType = "company_communication"
+	// MessageNoticeTargetTeamManagement 表示团队管理入口。
+	MessageNoticeTargetTeamManagement MessageNoticeTargetType = "team_management"
+)
+
+// MessageNotice 是面向 UI 红点和未读数的持久化提醒。
+type MessageNotice struct {
+	// ID 唯一标识这条提醒。
+	ID ID `json:"id"`
+	// Scope 标识提醒属于会话、公司或管理入口。
+	Scope MessageNoticeScope `json:"scope"`
+	// Kind 标识提醒来源。
+	Kind MessageNoticeKind `json:"kind"`
+	// Status 标识提醒读取状态。
+	Status MessageNoticeStatus `json:"status"`
+	// ConversationID 标识提醒关联的会话。
+	ConversationID ID `json:"conversationId,omitempty"`
+	// RunID 标识提醒关联的运行。
+	RunID ID `json:"runId,omitempty"`
+	// MessageID 标识提醒关联的消息。
+	MessageID ID `json:"messageId,omitempty"`
+	// AgentID 标识提醒关联的会话内员工。
+	AgentID string `json:"agentId,omitempty"`
+	// EmployeeID 标识提醒关联的公司员工工号。
+	EmployeeID ID `json:"employeeId,omitempty"`
+	// TargetType 标识前端显示红点的入口类型。
+	TargetType MessageNoticeTargetType `json:"targetType"`
+	// TargetID 标识前端显示红点的入口 ID。
+	TargetID string `json:"targetId"`
+	// Title 是提醒标题。
+	Title string `json:"title"`
+	// Summary 是提醒摘要。
+	Summary string `json:"summary,omitempty"`
+	// CreatedAt 记录提醒创建时间。
+	CreatedAt time.Time `json:"createdAt"`
+	// ReadAt 记录提醒被标记已读的时间。
+	ReadAt time.Time `json:"readAt,omitempty"`
+}
+
+// MessageNoticeFilter 描述提醒查询和批量已读范围。
+type MessageNoticeFilter struct {
+	// Status 为空时不过滤读取状态。
+	Status MessageNoticeStatus
+	// Scope 为空时不过滤提醒范围。
+	Scope MessageNoticeScope
+	// ConversationID 为空时不过滤会话。
+	ConversationID ID
+	// RunID 为空时不过滤运行。
+	RunID ID
+	// AgentID 为空时不过滤员工实例。
+	AgentID string
+	// EmployeeID 为空时不过滤公司员工。
+	EmployeeID ID
+	// TargetType 为空时不过滤入口类型。
+	TargetType MessageNoticeTargetType
+	// TargetID 为空时不过滤入口 ID。
+	TargetID string
+	// IDs 非空时只匹配指定提醒。
+	IDs []ID
+}
+
 // ToolCall 是模型请求执行工具的结构化调用。
 type ToolCall struct {
 	// ID 在一次 run 内唯一标识这个工具调用。

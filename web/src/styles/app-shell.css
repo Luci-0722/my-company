@@ -53,6 +53,25 @@ textarea {
   font: inherit;
 }
 
+.notice-badge {
+  z-index: 3;
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #c94834;
+  box-shadow: 2px 2px 0 rgb(25 32 43 / 26%);
+  color: #ffffff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 4px;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width, 320px) 6px minmax(0, 1fr);

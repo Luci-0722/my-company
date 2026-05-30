@@ -100,6 +100,17 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS message_notices (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			scope TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			target_type TEXT NOT NULL,
+			target_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS events (
 			id TEXT PRIMARY KEY,
 			run_id TEXT NOT NULL,
@@ -112,6 +123,8 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 	}
 	for _, statement := range statements {
@@ -308,6 +321,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	if _, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM message_notices WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id)
 	if err := sqliteRequireAffected(result, err); err != nil {
 		return err
@@ -453,6 +469,84 @@ func (s *SQLiteStore) ListRunsByConversation(ctx context.Context, conversationID
 		runs = append(runs, run)
 	}
 	return runs, rows.Err()
+}
+
+// CreateMessageNotice 持久化一条消息提醒。
+func (s *SQLiteStore) CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(notice)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO message_notices(id, value_json, status, scope, conversation_id, target_type, target_id, agent_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		notice.ID, value, notice.Status, notice.Scope, notice.ConversationID, notice.TargetType, notice.TargetID, notice.AgentID, timeString(notice.CreatedAt))
+	return err
+}
+
+// ListMessageNotices 按过滤条件返回消息提醒。
+func (s *SQLiteStore) ListMessageNotices(ctx context.Context, filter domain.MessageNoticeFilter) ([]domain.MessageNotice, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM message_notices ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	notices := make([]domain.MessageNotice, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var notice domain.MessageNotice
+		if err := json.Unmarshal([]byte(value), &notice); err != nil {
+			return nil, err
+		}
+		if messageNoticeMatches(notice, filter) {
+			notices = append(notices, notice)
+		}
+	}
+	return notices, rows.Err()
+}
+
+// MarkMessageNoticesRead 将匹配的提醒标记为已读。
+func (s *SQLiteStore) MarkMessageNoticesRead(ctx context.Context, filter domain.MessageNoticeFilter, readAt time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	notices, err := s.ListMessageNotices(ctx, filter)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	count := 0
+	for _, notice := range notices {
+		if notice.Status == domain.MessageNoticeStatusRead {
+			continue
+		}
+		notice.Status = domain.MessageNoticeStatusRead
+		notice.ReadAt = readAt
+		value, err := marshalJSON(notice)
+		if err != nil {
+			return 0, err
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE message_notices SET value_json = ?, status = ? WHERE id = ?`, value, notice.Status, notice.ID)
+		if err := sqliteRequireAffected(result, err); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error {

@@ -76,6 +76,8 @@ type Runtime struct {
 	Outbound AssistantOutbound
 	// Inbox 保存运行中追加、等待安全点插入的用户输入。
 	Inbox AgentInbox
+	// Notices 记录运行完成后的前端未读提醒。
+	Notices RunNoticeSink
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// Microcompact 配置模型调用前的工具结果裁剪。
@@ -91,6 +93,11 @@ type Runtime struct {
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
 type AssistantOutbound interface {
 	DeliverAssistantMessage(ctx context.Context, conversationID domain.ID, messageID domain.ID, text string) error
+}
+
+// RunNoticeSink 接收 run 终态提醒。
+type RunNoticeSink interface {
+	RunFinished(ctx context.Context, conversation domain.Conversation, run domain.Run) error
 }
 
 type modelTurn struct {
@@ -621,6 +628,7 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
 		return err
 	}
+	r.createRunNotice(ctx, state)
 	return r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
 		"runId": state.Run.ID,
 	})
@@ -910,6 +918,7 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 			return err
 		}
 	}
+	r.createRunNotice(ctx, state)
 	if err := r.publish(ctx, domain.EventRunFailed, state.Run.ID, map[string]any{
 		"error": cause.Error(),
 	}); err != nil {
@@ -928,12 +937,20 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 			return err
 		}
 	}
+	r.createRunNotice(ctx, state)
 	if err := r.publish(ctx, domain.EventRunCancelled, state.Run.ID, map[string]any{
 		"error": cause.Error(),
 	}); err != nil {
 		return err
 	}
 	return cause
+}
+
+func (r *Runtime) createRunNotice(ctx context.Context, state *domain.AgentState) {
+	if r.Notices == nil {
+		return
+	}
+	_ = r.Notices.RunFinished(durableContext(ctx), state.Conversation, state.Run)
 }
 
 func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {

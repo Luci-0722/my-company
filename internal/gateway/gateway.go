@@ -20,7 +20,15 @@ type Service struct {
 	Events   events.Publisher
 	Inbox    runtime.AgentInbox
 	Runtime  *runtime.Runtime
+	Notices  MessageNoticeSink
 	StartRun func(runID domain.ID, input runtime.RunInput)
+}
+
+// MessageNoticeSink 接收消息投递产生的未读提醒。
+type MessageNoticeSink interface {
+	AgentMessageDelivered(ctx context.Context, conversation domain.Conversation, runID domain.ID, messageID domain.ID, fromName string, target domain.ConversationAgent, content string) error
+	GroupMessageDelivered(ctx context.Context, conversation domain.Conversation, runID domain.ID, groupMessageID domain.ID, fromName string, content string) error
+	CompanyMessageDelivered(ctx context.Context, targetConversation domain.Conversation, runID domain.ID, messageID domain.ID, fromName string, target domain.ConversationAgent, content string) error
 }
 
 // UserMessageResult 描述用户消息的投递结果。
@@ -173,6 +181,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
+	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sourceName, target, content)
 	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode)
 	if err != nil {
 		return "", "", err
@@ -225,6 +234,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	if err := s.publishGroupMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, targets, groupMessageID, messages, content, metadata); err != nil {
 		return "", nil, err
 	}
+	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sourceName, content)
 	startedRunIDs := make([]domain.ID, 0, len(targets))
 	for _, target := range targets {
 		runID, err := s.deliverToAgent(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode)
@@ -349,7 +359,29 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversationI
 	if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, eventRunID, fromAgent, target, message.ID, content, noticeContent, companyMetadata); err != nil {
 		return "", "", err
 	}
+	s.createCompanyMessageNotice(ctx, targetConversation, eventRunID, message.ID, sourceName, target, content)
 	return message.ID, startedRunID, nil
+}
+
+func (s *Service) createAgentMessageNotice(ctx context.Context, conversation domain.Conversation, runID domain.ID, messageID domain.ID, fromName string, target domain.ConversationAgent, content string) {
+	if s.Notices == nil {
+		return
+	}
+	_ = s.Notices.AgentMessageDelivered(ctx, conversation, runID, messageID, fromName, target, content)
+}
+
+func (s *Service) createGroupMessageNotice(ctx context.Context, conversation domain.Conversation, runID domain.ID, groupMessageID domain.ID, fromName string, content string) {
+	if s.Notices == nil {
+		return
+	}
+	_ = s.Notices.GroupMessageDelivered(ctx, conversation, runID, groupMessageID, fromName, content)
+}
+
+func (s *Service) createCompanyMessageNotice(ctx context.Context, targetConversation domain.Conversation, runID domain.ID, messageID domain.ID, fromName string, target domain.ConversationAgent, content string) {
+	if s.Notices == nil {
+		return
+	}
+	_ = s.Notices.CompanyMessageDelivered(ctx, targetConversation, runID, messageID, fromName, target, content)
 }
 
 func (s *Service) sourceEmployee(ctx context.Context, conversation domain.Conversation, agentID string) (domain.Employee, error) {

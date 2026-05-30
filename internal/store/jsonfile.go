@@ -22,6 +22,7 @@ import (
 const (
 	conversationFile = "conversation.json"
 	employeesFile    = "employees.json"
+	noticesFile      = "message_notices.json"
 	messagesFile     = "messages.json"
 	runsFile         = "runs.json"
 	eventsFile       = "events.json"
@@ -38,11 +39,12 @@ type JSONFileStore struct {
 }
 
 type jsonState struct {
-	Employees     map[domain.ID]domain.Employee
-	Conversations map[domain.ID]domain.Conversation
-	Messages      map[domain.ID][]domain.Message
-	Runs          map[domain.ID]domain.Run
-	Events        map[domain.ID][]domain.Event
+	Employees      map[domain.ID]domain.Employee
+	MessageNotices map[domain.ID]domain.MessageNotice
+	Conversations  map[domain.ID]domain.Conversation
+	Messages       map[domain.ID][]domain.Message
+	Runs           map[domain.ID]domain.Run
+	Events         map[domain.ID][]domain.Event
 }
 
 // NewJSONFileStore 创建并加载目录型 JSON store。
@@ -225,8 +227,16 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 			delete(s.state.Events, runID)
 		}
 	}
+	for noticeID, notice := range s.state.MessageNotices {
+		if notice.ConversationID == id {
+			delete(s.state.MessageNotices, noticeID)
+		}
+	}
 	if s.path == "" {
 		return nil
+	}
+	if err := s.saveNoticesLocked(); err != nil {
+		return err
 	}
 	return os.RemoveAll(s.conversationDir(conversation))
 }
@@ -328,6 +338,60 @@ func (s *JSONFileStore) ListRunsByConversation(ctx context.Context, conversation
 		}
 	}
 	return runs, nil
+}
+
+// CreateMessageNotice 持久化一条消息提醒。
+func (s *JSONFileStore) CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.MessageNotices[notice.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.MessageNotices[notice.ID] = notice
+	return s.saveNoticesLocked()
+}
+
+// ListMessageNotices 按过滤条件返回消息提醒。
+func (s *JSONFileStore) ListMessageNotices(ctx context.Context, filter domain.MessageNoticeFilter) ([]domain.MessageNotice, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	notices := make([]domain.MessageNotice, 0, len(s.state.MessageNotices))
+	for _, notice := range s.state.MessageNotices {
+		if messageNoticeMatches(notice, filter) {
+			notices = append(notices, notice)
+		}
+	}
+	sortMessageNotices(notices)
+	return notices, nil
+}
+
+// MarkMessageNoticesRead 将匹配的提醒标记为已读。
+func (s *JSONFileStore) MarkMessageNoticesRead(ctx context.Context, filter domain.MessageNoticeFilter, readAt time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for id, notice := range s.state.MessageNotices {
+		if !messageNoticeMatches(notice, filter) || notice.Status == domain.MessageNoticeStatusRead {
+			continue
+		}
+		notice.Status = domain.MessageNoticeStatusRead
+		notice.ReadAt = readAt
+		s.state.MessageNotices[id] = notice
+		count++
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	return count, s.saveNoticesLocked()
 }
 
 // AppendEvent 向事件日志追加一个事件。
@@ -436,6 +500,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadEmployees(); err != nil {
 		return err
 	}
+	if err := s.loadNotices(); err != nil {
+		return err
+	}
 	return s.loadConversations()
 }
 
@@ -476,6 +543,22 @@ func (s *JSONFileStore) loadEmployees() error {
 	for _, employee := range employees {
 		if employee.ID != "" {
 			s.state.Employees[employee.ID] = employee
+		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadNotices() error {
+	if s.path == "" {
+		return nil
+	}
+	var notices []domain.MessageNotice
+	if err := readOptionalJSON(filepath.Join(s.path, noticesFile), &notices); err != nil {
+		return err
+	}
+	for _, notice := range notices {
+		if notice.ID != "" {
+			s.state.MessageNotices[notice.ID] = notice
 		}
 	}
 	return nil
@@ -547,6 +630,21 @@ func (s *JSONFileStore) saveEmployeesLocked() error {
 		employees = append(employees, employee)
 	}
 	return writeJSON(filepath.Join(s.path, employeesFile), employees)
+}
+
+func (s *JSONFileStore) saveNoticesLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	notices := make([]domain.MessageNotice, 0, len(s.state.MessageNotices))
+	for _, notice := range s.state.MessageNotices {
+		notices = append(notices, notice)
+	}
+	sortMessageNotices(notices)
+	return writeJSON(filepath.Join(s.path, noticesFile), notices)
 }
 
 func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
@@ -662,11 +760,12 @@ func writeJSON(path string, value any) error {
 
 func newJSONState() jsonState {
 	return jsonState{
-		Employees:     make(map[domain.ID]domain.Employee),
-		Conversations: make(map[domain.ID]domain.Conversation),
-		Messages:      make(map[domain.ID][]domain.Message),
-		Runs:          make(map[domain.ID]domain.Run),
-		Events:        make(map[domain.ID][]domain.Event),
+		Employees:      make(map[domain.ID]domain.Employee),
+		MessageNotices: make(map[domain.ID]domain.MessageNotice),
+		Conversations:  make(map[domain.ID]domain.Conversation),
+		Messages:       make(map[domain.ID][]domain.Message),
+		Runs:           make(map[domain.ID]domain.Run),
+		Events:         make(map[domain.ID][]domain.Event),
 	}
 }
 

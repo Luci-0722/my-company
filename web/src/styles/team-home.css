@@ -102,6 +102,7 @@
 }
 
 .team-tabs button {
+  position: relative;
   height: 38px;
   margin-bottom: -4px;
   border-color: transparent;
@@ -523,6 +524,7 @@
 }
 
 .team-chat-agent {
+  position: relative;
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr);
   align-items: center;
@@ -633,6 +635,21 @@
   font-size: 11px;
   font-style: normal;
   font-weight: 800;
+}
+
+.team-tabs .notice-badge,
+.team-chat-agent .notice-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: inline-grid;
+  min-width: 18px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .team-chat-main {

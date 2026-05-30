@@ -3,7 +3,7 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
-import type { Conversation, ConversationAgent, ImageAttachment, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
+import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
 
@@ -29,6 +29,7 @@ type Props = {
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
   pendingPermissions: PendingPermission[];
+  messageNoticeSummary?: MessageNoticeSummary | null;
   toolPermissionMode: ToolPermissionMode;
   activeAgentRunning: boolean;
   workspacePath: string;
@@ -45,6 +46,13 @@ type Props = {
 };
 
 const GROUP_CHAT_ID = 'group';
+
+function NoticeBadge({ count }: { count: number }) {
+  if (count <= 0) {
+    return null;
+  }
+  return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+}
 
 function projectNameFromPath(path: string) {
   const cleaned = path.trim().replace(/[\\/]+$/, '');
@@ -266,6 +274,7 @@ function ChatTab({
   workspacePath,
   toolPermissionMode,
   pendingPermissions,
+  messageNoticeSummary,
   contextUsage,
   onSelectAgent,
   onToolPermissionModeChange,
@@ -273,10 +282,12 @@ function ChatTab({
   onRejectPermission,
   onCancel,
   onSubmit,
-}: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'contextUsage' | 'onSelectAgent' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
+}: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'messageNoticeSummary' | 'contextUsage' | 'onSelectAgent' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
   const agents = conversation?.participants || [];
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId) || agents[0];
+  const conversationId = conversation?.id || '';
+  const groupUnread = conversationId ? messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0 : 0;
   return (
     <div className="team-chat-layout">
       <aside className="team-chat-agents" aria-label="员工列表">
@@ -290,21 +301,26 @@ function ChatTab({
             <strong>群聊</strong>
             <em>{agents.length} 位成员</em>
           </span>
+          <NoticeBadge count={groupUnread} />
         </button>
-        {agents.map((agent, index) => (
-          <button
-            className={agent.id === selectedAgentId ? 'team-chat-agent active' : 'team-chat-agent'}
-            key={agent.id}
-            type="button"
-            onClick={() => onSelectAgent(agent.id)}
-          >
-            <AgentAvatar agent={agent} officeIndex={index + 1} />
-            <span>
-              <strong>{agentLabel(agent)}</strong>
-              <em>{agentMeta(agent)}</em>
-            </span>
-          </button>
-        ))}
+        {agents.map((agent, index) => {
+          const unread = conversationId ? messageNoticeSummary?.conversationAgentTargetUnread?.[conversationId]?.[agent.id] || 0 : 0;
+          return (
+            <button
+              className={agent.id === selectedAgentId ? 'team-chat-agent active' : 'team-chat-agent'}
+              key={agent.id}
+              type="button"
+              onClick={() => onSelectAgent(agent.id)}
+            >
+              <AgentAvatar agent={agent} officeIndex={index + 1} />
+              <span>
+                <strong>{agentLabel(agent)}</strong>
+                <em>{agentMeta(agent)}</em>
+              </span>
+              <NoticeBadge count={unread} />
+            </button>
+          );
+        })}
       </aside>
       <section className="team-chat-main">
         <header className="team-chat-header">
@@ -844,6 +860,7 @@ export function TeamHome({
   contextUsage,
   agentContextUsage,
   pendingPermissions,
+  messageNoticeSummary,
   toolPermissionMode,
   activeAgentRunning,
   workspacePath,
@@ -873,6 +890,7 @@ export function TeamHome({
     ? null
     : agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
+  const conversationUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`
     : '创建团队后开始协作';
@@ -913,7 +931,7 @@ export function TeamHome({
       </header>
       <nav className="team-tabs" aria-label="团队主页分类">
         <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('overview')}>概览</button>
-        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天</button>
+        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天<NoticeBadge count={conversationUnread} /></button>
         <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>文件修改</button>
         <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('terminal')}>终端</button>
         <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('files')}>项目文件</button>
@@ -942,6 +960,7 @@ export function TeamHome({
             workspacePath={workspacePath}
             toolPermissionMode={toolPermissionMode}
             pendingPermissions={pendingPermissions}
+            messageNoticeSummary={messageNoticeSummary}
             contextUsage={composerContextUsage}
             onSelectAgent={onSelectAgent}
             onToolPermissionModeChange={onToolPermissionModeChange}

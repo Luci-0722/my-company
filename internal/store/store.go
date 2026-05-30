@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -43,6 +44,13 @@ type Store interface {
 	UpdateRun(ctx context.Context, run domain.Run) error
 	// ListRunsByConversation 返回某个会话的 run。
 	ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error)
+
+	// CreateMessageNotice 持久化一条消息提醒。
+	CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error
+	// ListMessageNotices 按过滤条件返回消息提醒。
+	ListMessageNotices(ctx context.Context, filter domain.MessageNoticeFilter) ([]domain.MessageNotice, error)
+	// MarkMessageNoticesRead 将匹配的提醒标记为已读。
+	MarkMessageNoticesRead(ctx context.Context, filter domain.MessageNoticeFilter, readAt time.Time) (int, error)
 
 	// AppendEvent 向事件日志追加一个事件。
 	AppendEvent(ctx context.Context, event domain.Event) error

@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -256,6 +256,37 @@ export async function deleteConversation(conversationId: string): Promise<void> 
   await request<{ status: string }>(`/api/conversations/${conversationId}`, {
     method: 'DELETE',
   });
+}
+
+export async function loadMessageNoticeSummary(): Promise<MessageNoticeSummary> {
+  const payload = await request<{ summary: MessageNoticeSummary }>('/api/message-notices/summary');
+  return payload.summary;
+}
+
+export async function markMessageNoticesRead(filter: {
+  ids?: string[];
+  scope?: MessageNoticeScope;
+  conversationId?: string;
+  runId?: string;
+  agentId?: string;
+  employeeId?: string;
+  targetType?: MessageNoticeTargetType;
+  targetId?: string;
+}): Promise<number> {
+  const payload = await request<{ updated: number }>('/api/message-notices/read', {
+    method: 'POST',
+    body: JSON.stringify({
+      ids: filter.ids || [],
+      scope: filter.scope || '',
+      conversation_id: filter.conversationId || '',
+      run_id: filter.runId || '',
+      agent_id: filter.agentId || '',
+      employee_id: filter.employeeId || '',
+      target_type: filter.targetType || '',
+      target_id: filter.targetId || '',
+    }),
+  });
+  return payload.updated;
 }
 
 export async function renameConversation(conversationId: string, title: string): Promise<Conversation> {

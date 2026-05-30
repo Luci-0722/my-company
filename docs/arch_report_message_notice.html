@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>消息提醒架构报告</title>
+  <style>
+    body { margin: 0; background: #f1e2c8; color: #1b2430; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+    main { max-width: 960px; margin: 0 auto; padding: 40px 28px 64px; }
+    h1, h2 { margin: 0 0 14px; }
+    h1 { font-size: 32px; }
+    h2 { margin-top: 32px; font-size: 22px; }
+    p, li { line-height: 1.7; }
+    code { background: #fff6df; border: 1px solid #c9a978; padding: 2px 6px; border-radius: 4px; }
+    .card { background: #fff2d5; border: 3px solid #1b2430; box-shadow: 6px 6px 0 rgba(73, 57, 39, .22); padding: 20px; margin: 18px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>消息提醒架构报告</h1>
+  <p>本次改动引入通用 <code>MessageNotice</code>，用于持久化 UI 未读红点。它不替代运行时事件流，只保存“用户还没查看”的状态账本。</p>
+
+  <section class="grid">
+    <article class="card">
+      <h2>Event</h2>
+      <p>记录 run 的过程流水，包括流式输出、工具调用、文件变化、消息投递和终态事件。前端用它回放聊天和运行过程。</p>
+    </article>
+    <article class="card">
+      <h2>Notice</h2>
+      <p>记录可读提醒，包括目标入口、未读状态、摘要和已读时间。前端用汇总接口渲染公司通讯、团队管理、员工私聊和群聊红点。</p>
+    </article>
+  </section>
+
+  <h2>数据流</h2>
+  <ol>
+    <li>runtime 在 run 完成、失败或取消后调用 notice service 创建提醒。</li>
+    <li>gateway 在员工私聊、群聊、公司通讯消息投递后创建对应提醒。</li>
+    <li>store 将提醒写入 memory、json 或 sqlite 持久化实现。</li>
+    <li>前端通过 <code>GET /api/message-notices/summary</code> 获取未读汇总。</li>
+    <li>用户进入目标入口后，前端调用 <code>POST /api/message-notices/read</code> 标记已读并刷新汇总。</li>
+  </ol>
+
+  <h2>接口边界</h2>
+  <ul>
+    <li><code>notices.Service</code> 是提醒创建和汇总的应用服务。</li>
+    <li><code>store.Store</code> 只暴露创建、列表、标记已读三类持久化能力。</li>
+    <li>前端不直接推断运行事件是否未读，只消费后端汇总后的未读状态。</li>
+  </ul>
+
+  <h2>后续风险</h2>
+  <ul>
+    <li>第一版按员工完成和消息投递生成提醒，后续需要增加“心里话/普通讨论/待处理事项”的语义分类。</li>
+    <li>同一 run 多次终态写入目前依赖上层只触发一次，后续可按 run 与 target 增加去重策略。</li>
+    <li>团队管理提醒模型已预留，但还没有接入具体成员、权限、模型配置变化。</li>
+  </ul>
+</main>
+</body>
+</html>

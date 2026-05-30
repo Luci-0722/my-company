@@ -36,6 +36,14 @@ import {
   type OfficePosition,
   type Props,
 } from './pixel-office/officeScene';
+
+function NoticeBadge({ count }: { count: number }) {
+  if (count <= 0) {
+    return null;
+  }
+  return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+}
+
 export function PixelOfficeScene({
   conversation,
   conversations,
@@ -43,6 +51,7 @@ export function PixelOfficeScene({
   items,
   runningRunByAgent,
   selectedAgentId,
+  messageNoticeSummary,
   contextUsage,
   agentContextUsage,
   ownerProfile,
@@ -132,6 +141,11 @@ export function PixelOfficeScene({
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
+  const companyCommunicationUnread = Math.max(
+    messageNoticeSummary?.companyCommunicationUnread || 0,
+    Object.values(messageNoticeSummary?.byConversation || {}).reduce((total, count) => total + count, 0),
+  );
+  const teamManagementUnread = messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
     return baseLayout.map((amenity) => ({
@@ -211,6 +225,7 @@ export function PixelOfficeScene({
 
   function renderCompanyContactButton(contact: CompanyDirectoryContact) {
     const active = selectedCompanyContact?.key === contact.key;
+    const unread = noticeCountForTarget(contact.conversationId, contact.isGroup ? 'group' : 'agent', contact.agent.id);
     return (
       <button
         type="button"
@@ -224,8 +239,16 @@ export function PixelOfficeScene({
         <strong>{agentName(contact.agent)}</strong>
         <span>{contact.isGroup ? contact.teamName : contact.isAssistant ? '董事长助理' : contact.teamName}</span>
         <em>{contact.isGroup ? 'group' : contact.isLeader ? 'leader' : contact.isAssistant ? 'assistant' : agentRole(contact.agent)}</em>
+        <NoticeBadge count={unread} />
       </button>
     );
+  }
+
+  function noticeCountForTarget(conversationId: string, targetType: 'agent' | 'group', targetId: string) {
+    if (targetType === 'group') {
+      return messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0;
+    }
+    return messageNoticeSummary?.conversationAgentTargetUnread?.[conversationId]?.[targetId] || 0;
   }
 
   useEffect(() => {
@@ -330,6 +353,7 @@ export function PixelOfficeScene({
             <button type="button" onClick={() => onOpenConsoleTab('overview')}>
               <span>团队管理</span>
               <em>概览 / 聊天 / 修改 / 终端 / 文件</em>
+              <NoticeBadge count={teamManagementUnread} />
             </button>
           </>
         )}
@@ -338,6 +362,7 @@ export function PixelOfficeScene({
             <button type="button" onClick={openCompanyChat}>
               <span>公司通讯</span>
               <em>助理 / 项目组 / 员工</em>
+              <NoticeBadge count={companyCommunicationUnread} />
             </button>
             <button type="button" onClick={onOpenEmployeeManagement}>
               <span>员工管理</span>
@@ -389,6 +414,7 @@ export function PixelOfficeScene({
                           <strong>{officeTeamName(item)}</strong>
                           <span>{officeRelativeTime(item.updatedAt)}</span>
                           <em>{officeTeamMeta(item)}</em>
+                          <NoticeBadge count={messageNoticeSummary?.byConversation?.[item.id] || 0} />
                         </button>
                         <button
                           type="button"

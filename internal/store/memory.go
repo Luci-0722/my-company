@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"sync"
+	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -14,6 +15,7 @@ type MemoryStore struct {
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
 	runs          map[domain.ID]domain.Run
+	notices       map[domain.ID]domain.MessageNotice
 	events        map[domain.ID][]domain.Event
 	selfReviews   map[domain.ID][]string
 	settings      domain.Settings
@@ -26,6 +28,7 @@ func NewMemoryStore() *MemoryStore {
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
 		runs:          make(map[domain.ID]domain.Run),
+		notices:       make(map[domain.ID]domain.MessageNotice),
 		events:        make(map[domain.ID][]domain.Event),
 		selfReviews:   make(map[domain.ID][]string),
 		settings:      domain.DefaultSettings(),
@@ -178,6 +181,11 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 			delete(s.events, runID)
 		}
 	}
+	for noticeID, notice := range s.notices {
+		if notice.ConversationID == id {
+			delete(s.notices, noticeID)
+		}
+	}
 	return nil
 }
 
@@ -273,6 +281,57 @@ func (s *MemoryStore) ListRunsByConversation(ctx context.Context, conversationID
 		}
 	}
 	return runs, nil
+}
+
+// CreateMessageNotice 持久化一条消息提醒。
+func (s *MemoryStore) CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.notices[notice.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.notices[notice.ID] = notice
+	return nil
+}
+
+// ListMessageNotices 按过滤条件返回消息提醒。
+func (s *MemoryStore) ListMessageNotices(ctx context.Context, filter domain.MessageNoticeFilter) ([]domain.MessageNotice, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	notices := make([]domain.MessageNotice, 0, len(s.notices))
+	for _, notice := range s.notices {
+		if messageNoticeMatches(notice, filter) {
+			notices = append(notices, notice)
+		}
+	}
+	sortMessageNotices(notices)
+	return notices, nil
+}
+
+// MarkMessageNoticesRead 将匹配的提醒标记为已读。
+func (s *MemoryStore) MarkMessageNoticesRead(ctx context.Context, filter domain.MessageNoticeFilter, readAt time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for id, notice := range s.notices {
+		if !messageNoticeMatches(notice, filter) || notice.Status == domain.MessageNoticeStatusRead {
+			continue
+		}
+		notice.Status = domain.MessageNoticeStatusRead
+		notice.ReadAt = readAt
+		s.notices[id] = notice
+		count++
+	}
+	return count, nil
 }
 
 // AppendEvent 向事件日志追加一个事件。

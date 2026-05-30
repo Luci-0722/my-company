@@ -12,10 +12,12 @@ import {
   loadCompanySettings,
   loadAgentSettings,
   loadModelSettings,
+  loadMessageNoticeSummary,
   loadTeamSettings,
   listPermissions,
   listWorkspaceOptions,
   loadConversation,
+  markMessageNoticesRead,
   openConversationEvents,
   pickWorkspaceDirectory,
   rejectPermission,
@@ -32,13 +34,15 @@ import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
-import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { AGENT_APPEARANCES } from './utils/officeAppearance';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
 const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
 const GROUP_CHAT_ID = 'group';
+const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
+const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
@@ -744,6 +748,7 @@ function App() {
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
+  const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
@@ -866,9 +871,37 @@ function App() {
     }
   }
 
+  async function refreshMessageNotices() {
+    const summary = await loadMessageNoticeSummary();
+    setMessageNoticeSummary(summary);
+  }
+
+  async function markNoticeTargetRead(filter: {
+    conversationId?: string;
+    targetType: MessageNoticeTargetType;
+    targetId: string;
+    agentId?: string;
+  }) {
+    const updated = await markMessageNoticesRead(filter);
+    if (updated > 0) {
+      await refreshMessageNotices();
+    }
+  }
+
+  function markConversationTargetRead(conversationId: string, targetId: string) {
+    const targetType: MessageNoticeTargetType = targetId === GROUP_CHAT_ID ? 'group' : 'agent';
+    markNoticeTargetRead({
+      conversationId,
+      targetType,
+      targetId,
+      agentId: targetType === 'agent' ? targetId : undefined,
+    }).catch(() => undefined);
+  }
+
   useEffect(() => {
     refreshConversations().catch((caught) => setError(errorMessage(caught)));
     refreshWorkspaceOptions().catch((caught) => setError(errorMessage(caught)));
+    refreshMessageNotices().catch(() => undefined);
     loadAgentSettings()
       .then((settings) => {
         setActiveAgentId(settings.items[0]?.id || '');
@@ -1084,8 +1117,12 @@ function App() {
     if (conversationId === activeId) {
       if (preferredAgentId) {
         setActiveAgentId(preferredAgentId);
+        markConversationTargetRead(conversationId, preferredAgentId);
       }
       return;
+    }
+    if (preferredAgentId) {
+      markConversationTargetRead(conversationId, preferredAgentId);
     }
     pendingAgentSelection.current = preferredAgentId || null;
     activeIdRef.current = conversationId;
@@ -1135,6 +1172,7 @@ function App() {
         return next;
       });
       setDeleteTeamConfirmationId(null);
+      refreshMessageNotices().catch(() => undefined);
     } finally {
       setDeletingTeamId(null);
     }
@@ -1260,6 +1298,7 @@ function App() {
 
     if (event.type === 'agent.message_delivered') {
       clearAssistantItemId(event.runId);
+      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       if (event.scope === GROUP_CHAT_ID) {
         setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
         return;
@@ -1353,6 +1392,7 @@ function App() {
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
       ]);
+      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       return;
     }
 
@@ -1366,6 +1406,7 @@ function App() {
         setItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
       }
       refreshConversations().catch(() => undefined);
+      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
     }
   }
 
@@ -1507,6 +1548,12 @@ function App() {
       setActiveAgentId(agentSelectValue);
     }
   }, [activeAgentId, activeConversation, agentSelectValue]);
+  useEffect(() => {
+    if (!activeId || !agentSelectValue) {
+      return;
+    }
+    markConversationTargetRead(activeId, agentSelectValue);
+  }, [activeId, agentSelectValue]);
   const visibleItems = useMemo(
     () => items.filter((item) => {
       if (agentSelectValue === GROUP_CHAT_ID) {
@@ -1560,10 +1607,18 @@ function App() {
 
   function selectOfficeAgent(agentId: string) {
     setActiveAgentId(agentId);
+    if (activeId) {
+      markConversationTargetRead(activeId, agentId);
+    }
   }
 
   function selectCompanyContact(conversationId: string, agentId: string) {
     setCompanyChatOpen(true);
+    markNoticeTargetRead({
+      conversationId,
+      targetType: 'company_communication',
+      targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
+    }).catch(() => undefined);
     selectConversation(conversationId, agentId);
   }
 
@@ -1576,10 +1631,21 @@ function App() {
     setTeamHomeTab(tab);
     setPage('chat');
     setSessionView('workspace');
+    if (activeId) {
+      markNoticeTargetRead({
+        conversationId: activeId,
+        targetType: 'team_management',
+        targetId: TEAM_MANAGEMENT_NOTICE_TARGET_ID,
+      }).catch(() => undefined);
+    }
   }
 
   function openEmployeeManagement() {
     setPage('employees');
+    markNoticeTargetRead({
+      targetType: 'team_management',
+      targetId: TEAM_MANAGEMENT_NOTICE_TARGET_ID,
+    }).catch(() => undefined);
   }
 
   const settingsPanel = page === 'settings' && (
@@ -1879,6 +1945,7 @@ function App() {
           items={items}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
+          messageNoticeSummary={messageNoticeSummary}
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
           ownerProfile={companySettings?.owner}
@@ -1931,13 +1998,19 @@ function App() {
         contextUsage={contextUsage}
         agentContextUsage={agentContextUsage}
         pendingPermissions={pendingPermissions}
+        messageNoticeSummary={messageNoticeSummary}
         toolPermissionMode={toolPermissionMode}
         activeAgentRunning={activeAgentRunning}
         workspacePath={defaultConversationWorkspacePath}
         scrollToBottomKey={scrollToBottomKey}
         activeTab={teamHomeTab}
         onActiveTabChange={setTeamHomeTab}
-        onSelectAgent={setActiveAgentId}
+        onSelectAgent={(agentId) => {
+          setActiveAgentId(agentId);
+          if (activeId) {
+            markConversationTargetRead(activeId, agentId);
+          }
+        }}
         onEnterOffice={() => setSessionView('office')}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}

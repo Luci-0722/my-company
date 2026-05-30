@@ -9,6 +9,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/gateway"
+	"nocode_go/internal/notices"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -23,6 +24,7 @@ type Server struct {
 	runtime      *runtime.Runtime
 	inbox        *runtime.MemoryAgentInbox
 	gateway      *gateway.Service
+	notices      notices.Service
 	staticFiles  fs.FS
 	weixinPoller *channels.Poller
 	mu           sync.Mutex
@@ -32,7 +34,8 @@ type Server struct {
 // NewServer 创建 HTTP API server。
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
 	inbox := newAgentInbox(rt)
-	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt}
+	noticeService := notices.Service{Store: store}
+	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt, Notices: noticeService}
 	server := &Server{
 		store:       store,
 		events:      events,
@@ -40,7 +43,11 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		runtime:     rt,
 		inbox:       inbox,
 		gateway:     messageGateway,
+		notices:     noticeService,
 		runCancels:  make(map[domain.ID]context.CancelFunc),
+	}
+	if rt != nil {
+		rt.Notices = noticeService
 	}
 	messageGateway.StartRun = server.StartTrackedRun
 	if rt != nil && rt.Tools != nil {

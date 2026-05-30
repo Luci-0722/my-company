@@ -177,6 +177,27 @@ export type Message = {
   runId?: string | null;
 };
 
+export type MessageNoticeScope = 'conversation' | 'company' | 'management';
+export type MessageNoticeTargetType = 'conversation' | 'agent' | 'group' | 'company_communication' | 'team_management';
+
+export type MessageNoticeTargetCount = {
+  scope: MessageNoticeScope;
+  conversationId?: string;
+  targetType: MessageNoticeTargetType;
+  targetId: string;
+  count: number;
+};
+
+export type MessageNoticeSummary = {
+  totalUnread: number;
+  byConversation: Record<string, number>;
+  byTarget: MessageNoticeTargetCount[];
+  companyCommunicationUnread: number;
+  teamManagementUnread: number;
+  conversationTargetUnread: Record<string, number>;
+  conversationAgentTargetUnread: Record<string, Record<string, number>>;
+};
+
 export type ProviderSettings = {
   name: string;
   baseUrl: string;

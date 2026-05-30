@@ -770,6 +770,7 @@
 }
 
 .pixel-office-control-dock button {
+  position: relative;
   display: grid;
   gap: 3px;
   min-width: 148px;
@@ -813,6 +814,22 @@
 .pixel-office-control-dock button:hover em,
 .pixel-office-control-dock button:focus-visible em {
   color: #3b2b16;
+}
+
+.pixel-office-control-dock .notice-badge,
+.pixel-office-team-group-items .notice-badge,
+.pixel-office-company-directory .notice-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: inline-grid;
+  min-width: 18px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
 }
 
 @media (max-width: 760px) {
@@ -1365,6 +1382,7 @@
 }
 
 .pixel-office-company-directory button {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 3px 10px;

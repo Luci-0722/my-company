@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { Conversation, ConversationAgent, OwnerProfile, TimelineItem } from '../../types/events';
+import type { Conversation, ConversationAgent, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
@@ -120,6 +120,7 @@ export type Props = {
   items: TimelineItem[];
   runningRunByAgent: Record<string, string>;
   selectedAgentId: string;
+  messageNoticeSummary?: MessageNoticeSummary | null;
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
   ownerProfile?: OwnerProfile;
