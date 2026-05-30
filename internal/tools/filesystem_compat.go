@@ -329,6 +329,19 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	defer cancel()
 	cmd := newShellCommand(command)
 	cmd.Dir = workspace
+	// 把 UI 设置的代理写入 shell 环境变量，使 git/curl/npm 等命令也能走代理。
+	if execCtx.Proxy.HTTP != "" {
+		cmd.Env = append(cmd.Env, "HTTP_PROXY="+execCtx.Proxy.HTTP, "http_proxy="+execCtx.Proxy.HTTP)
+	}
+	if execCtx.Proxy.HTTPS != "" {
+		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+execCtx.Proxy.HTTPS, "https_proxy="+execCtx.Proxy.HTTPS)
+	}
+	if len(execCtx.Proxy.NoProxy) > 0 {
+		noProxy := strings.Join(execCtx.Proxy.NoProxy, ",")
+		cmd.Env = append(cmd.Env, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
+	}
+	configureShellCommand(cmd)
+	cmd.Dir = workspace
 	configureShellCommand(cmd)
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
