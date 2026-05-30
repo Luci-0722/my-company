@@ -332,8 +332,8 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 	return modelTurn{}, lastErr
 }
 
-var postDoneUsageWait = 500 * time.Millisecond
 var streamChunkIdleTimeout = 45 * time.Second
+var finalUsageWait = 500 * time.Millisecond
 
 var errModelStreamIdleTimeout = errors.New("模型流式响应超时，请稍后重试或检查模型服务")
 
@@ -396,22 +396,16 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				toolCalls = append(toolCalls, *chunk.ToolCall)
 			}
 		case llm.ChunkDone:
-			if len(chunk.Usage) > 0 {
-				return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
-			}
-			// OpenAI 官方流通常会在 finish_reason 后紧跟 usage 或 [DONE]。
-			// 一些兼容服务只发 finish_reason 但不关闭连接；这里短暂等待 usage，超时后按已完成处理。
-			next, ok, err := recvPostDoneChunk(ctx, stream, postDoneUsageWait)
-			if err != nil {
-				return modelTurn{}, err
-			}
-			if !ok {
-				return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
-			}
-			if len(next.Usage) > 0 {
-				r.updateTokenLedgerFromUsage(state, next.Usage)
-				if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(next.Usage, state.ContextWindow)); err != nil {
+			if len(chunk.Usage) == 0 {
+				usage, err := recvOptionalFinalUsage(ctx, stream, finalUsageWait)
+				if err != nil {
 					return modelTurn{}, err
+				}
+				if len(usage) > 0 {
+					r.updateTokenLedgerFromUsage(state, usage)
+					if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(usage, state.ContextWindow)); err != nil {
+						return modelTurn{}, err
+					}
 				}
 			}
 			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
@@ -431,8 +425,15 @@ func recvModelChunk(ctx context.Context, stream llm.Stream, timeout time.Duratio
 	return chunk, err
 }
 
-func recvPostDoneChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, bool, error) {
-	return recvStreamChunk(ctx, stream, timeout)
+func recvOptionalFinalUsage(ctx context.Context, stream llm.Stream, timeout time.Duration) (map[string]int64, error) {
+	chunk, ok, err := recvStreamChunk(ctx, stream, timeout)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, nil
+	}
+	return chunk.Usage, nil
 }
 
 func recvStreamChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, bool, error) {

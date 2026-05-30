@@ -1180,11 +1180,11 @@ func TestRunPublishesTokenUsageAfterDoneChunk(t *testing.T) {
 	t.Fatalf("token usage event not found after done chunk: %#v", bus.Events())
 }
 
-func TestRunCompletesWhenProviderHangsAfterDoneChunk(t *testing.T) {
-	originalWait := postDoneUsageWait
-	postDoneUsageWait = 10 * time.Millisecond
+func TestRunCompletesWhenFinalUsageChunkDoesNotArrive(t *testing.T) {
+	originalWait := finalUsageWait
+	finalUsageWait = 10 * time.Millisecond
 	t.Cleanup(func() {
-		postDoneUsageWait = originalWait
+		finalUsageWait = originalWait
 	})
 
 	ctx := context.Background()
@@ -1193,7 +1193,10 @@ func TestRunCompletesWhenProviderHangsAfterDoneChunk(t *testing.T) {
 	conversation, userMessage := seedConversation(t, ctx, store)
 
 	runtime := Runtime{
-		LLM:    doneThenHangingClient{},
+		LLM: chunkThenHangingClient{chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "ok"},
+			{Type: llm.ChunkDone},
+		}},
 		Store:  store,
 		Events: bus,
 		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
@@ -1735,14 +1738,6 @@ type alwaysHangingAfterChunkClient struct {
 func (c *alwaysHangingAfterChunkClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	c.calls++
 	return chunkThenHangingClient{chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "温"}}}.Stream(ctx, req)
-}
-
-type doneThenHangingClient struct{}
-
-func (doneThenHangingClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
-	return chunkThenHangingClient{
-		chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "路"}, {Type: llm.ChunkDone}},
-	}.Stream(ctx, req)
 }
 
 type chunkThenHangingClient struct {
