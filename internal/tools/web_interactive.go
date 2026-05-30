@@ -163,23 +163,49 @@ func webSearch(ctx context.Context, query string, maxResults int, proxy domain.P
 	if strings.TrimSpace(query) == "" {
 		return "", fmt.Errorf("query is required")
 	}
-	searchURL := "https://www.bing.com/search?q=" + url.QueryEscape(query) + "&count=10"
-	body, err := httpGet(ctx, searchURL, proxy)
-	if err != nil {
-		return fmt.Sprintf("错误：网页搜索失败: %s", err), nil
+	// 先试 DuckDuckGo，再试 Bing，都失败就报错
+	body, err := httpGet(ctx, "https://html.duckduckgo.com/html/?q="+url.QueryEscape(query), proxy)
+	if err != nil || isCaptchaPage(body) {
+		body, err = httpGet(ctx, "https://www.bing.com/search?q="+url.QueryEscape(query)+"&count=10", proxy)
 	}
-	// 按 <li class="b_algo"> 切分每个搜索结果
+	if err != nil {
+		return fmt.Sprintf("错误：网页搜索失败: %s\n提示：可尝试使用 agent-browser 技能进行网页搜索。", err), nil
+	}
+	if isCaptchaPage(body) {
+		return "搜索服务被拦截（验证码），无法自动搜索。可尝试直接使用 web_fetch 抓取已知 URL，或使用 agent-browser 技能。", nil
+	}
+	results := parseBingResults(body, maxResults)
+	if len(results) > 0 {
+		return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
+	}
+	results = parseDuckDuckGoResults(body, maxResults)
+	if len(results) > 0 {
+		return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
+	}
+	return "未解析到搜索结果。可尝试直接使用 web_fetch 抓取已知 URL。", nil
+}
+
+// isCaptchaPage 检测响应是否是验证码/拦截页面。
+func isCaptchaPage(body string) bool {
+	keywords := []string{"captcha", "验证码", "请解决以下难题", "Enable JS", "enablejs", "noscript"}
+	lower := strings.ToLower(body)
+	for _, k := range keywords {
+		if strings.Contains(lower, strings.ToLower(k)) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseBingResults(body string, maxResults int) []string {
 	parts := regexp.MustCompile(`(?s)<li class="b_algo"[^>]*>.*?</li>`).FindAllString(body, -1)
 	results := []string{}
 	for _, part := range parts {
-		// 提取标题
 		titleMatch := regexp.MustCompile(`(?s)<h2[^>]*><a[^>]*>(.*?)</a>`).FindStringSubmatch(part)
 		if len(titleMatch) < 2 {
 			continue
 		}
 		title := stripHTML(titleMatch[1])
-
-		// 提取显示 URL（<cite> 标签内）
 		urlMatch := regexp.MustCompile(`(?s)<cite>(.*?)</cite>`).FindStringSubmatch(part)
 		if len(urlMatch) < 2 {
 			continue
@@ -187,23 +213,43 @@ func webSearch(ctx context.Context, query string, maxResults int, proxy domain.P
 		href := stripHTML(urlMatch[1])
 		href = strings.ReplaceAll(href, " › ", "/")
 		href = strings.ReplaceAll(href, " > ", "/")
-
-		// 提取摘要
 		snippetMatch := regexp.MustCompile(`(?s)<p[^>]*class="b_lineclamp[23]"[^>]*>(.*?)</p>`).FindStringSubmatch(part)
 		snippet := ""
 		if len(snippetMatch) >= 2 {
 			snippet = stripHTML(snippetMatch[1])
 		}
-
 		results = append(results, fmt.Sprintf("- %s\n  URL: %s\n  摘要: %s", title, href, snippet))
 		if len(results) >= maxResults {
 			break
 		}
 	}
-	if len(results) == 0 {
-		return "未解析到搜索结果。", nil
+	return results
+}
+
+func parseDuckDuckGoResults(body string, maxResults int) []string {
+	pattern := regexp.MustCompile(`(?s)<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?(?:<a[^>]*class="result__snippet"[^>]*>(.*?)</a>|<div[^>]*class="result__snippet"[^>]*>(.*?)</div>)`)
+	results := []string{}
+	for _, match := range pattern.FindAllStringSubmatch(body, -1) {
+		if len(match) < 5 {
+			continue
+		}
+		href := html.UnescapeString(match[1])
+		title := stripHTML(match[2])
+		snippet := stripHTML(match[3])
+		if snippet == "" {
+			snippet = stripHTML(match[4])
+		}
+		resolved, err := url.Parse(href)
+		if err == nil && !resolved.IsAbs() {
+			base, _ := url.Parse("https://duckduckgo.com")
+			href = base.ResolveReference(resolved).String()
+		}
+		results = append(results, fmt.Sprintf("- %s\n  URL: %s\n  摘要: %s", title, href, snippet))
+		if len(results) >= maxResults {
+			break
+		}
 	}
-	return trimToolOutput(strings.Join(results, "\n"), 64*1024), nil
+	return results
 }
 
 func httpGet(ctx context.Context, rawURL string, proxy domain.ProxySettings) (string, error) {
