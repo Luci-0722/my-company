@@ -163,28 +163,38 @@ func webSearch(ctx context.Context, query string, maxResults int, proxy domain.P
 	if strings.TrimSpace(query) == "" {
 		return "", fmt.Errorf("query is required")
 	}
-	searchURL := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
+	searchURL := "https://www.bing.com/search?q=" + url.QueryEscape(query) + "&count=10"
 	body, err := httpGet(ctx, searchURL, proxy)
 	if err != nil {
 		return fmt.Sprintf("错误：网页搜索失败: %s", err), nil
 	}
-	pattern := regexp.MustCompile(`(?s)<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?(?:<a[^>]*class="result__snippet"[^>]*>(.*?)</a>|<div[^>]*class="result__snippet"[^>]*>(.*?)</div>)`)
+	// 按 <li class="b_algo"> 切分每个搜索结果
+	parts := regexp.MustCompile(`(?s)<li class="b_algo"[^>]*>.*?</li>`).FindAllString(body, -1)
 	results := []string{}
-	for _, match := range pattern.FindAllStringSubmatch(body, -1) {
-		if len(match) < 5 {
+	for _, part := range parts {
+		// 提取标题
+		titleMatch := regexp.MustCompile(`(?s)<h2[^>]*><a[^>]*>(.*?)</a>`).FindStringSubmatch(part)
+		if len(titleMatch) < 2 {
 			continue
 		}
-		href := html.UnescapeString(match[1])
-		title := stripHTML(match[2])
-		snippet := stripHTML(match[3])
-		if snippet == "" {
-			snippet = stripHTML(match[4])
+		title := stripHTML(titleMatch[1])
+
+		// 提取显示 URL（<cite> 标签内）
+		urlMatch := regexp.MustCompile(`(?s)<cite>(.*?)</cite>`).FindStringSubmatch(part)
+		if len(urlMatch) < 2 {
+			continue
 		}
-		resolved, err := url.Parse(href)
-		if err == nil && !resolved.IsAbs() {
-			base, _ := url.Parse("https://duckduckgo.com")
-			href = base.ResolveReference(resolved).String()
+		href := stripHTML(urlMatch[1])
+		href = strings.ReplaceAll(href, " › ", "/")
+		href = strings.ReplaceAll(href, " > ", "/")
+
+		// 提取摘要
+		snippetMatch := regexp.MustCompile(`(?s)<p[^>]*class="b_lineclamp[23]"[^>]*>(.*?)</p>`).FindStringSubmatch(part)
+		snippet := ""
+		if len(snippetMatch) >= 2 {
+			snippet = stripHTML(snippetMatch[1])
 		}
+
 		results = append(results, fmt.Sprintf("- %s\n  URL: %s\n  摘要: %s", title, href, snippet))
 		if len(results) >= maxResults {
 			break
@@ -201,7 +211,7 @@ func httpGet(ctx context.Context, rawURL string, proxy domain.ProxySettings) (st
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("User-Agent", "nocode/0.1 (+https://local.workspace)")
+	request.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 	request.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
 	response, err := httpclient.New(proxy, 15*time.Second).Do(request)
 	if err != nil {
