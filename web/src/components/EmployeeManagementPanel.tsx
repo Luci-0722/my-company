@@ -44,6 +44,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
+  const [configuringEmployeeId, setConfiguringEmployeeId] = useState('');
+  const [modelDraft, setModelDraft] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +88,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     try {
       const updated = await updateEmployeeModel(employee.id, modelName);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setConfiguringEmployeeId('');
+      setModelDraft('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -124,6 +128,21 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       employee.status,
     ].some((value) => value?.toLowerCase().includes(needle));
   });
+  const configuringEmployee = employees.find((employee) => employee.id === configuringEmployeeId) || null;
+
+  function openModelConfig(employee: Employee) {
+    setConfiguringEmployeeId(employee.id);
+    setModelDraft(employee.modelName || '');
+    setError('');
+  }
+
+  function closeModelConfig() {
+    if (busyEmployeeId) {
+      return;
+    }
+    setConfiguringEmployeeId('');
+    setModelDraft('');
+  }
 
   return (
     <main className="settings-page employee-management-page">
@@ -182,21 +201,17 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                         <span>{employee.teamId || '-'}</span>
                       </td>
                       <td>
-                        <select
-                          className="team-employee-model-select"
-                          value={employee.modelName || ''}
-                          onChange={(event) => saveEmployeeModel(employee, event.target.value)}
-                          disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
-                          aria-label={`配置 ${employee.name || employee.id} 的模型`}
-                        >
-                          <option value="">使用岗位或全局默认模型</option>
-                          {modelOptions.map((model) => (
-                            <option key={model} value={model}>{model}</option>
-                          ))}
-                          {employee.modelName && !modelOptions.includes(employee.modelName) && (
-                            <option value={employee.modelName}>{employee.modelName}</option>
-                          )}
-                        </select>
+                        <div className="team-employee-model-cell">
+                          <strong>{employee.modelName || '默认模型'}</strong>
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => openModelConfig(employee)}
+                            disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
+                          >
+                            配置
+                          </button>
+                        </div>
                       </td>
                       <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
                       <td>
@@ -222,6 +237,59 @@ export function EmployeeManagementPanel({ onClose }: Props) {
           </div>
         </section>
       </section>
+      {configuringEmployee && (
+        <div
+          className="modal-backdrop employee-model-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeModelConfig();
+            }
+          }}
+        >
+          <section className="employee-model-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-model-title">
+            <div className="dialog-header">
+              <h2 id="employee-model-title">配置员工模型</h2>
+              <button className="dialog-close" type="button" onClick={closeModelConfig} aria-label="关闭">×</button>
+            </div>
+            <div className="dialog-body employee-model-dialog-body">
+              <div className="employee-model-target">
+                <strong>{configuringEmployee.name || configuringEmployee.id}</strong>
+                <span>{configuringEmployee.title || configuringEmployee.agentType || '-'} / {employeeRoleLabel(configuringEmployee.role)}</span>
+              </div>
+              <label>
+                <span>模型</span>
+                <select
+                  value={modelDraft}
+                  onChange={(event) => setModelDraft(event.target.value)}
+                  disabled={busyEmployeeId === configuringEmployee.id}
+                  aria-label={`配置 ${configuringEmployee.name || configuringEmployee.id} 的模型`}
+                >
+                  <option value="">使用岗位或全局默认模型</option>
+                  {modelOptions.map((model) => (
+                    <option key={model} value={model}>{model}</option>
+                  ))}
+                  {configuringEmployee.modelName && !modelOptions.includes(configuringEmployee.modelName) && (
+                    <option value={configuringEmployee.modelName}>{configuringEmployee.modelName}</option>
+                  )}
+                </select>
+              </label>
+              {modelOptions.length === 0 && <p>还没有可选模型，请先在公司管理里配置模型。</p>}
+            </div>
+            <div className="dialog-actions">
+              <button className="secondary-button" type="button" onClick={closeModelConfig} disabled={Boolean(busyEmployeeId)}>取消</button>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => saveEmployeeModel(configuringEmployee, modelDraft)}
+                disabled={busyEmployeeId === configuringEmployee.id}
+              >
+                {busyEmployeeId === configuringEmployee.id ? '保存中' : '保存配置'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
