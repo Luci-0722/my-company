@@ -20,7 +20,7 @@ import {
   currentTask,
   firstCompanyDirectoryContact,
   groupConversationsByProject,
-  officeAgents,
+  officeAgentsWithAssistantFollower,
   officeDisplayRole,
   officeLayoutStorageKey,
   officeProjectName,
@@ -72,8 +72,12 @@ export function PixelOfficeScene({
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
   const companyOfficeConversation = conversations.find((item) => item.kind === 'company') || null;
+  const assistantFollower = companyOfficeConversation?.participants?.[0] || null;
   const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company'), [conversations]);
-  const agents = useMemo(() => officeAgents(conversation, ownerProfile), [conversation, ownerProfile]);
+  const agents = useMemo(
+    () => officeAgentsWithAssistantFollower(conversation, ownerProfile, assistantFollower),
+    [assistantFollower, conversation, ownerProfile],
+  );
   const data = useMemo(
     () => buildAgentData(agents, officeKind, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
     [agentContextUsage, agents, contextUsage, inspectedAgentId, items, officeKind, runningRunByAgent],
@@ -163,6 +167,12 @@ export function PixelOfficeScene({
   function openAgentChat(agentId: string) {
     const targetDatum = data.find((item) => item.agent.id === agentId);
     if (targetDatum?.isUser) return;
+    if (targetDatum?.officeKind === 'company' && officeKind !== 'company' && companyOfficeConversation) {
+      setChatOpen(false);
+      onCompanyChatOpenChange(true);
+      onSelectCompanyContact(companyOfficeConversation.id, agentId);
+      return;
+    }
     onCompanyChatOpenChange(false);
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);

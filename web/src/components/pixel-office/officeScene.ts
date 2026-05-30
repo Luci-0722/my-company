@@ -513,6 +513,23 @@ export function officeAgents(conversation: Conversation | null, ownerProfile?: O
   return userAgent ? [userAgent, ...(conversation?.participants || [])] : conversation?.participants || [];
 }
 
+export function isExecutiveAssistantAgent(agent: ConversationAgent) {
+  return agent.role === 'executive_assistant'
+    || agent.type === 'executive_assistant'
+    || agent.title?.trim() === '董事长助理';
+}
+
+export function officeAgentsWithAssistantFollower(
+  conversation: Conversation | null,
+  ownerProfile: OwnerProfile | undefined,
+  assistantAgent: ConversationAgent | null,
+) {
+  const agents = officeAgents(conversation, ownerProfile);
+  if (!conversation || conversation.kind === 'company' || !assistantAgent) return agents;
+  if (agents.some((agent) => agent.id === assistantAgent.id || agent.employeeId === assistantAgent.employeeId)) return agents;
+  return [agents[0], assistantAgent, ...agents.slice(1)].filter(Boolean);
+}
+
 export function buildAgentData(
   agents: ConversationAgent[],
   officeKind: 'team' | 'company',
@@ -526,6 +543,7 @@ export function buildAgentData(
     ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
     : '';
   return agents.map((agent, index) => {
+    const datumOfficeKind = officeKind === 'team' && isExecutiveAssistantAgent(agent) ? 'company' : officeKind;
     const usage = agentContextUsage[agent.id];
     const tokenText = usage
       ? `${usage.input + usage.output} tokens，剩余 ${Math.round(usage.tokensLeftPercent)}%`
@@ -552,7 +570,7 @@ export function buildAgentData(
           : idleMood;
     return {
       agent,
-      officeKind,
+      officeKind: datumOfficeKind,
       isUser: isOfficeUserAgent(agent),
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
@@ -1304,10 +1322,10 @@ export class OfficeScene extends Phaser.Scene {
 
   private homePositionForDatum(datum: AgentOfficeDatum, index: number, savedPosition?: OfficePosition) {
     if (datum.officeKind === 'company' && datum.isUser) {
-      return clampOfficePosition(COMPANY_OWNER_POSITION, true);
+      return clampOfficePosition(savedPosition ?? COMPANY_OWNER_POSITION, true);
     }
     if (datum.officeKind === 'company') {
-      return clampOfficePosition(COMPANY_ASSISTANT_POSITION);
+      return clampOfficePosition(savedPosition ?? COMPANY_ASSISTANT_POSITION);
     }
     if (datum.isUser) {
       return clampOfficePosition(savedPosition ?? OFFICE_USER_PATROL_POSITION, true);
@@ -2134,6 +2152,9 @@ export class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     root.on('dragstart', () => {
+      if (datum.officeKind === 'company' && datum.isUser) {
+        return;
+      }
       moved = false;
       dropSlot = null;
       const actor = this.actors.find((item) => item.root === root);
@@ -2145,7 +2166,7 @@ export class OfficeScene extends Phaser.Scene {
         dragHomePosition = { ...actor.homePosition };
         actor.dragging = true;
         this.draggedActor = actor;
-        if (!datum.isUser) {
+        if (actorHasTeamWorkstation(datum)) {
           this.showDeskSlotGuides(datum.agent.id);
         }
         this.applyDeskPosture(actor, index);
@@ -2156,7 +2177,7 @@ export class OfficeScene extends Phaser.Scene {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const actor = this.draggedActor;
       const pointerPosition = clampOfficePosition({ x: world.x, y: world.y }, datum.isUser);
-      dropSlot = actor?.root === root && !datum.isUser ? this.deskSlotAtPosition(pointerPosition, datum.agent.id) : null;
+      dropSlot = actor?.root === root && actorHasTeamWorkstation(datum) ? this.deskSlotAtPosition(pointerPosition, datum.agent.id) : null;
       const nextPosition = dropSlot ?? pointerPosition;
       root.x = nextPosition.x;
       root.y = nextPosition.y;
@@ -2172,8 +2193,8 @@ export class OfficeScene extends Phaser.Scene {
       if (actor?.root === root) {
         actor.dragging = false;
         actor.baseY = root.y;
-        if (moved && datum.isUser) {
-          actor.homePosition = clampOfficePosition({ x: root.x, y: root.y }, true);
+        if (moved && !actorHasTeamWorkstation(datum)) {
+          actor.homePosition = clampOfficePosition({ x: root.x, y: root.y }, datum.isUser);
           root.x = actor.homePosition.x;
           root.y = actor.homePosition.y;
           actor.deskRoot.x = actor.homePosition.x;
