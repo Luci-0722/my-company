@@ -159,14 +159,14 @@ func editByLineRef(callID domain.ID, callName string, target string, lineRef str
 	actualStartHash := contentHash([]byte(lines[startLine-1]))
 	if actualStartHash != startHash {
 		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: fmt.Sprintf("起始行 %d 哈希不匹配：预期 %s，实际 %s", startLine, startHash, actualStartHash), IsError: true}, nil
+			Content: fmt.Sprintf("起始行 %d 哈希不匹配：预期 %s，实际 %s。请使用 \"%d:%s\" 重试。", startLine, startHash, actualStartHash, startLine, actualStartHash), IsError: true}, nil
 	}
 
 	if len(rangeParts) == 2 {
 		actualEndHash := contentHash([]byte(lines[endLine-1]))
 		if actualEndHash != endHash {
 			return domain.ToolResult{ToolCallID: callID, Name: callName,
-				Content: fmt.Sprintf("结束行 %d 哈希不匹配：预期 %s，实际 %s", endLine, endHash, actualEndHash), IsError: true}, nil
+				Content: fmt.Sprintf("结束行 %d 哈希不匹配：预期 %s，实际 %s。请使用 \"%d:%s\" 重试。", endLine, endHash, actualEndHash, endLine, actualEndHash), IsError: true}, nil
 		}
 	}
 
@@ -209,7 +209,22 @@ func parseLineRef(ref string) (int, string, error) {
 	if hash == "" {
 		return 0, "", fmt.Errorf("哈希不能为空")
 	}
+	if len(hash) != 4 || !isHex(hash) {
+		return 0, "", fmt.Errorf("哈希 %q 格式无效，应为 read 工具输出的 4 字符十六进制短哈希（如 \"a1b2\"）", hash)
+	}
 	return lineNo, hash, nil
+}
+
+func isHex(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // GlobTool 在工作区内执行 glob 搜索。
