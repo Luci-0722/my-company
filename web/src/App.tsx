@@ -54,18 +54,19 @@ function readInitialToolPermissionMode(): ToolPermissionMode {
   return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'full_access' ? 'full_access' : 'default';
 }
 
-function summaryWithoutActiveTarget(summary: MessageNoticeSummary | null, conversationId: string | null, targetId: string) {
-  if (!summary || !conversationId || !targetId) {
+function summaryForVisibleNoticeState(summary: MessageNoticeSummary | null, conversationId: string | null, targetId: string) {
+  if (!summary || !conversationId) {
     return summary;
   }
+  const conversationUnread = summary.byConversation[conversationId] || 0;
   const targetUnread = targetId === GROUP_CHAT_ID
     ? summary.conversationTargetUnread[conversationId] || 0
     : summary.conversationAgentTargetUnread[conversationId]?.[targetId] || 0;
-  if (targetUnread <= 0) {
+  if (conversationUnread <= 0 && targetUnread <= 0) {
     return summary;
   }
   const byConversation = { ...summary.byConversation };
-  byConversation[conversationId] = Math.max(0, (byConversation[conversationId] || 0) - targetUnread);
+  byConversation[conversationId] = 0;
   const conversationTargetUnread = { ...summary.conversationTargetUnread };
   const conversationAgentTargetUnread = { ...summary.conversationAgentTargetUnread };
   const byTarget = summary.byTarget.map((target) => {
@@ -90,7 +91,7 @@ function summaryWithoutActiveTarget(summary: MessageNoticeSummary | null, conver
   }
   return {
     ...summary,
-    totalUnread: Math.max(0, summary.totalUnread - targetUnread),
+    totalUnread: Math.max(0, summary.totalUnread - conversationUnread),
     byConversation,
     byTarget,
     conversationTargetUnread,
@@ -1618,7 +1619,7 @@ function App() {
     markConversationTargetRead(activeId, agentSelectValue);
   }, [activeId, agentSelectValue]);
   const visibleMessageNoticeSummary = useMemo(
-    () => summaryWithoutActiveTarget(messageNoticeSummary, activeId, agentSelectValue),
+    () => summaryForVisibleNoticeState(messageNoticeSummary, activeId, agentSelectValue),
     [activeId, agentSelectValue, messageNoticeSummary],
   );
   const visibleItems = useMemo(
