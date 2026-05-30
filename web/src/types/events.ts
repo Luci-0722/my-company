@@ -29,6 +29,7 @@ export type PendingPermission = {
 
 export type Conversation = {
   id: string;
+  groupId?: string;
   kind?: 'team' | 'company';
   title: string;
   threadId: string;

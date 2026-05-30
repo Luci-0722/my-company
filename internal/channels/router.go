@@ -11,6 +11,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -231,6 +232,10 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
+	conversation, err = groups.AssignConversationGroupID(ctx, r.store, conversation)
+	if err != nil {
+		return "", fmt.Errorf("分配群号失败: %w", err)
+	}
 	conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, now)
 	if err != nil {
 		return "", fmt.Errorf("创建员工档案失败: %w", err)
@@ -387,7 +392,7 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 	if err != nil {
 		return domain.Conversation{}, err
 	}
-	return domain.Conversation{
+	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Kind:          domain.ConversationKindTeam,
 		Title:         channelConversationTitle(message),
@@ -397,7 +402,8 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
-	}, nil
+	}
+	return groups.AssignConversationGroupID(ctx, r.store, conversation)
 }
 
 func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent, error) {

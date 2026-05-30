@@ -111,7 +111,7 @@
   <p>管理消息数据流：</p>
   <ol>
     <li>模型先调用 <code>list_employees</code> 查询目标员工姓名和工号。</li>
-    <li>模型调用 <code>send_message</code>，同时填写 <code>target_employee_id</code> 和 <code>target_employee_name</code>。</li>
+    <li>模型调用 <code>send_message</code>，填写 <code>target_id</code> 为目标员工工号或当前会话短群号。</li>
     <li>工具按员工目录校验目标身份，并通过权限策略判断是否允许发送。</li>
     <li>网关给目标员工写入通知消息，触发或排队目标运行时。</li>
     <li>网关记录 <code>agent.message_delivered</code> 事件，事件 <code>scope</code> 为 <code>company</code>。</li>

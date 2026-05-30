@@ -77,6 +77,8 @@ type Message struct {
 type Conversation struct {
 	// ID 唯一标识这个会话。
 	ID ID `json:"id"`
+	// GroupID 是当前会话群聊使用的短群号。
+	GroupID string `json:"groupId,omitempty"`
 	// Kind 表示会话类型；团队工作会话和公司级助理会话使用不同通信边界。
 	Kind ConversationKind `json:"kind,omitempty"`
 	// Title 是 UI 中展示的会话名称。

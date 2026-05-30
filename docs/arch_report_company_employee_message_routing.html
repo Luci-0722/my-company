@@ -36,7 +36,7 @@
     <tr><td><code>internal/store/*</code></td><td>新增员工档案的创建、读取、列表和更新接口。</td></tr>
     <tr><td><code>internal/permissions/company.go</code></td><td>集中管理公司角色权限，包括员工可见性、公司消息投递权限和岗位查询范围。</td></tr>
     <tr><td><code>internal/gateway/gateway.go</code></td><td>新增按员工工号投递公司消息的路由和权限检查。</td></tr>
-    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 支持 <code>target_employee_id</code> + <code>target_employee_name</code> 双字段校验；<code>list_positions</code> 按角色切换查询范围，董事长助理看公司岗位，团队负责人看本团队可招聘岗位；<code>list_employees</code> 支持按岗位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
+    <tr><td><code>internal/tools/agent_gateway.go</code></td><td><code>send_message</code> 使用统一 <code>target_id</code>；员工工号投递员工消息，短群号投递当前会话群聊。<code>list_positions</code> 按角色切换查询范围，董事长助理看公司岗位，团队负责人看本团队可招聘岗位；<code>list_employees</code> 支持按岗位、角色和团队过滤，并按调用者权限裁剪结果。</td></tr>
     <tr><td><code>internal/api/handlers_employees.go</code></td><td>新增员工目录查询 API。</td></tr>
   </table>
 

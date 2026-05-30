@@ -11,6 +11,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -68,6 +69,11 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		WorkspacePath: req.WorkspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	conversation, err = groups.AssignConversationGroupID(r.Context(), s.store, conversation)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
 	}
 	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
 	if err != nil {

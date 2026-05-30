@@ -56,7 +56,7 @@
 
 ## 公司消息路由
 
-`send_message` 使用统一的 `target_id` 参数。`target_id` 填员工工号时，消息走员工或公司级路由：
+`send_message` 使用统一的 `target_id` 参数。`target_id` 填员工工号时，消息走员工或公司级路由；填群号时发送到当前会话群聊，群号格式类似 `G0001`：
 
 1. 根据当前员工的 `employeeId` 找到发送方员工档案。
 2. 根据 `target_id` 找到目标员工档案。

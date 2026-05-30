@@ -62,7 +62,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"target_id=group:", "type=group", "name=Main", "title=通用工程师"} {
+	for _, want := range []string{"target_id=G0001", "type=group", "name=Main", "title=通用工程师"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
@@ -273,7 +273,7 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 		Store:              mem,
 	}
 	sendResult, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send-group", SendMessageToolName, map[string]any{
-		"target_id":  groupTargetID(conversation.ID),
+		"target_id":  conversation.GroupID,
 		"content":    "大家看一下方案",
 		"need_reply": true,
 	}))
@@ -630,6 +630,7 @@ func seedToolTestAgents(st store.Store) {
 func testConversation(now time.Time, agents []domain.ConversationAgent) domain.Conversation {
 	return domain.Conversation{
 		ID:       "conv-1",
+		GroupID:  "G0001",
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{

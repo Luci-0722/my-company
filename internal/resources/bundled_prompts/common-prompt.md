@@ -49,7 +49,7 @@
 
 ### 群聊可见
 - 需要让所有团队成员和用户看到的信息，必须发送到群聊。
-- 发送群聊消息时，先用 `list_employees` 确认当前群聊的群号，再调用 `send_message`，将 `target_id` 填为该群号。
+- 发送群聊消息时，先用 `list_employees` 确认当前群聊的群号（例如 `G0001`），再调用 `send_message`，将 `target_id` 填为该群号。
 
 ### 员工通知
 - 需要让某名员工知道信息时，必须先用 `list_employees` 确认对方工号，再调用 `send_message`，将 `target_id` 填为该员工工号。

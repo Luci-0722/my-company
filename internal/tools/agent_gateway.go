@@ -11,6 +11,7 @@ import (
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/groups"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -149,7 +150,7 @@ func (SendMessageTool) Spec() Spec {
 			"properties": map[string]any{
 				"target_id": map[string]any{
 					"type":        "string",
-					"description": "目标 ID。员工消息使用员工工号；当前会话群聊使用 list_employees 返回的群号，例如 group:<conversation_id>。",
+					"description": "目标 ID。员工消息使用员工工号；当前会话群聊使用 list_employees 返回的群号，例如 G0001。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
@@ -181,7 +182,10 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
-	if isCurrentGroupTargetID(targetID, conversation.ID) {
+	if groups.IsGroupID(targetID) && !isCurrentGroupTargetID(targetID, conversation) {
+		return domain.ToolResult{}, fmt.Errorf("群号不属于当前会话")
+	}
+	if isCurrentGroupTargetID(targetID, conversation) {
 		groupMessageID, startedRunIDs, err := t.Gateway.DeliverGroupMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
@@ -388,7 +392,11 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	teamFilter := normalizeEmployeeFilterLabel(stringArgAny(exec.Call.Arguments, "team_name", "teamName"))
 	lines := make([]string, 0, len(employees)+1)
 	if roleFilter == "" && titleFilter == "" && teamFilter == "" {
-		lines = append(lines, fmt.Sprintf("- target_id=%s; type=group; name=%s; conversation_id=%s", groupTargetID(exec.Conversation.ID), conversationGroupName(exec.Conversation), exec.Conversation.ID))
+		groupID, err := groupTargetID(exec.Conversation)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		lines = append(lines, fmt.Sprintf("- target_id=%s; type=group; name=%s; conversation_id=%s", groupID, conversationGroupName(exec.Conversation), exec.Conversation.ID))
 	}
 	for _, employee := range employees {
 		if employee.Status != domain.EmployeeStatusActive {
@@ -472,12 +480,20 @@ func findConversationAgentByEmployeeID(agents []domain.ConversationAgent, employ
 	return domain.ConversationAgent{}, false
 }
 
-func groupTargetID(conversationID domain.ID) string {
-	return "group:" + string(conversationID)
+func groupTargetID(conversation domain.Conversation) (string, error) {
+	groupID := strings.TrimSpace(conversation.GroupID)
+	if groupID == "" {
+		return "", fmt.Errorf("当前会话缺少群号")
+	}
+	return groupID, nil
 }
 
-func isCurrentGroupTargetID(targetID string, conversationID domain.ID) bool {
-	return strings.EqualFold(strings.TrimSpace(targetID), groupTargetID(conversationID))
+func isCurrentGroupTargetID(targetID string, conversation domain.Conversation) bool {
+	groupID, err := groupTargetID(conversation)
+	if err != nil {
+		return false
+	}
+	return groups.IsGroupID(targetID) && strings.EqualFold(strings.TrimSpace(targetID), groupID)
 }
 
 func conversationGroupName(conversation domain.Conversation) string {

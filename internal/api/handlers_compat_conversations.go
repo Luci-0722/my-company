@@ -13,6 +13,7 @@ import (
 	"nocode_go/internal/application/selfreview"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/teammanager"
 )
@@ -86,6 +87,11 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		WorkspacePath: workspacePath,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	conversation, err = groups.AssignConversationGroupID(r.Context(), s.store, conversation)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
 	}
 	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
 	if err != nil {

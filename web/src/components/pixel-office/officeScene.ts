@@ -589,7 +589,7 @@ export function buildMailEvents(items: TimelineItem[]): MailEvent[] {
   return items.flatMap((item) => {
     if (item.kind !== 'tool' || item.name !== 'send_message') return [];
     const targetId = targetIdFromSendMessage(item);
-    if (!targetId || targetId.startsWith('group:')) return [];
+    if (!targetId || /^G\d{4}$/i.test(targetId)) return [];
     return [{
       id: item.toolCallId,
       fromAgentId: itemAgentId(item),
