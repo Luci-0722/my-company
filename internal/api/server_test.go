@@ -1135,6 +1135,43 @@ func TestCompatWorkspaceOptions(t *testing.T) {
 	}
 }
 
+func TestFireEmployeeRejectsExecutiveAssistant(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	employee := domain.Employee{
+		ID:             "emp-assistant",
+		AgentType:      "executive_assistant",
+		ParticipantID:  "executive_assistant",
+		ConversationID: "conv-company",
+		TeamID:         "company",
+		TeamName:       "董事长办公室",
+		Name:           "董事长助理",
+		Title:          "董事长助理",
+		Role:           domain.EmployeeRoleExecutiveAssistant,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodDelete, "/api/employees/emp-assistant", map[string]any{})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("delete assistant status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "董事长助理不能被开除") {
+		t.Fatalf("delete assistant body = %s", response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-assistant")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Status != domain.EmployeeStatusActive {
+		t.Fatalf("assistant status = %q, want active", reloaded.Status)
+	}
+}
+
 func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

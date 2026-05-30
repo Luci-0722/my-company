@@ -96,8 +96,8 @@ func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id d
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	if employee.Role == domain.EmployeeRoleChairman {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("董事长不能被开除"))
+	if protectedEmployeeRole(employee.Role) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("%s不能被开除", employeeRoleName(employee.Role)))
 		return
 	}
 	now := time.Now().UTC()
@@ -129,4 +129,19 @@ func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id d
 		s.runtime.DeleteSession(employee.ConversationID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func protectedEmployeeRole(role domain.EmployeeRole) bool {
+	return role == domain.EmployeeRoleChairman || role == domain.EmployeeRoleExecutiveAssistant
+}
+
+func employeeRoleName(role domain.EmployeeRole) string {
+	switch role {
+	case domain.EmployeeRoleChairman:
+		return "董事长"
+	case domain.EmployeeRoleExecutiveAssistant:
+		return "董事长助理"
+	default:
+		return "该员工"
+	}
 }

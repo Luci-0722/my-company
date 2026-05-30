@@ -21,6 +21,10 @@ function employeeStatusLabel(status: string) {
   return status === 'active' ? '在职' : status || '-';
 }
 
+function employeeCanBeDismissed(employee: Employee) {
+  return employee.role !== 'chairman' && employee.role !== 'executive_assistant';
+}
+
 function modelOptionValue(option: ModelOption) {
   const providerName = option.providerName?.trim();
   const modelName = (option.modelId || option.id)?.trim();
@@ -90,6 +94,9 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   }
 
   async function dismissEmployee(employee: Employee) {
+    if (!employeeCanBeDismissed(employee)) {
+      return;
+    }
     if (!window.confirm(`确定开除“${employee.name || employee.id}”吗？该员工会从当前团队会话中移除。`)) {
       return;
     }
@@ -159,49 +166,53 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {visibleEmployees.map((employee) => (
-                  <tr key={employee.id}>
-                    <td>
-                      <strong>{employee.name || '-'}</strong>
-                      <span>{employee.description || employee.participantId}</span>
-                    </td>
-                    <td><code>{employee.id}</code></td>
-                    <td>{employee.title || employee.agentType || '-'}</td>
-                    <td>{employeeRoleLabel(employee.role)}</td>
-                    <td>
-                      <strong>{employee.teamName || '-'}</strong>
-                      <span>{employee.teamId || '-'}</span>
-                    </td>
-                    <td>
-                      <select
-                        className="team-employee-model-select"
-                        value={employee.modelName || ''}
-                        onChange={(event) => saveEmployeeModel(employee, event.target.value)}
-                        disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
-                        aria-label={`配置 ${employee.name || employee.id} 的模型`}
-                      >
-                        <option value="">使用岗位或全局默认模型</option>
-                        {modelOptions.map((model) => (
-                          <option key={model} value={model}>{model}</option>
-                        ))}
-                        {employee.modelName && !modelOptions.includes(employee.modelName) && (
-                          <option value={employee.modelName}>{employee.modelName}</option>
-                        )}
-                      </select>
-                    </td>
-                    <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
-                    <td>
-                      <button
-                        className="team-employee-danger-button"
-                        type="button"
-                        onClick={() => dismissEmployee(employee)}
-                        disabled={busyEmployeeId === employee.id || employee.status !== 'active' || employee.role === 'chairman'}
-                      >
-                        {busyEmployeeId === employee.id ? '处理中' : '开除'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {visibleEmployees.map((employee) => {
+                  const canDismiss = employeeCanBeDismissed(employee);
+                  return (
+                    <tr key={employee.id}>
+                      <td>
+                        <strong>{employee.name || '-'}</strong>
+                        <span>{employee.description || employee.participantId}</span>
+                      </td>
+                      <td><code>{employee.id}</code></td>
+                      <td>{employee.title || employee.agentType || '-'}</td>
+                      <td>{employeeRoleLabel(employee.role)}</td>
+                      <td>
+                        <strong>{employee.teamName || '-'}</strong>
+                        <span>{employee.teamId || '-'}</span>
+                      </td>
+                      <td>
+                        <select
+                          className="team-employee-model-select"
+                          value={employee.modelName || ''}
+                          onChange={(event) => saveEmployeeModel(employee, event.target.value)}
+                          disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
+                          aria-label={`配置 ${employee.name || employee.id} 的模型`}
+                        >
+                          <option value="">使用岗位或全局默认模型</option>
+                          {modelOptions.map((model) => (
+                            <option key={model} value={model}>{model}</option>
+                          ))}
+                          {employee.modelName && !modelOptions.includes(employee.modelName) && (
+                            <option value={employee.modelName}>{employee.modelName}</option>
+                          )}
+                        </select>
+                      </td>
+                      <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
+                      <td>
+                        <button
+                          className="team-employee-danger-button"
+                          type="button"
+                          onClick={() => dismissEmployee(employee)}
+                          disabled={busyEmployeeId === employee.id || employee.status !== 'active' || !canDismiss}
+                          title={canDismiss ? '开除员工' : `${employeeRoleLabel(employee.role)}不能被开除`}
+                        >
+                          {busyEmployeeId === employee.id ? '处理中' : '开除'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {loading && <div className="team-empty-state">正在读取员工目录...</div>}
