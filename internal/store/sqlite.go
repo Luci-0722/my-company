@@ -553,11 +553,11 @@ func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	run, err := s.GetRun(ctx, event.RunID)
-	if err != nil {
-		return err
-	}
 	if event.ConversationID == "" {
+		run, err := s.GetRun(ctx, event.RunID)
+		if err != nil {
+			return err
+		}
 		event.ConversationID = run.ConversationID
 	}
 	value, err := marshalJSON(event)

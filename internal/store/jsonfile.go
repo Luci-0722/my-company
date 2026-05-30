@@ -401,12 +401,17 @@ func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	run, ok := s.state.Runs[event.RunID]
-	if !ok {
-		return ErrNotFound
+	conversationID := event.ConversationID
+	if conversationID == "" {
+		run, ok := s.state.Runs[event.RunID]
+		if !ok {
+			return ErrNotFound
+		}
+		conversationID = run.ConversationID
+		event.ConversationID = conversationID
 	}
 	s.state.Events[event.RunID] = append(s.state.Events[event.RunID], event)
-	return s.saveConversationLocked(run.ConversationID)
+	return s.saveConversationLocked(conversationID)
 }
 
 // ListRunEvents 按追加顺序返回某个 run 的事件。

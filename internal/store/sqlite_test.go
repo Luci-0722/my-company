@@ -179,6 +179,53 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreAppendsConversationEventBeforeRunExists(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "conv-early-event",
+		Title:     "测试会话",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	event := domain.Event{
+		ID:             "event-before-run",
+		Type:           domain.EventMessageAdded,
+		RunID:          "run-created-later",
+		ConversationID: conversation.ID,
+		CreatedAt:      now,
+	}
+	if err := store.AppendEvent(ctx, event); err != nil {
+		t.Fatalf("AppendEvent() error = %v", err)
+	}
+	if err := store.CreateRun(ctx, domain.Run{
+		ID:             event.RunID,
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Status:         domain.RunQueued,
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatalf("CreateRun() error = %v", err)
+	}
+	events, err := store.ListRunEvents(ctx, event.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].ID != event.ID || events[0].ConversationID != conversation.ID {
+		t.Fatalf("events = %#v", events)
+	}
+}
+
 func TestSQLiteStoreUpdateConversationParticipants(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
