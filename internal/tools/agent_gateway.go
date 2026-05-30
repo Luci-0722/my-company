@@ -142,19 +142,18 @@ type CompanyMessageGateway interface {
 func (SendMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendMessageToolName,
-		Description:    "发送异步消息通知。target_agent_name 填当前会话员工姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 和 target_employee_name 同时填写时表示走公司消息路由。",
+		Description:    "发送异步消息通知。target_employee_name 填当前会话员工姓名表示私聊，填 group 表示当前会话群聊；target_employee_id 和 target_employee_name 同时填写时表示走公司消息路由。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"target_agent_name": map[string]any{"type": "string", "description": "目标员工姓名；填 group 表示发送到当前会话群聊。"},
 				"target_employee_id": map[string]any{
 					"type":        "string",
 					"description": "目标员工工号。填写后将按公司消息路由投递，并由权限系统判断是否允许跨团队发送。",
 				},
 				"target_employee_name": map[string]any{
 					"type":        "string",
-					"description": "目标员工姓名。走公司消息路由时必须和 target_employee_id 同时填写，用于校验工号对应的人。",
+					"description": "目标员工姓名；填 group 表示发送到当前会话群聊。走公司消息路由时必须和 target_employee_id 同时填写，用于校验工号对应的人。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标员工回复。该值会作为消息元信息传递给对方。"},
@@ -166,17 +165,13 @@ func (SendMessageTool) Spec() Spec {
 
 // Execute 执行工具。
 func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	targetAgentName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_agent_name", "targetAgentName", "target_agent_id", "targetAgentId", "agent_id", "agentId"))
-	targetEmployeeID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id", "targetEmployeeId", "employee_id", "employeeId"))
-	targetEmployeeName := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_name", "targetEmployeeName", "employee_name", "employeeName"))
-	content := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "content", "message"))
+	targetEmployeeID := strings.TrimSpace(stringArg(exec.Call.Arguments, "target_employee_id"))
+	targetEmployeeName := strings.TrimSpace(stringArg(exec.Call.Arguments, "target_employee_name"))
+	content := strings.TrimSpace(stringArg(exec.Call.Arguments, "content"))
 	if content == "" {
 		return domain.ToolResult{}, fmt.Errorf("content is required")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
-	if targetEmployeeName != "" && targetEmployeeID == "" {
-		return domain.ToolResult{}, fmt.Errorf("target_employee_id is required when target_employee_name is provided")
-	}
 	if targetEmployeeID != "" {
 		if targetEmployeeName == "" {
 			return domain.ToolResult{}, fmt.Errorf("target_employee_name is required when target_employee_id is provided")
@@ -195,8 +190,8 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		}
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 	}
-	if targetAgentName == "" {
-		return domain.ToolResult{}, fmt.Errorf("target_agent_name or target_employee_id is required")
+	if targetEmployeeName == "" {
+		return domain.ToolResult{}, fmt.Errorf("target_employee_name or target_employee_id is required")
 	}
 	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
 	if err != nil {
@@ -209,7 +204,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
-	if isGroupMessageTarget(targetAgentName) {
+	if isGroupMessageTarget(targetEmployeeName) {
 		groupMessageID, startedRunIDs, err := t.Gateway.DeliverGroupMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
@@ -228,9 +223,9 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		}
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 	}
-	targetAgent, ok := findConversationAgent(conversation.Participants, targetAgentName)
+	targetAgent, ok := findConversationAgent(conversation.Participants, targetEmployeeName)
 	if !ok {
-		return domain.ToolResult{}, fmt.Errorf("员工 %s 不在当前团队中；需要时先使用 %s 招聘", targetAgentName, RecruitEmployeeToolName)
+		return domain.ToolResult{}, fmt.Errorf("员工 %s 不在当前团队中；需要时先使用 %s 招聘", targetEmployeeName, RecruitEmployeeToolName)
 	}
 	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, exec.ToolPermissionMode)
 	if err != nil {

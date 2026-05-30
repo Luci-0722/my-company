@@ -85,7 +85,7 @@ export type OfficeAmenityLayout = PlacedAmenity[];
 export type MailEvent = {
   id: string;
   fromAgentId: string;
-  targetAgentName: string;
+  targetEmployeeName: string;
 };
 
 export type CompanyDirectoryContact = {
@@ -588,12 +588,12 @@ export function buildAgentData(
 export function buildMailEvents(items: TimelineItem[]): MailEvent[] {
   return items.flatMap((item) => {
     if (item.kind !== 'tool' || item.name !== 'send_message') return [];
-    const targetAgentName = targetAgentNameFromTool(item);
-    if (!targetAgentName) return [];
+    const targetEmployeeName = targetEmployeeNameFromTool(item);
+    if (!targetEmployeeName) return [];
     return [{
       id: item.toolCallId,
       fromAgentId: itemAgentId(item),
-      targetAgentName,
+      targetEmployeeName,
     }];
   }).slice(-4);
 }
@@ -613,9 +613,9 @@ export function actorHasTeamWorkstation(datum: AgentOfficeDatum) {
   return datum.officeKind !== 'company' && !datum.isUser;
 }
 
-export function targetAgentNameFromTool(item: TimelineItem) {
+export function targetEmployeeNameFromTool(item: TimelineItem) {
   if (item.kind !== 'tool') return '';
-  const fromArguments = String(item.arguments.target_agent_name || item.arguments.targetAgentName || '').trim();
+  const fromArguments = String(item.arguments.target_employee_name || '').trim();
   if (fromArguments) return fromArguments;
   const summary = item.resultSummary || '';
   const match = summary.match(/已发送给\s*([^，,\s]+)/) || summary.match(/已向\s*([^，,\s]+)\s*发送消息/);
@@ -2360,7 +2360,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     const sourceActor = this.actors.find((actor) => actor.datum.agent.id === event.fromAgentId)
       ?? this.actors[0];
-    const targetActor = this.actors.find((actor) => agentName(actor.datum.agent) === event.targetAgentName || actor.datum.agent.id === event.targetAgentName);
+    const targetActor = this.actors.find((actor) => agentName(actor.datum.agent) === event.targetEmployeeName || actor.datum.agent.id === event.targetEmployeeName);
     if (!sourceActor || !targetActor || sourceActor === targetActor) return;
     const mail = this.add.container(sourceActor.root.x + 8, sourceActor.root.y - 8);
     addPixel(this, mail, -22, -15, 44, 30, 0x3c2a1c);

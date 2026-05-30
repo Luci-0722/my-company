@@ -49,7 +49,7 @@
 
 ### 群聊可见
 - 需要让所有团队成员和用户看到的信息，必须发送到群聊。
-- 发送群聊消息时，调用 `send_message`，并将 `target_agent_name` 设为 `group`。
+- 发送群聊消息时，调用 `send_message`，并将 `target_employee_name` 设为 `group`。
 
 ### 员工通知
 - 需要让某名员工知道信息时，必须调用 `send_message` 发送给该员工。
