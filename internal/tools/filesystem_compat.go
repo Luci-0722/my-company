@@ -285,7 +285,6 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 		newContent = content[:idx] + newString + content[idx+len(m.matchedText):]
 	}
 
-	origContent := content
 	writeContent := newContent
 	if lineEnding == "\r\n" {
 		writeContent = strings.ReplaceAll(newContent, "\n", "\r\n")
@@ -294,34 +293,6 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 		return domain.ToolResult{}, err
 	}
 
-	// 关卡③：替换后校验+回滚
-	verifyRaw, err := os.ReadFile(target)
-	if err == nil {
-		verifyContent := string(verifyRaw)
-		if lineEnding == "\r\n" {
-			verifyContent = strings.ReplaceAll(verifyContent, "\r\n", "\n")
-		}
-		if newString != "" {
-			if !strings.Contains(verifyContent, newString) {
-				origWrite := origContent
-				if lineEnding == "\r\n" {
-					origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
-				}
-				_ = os.WriteFile(target, []byte(origWrite), 0644)
-				return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换后校验未通过，已自动回滚", IsError: true}, nil
-			}
-		} else {
-			// 删除操作：校验 old_string 已不在文件中
-			if strings.Contains(verifyContent, m.matchedText) {
-				origWrite := origContent
-				if lineEnding == "\r\n" {
-					origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
-				}
-				_ = os.WriteFile(target, []byte(origWrite), 0644)
-				return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "删除后校验未通过，已自动回滚", IsError: true}, nil
-			}
-		}
-	}
 
 	lineDesc := fmt.Sprintf("第%d行", m.startLine)
 	if m.endLine > m.startLine {
