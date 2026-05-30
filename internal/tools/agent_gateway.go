@@ -487,9 +487,14 @@ func renderAgentMessagePayload(payload map[string]any) string {
 		"from_agent_name": fmt.Sprint(payload["fromAgentName"]),
 		"content":         fmt.Sprint(payload["content"]),
 	}
-	if role := strings.TrimSpace(fmt.Sprint(payload["fromAgentRole"])); role != "" && role != "<nil>" {
-		out["from_agent_role"] = role
-	}
+	addMessagePayloadString(out, "from_agent_type", payload["fromAgentType"])
+	addMessagePayloadString(out, "from_employee_id", payload["fromEmployeeId"])
+	addMessagePayloadString(out, "from_employee_name", payload["fromEmployeeName"])
+	addMessagePayloadString(out, "from_agent_title", payload["fromAgentTitle"])
+	addMessagePayloadString(out, "from_agent_role", payload["fromAgentRole"])
+	addMessagePayloadString(out, "from_conversation_id", payload["fromConversationId"])
+	addMessagePayloadString(out, "from_team_id", payload["fromTeamId"])
+	addMessagePayloadString(out, "from_team_name", payload["fromTeamName"])
 	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
 		out["scope"] = GroupMessageTargetName
 		out["group_message_id"] = fmt.Sprint(payload["groupMessageId"])
@@ -502,6 +507,13 @@ func renderAgentMessagePayload(payload map[string]any) string {
 		return fmt.Sprintf(`{"from_agent_id":%q,"content":%q}`, fmt.Sprint(payload["fromAgentId"]), fmt.Sprint(payload["content"]))
 	}
 	return string(encoded)
+}
+
+func addMessagePayloadString(out map[string]any, key string, value any) {
+	text := strings.TrimSpace(fmt.Sprint(value))
+	if text != "" && text != "<nil>" {
+		out[key] = text
+	}
 }
 
 func agentMessageMetadata(values map[string]any) map[string]any {

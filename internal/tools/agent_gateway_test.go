@@ -144,11 +144,19 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 				RunID:          "run-1",
 				ConversationID: conversation.ID,
 				Payload: map[string]any{
-					"messageId":   deliveredMessageID,
-					"toAgentId":   targetAgentID,
-					"fromAgentId": "main",
-					"content":     content,
-					"metadata":    metadata,
+					"messageId":          deliveredMessageID,
+					"toAgentId":          targetAgentID,
+					"fromAgentId":        "main",
+					"fromAgentName":      "Main",
+					"fromAgentType":      "main",
+					"fromEmployeeId":     "emp-main",
+					"fromAgentTitle":     "团队负责人",
+					"fromAgentRole":      "team_leader",
+					"fromTeamName":       "测试团队",
+					"fromTeamId":         "dev",
+					"fromConversationId": conversation.ID,
+					"content":            content,
+					"metadata":           metadata,
 				},
 				CreatedAt: time.Now().UTC(),
 			}); err != nil {
@@ -191,7 +199,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 		t.Fatalf("read result is not json: %q", readResult.Content)
 	}
 	metadata, _ := readPayload["metadata"].(map[string]any)
-	if readPayload["from_agent_id"] != "main" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
+	if readPayload["from_agent_id"] != "main" || readPayload["from_employee_id"] != "emp-main" || readPayload["from_agent_title"] != "团队负责人" || readPayload["from_agent_role"] != "team_leader" || readPayload["from_team_name"] != "测试团队" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
 		t.Fatalf("read result = %q", readResult.Content)
 	}
 }

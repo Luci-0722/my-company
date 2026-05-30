@@ -39,6 +39,19 @@ type UserMessageResult struct {
 
 const groupMessageTargetName = "group"
 
+type messageSenderInfo struct {
+	AgentID        string
+	AgentName      string
+	AgentType      string
+	EmployeeID     string
+	EmployeeName   string
+	Title          string
+	Role           string
+	ConversationID string
+	TeamID         string
+	TeamName       string
+}
+
 // DeliverUserMessage 将用户消息投递给会话内指定 Agent。
 func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
 	if s == nil || s.Store == nil {
@@ -103,7 +116,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		}
 		notice.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(userDisplayName(userName, userRole), "user", userRole, publicMessage.ID, notice.ID, nil),
+			Text: renderGroupMessageNotice(userSenderInfo(userName, userRole), publicMessage.ID, notice.ID, nil),
 		}}
 		runID, ok := s.activeRunID(ctx, conversation.ID, participant.ID)
 		if !ok {
@@ -161,10 +174,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	if !ok {
 		return "", "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
-	}
+	sender := s.messageSenderInfo(ctx, conversation, fromAgent)
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversation.ID,
@@ -175,13 +185,13 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, metadata),
+		Text: renderAgentMessageNotice(sender, message.ID, metadata),
 	}}
 	noticeContent := message.Content[0].Text
-	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, target, message.ID, content, noticeContent, metadata); err != nil {
+	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, sender, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
-	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sourceName, target, content)
+	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sender.displayName(), target, content)
 	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode)
 	if err != nil {
 		return "", "", err
@@ -203,10 +213,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 		return "", nil, err
 	}
 	groupMessageID := domain.NewID("gmsg")
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
-	}
+	sender := s.messageSenderInfo(ctx, conversation, fromAgent)
 	targets := make([]domain.ConversationAgent, 0, len(conversation.Participants))
 	messages := make(map[string]domain.Message)
 	for _, participant := range conversation.Participants {
@@ -223,7 +230,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 		}
 		message.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(sourceName, fromAgent.ID, "", groupMessageID, message.ID, metadata),
+			Text: renderGroupMessageNotice(sender, groupMessageID, message.ID, metadata),
 		}}
 		targets = append(targets, participant)
 		messages[participant.ID] = message
@@ -231,10 +238,10 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	if len(targets) == 0 {
 		return "", nil, fmt.Errorf("group has no recipients")
 	}
-	if err := s.publishGroupMessageDelivered(ctx, conversation.ID, sourceRunID, fromAgent, targets, groupMessageID, messages, content, metadata); err != nil {
+	if err := s.publishGroupMessageDelivered(ctx, conversation.ID, sourceRunID, sender, targets, groupMessageID, messages, content, metadata); err != nil {
 		return "", nil, err
 	}
-	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sourceName, content)
+	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sender.displayName(), content)
 	startedRunIDs := make([]domain.ID, 0, len(targets))
 	for _, target := range targets {
 		runID, err := s.deliverToAgent(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode)
@@ -298,24 +305,21 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	companyMetadata["source_employee_id"] = string(sourceEmployee.ID)
 	companyMetadata["target_employee_id"] = string(targetEmployee.ID)
 	companyMetadata["target_employee_name"] = targetEmployee.Name
-	return s.deliverCompanyMessage(ctx, sourceConversationID, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
+	return s.deliverCompanyMessage(ctx, sourceConversation, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
 }
 
-func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation domain.Conversation, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
 	}
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
-	}
+	sender := s.messageSenderInfo(ctx, sourceConversation, fromAgent)
 	companyMetadata := cloneMetadata(metadata)
 	if companyMetadata == nil {
 		companyMetadata = map[string]any{}
 	}
 	companyMetadata["company_channel"] = true
-	if sourceConversationID != "" {
-		companyMetadata["source_conversation_id"] = string(sourceConversationID)
+	if sourceConversation.ID != "" {
+		companyMetadata["source_conversation_id"] = string(sourceConversation.ID)
 	}
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
@@ -327,7 +331,7 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversationI
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: renderAgentMessageNotice(sourceName, fromAgent.ID, message.ID, companyMetadata),
+		Text: renderAgentMessageNotice(sender, message.ID, companyMetadata),
 	}}
 	noticeContent := message.Content[0].Text
 	eventRunID, active := s.activeRunID(ctx, targetConversation.ID, target.ID)
@@ -356,10 +360,10 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversationI
 	if eventRunID == "" {
 		eventRunID = sourceRunID
 	}
-	if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, eventRunID, fromAgent, target, message.ID, content, noticeContent, companyMetadata); err != nil {
+	if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, eventRunID, sender, target, message.ID, content, noticeContent, companyMetadata); err != nil {
 		return "", "", err
 	}
-	s.createCompanyMessageNotice(ctx, targetConversation, eventRunID, message.ID, sourceName, target, content)
+	s.createCompanyMessageNotice(ctx, targetConversation, eventRunID, message.ID, sender.displayName(), target, content)
 	return message.ID, startedRunID, nil
 }
 
@@ -554,19 +558,114 @@ func (s *Service) activeRunID(ctx context.Context, conversationID domain.ID, age
 	return "", false
 }
 
-func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
+func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Conversation, fromAgent domain.AgentConfig) messageSenderInfo {
+	info := messageSenderInfo{
+		AgentID:        strings.TrimSpace(fromAgent.ID),
+		AgentName:      strings.TrimSpace(fromAgent.Name),
+		ConversationID: string(conversation.ID),
+		TeamID:         strings.TrimSpace(conversation.Team.ID),
+		TeamName:       strings.TrimSpace(conversation.Team.Name),
 	}
+	if info.AgentName == "" {
+		info.AgentName = info.AgentID
+	}
+	for _, participant := range conversation.Participants {
+		if participant.ID != info.AgentID {
+			continue
+		}
+		info.AgentType = strings.TrimSpace(participant.Type)
+		info.EmployeeID = strings.TrimSpace(participant.EmployeeID)
+		if name := strings.TrimSpace(participant.Name); name != "" {
+			info.AgentName = name
+		}
+		info.EmployeeName = strings.TrimSpace(participant.Name)
+		info.Title = strings.TrimSpace(participant.Title)
+		info.Role = strings.TrimSpace(string(participant.Role))
+		break
+	}
+	if info.EmployeeID != "" && s != nil && s.Store != nil {
+		if employee, err := s.Store.GetEmployee(ctx, domain.ID(info.EmployeeID)); err == nil {
+			info.EmployeeName = strings.TrimSpace(employee.Name)
+			if info.EmployeeName != "" {
+				info.AgentName = info.EmployeeName
+			}
+			info.AgentType = strings.TrimSpace(employee.AgentType)
+			info.Title = strings.TrimSpace(employee.Title)
+			info.Role = strings.TrimSpace(string(employee.Role))
+			info.TeamID = strings.TrimSpace(employee.TeamID)
+			info.TeamName = strings.TrimSpace(employee.TeamName)
+			if employee.ConversationID != "" {
+				info.ConversationID = string(employee.ConversationID)
+			}
+		}
+	}
+	return info
+}
+
+func userSenderInfo(userName string, userRole string) messageSenderInfo {
+	return messageSenderInfo{
+		AgentID:   "user",
+		AgentName: userDisplayName(userName, userRole),
+		Title:     strings.TrimSpace(userRole),
+		Role:      strings.TrimSpace(userRole),
+	}
+}
+
+func (info messageSenderInfo) displayName() string {
+	if strings.TrimSpace(info.AgentName) != "" {
+		return strings.TrimSpace(info.AgentName)
+	}
+	return strings.TrimSpace(info.AgentID)
+}
+
+func (info messageSenderInfo) eventFields() map[string]any {
+	fields := map[string]any{
+		"fromAgentId":   info.AgentID,
+		"fromAgentName": info.displayName(),
+	}
+	addNonEmpty(fields, "fromAgentType", info.AgentType)
+	addNonEmpty(fields, "fromEmployeeId", info.EmployeeID)
+	addNonEmpty(fields, "fromEmployeeName", info.EmployeeName)
+	addNonEmpty(fields, "fromAgentTitle", info.Title)
+	addNonEmpty(fields, "fromAgentRole", info.Role)
+	addNonEmpty(fields, "fromConversationId", info.ConversationID)
+	addNonEmpty(fields, "fromTeamId", info.TeamID)
+	addNonEmpty(fields, "fromTeamName", info.TeamName)
+	return fields
+}
+
+func (info messageSenderInfo) noticeFields() map[string]any {
+	fields := map[string]any{
+		"from_agent_id":   info.AgentID,
+		"from_agent_name": info.displayName(),
+	}
+	addNonEmpty(fields, "from_agent_type", info.AgentType)
+	addNonEmpty(fields, "from_employee_id", info.EmployeeID)
+	addNonEmpty(fields, "from_employee_name", info.EmployeeName)
+	addNonEmpty(fields, "from_agent_title", info.Title)
+	addNonEmpty(fields, "from_agent_role", info.Role)
+	addNonEmpty(fields, "from_conversation_id", info.ConversationID)
+	addNonEmpty(fields, "from_team_id", info.TeamID)
+	addNonEmpty(fields, "from_team_name", info.TeamName)
+	return fields
+}
+
+func addNonEmpty(fields map[string]any, key string, value string) {
+	if strings.TrimSpace(value) != "" {
+		fields[key] = strings.TrimSpace(value)
+	}
+}
+
+func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, sender messageSenderInfo, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	payload := map[string]any{
 		"messageId":     messageID,
-		"fromAgentId":   fromAgent.ID,
-		"fromAgentName": sourceName,
 		"toAgentId":     target.ID,
 		"toAgentName":   target.Name,
 		"content":       content,
 		"noticeContent": noticeContent,
+	}
+	for key, value := range sender.eventFields() {
+		payload[key] = value
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
@@ -588,11 +687,7 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
-func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targets []domain.ConversationAgent, groupMessageID domain.ID, messages map[string]domain.Message, content string, metadata map[string]any) error {
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
-	}
+func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, sender messageSenderInfo, targets []domain.ConversationAgent, groupMessageID domain.ID, messages map[string]domain.Message, content string, metadata map[string]any) error {
 	toAgentIDs := make([]string, 0, len(targets))
 	toAgentNames := make([]string, 0, len(targets))
 	messageIDs := make(map[string]any, len(targets))
@@ -611,12 +706,13 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 		"groupMessageId": groupMessageID,
 		"messageId":      groupMessageID,
 		"messageIds":     messageIDs,
-		"fromAgentId":    fromAgent.ID,
-		"fromAgentName":  sourceName,
 		"toAgentIds":     toAgentIDs,
 		"toAgentNames":   toAgentNames,
 		"content":        content,
 		"noticeContents": noticeContents,
+	}
+	for key, value := range sender.eventFields() {
+		payload[key] = value
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
@@ -638,20 +734,17 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 	return nil
 }
 
-func (s *Service) publishCompanyMessageDelivered(ctx context.Context, conversationID domain.ID, runID domain.ID, fromAgent domain.AgentConfig, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
-	sourceName := fromAgent.Name
-	if sourceName == "" {
-		sourceName = fromAgent.ID
-	}
+func (s *Service) publishCompanyMessageDelivered(ctx context.Context, conversationID domain.ID, runID domain.ID, sender messageSenderInfo, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	payload := map[string]any{
 		"scope":         "company",
 		"messageId":     messageID,
-		"fromAgentId":   fromAgent.ID,
-		"fromAgentName": sourceName,
 		"toAgentId":     target.ID,
 		"toAgentName":   target.Name,
 		"content":       content,
 		"noticeContent": noticeContent,
+	}
+	for key, value := range sender.eventFields() {
+		payload[key] = value
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
@@ -722,47 +815,46 @@ func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversation
 	return nil
 }
 
-func renderAgentMessageNotice(sourceName string, fromAgentID string, messageID domain.ID, metadata map[string]any) string {
+func renderAgentMessageNotice(sender messageSenderInfo, messageID domain.ID, metadata map[string]any) string {
 	payload := map[string]any{
-		"type":            "agent_message_notice",
-		"system_message":  fmt.Sprintf("收到来自 %q 的消息。", sourceName),
-		"from_agent_id":   fromAgentID,
-		"from_agent_name": sourceName,
-		"message_id":      messageID,
-		"read_tool":       "read_message",
-		"instruction":     fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_message"),
+		"type":           "agent_message_notice",
+		"system_message": fmt.Sprintf("收到来自 %q 的消息。", sender.displayName()),
+		"message_id":     messageID,
+		"read_tool":      "read_message",
+		"instruction":    fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_message"),
+	}
+	for key, value := range sender.noticeFields() {
+		payload[key] = value
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_message"}`, fromAgentID, messageID)
+		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_message"}`, sender.AgentID, messageID)
 	}
 	return string(encoded)
 }
 
-func renderGroupMessageNotice(sourceName string, fromAgentID string, sourceRole string, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
+func renderGroupMessageNotice(sender messageSenderInfo, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":             "agent_message_notice",
 		"scope":            "group",
-		"system_message":   fmt.Sprintf("群聊收到来自 %q 的消息。", sourceName),
-		"from_agent_id":    fromAgentID,
-		"from_agent_name":  sourceName,
+		"system_message":   fmt.Sprintf("群聊收到来自 %q 的消息。", sender.displayName()),
 		"group_message_id": groupMessageID,
 		"message_id":       messageID,
 		"read_tool":        "read_message",
 		"instruction":      fmt.Sprintf("请调用 %q 并传入 message_id 读取完整群聊消息。", "read_message"),
 	}
-	if strings.TrimSpace(sourceRole) != "" {
-		payload["from_agent_role"] = strings.TrimSpace(sourceRole)
+	for key, value := range sender.noticeFields() {
+		payload[key] = value
 	}
 	if len(metadata) > 0 {
 		payload["metadata"] = cloneMetadata(metadata)
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return fmt.Sprintf(`{"type":"agent_message_notice","scope":"group","from_agent_id":%q,"group_message_id":%q,"message_id":%q,"read_tool":"read_message"}`, fromAgentID, groupMessageID, messageID)
+		return fmt.Sprintf(`{"type":"agent_message_notice","scope":"group","from_agent_id":%q,"group_message_id":%q,"message_id":%q,"read_tool":"read_message"}`, sender.AgentID, groupMessageID, messageID)
 	}
 	return string(encoded)
 }

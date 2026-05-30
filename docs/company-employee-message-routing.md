@@ -64,6 +64,14 @@
 4. 执行公司消息权限检查。
 5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标员工所在会话。
 
+消息投递会统一生成发送方身份信息，并同时写入系统通知、`agent.message_delivered` 事件和 `read_message` 返回值。当前字段包括：
+
+- `from_agent_id` / `from_agent_name`：发送方会话内员工 ID 和姓名。
+- `from_agent_type` / `from_agent_title`：发送方岗位类型和岗位名称。
+- `from_employee_id` / `from_employee_name`：发送方公司工号和员工姓名。
+- `from_agent_role`：发送方权限角色，例如 `team_leader`、`employee`、`executive_assistant`。
+- `from_conversation_id`、`from_team_id`、`from_team_name`：发送方所在会话和团队。
+
 权限规则：
 
 - 普通员工只能联系本团队员工。

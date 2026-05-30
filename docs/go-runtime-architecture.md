@@ -253,7 +253,7 @@ send_message
 read_message
 ```
 
-每个 `Conversation` 保存团队快照和当前员工列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。员工需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一名新员工，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具通过 `target_employee_name` 按姓名给已加入员工发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_employee_name` 填为 `group` 发送到群聊；系统会向目标员工的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标员工可通过 `read_message` 读取完整消息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
+每个 `Conversation` 保存团队快照和当前员工列表。新会话会创建团队负责人，并自动创建团队配置中标记为自动招聘的岗位；系统提示词不注入完整岗位配置列表。员工需要了解可招聘岗位时调用 `list_positions`；`recruit_employee` 根据团队允许的岗位和招聘数量上限招聘一名新员工，姓名从名字库随机选择并保证当前会话内不重复；`list_employees` 按权限列出当前可联系员工，同团队成员查询也走员工目录。发送工具通过 `target_employee_name` 按姓名给已加入员工发送消息，或通过 `target_employee_id` 和 `target_employee_name` 走公司消息路由，也可以把 `target_employee_name` 填为 `group` 发送到群聊；系统会向目标员工的消息记录写入一条 system notice，并发布 `agent.message_delivered` 事件；目标员工可通过 `read_message` 读取完整消息。发送方身份由网关统一生成，并写入通知、事件和 `read_message` 输出，包含会话内 ID、工号、岗位类型、岗位名称、权限角色和团队信息。当前实现先落在同一会话的消息和事件链路上，后续可以替换为独立异步队列。
 
 ### 团队权限规划
 

@@ -360,6 +360,13 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	if len(messages) != 1 || messages[0].AgentID != "main-b" {
 		t.Fatalf("messages = %#v", messages)
 	}
+	var notice map[string]any
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("notice is not json: %q", messages[0].Content[0].Text)
+	}
+	if notice["from_employee_id"] != "emp-leader-a" || notice["from_agent_title"] != "团队负责人" || notice["from_agent_role"] != string(domain.EmployeeRoleTeamLeader) || notice["from_team_name"] != "开发一组" {
+		t.Fatalf("notice sender info = %#v", notice)
+	}
 	events := bus.Events()
 	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
 	if !ok {
@@ -368,6 +375,9 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	payload, ok := deliveredEvent.Payload.(map[string]any)
 	if !ok || payload["scope"] != "company" || payload["toAgentId"] != "main-b" {
 		t.Fatalf("payload = %#v", deliveredEvent.Payload)
+	}
+	if payload["fromEmployeeId"] != "emp-leader-a" || payload["fromAgentTitle"] != "团队负责人" || payload["fromAgentRole"] != string(domain.EmployeeRoleTeamLeader) || payload["fromTeamName"] != "开发一组" {
+		t.Fatalf("payload sender info = %#v", payload)
 	}
 	metadata, ok := payload["metadata"].(map[string]any)
 	if !ok || metadata["company_channel"] != true || metadata["source_employee_id"] != "emp-leader-a" || metadata["target_employee_id"] != "emp-leader-b" {
