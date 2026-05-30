@@ -38,10 +38,10 @@ func (ReadTool) Spec() Spec {
 		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
-			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
-			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
-		}, []string{"file_path"}),
+				"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+				"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
+				"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+			}, []string{"file_path"}),
 	}
 }
 
@@ -96,9 +96,9 @@ func (EditTool) Spec() Spec {
 		Description:    "在文件中查找 old_string 并替换为 new_string。支持精确/自动降级匹配和行号定位。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
-			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
-			"new_string":  map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
+			"file_path":  map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"old_string": map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
+			"new_string": map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
 			"line_number": map[string]any{"type": "integer", "description": "（可选，从1开始）目标行号。匹配到多处时用此精确定位。多行 old_string 指第一行。传了则必须校验，不符则报错。"},
 			"replace_all": map[string]any{"type": "boolean", "description": "替换所有匹配。L3/L4降级匹配时禁用。", "default": false},
 			"match_mode":  map[string]any{"type": "string", "enum": []any{"auto", "exact"}, "description": "'auto'=先精确后自动降级（默认）；'exact'=只精确匹配。", "default": "auto"},
@@ -212,46 +212,25 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "line_number 和 replace_all 不能同时使用", IsError: true}, nil
 	}
 
-	// 匹配阶段（含 L1.5 裁剪首尾换行）
+	// 匹配
+	levels := []matchLevel{matchLevelExact, matchLevelTrimmed, matchLevelQuotes, matchLevelIndent}
+	if matchMode == "exact" {
+		levels = []matchLevel{matchLevelExact}
+	}
+
 	var matches []matchPosition
 	var foundLevel matchLevel
-	matchModeExact := matchMode == "exact"
-	var isL15 bool
-	// L1 精确匹配
-	matches = findMatches(content, oldString, matchLevelExact)
-	if len(matches) > 0 {
-		foundLevel = matchLevelExact
-	}
-
-	// L1.5 裁剪首尾换行后精确匹配
-	if len(matches) == 0 && !matchModeExact {
-		trimmedOld := strings.Trim(oldString, "\n\r")
-		if trimmedOld == "" {
-			return domain.ToolResult{ToolCallID: callID, Name: callName,
-				Content: "old_string 裁剪首尾空行后为空", IsError: true}, nil
+	for _, level := range levels {
+		matches = findMatches(content, oldString, level)
+		if len(matches) == 0 {
+			continue
 		}
-		if trimmedOld != oldString {
-			matches = findMatches(content, trimmedOld, matchLevelExact)
-			if len(matches) > 0 {
-				foundLevel = matchLevelExact
-				isL15 = true
-			}
-		}
-	}
-
-	// L2→L3→L4 降级
-	if len(matches) == 0 && !matchModeExact {
-		for _, level := range []matchLevel{matchLevelTrimmed, matchLevelQuotes, matchLevelIndent} {
-			matches = findMatches(content, oldString, level)
-			if len(matches) > 0 {
-				foundLevel = level
-				break
-			}
-		}
+		foundLevel = level
+		break
 	}
 	if len(matches) == 0 {
 		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: "未找到匹配，已尝试全部层级。建议先 read 确认文件内容。", IsError: true}, nil
+			Content: fmt.Sprintf("未找到匹配，已尝试全部 %d 层。建议先 read 确认文件内容。", len(levels)), IsError: true}, nil
 	}
 
 	// 多处匹配处理
@@ -336,12 +315,8 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 	if m.endLine > m.startLine {
 		lineDesc = fmt.Sprintf("第%d-%d行", m.startLine, m.endLine)
 	}
-	levelDesc := foundLevel.String()
-	if isL15 {
-		levelDesc = "精确匹配（L1.5首尾空行已裁剪）"
-	}
 	return domain.ToolResult{ToolCallID: callID, Name: callName,
-		Content: fmt.Sprintf("已替换（%s，%s）", lineDesc, levelDesc)}, nil
+		Content: fmt.Sprintf("已替换（%s，%s）", lineDesc, foundLevel)}, nil
 }
 
 // ---- 匹配函数 ----
@@ -412,7 +387,7 @@ func findIndentMatches(content, oldString string) []matchPosition {
 		if match {
 			results = append(results, matchPosition{
 				startLine: i + 1, endLine: i + len(oldLines),
-				level:       matchLevelIndent,
+				level: matchLevelIndent,
 				matchedText: strings.Join(matchedLines, "\n"),
 			})
 			if len(results) >= 3 {
@@ -436,6 +411,7 @@ func joinMatchLines(matches []matchPosition) string {
 }
 
 // ---- 归一化函数 ----
+
 func normalizeTrailingWhitespace(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
@@ -484,6 +460,18 @@ func detectBinary(raw []byte) bool {
 		}
 	}
 	return false
+}
+
+func isHex(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // GlobTool 在工作区内执行 glob 搜索。
@@ -843,6 +831,7 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	}
 	return rendered.String(), nil
 }
+
 
 func renderNumberedLine(lineNo int, raw []byte) string {
 	raw = bytes.TrimRight(raw, "\r")
