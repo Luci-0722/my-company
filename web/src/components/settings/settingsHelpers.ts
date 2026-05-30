@@ -51,6 +51,10 @@ export function normalizeTeamAgentTypes(team: TeamConfig) {
   }));
 }
 
+export function teamUserVisible(team: TeamConfig) {
+  return team.userVisible !== false;
+}
+
 export function splitModelName(value: string) {
   const [providerName = '', modelName = ''] = value.split('/', 2);
   return { providerName, modelName };

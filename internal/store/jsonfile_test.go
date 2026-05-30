@@ -180,6 +180,21 @@ func TestNormalizeSettingsAppendsMissingBuiltinTeams(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsDefaultsToUserVisibleTeam(t *testing.T) {
+	hidden := false
+	settings := domain.DefaultSettings()
+	settings.Teams.DefaultTeamID = "company_office"
+	settings.Teams.Items = []domain.TeamConfig{
+		{ID: "company_office", Name: "董事长办公室", Enabled: true, UserVisible: &hidden, LeaderAgentType: "005", AgentTypes: []domain.TeamAgentConfig{{Type: "005", AutoJoin: true}}},
+		{ID: "dev", Name: "内置团队", Enabled: true, LeaderAgentType: "001", AgentTypes: []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}}},
+	}
+
+	got := normalizeSettings(settings)
+	if got.Teams.DefaultTeamID != "dev" {
+		t.Fatalf("DefaultTeamID = %q, want dev", got.Teams.DefaultTeamID)
+	}
+}
+
 func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{

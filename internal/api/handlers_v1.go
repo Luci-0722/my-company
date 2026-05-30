@@ -27,17 +27,13 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := validateCreateConversationTeamTemplate(req.TeamID); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
 	now := time.Now().UTC()
 	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Team: %s", req.TeamID))
 		return
 	}
-	if err := validateCreateConversationTeamTemplate(teamConfig.ID); err != nil {
+	if err := validateCreateConversationTeamTemplate(teamConfig); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}

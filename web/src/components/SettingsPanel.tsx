@@ -2,15 +2,13 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { SettingsNav } from './settings/SettingsNav';
-import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
+import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
 export type { SettingsTab } from './settings/types';
 
-const COMPANY_OFFICE_TEAM_ID = 'company_office';
-
 function editableTeams(settings: TeamSettings) {
-  return settings.items.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID);
+  return settings.items.filter(teamUserVisible);
 }
 
 function firstEditableTeamId(settings: TeamSettings) {

@@ -2,6 +2,7 @@
 id: company_office
 name: 董事长办公室
 description: 公司级董事长办公室团队。
+userVisible: false
 leaderAgentType: 005
 agentTypes:
   - type:005;maxCount:1;autoJoin:true

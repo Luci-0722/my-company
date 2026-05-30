@@ -72,11 +72,16 @@ func scanEmbeddedTeamDir(files fs.FS, teamsDir string) ([]domain.TeamConfig, err
 			BuiltIn:               true,
 			BuiltInKey:            id,
 			Enabled:               true,
+			UserVisible:           boolPtr(fm.getBool(true, "userVisible", "user_visible")),
 			LeaderAgentType:       leaderAgentType,
 			AgentTypes:            members,
 		})
 	}
 	return teams, nil
+}
+
+func boolPtr(value bool) *bool {
+	return &value
 }
 
 // parseTeamAgentConfigs 将 getList 返回的字符串列表解析为 TeamAgentConfig 列表。

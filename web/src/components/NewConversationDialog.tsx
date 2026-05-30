@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TeamConfig, WorkspaceOption } from '../types/events';
-
-const COMPANY_OFFICE_TEAM_ID = 'company_office';
+import { teamUserVisible } from './settings/settingsHelpers';
 
 type Props = {
   open: boolean;
@@ -30,7 +29,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
     if (open) {
       setTeamName('');
       setWorkspacePath(defaultWorkspacePath);
-      const availableTeams = teams.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID);
+      const availableTeams = teams.filter(teamUserVisible);
       const initialTeamId = availableTeams.some((team) => team.id === defaultTeamId) ? defaultTeamId : availableTeams[0]?.id || '';
       setTeamId(initialTeamId);
       setPickError(null);
@@ -38,7 +37,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
     }
   }, [defaultTeamId, defaultWorkspacePath, open, teams]);
 
-  const availableTeams = useMemo(() => teams.filter((team) => team.id !== COMPANY_OFFICE_TEAM_ID), [teams]);
+  const availableTeams = useMemo(() => teams.filter(teamUserVisible), [teams]);
 
   const normalizedOptions = useMemo(() => {
     const seen = new Set<string>();

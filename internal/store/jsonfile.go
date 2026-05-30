@@ -815,8 +815,8 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	}
 	settings.Agents.Items = mergeBuiltInAgents(settings.Agents.Items)
 	settings.Teams.Items = mergeBuiltInTeams(settings.Teams.Items)
-	if settings.Teams.DefaultTeamID == "" || !enabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
-		settings.Teams.DefaultTeamID = firstEnabledTeamID(settings.Teams.Items)
+	if settings.Teams.DefaultTeamID == "" || !visibleEnabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
+		settings.Teams.DefaultTeamID = firstVisibleEnabledTeamID(settings.Teams.Items)
 	}
 	return settings
 }
@@ -838,9 +838,16 @@ func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
 	if len(items) == 0 {
 		return defaults
 	}
+	defaultsByID := map[string]domain.TeamConfig{}
+	for _, item := range defaults {
+		defaultsByID[item.ID] = item
+	}
 	out := make([]domain.TeamConfig, 0, len(items)+len(defaults))
 	seen := map[string]bool{}
 	for _, item := range items {
+		if fallback, ok := defaultsByID[item.ID]; ok && item.UserVisible == nil {
+			item.UserVisible = fallback.UserVisible
+		}
 		out = append(out, item)
 		seen[item.ID] = true
 	}
@@ -853,18 +860,18 @@ func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
 	return out
 }
 
-func enabledTeamExists(items []domain.TeamConfig, id string) bool {
+func visibleEnabledTeamExists(items []domain.TeamConfig, id string) bool {
 	for _, item := range items {
-		if item.ID == id && item.Enabled {
+		if item.ID == id && item.Enabled && domain.TeamUserVisible(item) {
 			return true
 		}
 	}
 	return false
 }
 
-func firstEnabledTeamID(items []domain.TeamConfig) string {
+func firstVisibleEnabledTeamID(items []domain.TeamConfig) string {
 	for _, item := range items {
-		if item.Enabled {
+		if item.Enabled && domain.TeamUserVisible(item) {
 			return item.ID
 		}
 	}

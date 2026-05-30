@@ -123,6 +123,9 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	if len(dev.AgentTypes) != 4 {
 		t.Fatalf("dev len(AgentTypes) = %d", len(dev.AgentTypes))
 	}
+	if !domain.TeamUserVisible(dev) {
+		t.Fatalf("dev team should be user visible")
+	}
 	for index, expected := range []string{"001", "002", "003", "004"} {
 		if dev.AgentTypes[index].Type != expected {
 			t.Fatalf("dev AgentTypes[%d].Type = %q", index, dev.AgentTypes[index].Type)
@@ -137,6 +140,9 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	}
 	if office.Name != "董事长办公室" || office.LeaderAgentType != "005" {
 		t.Fatalf("office team = %#v", office)
+	}
+	if domain.TeamUserVisible(office) {
+		t.Fatalf("company_office team should be hidden from user-visible templates")
 	}
 	if len(office.AgentTypes) != 1 || office.AgentTypes[0].Type != "005" || !office.AgentTypes[0].AutoJoin {
 		t.Fatalf("office AgentTypes = %#v", office.AgentTypes)

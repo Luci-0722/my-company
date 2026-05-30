@@ -347,8 +347,39 @@ func TestCompatCreateConversationRejectsCompanyOfficeTemplate(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "创建团队不能选择董事长办公室模版") {
-		t.Fatalf("body = %s, want company office template rejected message", response.Body.String())
+	if !strings.Contains(response.Body.String(), "创建团队不能选择隐藏团队模版") {
+		t.Fatalf("body = %s, want hidden team template rejected message", response.Body.String())
+	}
+}
+
+func TestSaveTeamSettingsRejectsHiddenDefaultTeam(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPut, "/api/settings/teams", domain.TeamSettings{
+		DefaultTeamID: "company_office",
+		Items: []domain.TeamConfig{
+			{
+				ID:              "team",
+				Name:            "测试团队",
+				Enabled:         true,
+				LeaderAgentType: "001",
+				AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+			},
+			{
+				ID:              "company_office",
+				Name:            "董事长办公室",
+				Enabled:         true,
+				LeaderAgentType: "005",
+				AgentTypes:      []domain.TeamAgentConfig{{Type: "005", AutoJoin: true}},
+			},
+		},
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("save status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "default Team must be user visible") {
+		t.Fatalf("body = %s, want hidden default team rejected message", response.Body.String())
 	}
 }
 
@@ -1560,6 +1591,7 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
 		{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
 	}
+	hidden := false
 	settings.Teams.DefaultTeamID = "team"
 	settings.Teams.Items = []domain.TeamConfig{
 		{
@@ -1573,6 +1605,7 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 			ID:              "company_office",
 			Name:            "董事长办公室",
 			Enabled:         true,
+			UserVisible:     &hidden,
 			LeaderAgentType: "005",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "005", MaxCount: 1, AutoJoin: true}},
 		},

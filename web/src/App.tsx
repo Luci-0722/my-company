@@ -32,6 +32,7 @@ import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
+import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
@@ -909,8 +910,9 @@ function App() {
       .catch((caught) => setError(errorMessage(caught)));
     loadTeamSettings()
       .then((settings) => {
-        setTeamOptions(settings.items.filter((team) => team.enabled));
-        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || '');
+        const visibleTeams = settings.items.filter((team) => team.enabled && teamUserVisible(team));
+        setTeamOptions(visibleTeams);
+        setDefaultTeamId(visibleTeams.some((team) => team.id === settings.defaultTeamId) ? settings.defaultTeamId : visibleTeams[0]?.id || '');
       })
       .catch((caught) => setError(errorMessage(caught)));
     loadCompanySettings()
@@ -1663,8 +1665,9 @@ function App() {
         setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || '');
       }}
       onTeamsSaved={(settings) => {
-        setTeamOptions(settings.items.filter((team) => team.enabled));
-        setDefaultTeamId(settings.defaultTeamId || settings.items[0]?.id || '');
+        const visibleTeams = settings.items.filter((team) => team.enabled && teamUserVisible(team));
+        setTeamOptions(visibleTeams);
+        setDefaultTeamId(visibleTeams.some((team) => team.id === settings.defaultTeamId) ? settings.defaultTeamId : visibleTeams[0]?.id || '');
       }}
       workspacePath={defaultConversationWorkspacePath}
     />

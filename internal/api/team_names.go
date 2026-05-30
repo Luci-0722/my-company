@@ -11,7 +11,7 @@ import (
 
 var errDuplicateTeamName = errors.New("团队名称已存在")
 var errTeamNameRequired = errors.New("请输入团队名称")
-var errCompanyOfficeTemplateForbidden = errors.New("创建团队不能选择董事长办公室模版")
+var errHiddenTeamTemplateForbidden = errors.New("创建团队不能选择隐藏团队模版")
 
 func validateCreateConversationTeamName(requestedName string) (string, error) {
 	name := strings.TrimSpace(requestedName)
@@ -21,9 +21,9 @@ func validateCreateConversationTeamName(requestedName string) (string, error) {
 	return name, nil
 }
 
-func validateCreateConversationTeamTemplate(teamID string) error {
-	if strings.TrimSpace(teamID) == companyOfficeTeamID {
-		return errCompanyOfficeTemplateForbidden
+func validateCreateConversationTeamTemplate(team domain.TeamConfig) error {
+	if !domain.TeamUserVisible(team) {
+		return errHiddenTeamTemplateForbidden
 	}
 	return nil
 }

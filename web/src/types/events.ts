@@ -330,6 +330,7 @@ export type TeamConfig = {
   builtIn: boolean;
   builtInKey?: string;
   enabled: boolean;
+  userVisible?: boolean;
   leaderAgentType: string;
   agentTypes: TeamAgentConfig[];
 };

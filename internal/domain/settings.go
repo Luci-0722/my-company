@@ -137,10 +137,17 @@ type TeamConfig struct {
 	BuiltIn               bool   `json:"builtIn" yaml:"builtIn"`
 	BuiltInKey            string `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
 	Enabled               bool   `json:"enabled" yaml:"enabled"`
+	// UserVisible 控制该团队模版是否出现在用户可选的团队模版入口；未配置时默认可见。
+	UserVisible *bool `json:"userVisible,omitempty" yaml:"userVisible,omitempty"`
 	// LeaderAgentType 是团队负责人岗位。
 	LeaderAgentType string `json:"leaderAgentType" yaml:"leaderAgentType"`
 	// AgentTypes 是团队可招聘岗位池。
 	AgentTypes []TeamAgentConfig `json:"agentTypes" yaml:"agentTypes"`
+}
+
+// TeamUserVisible 返回团队模版是否应显示给用户；未配置时默认显示。
+func TeamUserVisible(team TeamConfig) bool {
+	return team.UserVisible == nil || *team.UserVisible
 }
 
 // TeamAgentConfig 保存团队允许招聘的岗位类型。

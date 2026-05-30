@@ -257,6 +257,10 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	teamVisibilityDefaults := map[string]*bool{}
+	for _, team := range currentSettings.Teams.Items {
+		teamVisibilityDefaults[team.ID] = team.UserVisible
+	}
 	agentIDs := map[string]bool{}
 	for _, agent := range currentSettings.Agents.Items {
 		if agent.Enabled {
@@ -271,6 +275,9 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		item.Name = strings.TrimSpace(item.Name)
 		item.LeaderAgentType = strings.TrimSpace(item.LeaderAgentType)
 		item.CollaborationProtocol = strings.TrimSpace(item.CollaborationProtocol)
+		if item.UserVisible == nil {
+			item.UserVisible = teamVisibilityDefaults[item.ID]
+		}
 		if item.ID == "" || item.Name == "" {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("Team id and name are required"))
 			return
@@ -281,6 +288,10 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		}
 		seen[item.ID] = true
 		if item.ID == req.DefaultTeamID {
+			if !domain.TeamUserVisible(*item) {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("default Team must be user visible: %s", req.DefaultTeamID))
+				return
+			}
 			hasDefault = true
 			item.Enabled = true
 		}
