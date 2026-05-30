@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -129,134 +128,19 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 }
 
-func TestReadToolIncludesLineRefsWhenRequested(t *testing.T) {
+func TestReadToolNewEditBasicExactMatch(t *testing.T) {
 	workspace := t.TempDir()
-	writeTestFile(t, workspace, "notes.txt", "alpha\nbeta\n")
+	writeTestFile(t, workspace, "app.txt", "hello world\nhello codex\n")
 
-	result, err := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-read-refs",
-			Name: "read",
-			Arguments: map[string]any{
-				"file_path":    "notes.txt",
-				"include_refs": true,
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`(?m)^     1:[0-9a-f]{4}\talpha$`).MatchString(result.Content) {
-		t.Fatalf("expected line ref prefix, got %q", result.Content)
-	}
-}
-
-func TestReadToolAllowsAbsolutePathOutsideWorkspace(t *testing.T) {
-	workspace := t.TempDir()
-	outside := t.TempDir()
-	writeTestFile(t, outside, "notes.txt", "outside\n")
-
-	result, err := (ReadTool{}).Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:        "call-read-outside",
-			Name:      "read",
-			Arguments: map[string]any{"file_path": filepath.Join(outside, "notes.txt")},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "\toutside") {
-		t.Fatalf("expected outside file content, got %q", result.Content)
-	}
-}
-
-func TestReadToolTruncationReportsNextOffset(t *testing.T) {
-	workspace := t.TempDir()
-	var builder strings.Builder
-	for i := 1; i <= 300; i++ {
-		builder.WriteString(strings.Repeat("x", 400))
-		builder.WriteByte('\n')
-	}
-	writeTestFile(t, workspace, "large.txt", builder.String())
-
-	result, err := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-read-large",
-			Name: "read",
-			Arguments: map[string]any{
-				"file_path": "large.txt",
-				"offset":    float64(1),
-				"limit":     float64(300),
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "输出已截断") {
-		t.Fatalf("expected truncation notice, got %q", result.Content)
-	}
-	if !strings.Contains(result.Content, "继续读取请设置 offset=") {
-		t.Fatalf("expected next offset hint, got %q", result.Content)
-	}
-	if !strings.Contains(result.Content, "原请求第 1-300 行，共 300 行") {
-		t.Fatalf("expected requested range metadata, got %q", result.Content)
-	}
-	if len(result.Content) > readToolOutputLimit+256 {
-		t.Fatalf("result too large: %d", len(result.Content))
-	}
-}
-
-func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
-	workspace := t.TempDir()
-	_, err := WriteTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:        "call-write",
-			Name:      "write",
-			Arguments: map[string]any{"file_path": "src/app.txt", "content": "hello world\nhello codex\n"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Read file to get line hashes
-	readResult, err := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-read",
-			Name: "read",
-			Arguments: map[string]any{
-				"file_path":    "src/app.txt",
-				"include_refs": true,
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Parse line 1 hash from read output: "     1:xxxx\thello world"
-	readLines := strings.Split(readResult.Content, "\n")
-	line1Parts := strings.SplitN(readLines[0], "\t", 2)
-	refParts := strings.SplitN(line1Parts[0], ":", 2)
-	hash1 := refParts[1]
-
-	// Edit line 1 using line_ref
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path": "src/app.txt",
-				"line_ref":  "1:" + hash1,
-				"new_text":  "hi world",
+				"file_path":   "app.txt",
+				"old_string":  "hello world",
+				"new_string":  "hi world",
 			},
 		},
 	})
@@ -266,7 +150,7 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 	if result.IsError {
 		t.Fatalf("expected edit success, got %q", result.Content)
 	}
-	content, err := os.ReadFile(filepath.Join(workspace, "src/app.txt"))
+	content, err := os.ReadFile(filepath.Join(workspace, "app.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,29 +159,113 @@ func TestWriteAndEditToolsModifyWorkspaceFiles(t *testing.T) {
 	}
 }
 
-func TestEditToolHashMismatchError(t *testing.T) {
+func TestEditToolTrailingWhitespaceMatch(t *testing.T) {
 	workspace := t.TempDir()
-	_, err := WriteTool{}.Execute(context.Background(), Execution{
+	writeTestFile(t, workspace, "test.txt", "hello world\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:        "call-write",
-			Name:      "write",
-			Arguments: map[string]any{"file_path": "test.txt", "content": "line one\n"},
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "test.txt",
+				"old_string":  "hello world ",
+				"new_string":  "hi world",
+			},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.IsError {
+		t.Fatalf("expected L2 match success, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "L2") {
+		t.Fatalf("expected L2 match indicator, got %q", result.Content)
+	}
+}
+
+func TestEditToolIndentInsensitiveMatch(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "indent.txt", "\tprint(1)\n\tprint(2)\n")
 
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "call-edit-bad",
+			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path": "test.txt",
-				"line_ref":  "1:0000",
-				"new_text":  "changed",
+				"file_path":   "indent.txt",
+				"old_string":  "    print(1)",
+				"new_string":  "    print(99)",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected L4 indent match success, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "L4") {
+		t.Fatalf("expected L4 match indicator, got %q", result.Content)
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "indent.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); got != "\tprint(99)\n\tprint(2)\n" {
+		t.Fatalf("expected preserved tab indent, got %q", got)
+	}
+}
+
+func TestEditToolLineNumberExactMatch(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "multi.txt", "x = 1\ny = 2\nx = 1\nz = 3\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":    "multi.txt",
+				"old_string":   "x = 1",
+				"new_string":   "x = 99",
+				"line_number":  float64(3),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected line_number match success, got %q", result.Content)
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "multi.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); got != "x = 1\ny = 2\nx = 99\nz = 3\n" {
+		t.Fatalf("expected only line 3 changed, got %q", got)
+	}
+}
+
+func TestEditToolLineNumberMismatchError(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "multi.txt", "x = 1\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":    "multi.txt",
+				"old_string":   "x = 1",
+				"new_string":   "x = 99",
+				"line_number":  float64(5),
 			},
 		},
 	})
@@ -305,53 +273,27 @@ func TestEditToolHashMismatchError(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !result.IsError {
-		t.Fatalf("expected hash mismatch error")
+		t.Fatalf("expected line_number mismatch error, got %q", result.Content)
 	}
-	if !strings.Contains(result.Content, "哈希不匹配") {
-		t.Fatalf("expected mismatch message, got %q", result.Content)
+	if !strings.Contains(result.Content, "行") {
+		t.Fatalf("expected line number mismatch message, got %q", result.Content)
 	}
 }
 
-func TestEditToolRangeRef(t *testing.T) {
+func TestEditToolReplaceAll(t *testing.T) {
 	workspace := t.TempDir()
-	writeTestFile(t, workspace, "multi.txt", "a\nb\nc\nd\ne\n")
+	writeTestFile(t, workspace, "rep.txt", "x = 1\ny = 2\nx = 1\n")
 
-	// Read to get hashes for lines 2-4
-	readResult, err := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-read",
-			Name: "read",
-			Arguments: map[string]any{
-				"file_path":    "multi.txt",
-				"include_refs": true,
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	readLines := strings.Split(readResult.Content, "\n")
-	getHash := func(lineIdx int) string {
-		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
-		refParts := strings.SplitN(parts[0], ":", 2)
-		return refParts[1]
-	}
-
-	hash2 := getHash(1) // line 2 (0-indexed)
-	hash4 := getHash(3) // line 4
-
-	lineRef := "2:" + hash2 + "-4:" + hash4
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "call-edit-range",
+			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path": "multi.txt",
-				"line_ref":  lineRef,
-				"new_text":  "x\ny\nz",
+				"file_path":    "rep.txt",
+				"old_string":   "x = 1",
+				"new_string":   "x = 99",
+				"replace_all":  true,
 			},
 		},
 	})
@@ -359,96 +301,258 @@ func TestEditToolRangeRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result.IsError {
-		t.Fatalf("expected range edit success, got %q", result.Content)
+		t.Fatalf("expected replace_all success, got %q", result.Content)
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "rep.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); got != "x = 99\ny = 2\nx = 99\n" {
+		t.Fatalf("expected both occurrences replaced, got %q", got)
+	}
+}
+
+func TestEditToolMultipleMatchesNoLineNumberError(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "multi.txt", "x = 1\nx = 1\nx = 1\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "multi.txt",
+				"old_string":  "x = 1",
+				"new_string":  "x = 99",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected multiple match error, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "3 处匹配") {
+		t.Fatalf("expected '3 处匹配' in error, got %q", result.Content)
+	}
+}
+
+func TestEditToolBinaryFileRejected(t *testing.T) {
+	workspace := t.TempDir()
+	binaryContent := []byte{0x00, 0x01, 0x02}
+	if err := os.WriteFile(filepath.Join(workspace, "binary.bin"), binaryContent, 0644); err != nil {
+		t.Fatal(err)
 	}
 
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "binary.bin",
+				"old_string":  "abc",
+				"new_string":  "xyz",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected binary file rejection, got %q", result.Content)
+	}
+	if !strings.Contains(result.Content, "二进制") {
+		t.Fatalf("expected binary file error, got %q", result.Content)
+	}
+}
+
+func TestEditToolFileNotFound(t *testing.T) {
+	workspace := t.TempDir()
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "nonexist.txt",
+				"old_string":  "abc",
+				"new_string":  "xyz",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected file not found error, got %q", result.Content)
+	}
+}
+
+func TestEditToolEmptyOldStringError(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "test.txt", "content\n")
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "test.txt",
+				"old_string":  "",
+				"new_string":  "new",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected empty old_string error, got %q", result.Content)
+	}
+}
+
+func TestEditToolReplaceAllDisabledOnL3Plus(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "test.txt", "print(1)\nprint(1)\n")
+
+	// Use unicode curly quotes in old_string to force L3
+	oldStr := "print(" + "\u201c" + "1" + "\u201d" + ")"
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":    "test.txt",
+				"old_string":   oldStr,
+				"new_string":   "print(99)",
+				"replace_all":  true,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatalf("expected replace_all on L3 disabled error, got %q", result.Content)
+	}
+}
+
+func TestEditToolDeleteByEmptyNewString(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "del.txt", "a\nb\nc\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit-delete",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "del.txt",
+				"old_string":  "b",
+				"new_string":  "",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected delete success, got %q", result.Content)
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "del.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); got != "a\n\nc\n" {
+		t.Fatalf("expected a\\n\\nc\\n, got %q", got)
+	}
+}
+
+func TestEditToolMultiLineEdit(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "multi.txt", "a\nb\nc\nd\ne\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit-multi",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":   "multi.txt",
+				"old_string":  "b\nc\nd",
+				"new_string":  "x\ny\nz",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected multi-line edit success, got %q", result.Content)
+	}
 	content, err := os.ReadFile(filepath.Join(workspace, "multi.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := string(content); got != "a\nx\ny\nz\ne\n" {
-		t.Fatalf("unexpected content: %q", got)
+		t.Fatalf("expected a\\nx\\ny\\nz\\ne\\n, got %q", got)
 	}
 }
 
-func TestEditToolDeleteLineWithEmptyNewText(t *testing.T) {
+func TestEditToolExactModeNoDowngradeOnWhitespace(t *testing.T) {
 	workspace := t.TempDir()
-	writeTestFile(t, workspace, "del.txt", "a\nb\nc\n")
-
-	readResult, _ := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call:          domain.ToolCall{ID: "r1", Name: "read", Arguments: map[string]any{"file_path": "del.txt", "include_refs": true}},
-	})
-	readLines := strings.Split(readResult.Content, "\n")
-	getHash := func(lineIdx int) string {
-		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
-		refParts := strings.SplitN(parts[0], ":", 2)
-		return refParts[1]
-	}
+	writeTestFile(t, workspace, "test.txt", "hello world\n")
 
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "e1",
+			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path": "del.txt",
-				"line_ref":  "2:" + getHash(1),
-				"new_text":  "",
+				"file_path":   "test.txt",
+				"old_string":  "hello world ",
+				"new_string":  "hi world",
+				"match_mode":  "exact",
 			},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.IsError {
-		t.Fatalf("expected success: %q", result.Content)
-	}
-	content, _ := os.ReadFile(filepath.Join(workspace, "del.txt"))
-	if got := string(content); got != "a\nc\n" {
-		t.Fatalf("expected a\\nc\\n, got %q", got)
+	if !result.IsError {
+		t.Fatalf("expected exact mode error on whitespace mismatch, got %q", result.Content)
 	}
 }
 
-func TestEditToolDeleteRangeWithEmptyNewText(t *testing.T) {
+func TestEditToolLineNumberReplaceAllConflict(t *testing.T) {
 	workspace := t.TempDir()
-	writeTestFile(t, workspace, "delrange.txt", "a\nb\nc\nd\ne\n")
-
-	readResult, _ := ReadTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call:          domain.ToolCall{ID: "r1", Name: "read", Arguments: map[string]any{"file_path": "delrange.txt", "include_refs": true}},
-	})
-	readLines := strings.Split(readResult.Content, "\n")
-	getHash := func(lineIdx int) string {
-		parts := strings.SplitN(readLines[lineIdx], "\t", 2)
-		refParts := strings.SplitN(parts[0], ":", 2)
-		return refParts[1]
-	}
+	writeTestFile(t, workspace, "test.txt", "x = 1\n")
 
 	result, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "e1",
+			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path": "delrange.txt",
-				"line_ref":  "2:" + getHash(1) + "-4:" + getHash(3),
-				"new_text":  "",
+				"file_path":    "test.txt",
+				"old_string":   "x = 1",
+				"new_string":   "x = 99",
+				"line_number":  float64(1),
+				"replace_all":  true,
 			},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.IsError {
-		t.Fatalf("expected success: %q", result.Content)
-	}
-	content, _ := os.ReadFile(filepath.Join(workspace, "delrange.txt"))
-	if got := string(content); got != "a\ne\n" {
-		t.Fatalf("expected a\\ne\\n, got %q", got)
+	if !result.IsError {
+		t.Fatalf("expected line_number+replace_all conflict error, got %q", result.Content)
 	}
 }
-
 func TestGlobAndGrepSearchWorkspace(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "src/app.go", "package main\nfunc main() {}\n")

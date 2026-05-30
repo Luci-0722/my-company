@@ -275,14 +275,23 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 
 	// 替换
 	var newContent string
-	if replaceAll {
-		newContent = strings.ReplaceAll(content, m.matchedText, newString)
-	} else {
-		idx := strings.Index(content, m.matchedText)
-		if idx == -1 {
-			return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换失败：匹配内容已变化", IsError: true}, nil
+	// L4 缩进去敏感匹配时：保留文件原始缩进，应用到 new_string
+	replaceText := newString
+	if foundLevel == matchLevelIndent {
+		matchedLines := strings.Split(m.matchedText, "\n")
+		newLines := strings.Split(newString, "\n")
+		for i := range newLines {
+			if i < len(matchedLines) {
+				matchedIndent := extractLeadingWhitespace(matchedLines[i])
+				newLines[i] = matchedIndent + strings.TrimSpace(newLines[i])
+			}
 		}
-		newContent = content[:idx] + newString + content[idx+len(m.matchedText):]
+		replaceText = strings.Join(newLines, "\n")
+	}
+	if replaceAll {
+		newContent = strings.ReplaceAll(content, m.matchedText, replaceText)
+	} else {
+		newContent = content[:m.startPos] + replaceText + content[m.startPos+len(m.matchedText):]
 	}
 
 	writeContent := newContent
@@ -309,6 +318,7 @@ type matchPosition struct {
 	endLine     int
 	level       matchLevel
 	matchedText string
+	startPos    int
 }
 
 func findMatches(content string, oldString string, level matchLevel) []matchPosition {
@@ -347,6 +357,7 @@ func findMatches(content string, oldString string, level matchLevel) []matchPosi
 		results = append(results, matchPosition{
 			startLine: startLine, endLine: endLine,
 			level: level, matchedText: matchedText,
+			startPos: actualPos,
 		})
 		searchPos = absSearchPos + len(oldString)
 		contentSearchStart = actualPos + len(matchedText)
