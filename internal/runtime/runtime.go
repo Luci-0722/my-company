@@ -330,6 +330,8 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 	return modelTurn{}, lastErr
 }
 
+var postDoneUsageWait = 500 * time.Millisecond
+
 func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	messages, err := r.modelMessages(ctx, state)
 	if err != nil {
@@ -349,7 +351,6 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	var text strings.Builder
 	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
-	seenDone := false
 	for {
 		chunk, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -390,14 +391,58 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				toolCalls = append(toolCalls, *chunk.ToolCall)
 			}
 		case llm.ChunkDone:
-			// 第一次结束信号后再读取一次，捕获 OpenAI finish_reason 之后的 usage chunk。
-			if seenDone {
+			if len(chunk.Usage) > 0 {
 				return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 			}
-			seenDone = true
+			// OpenAI 官方流通常会在 finish_reason 后紧跟 usage 或 [DONE]。
+			// 一些兼容服务只发 finish_reason 但不关闭连接；这里短暂等待 usage，超时后按已完成处理。
+			next, ok, err := recvPostDoneChunk(ctx, stream, postDoneUsageWait)
+			if err != nil {
+				return modelTurn{}, err
+			}
+			if !ok {
+				return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+			}
+			if len(next.Usage) > 0 {
+				r.updateTokenLedgerFromUsage(state, next.Usage)
+				if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(next.Usage, state.ContextWindow)); err != nil {
+					return modelTurn{}, err
+				}
+			}
+			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 		}
 	}
 	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+}
+
+func recvPostDoneChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, bool, error) {
+	type result struct {
+		chunk llm.Chunk
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		chunk, err := stream.Recv()
+		done <- result{chunk: chunk, err: err}
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		_ = stream.Close()
+		return llm.Chunk{}, false, ctx.Err()
+	case res := <-done:
+		if errors.Is(res.err, io.EOF) {
+			return llm.Chunk{}, false, nil
+		}
+		if res.err != nil {
+			return llm.Chunk{}, false, res.err
+		}
+		return res.chunk, true, nil
+	case <-timer.C:
+		_ = stream.Close()
+		return llm.Chunk{}, false, nil
+	}
 }
 
 func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64) map[string]any {

@@ -1180,6 +1180,37 @@ func TestRunPublishesTokenUsageAfterDoneChunk(t *testing.T) {
 	t.Fatalf("token usage event not found after done chunk: %#v", bus.Events())
 }
 
+func TestRunCompletesWhenProviderHangsAfterDoneChunk(t *testing.T) {
+	originalWait := postDoneUsageWait
+	postDoneUsageWait = 10 * time.Millisecond
+	t.Cleanup(func() {
+		postDoneUsageWait = originalWait
+	})
+
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM:    doneThenHangingClient{},
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	if !hasEventType(bus.Events(), domain.EventRunCompleted) {
+		t.Fatalf("run.completed event not found: %#v", bus.Events())
+	}
+}
+
 func TestRunRetriesModelTurn(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1603,6 +1634,46 @@ func (s captureStream) Recv() (llm.Chunk, error) {
 
 type failingThenSuccessClient struct {
 	calls int
+}
+
+type doneThenHangingClient struct{}
+
+func (doneThenHangingClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return &doneThenHangingStream{
+		ctx:    ctx,
+		chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "路"}, {Type: llm.ChunkDone}},
+		closed: make(chan struct{}),
+	}, nil
+}
+
+type doneThenHangingStream struct {
+	ctx    context.Context
+	chunks []llm.Chunk
+	index  int
+	closed chan struct{}
+}
+
+func (s *doneThenHangingStream) Recv() (llm.Chunk, error) {
+	if s.index < len(s.chunks) {
+		chunk := s.chunks[s.index]
+		s.index++
+		return chunk, nil
+	}
+	select {
+	case <-s.ctx.Done():
+		return llm.Chunk{}, s.ctx.Err()
+	case <-s.closed:
+		return llm.Chunk{}, io.EOF
+	}
+}
+
+func (s *doneThenHangingStream) Close() error {
+	select {
+	case <-s.closed:
+	default:
+		close(s.closed)
+	}
+	return nil
 }
 
 type recordingOutbound struct {
