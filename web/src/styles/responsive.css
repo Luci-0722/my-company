@@ -2,6 +2,11 @@
   .channel-panel {
     grid-template-columns: 1fr;
   }
+
+  .onboarding-secret-input,
+  .onboarding-model-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .conversation-list {
@@ -874,4 +879,3 @@ body {
   padding: 0 2px 2px 0;
   white-space: nowrap;
 }
-

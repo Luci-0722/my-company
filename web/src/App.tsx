@@ -26,6 +26,7 @@ import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
+import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
@@ -737,6 +738,7 @@ function App() {
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
+  const [modelSetupDialogOpen, setModelSetupDialogOpen] = useState(false);
   const [officeWorkspaceDialogOpen, setOfficeWorkspaceDialogOpen] = useState(false);
   const [officeWorkspaceConfirmed, setOfficeWorkspaceConfirmed] = useState(false);
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
@@ -1523,6 +1525,8 @@ function App() {
   const assistantSummary = companySettings?.assistant?.personality?.summary?.trim() || '模型配置完成后会随机生成一位董事长助理。';
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const showAssistantActivation = Boolean(companySettings) && !showOwnerSetup && (!assistantGenerated || !assistantConversation);
+  const hasTeamConversation = conversations.some((conversation) => conversation.kind !== 'company');
+  const showFirstTeamCreation = Boolean(companySettings) && !showOwnerSetup && assistantGenerated && Boolean(assistantConversation) && !hasTeamConversation;
   const companySetupConversation = useMemo<Conversation>(() => {
     const now = new Date(0).toISOString();
     return {
@@ -1727,6 +1731,16 @@ function App() {
         onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(errorMessage(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
+      <OnboardingModelDialog
+        open={modelSetupDialogOpen}
+        onCancel={() => setModelSetupDialogOpen(false)}
+        onSaved={(settings) => {
+          setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
+          setModelConfigured(hasConfiguredModel(settings));
+          setModelSetupDialogOpen(false);
+          loadCompanySettings().then(setCompanySettings).catch(() => undefined);
+        }}
+      />
       {showAssistantActivation && (
         <section className="assistant-activation-panel" aria-label="董事长助理激活">
           <div className="assistant-activation-card">
@@ -1742,12 +1756,25 @@ function App() {
             </div>
             <div className="assistant-activation-actions">
               {!modelConfigured ? (
-                <button type="button" onClick={() => openSettings('model')}>配置模型</button>
+                <button type="button" onClick={() => setModelSetupDialogOpen(true)}>配置模型</button>
               ) : (
                 <button type="button" onClick={officeWorkspaceConfirmed ? activateAssistant : () => setOfficeWorkspaceDialogOpen(true)} disabled={assistantGenerating}>
                   {assistantGenerating ? '生成中...' : '生成助理'}
                 </button>
               )}
+            </div>
+          </div>
+        </section>
+      )}
+      {showFirstTeamCreation && (
+        <section className="assistant-activation-panel first-team-panel" aria-label="创建第一个团队">
+          <div className="assistant-activation-card">
+            <div className="assistant-activation-main">
+              <strong>创建第一个团队</strong>
+              <p>董事长办公室已经就绪。现在创建一个项目团队，后续任务会在团队群聊里推进。</p>
+            </div>
+            <div className="assistant-activation-actions">
+              <button type="button" onClick={() => setNewConversationOpen(true)}>创建团队</button>
             </div>
           </div>
         </section>

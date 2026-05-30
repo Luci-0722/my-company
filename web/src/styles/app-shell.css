@@ -410,6 +410,10 @@ body.resizing-sidebar {
   z-index: 45;
 }
 
+.onboarding-model-backdrop {
+  z-index: 46;
+}
+
 .team-error-dialog {
   width: min(420px, 100%);
   max-height: min(520px, calc(100vh - 48px));
@@ -435,6 +439,146 @@ body.resizing-sidebar {
   color: #17202c;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   animation: team-delete-pop 160ms ease-out;
+}
+
+.onboarding-model-dialog {
+  width: min(560px, 100%);
+  max-height: min(680px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d8d8d1;
+  border-radius: 10px;
+  background: #fbfbf9;
+  color: #242421;
+  animation: team-delete-pop 160ms ease-out;
+}
+
+.onboarding-model-body {
+  gap: 12px;
+}
+
+.onboarding-model-body p {
+  margin: 0;
+  color: #66665f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.onboarding-model-body label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.onboarding-model-body label > span {
+  color: #565650;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.onboarding-model-body input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #cfcfc7;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #242421;
+  padding: 0 10px;
+}
+
+.onboarding-model-body input:focus {
+  outline: 2px solid #b8b8ae;
+  outline-offset: 1px;
+}
+
+.onboarding-secret-input,
+.onboarding-model-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.onboarding-secret-input button {
+  min-height: 38px;
+  border: 1px solid #cfcfc7;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #363632;
+  cursor: pointer;
+  padding: 0 12px;
+}
+
+.onboarding-model-picker {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.onboarding-model-combobox {
+  position: relative;
+}
+
+.onboarding-model-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  display: grid;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid #d9d9d1;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 16px 34px rgba(24, 24, 20, 0.14);
+  padding: 5px;
+}
+
+.onboarding-model-option {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #252520;
+  cursor: pointer;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.onboarding-model-option:hover,
+.onboarding-model-option:focus-visible,
+.onboarding-model-option.active {
+  background: #f0f3ef;
+  outline: 0;
+}
+
+.onboarding-model-option strong,
+.onboarding-model-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onboarding-model-option strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.onboarding-model-option span {
+  color: #77776f;
+  font-size: 12px;
+}
+
+.dialog-message {
+  border: 1px solid #bed8c3;
+  border-radius: 8px;
+  background: #eef8ef;
+  color: #286036;
+  padding: 8px 10px;
+  font-size: 12px;
 }
 
 .team-error-dialog-body {
@@ -884,4 +1028,3 @@ body.resizing-sidebar {
   overflow: auto;
   padding: 22px 24px;
 }
-
