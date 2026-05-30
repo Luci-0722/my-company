@@ -187,6 +187,8 @@ type Employee struct {
 	Status EmployeeStatus `json:"status"`
 	// Appearance 是员工像素办公室形象。
 	Appearance string `json:"appearance,omitempty"`
+	// ModelName 是该员工运行时优先使用的模型，空值表示使用岗位或全局默认模型。
+	ModelName string `json:"modelName,omitempty"`
 	// Description 是员工能力说明。
 	Description string `json:"description,omitempty"`
 	// CreatedAt 记录员工档案创建时间。

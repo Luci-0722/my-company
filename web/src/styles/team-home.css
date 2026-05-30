@@ -198,7 +198,7 @@
 
 .team-employee-table {
   width: 100%;
-  min-width: 860px;
+  min-width: 1120px;
   border-collapse: collapse;
 }
 
@@ -268,6 +268,41 @@
   border-color: #5c8a4c;
   background: #dff0c6;
   color: #315c2f;
+}
+
+.team-employee-model-select {
+  width: min(260px, 100%);
+  min-height: 34px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 8px;
+}
+
+.team-employee-model-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.team-employee-danger-button {
+  min-height: 32px;
+  border: 2px solid #8f3e2e;
+  border-radius: 4px;
+  background: #f2b49d;
+  color: #552115;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 950;
+  padding: 0 10px;
+}
+
+.team-employee-danger-button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+  opacity: 0.56;
 }
 
 .team-panel-header {
@@ -1323,4 +1358,3 @@
     linear-gradient(180deg, #e0c7a5 0%, #d0b58f 52%, #c3a780 100%);
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
-

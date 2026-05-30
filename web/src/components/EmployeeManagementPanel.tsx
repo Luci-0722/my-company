@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { listEmployees } from '../api/client';
-import type { Employee } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, updateEmployeeModel } from '../api/client';
+import type { Employee, ModelOption } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -21,6 +21,13 @@ function employeeStatusLabel(status: string) {
   return status === 'active' ? '在职' : status || '-';
 }
 
+function modelOptionValue(option: ModelOption) {
+  const providerName = option.providerName?.trim();
+  const modelName = (option.modelId || option.id)?.trim();
+  if (!modelName) return '';
+  return providerName && !modelName.includes('/') ? `${providerName}/${modelName}` : modelName;
+}
+
 type Props = {
   onClose: () => void;
 };
@@ -31,6 +38,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [busyEmployeeId, setBusyEmployeeId] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +60,50 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       cancelled = true;
     };
   }, [refreshKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listAllModelOptions()
+      .then((items) => {
+        if (cancelled) return;
+        setModelOptions([...new Set((items || []).map(modelOptionValue).filter(Boolean))]);
+      })
+      .catch(() => {
+        if (!cancelled) setModelOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function saveEmployeeModel(employee: Employee, modelName: string) {
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await updateEmployeeModel(employee.id, modelName);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  async function dismissEmployee(employee: Employee) {
+    if (!window.confirm(`确定开除“${employee.name || employee.id}”吗？该员工会从当前团队会话中移除。`)) {
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await fireEmployee(employee.id);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
 
   const visibleEmployees = employees.filter((employee) => {
     const needle = query.trim().toLowerCase();
@@ -100,7 +153,9 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                   <th>岗位</th>
                   <th>Role</th>
                   <th>团队</th>
+                  <th>模型</th>
                   <th>状态</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +172,34 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                       <strong>{employee.teamName || '-'}</strong>
                       <span>{employee.teamId || '-'}</span>
                     </td>
+                    <td>
+                      <select
+                        className="team-employee-model-select"
+                        value={employee.modelName || ''}
+                        onChange={(event) => saveEmployeeModel(employee, event.target.value)}
+                        disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
+                        aria-label={`配置 ${employee.name || employee.id} 的模型`}
+                      >
+                        <option value="">使用岗位或全局默认模型</option>
+                        {modelOptions.map((model) => (
+                          <option key={model} value={model}>{model}</option>
+                        ))}
+                        {employee.modelName && !modelOptions.includes(employee.modelName) && (
+                          <option value={employee.modelName}>{employee.modelName}</option>
+                        )}
+                      </select>
+                    </td>
                     <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
+                    <td>
+                      <button
+                        className="team-employee-danger-button"
+                        type="button"
+                        onClick={() => dismissEmployee(employee)}
+                        disabled={busyEmployeeId === employee.id || employee.status !== 'active' || employee.role === 'chairman'}
+                      >
+                        {busyEmployeeId === employee.id ? '处理中' : '开除'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

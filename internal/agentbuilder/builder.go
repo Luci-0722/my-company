@@ -58,6 +58,9 @@ func (b Builder) applyParticipant(ctx context.Context, config domain.AgentConfig
 	if participant.EmployeeID != "" && b.store != nil {
 		if loaded, err := b.store.GetEmployee(ctx, domain.ID(participant.EmployeeID)); err == nil {
 			employee = &loaded
+			if strings.TrimSpace(loaded.ModelName) != "" {
+				config.ModelName = strings.TrimSpace(loaded.ModelName)
+			}
 		}
 	}
 	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)

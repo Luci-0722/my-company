@@ -85,6 +85,21 @@ export async function listEmployees(): Promise<Employee[]> {
   return payload.employees;
 }
 
+export async function updateEmployeeModel(employeeId: string, modelName: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ model_name: modelName }),
+  });
+  return payload.employee;
+}
+
+export async function fireEmployee(employeeId: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'DELETE',
+  });
+  return payload.employee;
+}
+
 export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
   const payload = await request<{ workspaces: WorkspaceOption[] }>('/api/workspace-options');
   return payload.workspaces;

@@ -75,6 +75,7 @@ export type Employee = {
   role: string;
   status: string;
   appearance?: string;
+  modelName?: string;
   description?: string;
   createdAt: string;
   updatedAt: string;

@@ -44,6 +44,10 @@ type compatFetchModelsRequest struct {
 	APIKey       string `json:"api_key"`
 }
 
+type updateEmployeeModelRequest struct {
+	ModelName string `json:"model_name"`
+}
+
 type compatSaveProxySettingsRequest struct {
 	HTTP    string   `json:"http"`
 	HTTPS   string   `json:"https"`
