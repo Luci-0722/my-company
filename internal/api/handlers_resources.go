@@ -251,11 +251,23 @@ func fetchClawhubSkills(ctx context.Context, query string) ([]clawhubSkillMarket
 func runClawhub(ctx context.Context, args ...string) ([]byte, error) {
 	cmdArgs := append([]string{"clawhub@latest"}, args...)
 	cmd := exec.CommandContext(ctx, "npx", cmdArgs...)
+	cmd.Env = clawhubCommandEnv(os.Environ())
 	var combined bytes.Buffer
 	cmd.Stdout = &combined
 	cmd.Stderr = &combined
 	err := cmd.Run()
 	return combined.Bytes(), err
+}
+
+func clawhubCommandEnv(environ []string) []string {
+	filtered := make([]string, 0, len(environ))
+	for _, item := range environ {
+		if strings.HasPrefix(item, "NODE_TLS_REJECT_UNAUTHORIZED=") {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	return filtered
 }
 
 func parseClawhubExplore(output []byte) ([]clawhubSkillMarketItem, error) {
@@ -340,6 +352,9 @@ func summarizeCommandFailure(output []byte, err error) string {
 	for _, line := range lines {
 		line = strings.TrimSpace(strings.TrimPrefix(line, "✖"))
 		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
+		if isNodeTLSWarning(line) {
+			continue
+		}
 		if line != "" {
 			cleaned = append(cleaned, line)
 		}
@@ -351,4 +366,11 @@ func summarizeCommandFailure(output []byte, err error) string {
 		cleaned = cleaned[:3]
 	}
 	return strings.Join(cleaned, "；")
+}
+
+func isNodeTLSWarning(line string) bool {
+	normalized := strings.ToLower(line)
+	return strings.Contains(normalized, "node_tls_reject_unauthorized") ||
+		(strings.Contains(normalized, "tls") &&
+			strings.Contains(normalized, "reject unauthorized"))
 }

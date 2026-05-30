@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1227,6 +1228,41 @@ func TestParseClawhubExploreOutput(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].Slug != "github" || items[0].Version != "1.0.0" || items[0].Installs != 4234 {
 		t.Fatalf("items = %#v", items)
+	}
+}
+
+func TestClawhubCommandEnvRemovesNodeTLSOverride(t *testing.T) {
+	env := clawhubCommandEnv([]string{
+		"PATH=/usr/bin",
+		"NODE_TLS_REJECT_UNAUTHORIZED=0",
+		"HOME=/tmp/home",
+	})
+	got := strings.Join(env, "\n")
+	if strings.Contains(got, "NODE_TLS_REJECT_UNAUTHORIZED") {
+		t.Fatalf("env still contains NODE_TLS_REJECT_UNAUTHORIZED: %q", got)
+	}
+	if !strings.Contains(got, "PATH=/usr/bin") || !strings.Contains(got, "HOME=/tmp/home") {
+		t.Fatalf("env dropped unrelated values: %q", got)
+	}
+}
+
+func TestSummarizeCommandFailureFiltersNodeTLSWarning(t *testing.T) {
+	output := []byte(`Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+request failed: 502 Bad Gateway`)
+	message := summarizeCommandFailure(output, fmt.Errorf("exit status 1"))
+	if strings.Contains(strings.ToLower(message), "node_tls_reject_unauthorized") {
+		t.Fatalf("message contains node tls warning: %q", message)
+	}
+	if message != "request failed: 502 Bad Gateway" {
+		t.Fatalf("message = %q", message)
+	}
+}
+
+func TestSummarizeCommandFailureFallsBackWhenOnlyNodeTLSWarning(t *testing.T) {
+	output := []byte(`Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.`)
+	message := summarizeCommandFailure(output, fmt.Errorf("exit status 1"))
+	if message != "请稍后重试" {
+		t.Fatalf("message = %q", message)
 	}
 }
 
