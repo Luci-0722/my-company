@@ -155,6 +155,31 @@ func TestNormalizeSettingsPreservesDeletedOrObsoleteBuiltinAgents(t *testing.T) 
 	}
 }
 
+func TestNormalizeSettingsAppendsMissingBuiltinTeams(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Teams.Items = []domain.TeamConfig{
+		{ID: "custom", Name: "自定义团队", Enabled: true, LeaderAgentType: "001", AgentTypes: []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}}},
+	}
+
+	got := normalizeSettings(settings)
+	if len(got.Teams.Items) < 2 {
+		t.Fatalf("builtin teams should be appended: %#v", got.Teams.Items)
+	}
+	if got.Teams.Items[0].ID != "custom" {
+		t.Fatalf("custom team should keep original order: %#v", got.Teams.Items)
+	}
+	foundOffice := false
+	for _, team := range got.Teams.Items {
+		if team.ID == "company_office" && team.Name == "董事长办公室" {
+			foundOffice = true
+			break
+		}
+	}
+	if !foundOffice {
+		t.Fatalf("company_office team not found: %#v", got.Teams.Items)
+	}
+}
+
 func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{

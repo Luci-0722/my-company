@@ -17,8 +17,11 @@ import (
 	"nocode_go/internal/employees"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/teammanager"
 	"nocode_go/internal/tools"
 )
+
+const companyOfficeTeamID = "company_office"
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
@@ -703,23 +706,37 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	if name == "" {
 		name = "董事长助理"
 	}
+	manager := teammanager.New(s.store)
+	teamConfig, err := manager.Resolve(ctx, companyOfficeTeamID)
+	if err != nil {
+		return domain.Conversation{}, fmt.Errorf("董事长办公室团队模板不可用: %w", err)
+	}
+	conversationTeam, err := manager.ConversationTeamFromConfig(ctx, teamConfig)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+	participants, err := manager.InitialParticipants(ctx, conversationTeam, now)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+	if len(participants) != 1 || participants[0].Type != assistantID {
+		return domain.Conversation{}, fmt.Errorf("董事长办公室团队模板必须只包含董事长助理岗位")
+	}
+	participants[0].Name = name
+	participants[0].Title = assistant.Title
+	participants[0].Description = assistant.Title
+	participants[0].Appearance = assistant.Appearance
+	participants[0].JoinedAt = now
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),
 		Kind:          domain.ConversationKindCompany,
-		Title:         "董事长办公室",
+		Title:         conversationTeam.Name,
 		ThreadID:      domain.NewID("thread"),
 		WorkspacePath: workspacePath,
-		Participants: []domain.ConversationAgent{{
-			ID:          assistantID,
-			Type:        assistantID,
-			Name:        name,
-			Title:       assistant.Title,
-			Description: assistant.Title,
-			Appearance:  assistant.Appearance,
-			JoinedAt:    now,
-		}},
-		CreatedAt: now,
-		UpdatedAt: now,
+		Team:          conversationTeam,
+		Participants:  participants,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	conversation, err = employees.BindConversationParticipants(ctx, s.store, conversation, now)
 	if err != nil {

@@ -5,7 +5,7 @@
 ## 角色边界
 
 - 董事长是玩家身份，档案首次保存后由后端锁定。
-- 董事长助理是公司级角色，不属于普通团队。
+- 董事长助理是公司级角色，属于内置“董事长办公室”团队。
 - 董事长助理只能提醒、整理状态和传话，不能直接创建团队、修改团队或配置模型。
 - 团队 leader 是团队对外管理接口。
 - 普通员工只能在团队会话内通信。
@@ -39,13 +39,14 @@ API：
 2. 前端确认默认模型已配置。
 3. 调用 `POST /api/settings/company/assistant/generate`。
 4. 后端调用默认模型生成结构化 JSON 档案。
-5. 后端强制覆盖 `agentId=executive_assistant` 和 `title=董事长助理`。
-6. 后端保存档案，并创建 `kind=company` 的“董事长办公室”会话。
+5. 后端强制覆盖 `title=董事长助理`。
+6. 后端保存档案，并通过内置 `company_office` 团队模板创建 `kind=company` 的“董事长办公室”会话。
 
 公司级助理会话只包含一个参与者：
 
-- `id=executive_assistant`
-- `type=executive_assistant`
+- `team.id=company_office`
+- `team.name=董事长办公室`
+- `type=005`
 - `name` 使用生成档案里的助理姓名
 
 前端当前在像素办公室底部显示激活面板：

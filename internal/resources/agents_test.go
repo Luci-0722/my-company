@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"nocode_go/internal/domain"
 )
 
 func TestAgentDefinitionParsesToolboxMetadata(t *testing.T) {
@@ -104,25 +106,39 @@ func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 
 func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	configs := BuiltInTeamConfigs()
-	if len(configs) != 1 {
+	if len(configs) != 2 {
 		t.Fatalf("len(configs) = %d", len(configs))
 	}
-	team := configs[0]
-	if team.ID != "dev" {
-		t.Fatalf("team.ID = %q", team.ID)
+	teams := map[string]domain.TeamConfig{}
+	for _, config := range configs {
+		teams[config.ID] = config
 	}
-	if team.LeaderAgentType != "001" {
-		t.Fatalf("LeaderAgentType = %q", team.LeaderAgentType)
+	dev := teams["dev"]
+	if dev.ID == "" {
+		t.Fatalf("dev team not found")
 	}
-	if len(team.AgentTypes) != 4 {
-		t.Fatalf("len(AgentTypes) = %d", len(team.AgentTypes))
+	if dev.LeaderAgentType != "001" {
+		t.Fatalf("dev LeaderAgentType = %q", dev.LeaderAgentType)
+	}
+	if len(dev.AgentTypes) != 4 {
+		t.Fatalf("dev len(AgentTypes) = %d", len(dev.AgentTypes))
 	}
 	for index, expected := range []string{"001", "002", "003", "004"} {
-		if team.AgentTypes[index].Type != expected {
-			t.Fatalf("AgentTypes[%d].Type = %q", index, team.AgentTypes[index].Type)
+		if dev.AgentTypes[index].Type != expected {
+			t.Fatalf("dev AgentTypes[%d].Type = %q", index, dev.AgentTypes[index].Type)
 		}
-		if !team.AgentTypes[index].AutoJoin {
-			t.Fatalf("AgentTypes[%d].AutoJoin = false", index)
+		if !dev.AgentTypes[index].AutoJoin {
+			t.Fatalf("dev AgentTypes[%d].AutoJoin = false", index)
 		}
+	}
+	office := teams["company_office"]
+	if office.ID == "" {
+		t.Fatalf("company_office team not found")
+	}
+	if office.Name != "董事长办公室" || office.LeaderAgentType != "005" {
+		t.Fatalf("office team = %#v", office)
+	}
+	if len(office.AgentTypes) != 1 || office.AgentTypes[0].Type != "005" || !office.AgentTypes[0].AutoJoin {
+		t.Fatalf("office AgentTypes = %#v", office.AgentTypes)
 	}
 }

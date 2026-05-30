@@ -116,7 +116,14 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Model.DefaultModel = "test/model"
-	settings.Agents.Items = []domain.AgentConfig{{ID: "002", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "company_office",
+		Name:            "董事长办公室",
+		Enabled:         true,
+		LeaderAgentType: "005",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "005", MaxCount: 1, AutoJoin: true}},
+	}}
 	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +162,11 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 		t.Fatalf("workspace path = %q, want %q", body.Conversation.WorkspacePath, workspace)
 	}
 	assistant := body.Conversation.Participants[0]
-	if assistant.ID != "002" || assistant.Type != "002" || assistant.Name != "许清禾" {
+	if assistant.Type != "005" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
+	}
+	if body.Conversation.Team.ID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
+		t.Fatalf("conversation team = %#v", body.Conversation.Team)
 	}
 
 	second := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{
@@ -1506,16 +1516,25 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 	}
 	settings.Agents.Items = []domain.AgentConfig{
 		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
-		{ID: "002", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
+		{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
 	}
 	settings.Teams.DefaultTeamID = "team"
-	settings.Teams.Items = []domain.TeamConfig{{
-		ID:              "team",
-		Name:            "测试团队",
-		Enabled:         true,
-		LeaderAgentType: "001",
-		AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
-	}}
+	settings.Teams.Items = []domain.TeamConfig{
+		{
+			ID:              "team",
+			Name:            "测试团队",
+			Enabled:         true,
+			LeaderAgentType: "001",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "001", AutoJoin: true}},
+		},
+		{
+			ID:              "company_office",
+			Name:            "董事长办公室",
+			Enabled:         true,
+			LeaderAgentType: "005",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "005", MaxCount: 1, AutoJoin: true}},
+		},
+	}
 	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
 		if t != nil {
 			t.Fatal(err)

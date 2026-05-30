@@ -838,7 +838,19 @@ func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
 	if len(items) == 0 {
 		return defaults
 	}
-	return append([]domain.TeamConfig(nil), items...)
+	out := make([]domain.TeamConfig, 0, len(items)+len(defaults))
+	seen := map[string]bool{}
+	for _, item := range items {
+		out = append(out, item)
+		seen[item.ID] = true
+	}
+	for _, item := range defaults {
+		if seen[item.ID] {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func enabledTeamExists(items []domain.TeamConfig, id string) bool {
