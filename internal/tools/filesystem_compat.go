@@ -270,7 +270,7 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 	m := matches[0]
 	if lineNumber > 0 && m.startLine != lineNumber {
 		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: fmt.Sprintf("匹配在第 %d 行，但 line_number=%d，不匹配", m.startLine, lineNumber)}, nil
+			Content: fmt.Sprintf("匹配在第 %d 行，但 line_number=%d，不匹配", m.startLine, lineNumber), IsError: true}, nil
 	}
 
 	// 替换
