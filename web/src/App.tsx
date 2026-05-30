@@ -1771,7 +1771,7 @@ function App() {
           <div className="assistant-activation-card">
             <div className="assistant-activation-main">
               <strong>创建第一个团队</strong>
-              <p>董事长办公室已经就绪。现在创建一个项目团队，后续任务会在团队群聊里推进。</p>
+              <p>董事长办公室已经就绪。现在创建第一个团队，每个团队将专门负责一个项目。</p>
             </div>
             <div className="assistant-activation-actions">
               <button type="button" onClick={() => setNewConversationOpen(true)}>创建团队</button>
