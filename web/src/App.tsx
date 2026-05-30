@@ -54,51 +54,6 @@ function readInitialToolPermissionMode(): ToolPermissionMode {
   return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'full_access' ? 'full_access' : 'default';
 }
 
-function summaryForVisibleNoticeState(summary: MessageNoticeSummary | null, conversationId: string | null, targetId: string) {
-  if (!summary || !conversationId) {
-    return summary;
-  }
-  const conversationUnread = summary.byConversation[conversationId] || 0;
-  const targetUnread = targetId === GROUP_CHAT_ID
-    ? summary.conversationTargetUnread[conversationId] || 0
-    : summary.conversationAgentTargetUnread[conversationId]?.[targetId] || 0;
-  if (conversationUnread <= 0 && targetUnread <= 0) {
-    return summary;
-  }
-  const byConversation = { ...summary.byConversation };
-  byConversation[conversationId] = 0;
-  const conversationTargetUnread = { ...summary.conversationTargetUnread };
-  const conversationAgentTargetUnread = { ...summary.conversationAgentTargetUnread };
-  const byTarget = summary.byTarget.map((target) => {
-    if (target.conversationId !== conversationId || target.targetId !== targetId) {
-      return target;
-    }
-    if (targetId === GROUP_CHAT_ID && target.targetType !== 'group') {
-      return target;
-    }
-    if (targetId !== GROUP_CHAT_ID && target.targetType !== 'agent') {
-      return target;
-    }
-    return { ...target, count: 0 };
-  });
-  if (targetId === GROUP_CHAT_ID) {
-    conversationTargetUnread[conversationId] = 0;
-  } else {
-    conversationAgentTargetUnread[conversationId] = {
-      ...(conversationAgentTargetUnread[conversationId] || {}),
-      [targetId]: 0,
-    };
-  }
-  return {
-    ...summary,
-    totalUnread: Math.max(0, summary.totalUnread - conversationUnread),
-    byConversation,
-    byTarget,
-    conversationTargetUnread,
-    conversationAgentTargetUnread,
-  };
-}
-
 function normalizeContextUsage(payload: unknown): ContextUsage | null {
   const raw = payload && typeof payload === 'object' && 'payload' in payload
     ? (payload as { payload?: unknown }).payload
@@ -806,7 +761,6 @@ function App() {
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
-  const activeChatTargetRef = useRef<string>('');
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -925,8 +879,8 @@ function App() {
 
   async function markNoticeTargetRead(filter: {
     conversationId?: string;
-    targetType: MessageNoticeTargetType;
-    targetId: string;
+    targetType?: MessageNoticeTargetType;
+    targetId?: string;
     agentId?: string;
   }) {
     const updated = await markMessageNoticesRead(filter);
@@ -935,22 +889,18 @@ function App() {
     }
   }
 
-  function markConversationTargetRead(conversationId: string, targetId: string) {
-    const targetType: MessageNoticeTargetType = targetId === GROUP_CHAT_ID ? 'group' : 'agent';
-    markNoticeTargetRead({
-      conversationId,
-      targetType,
-      targetId,
-      agentId: targetType === 'agent' ? targetId : undefined,
-    }).catch(() => undefined);
+  function markConversationRead(conversationId: string) {
+    markNoticeTargetRead({ conversationId }).catch(() => undefined);
   }
 
-  function markActiveConversationTargetReadSoon(conversationId: string, targetId: string) {
-    window.setTimeout(() => {
-      if (activeIdRef.current === conversationId && activeChatTargetRef.current === targetId) {
-        markConversationTargetRead(conversationId, targetId);
-      }
-    }, 120);
+  function markActiveConversationReadSoon(conversationId: string) {
+    for (const delay of [120, 500, 1200]) {
+      window.setTimeout(() => {
+        if (activeIdRef.current === conversationId) {
+          markConversationRead(conversationId);
+        }
+      }, delay);
+    }
   }
 
   useEffect(() => {
@@ -1173,13 +1123,11 @@ function App() {
     if (conversationId === activeId) {
       if (preferredAgentId) {
         setActiveAgentId(preferredAgentId);
-        markConversationTargetRead(conversationId, preferredAgentId);
       }
+      markConversationRead(conversationId);
       return;
     }
-    if (preferredAgentId) {
-      markConversationTargetRead(conversationId, preferredAgentId);
-    }
+    markConversationRead(conversationId);
     pendingAgentSelection.current = preferredAgentId || null;
     activeIdRef.current = conversationId;
     eventSource.current?.close();
@@ -1355,15 +1303,19 @@ function App() {
     if (event.type === 'agent.message_delivered') {
       clearAssistantItemId(event.runId);
       if (event.scope === GROUP_CHAT_ID) {
-        if (conversationId && activeIdRef.current === conversationId && activeChatTargetRef.current === GROUP_CHAT_ID) {
-          markActiveConversationTargetReadSoon(conversationId, GROUP_CHAT_ID);
+        if (conversationId && activeIdRef.current === conversationId) {
+          markActiveConversationReadSoon(conversationId);
         } else {
           window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
         }
         setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
         return;
       }
-      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      if (conversationId && activeIdRef.current === conversationId) {
+        markActiveConversationReadSoon(conversationId);
+      } else {
+        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      }
       setItems((current) => {
         const item = deliveryStatusItem(event, eventAgentId);
         if (!item || current.some((currentItem) => currentItem.id === item.id)) {
@@ -1453,7 +1405,11 @@ function App() {
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
       ]);
-      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      if (conversationId && activeIdRef.current === conversationId) {
+        markActiveConversationReadSoon(conversationId);
+      } else {
+        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      }
       return;
     }
 
@@ -1467,7 +1423,11 @@ function App() {
         setItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
       }
       refreshConversations().catch(() => undefined);
-      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      if (conversationId && activeIdRef.current === conversationId) {
+        markActiveConversationReadSoon(conversationId);
+      } else {
+        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      }
     }
   }
 
@@ -1610,18 +1570,17 @@ function App() {
     }
   }, [activeAgentId, activeConversation, agentSelectValue]);
   useEffect(() => {
-    activeChatTargetRef.current = agentSelectValue;
-  }, [agentSelectValue]);
-  useEffect(() => {
     if (!activeId || !agentSelectValue) {
       return;
     }
-    markConversationTargetRead(activeId, agentSelectValue);
+    markConversationRead(activeId);
   }, [activeId, agentSelectValue]);
-  const visibleMessageNoticeSummary = useMemo(
-    () => summaryForVisibleNoticeState(messageNoticeSummary, activeId, agentSelectValue),
-    [activeId, agentSelectValue, messageNoticeSummary],
-  );
+  useEffect(() => {
+    if (!activeId || !messageNoticeSummary?.byConversation?.[activeId]) {
+      return;
+    }
+    markConversationRead(activeId);
+  }, [activeId, messageNoticeSummary]);
   const visibleItems = useMemo(
     () => items.filter((item) => {
       if (agentSelectValue === GROUP_CHAT_ID) {
@@ -1676,7 +1635,7 @@ function App() {
   function selectOfficeAgent(agentId: string) {
     setActiveAgentId(agentId);
     if (activeId) {
-      markConversationTargetRead(activeId, agentId);
+      markConversationRead(activeId);
     }
   }
 
@@ -2014,7 +1973,7 @@ function App() {
           items={items}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
-          messageNoticeSummary={visibleMessageNoticeSummary}
+          messageNoticeSummary={messageNoticeSummary}
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
           ownerProfile={companySettings?.owner}
@@ -2067,7 +2026,7 @@ function App() {
         contextUsage={contextUsage}
         agentContextUsage={agentContextUsage}
         pendingPermissions={pendingPermissions}
-        messageNoticeSummary={visibleMessageNoticeSummary}
+        messageNoticeSummary={messageNoticeSummary}
         toolPermissionMode={toolPermissionMode}
         activeAgentRunning={activeAgentRunning}
         workspacePath={defaultConversationWorkspacePath}
@@ -2077,7 +2036,7 @@ function App() {
         onSelectAgent={(agentId) => {
           setActiveAgentId(agentId);
           if (activeId) {
-            markConversationTargetRead(activeId, agentId);
+            markConversationRead(activeId);
           }
         }}
         onEnterOffice={() => setSessionView('office')}
