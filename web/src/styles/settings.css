@@ -175,17 +175,6 @@
   gap: 16px;
 }
 
-.skill-market-source {
-  border: 1px solid #d2d2ca;
-  border-radius: 6px;
-  background: #fff;
-  color: #363632;
-  font-size: 12px;
-  font-weight: 800;
-  padding: 7px 10px;
-  text-decoration: none;
-}
-
 .skill-market-toolbar {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) auto auto;
@@ -1648,4 +1637,3 @@
   color: var(--text);
   font-size: 14px;
 }
-

@@ -1912,7 +1912,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <h3 className="settings-section-title">技能市场</h3>
                     <p className="settings-section-desc">从 ClawHub 采购 Agent Skill。公司级技能会进入用户目录，项目级技能会进入当前项目目录。</p>
                   </div>
-                  <a className="skill-market-source" href="https://clawhub.ai/skills" target="_blank" rel="noreferrer">ClawHub</a>
                 </div>
 
                 <div className="skill-market-toolbar">
