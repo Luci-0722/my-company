@@ -260,6 +260,33 @@ export const SELF_TALK_LINES = [
   '我在和缩进和解',
   '今天先不惹类型',
 ] as const;
+export const EXECUTIVE_ASSISTANT_GUIDE_LINES = [
+  '技能市场能采购技能哦',
+  '每个团队负责一个项目',
+  '团队要先选项目路径',
+  '默认模型要先配好',
+  'APIKey只在设置里改',
+  '员工权限看岗位配置',
+  '工具箱能限制工具',
+  '项目技能只给本项目用',
+  '公司技能全局可用',
+  '普通员工不能越级上报哦',
+  '团队负责人能联系助理',
+  '助理对接负责人',
+  '群聊适合公开同步',
+  '私聊适合单独派活',
+  '新岗位要先启用',
+  '团队模版能配成员',
+  '老板形象保存后锁定',
+  '董事长办公室是公司中枢',
+  '权限弹窗要及时处理',
+  '远程渠道可接入微信',
+  '代理设置影响模型请求',
+  'MCP能扩展工具',
+  '员工列表能看工号',
+  '文件改动在项目台查看',
+  '终端面板能跑命令',
+] as const;
 export const STROLLING_MOODS = ['喝咖啡', '听音乐', '思考中', '整理桌面'] as const;
 export const DESK_SLOTS: OfficePosition[] = [
   { x: 300, y: 423 }, { x: 560, y: 423 }, { x: 820, y: 423 }, { x: 1080, y: 423 }, { x: 1340, y: 423 },
@@ -448,6 +475,10 @@ export function shouldReturnForStatus(datum: AgentOfficeDatum) {
 
 export function canAgentIdleAct(datum: AgentOfficeDatum) {
   return !datum.isUser && datum.status === 'idle' && datum.mood !== '打瞌睡';
+}
+
+export function isExecutiveAssistantDatum(datum: AgentOfficeDatum) {
+  return datum.officeKind === 'company' && !datum.isUser;
 }
 
 export function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
@@ -1694,6 +1725,9 @@ export class OfficeScene extends Phaser.Scene {
     let hash = 0;
     for (let index = 0; index < seed.length; index += 1) {
       hash = (hash * 33 + seed.charCodeAt(index)) >>> 0;
+    }
+    if (isExecutiveAssistantDatum(actor.datum)) {
+      return EXECUTIVE_ASSISTANT_GUIDE_LINES[hash % EXECUTIVE_ASSISTANT_GUIDE_LINES.length];
     }
     return SELF_TALK_LINES[hash % SELF_TALK_LINES.length];
   }
