@@ -1211,6 +1211,41 @@ func TestRunCompletesWhenProviderHangsAfterDoneChunk(t *testing.T) {
 	}
 }
 
+func TestRunFailsWhenProviderHangsAfterFirstDelta(t *testing.T) {
+	originalTimeout := streamChunkIdleTimeout
+	streamChunkIdleTimeout = 10 * time.Millisecond
+	t.Cleanup(func() {
+		streamChunkIdleTimeout = originalTimeout
+	})
+
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+
+	runtime := Runtime{
+		LLM:    chunkThenHangingClient{chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "温"}}},
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if !errors.Is(err, errModelStreamIdleTimeout) {
+		t.Fatalf("Run() error = %v, want %v", err, errModelStreamIdleTimeout)
+	}
+	runs, err := store.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListRunsByConversation() error = %v", err)
+	}
+	if runs[len(runs)-1].Status != domain.RunFailed {
+		t.Fatalf("run.Status = %s, want %s", runs[len(runs)-1].Status, domain.RunFailed)
+	}
+	if !hasEventType(bus.Events(), domain.EventRunFailed) {
+		t.Fatalf("run.failed event not found: %#v", bus.Events())
+	}
+}
+
 func TestRunRetriesModelTurn(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1639,21 +1674,31 @@ type failingThenSuccessClient struct {
 type doneThenHangingClient struct{}
 
 func (doneThenHangingClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
-	return &doneThenHangingStream{
-		ctx:    ctx,
+	return chunkThenHangingClient{
 		chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "路"}, {Type: llm.ChunkDone}},
+	}.Stream(ctx, req)
+}
+
+type chunkThenHangingClient struct {
+	chunks []llm.Chunk
+}
+
+func (c chunkThenHangingClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return &chunkThenHangingStream{
+		ctx:    ctx,
+		chunks: append([]llm.Chunk(nil), c.chunks...),
 		closed: make(chan struct{}),
 	}, nil
 }
 
-type doneThenHangingStream struct {
+type chunkThenHangingStream struct {
 	ctx    context.Context
 	chunks []llm.Chunk
 	index  int
 	closed chan struct{}
 }
 
-func (s *doneThenHangingStream) Recv() (llm.Chunk, error) {
+func (s *chunkThenHangingStream) Recv() (llm.Chunk, error) {
 	if s.index < len(s.chunks) {
 		chunk := s.chunks[s.index]
 		s.index++
@@ -1667,7 +1712,7 @@ func (s *doneThenHangingStream) Recv() (llm.Chunk, error) {
 	}
 }
 
-func (s *doneThenHangingStream) Close() error {
+func (s *chunkThenHangingStream) Close() error {
 	select {
 	case <-s.closed:
 	default:

@@ -331,6 +331,9 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 }
 
 var postDoneUsageWait = 500 * time.Millisecond
+var streamChunkIdleTimeout = 45 * time.Second
+
+var errModelStreamIdleTimeout = errors.New("模型流式响应超时，请稍后重试或检查模型服务")
 
 func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	messages, err := r.modelMessages(ctx, state)
@@ -352,7 +355,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
 	for {
-		chunk, err := stream.Recv()
+		chunk, err := recvModelChunk(ctx, stream, streamChunkIdleTimeout)
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -415,7 +418,22 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
 }
 
+func recvModelChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, error) {
+	if timeout <= 0 {
+		return stream.Recv()
+	}
+	chunk, ok, err := recvStreamChunk(ctx, stream, timeout)
+	if !ok && err == nil {
+		return llm.Chunk{}, errModelStreamIdleTimeout
+	}
+	return chunk, err
+}
+
 func recvPostDoneChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, bool, error) {
+	return recvStreamChunk(ctx, stream, timeout)
+}
+
+func recvStreamChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, bool, error) {
 	type result struct {
 		chunk llm.Chunk
 		err   error
