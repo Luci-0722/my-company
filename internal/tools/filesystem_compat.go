@@ -301,13 +301,25 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 		if lineEnding == "\r\n" {
 			verifyContent = strings.ReplaceAll(verifyContent, "\r\n", "\n")
 		}
-		if newString != "" && !strings.Contains(verifyContent, newString) {
-			origWrite := origContent
-			if lineEnding == "\r\n" {
-				origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
+		if newString != "" {
+			if !strings.Contains(verifyContent, newString) {
+				origWrite := origContent
+				if lineEnding == "\r\n" {
+					origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
+				}
+				_ = os.WriteFile(target, []byte(origWrite), 0644)
+				return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换后校验未通过，已自动回滚", IsError: true}, nil
 			}
-			_ = os.WriteFile(target, []byte(origWrite), 0644)
-			return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "替换后校验未通过，已自动回滚", IsError: true}, nil
+		} else {
+			// 删除操作：校验 old_string 已不在文件中
+			if strings.Contains(verifyContent, m.matchedText) {
+				origWrite := origContent
+				if lineEnding == "\r\n" {
+					origWrite = strings.ReplaceAll(origContent, "\n", "\r\n")
+				}
+				_ = os.WriteFile(target, []byte(origWrite), 0644)
+				return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "删除后校验未通过，已自动回滚", IsError: true}, nil
+			}
 		}
 	}
 
@@ -344,21 +356,29 @@ func findMatches(content string, oldString string, level matchLevel) []matchPosi
 	}
 
 	var results []matchPosition
-	idx := 0
+	searchPos := 0
+	contentSearchStart := 0
 	for {
-		pos := strings.Index(searchIn[idx:], oldString)
+		pos := strings.Index(searchIn[searchPos:], oldString)
 		if pos == -1 {
 			break
 		}
-		absPos := idx + pos
-		matchedText := content[absPos : absPos+len(oldString)]
-		startLine := strings.Count(content[:absPos], "\n") + 1
+		absSearchPos := searchPos + pos
+		matchedInSearch := searchIn[absSearchPos : absSearchPos+len(oldString)]
+		origIdx := strings.Index(content[contentSearchStart:], matchedInSearch)
+		if origIdx == -1 {
+			break
+		}
+		actualPos := contentSearchStart + origIdx
+		matchedText := content[actualPos : actualPos+len(matchedInSearch)]
+		startLine := strings.Count(content[:actualPos], "\n") + 1
 		endLine := startLine + strings.Count(matchedText, "\n")
 		results = append(results, matchPosition{
 			startLine: startLine, endLine: endLine,
 			level: level, matchedText: matchedText,
 		})
-		idx = absPos + len(oldString)
+		searchPos = absSearchPos + len(oldString)
+		contentSearchStart = actualPos + len(matchedText)
 		if level > matchLevelExact && len(results) >= 10 {
 			break
 		}
