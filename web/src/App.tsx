@@ -940,6 +940,25 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let stopped = false;
+    const refreshVisibleNotices = () => {
+      if (stopped || document.visibilityState === 'hidden') {
+        return;
+      }
+      refreshMessageNotices().catch(() => undefined);
+    };
+    const timer = window.setInterval(refreshVisibleNotices, 3000);
+    window.addEventListener('focus', refreshVisibleNotices);
+    document.addEventListener('visibilitychange', refreshVisibleNotices);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshVisibleNotices);
+      document.removeEventListener('visibilitychange', refreshVisibleNotices);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.style.setProperty('--chat-font-size', `${chatFontSize}px`);
     localStorage.setItem('nocode-chat-font-size', String(chatFontSize));
   }, [chatFontSize]);
