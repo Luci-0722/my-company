@@ -14,8 +14,10 @@ func fileChangePayload(runID domain.ID, call domain.ToolCall, result domain.Tool
 		content = stringMapArg(call.Arguments, "new_string", "new_str", "new_text")
 	}
 	changeType := "created_or_modified"
+	before := ""
 	if call.Name == "edit" {
 		changeType = "edited"
+		before = stringMapArg(call.Arguments, "old_string", "old_str", "old_text")
 	}
 	return map[string]any{
 		"runId":      runID,
@@ -23,7 +25,7 @@ func fileChangePayload(runID domain.ID, call domain.ToolCall, result domain.Tool
 		"path":       path,
 		"changeType": changeType,
 		"summary":    summaryText(result.Content, 500),
-		"diff":       unifiedDiff(path, "", content, 240),
+		"diff":       unifiedDiff(path, before, content, 240),
 	}
 }
 
