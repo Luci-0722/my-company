@@ -2171,8 +2171,14 @@ export class OfficeScene extends Phaser.Scene {
     const root = this.add.container(x, y);
     root.setAlpha(animate ? 0 : 1);
     root.setScale(animate ? 0.76 : 1);
-    root.setSize(178, 178);
-    root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
+    const isCompanyCharacter = datum.officeKind === 'company' && !datum.isUser;
+    if (isCompanyCharacter) {
+      root.setSize(124, 134);
+      root.setInteractive(new Phaser.Geom.Rectangle(-59, -96, 160, 186), Phaser.Geom.Rectangle.Contains);
+    } else {
+      root.setSize(178, 178);
+      root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
+    }
     this.input.setDraggable(root);
     let moved = false;
     let downX = 0;
