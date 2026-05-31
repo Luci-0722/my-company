@@ -414,7 +414,7 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 		if teamFilter != "" && normalizeEmployeeFilterLabel(employee.TeamName) != teamFilter {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("- target_id=%s; type=employee; employee_id=%s; name=%s; title=%s; role=%s; team_id=%s; team_name=%s; work_directory=%s; conversation_id=%s; agent_id=%s", employee.ID, employee.ID, employee.Name, employee.Title, employee.Role, employee.TeamID, employee.TeamName, employee.WorkspacePath, employee.ConversationID, employee.ParticipantID))
+		lines = append(lines, fmt.Sprintf("- target_id=%s; type=employee; employee_id=%s; name=%s; title=%s; role=%s; team_id=%s; team_name=%s; work_directory=%s; agent_id=%s", employee.ID, employee.ID, employee.Name, employee.Title, employee.Role, employee.TeamID, employee.TeamName, employee.WorkspacePath, employee.ParticipantID))
 	}
 	if len(lines) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可联系的员工。"}, nil
