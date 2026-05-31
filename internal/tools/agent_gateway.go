@@ -396,7 +396,7 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
-		lines = append(lines, fmt.Sprintf("- target_id=%s; type=group; name=%s; conversation_id=%s", groupID, conversationGroupName(exec.Conversation), exec.Conversation.ID))
+		lines = append(lines, fmt.Sprintf("- target_id=%s; type=group; name=%s", groupID, conversationGroupName(exec.Conversation)))
 	}
 	for _, employee := range employees {
 		if employee.Status != domain.EmployeeStatusActive {
