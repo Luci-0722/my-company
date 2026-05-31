@@ -2174,10 +2174,10 @@ export class OfficeScene extends Phaser.Scene {
     const isCompanyCharacter = datum.officeKind === 'company' && !datum.isUser;
     if (isCompanyCharacter) {
       root.setSize(124, 134);
-      root.setInteractive(new Phaser.Geom.Rectangle(-59, -96, 160, 186), Phaser.Geom.Rectangle.Contains);
+      root.setInteractive(new Phaser.Geom.Rectangle(-80, -96, 160, 186), Phaser.Geom.Rectangle.Contains);
     } else {
       root.setSize(148, 148);
-      root.setInteractive(new Phaser.Geom.Rectangle(-69, -94, 186, 196), Phaser.Geom.Rectangle.Contains);
+      root.setInteractive(new Phaser.Geom.Rectangle(-93, -94, 186, 196), Phaser.Geom.Rectangle.Contains);
     }
     this.input.setDraggable(root);
     let moved = false;
