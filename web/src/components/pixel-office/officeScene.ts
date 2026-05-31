@@ -2176,8 +2176,8 @@ export class OfficeScene extends Phaser.Scene {
       root.setSize(124, 134);
       root.setInteractive(new Phaser.Geom.Rectangle(-59, -96, 160, 186), Phaser.Geom.Rectangle.Contains);
     } else {
-      root.setSize(178, 178);
-      root.setInteractive(new Phaser.Geom.Rectangle(-86, -112, 214, 230), Phaser.Geom.Rectangle.Contains);
+      root.setSize(148, 148);
+      root.setInteractive(new Phaser.Geom.Rectangle(-69, -94, 186, 196), Phaser.Geom.Rectangle.Contains);
     }
     this.input.setDraggable(root);
     let moved = false;
