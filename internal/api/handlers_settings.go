@@ -19,6 +19,7 @@ import (
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/teammanager"
+	"nocode_go/internal/teams"
 	"nocode_go/internal/tools"
 )
 
@@ -751,6 +752,10 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 		UpdatedAt:     now,
 	}
 	conversation, err = groups.AssignConversationGroupID(ctx, s.store, conversation)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+conversation, err = teams.AssignTeamNumber(ctx, s.store, conversation)
 	if err != nil {
 		return domain.Conversation{}, err
 	}

@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/teammanager"
+	"nocode_go/internal/teams"
 )
 
 func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +90,11 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		UpdatedAt:     now,
 	}
 	conversation, err = groups.AssignConversationGroupID(r.Context(), s.store, conversation)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+conversation, err = teams.AssignTeamNumber(r.Context(), s.store, conversation)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

@@ -15,6 +15,7 @@ import (
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
+	"nocode_go/internal/teams"
 )
 
 // RouteResult 描述一条外部消息的路由结果。
@@ -236,6 +237,10 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	if err != nil {
 		return "", fmt.Errorf("分配群号失败: %w", err)
 	}
+conversation, err = teams.AssignTeamNumber(ctx, r.store, conversation)
+	if err != nil {
+		return "", fmt.Errorf("分配团队编号失败: %w", err)
+	}
 	conversation, err = employees.BindConversationParticipants(ctx, r.store, conversation, now)
 	if err != nil {
 		return "", fmt.Errorf("创建员工档案失败: %w", err)
@@ -403,7 +408,11 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
-	return groups.AssignConversationGroupID(ctx, r.store, conversation)
+		conversation, err = groups.AssignConversationGroupID(ctx, r.store, conversation)
+	if err != nil {
+		return conversation, err
+	}
+	return teams.AssignTeamNumber(ctx, r.store, conversation)
 }
 
 func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent, error) {

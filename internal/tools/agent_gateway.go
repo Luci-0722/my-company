@@ -364,7 +364,7 @@ type ListEmployeesTool struct{}
 func (ListEmployeesTool) Spec() Spec {
 	return Spec{
 		Name:           ListEmployeesToolName,
-		Description:    "按权限列出当前员工可发送消息的目标，包含当前群聊群号和员工工号，以及每位员工的工位路径。可用 role、title、team_name 缩小员工范围；发送消息前先用它确认 target_id。",
+		Description:    "按权限列出当前员工可发送消息的目标，包含当前群聊群号和员工工号、团队编号、工位路径。可用 role、title、team_name 缩小员工范围；发送消息前先用它确认 target_id。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
@@ -414,7 +414,7 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 		if teamFilter != "" && normalizeEmployeeFilterLabel(employee.TeamName) != teamFilter {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("- target_id=%s; type=employee; employee_id=%s; name=%s; title=%s; role=%s; team=%s; work_directory=%s; conversation_id=%s; agent_id=%s", employee.ID, employee.ID, employee.Name, employee.Title, employee.Role, employee.TeamName, employee.WorkspacePath, employee.ConversationID, employee.ParticipantID))
+		lines = append(lines, fmt.Sprintf("- target_id=%s; type=employee; employee_id=%s; name=%s; title=%s; role=%s; team_id=%s; team_name=%s; work_directory=%s; conversation_id=%s; agent_id=%s", employee.ID, employee.ID, employee.Name, employee.Title, employee.Role, employee.TeamID, employee.TeamName, employee.WorkspacePath, employee.ConversationID, employee.ParticipantID))
 	}
 	if len(lines) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前没有可联系的员工。"}, nil
