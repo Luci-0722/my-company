@@ -376,6 +376,7 @@ func findIndentMatches(content, oldString string) []matchPosition {
 		oldBodies[i] = strings.TrimSpace(line)
 	}
 	var results []matchPosition
+	lineStartPos := 0
 	for i := 0; i <= len(contentLines)-len(oldLines); i++ {
 		match := true
 		matchedLines := make([]string, len(oldLines))
@@ -388,14 +389,16 @@ func findIndentMatches(content, oldString string) []matchPosition {
 		}
 		if match {
 			results = append(results, matchPosition{
-				startLine: i + 1, endLine: i + len(oldLines),
-				level: matchLevelIndent,
+				startLine:   i + 1, endLine: i + len(oldLines),
+				level:       matchLevelIndent,
 				matchedText: strings.Join(matchedLines, "\n"),
+				startPos:    lineStartPos,
 			})
 			if len(results) >= 3 {
 				break
 			}
 		}
+		lineStartPos += len(contentLines[i]) + 1
 	}
 	return results
 }

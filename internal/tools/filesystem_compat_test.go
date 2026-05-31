@@ -220,6 +220,38 @@ func TestEditToolIndentInsensitiveMatch(t *testing.T) {
 	}
 }
 
+func TestEditToolL4MatchAtNonFirstLine(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "nonfirst.txt", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(1)\n\tfmt.Println(2)\n}\n")
+
+	result, err := EditTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:   "call-edit",
+			Name: "edit",
+			Arguments: map[string]any{
+				"file_path":  "nonfirst.txt",
+				"old_string": "    fmt.Println(1)",
+				"new_string": "    fmt.Println(99)",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("expected L4 match at non-first line, got %q", result.Content)
+	}
+	content, err := os.ReadFile(filepath.Join(workspace, "nonfirst.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(99)\n\tfmt.Println(2)\n}\n"
+	if got := string(content); got != expected {
+		t.Fatalf("expected %q, got %q", expected, got)
+	}
+}
+
 func TestEditToolLineNumberExactMatch(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "multi.txt", "x = 1\ny = 2\nx = 1\nz = 3\n")
