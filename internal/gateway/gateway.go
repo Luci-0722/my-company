@@ -318,8 +318,11 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 		companyMetadata = map[string]any{}
 	}
 	companyMetadata["company_channel"] = true
-	if sourceConversation.ID != "" {
-		companyMetadata["source_conversation_id"] = string(sourceConversation.ID)
+	if sourceConversation.TeamNumber != "" {
+		companyMetadata["source_team_id"] = sourceConversation.TeamNumber
+	}
+	if sourceConversation.Team.Name != "" {
+		companyMetadata["source_team_name"] = sourceConversation.Team.Name
 	}
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
@@ -563,7 +566,7 @@ func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Con
 		AgentID:        strings.TrimSpace(fromAgent.ID),
 		AgentName:      strings.TrimSpace(fromAgent.Name),
 		ConversationID: string(conversation.ID),
-		TeamID:         strings.TrimSpace(conversation.Team.ID),
+		TeamID:         strings.TrimSpace(conversation.TeamNumber),
 		TeamName:       strings.TrimSpace(conversation.Team.Name),
 	}
 	if info.AgentName == "" {
@@ -628,7 +631,6 @@ func (info messageSenderInfo) eventFields() map[string]any {
 	addNonEmpty(fields, "fromEmployeeName", info.EmployeeName)
 	addNonEmpty(fields, "fromAgentTitle", info.Title)
 	addNonEmpty(fields, "fromAgentRole", info.Role)
-	addNonEmpty(fields, "fromConversationId", info.ConversationID)
 	addNonEmpty(fields, "fromTeamId", info.TeamID)
 	addNonEmpty(fields, "fromTeamName", info.TeamName)
 	return fields
@@ -644,7 +646,6 @@ func (info messageSenderInfo) noticeFields() map[string]any {
 	addNonEmpty(fields, "from_employee_name", info.EmployeeName)
 	addNonEmpty(fields, "from_agent_title", info.Title)
 	addNonEmpty(fields, "from_agent_role", info.Role)
-	addNonEmpty(fields, "from_conversation_id", info.ConversationID)
 	addNonEmpty(fields, "from_team_id", info.TeamID)
 	addNonEmpty(fields, "from_team_name", info.TeamName)
 	return fields

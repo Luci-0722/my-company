@@ -342,7 +342,7 @@ export function Composer({
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
       return;
     }
-    if (event.metaKey || event.altKey) {
+    if (event.metaKey || event.altKey || event.shiftKey) {
       event.preventDefault();
       const target = event.currentTarget;
       const start = target.selectionStart;

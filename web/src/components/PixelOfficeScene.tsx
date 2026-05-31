@@ -141,10 +141,7 @@ export function PixelOfficeScene({
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
-  const companyCommunicationUnread = Math.max(
-    messageNoticeSummary?.companyCommunicationUnread || 0,
-    Object.values(messageNoticeSummary?.byConversation || {}).reduce((total, count) => total + count, 0),
-  );
+  const companyCommunicationUnread = messageNoticeSummary?.companyCommunicationUnread || 0;
   const teamManagementUnread = messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
@@ -181,12 +178,6 @@ export function PixelOfficeScene({
   function openAgentChat(agentId: string) {
     const targetDatum = data.find((item) => item.agent.id === agentId);
     if (targetDatum?.isUser) return;
-    if (targetDatum?.officeKind === 'company' && officeKind !== 'company' && companyOfficeConversation) {
-      setChatOpen(false);
-      onCompanyChatOpenChange(true);
-      onSelectCompanyContact(companyOfficeConversation.id, agentId);
-      return;
-    }
     onCompanyChatOpenChange(false);
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
@@ -280,6 +271,11 @@ export function PixelOfficeScene({
       backgroundColor: '#12161d',
       pixelArt: true,
       roundPixels: true,
+      input: {
+        keyboard: {
+          capture: [],
+        },
+      },
       scale: {
         mode: Phaser.Scale.RESIZE,
         parent: host,

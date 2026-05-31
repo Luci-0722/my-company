@@ -11,7 +11,7 @@ func fileChangePayload(runID domain.ID, call domain.ToolCall, result domain.Tool
 	path := strings.TrimSpace(stringMapArg(call.Arguments, "path", "file_path", "filePath"))
 	content := stringMapArg(call.Arguments, "content")
 	if content == "" {
-		content = stringMapArg(call.Arguments, "new_text")
+		content = stringMapArg(call.Arguments, "new_string", "new_str", "new_text")
 	}
 	changeType := "created_or_modified"
 	if call.Name == "edit" {
