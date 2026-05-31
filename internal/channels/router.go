@@ -237,7 +237,7 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	if err != nil {
 		return "", fmt.Errorf("分配群号失败: %w", err)
 	}
-conversation, err = teams.AssignTeamNumber(ctx, r.store, conversation)
+	conversation, err = teams.AssignTeamNumber(ctx, r.store, conversation)
 	if err != nil {
 		return "", fmt.Errorf("分配团队编号失败: %w", err)
 	}

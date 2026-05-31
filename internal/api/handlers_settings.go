@@ -755,7 +755,7 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	if err != nil {
 		return domain.Conversation{}, err
 	}
-conversation, err = teams.AssignTeamNumber(ctx, s.store, conversation)
+	conversation, err = teams.AssignTeamNumber(ctx, s.store, conversation)
 	if err != nil {
 		return domain.Conversation{}, err
 	}

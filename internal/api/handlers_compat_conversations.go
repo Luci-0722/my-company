@@ -94,7 +94,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-conversation, err = teams.AssignTeamNumber(r.Context(), s.store, conversation)
+	conversation, err = teams.AssignTeamNumber(r.Context(), s.store, conversation)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
