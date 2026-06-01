@@ -141,7 +141,12 @@ export function PixelOfficeScene({
   const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
-  const companyCommunicationUnread = messageNoticeSummary?.companyCommunicationUnread || 0;
+  const companyDirectoryUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
+    target.targetType === 'agent' || target.targetType === 'group' || target.targetType === 'company_communication'
+      ? total + target.count
+      : total
+  ), 0) || 0;
+  const companyCommunicationUnread = companyDirectoryUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
   const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
