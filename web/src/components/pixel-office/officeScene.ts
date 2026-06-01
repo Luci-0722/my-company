@@ -1360,7 +1360,7 @@ export class OfficeScene extends Phaser.Scene {
       }
       const changingOfficeKind = Boolean(existing && existing.datum.officeKind !== datum.officeKind);
       const preservedHome = changingOfficeKind ? this.layout[datum.agent.id] : existing?.homePosition ?? this.layout[datum.agent.id];
-      const preservedCurrent = existing && !changingOfficeKind && datum.officeKind !== 'company'
+      const preservedCurrent = existing && !changingOfficeKind
         ? { x: existing.root.x, y: existing.root.y }
         : undefined;
       if (existing) {
