@@ -2059,6 +2059,7 @@ function App() {
           items={items}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
+          pendingPermissions={pendingPermissions}
           messageNoticeSummary={messageNoticeSummary}
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}

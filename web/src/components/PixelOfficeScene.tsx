@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
+import type { TeamHomeTab } from './TeamHome';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -51,6 +52,7 @@ export function PixelOfficeScene({
   items,
   runningRunByAgent,
   selectedAgentId,
+  pendingPermissions,
   messageNoticeSummary,
   contextUsage,
   agentContextUsage,
@@ -159,6 +161,49 @@ export function PixelOfficeScene({
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
+  const fileChanges = items.filter((item): item is Extract<typeof item, { kind: 'file' }> => item.kind === 'file');
+  const latestFileChange = [...fileChanges].reverse()[0];
+  const runningToolCount = items.filter((item) => item.kind === 'tool' && item.status === 'running').length;
+  const latestTool = [...items].reverse().find((item): item is Extract<typeof item, { kind: 'tool' }> => item.kind === 'tool');
+  const selfReviewRunning = items.some((item) => item.kind === 'self-review' && item.status === 'running');
+  const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
+  const pendingPermissionCount = pendingPermissions.length;
+  const totalPendingWork = activeAgentCount + runningToolCount + pendingPermissionCount + (selfReviewRunning ? 1 : 0);
+  const deliveryTargetTab: TeamHomeTab = latestFileChange ? 'changes' : latestTool ? 'terminal' : 'overview';
+  const deliveryTitle = latestFileChange
+    ? latestFileChange.path.split('/').pop() || latestFileChange.path
+    : latestTool
+      ? latestTool.status === 'running' ? `正在调用 ${latestTool.name}` : `${latestTool.name} 已结束`
+      : '等待交付';
+  const deliveryMeta = selfReviewRunning
+    ? '自审运行中'
+    : fileChanges.length > 0
+      ? `${fileChanges.length} 个文件改动`
+      : runningToolCount > 0
+        ? `${runningToolCount} 个工具运行中`
+        : '暂无新的改动';
+
+  function openTeamChat() {
+    onOpenConsoleTab('chat');
+  }
+
+  function renderDockButton(
+    tabOrAction: TeamHomeTab | (() => void),
+    title: string,
+    description: string,
+    status: string,
+    noticeCount = 0,
+  ) {
+    const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
+    return (
+      <button type="button" onClick={onClick}>
+        <span>{title}</span>
+        <em>{description}</em>
+        <strong>{status}</strong>
+        <NoticeBadge count={noticeCount} />
+      </button>
+    );
+  }
   const handleAgentMove = useCallback((agentId: string, position: OfficePosition) => {
     setOfficeLayout((currentLayout) => {
       const nextLayout = {
@@ -358,44 +403,55 @@ export function PixelOfficeScene({
           <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
         </div>
       </div>
-      <section
-        className={officeKind === 'company' ? 'pixel-office-company-card company' : 'pixel-office-company-card'}
-        aria-label="当前公司状态"
-      >
-        <strong>{currentDisplayName}</strong>
-        {officeKind !== 'company' && <span>{currentProjectName} · {currentTeamName}</span>}
+      <section className="pixel-office-war-room-hud" aria-label="任务作战室">
+        <button type="button" className="pixel-office-mission-board" onClick={() => setTaskBoardOpen(true)}>
+          <span className="pixel-office-hud-kicker">{officeKind === 'company' ? '公司中枢' : currentTeamName}</span>
+          <strong>{currentDisplayName}</strong>
+          {officeKind !== 'company' && <em>{currentProjectName}</em>}
+          <p>{task}</p>
+          <span className="pixel-office-hud-stat">{activeAgentCount} 人处理中 · {totalPendingWork} 项待关注</span>
+        </button>
+        <button
+          type="button"
+          className="pixel-office-comms-station"
+          onClick={officeKind === 'company' ? openCompanyChat : () => setTeamListOpen(true)}
+        >
+          <span className="pixel-office-hud-kicker">通讯站</span>
+          <strong>{officeKind === 'company' ? '公司通讯' : '团队列表'}</strong>
+          <em>{officeKind === 'company' ? `${companyDirectoryTotal(companyDirectoryGroups)} 个联系人` : `${teamConversations.length} 个团队`}</em>
+          <p>{officeKind === 'company' ? chatTitle : `${currentTeamName} · 群聊 / 私聊入口`}</p>
+          <span className="pixel-office-hud-stat">{officeKind === 'company' ? companyCommunicationUnread : teamManagementUnread} 条未读</span>
+          <NoticeBadge count={officeKind === 'company' ? companyCommunicationUnread : teamManagementUnread} />
+        </button>
+        <button type="button" className="pixel-office-delivery-desk" onClick={() => onOpenConsoleTab(deliveryTargetTab)}>
+          <span className="pixel-office-hud-kicker">交付台</span>
+          <strong>{deliveryTitle}</strong>
+          <em>{deliveryMeta}</em>
+          <p>{pendingPermissionCount > 0 ? `${pendingPermissionCount} 个权限等待处理` : '文件、终端和自审集中验收'}</p>
+          <span className="pixel-office-hud-stat">{runningToolCount} 个工具运行中</span>
+        </button>
       </section>
-      <nav className="pixel-office-quick-actions" aria-label="办公室团队入口">
+      <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
         {showReturnToOffice && companyOfficeConversation && (
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
         )}
-        <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
+        {officeKind !== 'company' && <button type="button" onClick={openTeamChat}>打开聊天</button>}
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
-            <button type="button" onClick={() => onOpenConsoleTab('overview')}>
-              <span>团队管理</span>
-              <em>概览 / 聊天 / 修改 / 终端 / 文件</em>
-              <NoticeBadge count={teamManagementUnread} />
-            </button>
+            {renderDockButton('overview', '概览', '项目状态 / 员工', `${activeAgentCount} 人活跃`, teamManagementUnread)}
+            {renderDockButton('chat', '聊天', '群聊 / 私聊', activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : '同步讨论')}
+            {renderDockButton('changes', '修改', '文件改动', fileChanges.length > 0 ? `${fileChanges.length} 个改动` : '等待提交')}
+            {renderDockButton('terminal', '终端', '命令输出', runningToolCount > 0 ? `${runningToolCount} 个运行中` : '可打开')}
+            {renderDockButton('files', '文件', '项目目录', latestFileChange ? latestFileChange.path.split('/').pop() || '最近文件' : '浏览工作区')}
           </>
         )}
         {officeKind === 'company' && (
           <>
-            <button type="button" onClick={openCompanyChat}>
-              <span>公司通讯</span>
-              <em>助理 / 项目组 / 员工</em>
-              <NoticeBadge count={companyCommunicationUnread} />
-            </button>
-            <button type="button" onClick={onOpenEmployeeManagement}>
-              <span>员工管理</span>
-              <em>姓名 / 工号 / 权限</em>
-            </button>
-            <button type="button" onClick={onOpenCompanyManagement}>
-              <span>公司管理</span>
-              <em>模型 / 岗位配置 / 团队模版</em>
-            </button>
+            {renderDockButton(openCompanyChat, '公司通讯', '助理 / 项目组 / 员工', `${companyDirectoryTotal(companyDirectoryGroups)} 个联系人`, companyCommunicationUnread)}
+            {renderDockButton(onOpenEmployeeManagement, '员工管理', '姓名 / 工号 / 权限', '组织名册')}
+            {renderDockButton(onOpenCompanyManagement, '公司管理', '模型 / 岗位 / 模版', '配置中心')}
           </>
         )}
       </nav>
