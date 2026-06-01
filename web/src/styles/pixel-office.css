@@ -1453,13 +1453,14 @@
 }
 
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) {
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 58px;
+  min-height: 48px;
+  border-width: 2px;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
-  padding: 7px 8px;
+  padding: 5px 7px;
 }
 
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle):hover,
@@ -1479,14 +1480,14 @@
   grid-column: 1;
   grid-row: 1 / span 2;
   justify-self: center;
-  width: 34px;
-  height: 42px;
+  width: 28px;
+  height: 34px;
   object-fit: contain;
   image-rendering: pixelated;
 }
 
 .pixel-office-company-directory .company-contact-group .pixel-office-company-contact-avatar {
-  width: 38px;
+  width: 32px;
 }
 
 .pixel-office-company-contact-text {
