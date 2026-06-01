@@ -352,11 +352,11 @@
 }
 
 .pixel-office-comms-station {
-  justify-self: end;
+  justify-self: stretch;
 }
 
 .pixel-office-delivery-desk {
-  justify-self: end;
+  justify-self: stretch;
 }
 
 .pixel-office-hud-kicker,
@@ -1003,13 +1003,16 @@
     top: 14px;
     left: 14px;
     right: 14px;
-    grid-template-columns: minmax(220px, 1fr);
-    max-height: 236px;
-    overflow-y: auto;
+    grid-auto-columns: minmax(270px, 86vw);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 6px;
   }
 
   .pixel-office-war-room-hud button {
-    min-height: 92px;
+    min-height: 112px;
     padding: 10px 12px;
   }
 
