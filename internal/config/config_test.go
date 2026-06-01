@@ -23,6 +23,12 @@ func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	if cfg.DefaultModel != "" {
 		t.Fatalf("DefaultModel = %q, want empty", cfg.DefaultModel)
 	}
+	if cfg.LogLevel != "info" {
+		t.Fatalf("LogLevel = %q, want info", cfg.LogLevel)
+	}
+	if cfg.LogFormat != "text" {
+		t.Fatalf("LogFormat = %q, want text", cfg.LogFormat)
+	}
 }
 
 func TestLoadAllowsStatePathOverride(t *testing.T) {
@@ -40,5 +46,18 @@ func TestLoadAllowsConfigPathOverride(t *testing.T) {
 	cfg := Load()
 	if cfg.ConfigPath != "/tmp/custom-config.yaml" {
 		t.Fatalf("ConfigPath = %q, want override", cfg.ConfigPath)
+	}
+}
+
+func TestLoadAllowsLogConfigOverride(t *testing.T) {
+	t.Setenv("NOCODE_LOG_LEVEL", "debug")
+	t.Setenv("NOCODE_LOG_FORMAT", "json")
+
+	cfg := Load()
+	if cfg.LogLevel != "debug" {
+		t.Fatalf("LogLevel = %q, want debug", cfg.LogLevel)
+	}
+	if cfg.LogFormat != "json" {
+		t.Fatalf("LogFormat = %q, want json", cfg.LogFormat)
 	}
 }

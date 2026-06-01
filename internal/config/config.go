@@ -15,6 +15,8 @@ type Config struct {
 	DefaultModel  string
 	StatePath     string
 	ConfigPath    string
+	LogLevel      string
+	LogFormat     string
 	MaxIterations int
 	MaxToolCalls  int
 	RunTimeout    time.Duration
@@ -28,6 +30,8 @@ func Load() Config {
 		DefaultModel:  envString("NOCODE_MODEL", ""),
 		StatePath:     envString("NOCODE_STATE_PATH", defaultStatePath()),
 		ConfigPath:    envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
+		LogLevel:      envString("NOCODE_LOG_LEVEL", "info"),
+		LogFormat:     envString("NOCODE_LOG_FORMAT", "text"),
 		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),
 		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 0),
 		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 0),

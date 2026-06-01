@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 
 	"nocode_go/internal/api"
@@ -12,6 +13,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm/configured"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/mcp"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
@@ -22,13 +24,19 @@ import (
 
 func main() {
 	cfg := config.Load()
+	logger := logging.Setup(logging.Config{Level: cfg.LogLevel, Format: cfg.LogFormat})
 	appStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(cfg.StatePath, "state.db"), cfg.ConfigPath)
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("初始化状态存储失败", logging.ErrorAttr(err))
+		os.Exit(1)
 	}
 	defer appStore.Close()
-	log.Printf("NoCode config path: %s", cfg.ConfigPath)
-	log.Printf("NoCode workspace state path: %s", cfg.StatePath)
+	logger.Info("NoCode 配置已加载",
+		"config_path", cfg.ConfigPath,
+		"state_path", cfg.StatePath,
+		"log_level", cfg.LogLevel,
+		"log_format", cfg.LogFormat,
+	)
 	bus := events.NewMemoryBus()
 	model := configured.Client{Store: appStore}
 	permissionService := permissions.NewInteractiveService()
@@ -36,6 +44,8 @@ func main() {
 	settings, _ := appStore.GetSettings(context.Background())
 	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
 		baseTools = baseTools.With(mcpTools...)
+	} else {
+		logger.Warn("加载 MCP 工具失败", logging.ErrorAttr(err))
 	}
 	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
@@ -60,9 +70,14 @@ func main() {
 	channelRouter.StartRun = server.StartTrackedRun
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
-	_ = weixinPoller.Start(context.Background())
-	log.Println("NoCode Go backend listening on http://" + cfg.Addr())
-	log.Fatal(http.ListenAndServe(cfg.Addr(), server.Routes()))
+	if started := weixinPoller.Start(context.Background()); started {
+		logger.Info("微信消息轮询已启动")
+	}
+	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
+	if err := http.ListenAndServe(cfg.Addr(), server.Routes()); err != nil {
+		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
 }
 
 func defaultModel(settings domain.ModelSettings, fallback string) string {
