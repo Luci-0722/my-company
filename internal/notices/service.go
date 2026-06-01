@@ -241,10 +241,12 @@ func (s Service) Summary(ctx context.Context) (Summary, error) {
 		case domain.MessageNoticeTargetTeamManagement:
 			summary.TeamManagementUnread++
 		case domain.MessageNoticeTargetGroup:
+			summary.CompanyCommunicationUnread++
 			if notice.ConversationID != "" {
 				summary.ConversationTargetUnread[notice.ConversationID] += 1
 			}
 		case domain.MessageNoticeTargetAgent:
+			summary.CompanyCommunicationUnread++
 			if notice.ConversationID != "" && notice.TargetID != "" {
 				if summary.ConversationAgentTargetUnread[notice.ConversationID] == nil {
 					summary.ConversationAgentTargetUnread[notice.ConversationID] = map[string]int{}

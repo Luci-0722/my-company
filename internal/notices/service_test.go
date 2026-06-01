@@ -111,7 +111,7 @@ func TestDeliveredMessagesCreateTargetedUnreadCounts(t *testing.T) {
 	if got := summary.ConversationTargetUnread["conv-1"]; got != 1 {
 		t.Fatalf("group unread = %d, want 1", got)
 	}
-	if summary.CompanyCommunicationUnread != 1 {
-		t.Fatalf("CompanyCommunicationUnread = %d, want 1", summary.CompanyCommunicationUnread)
+	if summary.CompanyCommunicationUnread != 3 {
+		t.Fatalf("CompanyCommunicationUnread = %d, want 3", summary.CompanyCommunicationUnread)
 	}
 }
