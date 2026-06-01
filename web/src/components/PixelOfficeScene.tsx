@@ -223,18 +223,30 @@ export function PixelOfficeScene({
   function renderCompanyContactButton(contact: CompanyDirectoryContact) {
     const active = selectedCompanyContact?.key === contact.key;
     const unread = noticeCountForTarget(contact.conversationId, contact.isGroup ? 'group' : 'agent', contact.agent.id);
+    const contactKind = contact.isGroup ? 'group' : contact.isAssistant ? 'assistant' : 'person';
     return (
       <button
         type="button"
-        className={active ? 'active' : ''}
+        className={[
+          active ? 'active' : '',
+          `company-contact-${contactKind}`,
+        ].filter(Boolean).join(' ')}
         key={contact.key}
         onClick={() => {
           onCompanyChatOpenChange(true);
           onSelectCompanyContact(contact.conversationId, contact.agent.id);
         }}
       >
-        <strong>{agentName(contact.agent)}</strong>
-        <span>{contact.isGroup ? contact.teamName : contact.isAssistant ? '董事长助理' : contact.teamName}</span>
+        <img
+          alt=""
+          aria-hidden="true"
+          className="pixel-office-company-contact-avatar"
+          src={companyContactSpriteSrc(contact)}
+        />
+        <span className="pixel-office-company-contact-text">
+          <strong>{agentName(contact.agent)}</strong>
+          <span>{contact.isGroup ? contact.teamName : contact.isAssistant ? '董事长助理' : contact.teamName}</span>
+        </span>
         <em>{contact.isGroup ? 'group' : contact.isLeader ? 'leader' : contact.isAssistant ? 'assistant' : agentRole(contact.agent)}</em>
         <NoticeBadge count={unread} />
       </button>

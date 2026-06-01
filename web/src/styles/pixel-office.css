@@ -1453,32 +1453,61 @@
 }
 
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 42px;
-  border-width: 2px;
-  background: rgb(255 245 223 / 58%);
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 58px;
+  border-color: transparent;
+  background: transparent;
   box-shadow: none;
-  padding: 6px 8px;
+  padding: 7px 8px;
 }
 
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle):hover,
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle):focus-visible,
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle).active {
+  border-color: var(--pixel-ink);
   background: #ffe8b8;
-  box-shadow: inset 4px 0 0 var(--pixel-ink);
+  box-shadow: none;
 }
 
-.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) strong {
+.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle):not(.active):hover,
+.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle):not(.active):focus-visible {
+  border-color: #7e6549;
+}
+
+.pixel-office-company-contact-avatar {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  justify-self: center;
+  width: 34px;
+  height: 42px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.pixel-office-company-directory .company-contact-group .pixel-office-company-contact-avatar {
+  width: 38px;
+}
+
+.pixel-office-company-contact-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) .pixel-office-company-contact-text strong {
   font-size: 13px;
   line-height: 1.15;
 }
 
-.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) span {
+.pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) .pixel-office-company-contact-text span {
   font-size: 11px;
   line-height: 1.15;
 }
 
 .pixel-office-company-directory button:not(.pixel-office-company-directory-toggle) em {
+  grid-column: 3;
+  grid-row: 1 / span 2;
   border-width: 1px;
   background: transparent;
   color: #6d5d49;
