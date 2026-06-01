@@ -160,6 +160,7 @@ export const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/pixel-chairman-office-bg.
 export const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 export const OFFICE_USER_AGENT_ID = '__office_user__';
 export const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
+export const TASK_BOARD_ID = '__office_task_board__';
 export const CHAIRMAN_BOSS_DESK_WIDTH = 440;
 export const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
 export const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
@@ -218,6 +219,10 @@ export const DESK_SLOT_GUIDE_DEPTH = 2300;
 export const MAIL_DEPTH = 2500;
 export const TASK_BOARD_HIT_PADDING_X = 28;
 export const TASK_BOARD_HIT_PADDING_Y = 22;
+export const TASK_BOARD_WIDTH = 304;
+export const TASK_BOARD_HEIGHT = 178;
+export const TASK_BOARD_DEFAULT_POSITION: OfficePosition = { x: 500, y: 54 };
+export const TASK_BOARD_WALL_PATCH = { x: 486, y: 45, width: 336, height: 184 };
 export const AMENITY_HIT_PADDING_X = 32;
 export const AMENITY_HIT_PADDING_Y = 28;
 export const AMENITY_POSITION_PADDING = 20;
@@ -1038,7 +1043,8 @@ export class OfficeScene extends Phaser.Scene {
   private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
-    notes: Phaser.GameObjects.Rectangle[];
+    wallPatch: Phaser.GameObjects.Rectangle;
+    notes: { rect: Phaser.GameObjects.Rectangle; baseY: number }[];
     text: string;
   };
   private emptyHint?: Phaser.GameObjects.Container;
@@ -1136,8 +1142,8 @@ export class OfficeScene extends Phaser.Scene {
   update(time: number, delta: number) {
     if (this.taskBoard) {
       this.taskBoard.notes.forEach((note, index) => {
-        note.y = [34, 56, 78][index] + Math.round(Math.sin(time / 360 + index) * 1.5);
-        note.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
+        note.rect.y = note.baseY + Math.round(Math.sin(time / 360 + index) * 1.5);
+        note.rect.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
       });
     }
     this.updateOfficeUserKeyboard(delta);
@@ -2073,53 +2079,109 @@ export class OfficeScene extends Phaser.Scene {
 
   private createTaskBoard() {
     if (!this.worldRoot) return;
-    const board = this.add.container(532, 88);
-    setExpandedHitArea(board, 220, 92, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
-    const hoverLine = addRect(this, board, 18, 83, 184, 4, 0xf0b446, 0xf0b446);
+    const wallPatch = this.add.rectangle(
+      TASK_BOARD_WALL_PATCH.x,
+      TASK_BOARD_WALL_PATCH.y,
+      TASK_BOARD_WALL_PATCH.width,
+      TASK_BOARD_WALL_PATCH.height,
+      0xe6c79f,
+    ).setOrigin(0, 0);
+    wallPatch.setDepth(1);
+    this.worldRoot.add(wallPatch);
+
+    const position = clampOfficeObjectPosition(this.layout[TASK_BOARD_ID] ?? TASK_BOARD_DEFAULT_POSITION, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT);
+    const board = this.add.container(position.x, position.y);
+    setExpandedHitArea(board, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
+    const frame = addRect(this, board, 0, 0, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT, 0xe9edf0, 0x2b3035);
+    addRect(this, board, 8, 8, TASK_BOARD_WIDTH - 16, TASK_BOARD_HEIGHT - 34, 0xf7f4ec, 0x8b9297);
+    addRect(this, board, 0, 0, TASK_BOARD_WIDTH, 18, 0x313940, 0x20262b);
+    addRect(this, board, 20, TASK_BOARD_HEIGHT - 28, TASK_BOARD_WIDTH - 40, 9, 0x3b2f24, 0x2b2118);
+    addPixel(this, board, 22, TASK_BOARD_HEIGHT - 20, 24, 9, 0x20262b);
+    addPixel(this, board, TASK_BOARD_WIDTH - 70, TASK_BOARD_HEIGHT - 20, 24, 9, 0x2f87d5);
+    addPixel(this, board, TASK_BOARD_WIDTH - 38, TASK_BOARD_HEIGHT - 20, 24, 9, 0xd83e2f);
+    addPixel(this, board, 16, TASK_BOARD_HEIGHT, 8, 46, 0x3b454c);
+    addPixel(this, board, TASK_BOARD_WIDTH - 24, TASK_BOARD_HEIGHT, 8, 46, 0x3b454c);
+    const hoverLine = addRect(this, board, 42, TASK_BOARD_HEIGHT - 48, TASK_BOARD_WIDTH - 84, 4, 0xf0b446, 0xf0b446);
     hoverLine.setAlpha(0);
+    board.setDepth(ACTOR_DEPTH_BASE + position.y + TASK_BOARD_HEIGHT);
+    this.input.setDraggable(board);
+    let moved = false;
+    let downX = position.x;
+    let downY = position.y;
     board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
+      moved = false;
+      downX = board.x;
+      downY = board.y;
+    });
+    board.on('pointerup', () => {
+      if (moved) return;
       this.tweens.add({ targets: board, scaleX: 0.98, scaleY: 0.98, duration: 70, yoyo: true });
       this.onOpenTaskBoard();
     });
     board.on('pointerover', () => {
-      board.setDepth(10);
       hoverLine.setAlpha(1);
-      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, y: 85, duration: 110, ease: 'Quad.easeOut' });
+      frame.setStrokeStyle(3, 0xf0b446, 1);
+      this.tweens.add({ targets: board, scaleX: 1.018, scaleY: 1.018, duration: 110, ease: 'Quad.easeOut' });
     });
     board.on('pointerout', () => {
-      board.setDepth(1);
       hoverLine.setAlpha(0);
-      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, y: 88, duration: 110, ease: 'Quad.easeOut' });
+      frame.setStrokeStyle(2, 0x2b3035, 0.42);
+      if (moved) return;
+      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
     });
-    addLabel(this, board, '任务白板', 76, 0, 15, '#3c3f48');
-    const content = this.add.text(110, 31, compactText(this.taskText || '等待新的任务', 42), {
+    board.on('dragstart', () => {
+      moved = false;
+      this.tweens.killTweensOf(board);
+      board.setScale(1.018);
+    });
+    board.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      const next = clampOfficeObjectPosition(world, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT);
+      board.x = next.x;
+      board.y = next.y;
+      board.setDepth(ACTOR_DEPTH_BASE + next.y + TASK_BOARD_HEIGHT);
+      moved = moved || Math.abs(board.x - downX) > 4 || Math.abs(board.y - downY) > 4;
+    });
+    board.on('dragend', () => {
+      const next = clampOfficeObjectPosition({ x: board.x, y: board.y }, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT);
+      board.x = next.x;
+      board.y = next.y;
+      board.setDepth(ACTOR_DEPTH_BASE + next.y + TASK_BOARD_HEIGHT);
+      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+      if (moved) {
+        this.onAgentMove(TASK_BOARD_ID, next);
+      }
+    });
+    addLabel(this, board, '任务白板', 113, 26, 15, '#3c3f48');
+    const content = this.add.text(TASK_BOARD_WIDTH / 2, 70, compactText(this.taskText || '等待新的任务', 42), {
       align: 'center',
       color: '#252833',
-      fixedWidth: 188,
+      fixedWidth: TASK_BOARD_WIDTH - 64,
       fontFamily: TEXT_FONT,
       fontSize: '12px',
       fontStyle: '700',
       lineSpacing: 2,
       maxLines: 3,
-      wordWrap: { width: 176, useAdvancedWrap: true },
+      wordWrap: { width: TASK_BOARD_WIDTH - 80, useAdvancedWrap: true },
     });
-    content.setOrigin(0.5, 0);
+    content.setOrigin(0.5, 0.5);
     board.add(content);
-    addPixel(this, board, 48, 70, 124, 3, 0x6d5236);
+    addPixel(this, board, 88, 110, 128, 4, 0x6d5236);
     const notes = [
-      addPixel(this, board, 52, 83, 8, 4, 0xffeea6),
-      addPixel(this, board, 106, 83, 8, 4, 0xc6ef9f),
-      addPixel(this, board, 160, 83, 8, 4, 0xb8dff3),
+      { rect: addPixel(this, board, 116, 123, 8, 4, 0xffeea6), baseY: 123 },
+      { rect: addPixel(this, board, 148, 123, 8, 4, 0xc6ef9f), baseY: 123 },
+      { rect: addPixel(this, board, 180, 123, 8, 4, 0xb8dff3), baseY: 123 },
     ];
     board.setAlpha(0);
     board.setScale(0.94);
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
-    this.taskBoard = { root: board, notes, text: this.taskText };
+    this.taskBoard = { root: board, wallPatch, notes, text: this.taskText };
   }
 
   private clearTaskBoard() {
+    this.taskBoard?.wallPatch.destroy();
     this.taskBoard?.root.destroy();
     this.taskBoard = undefined;
   }
