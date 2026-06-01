@@ -142,7 +142,8 @@ export function PixelOfficeScene({
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
   const companyCommunicationUnread = messageNoticeSummary?.companyCommunicationUnread || 0;
-  const teamManagementUnread = messageNoticeSummary?.teamManagementUnread || 0;
+  const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
+  const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
     return baseLayout.map((amenity) => ({
