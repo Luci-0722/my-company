@@ -158,6 +158,96 @@ export async function runProjectTerminalCommand(workspacePath: string, cwd: stri
   });
 }
 
+type ProjectTerminalStreamEvent = {
+  type?: 'output' | 'done' | 'error';
+  output?: string;
+  workspacePath?: string;
+  cwd?: string;
+  absoluteCwd?: string;
+  command?: string;
+  exitCode?: number;
+};
+
+export async function runProjectTerminalCommandStream(
+  workspacePath: string,
+  cwd: string,
+  command: string,
+  onOutput: (chunk: string) => void,
+): Promise<ProjectTerminalRunPayload> {
+  const response = await fetch(`${API_BASE}/api/project-terminal/stream`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      workspace_path: workspacePath,
+      cwd,
+      command,
+    }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text || `Request failed: ${response.status}`;
+    try {
+      const payload = JSON.parse(text) as { error?: string };
+      message = payload.error || message;
+    } catch {
+      // 后端有些错误不是 JSON，保留原始响应文本。
+    }
+    throw new Error(message);
+  }
+  if (!response.body) {
+    throw new Error('当前浏览器不支持终端流式输出');
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalPayload: ProjectTerminalRunPayload | null = null;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line) as ProjectTerminalStreamEvent;
+        if (event.type === 'output') {
+          onOutput(event.output || '');
+        } else if (event.type === 'done') {
+          finalPayload = {
+            workspacePath: event.workspacePath || workspacePath,
+            cwd: event.cwd || cwd,
+            absoluteCwd: event.absoluteCwd || '',
+            command: event.command || command,
+            output: event.output || '',
+            exitCode: Number(event.exitCode) || 0,
+          };
+        } else if (event.type === 'error') {
+          throw new Error(event.output || '终端执行失败');
+        }
+      }
+    }
+    if (done) break;
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    const event = JSON.parse(buffer) as ProjectTerminalStreamEvent;
+    if (event.type === 'done') {
+      finalPayload = {
+        workspacePath: event.workspacePath || workspacePath,
+        cwd: event.cwd || cwd,
+        absoluteCwd: event.absoluteCwd || '',
+        command: event.command || command,
+        output: event.output || '',
+        exitCode: Number(event.exitCode) || 0,
+      };
+    }
+  }
+  if (!finalPayload) {
+    throw new Error('终端执行没有返回结果');
+  }
+  return finalPayload;
+}
+
 export type ChannelSettings = {
   defaultWorkspacePath: string;
   defaultConversationId?: string;

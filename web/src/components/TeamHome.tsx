@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommand, saveProjectFile } from '../api/client';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -787,6 +787,7 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
   const [command, setCommand] = useState('');
   const [entries, setEntries] = useState<TerminalEntry[]>([]);
   const [running, setRunning] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setCWD('.');
@@ -794,6 +795,10 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
     setEntries([]);
     setRunning(false);
   }, [workspacePath]);
+
+  function focusInputSoon() {
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
 
   async function submitCommand(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -809,8 +814,13 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
     ]);
     setCommand('');
     setRunning(true);
+    focusInputSoon();
     try {
-      const result: ProjectTerminalRunPayload = await runProjectTerminalCommand(workspacePath, startedCWD, trimmed);
+      const result: ProjectTerminalRunPayload = await runProjectTerminalCommandStream(workspacePath, startedCWD, trimmed, (chunk) => {
+        setEntries((current) => current.map((entry) => entry.id === id
+          ? { ...entry, output: `${entry.output}${chunk}` }
+          : entry));
+      });
       setCWD(result.cwd || '.');
       setEntries((current) => current.map((entry) => entry.id === id
         ? { ...entry, output: result.output || '', exitCode: result.exitCode, status: 'done' }
@@ -821,6 +831,7 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
         : entry));
     } finally {
       setRunning(false);
+      focusInputSoon();
     }
   }
 
@@ -841,7 +852,7 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
               <strong>{entry.command}</strong>
             </div>
             <pre className={entry.exitCode === 0 ? '' : 'error'}>
-              {entry.status === 'running' ? '运行中...' : entry.output || '(无输出)'}
+              {entry.output || (entry.status === 'running' ? '运行中...' : '(无输出)')}
             </pre>
           </article>
         ))}
@@ -849,8 +860,9 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
       <form className="team-terminal-input" onSubmit={submitCommand}>
         <span>{terminalPromptPath(workspacePath, cwd)} $</span>
         <input
+          ref={inputRef}
           value={command}
-          disabled={!workspacePath || running}
+          disabled={!workspacePath}
           onChange={(event) => setCommand(event.target.value)}
           placeholder={workspacePath ? '输入命令...' : '先选择项目'}
           aria-label="终端命令"

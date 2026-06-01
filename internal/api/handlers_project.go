@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -277,6 +278,37 @@ func (s *Server) handleCompatProjectTerminalRun(w http.ResponseWriter, r *http.R
 	})
 }
 
+func (s *Server) handleCompatProjectTerminalStream(w http.ResponseWriter, r *http.Request) {
+	var payload projectTerminalRunRequest
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	commandText := strings.TrimSpace(payload.Command)
+	if commandText == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("command is required"))
+		return
+	}
+	cwd, cleanCWD, err := terminalWorkingDirectory(workspace, payload.CWD)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("streaming is not supported"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	streamProjectTerminalCommand(r.Context(), w, flusher, workspace, cwd, cleanCWD, commandText)
+}
+
 func cleanWorkspacePath(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
@@ -385,6 +417,118 @@ func runProjectTerminalCommand(ctx context.Context, workspace string, cwd string
 		return trimTerminalOutput(output), exitCode, workspace, nil
 	}
 	return trimTerminalOutput(output), exitCode, nextCWD, nil
+}
+
+func streamProjectTerminalCommand(ctx context.Context, w io.Writer, flusher http.Flusher, workspace string, cwd string, cleanCWD string, commandText string) {
+	encoder := json.NewEncoder(w)
+	writeEvent := func(payload map[string]any) {
+		_ = encoder.Encode(payload)
+		flusher.Flush()
+	}
+	stateFile, err := os.CreateTemp("", "nocode-terminal-*.state")
+	if err != nil {
+		writeEvent(map[string]any{"type": "error", "output": err.Error()})
+		return
+	}
+	statePath := stateFile.Name()
+	_ = stateFile.Close()
+	defer os.Remove(statePath)
+
+	commandContext, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	shell := "/bin/sh"
+	args := []string{"-lc", commandText + "\nterminal_status=$?\nprintf '%s\\n%s\\n' \"$PWD\" \"$terminal_status\" > \"$NOCODE_TERMINAL_STATE\"\nexit \"$terminal_status\"\n"}
+	if _, err := os.Stat(shell); err != nil {
+		shell = "cmd"
+		args = []string{"/C", commandText}
+	}
+	command := exec.CommandContext(commandContext, shell, args...)
+	command.Dir = cwd
+	command.Env = append(os.Environ(), "NOCODE_TERMINAL_STATE="+statePath)
+	outputPipe, pipeWriter := io.Pipe()
+	command.Stdout = pipeWriter
+	command.Stderr = pipeWriter
+	if err := command.Start(); err != nil {
+		_ = pipeWriter.Close()
+		writeEvent(map[string]any{"type": "error", "output": err.Error()})
+		return
+	}
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- command.Wait()
+		_ = pipeWriter.Close()
+	}()
+
+	var output strings.Builder
+	reader := bufio.NewReader(outputPipe)
+	buffer := make([]byte, 4096)
+	for {
+		n, readErr := reader.Read(buffer)
+		if n > 0 {
+			chunk := string(buffer[:n])
+			output.WriteString(chunk)
+			writeEvent(map[string]any{"type": "output", "output": chunk})
+		}
+		if readErr != nil {
+			break
+		}
+	}
+	waitErr := <-waitDone
+	exitCode, nextCWD := readProjectTerminalState(statePath, cwd)
+	if commandContext.Err() == context.DeadlineExceeded {
+		exitCode = 124
+		nextCWD = cwd
+		timeoutText := "\n命令执行超过 60 秒，已终止。"
+		output.WriteString(timeoutText)
+		writeEvent(map[string]any{"type": "output", "output": timeoutText})
+	} else if waitErr != nil && exitCode == 0 {
+		if exitErr, ok := waitErr.(*exec.ExitError); ok {
+			exitCode = exitErr.ExitCode()
+		} else {
+			writeEvent(map[string]any{"type": "error", "output": waitErr.Error()})
+			return
+		}
+	}
+	cleanNextCWD, cleanErr := relativeWorkspacePath(workspace, nextCWD)
+	if cleanErr != nil {
+		nextCWD = workspace
+		cleanNextCWD = "."
+		resetText := "\n当前目录已离开项目工作目录，已回到项目根目录。"
+		output.WriteString(resetText)
+		writeEvent(map[string]any{"type": "output", "output": resetText})
+	}
+	if strings.TrimSpace(cleanNextCWD) == "" {
+		cleanNextCWD = cleanCWD
+		nextCWD = cwd
+	}
+	writeEvent(map[string]any{
+		"type":          "done",
+		"workspacePath": workspace,
+		"cwd":           cleanNextCWD,
+		"absoluteCwd":   nextCWD,
+		"command":       commandText,
+		"output":        trimTerminalOutput(output.String()),
+		"exitCode":      exitCode,
+	})
+}
+
+func readProjectTerminalState(path string, fallbackCWD string) (int, string) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fallbackCWD
+	}
+	lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+	nextCWD := fallbackCWD
+	if len(lines) > 0 && strings.TrimSpace(lines[0]) != "" {
+		nextCWD = strings.TrimSpace(lines[0])
+	}
+	exitCode := 0
+	if len(lines) > 1 {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(lines[1])); err == nil {
+			exitCode = parsed
+		}
+	}
+	return exitCode, nextCWD
 }
 
 func parseProjectTerminalOutput(output string, fallbackCWD string) (string, string, int) {

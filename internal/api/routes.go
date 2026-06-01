@@ -77,6 +77,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/project-files", s.handleCompatSaveProjectFile)
 	mux.HandleFunc("DELETE /api/project-files", s.handleCompatDeleteProjectFile)
 	mux.HandleFunc("POST /api/project-terminal/run", s.handleCompatProjectTerminalRun)
+	mux.HandleFunc("POST /api/project-terminal/stream", s.handleCompatProjectTerminalStream)
 }
 
 // registerChannelRoutes 注册渠道相关兼容 API。
