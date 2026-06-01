@@ -450,6 +450,54 @@ func TestContextManagerPreparesOncePerRun(t *testing.T) {
 	}
 }
 
+func TestContextManagerFinishesOncePerRun(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	manager := &countingContextManager{}
+	runtime := Runtime{
+		ContextManager: manager,
+		LLM: &llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "done"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:  store,
+		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if manager.finishCalls != 1 {
+		t.Fatalf("finish calls = %d, want 1", manager.finishCalls)
+	}
+}
+
+func TestContextManagerFinishErrorDoesNotFailCompletedRun(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	manager := &failingFinishContextManager{}
+	runtime := Runtime{
+		ContextManager: manager,
+		LLM: &llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: "done"},
+			{Type: llm.ChunkDone},
+		}},
+		Store:  store,
+		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+	}
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	if manager.finishCalls != 1 {
+		t.Fatalf("finish calls = %d, want 1", manager.finishCalls)
+	}
+}
+
 func TestRunUsesContextManager(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -507,6 +555,44 @@ func TestDefaultContextManagerUsesContextCompressor(t *testing.T) {
 	}
 	if len(messages) != 1 || messages[0].Content[0].Text != "compressor 提供的上下文" {
 		t.Fatalf("messages = %#v", messages)
+	}
+}
+
+func TestDefaultContextManagerPreparesRunContextSnapshot(t *testing.T) {
+	ctx := context.Background()
+	manager := DefaultContextManager{}
+	runtime := Runtime{}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-1"},
+		AgentConfig:  domain.AgentConfig{ID: "main"},
+		Run:          domain.Run{ID: "run-1"},
+		Messages: []domain.Message{{
+			ID:             "msg-original",
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleUser,
+			Content:        textContent("原始上下文"),
+		}},
+	}
+	if err := manager.PrepareRunContext(ctx, &runtime, state); err != nil {
+		t.Fatalf("PrepareRunContext() error = %v", err)
+	}
+	if state.RunContextSnapshot.RunID != state.Run.ID {
+		t.Fatalf("snapshot run id = %q, want %q", state.RunContextSnapshot.RunID, state.Run.ID)
+	}
+	if len(state.RunContextSnapshot.Messages) != 2 {
+		t.Fatalf("snapshot messages = %d, want 2", len(state.RunContextSnapshot.Messages))
+	}
+	if len(state.RunContextSnapshot.Blocks) != 2 {
+		t.Fatalf("snapshot blocks = %d, want 2", len(state.RunContextSnapshot.Blocks))
+	}
+	stableBlock := state.RunContextSnapshot.Blocks[0]
+	if stableBlock.Name != "system_prompt" || stableBlock.Role != domain.ContextBlockStable || stableBlock.MessageCount != 1 {
+		t.Fatalf("stable block = %#v", stableBlock)
+	}
+	conversationBlock := state.RunContextSnapshot.Blocks[1]
+	if conversationBlock.Name != "conversation_messages" || conversationBlock.Role != domain.ContextBlockConversation || conversationBlock.MessageCount != 1 {
+		t.Fatalf("conversation block = %#v", conversationBlock)
 	}
 }
 
@@ -1814,6 +1900,7 @@ type fixedContextManager struct {
 	content      string
 	prepareCalls int
 	modelCalls   int
+	finishCalls  int
 }
 
 func (m *fixedContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
@@ -1830,6 +1917,11 @@ func (m *fixedContextManager) ModelMessages(ctx context.Context, runtime *Runtim
 		Role:           domain.RoleUser,
 		Content:        textContent(m.content),
 	}}, nil
+}
+
+func (m *fixedContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	m.finishCalls++
+	return nil
 }
 
 type fixedContextCompressor struct {
@@ -1852,6 +1944,7 @@ type countingContextManager struct {
 	inner        DefaultContextManager
 	prepareCalls int
 	modelCalls   int
+	finishCalls  int
 }
 
 func (m *countingContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
@@ -1862,6 +1955,29 @@ func (m *countingContextManager) PrepareRunContext(ctx context.Context, runtime 
 func (m *countingContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
 	m.modelCalls++
 	return m.inner.ModelMessages(ctx, runtime, state)
+}
+
+func (m *countingContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	m.finishCalls++
+	return m.inner.FinishRunContext(ctx, runtime, state)
+}
+
+type failingFinishContextManager struct {
+	inner       DefaultContextManager
+	finishCalls int
+}
+
+func (m *failingFinishContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	return m.inner.PrepareRunContext(ctx, runtime, state)
+}
+
+func (m *failingFinishContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
+	return m.inner.ModelMessages(ctx, runtime, state)
+}
+
+func (m *failingFinishContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	m.finishCalls++
+	return errors.New("finish context failed")
 }
 
 type failingThenSuccessClient struct {

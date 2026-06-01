@@ -447,6 +447,40 @@ type Event struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// ContextBlockRole 描述上下文块在模型输入中的职责。
+type ContextBlockRole string
+
+const (
+	// ContextBlockStable 表示稳定上下文，应该尽量保持顺序和内容不变以利于 prompt cache。
+	ContextBlockStable ContextBlockRole = "stable"
+	// ContextBlockConversation 表示从当前会话消息派生的动态上下文。
+	ContextBlockConversation ContextBlockRole = "conversation"
+)
+
+// ContextBlock 是一次 run 基础上下文中的可审计组成单元。
+type ContextBlock struct {
+	// Name 是块的稳定名称。
+	Name string `json:"name"`
+	// Role 描述块的稳定性和用途。
+	Role ContextBlockRole `json:"role"`
+	// MessageCount 是该块贡献的消息数量。
+	MessageCount int `json:"messageCount"`
+}
+
+// RunContextSnapshot 是 run 开始时冻结的基础上下文快照。
+type RunContextSnapshot struct {
+	// RunID 关联本次上下文快照所属 run。
+	RunID ID `json:"runId"`
+	// Blocks 记录上下文来源账本，供审计、预算和后续记忆治理使用。
+	Blocks []ContextBlock `json:"blocks,omitempty"`
+	// Messages 是由 Blocks 组装出的基础模型消息。
+	Messages []Message `json:"messages,omitempty"`
+	// SourceMessageCount 是组装基础上下文时已消费的原始消息数量。
+	SourceMessageCount int `json:"sourceMessageCount,omitempty"`
+	// CreatedAt 记录快照生成时间。
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // AgentState 是 runtime loop 使用的可变执行快照。
 type AgentState struct {
 	// Conversation 是当前活动会话的元数据。
@@ -457,10 +491,8 @@ type AgentState struct {
 	Run Run `json:"run"`
 	// Messages 是模型可见的对话记录。
 	Messages []Message `json:"messages"`
-	// RunContextMessages 是 run 开始时组装并冻结的基础上下文。
-	RunContextMessages []Message `json:"runContextMessages,omitempty"`
-	// RunContextSourceMessageCount 是组装 run 基础上下文时已消费的原始消息数量。
-	RunContextSourceMessageCount int `json:"runContextSourceMessageCount,omitempty"`
+	// RunContextSnapshot 是 run 开始时组装并冻结的基础上下文快照。
+	RunContextSnapshot RunContextSnapshot `json:"runContextSnapshot,omitempty"`
 	// ModelName 是本次 run 启动时固定的模型名称。
 	ModelName string `json:"modelName,omitempty"`
 	// ContextWindow 是本次 run 使用模型的上下文窗口大小。

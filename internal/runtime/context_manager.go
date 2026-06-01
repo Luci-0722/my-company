@@ -2,34 +2,16 @@ package runtime
 
 import (
 	"context"
+	"time"
 
 	"nocode_go/internal/domain"
 )
 
-// ContextManager 负责运行时上下文生命周期：run 开始组装，model turn 前生成可见消息。
+// ContextManager 负责运行时上下文生命周期：run 开始组装，model turn 前生成可见消息，run 结束后沉淀。
 type ContextManager interface {
 	PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error
 	ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error)
-}
-
-// ContextBlockRole 描述上下文块在模型输入中的职责。
-type ContextBlockRole string
-
-const (
-	// ContextBlockStable 表示稳定上下文，应该尽量保持顺序和内容不变以利于 prompt cache。
-	ContextBlockStable ContextBlockRole = "stable"
-	// ContextBlockConversation 表示从当前会话消息派生的动态上下文。
-	ContextBlockConversation ContextBlockRole = "conversation"
-)
-
-// ContextBlock 是一次 run 基础上下文中的可审计组成单元。
-type ContextBlock struct {
-	// Name 是块的稳定名称。
-	Name string `json:"name"`
-	// Role 描述块的稳定性和用途。
-	Role ContextBlockRole `json:"role"`
-	// MessageCount 是该块贡献的消息数量。
-	MessageCount int `json:"messageCount"`
+	FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error
 }
 
 // DefaultContextManager 负责默认上下文组装，并委托压缩器处理模型调用前上下文治理。
@@ -39,9 +21,14 @@ type DefaultContextManager struct {
 
 // PrepareRunContext 在 run 开始时组装并冻结基础上下文。
 func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
-	messages, _ := m.assembleRunContext(ctx, runtime, state)
-	state.RunContextMessages = messages
-	state.RunContextSourceMessageCount = len(state.Messages)
+	messages, blocks := m.assembleRunContext(ctx, runtime, state)
+	state.RunContextSnapshot = domain.RunContextSnapshot{
+		RunID:              state.Run.ID,
+		Blocks:             blocks,
+		Messages:           messages,
+		SourceMessageCount: len(state.Messages),
+		CreatedAt:          time.Now().UTC(),
+	}
 	return nil
 }
 
@@ -55,6 +42,11 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	return sanitizeToolMessageSequence(baseMessages), nil
 }
 
+// FinishRunContext 预留 run 结束后的上下文沉淀入口。
+func (m DefaultContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	return nil
+}
+
 func (m DefaultContextManager) contextCompressor() ContextCompressor {
 	if m.Compressor != nil {
 		return m.Compressor
@@ -62,10 +54,10 @@ func (m DefaultContextManager) contextCompressor() ContextCompressor {
 	return DefaultContextCompressor{}
 }
 
-func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []ContextBlock) {
+func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []domain.ContextBlock) {
 	baseMessages := append([]domain.Message(nil), state.Messages...)
 	messages := make([]domain.Message, 0, len(baseMessages)+1)
-	blocks := make([]ContextBlock, 0, 2)
+	blocks := make([]domain.ContextBlock, 0, 2)
 	if runtime == nil {
 		return baseMessages, nil
 	}
@@ -78,17 +70,17 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 			Role:           domain.RoleSystem,
 			Content:        textContent(systemText),
 		})
-		blocks = append(blocks, ContextBlock{
+		blocks = append(blocks, domain.ContextBlock{
 			Name:         "system_prompt",
-			Role:         ContextBlockStable,
+			Role:         domain.ContextBlockStable,
 			MessageCount: 1,
 		})
 	}
 	if len(baseMessages) > 0 {
 		messages = append(messages, baseMessages...)
-		blocks = append(blocks, ContextBlock{
+		blocks = append(blocks, domain.ContextBlock{
 			Name:         "conversation_messages",
-			Role:         ContextBlockConversation,
+			Role:         domain.ContextBlockConversation,
 			MessageCount: len(baseMessages),
 		})
 	}
@@ -99,11 +91,11 @@ func runContextMessages(state *domain.AgentState) []domain.Message {
 	if state == nil {
 		return nil
 	}
-	if len(state.RunContextMessages) == 0 {
+	if len(state.RunContextSnapshot.Messages) == 0 {
 		return append([]domain.Message(nil), state.Messages...)
 	}
-	messages := append([]domain.Message(nil), state.RunContextMessages...)
-	offset := state.RunContextSourceMessageCount
+	messages := append([]domain.Message(nil), state.RunContextSnapshot.Messages...)
+	offset := state.RunContextSnapshot.SourceMessageCount
 	if offset < 0 || offset > len(state.Messages) {
 		offset = len(state.Messages)
 	}

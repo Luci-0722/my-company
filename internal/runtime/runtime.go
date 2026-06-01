@@ -615,6 +615,12 @@ func (r *Runtime) prepareRunContext(ctx context.Context, state *domain.AgentStat
 	return r.contextManager().PrepareRunContext(ctx, r, state)
 }
 
+func (r *Runtime) finishRunContext(ctx context.Context, state *domain.AgentState) {
+	if err := r.contextManager().FinishRunContext(durableContext(ctx), r, state); err != nil {
+		runLogger(state).Error("结束 run 上下文治理失败", "operation", "run_context_finish", logging.ErrorAttr(err))
+	}
+}
+
 func (r *Runtime) contextManager() ContextManager {
 	if r != nil && r.ContextManager != nil {
 		return r.ContextManager
@@ -735,9 +741,13 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 		"tool_calls", state.ToolCalls,
 		"duration_ms", runDurationMilliseconds(state.Run),
 	)
-	return r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
+	if err := r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
 		"runId": state.Run.ID,
-	})
+	}); err != nil {
+		return err
+	}
+	r.finishRunContext(ctx, state)
+	return nil
 }
 
 func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
@@ -1070,6 +1080,7 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 	}); err != nil {
 		return err
 	}
+	r.finishRunContext(ctx, state)
 	return cause
 }
 
@@ -1094,6 +1105,7 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 	}); err != nil {
 		return err
 	}
+	r.finishRunContext(ctx, state)
 	return cause
 }
 
