@@ -68,3 +68,15 @@ func ErrorAttr(err error) slog.Attr {
 	}
 	return slog.String("error", err.Error())
 }
+
+// Summary 返回适合日志记录的单行摘要，避免把大段输出写入日志。
+func Summary(value string, limit int) string {
+	text := strings.Join(strings.Fields(value), " ")
+	if limit <= 0 || len(text) <= limit {
+		return text
+	}
+	if limit <= 3 {
+		return text[:limit]
+	}
+	return text[:limit-3] + "..."
+}

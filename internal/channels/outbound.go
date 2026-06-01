@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/store"
 )
 
@@ -36,5 +37,19 @@ func (h *OutboundHook) DeliverAssistantMessage(ctx context.Context, conversation
 	if botToken == "" || binding.ContextToken == "" {
 		return nil
 	}
-	return h.client.SendReply(ctx, botToken, binding.ExternalChatID, binding.ContextToken, text)
+	if err := h.client.SendReply(ctx, botToken, binding.ExternalChatID, binding.ContextToken, text); err != nil {
+		logging.Component("channel").Warn("外部渠道回复发送失败",
+			"channel", binding.ChannelID,
+			"conversation_id", conversationID,
+			"message_id", messageID,
+			logging.ErrorAttr(err),
+		)
+		return err
+	}
+	logging.Component("channel").Info("外部渠道回复已发送",
+		"channel", binding.ChannelID,
+		"conversation_id", conversationID,
+		"message_id", messageID,
+	)
+	return nil
 }

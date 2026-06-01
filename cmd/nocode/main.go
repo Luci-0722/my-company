@@ -70,9 +70,7 @@ func main() {
 	channelRouter.StartRun = server.StartTrackedRun
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
-	if started := weixinPoller.Start(context.Background()); started {
-		logger.Info("微信消息轮询已启动")
-	}
+	_ = weixinPoller.Start(context.Background())
 	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
 	if err := http.ListenAndServe(cfg.Addr(), server.Routes()); err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))

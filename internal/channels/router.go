@@ -12,6 +12,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
 	"nocode_go/internal/groups"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
@@ -59,12 +60,30 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 		return RouteResult{}, err
 	}
 	if IsSeen(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalMessageID) {
+		logging.Component("channel").Info("外部消息已跳过",
+			"channel", message.Source.ChannelID,
+			"reason", "duplicate",
+		)
 		return RouteResult{Kind: "skipped", Reason: "duplicate"}, nil
 	}
 
 	// 斜杠命令处理：/new, /list, /switch
 	if cmd, args, isSlash := parseSlashCommand(message.Text); isSlash {
-		return r.handleSlashCommand(ctx, message, cmd, args, workspacePath, &initialSettings)
+		result, err := r.handleSlashCommand(ctx, message, cmd, args, workspacePath, &initialSettings)
+		if err != nil {
+			logging.Component("channel").Warn("外部斜杠命令处理失败",
+				"channel", message.Source.ChannelID,
+				"command", cmd,
+				logging.ErrorAttr(err),
+			)
+			return result, err
+		}
+		logging.Component("channel").Info("外部斜杠命令处理完成",
+			"channel", message.Source.ChannelID,
+			"command", cmd,
+			"result_kind", result.Kind,
+		)
+		return result, nil
 	}
 
 	binding, ok := GetBinding(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID)
@@ -141,6 +160,13 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 			})
 		}()
 	}
+	logging.Component("channel").Info("外部消息已路由到 run",
+		"channel", message.Source.ChannelID,
+		"conversation_id", binding.ConversationID,
+		"agent_id", targetAgentID,
+		"message_id", userMessage.ID,
+		"run_id", runID,
+	)
 	return RouteResult{
 		Kind:           "routed",
 		ConversationID: binding.ConversationID,
@@ -408,7 +434,7 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
-		conversation, err = groups.AssignConversationGroupID(ctx, r.store, conversation)
+	conversation, err = groups.AssignConversationGroupID(ctx, r.store, conversation)
 	if err != nil {
 		return conversation, err
 	}

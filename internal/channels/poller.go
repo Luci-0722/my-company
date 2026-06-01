@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/store"
 )
 
@@ -66,17 +67,20 @@ func NewWeixinPoller(store store.Store, router *Router, client WeixinClient, opt
 // Start 启动后台轮询；没有 bot token 或已经运行时返回 false。
 func (p *Poller) Start(ctx context.Context) bool {
 	if !p.hasBotToken(ctx) {
+		logging.Component("channel").Debug("微信轮询未启动，缺少 bot token", "channel", weixinID)
 		return false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.running {
+		logging.Component("channel").Debug("微信轮询已经运行", "channel", weixinID)
 		return false
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
 	p.running = true
 	go p.loop(runCtx)
+	logging.Component("channel").Info("微信轮询已启动", "channel", weixinID)
 	return true
 }
 
@@ -89,6 +93,7 @@ func (p *Poller) Stop() {
 	p.mu.Unlock()
 	if cancel != nil {
 		cancel()
+		logging.Component("channel").Info("微信轮询正在停止", "channel", weixinID)
 	}
 }
 
@@ -114,6 +119,7 @@ func (p *Poller) FetchOnce(ctx context.Context) (int, bool, error) {
 		return 0, false, err
 	}
 	if updates.SessionExpired {
+		logging.Component("channel").Warn("微信会话已过期", "channel", weixinID)
 		if _, err := p.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
 			settings.Channels = ExpireWeixinSession(settings.Channels)
 			return settings, nil
@@ -134,8 +140,17 @@ func (p *Poller) FetchOnce(ctx context.Context) (int, bool, error) {
 			return 0, false, err
 		}
 		if result.ReplyText != "" {
-			_ = p.client.SendReply(ctx, botToken, message.Source.ExternalChatID, message.ContextToken, result.ReplyText)
+			if err := p.client.SendReply(ctx, botToken, message.Source.ExternalChatID, message.ContextToken, result.ReplyText); err != nil {
+				logging.Component("channel").Warn("微信命令回复发送失败",
+					"channel", weixinID,
+					"result_kind", result.Kind,
+					logging.ErrorAttr(err),
+				)
+			}
 		}
+	}
+	if len(updates.Messages) > 0 {
+		logging.Component("channel").Info("微信消息拉取完成", "channel", weixinID, "messages", len(updates.Messages))
 	}
 	return len(updates.Messages), false, nil
 }
@@ -163,7 +178,14 @@ func (p *Poller) loop(ctx context.Context) {
 		}
 		if err != nil {
 			consecutiveErrors++
-			if !sleepContext(ctx, p.backoff(consecutiveErrors)) {
+			delay := p.backoff(consecutiveErrors)
+			logging.Component("channel").Warn("微信轮询失败，准备退避重试",
+				"channel", weixinID,
+				"consecutive_errors", consecutiveErrors,
+				"backoff_ms", delay.Milliseconds(),
+				logging.ErrorAttr(err),
+			)
+			if !sleepContext(ctx, delay) {
 				return
 			}
 			continue

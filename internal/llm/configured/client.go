@@ -6,11 +6,13 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	openai "nocode_go/internal/llm/openai"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/store"
 )
@@ -38,11 +40,26 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 		return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
 	}
 	req.Model = resolved.Model
-	return openai.Client{
+	start := time.Now()
+	logger := logging.Component("llm").With(
+		"provider", resolved.ProviderName,
+		"model", resolved.Model,
+		"base_url_host", baseURLHost(resolved.BaseURL),
+		"messages", len(req.Messages),
+		"tools", len(req.Tools),
+		"reasoning_effort", req.ReasoningEffort,
+	)
+	stream, err := openai.Client{
 		APIKey:     resolved.APIKey,
 		BaseURL:    resolved.BaseURL,
 		HTTPClient: httpclient.New(settings.Proxy, 0),
 	}.Stream(ctx, req)
+	if err != nil {
+		logger.Error("模型流创建失败", logging.DurationMS(start), logging.ErrorAttr(err))
+		return nil, err
+	}
+	logger.Info("模型流已创建", logging.DurationMS(start))
+	return stream, nil
 }
 
 // ResolvedModel 是一次模型请求最终使用的供应商参数。
@@ -183,4 +200,12 @@ func isLocalBaseURL(baseURL string) bool {
 	}
 	host := strings.ToLower(parsed.Hostname())
 	return host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0"
+}
+
+func baseURLHost(baseURL string) string {
+	parsed, err := url.Parse(modelcatalog.NormalizeBaseURL(baseURL))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(parsed.Hostname())
 }

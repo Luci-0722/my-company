@@ -41,3 +41,10 @@ func TestNewLoggerUsesJSONFormat(t *testing.T) {
 		t.Fatalf("json log missing field: %s", text)
 	}
 }
+
+func TestSummaryTrimsMultilineText(t *testing.T) {
+	got := Summary(" first line\nsecond\tline third line ", 20)
+	if got != "first line second..." {
+		t.Fatalf("Summary() = %q", got)
+	}
+}

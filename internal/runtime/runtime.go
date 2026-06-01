@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/logging"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
@@ -217,10 +219,16 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		Messages:           append([]domain.Message(nil), messages...),
 		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
+	runLogger(state).Info("Agent run 已创建",
+		"operation", "run_create",
+		"initial_messages", len(messages),
+		"tool_permission_mode", state.ToolPermissionMode,
+	)
 	if err := ctx.Err(); err != nil {
 		return state.Run, r.cancelRun(context.Background(), state, err)
 	}
 	if err := r.prepareRunSnapshot(ctx, state); err != nil {
+		runLogger(state).Error("准备 run 快照失败", "operation", "run_prepare", logging.ErrorAttr(err))
 		return state.Run, err
 	}
 	r.freezeRunModel(ctx, state)
@@ -298,22 +306,53 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
 		return err
 	}
-	return r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
+	runLogger(state).Info("Agent run 开始", "operation", "run_start")
+	if err := r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
 		"runId":   state.Run.ID,
 		"agentId": state.AgentConfig.ID,
-	})
+	}); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	maxRetries := r.limits().MaxModelRetries
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries+1; attempt++ {
+		start := time.Now()
+		logger := runLogger(state).With(
+			"operation", "model_turn",
+			"iteration", state.Iteration,
+			"attempt", attempt,
+			"model", r.modelName(state),
+			"reasoning_effort", r.reasoningEffort(state),
+		)
+		logger.Debug("模型轮次开始")
 		turn, err := r.runModelTurnOnce(ctx, state)
 		if err == nil || isContextCancelled(err) || attempt > maxRetries {
+			if err == nil {
+				logger.Info("模型轮次完成",
+					logging.DurationMS(start),
+					"assistant_chars", len(turn.Text),
+					"thinking_chars", len(turn.Thinking),
+					"tool_calls", len(turn.ToolCalls),
+				)
+			} else if isContextCancelled(err) {
+				logger.Warn("模型轮次已取消", logging.DurationMS(start), logging.ErrorAttr(err))
+			} else {
+				logger.Error("模型轮次失败", logging.DurationMS(start), logging.ErrorAttr(err))
+			}
 			return turn, err
 		}
 		lastErr = err
 		delay := time.Duration(attempt) * 250 * time.Millisecond
+		logger.Warn("模型轮次失败，准备重试",
+			logging.DurationMS(start),
+			logging.ErrorAttr(err),
+			"max_retries", maxRetries,
+			"retry_delay_ms", delay.Milliseconds(),
+		)
 		if publishErr := r.publish(ctx, domain.EventRunRetrying, state.Run.ID, map[string]any{
 			"message":    err.Error(),
 			"attempt":    attempt,
@@ -696,6 +735,12 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 		return err
 	}
 	r.createRunNotice(ctx, state)
+	runLogger(state).Info("Agent run 完成",
+		"operation", "run_finish",
+		"iterations", state.Iteration+1,
+		"tool_calls", state.ToolCalls,
+		"duration_ms", runDurationMilliseconds(state.Run),
+	)
 	return r.publish(ctx, domain.EventRunCompleted, state.Run.ID, map[string]any{
 		"runId": state.Run.ID,
 	})
@@ -757,6 +802,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 	if len(calls) == 0 {
 		return nil
 	}
+	runLogger(state).Info("开始执行工具批次", "operation", "tool_batch", "tool_calls", len(calls))
 	if maxToolCalls := r.limits().MaxToolCalls; maxToolCalls > 0 && state.ToolCalls+len(calls) > maxToolCalls {
 		return ErrMaxToolCalls
 	}
@@ -786,9 +832,23 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			wg.Add(1)
 			go func(index int, call domain.ToolCall) {
 				defer wg.Done()
+				start := time.Now()
 				results[index] = toolExecutionResult{
 					Call:   call,
 					Result: r.executeTool(ctx, state, coordinator, call),
+				}
+				result := results[index].Result
+				logger := runLogger(state).With(
+					"operation", "tool_call",
+					"tool_call_id", call.ID,
+					"tool_name", call.Name,
+					"result_chars", len(result.Content),
+					"is_error", result.IsError,
+				)
+				if result.IsError {
+					logger.Warn("工具调用失败", logging.DurationMS(start), "error_summary", logging.Summary(result.Content, 240))
+				} else {
+					logger.Info("工具调用完成", logging.DurationMS(start))
 				}
 			}(index, call)
 		}
@@ -1004,6 +1064,13 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 		}
 	}
 	r.createRunNotice(ctx, state)
+	runLogger(state).Error("Agent run 失败",
+		"operation", "run_fail",
+		"iterations", state.Iteration+1,
+		"tool_calls", state.ToolCalls,
+		"duration_ms", runDurationMilliseconds(state.Run),
+		logging.ErrorAttr(cause),
+	)
 	if err := r.publish(ctx, domain.EventRunFailed, state.Run.ID, map[string]any{
 		"error": cause.Error(),
 	}); err != nil {
@@ -1023,6 +1090,11 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 		}
 	}
 	r.createRunNotice(ctx, state)
+	runLogger(state).Warn("Agent run 已取消",
+		"operation", "run_cancel",
+		"duration_ms", runDurationMilliseconds(state.Run),
+		logging.ErrorAttr(cause),
+	)
 	if err := r.publish(ctx, domain.EventRunCancelled, state.Run.ID, map[string]any{
 		"error": cause.Error(),
 	}); err != nil {
@@ -1036,6 +1108,28 @@ func (r *Runtime) createRunNotice(ctx context.Context, state *domain.AgentState)
 		return
 	}
 	_ = r.Notices.RunFinished(durableContext(ctx), state.Conversation, state.Run)
+}
+
+func runLogger(state *domain.AgentState) *slog.Logger {
+	if state == nil {
+		return logging.Component("runtime")
+	}
+	return logging.Component("runtime").With(
+		"run_id", state.Run.ID,
+		"conversation_id", state.Conversation.ID,
+		"agent_id", state.AgentConfig.ID,
+	)
+}
+
+func runDurationMilliseconds(run domain.Run) int64 {
+	start := run.StartedAt
+	if start.IsZero() {
+		start = run.CreatedAt
+	}
+	if start.IsZero() || run.FinishedAt.IsZero() {
+		return 0
+	}
+	return run.FinishedAt.Sub(start).Milliseconds()
 }
 
 func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error {
