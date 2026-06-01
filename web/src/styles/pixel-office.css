@@ -1488,6 +1488,7 @@
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
   min-height: 30px;
   border-color: transparent;
   background: transparent;
@@ -1522,6 +1523,7 @@
 }
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle span {
+  grid-column: 3;
   justify-self: end;
   color: inherit;
   font-size: 13px;
@@ -1529,6 +1531,7 @@
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle.team-toggle {
   margin-left: 16px;
+  width: calc(100% - 16px);
   min-height: 28px;
   color: #6d5d49;
 }
