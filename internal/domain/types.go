@@ -457,6 +457,10 @@ type AgentState struct {
 	Run Run `json:"run"`
 	// Messages 是模型可见的对话记录。
 	Messages []Message `json:"messages"`
+	// RunContextMessages 是 run 开始时组装并冻结的基础上下文。
+	RunContextMessages []Message `json:"runContextMessages,omitempty"`
+	// RunContextSourceMessageCount 是组装 run 基础上下文时已消费的原始消息数量。
+	RunContextSourceMessageCount int `json:"runContextSourceMessageCount,omitempty"`
 	// ModelName 是本次 run 启动时固定的模型名称。
 	ModelName string `json:"modelName,omitempty"`
 	// ContextWindow 是本次 run 使用模型的上下文窗口大小。

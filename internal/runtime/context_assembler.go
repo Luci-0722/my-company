@@ -34,19 +34,20 @@ type ContextAssembly struct {
 	Blocks []ContextBlock `json:"blocks,omitempty"`
 }
 
-// ContextAssembler 负责把已经准备好的上下文块组装成本轮模型可见消息。
+// ContextAssembler 负责在 run 开始时组装基础上下文。
 type ContextAssembler interface {
-	AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error)
+	AssembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error)
 }
 
-// DefaultContextAssembler 保持现有组装顺序：系统提示在前，当前会话消息在后。
+// DefaultContextAssembler 保持现有 run 基础上下文顺序：系统提示在前，当前会话消息在后。
 type DefaultContextAssembler struct{}
 
-// AssembleModelMessages 返回本轮模型调用使用的消息视图。
-func (DefaultContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error) {
+// AssembleRunContext 返回本次 run 的基础上下文。
+func (DefaultContextAssembler) AssembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error) {
 	if runtime == nil {
 		return ContextAssembly{}, ErrMissingDependency
 	}
+	baseMessages := append([]domain.Message(nil), state.Messages...)
 	assembly := ContextAssembly{
 		Messages: make([]domain.Message, 0, len(baseMessages)+1),
 		Blocks:   make([]ContextBlock, 0, 2),
