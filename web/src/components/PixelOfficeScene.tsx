@@ -305,6 +305,7 @@ export function PixelOfficeScene({
       data,
       officeKind,
       selectedAgentId,
+      taskText: task,
       layout: officeLayout,
       amenityLayout: activeAmenityLayout,
       mailEvents,
@@ -352,6 +353,7 @@ export function PixelOfficeScene({
       data,
       officeKind,
       selectedAgentId,
+      taskText: task,
       layout: officeLayout,
       amenityLayout: activeAmenityLayout,
       mailEvents,
@@ -362,7 +364,7 @@ export function PixelOfficeScene({
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId]);
+  }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">

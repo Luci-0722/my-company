@@ -141,6 +141,7 @@ export type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   officeKind: 'team' | 'company';
   selectedAgentId: string;
+  taskText: string;
   layout: OfficeLayout;
   amenityLayout: OfficeAmenityLayout;
   mailEvents: MailEvent[];
@@ -1038,6 +1039,7 @@ export class OfficeScene extends Phaser.Scene {
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
     notes: Phaser.GameObjects.Rectangle[];
+    text: string;
   };
   private emptyHint?: Phaser.GameObjects.Container;
   private layout: OfficeLayout = {};
@@ -1046,6 +1048,7 @@ export class OfficeScene extends Phaser.Scene {
   private mailEvents: MailEvent[] = [];
   private playedMailEventIds = new Set<string>();
   private selectedAgentId = '';
+  private taskText = '等待新的任务';
   private onSelectAgent: (agentId: string) => void = () => undefined;
   private onInspectAgent: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
@@ -1073,6 +1076,7 @@ export class OfficeScene extends Phaser.Scene {
     this.agentData = payload.data ?? this.agentData;
     this.officeKind = payload.officeKind ?? this.officeKind;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
+    this.taskText = compactText(payload.taskText ?? this.taskText, 44);
     this.layout = payload.layout ?? this.layout;
     this.amenityLayout = payload.amenityLayout ?? this.amenityLayout;
     this.mailEvents = payload.mailEvents ?? this.mailEvents;
@@ -1252,6 +1256,9 @@ export class OfficeScene extends Phaser.Scene {
     if (this.officeKind === 'company') {
       this.clearTaskBoard();
       return;
+    }
+    if (this.taskBoard && this.taskBoard.text !== this.taskText) {
+      this.clearTaskBoard();
     }
     if (!this.taskBoard) {
       this.createTaskBoard();
@@ -2066,9 +2073,9 @@ export class OfficeScene extends Phaser.Scene {
 
   private createTaskBoard() {
     if (!this.worldRoot) return;
-    const board = this.add.container(544, 93);
-    setExpandedHitArea(board, 196, 86, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
-    const hoverLine = addRect(this, board, 10, 78, 176, 4, 0xf0b446, 0xf0b446);
+    const board = this.add.container(532, 88);
+    setExpandedHitArea(board, 220, 92, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
+    const hoverLine = addRect(this, board, 18, 83, 184, 4, 0xf0b446, 0xf0b446);
     hoverLine.setAlpha(0);
     board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
@@ -2078,32 +2085,38 @@ export class OfficeScene extends Phaser.Scene {
     board.on('pointerover', () => {
       board.setDepth(10);
       hoverLine.setAlpha(1);
-      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, y: 90, duration: 110, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, y: 85, duration: 110, ease: 'Quad.easeOut' });
     });
     board.on('pointerout', () => {
       board.setDepth(1);
       hoverLine.setAlpha(0);
-      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, y: 93, duration: 110, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, y: 88, duration: 110, ease: 'Quad.easeOut' });
     });
-    addLabel(this, board, '任务白板', 58, 0, 16, '#252833');
-    addLabel(this, board, '点击查看当前目标', 66, 20, 12, '#5a4a38');
-    ['目标', '员工', '验收'].forEach((item, index) => {
-      addRect(this, board, 10 + index * 62, 38, 48, 34, [0xffd36d, 0x9bd47a, 0x72b6d8][index], 0x6d5236);
-      addLabel(this, board, item, 19 + index * 62, 45, 12, '#252833');
-      addPixel(this, board, 20 + index * 62, 62, 26, 3, 0x6d5236);
+    addLabel(this, board, '任务白板', 76, 0, 15, '#3c3f48');
+    const content = this.add.text(110, 31, compactText(this.taskText || '等待新的任务', 42), {
+      align: 'center',
+      color: '#252833',
+      fixedWidth: 188,
+      fontFamily: TEXT_FONT,
+      fontSize: '12px',
+      fontStyle: '700',
+      lineSpacing: 2,
+      maxLines: 3,
+      wordWrap: { width: 176, useAdvancedWrap: true },
     });
-    addPixel(this, board, 14, 82, 34, 3, 0x6d5236);
-    addPixel(this, board, 62, 82, 76, 3, 0x6d5236);
+    content.setOrigin(0.5, 0);
+    board.add(content);
+    addPixel(this, board, 48, 70, 124, 3, 0x6d5236);
     const notes = [
-      addPixel(this, board, 16, 38, 10, 4, 0xffeea6),
-      addPixel(this, board, 78, 38, 10, 4, 0xc6ef9f),
-      addPixel(this, board, 140, 38, 10, 4, 0xb8dff3),
+      addPixel(this, board, 52, 83, 8, 4, 0xffeea6),
+      addPixel(this, board, 106, 83, 8, 4, 0xc6ef9f),
+      addPixel(this, board, 160, 83, 8, 4, 0xb8dff3),
     ];
     board.setAlpha(0);
     board.setScale(0.94);
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
-    this.taskBoard = { root: board, notes };
+    this.taskBoard = { root: board, notes, text: this.taskText };
   }
 
   private clearTaskBoard() {
