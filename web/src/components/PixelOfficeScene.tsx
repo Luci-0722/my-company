@@ -52,7 +52,6 @@ export function PixelOfficeScene({
   items,
   runningRunByAgent,
   selectedAgentId,
-  pendingPermissions,
   messageNoticeSummary,
   contextUsage,
   agentContextUsage,
@@ -139,8 +138,6 @@ export function PixelOfficeScene({
   const chatActivityText = activeChatContact
     ? String(contactActivityCount(activeChatContact.agent, items))
     : String(chatDatum?.activityCount ?? 0);
-  const currentProjectName = conversation ? officeProjectName(conversation.workspacePath) : '未选择项目';
-  const currentDisplayName = conversation?.title?.trim() || '未命名团队';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
   const companyDirectoryUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
@@ -164,24 +161,7 @@ export function PixelOfficeScene({
   const fileChanges = items.filter((item): item is Extract<typeof item, { kind: 'file' }> => item.kind === 'file');
   const latestFileChange = [...fileChanges].reverse()[0];
   const runningToolCount = items.filter((item) => item.kind === 'tool' && item.status === 'running').length;
-  const latestTool = [...items].reverse().find((item): item is Extract<typeof item, { kind: 'tool' }> => item.kind === 'tool');
-  const selfReviewRunning = items.some((item) => item.kind === 'self-review' && item.status === 'running');
   const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
-  const pendingPermissionCount = pendingPermissions.length;
-  const totalPendingWork = activeAgentCount + runningToolCount + pendingPermissionCount + (selfReviewRunning ? 1 : 0);
-  const deliveryTargetTab: TeamHomeTab = latestFileChange ? 'changes' : latestTool ? 'terminal' : 'overview';
-  const deliveryTitle = latestFileChange
-    ? latestFileChange.path.split('/').pop() || latestFileChange.path
-    : latestTool
-      ? latestTool.status === 'running' ? `正在调用 ${latestTool.name}` : `${latestTool.name} 已结束`
-      : '等待交付';
-  const deliveryMeta = selfReviewRunning
-    ? '自审运行中'
-    : fileChanges.length > 0
-      ? `${fileChanges.length} 个文件改动`
-      : runningToolCount > 0
-        ? `${runningToolCount} 个工具运行中`
-        : '暂无新的改动';
 
   function openTeamChat() {
     onOpenConsoleTab('chat');
@@ -403,34 +383,6 @@ export function PixelOfficeScene({
           <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
         </div>
       </div>
-      <section className="pixel-office-war-room-hud" aria-label="任务作战室">
-        <button type="button" className="pixel-office-mission-board" onClick={() => setTaskBoardOpen(true)}>
-          <span className="pixel-office-hud-kicker">{officeKind === 'company' ? '公司中枢' : currentTeamName}</span>
-          <strong>{currentDisplayName}</strong>
-          {officeKind !== 'company' && <em>{currentProjectName}</em>}
-          <p>{task}</p>
-          <span className="pixel-office-hud-stat">{activeAgentCount} 人处理中 · {totalPendingWork} 项待关注</span>
-        </button>
-        <button
-          type="button"
-          className="pixel-office-comms-station"
-          onClick={officeKind === 'company' ? openCompanyChat : () => setTeamListOpen(true)}
-        >
-          <span className="pixel-office-hud-kicker">通讯站</span>
-          <strong>{officeKind === 'company' ? '公司通讯' : '团队列表'}</strong>
-          <em>{officeKind === 'company' ? `${companyDirectoryTotal(companyDirectoryGroups)} 个联系人` : `${teamConversations.length} 个团队`}</em>
-          <p>{officeKind === 'company' ? chatTitle : `${currentTeamName} · 群聊 / 私聊入口`}</p>
-          <span className="pixel-office-hud-stat">{officeKind === 'company' ? companyCommunicationUnread : teamManagementUnread} 条未读</span>
-          <NoticeBadge count={officeKind === 'company' ? companyCommunicationUnread : teamManagementUnread} />
-        </button>
-        <button type="button" className="pixel-office-delivery-desk" onClick={() => onOpenConsoleTab(deliveryTargetTab)}>
-          <span className="pixel-office-hud-kicker">交付台</span>
-          <strong>{deliveryTitle}</strong>
-          <em>{deliveryMeta}</em>
-          <p>{pendingPermissionCount > 0 ? `${pendingPermissionCount} 个权限等待处理` : '文件、终端和自审集中验收'}</p>
-          <span className="pixel-office-hud-stat">{runningToolCount} 个工具运行中</span>
-        </button>
-      </section>
       <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
         {showReturnToOffice && companyOfficeConversation && (
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
