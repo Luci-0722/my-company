@@ -604,7 +604,16 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 }
 
 func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) ([]domain.Message, error) {
-	assembly, err := r.contextAssembler().AssembleModelMessages(ctx, r, state)
+	baseMessages, err := r.autoCompactMessages(ctx, state, state.Messages)
+	if err != nil {
+		return nil, err
+	}
+	baseMessages, err = r.microcompactMessages(ctx, state, baseMessages)
+	if err != nil {
+		return nil, err
+	}
+	baseMessages = sanitizeToolMessageSequence(baseMessages)
+	assembly, err := r.contextAssembler().AssembleModelMessages(ctx, r, state, baseMessages)
 	if err != nil {
 		return nil, err
 	}

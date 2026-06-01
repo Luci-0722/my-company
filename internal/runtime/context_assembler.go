@@ -34,29 +34,19 @@ type ContextAssembly struct {
 	Blocks []ContextBlock `json:"blocks,omitempty"`
 }
 
-// ContextAssembler 负责把运行时状态组装成本轮模型可见上下文。
+// ContextAssembler 负责把已经准备好的上下文块组装成本轮模型可见消息。
 type ContextAssembler interface {
-	AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error)
+	AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error)
 }
 
-// DefaultContextAssembler 保持现有行为：系统提示在前，当前会话消息经过自动压缩和工具裁剪后在后。
+// DefaultContextAssembler 保持现有组装顺序：系统提示在前，当前会话消息在后。
 type DefaultContextAssembler struct{}
 
 // AssembleModelMessages 返回本轮模型调用使用的消息视图。
-func (DefaultContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error) {
+func (DefaultContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error) {
 	if runtime == nil {
 		return ContextAssembly{}, ErrMissingDependency
 	}
-	baseMessages, err := runtime.autoCompactMessages(ctx, state, state.Messages)
-	if err != nil {
-		return ContextAssembly{}, err
-	}
-	baseMessages, err = runtime.microcompactMessages(ctx, state, baseMessages)
-	if err != nil {
-		return ContextAssembly{}, err
-	}
-	baseMessages = sanitizeToolMessageSequence(baseMessages)
-
 	assembly := ContextAssembly{
 		Messages: make([]domain.Message, 0, len(baseMessages)+1),
 		Blocks:   make([]ContextBlock, 0, 2),

@@ -438,6 +438,74 @@ func TestRunUsesContextAssembler(t *testing.T) {
 	}
 }
 
+func TestRuntimeCompactsBeforeContextAssembler(t *testing.T) {
+	ctx := context.Background()
+	messages := []domain.Message{
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleAssistant,
+			ToolCalls:      []domain.ToolCall{{ID: "old-tool", Name: "read"}},
+		},
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: "old-tool", Name: "read", Content: strings.Repeat("old-line\n", 120)},
+			Content:        textContent(strings.Repeat("old-line\n", 120)),
+		},
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleAssistant,
+			ToolCalls:      []domain.ToolCall{{ID: "recent-tool", Name: "read"}},
+		},
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: "recent-tool", Name: "read", Content: strings.Repeat("recent-line\n", 120)},
+			Content:        textContent(strings.Repeat("recent-line\n", 120)),
+		},
+	}
+	assembler := &recordingContextAssembler{}
+	runtime := Runtime{
+		ContextAssembler: assembler,
+		Microcompact: MicrocompactConfig{
+			Enabled:             true,
+			ContextWindow:       100,
+			TriggerTokenPercent: 0.01,
+			KeepRecentTools:     1,
+			MinReductionPercent: 0.01,
+			CompressibleTools:   []string{"read"},
+		},
+	}
+	state := &domain.AgentState{
+		Conversation:  domain.Conversation{ID: "conv-1"},
+		AgentConfig:   domain.AgentConfig{ID: "main"},
+		Messages:      messages,
+		ContextWindow: 100,
+	}
+	if _, err := runtime.modelMessages(ctx, state); err != nil {
+		t.Fatalf("modelMessages() error = %v", err)
+	}
+	if len(assembler.baseMessages) != 4 {
+		t.Fatalf("assembler base messages = %d, want 4", len(assembler.baseMessages))
+	}
+	oldTool := assembler.baseMessages[1].ToolResult
+	recentTool := assembler.baseMessages[3].ToolResult
+	if oldTool == nil || !strings.Contains(oldTool.Content, "...[裁剪") {
+		t.Fatalf("old tool was not compacted before assembler: %#v", oldTool)
+	}
+	if recentTool == nil || strings.Contains(recentTool.Content, "...[裁剪") {
+		t.Fatalf("recent tool should remain unpruned: %#v", recentTool)
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1742,7 +1810,7 @@ type fixedContextAssembler struct {
 	content string
 }
 
-func (a fixedContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error) {
+func (a fixedContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error) {
 	return ContextAssembly{
 		Messages: []domain.Message{{
 			ID:             "fixed-context",
@@ -1757,6 +1825,15 @@ func (a fixedContextAssembler) AssembleModelMessages(ctx context.Context, runtim
 			MessageCount: 1,
 		}},
 	}, nil
+}
+
+type recordingContextAssembler struct {
+	baseMessages []domain.Message
+}
+
+func (a *recordingContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, baseMessages []domain.Message) (ContextAssembly, error) {
+	a.baseMessages = append([]domain.Message(nil), baseMessages...)
+	return ContextAssembly{Messages: baseMessages}, nil
 }
 
 type failingThenSuccessClient struct {
