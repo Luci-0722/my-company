@@ -150,6 +150,7 @@ export type OfficeScenePayload = {
   onInspectAgent: (agentId: string | null) => void;
   onHoverAgent: (agentId: string | null) => void;
   onOpenTaskBoard: () => void;
+  onOpenOfficeNavigator: () => void;
   onAgentMove: (agentId: string, position: OfficePosition) => void;
 };
 
@@ -223,6 +224,10 @@ export const TASK_BOARD_HIT_PADDING_Y = 22;
 export const TASK_BOARD_WIDTH = 360;
 export const TASK_BOARD_HEIGHT = 360;
 export const TASK_BOARD_DEFAULT_POSITION: OfficePosition = { x: 500, y: 26 };
+export const OFFICE_DOOR_ZONE = { x: 42, y: 84, width: 122, height: 210 };
+export const OFFICE_DOOR_STAY_MS = 600;
+export const EMPLOYEE_PROXIMITY_DISTANCE = 118;
+export const EMPLOYEE_PROXIMITY_COOLDOWN_MS = 9000;
 export const AMENITY_HIT_PADDING_X = 32;
 export const AMENITY_HIT_PADDING_Y = 28;
 export const AMENITY_POSITION_PADDING = 20;
@@ -1058,6 +1063,7 @@ export class OfficeScene extends Phaser.Scene {
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
   private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
+  private onOpenOfficeNavigator: () => void = () => undefined;
   private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
@@ -1065,6 +1071,9 @@ export class OfficeScene extends Phaser.Scene {
   private reservedDeskSlots = new Set<string>();
   private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
   private userKeyboardMoving = false;
+  private doorEnteredAt = 0;
+  private doorNavigatorOpen = false;
+  private employeeInteractionCooldown = new Map<string, number>();
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -1089,6 +1098,7 @@ export class OfficeScene extends Phaser.Scene {
     this.onInspectAgent = payload.onInspectAgent ?? this.onInspectAgent;
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
+    this.onOpenOfficeNavigator = payload.onOpenOfficeNavigator ?? this.onOpenOfficeNavigator;
     this.onAgentMove = payload.onAgentMove ?? this.onAgentMove;
   }
 
@@ -1140,6 +1150,8 @@ export class OfficeScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     this.updateOfficeUserKeyboard(delta);
+    this.updateOfficeDoorProximity(time);
+    this.updateEmployeeProximity(time);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
@@ -1608,6 +1620,62 @@ export class OfficeScene extends Phaser.Scene {
     actor.baseY = target.y;
     actor.nextStrollAt = Number.POSITIVE_INFINITY;
     this.applyActorDepth(actor);
+  }
+
+  private officeUserActor() {
+    return this.actors.find((actor) => actor.datum.isUser) ?? null;
+  }
+
+  private officeDoorContains(position: OfficePosition) {
+    return position.x >= OFFICE_DOOR_ZONE.x
+      && position.x <= OFFICE_DOOR_ZONE.x + OFFICE_DOOR_ZONE.width
+      && position.y >= OFFICE_DOOR_ZONE.y
+      && position.y <= OFFICE_DOOR_ZONE.y + OFFICE_DOOR_ZONE.height;
+  }
+
+  private updateOfficeDoorProximity(time: number) {
+    const user = this.officeUserActor();
+    if (!user || user.dragging) return;
+    const insideDoor = this.officeDoorContains({ x: user.root.x, y: user.root.y });
+    if (!insideDoor) {
+      this.doorEnteredAt = 0;
+      this.doorNavigatorOpen = false;
+      return;
+    }
+    if (this.doorEnteredAt === 0) {
+      this.doorEnteredAt = time;
+      this.showActorSelfTalk(user, '门口可以切换办公室');
+      return;
+    }
+    if (!this.doorNavigatorOpen && time - this.doorEnteredAt >= OFFICE_DOOR_STAY_MS) {
+      this.doorNavigatorOpen = true;
+      this.onOpenOfficeNavigator();
+    }
+  }
+
+  private updateEmployeeProximity(time: number) {
+    const user = this.officeUserActor();
+    if (!user || user.dragging) return;
+    for (const actor of this.actors) {
+      if (actor === user || actor.datum.isUser || actor.dragging) continue;
+      const distance = officeDistance({ x: user.root.x, y: user.root.y }, { x: actor.root.x, y: actor.root.y });
+      if (distance > EMPLOYEE_PROXIMITY_DISTANCE) continue;
+      const nextAllowedAt = this.employeeInteractionCooldown.get(actor.datum.agent.id) || 0;
+      if (time < nextAllowedAt) continue;
+      this.employeeInteractionCooldown.set(actor.datum.agent.id, time + EMPLOYEE_PROXIMITY_COOLDOWN_MS);
+      this.showActorSelfTalk(actor, this.proximityLineForActor(actor));
+      this.faceActorTowardX(actor, user.root.x);
+      break;
+    }
+  }
+
+  private proximityLineForActor(actor: AgentActor) {
+    if (actor.datum.status === 'running') return '我正在处理这个任务';
+    if (actor.datum.status === 'working') return '这块我再核一下';
+    if (actor.datum.status === 'selected') return '等你下一步安排';
+    if (actor.datum.mood === '打瞌睡') return '我马上清醒一下';
+    if (actor.datum.mood === '喝咖啡') return '咖啡到位，继续推进';
+    return actor.datum.work || '我在待命';
   }
 
   private pickStrollTarget(actor: AgentActor): { position: OfficePosition; amenity?: OfficeAmenityVisitTarget } {

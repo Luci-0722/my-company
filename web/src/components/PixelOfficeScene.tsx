@@ -75,6 +75,7 @@ export function PixelOfficeScene({
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [teamListOpen, setTeamListOpen] = useState(false);
+  const [officeNavigatorOpen, setOfficeNavigatorOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [expandedCompanyDirectoryKeys, setExpandedCompanyDirectoryKeys] = useState<Set<string>>(() => new Set());
@@ -202,6 +203,7 @@ export function PixelOfficeScene({
     setInspectedAgentId(null);
     setChatAgentId(null);
     setChatOpen(false);
+    setOfficeNavigatorOpen(false);
     setTaskBoardOpen(false);
     setTeamListOpen(false);
   }, [conversation?.id]);
@@ -314,6 +316,7 @@ export function PixelOfficeScene({
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onAgentMove: handleAgentMove,
     });
     sceneRef.current = scene;
@@ -362,6 +365,7 @@ export function PixelOfficeScene({
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onAgentMove: handleAgentMove,
     });
   }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
@@ -469,6 +473,62 @@ export function PixelOfficeScene({
               </section>
             ))}
           </div>
+        </aside>
+      )}
+      {officeNavigatorOpen && (
+        <aside className="pixel-office-navigator-modal" aria-label="办公室导航">
+          <section className="pixel-office-navigator-card">
+            <header>
+              <strong>办公室导航</strong>
+              <button type="button" onClick={() => setOfficeNavigatorOpen(false)} aria-label="关闭办公室导航">×</button>
+            </header>
+            <div className="pixel-office-navigator-list">
+              {companyOfficeConversation && (
+                <button
+                  type="button"
+                  className={companyOfficeConversation.id === activeConversationId ? 'active' : ''}
+                  onClick={() => {
+                    onSelectConversation(companyOfficeConversation.id);
+                    setOfficeNavigatorOpen(false);
+                  }}
+                >
+                  <strong>董事长办公室</strong>
+                  <span>公司中枢 / 通讯 / 管理</span>
+                </button>
+              )}
+              {teamConversations.length === 0 && <p>还没有团队。</p>}
+              {projectGroups.map((group) => (
+                <section key={group.workspacePath || group.projectName}>
+                  <div className="pixel-office-navigator-group">{group.projectName}</div>
+                  {group.conversations.map((item) => (
+                    <button
+                      type="button"
+                      className={item.id === activeConversationId ? 'active' : ''}
+                      key={item.id}
+                      onClick={() => {
+                        onSelectConversation(item.id);
+                        setOfficeNavigatorOpen(false);
+                      }}
+                    >
+                      <strong>{officeTeamName(item)}</strong>
+                      <span>{officeTeamMeta(item)}</span>
+                      <NoticeBadge count={messageNoticeSummary?.byConversation?.[item.id] || 0} />
+                    </button>
+                  ))}
+                </section>
+              ))}
+              <button
+                type="button"
+                className="pixel-office-navigator-create"
+                onClick={() => {
+                  setOfficeNavigatorOpen(false);
+                  onCreateConversation();
+                }}
+              >
+                创建团队
+              </button>
+            </div>
+          </section>
         </aside>
       )}
       {taskBoardOpen && (

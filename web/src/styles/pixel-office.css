@@ -1114,6 +1114,131 @@
   font-weight: 900;
 }
 
+.pixel-office-navigator-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  background: rgb(11 17 25 / 38%);
+  color: #f6ecd8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 24px;
+}
+
+.pixel-office-navigator-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(430px, calc(100vw - 48px));
+  max-height: min(620px, calc(100vh - 96px));
+  overflow: hidden;
+  border: 4px solid #0b1119;
+  background: #202938;
+  box-shadow: 7px 7px 0 rgb(74 50 30 / 48%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+.pixel-office-navigator-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 3px solid #0b1119;
+  background: linear-gradient(180deg, #2b3547, #1d2634);
+  padding: 11px 12px;
+}
+
+.pixel-office-navigator-card header strong {
+  font-size: 17px;
+  font-weight: 950;
+}
+
+.pixel-office-navigator-card header button {
+  width: 30px;
+  min-height: 30px;
+  border: 2px solid #0b1119;
+  background: #ead6b4;
+  color: #0b1119;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.pixel-office-navigator-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.pixel-office-navigator-list section {
+  display: grid;
+  gap: 8px;
+}
+
+.pixel-office-navigator-group {
+  color: #d9c8a7;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 4px 2px 0;
+}
+
+.pixel-office-navigator-list button {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  border: 2px solid #40506a;
+  background: #283449;
+  color: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 9px 12px;
+  text-align: left;
+}
+
+.pixel-office-navigator-list button:hover,
+.pixel-office-navigator-list button:focus-visible,
+.pixel-office-navigator-list button.active {
+  border-color: #f0b446;
+  background: #34425a;
+  outline: 0;
+}
+
+.pixel-office-navigator-list button strong,
+.pixel-office-navigator-list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-navigator-list button strong {
+  font-size: 14px;
+  font-weight: 950;
+}
+
+.pixel-office-navigator-list button span {
+  color: #d9c8a7;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pixel-office-navigator-list p {
+  margin: 0;
+  color: #d9c8a7;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pixel-office-navigator-list .pixel-office-navigator-create {
+  border-color: #0b1119;
+  background: linear-gradient(180deg, #f0b446, #ca8d27);
+  color: #0b1119;
+  font-weight: 950;
+}
+
 .pixel-office-exit {
   position: absolute;
   top: 24px;
