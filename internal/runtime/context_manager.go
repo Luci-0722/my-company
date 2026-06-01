@@ -12,18 +12,33 @@ type ContextManager interface {
 	ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error)
 }
 
-// DefaultContextManager 使用默认组装器，并复用 runtime 现有压缩和裁剪策略。
-type DefaultContextManager struct {
-	Assembler ContextAssembler
+// ContextBlockRole 描述上下文块在模型输入中的职责。
+type ContextBlockRole string
+
+const (
+	// ContextBlockStable 表示稳定上下文，应该尽量保持顺序和内容不变以利于 prompt cache。
+	ContextBlockStable ContextBlockRole = "stable"
+	// ContextBlockConversation 表示从当前会话消息派生的动态上下文。
+	ContextBlockConversation ContextBlockRole = "conversation"
+)
+
+// ContextBlock 是一次 run 基础上下文中的可审计组成单元。
+type ContextBlock struct {
+	// Name 是块的稳定名称。
+	Name string `json:"name"`
+	// Role 描述块的稳定性和用途。
+	Role ContextBlockRole `json:"role"`
+	// MessageCount 是该块贡献的消息数量。
+	MessageCount int `json:"messageCount"`
 }
+
+// DefaultContextManager 负责默认上下文组装，并复用 runtime 现有压缩和裁剪策略。
+type DefaultContextManager struct{}
 
 // PrepareRunContext 在 run 开始时组装并冻结基础上下文。
 func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
-	assembly, err := m.contextAssembler().AssembleRunContext(ctx, runtime, state)
-	if err != nil {
-		return err
-	}
-	state.RunContextMessages = append([]domain.Message(nil), assembly.Messages...)
+	messages, _ := m.assembleRunContext(ctx, runtime, state)
+	state.RunContextMessages = messages
 	state.RunContextSourceMessageCount = len(state.Messages)
 	return nil
 }
@@ -42,11 +57,37 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	return sanitizeToolMessageSequence(baseMessages), nil
 }
 
-func (m DefaultContextManager) contextAssembler() ContextAssembler {
-	if m.Assembler != nil {
-		return m.Assembler
+func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []ContextBlock) {
+	baseMessages := append([]domain.Message(nil), state.Messages...)
+	messages := make([]domain.Message, 0, len(baseMessages)+1)
+	blocks := make([]ContextBlock, 0, 2)
+	if runtime == nil {
+		return baseMessages, nil
 	}
-	return DefaultContextAssembler{}
+	systemText := runtime.systemPrompt(state)
+	if systemText != "" {
+		messages = append(messages, domain.Message{
+			ID:             "system-stable-context",
+			ConversationID: state.Conversation.ID,
+			AgentID:        state.AgentConfig.ID,
+			Role:           domain.RoleSystem,
+			Content:        textContent(systemText),
+		})
+		blocks = append(blocks, ContextBlock{
+			Name:         "system_prompt",
+			Role:         ContextBlockStable,
+			MessageCount: 1,
+		})
+	}
+	if len(baseMessages) > 0 {
+		messages = append(messages, baseMessages...)
+		blocks = append(blocks, ContextBlock{
+			Name:         "conversation_messages",
+			Role:         ContextBlockConversation,
+			MessageCount: len(baseMessages),
+		})
+	}
+	return messages, blocks
 }
 
 func runContextMessages(state *domain.AgentState) []domain.Message {

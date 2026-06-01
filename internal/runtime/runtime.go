@@ -92,9 +92,7 @@ type Runtime struct {
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
-	ContextManager ContextManager
-	// ContextAssembler 负责在 run 开始时组装基础上下文视图。
-	ContextAssembler   ContextAssembler
+	ContextManager     ContextManager
 	runConversationIDs sync.Map
 	runSnapshots       sync.Map
 }
@@ -621,11 +619,7 @@ func (r *Runtime) contextManager() ContextManager {
 	if r != nil && r.ContextManager != nil {
 		return r.ContextManager
 	}
-	assembler := ContextAssembler(nil)
-	if r != nil {
-		assembler = r.ContextAssembler
-	}
-	return DefaultContextManager{Assembler: assembler}
+	return DefaultContextManager{}
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
