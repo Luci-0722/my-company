@@ -317,6 +317,7 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
+      onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
     sceneRef.current = scene;
@@ -366,6 +367,7 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
+      onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
   }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
@@ -479,9 +481,10 @@ export function PixelOfficeScene({
         <aside className="pixel-office-navigator-modal" aria-label="办公室导航">
           <section className="pixel-office-navigator-card">
             <header>
-              <strong>办公室导航</strong>
+              <strong>门口导航</strong>
               <button type="button" onClick={() => setOfficeNavigatorOpen(false)} aria-label="关闭办公室导航">×</button>
             </header>
+            <p className="pixel-office-navigator-hint">离开门口会自动收起。</p>
             <div className="pixel-office-navigator-list">
               {companyOfficeConversation && (
                 <button

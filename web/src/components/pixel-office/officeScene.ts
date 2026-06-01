@@ -151,6 +151,7 @@ export type OfficeScenePayload = {
   onHoverAgent: (agentId: string | null) => void;
   onOpenTaskBoard: () => void;
   onOpenOfficeNavigator: () => void;
+  onCloseOfficeNavigator: () => void;
   onAgentMove: (agentId: string, position: OfficePosition) => void;
 };
 
@@ -224,8 +225,8 @@ export const TASK_BOARD_HIT_PADDING_Y = 22;
 export const TASK_BOARD_WIDTH = 360;
 export const TASK_BOARD_HEIGHT = 360;
 export const TASK_BOARD_DEFAULT_POSITION: OfficePosition = { x: 500, y: 26 };
-export const OFFICE_DOOR_ZONE = { x: 92, y: 205, width: 150, height: 125 };
-export const OFFICE_DOOR_STAY_MS = 600;
+export const OFFICE_DOOR_ZONE = { x: 116, y: 205, width: 126, height: 125 };
+export const CHAIRMAN_OFFICE_DOOR_ZONE = { x: 116, y: 252, width: 110, height: 210 };
 export const EMPLOYEE_PROXIMITY_DISTANCE = 118;
 export const EMPLOYEE_PROXIMITY_COOLDOWN_MS = 9000;
 export const AMENITY_HIT_PADDING_X = 32;
@@ -1071,6 +1072,7 @@ export class OfficeScene extends Phaser.Scene {
   private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
   private onOpenOfficeNavigator: () => void = () => undefined;
+  private onCloseOfficeNavigator: () => void = () => undefined;
   private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
@@ -1078,7 +1080,6 @@ export class OfficeScene extends Phaser.Scene {
   private reservedDeskSlots = new Set<string>();
   private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
   private userKeyboardMoving = false;
-  private doorEnteredAt = 0;
   private doorNavigatorOpen = false;
   private employeeInteractionCooldown = new Map<string, number>();
 
@@ -1106,6 +1107,7 @@ export class OfficeScene extends Phaser.Scene {
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
     this.onOpenOfficeNavigator = payload.onOpenOfficeNavigator ?? this.onOpenOfficeNavigator;
+    this.onCloseOfficeNavigator = payload.onCloseOfficeNavigator ?? this.onCloseOfficeNavigator;
     this.onAgentMove = payload.onAgentMove ?? this.onAgentMove;
   }
 
@@ -1157,7 +1159,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     this.updateOfficeUserKeyboard(delta);
-    this.updateOfficeDoorProximity(time);
+    this.updateOfficeDoorProximity();
     this.updateEmployeeProximity(time);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
@@ -1635,28 +1637,31 @@ export class OfficeScene extends Phaser.Scene {
     return this.actors.find((actor) => actor.datum.isUser) ?? null;
   }
 
-  private officeDoorContains(position: OfficePosition) {
-    return position.x >= OFFICE_DOOR_ZONE.x
-      && position.x <= OFFICE_DOOR_ZONE.x + OFFICE_DOOR_ZONE.width
-      && position.y >= OFFICE_DOOR_ZONE.y
-      && position.y <= OFFICE_DOOR_ZONE.y + OFFICE_DOOR_ZONE.height;
+  private activeOfficeDoorZone() {
+    return this.officeKind === 'company' ? CHAIRMAN_OFFICE_DOOR_ZONE : OFFICE_DOOR_ZONE;
   }
 
-  private updateOfficeDoorProximity(time: number) {
+  private officeDoorContains(position: OfficePosition) {
+    const zone = this.activeOfficeDoorZone();
+    return position.x >= zone.x
+      && position.x <= zone.x + zone.width
+      && position.y >= zone.y
+      && position.y <= zone.y + zone.height;
+  }
+
+  private updateOfficeDoorProximity() {
     const user = this.officeUserActor();
     if (!user || user.dragging) return;
     const insideDoor = this.officeDoorContains({ x: user.root.x, y: user.root.y });
     if (!insideDoor) {
-      this.doorEnteredAt = 0;
+      if (this.doorNavigatorOpen) {
+        this.onCloseOfficeNavigator();
+      }
       this.doorNavigatorOpen = false;
       return;
     }
-    if (this.doorEnteredAt === 0) {
-      this.doorEnteredAt = time;
+    if (!this.doorNavigatorOpen) {
       this.showActorSelfTalk(user, '门口可以切换办公室');
-      return;
-    }
-    if (!this.doorNavigatorOpen && time - this.doorEnteredAt >= OFFICE_DOOR_STAY_MS) {
       this.doorNavigatorOpen = true;
       this.onOpenOfficeNavigator();
     }
