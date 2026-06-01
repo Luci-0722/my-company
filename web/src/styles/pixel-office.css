@@ -1371,14 +1371,14 @@
 }
 
 .pixel-office-company-directory-list {
-  gap: 14px;
+  gap: 6px;
   overflow: auto;
   scrollbar-color: #7e6549 #ead6b4;
 }
 
 .pixel-office-company-directory-list section {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 
 .pixel-office-company-directory-pinned section {
@@ -1488,12 +1488,12 @@
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  min-height: 42px;
+  min-height: 30px;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
   color: #5d4e3a;
-  padding: 6px 0;
+  padding: 2px 0;
 }
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle::before {
@@ -1529,7 +1529,7 @@
 
 .pixel-office-company-directory .pixel-office-company-directory-toggle.team-toggle {
   margin-left: 16px;
-  min-height: 36px;
+  min-height: 28px;
   color: #6d5d49;
 }
 
