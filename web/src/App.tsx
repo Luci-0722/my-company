@@ -44,6 +44,7 @@ const AGENT_CONTEXT_USAGE_CACHE_PREFIX = 'nocode-agent-context-usage:';
 const GROUP_CHAT_ID = 'group';
 const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
 const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
+const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
@@ -772,6 +773,7 @@ function App() {
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
+  const companyChatOpenRef = useRef(false);
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -922,7 +924,7 @@ function App() {
 
   function markTargetReadIfOpenSoon(conversationId: string, targetType: MessageNoticeTargetType, targetId: string) {
     if (!conversationId || !targetId) {
-      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+      window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
       return;
     }
     window.setTimeout(() => {
@@ -935,7 +937,7 @@ function App() {
       } else {
         refreshMessageNotices().catch(() => undefined);
       }
-    }, 120);
+    }, MESSAGE_NOTICE_REFRESH_DELAY_MS);
   }
 
   useEffect(() => {
@@ -1041,6 +1043,10 @@ function App() {
   useEffect(() => {
     activeAgentIdRef.current = activeAgentId;
   }, [activeAgentId]);
+
+  useEffect(() => {
+    companyChatOpenRef.current = companyChatOpen;
+  }, [companyChatOpen]);
 
   useEffect(() => {
     if (!activeId) {
@@ -1363,15 +1369,39 @@ function App() {
         if (conversationId && activeIdRef.current === conversationId) {
           markTargetReadIfOpenSoon(conversationId, 'group', GROUP_CHAT_ID);
         } else {
-          window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+          window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
         }
         setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
+        return;
+      }
+      if (event.scope === 'company') {
+        if (conversationId && companyChatOpenRef.current && activeIdRef.current === conversationId) {
+          window.setTimeout(() => {
+            markNoticeTargetRead({
+              conversationId,
+              targetType: 'company_communication',
+              targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
+            }).catch(() => undefined);
+          }, MESSAGE_NOTICE_REFRESH_DELAY_MS);
+        } else {
+          window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
+        }
+        setItems((current) => {
+          const item = deliveryStatusItem(event, eventAgentId);
+          if (!item || current.some((currentItem) => currentItem.id === item.id)) {
+            return current;
+          }
+          return [
+            ...current,
+            item,
+          ];
+        });
         return;
       }
       if (conversationId && activeIdRef.current === conversationId && event.toAgentId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', event.toAgentId);
       } else {
-        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
+        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
       }
       setItems((current) => {
         const item = deliveryStatusItem(event, eventAgentId);
