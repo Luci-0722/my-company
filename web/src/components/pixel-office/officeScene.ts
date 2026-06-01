@@ -1487,7 +1487,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private alignActorMotionToStatus(actor: AgentActor, urgentReturn: boolean) {
-    if (actor.datum.isUser && actor.datum.officeKind !== 'company' && actor.datum.status === 'idle') {
+    if (actor.datum.isUser && actor.datum.status === 'idle') {
       actor.motionMode = 'strolling';
       this.applyDeskPosture(actor, this.actorIndex(actor));
       return;
