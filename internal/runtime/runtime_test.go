@@ -473,6 +473,35 @@ func TestContextAssemblerRunsOncePerRun(t *testing.T) {
 	}
 }
 
+func TestRunUsesContextManager(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &captureClient{}
+	manager := &fixedContextManager{content: "manager 提供的上下文"}
+	runtime := Runtime{
+		LLM:            client,
+		Store:          store,
+		Limits:         Limits{MaxIterations: 1, MaxToolCalls: 1},
+		ContextManager: manager,
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if manager.prepareCalls != 1 {
+		t.Fatalf("prepare calls = %d, want 1", manager.prepareCalls)
+	}
+	if manager.modelCalls != 1 {
+		t.Fatalf("model calls = %d, want 1", manager.modelCalls)
+	}
+	if len(client.requests) != 1 || len(client.requests[0].Messages) != 1 {
+		t.Fatalf("requests = %#v", client.requests)
+	}
+	if got := client.requests[0].Messages[0].Content[0].Text; got != "manager 提供的上下文" {
+		t.Fatalf("request message = %q", got)
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1801,6 +1830,28 @@ type countingContextAssembler struct {
 func (a *countingContextAssembler) AssembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error) {
 	a.calls++
 	return DefaultContextAssembler{}.AssembleRunContext(ctx, runtime, state)
+}
+
+type fixedContextManager struct {
+	content      string
+	prepareCalls int
+	modelCalls   int
+}
+
+func (m *fixedContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
+	m.prepareCalls++
+	return nil
+}
+
+func (m *fixedContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
+	m.modelCalls++
+	return []domain.Message{{
+		ID:             "manager-context",
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleUser,
+		Content:        textContent(m.content),
+	}}, nil
 }
 
 type failingThenSuccessClient struct {

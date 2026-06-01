@@ -91,6 +91,8 @@ type Runtime struct {
 	// AutoCompact 配置模型调用前的自动摘要压缩。
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
+	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
+	ContextManager ContextManager
 	// ContextAssembler 负责在 run 开始时组装基础上下文视图。
 	ContextAssembler   ContextAssembler
 	runConversationIDs sync.Map
@@ -608,52 +610,22 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 }
 
 func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) ([]domain.Message, error) {
-	baseMessages := r.runContextMessages(state)
-	baseMessages, err := r.autoCompactMessages(ctx, state, baseMessages)
-	if err != nil {
-		return nil, err
-	}
-	baseMessages, err = r.microcompactMessages(ctx, state, baseMessages)
-	if err != nil {
-		return nil, err
-	}
-	baseMessages = sanitizeToolMessageSequence(baseMessages)
-	return baseMessages, nil
-}
-
-func (r *Runtime) runContextMessages(state *domain.AgentState) []domain.Message {
-	if state == nil {
-		return nil
-	}
-	if len(state.RunContextMessages) == 0 {
-		return append([]domain.Message(nil), state.Messages...)
-	}
-	messages := append([]domain.Message(nil), state.RunContextMessages...)
-	offset := state.RunContextSourceMessageCount
-	if offset < 0 || offset > len(state.Messages) {
-		offset = len(state.Messages)
-	}
-	if len(state.Messages) > offset {
-		messages = append(messages, state.Messages[offset:]...)
-	}
-	return messages
-}
-
-func (r *Runtime) contextAssembler() ContextAssembler {
-	if r != nil && r.ContextAssembler != nil {
-		return r.ContextAssembler
-	}
-	return DefaultContextAssembler{}
+	return r.contextManager().ModelMessages(ctx, r, state)
 }
 
 func (r *Runtime) prepareRunContext(ctx context.Context, state *domain.AgentState) error {
-	assembly, err := r.contextAssembler().AssembleRunContext(ctx, r, state)
-	if err != nil {
-		return err
+	return r.contextManager().PrepareRunContext(ctx, r, state)
+}
+
+func (r *Runtime) contextManager() ContextManager {
+	if r != nil && r.ContextManager != nil {
+		return r.ContextManager
 	}
-	state.RunContextMessages = append([]domain.Message(nil), assembly.Messages...)
-	state.RunContextSourceMessageCount = len(state.Messages)
-	return nil
+	assembler := ContextAssembler(nil)
+	if r != nil {
+		assembler = r.ContextAssembler
+	}
+	return DefaultContextManager{Assembler: assembler}
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
