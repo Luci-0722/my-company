@@ -458,7 +458,7 @@ button.composer-stop:not(:disabled):hover {
 
 .pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
   grid-template-areas: "directory chat";
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
 }
 
 .pixel-office-chat-agent-card {
