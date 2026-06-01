@@ -223,7 +223,39 @@
 - 服务启动时扫描未完成 run，标记为可恢复或已中断。
 - 权限审批请求持久化。
 
-### 10. 多 Agent 协作现在做到什么程度？
+### 10. 持久化怎么做？
+
+**问题意图**
+
+面试官想确认你是否把内存态、配置态、运行态、事件态分清楚，以及存储设计是否能支撑回放、恢复和性能。
+
+**建议回答**
+
+项目把持久化放在 `store.Store` 抽象后面，runtime、API 和业务用例只依赖接口，不直接依赖 SQLite 或 JSON 文件。这样核心 Agent loop 不需要关心底层存储实现，只通过 `CreateRun`、`UpdateRun`、`AddMessage`、`AppendEvent`、`SaveSettings` 等接口写入状态。
+
+当前主运行态推荐使用本地 SQLite：`state.db` 保存 conversation、message、run、event、employee、message notice 等运行数据；模型、代理、MCP、渠道等全局配置仍保存到 `config.yaml`。SQLite 表里会保留常用查询字段，例如 conversation_id、run_id、status、created_at，同时把完整领域对象以 JSON 保存到 `value_json`，这样既方便按索引查询，也能降低频繁改表结构的成本。
+
+历史上项目也有 JSONFileStore：配置写 YAML，会话状态按 workspace 和 conversation 拆成 `conversation.json`、`messages.json`、`runs.json`、`events.json`。这个实现适合开发和理解数据结构，但高频事件追加会重写 JSON 文件，性能不适合长流式输出。因此后续默认运行态改成 SQLite，并且流式 `assistant.delta` / `assistant.thinking` 只实时推给前端，不再高频落盘；最终 assistant 消息和关键 run/event 仍会持久化。
+
+需要强调的是：持久化事件不等于 Durable Execution。现在已经能恢复历史会话、消息、run 状态和事件回放，但正在执行的工具、内存中的审批请求、cancel func、运行快照还没有完整持久化，所以服务重启后可以“看见历史”，但还不能对所有中断 run 做无损续跑。
+
+**项目证据**
+
+- `internal/store/store.go` 定义统一持久化接口。
+- `internal/store/sqlite.go` 用本地 SQLite 保存 conversations、messages、runs、events、employees、message_notices。
+- `internal/store/jsonfile.go` 保留目录型 JSON store，实现配置 YAML 和会话 JSON 文件落盘。
+- `docs/frontend-backend-communication-architecture.md` 记录默认 SQLite store 和 SSE/event 的关系。
+- `docs/agent-runtime-performance-report.md` 记录 SQLite 事件追加相比 JSON 的性能收益。
+
+**TODO**
+
+- 给面试演示准备一张存储结构图：`config.yaml`、`state.db`、主要表、runtime 写入路径。
+- 增加 `run_snapshot` / `approval_requests` 等持久化模型，支撑 Durable Run。
+- 为 SQLite schema 增加更明确的版本记录和显式升级策略；继续遵守不做旧数据自动迁移的项目约束。
+- 在 Trace Viewer 中基于 `events` 和 `runs` 聚合出可查询的 run trace。
+- 补充一条端到端测试：创建会话、跑 run、重启 store、验证 messages/runs/events/notices 可恢复。
+
+### 11. 多 Agent 协作现在做到什么程度？
 
 **问题意图**
 
@@ -248,7 +280,7 @@
 - 前端用看板或流程图展示节点状态。
 - 支持节点失败后返工到指定节点。
 
-### 11. 怎么评估 Agent 做得好不好？
+### 12. 怎么评估 Agent 做得好不好？
 
 **问题意图**
 
@@ -271,7 +303,7 @@ Agent 岗位会非常关注 eval。没有 eval 的项目容易被认为只是 de
 - 一条命令跑完整评测并输出 JSON/Markdown 报告。
 - 前端增加“员工绩效评测”页面。
 
-### 12. 上下文窗口和 token 成本怎么处理？
+### 13. 上下文窗口和 token 成本怎么处理？
 
 **问题意图**
 
@@ -294,7 +326,7 @@ Agent 岗位会非常关注 eval。没有 eval 的项目容易被认为只是 de
 - 在办公室状态中提示“上下文接近上限”。
 - 评测报告中记录 token 成本和压缩次数。
 
-### 13. MCP 在项目里扮演什么角色？
+### 14. MCP 在项目里扮演什么角色？
 
 **问题意图**
 
@@ -318,7 +350,7 @@ MCP 是项目的外部工具生态入口。内建工具解决基础文件、shel
 - 支持 UI 中测试一次 MCP 工具调用。
 - 支持给不同岗位配置可用 MCP 工具。
 
-### 14. 你怎么处理模型供应商差异？
+### 15. 你怎么处理模型供应商差异？
 
 **问题意图**
 
@@ -342,7 +374,7 @@ MCP 是项目的外部工具生态入口。内建工具解决基础文件、shel
 - 增加 Responses API 或其他供应商原生 API 适配器。
 - 对不同供应商的工具调用、流式输出和错误格式增加兼容测试。
 
-### 15. 前端像素办公室和 Agent 状态有什么关系？
+### 16. 前端像素办公室和 Agent 状态有什么关系？
 
 **问题意图**
 
