@@ -248,6 +248,16 @@ export function PixelOfficeScene({
     return messageNoticeSummary?.conversationAgentTargetUnread?.[conversationId]?.[targetId] || 0;
   }
 
+  function noticeCountForDirectoryTeam(team: { contacts: CompanyDirectoryContact[] }) {
+    return team.contacts.reduce((total, contact) => (
+      total + noticeCountForTarget(contact.conversationId, contact.isGroup ? 'group' : 'agent', contact.agent.id)
+    ), 0);
+  }
+
+  function noticeCountForDirectoryGroup(group: { teams: { contacts: CompanyDirectoryContact[] }[] }) {
+    return group.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0);
+  }
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -527,6 +537,7 @@ export function PixelOfficeScene({
                 <div className="pixel-office-company-directory-list">
                   {projectDirectoryGroups.map((group) => {
                     const projectExpanded = expandedCompanyDirectoryKeys.has(group.key);
+                    const projectUnread = noticeCountForDirectoryGroup(group);
                     return (
                       <section key={group.key}>
                         <button
@@ -537,9 +548,11 @@ export function PixelOfficeScene({
                         >
                           <strong>{group.label}</strong>
                           <span>{companyDirectoryGroupCount(group)}</span>
+                          <NoticeBadge count={projectUnread} />
                         </button>
                         {projectExpanded && group.teams.map((team) => {
                           const teamExpanded = expandedCompanyDirectoryKeys.has(team.key);
+                          const teamUnread = noticeCountForDirectoryTeam(team);
                           return (
                             <section key={team.key}>
                               <button
@@ -550,6 +563,7 @@ export function PixelOfficeScene({
                               >
                                 <strong>{team.label}</strong>
                                 <span>{team.contacts.length}</span>
+                                <NoticeBadge count={teamUnread} />
                               </button>
                               {teamExpanded && team.contacts.map((contact) => renderCompanyContactButton(contact))}
                             </section>
