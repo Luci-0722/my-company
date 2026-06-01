@@ -2206,9 +2206,6 @@ export class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     root.on('dragstart', () => {
-      if (datum.officeKind === 'company' && datum.isUser) {
-        return;
-      }
       moved = false;
       dropSlot = null;
       const actor = this.actors.find((item) => item.root === root);
