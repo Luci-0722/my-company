@@ -32,8 +32,10 @@ type ContextBlock struct {
 	MessageCount int `json:"messageCount"`
 }
 
-// DefaultContextManager 负责默认上下文组装，并复用 runtime 现有压缩和裁剪策略。
-type DefaultContextManager struct{}
+// DefaultContextManager 负责默认上下文组装，并委托压缩器处理模型调用前上下文治理。
+type DefaultContextManager struct {
+	Compressor ContextCompressor
+}
 
 // PrepareRunContext 在 run 开始时组装并冻结基础上下文。
 func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
@@ -46,15 +48,18 @@ func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *R
 // ModelMessages 在每次模型调用前从冻结上下文和 run 内新增消息生成模型可见消息。
 func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
 	baseMessages := runContextMessages(state)
-	baseMessages, err := m.autoCompactMessages(ctx, runtime, state, baseMessages)
-	if err != nil {
-		return nil, err
-	}
-	baseMessages, err = m.microcompactMessages(ctx, runtime, state, baseMessages)
+	baseMessages, err := m.contextCompressor().Compress(ctx, runtime, state, baseMessages)
 	if err != nil {
 		return nil, err
 	}
 	return sanitizeToolMessageSequence(baseMessages), nil
+}
+
+func (m DefaultContextManager) contextCompressor() ContextCompressor {
+	if m.Compressor != nil {
+		return m.Compressor
+	}
+	return DefaultContextCompressor{}
 }
 
 func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []ContextBlock) {

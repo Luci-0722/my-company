@@ -248,7 +248,7 @@ func TestMicrocompactUsesRunContextWindow(t *testing.T) {
 		},
 	}
 	state := &domain.AgentState{ContextWindow: 100}
-	compressed, err := (DefaultContextManager{}).microcompactMessages(context.Background(), &runtime, state, messages)
+	compressed, err := (DefaultContextCompressor{}).microcompactMessages(context.Background(), &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestMicrocompactPrefersTokenLedgerUsage(t *testing.T) {
 	runtime.runSnapshots.Store(state.Run.ID, &runSnapshot{
 		TokenLedger: tokenLedger{InputTokens: 1, ContextWindow: 100, Known: true},
 	})
-	compressed, err := (DefaultContextManager{}).microcompactMessages(context.Background(), &runtime, state, messages)
+	compressed, err := (DefaultContextCompressor{}).microcompactMessages(context.Background(), &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 		ContextWindow:       100,
 		TriggerTokenPercent: 0.01,
 	}}
-	_, err := (DefaultContextManager{}).microcompactMessages(ctx, &runtime, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
+	_, err := (DefaultContextCompressor{}).microcompactMessages(ctx, &runtime, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
 		ID:             domain.NewID("msg"),
 		ConversationID: "conv-1",
 		AgentID:        "main",
@@ -403,7 +403,7 @@ func TestAutoCompactUsesRunContextWindow(t *testing.T) {
 		Run:           domain.Run{ID: "run-1"},
 		ContextWindow: 100,
 	}
-	compacted, err := (DefaultContextManager{}).autoCompactMessages(ctx, &runtime, state, messages)
+	compacted, err := (DefaultContextCompressor{}).autoCompactMessages(ctx, &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,6 +476,37 @@ func TestRunUsesContextManager(t *testing.T) {
 	}
 	if got := client.requests[0].Messages[0].Content[0].Text; got != "manager 提供的上下文" {
 		t.Fatalf("request message = %q", got)
+	}
+}
+
+func TestDefaultContextManagerUsesContextCompressor(t *testing.T) {
+	ctx := context.Background()
+	compressor := &fixedContextCompressor{content: "compressor 提供的上下文"}
+	manager := DefaultContextManager{Compressor: compressor}
+	runtime := Runtime{}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-1"},
+		AgentConfig:  domain.AgentConfig{ID: "main"},
+		Messages: []domain.Message{{
+			ID:             "msg-original",
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleUser,
+			Content:        textContent("原始上下文"),
+		}},
+	}
+	if err := manager.PrepareRunContext(ctx, &runtime, state); err != nil {
+		t.Fatalf("PrepareRunContext() error = %v", err)
+	}
+	messages, err := manager.ModelMessages(ctx, &runtime, state)
+	if err != nil {
+		t.Fatalf("ModelMessages() error = %v", err)
+	}
+	if compressor.calls != 1 {
+		t.Fatalf("compressor calls = %d, want 1", compressor.calls)
+	}
+	if len(messages) != 1 || messages[0].Content[0].Text != "compressor 提供的上下文" {
+		t.Fatalf("messages = %#v", messages)
 	}
 }
 
@@ -1798,6 +1829,22 @@ func (m *fixedContextManager) ModelMessages(ctx context.Context, runtime *Runtim
 		AgentID:        state.AgentConfig.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent(m.content),
+	}}, nil
+}
+
+type fixedContextCompressor struct {
+	content string
+	calls   int
+}
+
+func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+	c.calls++
+	return []domain.Message{{
+		ID:             "compressor-context",
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleUser,
+		Content:        textContent(c.content),
 	}}, nil
 }
 

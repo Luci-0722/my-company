@@ -40,12 +40,12 @@ type MicrocompactConfig struct {
 	CompressibleTools   []string
 }
 
-func (m DefaultContextManager) microcompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+func (c DefaultContextCompressor) microcompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
 	contextWindow := int64(0)
 	if state != nil {
 		contextWindow = state.ContextWindow
 	}
-	config := m.microcompactConfig(runtime, contextWindow)
+	config := c.microcompactConfig(runtime, contextWindow)
 	if !config.Enabled || runtime.microcompactDisabled {
 		return messages, nil
 	}
@@ -82,7 +82,7 @@ func (m DefaultContextManager) microcompactMessages(ctx context.Context, runtime
 	return compressed, nil
 }
 
-func (m DefaultContextManager) microcompactConfig(runtime *Runtime, contextWindow int64) MicrocompactConfig {
+func (c DefaultContextCompressor) microcompactConfig(runtime *Runtime, contextWindow int64) MicrocompactConfig {
 	config := runtime.Microcompact
 	if !config.Enabled {
 		config.Enabled = true

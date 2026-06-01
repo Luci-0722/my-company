@@ -30,8 +30,8 @@ type AutoCompactConfig struct {
 	MaxSummaryChars        int
 }
 
-func (m DefaultContextManager) autoCompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
-	config := m.autoCompactConfig(runtime, state.ContextWindow)
+func (c DefaultContextCompressor) autoCompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+	config := c.autoCompactConfig(runtime, state.ContextWindow)
 	if !config.Enabled || runtime.autoCompactFailures >= config.MaxConsecutiveFailures {
 		return messages, nil
 	}
@@ -69,7 +69,7 @@ func (m DefaultContextManager) autoCompactMessages(ctx context.Context, runtime 
 	return compacted, nil
 }
 
-func (m DefaultContextManager) autoCompactConfig(runtime *Runtime, contextWindow int64) AutoCompactConfig {
+func (c DefaultContextCompressor) autoCompactConfig(runtime *Runtime, contextWindow int64) AutoCompactConfig {
 	config := runtime.AutoCompact
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = int(contextWindow)
