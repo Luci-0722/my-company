@@ -11,7 +11,7 @@ func (s *Server) Routes() http.Handler {
 	s.registerChannelRoutes(mux)
 	s.registerCompatConversationRoutes(mux)
 	s.registerStaticRoutes(mux)
-	return withCORS(mux)
+	return withRequestLogging(withCORS(mux))
 }
 
 // registerCoreRoutes 注册新 Go runtime 的基础 API。
