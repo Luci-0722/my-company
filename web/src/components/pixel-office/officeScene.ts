@@ -1043,7 +1043,6 @@ export class OfficeScene extends Phaser.Scene {
   private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
-    notes: { rect: Phaser.GameObjects.Rectangle; baseY: number }[];
     text: string;
   };
   private emptyHint?: Phaser.GameObjects.Container;
@@ -1140,12 +1139,6 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    if (this.taskBoard) {
-      this.taskBoard.notes.forEach((note, index) => {
-        note.rect.y = note.baseY + Math.round(Math.sin(time / 360 + index) * 1.5);
-        note.rect.alpha = 0.82 + Math.sin(time / 420 + index) * 0.12;
-      });
-    }
     this.updateOfficeUserKeyboard(delta);
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
@@ -2093,11 +2086,16 @@ export class OfficeScene extends Phaser.Scene {
     let moved = false;
     let downX = position.x;
     let downY = position.y;
-    board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+    board.on('pointerdown', (pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
       moved = false;
       downX = board.x;
       downY = board.y;
+      const world = this.toWorldPosition(pointer.x, pointer.y);
+      dragOffsetX = world.x - board.x;
+      dragOffsetY = world.y - board.y;
     });
     board.on('pointerup', () => {
       if (moved) return;
@@ -2120,7 +2118,10 @@ export class OfficeScene extends Phaser.Scene {
     });
     board.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
-      const next = clampOfficeObjectPosition(world, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT);
+      const next = clampOfficeObjectPosition({
+        x: world.x - dragOffsetX,
+        y: world.y - dragOffsetY,
+      }, TASK_BOARD_WIDTH, TASK_BOARD_HEIGHT);
       board.x = next.x;
       board.y = next.y;
       board.setDepth(ACTOR_DEPTH_BASE + next.y + TASK_BOARD_HEIGHT);
@@ -2136,30 +2137,24 @@ export class OfficeScene extends Phaser.Scene {
         this.onAgentMove(TASK_BOARD_ID, next);
       }
     });
-    addLabel(this, board, '任务白板', 130, 60, 15, '#3c3f48');
-    const content = this.add.text(TASK_BOARD_WIDTH / 2, 136, compactText(this.taskText || '等待新的任务', 42), {
+    const content = this.add.text(TASK_BOARD_WIDTH / 2, 150, compactText(this.taskText || '等待新的任务', 42), {
       align: 'center',
       color: '#252833',
-      fixedWidth: 248,
+      fixedWidth: 252,
       fontFamily: TEXT_FONT,
-      fontSize: '12px',
+      fontSize: '13px',
       fontStyle: '700',
       lineSpacing: 2,
       maxLines: 3,
-      wordWrap: { width: 236, useAdvancedWrap: true },
+      wordWrap: { width: 240, useAdvancedWrap: true },
     });
     content.setOrigin(0.5, 0.5);
     board.add(content);
-    const notes = [
-      { rect: addPixel(this, board, 124, 206, 8, 4, 0xffeea6), baseY: 206 },
-      { rect: addPixel(this, board, 176, 206, 8, 4, 0xc6ef9f), baseY: 206 },
-      { rect: addPixel(this, board, 228, 206, 8, 4, 0xb8dff3), baseY: 206 },
-    ];
     board.setAlpha(0);
     board.setScale(0.94);
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
     this.worldRoot.add(board);
-    this.taskBoard = { root: board, notes, text: this.taskText };
+    this.taskBoard = { root: board, text: this.taskText };
   }
 
   private clearTaskBoard() {
