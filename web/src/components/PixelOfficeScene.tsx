@@ -388,7 +388,6 @@ export function PixelOfficeScene({
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
         )}
         <button type="button" onClick={() => setTeamListOpen(true)}>团队列表</button>
-        {officeKind !== 'company' && <button type="button" onClick={openTeamChat}>打开聊天</button>}
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
