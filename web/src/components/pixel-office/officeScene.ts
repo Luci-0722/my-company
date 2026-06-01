@@ -224,7 +224,7 @@ export const TASK_BOARD_HIT_PADDING_Y = 22;
 export const TASK_BOARD_WIDTH = 360;
 export const TASK_BOARD_HEIGHT = 360;
 export const TASK_BOARD_DEFAULT_POSITION: OfficePosition = { x: 500, y: 26 };
-export const OFFICE_DOOR_ZONE = { x: 42, y: 84, width: 122, height: 210 };
+export const OFFICE_DOOR_ZONE = { x: 92, y: 205, width: 150, height: 125 };
 export const OFFICE_DOOR_STAY_MS = 600;
 export const EMPLOYEE_PROXIMITY_DISTANCE = 118;
 export const EMPLOYEE_PROXIMITY_COOLDOWN_MS = 9000;
@@ -445,6 +445,13 @@ export function clampOfficePosition(position: OfficePosition, isBoss = false): O
   return {
     x: Phaser.Math.Clamp(Math.round(position.x), isBoss ? 230 : 285, isBoss ? SCENE_WIDTH - 230 : SCENE_WIDTH - 285),
     y: Phaser.Math.Clamp(Math.round(position.y), isBoss ? 300 : 335, isBoss ? SCENE_HEIGHT - 110 : SCENE_HEIGHT - 90),
+  };
+}
+
+export function clampOfficeUserPosition(position: OfficePosition): OfficePosition {
+  return {
+    x: Phaser.Math.Clamp(Math.round(position.x), 92, SCENE_WIDTH - 230),
+    y: Phaser.Math.Clamp(Math.round(position.y), 205, SCENE_HEIGHT - 110),
   };
 }
 
@@ -1336,7 +1343,9 @@ export class OfficeScene extends Phaser.Scene {
         if (actorHasTeamWorkstation(datum)) {
           this.reservedDeskSlots.add(`${existing.homePosition.x}:${existing.homePosition.y}`);
         }
-        const nextPosition = clampOfficePosition({ x: existing.root.x, y: existing.root.y }, datum.isUser);
+        const nextPosition = datum.isUser
+          ? clampOfficeUserPosition({ x: existing.root.x, y: existing.root.y })
+          : clampOfficePosition({ x: existing.root.x, y: existing.root.y });
         existing.root.x = nextPosition.x;
         existing.root.y = nextPosition.y;
         existing.baseY = nextPosition.y;
@@ -1440,13 +1449,13 @@ export class OfficeScene extends Phaser.Scene {
 
   private homePositionForDatum(datum: AgentOfficeDatum, index: number, savedPosition?: OfficePosition) {
     if (datum.officeKind === 'company' && datum.isUser) {
-      return clampOfficePosition(savedPosition ?? COMPANY_OWNER_POSITION, true);
+      return clampOfficeUserPosition(savedPosition ?? COMPANY_OWNER_POSITION);
     }
     if (datum.officeKind === 'company') {
       return clampOfficePosition(savedPosition ?? COMPANY_ASSISTANT_POSITION);
     }
     if (datum.isUser) {
-      return clampOfficePosition(savedPosition ?? OFFICE_USER_PATROL_POSITION, true);
+      return clampOfficeUserPosition(savedPosition ?? OFFICE_USER_PATROL_POSITION);
     }
     return this.nearestDeskSlot(savedPosition ?? slotFor(teamWorkstationIndex(this.agentData, index)), datum.agent.id, index);
   }
@@ -1607,10 +1616,10 @@ export class OfficeScene extends Phaser.Scene {
     const current = { x: actor.root.x, y: actor.root.y };
     const length = Math.hypot(inputX, inputY) || 1;
     const step = USER_CONTROL_SPEED * (delta / 1000);
-    const target = clampOfficePosition({
+    const target = clampOfficeUserPosition({
       x: current.x + (inputX / length) * step,
       y: current.y + (inputY / length) * step,
-    }, true);
+    });
     if (isSameOfficePosition(current, target, 0)) return;
     actor.motionMode = 'strolling';
     this.applyDeskPosture(actor, this.actorIndex(actor));
@@ -2368,10 +2377,14 @@ export class OfficeScene extends Phaser.Scene {
       this.reservedDeskSlots.add(`${homePosition.x}:${homePosition.y}`);
     }
     const currentPosition = position?.currentPosition
-      ? clampOfficePosition(position.currentPosition, datum.isUser)
+      ? datum.isUser
+        ? clampOfficeUserPosition(position.currentPosition)
+        : clampOfficePosition(position.currentPosition)
       : actorUsesSeatedWorkstation(datum)
         ? homePosition
-        : clampOfficePosition(homePosition);
+        : datum.isUser
+          ? clampOfficeUserPosition(homePosition)
+          : clampOfficePosition(homePosition);
     const x = currentPosition.x;
     const y = currentPosition.y;
     const deskRoot = this.add.container(homePosition.x, homePosition.y);
@@ -2433,7 +2446,9 @@ export class OfficeScene extends Phaser.Scene {
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const actor = this.draggedActor;
-      const pointerPosition = clampOfficePosition({ x: world.x, y: world.y }, datum.isUser);
+      const pointerPosition = datum.isUser
+        ? clampOfficeUserPosition({ x: world.x, y: world.y })
+        : clampOfficePosition({ x: world.x, y: world.y });
       dropSlot = actor?.root === root && actorHasTeamWorkstation(datum) ? this.deskSlotAtPosition(pointerPosition, datum.agent.id) : null;
       const nextPosition = dropSlot ?? pointerPosition;
       root.x = nextPosition.x;
@@ -2451,7 +2466,9 @@ export class OfficeScene extends Phaser.Scene {
         actor.dragging = false;
         actor.baseY = root.y;
         if (moved && !actorHasTeamWorkstation(datum)) {
-          actor.homePosition = clampOfficePosition({ x: root.x, y: root.y }, datum.isUser);
+          actor.homePosition = datum.isUser
+            ? clampOfficeUserPosition({ x: root.x, y: root.y })
+            : clampOfficePosition({ x: root.x, y: root.y });
           root.x = actor.homePosition.x;
           root.y = actor.homePosition.y;
           actor.deskRoot.x = actor.homePosition.x;
