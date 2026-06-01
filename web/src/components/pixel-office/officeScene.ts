@@ -2069,6 +2069,10 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     const board = this.add.container(558, 98);
     setExpandedHitArea(board, 218, 116, TASK_BOARD_HIT_PADDING_X, TASK_BOARD_HIT_PADDING_Y);
+    const frame = addRect(this, board, 0, 0, 218, 116, 0xf3e2be, 0x2b2118);
+    const rail = addRect(this, board, 0, 0, 218, 22, 0x2b3547, 0x2b2118);
+    const hoverLine = addRect(this, board, 8, 104, 202, 5, 0xf0b446, 0xf0b446);
+    hoverLine.setAlpha(0);
     board.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => {
       event.stopPropagation();
       this.tweens.add({ targets: board, scaleX: 0.98, scaleY: 0.98, duration: 70, yoyo: true });
@@ -2076,22 +2080,34 @@ export class OfficeScene extends Phaser.Scene {
     });
     board.on('pointerover', () => {
       board.setDepth(10);
-      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, duration: 110, ease: 'Quad.easeOut' });
+      hoverLine.setAlpha(1);
+      frame.setStrokeStyle(3, 0xf0b446, 1);
+      this.tweens.add({ targets: board, scaleX: 1.025, scaleY: 1.025, y: 94, duration: 110, ease: 'Quad.easeOut' });
     });
     board.on('pointerout', () => {
       board.setDepth(1);
-      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
+      hoverLine.setAlpha(0);
+      frame.setStrokeStyle(3, 0x2b2118, 1);
+      this.tweens.add({ targets: board, scaleX: 1, scaleY: 1, y: 98, duration: 110, ease: 'Quad.easeOut' });
     });
-    addLabel(this, board, '今日任务', 14, 12, 17, '#252833');
-    ['需求调研', '方案设计', '开发实现', '测试上线'].forEach((item, index) => {
-      addPixel(this, board, 18, 42 + index * 20, 6, 6, 0x566172);
-      addLabel(this, board, `${index + 1}. ${item}`, 32, 34 + index * 20, 13, '#252833');
+    addPixel(this, board, 12, 7, 8, 8, 0xf0b446);
+    addPixel(this, board, 26, 7, 8, 8, 0x6ea936);
+    addPixel(this, board, 40, 7, 8, 8, 0x6aa8c8);
+    addLabel(this, board, '任务白板', 60, 3, 16, '#fff6df');
+    addLabel(this, board, '点击查看当前目标', 98, 25, 12, '#5a4a38');
+    ['目标', '员工', '验收'].forEach((item, index) => {
+      addRect(this, board, 14 + index * 64, 46, 52, 42, [0xffd36d, 0x9bd47a, 0x72b6d8][index], 0x6d5236);
+      addLabel(this, board, item, 24 + index * 64, 54, 13, '#252833');
+      addPixel(this, board, 24 + index * 64, 75, 28, 4, 0x6d5236);
     });
+    addPixel(this, board, 16, 96, 44, 4, 0x6d5236);
+    addPixel(this, board, 70, 96, 86, 4, 0x6d5236);
     const notes = [
-      addPixel(this, board, 148, 34, 18, 22, 0xffd36d),
-      addPixel(this, board, 176, 56, 18, 22, 0x6fc08e),
-      addPixel(this, board, 166, 78, 18, 22, 0x5da8d9),
+      addPixel(this, board, 20, 46, 10, 5, 0xffeea6),
+      addPixel(this, board, 84, 46, 10, 5, 0xc6ef9f),
+      addPixel(this, board, 148, 46, 10, 5, 0xb8dff3),
     ];
+    rail.setAlpha(0.96);
     board.setAlpha(0);
     board.setScale(0.94);
     this.tweens.add({ targets: board, alpha: 1, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.easeOut' });
@@ -2144,6 +2160,7 @@ export class OfficeScene extends Phaser.Scene {
     setExpandedHitArea(root, visualWidth, visualHeight, AMENITY_HIT_PADDING_X, AMENITY_HIT_PADDING_Y);
     root.setDepth(ACTOR_DEPTH_BASE + position.y + displayHeight);
     root.add(sprite);
+    let hoverBadge: Phaser.GameObjects.Container | undefined;
     let moved = false;
     let downX = position.x;
     let downY = position.y;
@@ -2160,9 +2177,13 @@ export class OfficeScene extends Phaser.Scene {
       }
     });
     root.on('pointerover', () => {
+      hoverBadge?.destroy();
+      hoverBadge = this.drawAmenityBadge(root, catalog);
       this.tweens.add({ targets: root, scaleX: 1.025, scaleY: 1.025, duration: 110, ease: 'Quad.easeOut' });
     });
     root.on('pointerout', () => {
+      hoverBadge?.destroy();
+      hoverBadge = undefined;
       if (moved) return;
       this.tweens.add({ targets: root, scaleX: 1, scaleY: 1, duration: 110, ease: 'Quad.easeOut' });
     });
@@ -2191,6 +2212,18 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.worldRoot.add(root);
     this.amenityObjects.set(amenity.instanceId, root);
+  }
+
+  private drawAmenityBadge(root: Phaser.GameObjects.Container, catalog: OfficeAmenityCatalogItem) {
+    const width = Phaser.Math.Clamp(catalog.label.length * 14 + 34, 86, 128);
+    const badge = this.add.container(root.x + 8, root.y - 34);
+    addRect(this, badge, 0, 0, width, 30, 0xfffbf2, 0x665f58);
+    addLabel(this, badge, catalog.label, 14, 7, 13, '#252833');
+    badge.setDepth(root.depth + 80);
+    badge.setAlpha(0);
+    this.worldRoot?.add(badge);
+    this.tweens.add({ targets: badge, alpha: 1, y: badge.y - 6, duration: 120, ease: 'Quad.easeOut' });
+    return badge;
   }
 
   private pulseAmenity(root: Phaser.GameObjects.Container, amenity: PlacedAmenity, catalog: OfficeAmenityCatalogItem) {
