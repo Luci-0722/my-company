@@ -351,16 +351,25 @@ function ChatTab({
   );
 }
 
-function ChangesTab({ items }: { items: TimelineItem[] }) {
+function fileChangeAgentLabel(agentId: string | undefined, agents: ConversationAgent[]) {
+  const agent = agents.find((item) => item.id === agentId);
+  if (!agent) {
+    return agentId || '员工';
+  }
+  return `${agentLabel(agent)} / ${agentRole(agent)}`;
+}
+
+function ChangesTab({ conversation, items }: { conversation: Conversation | null; items: TimelineItem[] }) {
+  const agents = conversation?.participants || [];
   const fileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
-  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '员工')));
+  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '')));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
   const [diffOnly, setDiffOnly] = useState(false);
   const visibleItems = fileItems.filter((item) => {
     const kind = fileChangeKind(item);
-    if (agentFilter !== 'all' && (item.agentId || '员工') !== agentFilter) return false;
+    if (agentFilter !== 'all' && (item.agentId || '') !== agentFilter) return false;
     if (kindFilter !== 'all' && kind !== kindFilter) return false;
     if (diffOnly && !item.diff) return false;
     return true;
@@ -381,7 +390,7 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
         <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按员工过滤">
           <option value="all">全部员工</option>
           {agentOptions.map((agentId) => (
-            <option key={agentId} value={agentId}>{agentId}</option>
+            <option key={agentId || '__unknown__'} value={agentId}>{fileChangeAgentLabel(agentId, agents)}</option>
           ))}
         </select>
         <select value={kindFilter} onChange={(event) => setKindFilter(event.target.value)} aria-label="按修改类型过滤">
@@ -403,7 +412,7 @@ function ChangesTab({ items }: { items: TimelineItem[] }) {
                 <strong>{item.path}</strong>
                 <span>{item.summary}</span>
               </button>
-              <div className="team-change-agent">{item.agentId || '员工'}</div>
+              <div className="team-change-agent">{fileChangeAgentLabel(item.agentId, agents)}</div>
               <button className="team-change-open" type="button" onClick={() => toggle(item.id)}>{expanded ? '收起' : '查看 diff'}</button>
               {expanded && (
                 <div className="team-change-diff">
@@ -970,7 +979,7 @@ export function TeamHome({
             onSubmit={onSubmit}
           />
         )}
-        {activeTab === 'changes' && <ChangesTab items={items} />}
+        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
       </div>
