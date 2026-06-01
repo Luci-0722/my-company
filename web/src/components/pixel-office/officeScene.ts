@@ -653,24 +653,52 @@ export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: 
 }
 
 type CharacterVisualMetric = {
+  width: number;
+  top: number;
   height: number;
   bottom: number;
 };
 
-const CHARACTER_VISUAL_TARGET: Record<CharacterPose, CharacterVisualMetric> = {
-  standing: { height: 413, bottom: 456 },
-  walking: { height: 365, bottom: 431 },
+type SpriteVisualBounds = {
+  width: number;
+  top: number;
+  bottom: number;
 };
 
+const CHARACTER_VISUAL_TARGET: Record<CharacterPose, CharacterVisualMetric> = {
+  standing: { width: 169, top: 43, height: 413, bottom: 456 },
+  walking: { width: 182, top: 66, height: 365, bottom: 431 },
+};
+
+// 这些数值来自各 PNG 的非透明像素边界，用于避免透明画布放大人物点击区。
 const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
-  'style-01-standing': { height: 413, bottom: 456 },
-  'style-02-standing': { height: 405, bottom: 457 },
-  'style-03-standing': { height: 400, bottom: 451 },
-  'style-04-standing': { height: 385, bottom: 437 },
-  'style-05-standing': { height: 413, bottom: 461 },
-  'style-06-standing': { height: 410, bottom: 456 },
-  'style-07-standing': { height: 389, bottom: 446 },
-  'style-08-standing': { height: 429, bottom: 466 },
+  'style-01-standing': { width: 169, top: 43, height: 413, bottom: 456 },
+  'style-02-standing': { width: 170, top: 52, height: 405, bottom: 457 },
+  'style-03-standing': { width: 154, top: 51, height: 400, bottom: 451 },
+  'style-04-standing': { width: 144, top: 52, height: 385, bottom: 437 },
+  'style-05-standing': { width: 152, top: 48, height: 413, bottom: 461 },
+  'style-06-standing': { width: 171, top: 46, height: 410, bottom: 456 },
+  'style-07-standing': { width: 162, top: 57, height: 389, bottom: 446 },
+  'style-08-standing': { width: 153, top: 37, height: 429, bottom: 466 },
+  'style-01-walking': { width: 182, top: 66, height: 365, bottom: 431 },
+  'style-02-walking': { width: 185, top: 66, height: 365, bottom: 431 },
+  'style-03-walking': { width: 180, top: 66, height: 365, bottom: 431 },
+  'style-04-walking': { width: 185, top: 66, height: 365, bottom: 431 },
+  'style-05-walking': { width: 178, top: 66, height: 365, bottom: 431 },
+  'style-06-walking': { width: 186, top: 66, height: 365, bottom: 431 },
+  'style-07-walking': { width: 189, top: 66, height: 365, bottom: 431 },
+  'style-08-walking': { width: 165, top: 66, height: 365, bottom: 431 },
+};
+
+const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
+  'style-01': { width: 345, top: 79, bottom: 460 },
+  'style-02': { width: 346, top: 93, bottom: 461 },
+  'style-03': { width: 327, top: 96, bottom: 460 },
+  'style-04': { width: 338, top: 77, bottom: 460 },
+  'style-05': { width: 339, top: 55, bottom: 435 },
+  'style-06': { width: 327, top: 66, bottom: 435 },
+  'style-07': { width: 327, top: 67, bottom: 435 },
+  'style-08': { width: 334, top: 65, bottom: 435 },
 };
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
@@ -685,7 +713,39 @@ function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: Cha
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
   const y = targetBottomY - (metric.bottom - originOffset) * scale;
-  return { scale, y };
+  const top = y + (metric.top - originOffset) * scale;
+  const bottom = y + (metric.bottom - originOffset) * scale;
+  return { scale, y, width: metric.width * scale, top, bottom };
+}
+
+function workstationVisualBounds(appearance: string) {
+  return WORKSTATION_VISUAL_BOUNDS[appearance] || WORKSTATION_VISUAL_BOUNDS['style-01'];
+}
+
+function workstationHitBounds(datum: AgentOfficeDatum, index: number) {
+  const appearance = agentAppearance(datum.agent, index);
+  const metric = workstationVisualBounds(appearance);
+  const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
+  const y = 6;
+  return {
+    width: metric.width * CHARACTER_SPRITE_SCALE,
+    top: y + (metric.top - originOffset) * CHARACTER_SPRITE_SCALE,
+    bottom: y + (metric.bottom - originOffset) * CHARACTER_SPRITE_SCALE,
+  };
+}
+
+function applyActorHitArea(root: Phaser.GameObjects.Container, bounds: { width: number; top: number; bottom: number }) {
+  const width = Math.max(1, Math.ceil(bounds.width));
+  const top = Math.floor(bounds.top);
+  const height = Math.max(1, Math.ceil(bounds.bottom - bounds.top));
+  const hitArea = new Phaser.Geom.Rectangle(-width / 2, top, width, height);
+  root.setSize(width, height);
+  if (root.input) {
+    root.input.hitArea = hitArea;
+    root.input.hitAreaCallback = Phaser.Geom.Rectangle.Contains;
+  } else {
+    root.setInteractive(hitArea, Phaser.Geom.Rectangle.Contains);
+  }
 }
 
 export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
@@ -1704,7 +1764,9 @@ export class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser || actor.datum.officeKind === 'company') {
       actor.deskSprite.setVisible(false);
       actor.sprite.setVisible(true);
-      this.applyActorCharacterPose(actor, this.actorCharacterPose(actor));
+      const pose = this.actorCharacterPose(actor);
+      this.applyActorCharacterPose(actor, pose);
+      applyActorHitArea(actor.root, characterSpriteVisual(actor.datum, index, pose));
       return;
     }
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
@@ -1722,7 +1784,11 @@ export class OfficeScene extends Phaser.Scene {
       actor.root.y = actor.deskRoot.y;
       actor.baseY = actor.deskRoot.y;
     }
-    this.applyActorCharacterPose(actor, this.actorCharacterPose(actor));
+    const pose = this.actorCharacterPose(actor);
+    this.applyActorCharacterPose(actor, pose);
+    applyActorHitArea(actor.root, keepDeskLook
+      ? workstationHitBounds(actor.datum, index)
+      : characterSpriteVisual(actor.datum, index, pose));
   }
 
   private actorCharacterPose(actor: AgentActor): CharacterPose {
@@ -1739,6 +1805,9 @@ export class OfficeScene extends Phaser.Scene {
     const visual = characterSpriteVisual(actor.datum, this.actorIndex(actor), pose);
     actor.sprite.setScale(visual.scale);
     actor.sprite.y = visual.y;
+    if (actor.sprite.visible) {
+      applyActorHitArea(actor.root, visual);
+    }
   }
 
   private applyActorDepth(actor: AgentActor, forcedDepth?: number) {
@@ -2171,14 +2240,7 @@ export class OfficeScene extends Phaser.Scene {
     const root = this.add.container(x, y);
     root.setAlpha(animate ? 0 : 1);
     root.setScale(animate ? 0.76 : 1);
-    const isCompanyCharacter = datum.officeKind === 'company' && !datum.isUser;
-    if (isCompanyCharacter) {
-      root.setSize(124, 134);
-      root.setInteractive(new Phaser.Geom.Rectangle(-80, -96, 160, 186), Phaser.Geom.Rectangle.Contains);
-    } else {
-      root.setSize(148, 148);
-      root.setInteractive(new Phaser.Geom.Rectangle(-93, -94, 186, 196), Phaser.Geom.Rectangle.Contains);
-    }
+    applyActorHitArea(root, characterSpriteVisual(datum, index, 'standing'));
     this.input.setDraggable(root);
     let moved = false;
     let downX = 0;
