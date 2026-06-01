@@ -412,6 +412,32 @@ func TestAutoCompactUsesRunContextWindow(t *testing.T) {
 	}
 }
 
+func TestRunUsesContextAssembler(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &captureClient{}
+	runtime := Runtime{
+		LLM:              client,
+		Store:            store,
+		Limits:           Limits{MaxIterations: 1, MaxToolCalls: 1},
+		ContextAssembler: fixedContextAssembler{content: "只使用组装器提供的上下文"},
+	}
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(client.requests))
+	}
+	messages := client.requests[0].Messages
+	if len(messages) != 1 {
+		t.Fatalf("request messages = %d, want 1", len(messages))
+	}
+	if got := messages[0].Content[0].Text; got != "只使用组装器提供的上下文" {
+		t.Fatalf("request message = %q", got)
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1710,6 +1736,27 @@ func (s captureStream) Recv() (llm.Chunk, error) {
 	}
 	s.sent = true
 	return llm.Chunk{Type: llm.ChunkDone}, nil
+}
+
+type fixedContextAssembler struct {
+	content string
+}
+
+func (a fixedContextAssembler) AssembleModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) (ContextAssembly, error) {
+	return ContextAssembly{
+		Messages: []domain.Message{{
+			ID:             "fixed-context",
+			ConversationID: state.Conversation.ID,
+			AgentID:        state.AgentConfig.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(a.content),
+		}},
+		Blocks: []ContextBlock{{
+			Name:         "fixed",
+			Role:         ContextBlockConversation,
+			MessageCount: 1,
+		}},
+	}, nil
 }
 
 type failingThenSuccessClient struct {

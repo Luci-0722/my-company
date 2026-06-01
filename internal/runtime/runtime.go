@@ -91,8 +91,10 @@ type Runtime struct {
 	// AutoCompact 配置模型调用前的自动摘要压缩。
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
-	runConversationIDs  sync.Map
-	runSnapshots        sync.Map
+	// ContextAssembler 负责组装每次模型调用可见的上下文视图。
+	ContextAssembler   ContextAssembler
+	runConversationIDs sync.Map
+	runSnapshots       sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -602,30 +604,18 @@ func firstUsageValue(usage map[string]int64, keys ...string) int64 {
 }
 
 func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) ([]domain.Message, error) {
-	baseMessages, err := r.autoCompactMessages(ctx, state, state.Messages)
+	assembly, err := r.contextAssembler().AssembleModelMessages(ctx, r, state)
 	if err != nil {
 		return nil, err
 	}
-	baseMessages, err = r.microcompactMessages(ctx, state, baseMessages)
-	if err != nil {
-		return nil, err
+	return assembly.Messages, nil
+}
+
+func (r *Runtime) contextAssembler() ContextAssembler {
+	if r != nil && r.ContextAssembler != nil {
+		return r.ContextAssembler
 	}
-	baseMessages = sanitizeToolMessageSequence(baseMessages)
-	systemText := r.systemPrompt(state)
-	if systemText == "" {
-		return baseMessages, nil
-	}
-	messages := make([]domain.Message, 0, len(baseMessages)+1)
-	messages = append(messages, domain.Message{
-		ID:             "system-skills",
-		ConversationID: state.Conversation.ID,
-		AgentID:        state.AgentConfig.ID,
-		Role:           domain.RoleSystem,
-		Content:        textContent(systemText),
-		CreatedAt:      time.Now().UTC(),
-	})
-	messages = append(messages, baseMessages...)
-	return messages, nil
+	return DefaultContextAssembler{}
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
