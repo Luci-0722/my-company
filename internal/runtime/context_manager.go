@@ -46,11 +46,11 @@ func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *R
 // ModelMessages 在每次模型调用前从冻结上下文和 run 内新增消息生成模型可见消息。
 func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
 	baseMessages := runContextMessages(state)
-	baseMessages, err := runtime.autoCompactMessages(ctx, state, baseMessages)
+	baseMessages, err := m.autoCompactMessages(ctx, runtime, state, baseMessages)
 	if err != nil {
 		return nil, err
 	}
-	baseMessages, err = runtime.microcompactMessages(ctx, state, baseMessages)
+	baseMessages, err = m.microcompactMessages(ctx, runtime, state, baseMessages)
 	if err != nil {
 		return nil, err
 	}

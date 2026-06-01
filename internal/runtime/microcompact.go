@@ -40,16 +40,16 @@ type MicrocompactConfig struct {
 	CompressibleTools   []string
 }
 
-func (r *Runtime) microcompactMessages(ctx context.Context, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+func (m DefaultContextManager) microcompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
 	contextWindow := int64(0)
 	if state != nil {
 		contextWindow = state.ContextWindow
 	}
-	config := r.microcompactConfig(contextWindow)
-	if !config.Enabled || r.microcompactDisabled {
+	config := m.microcompactConfig(runtime, contextWindow)
+	if !config.Enabled || runtime.microcompactDisabled {
 		return messages, nil
 	}
-	tokens, err := r.compactionTokenCount(ctx, state, messages)
+	tokens, err := runtime.compactionTokenCount(ctx, state, messages)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (r *Runtime) microcompactMessages(ctx context.Context, state *domain.AgentS
 		return nil, err
 	}
 	if len(ids) == 0 {
-		r.microcompactDisabled = true
+		runtime.microcompactDisabled = true
 		return messages, nil
 	}
 	preTokens := tokens
@@ -76,14 +76,14 @@ func (r *Runtime) microcompactMessages(ctx context.Context, state *domain.AgentS
 	if preTokens > 0 {
 		reduction := float64(preTokens-postTokens) / float64(preTokens)
 		if reduction < config.MinReductionPercent {
-			r.microcompactDisabled = true
+			runtime.microcompactDisabled = true
 		}
 	}
 	return compressed, nil
 }
 
-func (r *Runtime) microcompactConfig(contextWindow int64) MicrocompactConfig {
-	config := r.Microcompact
+func (m DefaultContextManager) microcompactConfig(runtime *Runtime, contextWindow int64) MicrocompactConfig {
+	config := runtime.Microcompact
 	if !config.Enabled {
 		config.Enabled = true
 	}
@@ -91,7 +91,7 @@ func (r *Runtime) microcompactConfig(contextWindow int64) MicrocompactConfig {
 		config.ContextWindow = int(contextWindow)
 	}
 	if config.ContextWindow <= 0 {
-		config.ContextWindow = int(r.ContextWindow)
+		config.ContextWindow = int(runtime.ContextWindow)
 	}
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = defaultMicrocompactContextWindow

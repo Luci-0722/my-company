@@ -30,25 +30,25 @@ type AutoCompactConfig struct {
 	MaxSummaryChars        int
 }
 
-func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
-	config := r.autoCompactConfig(state.ContextWindow)
-	if !config.Enabled || r.autoCompactFailures >= config.MaxConsecutiveFailures {
+func (m DefaultContextManager) autoCompactMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+	config := m.autoCompactConfig(runtime, state.ContextWindow)
+	if !config.Enabled || runtime.autoCompactFailures >= config.MaxConsecutiveFailures {
 		return messages, nil
 	}
-	preTokens, err := r.compactionTokenCount(ctx, state, messages)
+	preTokens, err := runtime.compactionTokenCount(ctx, state, messages)
 	if err != nil {
 		return nil, err
 	}
 	if preTokens < config.threshold() {
 		return messages, nil
 	}
-	if err := r.publish(ctx, domain.EventRuntimeAutoCompactStart, state.Run.ID, map[string]any{}); err != nil {
+	if err := runtime.publish(ctx, domain.EventRuntimeAutoCompactStart, state.Run.ID, map[string]any{}); err != nil {
 		return nil, err
 	}
 	compacted, ok := buildHeuristicCompactMessages(state.Conversation.ID, messages, config)
 	if !ok {
-		r.autoCompactFailures++
-		if err := r.publish(ctx, domain.EventRuntimeAutoCompactFailed, state.Run.ID, map[string]any{}); err != nil {
+		runtime.autoCompactFailures++
+		if err := runtime.publish(ctx, domain.EventRuntimeAutoCompactFailed, state.Run.ID, map[string]any{}); err != nil {
 			return nil, err
 		}
 		return messages, nil
@@ -57,8 +57,8 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 	if err != nil {
 		return nil, err
 	}
-	r.autoCompactFailures = 0
-	if err := r.publish(ctx, domain.EventRuntimeAutoCompactDone, state.Run.ID, map[string]any{
+	runtime.autoCompactFailures = 0
+	if err := runtime.publish(ctx, domain.EventRuntimeAutoCompactDone, state.Run.ID, map[string]any{
 		"strategy":       "heuristic_summary",
 		"pre_tokens":     preTokens,
 		"post_tokens":    postTokens,
@@ -69,13 +69,13 @@ func (r *Runtime) autoCompactMessages(ctx context.Context, state *domain.AgentSt
 	return compacted, nil
 }
 
-func (r *Runtime) autoCompactConfig(contextWindow int64) AutoCompactConfig {
-	config := r.AutoCompact
+func (m DefaultContextManager) autoCompactConfig(runtime *Runtime, contextWindow int64) AutoCompactConfig {
+	config := runtime.AutoCompact
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = int(contextWindow)
 	}
 	if config.ContextWindow <= 0 {
-		config.ContextWindow = int(r.ContextWindow)
+		config.ContextWindow = int(runtime.ContextWindow)
 	}
 	if config.ContextWindow <= 0 {
 		config.ContextWindow = defaultMicrocompactContextWindow

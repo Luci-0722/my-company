@@ -248,7 +248,7 @@ func TestMicrocompactUsesRunContextWindow(t *testing.T) {
 		},
 	}
 	state := &domain.AgentState{ContextWindow: 100}
-	compressed, err := runtime.microcompactMessages(context.Background(), state, messages)
+	compressed, err := (DefaultContextManager{}).microcompactMessages(context.Background(), &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestMicrocompactPrefersTokenLedgerUsage(t *testing.T) {
 	runtime.runSnapshots.Store(state.Run.ID, &runSnapshot{
 		TokenLedger: tokenLedger{InputTokens: 1, ContextWindow: 100, Known: true},
 	})
-	compressed, err := runtime.microcompactMessages(context.Background(), state, messages)
+	compressed, err := (DefaultContextManager{}).microcompactMessages(context.Background(), &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 		ContextWindow:       100,
 		TriggerTokenPercent: 0.01,
 	}}
-	_, err := runtime.microcompactMessages(ctx, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
+	_, err := (DefaultContextManager{}).microcompactMessages(ctx, &runtime, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
 		ID:             domain.NewID("msg"),
 		ConversationID: "conv-1",
 		AgentID:        "main",
@@ -403,7 +403,7 @@ func TestAutoCompactUsesRunContextWindow(t *testing.T) {
 		Run:           domain.Run{ID: "run-1"},
 		ContextWindow: 100,
 	}
-	compacted, err := runtime.autoCompactMessages(ctx, state, messages)
+	compacted, err := (DefaultContextManager{}).autoCompactMessages(ctx, &runtime, state, messages)
 	if err != nil {
 		t.Fatal(err)
 	}
