@@ -225,7 +225,7 @@ export const TASK_BOARD_HIT_PADDING_Y = 22;
 export const TASK_BOARD_WIDTH = 360;
 export const TASK_BOARD_HEIGHT = 360;
 export const TASK_BOARD_DEFAULT_POSITION: OfficePosition = { x: 500, y: 26 };
-export const OFFICE_DOOR_ZONE = { x: 116, y: 205, width: 126, height: 125 };
+export const OFFICE_DOOR_ZONE = { x: 72, y: 214, width: 68, height: 120 };
 export const CHAIRMAN_OFFICE_DOOR_ZONE = { x: 116, y: 252, width: 110, height: 210 };
 export const EMPLOYEE_PROXIMITY_DISTANCE = 118;
 export const EMPLOYEE_PROXIMITY_COOLDOWN_MS = 9000;
@@ -451,7 +451,7 @@ export function clampOfficePosition(position: OfficePosition, isBoss = false): O
 
 export function clampOfficeUserPosition(position: OfficePosition): OfficePosition {
   return {
-    x: Phaser.Math.Clamp(Math.round(position.x), 92, SCENE_WIDTH - 230),
+    x: Phaser.Math.Clamp(Math.round(position.x), 64, SCENE_WIDTH - 230),
     y: Phaser.Math.Clamp(Math.round(position.y), 205, SCENE_HEIGHT - 110),
   };
 }
