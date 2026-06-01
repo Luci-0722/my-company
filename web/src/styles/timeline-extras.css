@@ -548,10 +548,9 @@
   .pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
     grid-template-areas:
       "directory"
-      "agent"
       "chat";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .pixel-office-company-directory {

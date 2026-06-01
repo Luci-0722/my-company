@@ -556,33 +556,35 @@ export function PixelOfficeScene({
                 </div>
               </aside>
             )}
-            <aside className="pixel-office-chat-agent-card" aria-label="当前员工">
-              <div className="pixel-office-chat-agent-window" />
-              <div className="pixel-office-chat-agent-nameplate">
-                <strong>{chatName}</strong>
-                <span>{chatRole}</span>
-                <em>{chatStatus}</em>
-              </div>
-              <img
-                alt={`${chatName} 的形象`}
-                className="pixel-office-chat-agent-sprite"
-                src={chatSpriteSrc}
-              />
-              <dl>
-                <div>
-                  <dt>当前工作</dt>
-                  <dd>{chatWork}</dd>
+            {!companyChatOpen && (
+              <aside className="pixel-office-chat-agent-card" aria-label="当前员工">
+                <div className="pixel-office-chat-agent-window" />
+                <div className="pixel-office-chat-agent-nameplate">
+                  <strong>{chatName}</strong>
+                  <span>{chatRole}</span>
+                  <em>{chatStatus}</em>
                 </div>
-                <div>
-                  <dt>Agent Token</dt>
-                  <dd>{chatTokenText}</dd>
-                </div>
-                <div>
-                  <dt>活动数量</dt>
-                  <dd>{chatActivityText}</dd>
-                </div>
-              </dl>
-            </aside>
+                <img
+                  alt={`${chatName} 的形象`}
+                  className="pixel-office-chat-agent-sprite"
+                  src={chatSpriteSrc}
+                />
+                <dl>
+                  <div>
+                    <dt>当前工作</dt>
+                    <dd>{chatWork}</dd>
+                  </div>
+                  <div>
+                    <dt>Agent Token</dt>
+                    <dd>{chatTokenText}</dd>
+                  </div>
+                  <div>
+                    <dt>活动数量</dt>
+                    <dd>{chatActivityText}</dd>
+                  </div>
+                </dl>
+              </aside>
+            )}
             <section className="pixel-office-chat-panel" aria-label="员工聊天记录">
               {chatPanel}
             </section>

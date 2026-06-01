@@ -457,8 +457,8 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
-  grid-template-areas: "directory agent chat";
-  grid-template-columns: minmax(240px, 300px) minmax(260px, 330px) minmax(0, 1fr);
+  grid-template-areas: "directory chat";
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
 }
 
 .pixel-office-chat-agent-card {
@@ -486,6 +486,21 @@ button.composer-stop:not(:disabled):hover {
 .pixel-office-chat-panel .file-card,
 .pixel-office-chat-panel .self-review-card {
   width: min(900px, 92%);
+}
+
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message {
+  max-width: 1180px;
+}
+
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message.user {
+  width: min(980px, 78%);
+}
+
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message.assistant,
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .tool-card,
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .file-card,
+.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .self-review-card {
+  width: min(1180px, 94%);
 }
 
 .pixel-office-chat-panel .composer {
