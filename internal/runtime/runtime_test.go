@@ -353,15 +353,38 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	}
 }
 
-func TestMarkdownMemoryAgentUsesOnlyReadWriteEditToolsAndPrompt(t *testing.T) {
+func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	ctx := context.Background()
-	client := &captureClient{}
-	agent := DefaultMarkdownMemoryAgent{LLM: client, Model: "memory-model"}
-	_, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
-		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/workspace"},
-		AgentConfig:   domain.AgentConfig{ID: "main"},
+	workspace := t.TempDir()
+	client := &scriptedClient{streams: [][]llm.Chunk{
+		{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+				ID:   "call-write",
+				Name: "write",
+				Arguments: map[string]any{
+					"file_path": "memory/index.md",
+					"content":   "# 记忆索引\n\n- 已整理旧上下文\n",
+				},
+			}},
+			{Type: llm.ChunkDone},
+		},
+		{
+			{Type: llm.ChunkText, Text: "## 当前头脑\n- 已整理旧上下文。"},
+			{Type: llm.ChunkDone},
+		},
+	}}
+	parent := &Runtime{
+		LLM:                    client,
+		Store:                  store.NewMemoryStore(),
+		DefaultModel:           "memory-model",
+		DefaultReasoningEffort: "low",
+	}
+	agent := RuntimeBackedMemoryAgent{Runtime: parent}
+	result, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
+		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: workspace},
+		AgentConfig:   domain.AgentConfig{ID: "main", Name: "负责人", ModelName: "memory-model"},
 		Run:           domain.Run{ID: "run-1"},
-		WorkspacePath: "/workspace",
+		WorkspacePath: workspace,
 		Messages: []domain.Message{{
 			ID:      "msg-user",
 			Role:    domain.RoleUser,
@@ -371,8 +394,18 @@ func TestMarkdownMemoryAgentUsesOnlyReadWriteEditToolsAndPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OrganizeMemory() error = %v", err)
 	}
-	if len(client.requests) != 1 {
-		t.Fatalf("memory llm requests = %d, want 1", len(client.requests))
+	if strings.TrimSpace(result.CurrentMind) != "## 当前头脑\n- 已整理旧上下文。" {
+		t.Fatalf("CurrentMind = %q", result.CurrentMind)
+	}
+	written, err := os.ReadFile(filepath.Join(workspace, "memory", "index.md"))
+	if err != nil {
+		t.Fatalf("memory index not written through runtime tool: %v", err)
+	}
+	if !strings.Contains(string(written), "已整理旧上下文") {
+		t.Fatalf("memory index content = %q", string(written))
+	}
+	if len(client.requests) != 2 {
+		t.Fatalf("memory llm requests = %d, want 2", len(client.requests))
 	}
 	req := client.requests[0]
 	if req.Model != "memory-model" {
@@ -388,6 +421,9 @@ func TestMarkdownMemoryAgentUsesOnlyReadWriteEditToolsAndPrompt(t *testing.T) {
 	prompt := req.Messages[0].Content[0].Text
 	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") {
 		t.Fatalf("memory agent prompt = %q", prompt)
+	}
+	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") {
+		t.Fatalf("memory agent input = %q", req.Messages[1].Content[0].Text)
 	}
 }
 

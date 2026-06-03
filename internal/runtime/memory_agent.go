@@ -3,12 +3,13 @@ package runtime
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
+	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
-	"nocode_go/internal/llm"
+	"nocode_go/internal/events"
+	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
 
@@ -36,12 +37,13 @@ type MemoryAgentResult struct {
 	CurrentMind string
 }
 
-// DefaultMarkdownMemoryAgent 使用模型和 read/write/edit 工具维护 Markdown 记忆书。
-type DefaultMarkdownMemoryAgent struct {
-	LLM           llm.Client
-	Model         string
-	Tools         tools.Registry
-	MaxIterations int
+// RuntimeBackedMemoryAgent 复用现有 Runtime 为员工派生一个记忆管理员 Agent。
+type RuntimeBackedMemoryAgent struct {
+	Runtime         *Runtime
+	Model           string
+	ReasoningEffort string
+	MaxIterations   int
+	MaxToolCalls    int
 }
 
 // MemoryAgentCompactConfig 配置模型调用前的 Memory Agent 整理。
@@ -98,128 +100,65 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 	return out, nil
 }
 
-// OrganizeMemory 调用 Memory Agent 整理旧上下文。
-func (a DefaultMarkdownMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
-	if a.LLM == nil {
+// OrganizeMemory 调用员工配套的记忆管理员 Agent 整理旧上下文。
+func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+	parent := a.Runtime
+	if parent == nil || parent.LLM == nil {
 		return MemoryAgentResult{}, nil
 	}
+	memoryStore := store.NewMemoryStore()
+	if parent.Store != nil {
+		if settings, err := parent.Store.GetSettings(ctx); err == nil {
+			_ = memoryStore.SaveSettings(ctx, settings)
+		}
+	}
+	conversation := request.Conversation
+	if conversation.ID == "" {
+		conversation.ID = domain.NewID("conv")
+	}
+	if conversation.WorkspacePath == "" {
+		conversation.WorkspacePath = request.WorkspacePath
+	}
+	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
+		return MemoryAgentResult{}, err
+	}
+	memoryConfig := a.memoryAgentConfig(request.AgentConfig)
+	userMessageID := domain.NewID("msg")
 	messages := []domain.Message{
 		{
-			ID:      "memory-agent-system",
-			Role:    domain.RoleSystem,
-			Content: textContent(markdownMemoryAgentPrompt()),
-		},
-		{
-			ID:      "memory-agent-user",
-			Role:    domain.RoleUser,
-			Content: textContent(renderMemoryAgentInput(request)),
+			ID:             userMessageID,
+			ConversationID: conversation.ID,
+			AgentID:        memoryConfig.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(renderMemoryAgentInput(request)),
+			CreatedAt:      time.Now().UTC(),
 		},
 	}
-	toolRegistry := a.toolRegistry()
-	maxIterations := a.MaxIterations
-	if maxIterations <= 0 {
-		maxIterations = 2
+	childRuntime := &Runtime{
+		LLM:                    parent.LLM,
+		Tools:                  tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{}),
+		Store:                  memoryStore,
+		Events:                 events.NewMemoryBus(),
+		EventLog:               memoryStore,
+		DefaultModel:           parent.DefaultModel,
+		DefaultReasoningEffort: parent.DefaultReasoningEffort,
+		ContextWindow:          parent.ContextWindow,
+		Limits: Limits{
+			MaxIterations: firstPositive(a.MaxIterations, 3),
+			MaxToolCalls:  firstPositive(a.MaxToolCalls, 8),
+			Timeout:       parent.Limits.Timeout,
+		},
 	}
-	lastText := ""
-	for iteration := 0; iteration < maxIterations; iteration++ {
-		text, calls, err := a.runMemoryAgentTurn(ctx, messages, toolRegistry)
-		if err != nil {
-			return MemoryAgentResult{}, err
-		}
-		if len(calls) == 0 {
-			return MemoryAgentResult{CurrentMind: strings.TrimSpace(text)}, nil
-		}
-		lastText = text
-		messages = append(messages, domain.Message{
-			ID:        domain.NewID("msg"),
-			Role:      domain.RoleAssistant,
-			Content:   textContent(text),
-			ToolCalls: calls,
-		})
-		for _, call := range calls {
-			result := a.executeMemoryAgentTool(ctx, request, toolRegistry, call)
-			messages = append(messages, domain.Message{
-				ID:         domain.NewID("msg"),
-				Role:       domain.RoleTool,
-				Content:    textContent(result.Content),
-				ToolResult: &result,
-			})
-		}
-	}
-	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastText)}, nil
-}
-
-func (a DefaultMarkdownMemoryAgent) toolRegistry() tools.Registry {
-	if a.Tools != nil {
-		return a.Tools
-	}
-	return tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{})
-}
-
-func (a DefaultMarkdownMemoryAgent) runMemoryAgentTurn(ctx context.Context, messages []domain.Message, registry tools.Registry) (string, []domain.ToolCall, error) {
-	stream, err := a.LLM.Stream(ctx, llm.Request{
-		Model:    a.Model,
-		Messages: messages,
-		Tools:    memoryAgentToolSpecs(registry),
+	memoryRunnerAgent := agent.New(childRuntime, conversation, memoryConfig, messages)
+	run, err := memoryRunnerAgent.Run(ctx, agent.RunInput{
+		RunID:              domain.NewID("run"),
+		UserMessageID:      userMessageID,
+		ToolPermissionMode: ToolPermissionFullAccess,
 	})
 	if err != nil {
-		return "", nil, err
+		return MemoryAgentResult{}, err
 	}
-	defer stream.Close()
-	var text strings.Builder
-	var calls []domain.ToolCall
-	for {
-		chunk, err := stream.Recv()
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			return "", nil, err
-		}
-		switch chunk.Type {
-		case llm.ChunkText:
-			text.WriteString(chunk.Text)
-		case llm.ChunkToolCall:
-			if chunk.ToolCall != nil {
-				calls = append(calls, *chunk.ToolCall)
-			}
-		case llm.ChunkDone:
-			return text.String(), calls, nil
-		}
-	}
-	return text.String(), calls, nil
-}
-
-func memoryAgentToolSpecs(registry tools.Registry) []llm.ToolSpec {
-	names := map[string]bool{"read": true, "write": true, "edit": true}
-	specs := make([]tools.Spec, 0, 3)
-	for _, spec := range registry.List() {
-		if names[spec.Name] {
-			specs = append(specs, spec)
-		}
-	}
-	return llmToolSpecs(specs)
-}
-
-func (a DefaultMarkdownMemoryAgent) executeMemoryAgentTool(ctx context.Context, request MemoryAgentRequest, registry tools.Registry, call domain.ToolCall) domain.ToolResult {
-	tool, ok := registry.Get(call.Name)
-	if !ok {
-		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: fmt.Sprintf("工具 %q 未注册", call.Name), IsError: true}
-	}
-	if call.Name != "read" && call.Name != "write" && call.Name != "edit" {
-		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: fmt.Sprintf("Memory Agent 不能调用工具 %q", call.Name), IsError: true}
-	}
-	result, err := tool.Execute(ctx, tools.Execution{
-		Call:          call,
-		Conversation:  request.Conversation,
-		AgentConfig:   request.AgentConfig,
-		WorkspacePath: request.WorkspacePath,
-		RunID:         request.Run.ID,
-	})
-	if err != nil {
-		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: err.Error(), IsError: true}
-	}
-	return result
+	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
 }
 
 func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime, contextWindow int64) MemoryAgentCompactConfig {
@@ -240,6 +179,63 @@ func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime, contextWin
 		config.KeepRecentTools = defaultMemoryAgentKeepRecentTools
 	}
 	return config
+}
+
+func (a RuntimeBackedMemoryAgent) memoryAgentConfig(employee domain.AgentConfig) domain.AgentConfig {
+	agentID := strings.TrimSpace(employee.ID)
+	if agentID == "" {
+		agentID = "agent"
+	}
+	name := strings.TrimSpace(employee.Name)
+	if name == "" {
+		name = agentID
+	}
+	return domain.AgentConfig{
+		ID:              agentID + "-memory-manager",
+		Name:            name + "的记忆管理员",
+		Description:     "负责整理该员工的 Markdown 记忆书。",
+		Enabled:         true,
+		SystemPrompt:    markdownMemoryAgentPrompt(),
+		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit"}},
+		ModelName:       firstNonEmpty(a.Model, employee.ModelName),
+		ReasoningEffort: firstNonEmpty(a.ReasoningEffort, employee.ReasoningEffort),
+	}
+}
+
+func lastAssistantText(ctx context.Context, store store.Store, conversationID domain.ID, agentID string, runID domain.ID) string {
+	if store == nil {
+		return ""
+	}
+	messages, err := store.ListMessages(ctx, conversationID)
+	if err != nil {
+		return ""
+	}
+	for index := len(messages) - 1; index >= 0; index-- {
+		message := messages[index]
+		if message.Role != domain.RoleAssistant || message.AgentID != agentID || message.RunID != runID {
+			continue
+		}
+		return messagePlainText(message)
+	}
+	return ""
+}
+
+func firstPositive(values ...int) int {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func splitMessagesBeforeRecentTools(ctx context.Context, messages []domain.Message, keepRecentTools int) ([]domain.Message, []domain.Message) {

@@ -57,10 +57,6 @@ func main() {
 		DefaultModel:           defaultModel(settings.Model, cfg.DefaultModel),
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
-		MemoryAgent: runtime.DefaultMarkdownMemoryAgent{
-			LLM:   model,
-			Model: defaultModel(settings.Model, cfg.DefaultModel),
-		},
 		MemoryAgentCompact: runtime.MemoryAgentCompactConfig{
 			Enabled:             true,
 			TriggerTokenPercent: 0.50,
@@ -72,6 +68,7 @@ func main() {
 			Timeout:       cfg.RunTimeout,
 		},
 	}
+	rt.MemoryAgent = runtime.RuntimeBackedMemoryAgent{Runtime: rt}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetStaticFiles(web.Files())
