@@ -369,41 +369,6 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 	return tx.Commit()
 }
 
-func (s *SQLiteStore) ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if _, err := s.GetConversation(ctx, conversationID); err != nil {
-		return err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, conversationID); err != nil {
-		return err
-	}
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for _, message := range messages {
-		value, err := marshalJSON(message)
-		if err != nil {
-			return err
-		}
-		if _, err := stmt.ExecContext(ctx, message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
-			return err
-		}
-		if err := archiveRawMemoryMessage(ctx, tx, message, value); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 func archiveRawMemoryMessage(ctx context.Context, tx *sql.Tx, message domain.Message, value string) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO raw_memory_messages(id, conversation_id, agent_id, role, run_id, value_json, archived_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(time.Now().UTC()), timeString(message.CreatedAt))

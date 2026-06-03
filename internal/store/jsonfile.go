@@ -255,20 +255,6 @@ func (s *JSONFileStore) AddMessage(ctx context.Context, message domain.Message) 
 	return s.saveConversationLocked(message.ConversationID)
 }
 
-// ReplaceMessages 用修复后的完整消息列表覆盖会话记录。
-func (s *JSONFileStore) ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.state.Conversations[conversationID]; !ok {
-		return ErrNotFound
-	}
-	s.state.Messages[conversationID] = append([]domain.Message(nil), messages...)
-	return s.saveConversationLocked(conversationID)
-}
-
 // ListMessages 按写入顺序返回某个会话的消息。
 func (s *JSONFileStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
 	if err := ctx.Err(); err != nil {
