@@ -347,7 +347,7 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	if len(compacted) != 4 {
 		t.Fatalf("compacted messages = %d, want memory message + recent 3", len(compacted))
 	}
-	if compacted[0].Role != domain.RoleSystem || !strings.Contains(compacted[0].Content[0].Text, "当前头脑") {
+	if compacted[0].Role != domain.RoleUser || !strings.Contains(compacted[0].Content[0].Text, "<memory>") || !strings.Contains(compacted[0].Content[0].Text, "</memory>") {
 		t.Fatalf("memory agent context message = %#v", compacted[0])
 	}
 	if compacted[1].ToolResult == nil || compacted[1].ToolResult.ToolCallID != "tool-2" {

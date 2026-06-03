@@ -84,8 +84,8 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 		ID:             domain.NewID("msg"),
 		ConversationID: state.Conversation.ID,
 		AgentID:        state.AgentConfig.ID,
-		Role:           domain.RoleSystem,
-		Content:        textContent("员工当前头脑：\n" + currentMind),
+		Role:           domain.RoleUser,
+		Content:        textContent("<memory>\n员工当前头脑：\n" + currentMind + "\n</memory>"),
 		CreatedAt:      time.Now().UTC(),
 	})
 	out = append(out, recent...)
