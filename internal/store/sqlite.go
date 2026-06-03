@@ -92,6 +92,16 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS raw_memory_messages (
+			id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			run_id TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			archived_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS runs (
 			id TEXT PRIMARY KEY,
 			conversation_id TEXT NOT NULL,
@@ -120,6 +130,8 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_conversation_created ON raw_memory_messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_agent_created ON raw_memory_messages(agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
@@ -342,9 +354,19 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
+		return err
+	}
+	if err := archiveRawMemoryMessage(ctx, tx, message, value); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) ReplaceMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) error {
@@ -375,8 +397,17 @@ func (s *SQLiteStore) ReplaceMessages(ctx context.Context, conversationID domain
 		if _, err := stmt.ExecContext(ctx, message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
 			return err
 		}
+		if err := archiveRawMemoryMessage(ctx, tx, message, value); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
+}
+
+func archiveRawMemoryMessage(ctx context.Context, tx *sql.Tx, message domain.Message, value string) error {
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO raw_memory_messages(id, conversation_id, agent_id, role, run_id, value_json, archived_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(time.Now().UTC()), timeString(message.CreatedAt))
+	return err
 }
 
 func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
@@ -384,6 +415,31 @@ func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM messages WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var messages []domain.Message
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var message domain.Message
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+// ListRawMemoryMessages 返回 SQLite 中不可覆盖的原始消息归档。
+func (s *SQLiteStore) ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM raw_memory_messages WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
 	if err != nil {
 		return nil, err
 	}

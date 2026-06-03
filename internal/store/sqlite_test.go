@@ -179,6 +179,60 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreArchivesRawMessagesImmutably(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            "conv-raw",
+		Title:         "Raw Archive",
+		WorkspacePath: "/tmp/raw-archive",
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	original := domain.Message{
+		ID:             "msg-raw",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "原始消息内容"}},
+		CreatedAt:      now,
+	}
+	if err := store.AddMessage(ctx, original); err != nil {
+		t.Fatalf("AddMessage(original) error = %v", err)
+	}
+	archive, err := store.ListRawMemoryMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListRawMemoryMessages() error = %v", err)
+	}
+	if len(archive) != 1 || archive[0].Content[0].Text != "原始消息内容" {
+		t.Fatalf("archive after original = %#v", archive)
+	}
+	if _, err := store.db.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, original.ID); err != nil {
+		t.Fatalf("delete live message: %v", err)
+	}
+	overwritten := original
+	overwritten.Content = []domain.ContentBlock{{Type: domain.ContentText, Text: "覆盖后的内容"}}
+	if err := store.AddMessage(ctx, overwritten); err != nil {
+		t.Fatalf("AddMessage(overwritten) error = %v", err)
+	}
+	archive, err = store.ListRawMemoryMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListRawMemoryMessages() error = %v", err)
+	}
+	if len(archive) != 1 || archive[0].Content[0].Text != "原始消息内容" {
+		t.Fatalf("raw archive should keep first content, got %#v", archive)
+	}
+}
+
 func TestSQLiteStoreAppendsConversationEventBeforeRunExists(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
