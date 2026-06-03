@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -127,7 +126,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	}
 	childRuntime := &Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  memoryAgentToolRegistry(),
+		Tools:                  tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{}),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -150,53 +149,6 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		return MemoryAgentResult{}, err
 	}
 	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
-}
-
-func memoryAgentToolRegistry() tools.Registry {
-	return tools.NewStaticRegistry(
-		memoryScopedTool{inner: tools.ReadTool{}},
-		memoryScopedTool{inner: tools.WriteTool{}},
-		memoryScopedTool{inner: tools.EditTool{}},
-	)
-}
-
-type memoryScopedTool struct {
-	inner tools.Tool
-}
-
-func (t memoryScopedTool) Spec() tools.Spec {
-	spec := t.inner.Spec()
-	spec.Description = spec.Description + " 记忆管理员只能访问 memory/ 目录下的文件。"
-	return spec
-}
-
-func (t memoryScopedTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
-	if !isMemoryFilePath(stringToolArgument(exec.Call.Arguments, "file_path")) {
-		return domain.ToolResult{
-			ToolCallID: exec.Call.ID,
-			Name:       exec.Call.Name,
-			Content:    "记忆管理员只能访问 memory/ 目录下的文件",
-			IsError:    true,
-		}, nil
-	}
-	return t.inner.Execute(ctx, exec)
-}
-
-func isMemoryFilePath(value string) bool {
-	normalized := strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
-	clean := path.Clean(normalized)
-	return clean != "." && strings.HasPrefix(clean, "memory/")
-}
-
-func stringToolArgument(arguments map[string]any, key string) string {
-	value, ok := arguments[key]
-	if !ok || value == nil {
-		return ""
-	}
-	if text, ok := value.(string); ok {
-		return text
-	}
-	return fmt.Sprint(value)
 }
 
 func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {

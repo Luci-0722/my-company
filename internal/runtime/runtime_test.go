@@ -362,14 +362,6 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	client := &scriptedClient{streams: [][]llm.Chunk{
 		{
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-				ID:   "call-outside-write",
-				Name: "write",
-				Arguments: map[string]any{
-					"file_path": "outside.md",
-					"content":   "不应写入",
-				},
-			}},
-			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:   "call-write",
 				Name: "write",
 				Arguments: map[string]any{
@@ -417,9 +409,6 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(workspace, "memory", "index.md")); !os.IsNotExist(err) {
 		t.Fatalf("memory should not be written into project workspace, stat error = %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(memoryHome, "conversations", "conv-1", "agents", "main", "outside.md")); !os.IsNotExist(err) {
-		t.Fatalf("memory agent should not write outside memory directory, stat error = %v", err)
 	}
 	if len(client.requests) != 2 {
 		t.Fatalf("memory llm requests = %d, want 2", len(client.requests))
