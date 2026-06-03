@@ -358,8 +358,17 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()
+	memoryHome := t.TempDir()
 	client := &scriptedClient{streams: [][]llm.Chunk{
 		{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+				ID:   "call-outside-write",
+				Name: "write",
+				Arguments: map[string]any{
+					"file_path": "outside.md",
+					"content":   "不应写入",
+				},
+			}},
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:   "call-write",
 				Name: "write",
@@ -381,7 +390,7 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 		DefaultModel:           "memory-model",
 		DefaultReasoningEffort: "low",
 	}
-	agent := RuntimeBackedMemoryAgent{Runtime: parent}
+	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
 	result, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
 		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: workspace},
 		AgentConfig:   domain.AgentConfig{ID: "main", Name: "负责人", ModelName: "memory-model"},
@@ -399,12 +408,18 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	if strings.TrimSpace(result.CurrentMind) != "## 当前头脑\n- 已整理旧上下文。" {
 		t.Fatalf("CurrentMind = %q", result.CurrentMind)
 	}
-	written, err := os.ReadFile(filepath.Join(workspace, "memory", "index.md"))
+	written, err := os.ReadFile(filepath.Join(memoryHome, "conversations", "conv-1", "agents", "main", "memory", "index.md"))
 	if err != nil {
 		t.Fatalf("memory index not written through runtime tool: %v", err)
 	}
 	if !strings.Contains(string(written), "已整理旧上下文") {
 		t.Fatalf("memory index content = %q", string(written))
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "memory", "index.md")); !os.IsNotExist(err) {
+		t.Fatalf("memory should not be written into project workspace, stat error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(memoryHome, "conversations", "conv-1", "agents", "main", "outside.md")); !os.IsNotExist(err) {
+		t.Fatalf("memory agent should not write outside memory directory, stat error = %v", err)
 	}
 	if len(client.requests) != 2 {
 		t.Fatalf("memory llm requests = %d, want 2", len(client.requests))

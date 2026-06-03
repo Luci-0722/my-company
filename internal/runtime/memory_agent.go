@@ -3,6 +3,10 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -37,6 +41,7 @@ type MemoryAgentResult struct {
 // RuntimeBackedMemoryAgent 复用现有 Runtime 为员工派生一个记忆管理员 Agent。
 type RuntimeBackedMemoryAgent struct {
 	Runtime         *Runtime
+	MemoryRootPath  string
 	Model           string
 	ReasoningEffort string
 	MaxIterations   int
@@ -104,9 +109,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	if conversation.ID == "" {
 		conversation.ID = domain.NewID("conv")
 	}
-	if conversation.WorkspacePath == "" {
-		conversation.WorkspacePath = request.WorkspacePath
-	}
+	conversation.WorkspacePath = a.memoryWorkspacePath(request)
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
 		return MemoryAgentResult{}, err
 	}
@@ -124,7 +127,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	}
 	childRuntime := &Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{}),
+		Tools:                  memoryAgentToolRegistry(),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -147,6 +150,82 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		return MemoryAgentResult{}, err
 	}
 	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
+}
+
+func memoryAgentToolRegistry() tools.Registry {
+	return tools.NewStaticRegistry(
+		memoryScopedTool{inner: tools.ReadTool{}},
+		memoryScopedTool{inner: tools.WriteTool{}},
+		memoryScopedTool{inner: tools.EditTool{}},
+	)
+}
+
+type memoryScopedTool struct {
+	inner tools.Tool
+}
+
+func (t memoryScopedTool) Spec() tools.Spec {
+	spec := t.inner.Spec()
+	spec.Description = spec.Description + " 记忆管理员只能访问 memory/ 目录下的文件。"
+	return spec
+}
+
+func (t memoryScopedTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	if !isMemoryFilePath(stringToolArgument(exec.Call.Arguments, "file_path")) {
+		return domain.ToolResult{
+			ToolCallID: exec.Call.ID,
+			Name:       exec.Call.Name,
+			Content:    "记忆管理员只能访问 memory/ 目录下的文件",
+			IsError:    true,
+		}, nil
+	}
+	return t.inner.Execute(ctx, exec)
+}
+
+func isMemoryFilePath(value string) bool {
+	normalized := strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
+	clean := path.Clean(normalized)
+	return clean != "." && strings.HasPrefix(clean, "memory/")
+}
+
+func stringToolArgument(arguments map[string]any, key string) string {
+	value, ok := arguments[key]
+	if !ok || value == nil {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return fmt.Sprint(value)
+}
+
+func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {
+	root := strings.TrimSpace(a.MemoryRootPath)
+	if root == "" {
+		root = defaultNocodeHomePath()
+	}
+	conversationID := safeMemoryPathSegment(string(request.Conversation.ID), "conversation")
+	agentID := safeMemoryPathSegment(request.AgentConfig.ID, "agent")
+	return filepath.Join(root, "conversations", conversationID, "agents", agentID)
+}
+
+func defaultNocodeHomePath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return ".nocode"
+	}
+	return filepath.Join(home, ".nocode")
+}
+
+var unsafeMemoryPathChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+func safeMemoryPathSegment(value string, fallback string) string {
+	segment := unsafeMemoryPathChars.ReplaceAllString(strings.TrimSpace(value), "_")
+	segment = strings.Trim(segment, "._-")
+	if segment == "" {
+		return fallback
+	}
+	return segment
 }
 
 func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime) MemoryAgentCompactConfig {
@@ -258,6 +337,7 @@ func markdownMemoryAgentPrompt() string {
 		"- 不要为了整洁而丢失重要证据链。",
 		"",
 		"工具使用规则：",
+		"- Markdown 记忆书固定存放在当前记忆工作区的 memory/ 目录下。",
 		"- 修改任何页面前，必须先 read 对应页面。",
 		"- 如果不知道该改哪页，先 read memory/index.md。",
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
