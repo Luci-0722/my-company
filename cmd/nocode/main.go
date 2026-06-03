@@ -58,9 +58,13 @@ func main() {
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
 		MemoryAgentCompact: runtime.MemoryAgentCompactConfig{
-			Enabled:             true,
-			TriggerTokenPercent: 0.50,
-			KeepRecentTools:     10,
+			Enabled:         true,
+			KeepRecentTools: 10,
+		},
+		ContextManager: runtime.DefaultContextManager{
+			Compression: runtime.ContextCompressionConfig{
+				TriggerTokenPercent: 0.50,
+			},
 		},
 		Limits: runtime.Limits{
 			MaxIterations: cfg.MaxIterations,

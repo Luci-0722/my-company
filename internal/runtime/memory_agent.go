@@ -13,10 +13,7 @@ import (
 	"nocode_go/internal/tools"
 )
 
-const (
-	defaultMemoryAgentTriggerPercent  = 0.50
-	defaultMemoryAgentKeepRecentTools = 10
-)
+const defaultMemoryAgentKeepRecentTools = 10
 
 // MemoryAgent 负责把旧上下文整理进员工当前头脑和 Markdown 记忆书。
 type MemoryAgent interface {
@@ -48,25 +45,16 @@ type RuntimeBackedMemoryAgent struct {
 
 // MemoryAgentCompactConfig 配置模型调用前的 Memory Agent 整理。
 type MemoryAgentCompactConfig struct {
-	Enabled             bool
-	ContextWindow       int
-	TriggerTokenPercent float64
-	KeepRecentTools     int
+	Enabled         bool
+	KeepRecentTools int
 }
 
 func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
 	if runtime == nil || runtime.MemoryAgent == nil || state == nil {
 		return messages, nil
 	}
-	config := c.memoryAgentConfig(runtime, state.ContextWindow)
+	config := c.memoryAgentConfig(runtime)
 	if !config.Enabled {
-		return messages, nil
-	}
-	tokens, err := runtime.compactionTokenCount(ctx, state, messages)
-	if err != nil {
-		return nil, err
-	}
-	if tokens < int(float64(config.ContextWindow)*config.TriggerTokenPercent) {
 		return messages, nil
 	}
 	older, recent := splitMessagesBeforeRecentTools(ctx, messages, config.KeepRecentTools)
@@ -161,20 +149,8 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
 }
 
-func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime, contextWindow int64) MemoryAgentCompactConfig {
+func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime) MemoryAgentCompactConfig {
 	config := runtime.MemoryAgentCompact
-	if config.ContextWindow <= 0 {
-		config.ContextWindow = int(contextWindow)
-	}
-	if config.ContextWindow <= 0 {
-		config.ContextWindow = int(runtime.ContextWindow)
-	}
-	if config.ContextWindow <= 0 {
-		config.ContextWindow = defaultMicrocompactContextWindow
-	}
-	if config.TriggerTokenPercent <= 0 {
-		config.TriggerTokenPercent = defaultMemoryAgentTriggerPercent
-	}
 	if config.KeepRecentTools <= 0 {
 		config.KeepRecentTools = defaultMemoryAgentKeepRecentTools
 	}

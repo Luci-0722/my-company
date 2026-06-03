@@ -178,6 +178,10 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 		LLM:    client,
 		Store:  store,
 		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+		ContextManager: DefaultContextManager{Compression: ContextCompressionConfig{
+			ContextWindow:       100,
+			TriggerTokenPercent: 0.01,
+		}},
 		Microcompact: MicrocompactConfig{
 			Enabled:             true,
 			ContextWindow:       100,
@@ -320,10 +324,8 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	runtime := Runtime{
 		MemoryAgent: agent,
 		MemoryAgentCompact: MemoryAgentCompactConfig{
-			Enabled:             true,
-			ContextWindow:       100,
-			TriggerTokenPercent: 0.5,
-			KeepRecentTools:     2,
+			Enabled:         true,
+			KeepRecentTools: 2,
 		},
 	}
 	state := &domain.AgentState{
@@ -471,6 +473,10 @@ func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 		Store:  store,
 		Events: bus,
 		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
+		ContextManager: DefaultContextManager{Compression: ContextCompressionConfig{
+			ContextWindow:       100,
+			TriggerTokenPercent: 0.01,
+		}},
 		AutoCompact: AutoCompactConfig{
 			Enabled:              true,
 			ContextWindow:        100,
@@ -662,7 +668,10 @@ func TestRunUsesContextManager(t *testing.T) {
 func TestDefaultContextManagerUsesContextCompressor(t *testing.T) {
 	ctx := context.Background()
 	compressor := &fixedContextCompressor{content: "compressor 提供的上下文"}
-	manager := DefaultContextManager{Compressor: compressor}
+	manager := DefaultContextManager{
+		Compressor:  compressor,
+		Compression: ContextCompressionConfig{ContextWindow: 100, TriggerTokenPercent: 0.01},
+	}
 	runtime := Runtime{}
 	state := &domain.AgentState{
 		Conversation: domain.Conversation{ID: "conv-1"},
@@ -686,6 +695,40 @@ func TestDefaultContextManagerUsesContextCompressor(t *testing.T) {
 		t.Fatalf("compressor calls = %d, want 1", compressor.calls)
 	}
 	if len(messages) != 1 || messages[0].Content[0].Text != "compressor 提供的上下文" {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
+func TestDefaultContextManagerSkipsCompressorBelowThreshold(t *testing.T) {
+	ctx := context.Background()
+	compressor := &fixedContextCompressor{content: "compressor 提供的上下文"}
+	manager := DefaultContextManager{
+		Compressor:  compressor,
+		Compression: ContextCompressionConfig{ContextWindow: 10000, TriggerTokenPercent: 0.90},
+	}
+	runtime := Runtime{}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-1"},
+		AgentConfig:  domain.AgentConfig{ID: "main"},
+		Messages: []domain.Message{{
+			ID:             "msg-original",
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleUser,
+			Content:        textContent("原始上下文"),
+		}},
+	}
+	if err := manager.PrepareRunContext(ctx, &runtime, state); err != nil {
+		t.Fatalf("PrepareRunContext() error = %v", err)
+	}
+	messages, err := manager.ModelMessages(ctx, &runtime, state)
+	if err != nil {
+		t.Fatalf("ModelMessages() error = %v", err)
+	}
+	if compressor.calls != 0 {
+		t.Fatalf("compressor calls = %d, want 0", compressor.calls)
+	}
+	if !messageTextExists(messages, "原始上下文") || messageTextExists(messages, "compressor 提供的上下文") {
 		t.Fatalf("messages = %#v", messages)
 	}
 }
@@ -1879,6 +1922,15 @@ func firstNonSystemMessage(t *testing.T, messages []domain.Message) domain.Messa
 	}
 	t.Fatalf("no non-system message in %#v", messages)
 	return domain.Message{}
+}
+
+func messageTextExists(messages []domain.Message, text string) bool {
+	for _, message := range messages {
+		if messagePlainText(message) == text {
+			return true
+		}
+	}
+	return false
 }
 
 func nestedPayload(t *testing.T, event domain.Event) map[string]any {

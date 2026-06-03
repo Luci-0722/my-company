@@ -11,7 +11,7 @@ type ContextCompressor interface {
 	Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error)
 }
 
-// DefaultContextCompressor 按固定顺序执行摘要压缩和工具结果裁剪。
+// DefaultContextCompressor 按固定顺序执行上下文整理策略。
 type DefaultContextCompressor struct{}
 
 // Compress 返回经过上下文压缩策略处理后的模型消息视图。

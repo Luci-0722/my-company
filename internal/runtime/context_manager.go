@@ -7,6 +7,8 @@ import (
 	"nocode_go/internal/domain"
 )
 
+const defaultContextCompressionTriggerPercent = 0.50
+
 // ContextManager 负责运行时上下文生命周期：run 开始组装，model turn 前生成可见消息，run 结束后沉淀。
 type ContextManager interface {
 	PrepareRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error
@@ -14,9 +16,16 @@ type ContextManager interface {
 	FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error
 }
 
+// ContextCompressionConfig 配置模型调用前是否触发上下文压缩。
+type ContextCompressionConfig struct {
+	ContextWindow       int
+	TriggerTokenPercent float64
+}
+
 // DefaultContextManager 负责默认上下文组装，并委托压缩器处理模型调用前上下文治理。
 type DefaultContextManager struct {
-	Compressor ContextCompressor
+	Compressor  ContextCompressor
+	Compression ContextCompressionConfig
 }
 
 // PrepareRunContext 在 run 开始时组装并冻结基础上下文。
@@ -35,9 +44,15 @@ func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *R
 // ModelMessages 在每次模型调用前从冻结上下文和 run 内新增消息生成模型可见消息。
 func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
 	baseMessages := runContextMessages(state)
-	baseMessages, err := m.contextCompressor().Compress(ctx, runtime, state, baseMessages)
+	shouldCompress, err := m.shouldCompress(ctx, runtime, state, baseMessages)
 	if err != nil {
 		return nil, err
+	}
+	if shouldCompress {
+		baseMessages, err = m.contextCompressor().Compress(ctx, runtime, state, baseMessages)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return sanitizeToolMessageSequence(baseMessages), nil
 }
@@ -52,6 +67,39 @@ func (m DefaultContextManager) contextCompressor() ContextCompressor {
 		return m.Compressor
 	}
 	return DefaultContextCompressor{}
+}
+
+func (m DefaultContextManager) shouldCompress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) (bool, error) {
+	config := m.contextCompressionConfig(runtime, state)
+	tokens, err := contextCompressionTokenCount(ctx, runtime, state, messages)
+	if err != nil {
+		return false, err
+	}
+	return tokens >= int(float64(config.ContextWindow)*config.TriggerTokenPercent), nil
+}
+
+func (m DefaultContextManager) contextCompressionConfig(runtime *Runtime, state *domain.AgentState) ContextCompressionConfig {
+	config := m.Compression
+	if config.ContextWindow <= 0 && state != nil {
+		config.ContextWindow = int(state.ContextWindow)
+	}
+	if config.ContextWindow <= 0 && runtime != nil {
+		config.ContextWindow = int(runtime.ContextWindow)
+	}
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = defaultMicrocompactContextWindow
+	}
+	if config.TriggerTokenPercent <= 0 {
+		config.TriggerTokenPercent = defaultContextCompressionTriggerPercent
+	}
+	return config
+}
+
+func contextCompressionTokenCount(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) (int, error) {
+	if runtime != nil {
+		return runtime.compactionTokenCount(ctx, state, messages)
+	}
+	return estimateMessageTokens(ctx, messages)
 }
 
 func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []domain.ContextBlock) {
