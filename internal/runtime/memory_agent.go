@@ -1,0 +1,315 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/tools"
+)
+
+const (
+	defaultMemoryAgentTriggerPercent  = 0.50
+	defaultMemoryAgentKeepRecentTools = 10
+)
+
+// MemoryAgent 负责把旧上下文整理进员工当前头脑和 Markdown 记忆书。
+type MemoryAgent interface {
+	OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error)
+}
+
+// MemoryAgentRequest 是一次记忆整理请求。
+type MemoryAgentRequest struct {
+	Conversation  domain.Conversation
+	AgentConfig   domain.AgentConfig
+	Run           domain.Run
+	Messages      []domain.Message
+	WorkspacePath string
+}
+
+// MemoryAgentResult 是 Memory Agent 整理后的结果。
+type MemoryAgentResult struct {
+	CurrentMind string
+}
+
+// DefaultMarkdownMemoryAgent 使用模型和 read/write/edit 工具维护 Markdown 记忆书。
+type DefaultMarkdownMemoryAgent struct {
+	LLM           llm.Client
+	Model         string
+	Tools         tools.Registry
+	MaxIterations int
+}
+
+// MemoryAgentCompactConfig 配置模型调用前的 Memory Agent 整理。
+type MemoryAgentCompactConfig struct {
+	Enabled             bool
+	ContextWindow       int
+	TriggerTokenPercent float64
+	KeepRecentTools     int
+}
+
+func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+	if runtime == nil || runtime.MemoryAgent == nil || state == nil {
+		return messages, nil
+	}
+	config := c.memoryAgentConfig(runtime, state.ContextWindow)
+	if !config.Enabled {
+		return messages, nil
+	}
+	tokens, err := runtime.compactionTokenCount(ctx, state, messages)
+	if err != nil {
+		return nil, err
+	}
+	if tokens < int(float64(config.ContextWindow)*config.TriggerTokenPercent) {
+		return messages, nil
+	}
+	older, recent := splitMessagesBeforeRecentTools(ctx, messages, config.KeepRecentTools)
+	if len(older) == 0 {
+		return messages, nil
+	}
+	result, err := runtime.MemoryAgent.OrganizeMemory(ctx, MemoryAgentRequest{
+		Conversation:  state.Conversation,
+		AgentConfig:   state.AgentConfig,
+		Run:           state.Run,
+		Messages:      older,
+		WorkspacePath: state.Conversation.WorkspacePath,
+	})
+	if err != nil {
+		return nil, err
+	}
+	currentMind := strings.TrimSpace(result.CurrentMind)
+	if currentMind == "" {
+		return messages, nil
+	}
+	out := make([]domain.Message, 0, len(recent)+1)
+	out = append(out, domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleSystem,
+		Content:        textContent("员工当前头脑：\n" + currentMind),
+		CreatedAt:      time.Now().UTC(),
+	})
+	out = append(out, recent...)
+	return out, nil
+}
+
+// OrganizeMemory 调用 Memory Agent 整理旧上下文。
+func (a DefaultMarkdownMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+	if a.LLM == nil {
+		return MemoryAgentResult{}, nil
+	}
+	messages := []domain.Message{
+		{
+			ID:      "memory-agent-system",
+			Role:    domain.RoleSystem,
+			Content: textContent(markdownMemoryAgentPrompt()),
+		},
+		{
+			ID:      "memory-agent-user",
+			Role:    domain.RoleUser,
+			Content: textContent(renderMemoryAgentInput(request)),
+		},
+	}
+	toolRegistry := a.toolRegistry()
+	maxIterations := a.MaxIterations
+	if maxIterations <= 0 {
+		maxIterations = 2
+	}
+	lastText := ""
+	for iteration := 0; iteration < maxIterations; iteration++ {
+		text, calls, err := a.runMemoryAgentTurn(ctx, messages, toolRegistry)
+		if err != nil {
+			return MemoryAgentResult{}, err
+		}
+		if len(calls) == 0 {
+			return MemoryAgentResult{CurrentMind: strings.TrimSpace(text)}, nil
+		}
+		lastText = text
+		messages = append(messages, domain.Message{
+			ID:        domain.NewID("msg"),
+			Role:      domain.RoleAssistant,
+			Content:   textContent(text),
+			ToolCalls: calls,
+		})
+		for _, call := range calls {
+			result := a.executeMemoryAgentTool(ctx, request, toolRegistry, call)
+			messages = append(messages, domain.Message{
+				ID:         domain.NewID("msg"),
+				Role:       domain.RoleTool,
+				Content:    textContent(result.Content),
+				ToolResult: &result,
+			})
+		}
+	}
+	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastText)}, nil
+}
+
+func (a DefaultMarkdownMemoryAgent) toolRegistry() tools.Registry {
+	if a.Tools != nil {
+		return a.Tools
+	}
+	return tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{})
+}
+
+func (a DefaultMarkdownMemoryAgent) runMemoryAgentTurn(ctx context.Context, messages []domain.Message, registry tools.Registry) (string, []domain.ToolCall, error) {
+	stream, err := a.LLM.Stream(ctx, llm.Request{
+		Model:    a.Model,
+		Messages: messages,
+		Tools:    memoryAgentToolSpecs(registry),
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	defer stream.Close()
+	var text strings.Builder
+	var calls []domain.ToolCall
+	for {
+		chunk, err := stream.Recv()
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return "", nil, err
+		}
+		switch chunk.Type {
+		case llm.ChunkText:
+			text.WriteString(chunk.Text)
+		case llm.ChunkToolCall:
+			if chunk.ToolCall != nil {
+				calls = append(calls, *chunk.ToolCall)
+			}
+		case llm.ChunkDone:
+			return text.String(), calls, nil
+		}
+	}
+	return text.String(), calls, nil
+}
+
+func memoryAgentToolSpecs(registry tools.Registry) []llm.ToolSpec {
+	names := map[string]bool{"read": true, "write": true, "edit": true}
+	specs := make([]tools.Spec, 0, 3)
+	for _, spec := range registry.List() {
+		if names[spec.Name] {
+			specs = append(specs, spec)
+		}
+	}
+	return llmToolSpecs(specs)
+}
+
+func (a DefaultMarkdownMemoryAgent) executeMemoryAgentTool(ctx context.Context, request MemoryAgentRequest, registry tools.Registry, call domain.ToolCall) domain.ToolResult {
+	tool, ok := registry.Get(call.Name)
+	if !ok {
+		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: fmt.Sprintf("工具 %q 未注册", call.Name), IsError: true}
+	}
+	if call.Name != "read" && call.Name != "write" && call.Name != "edit" {
+		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: fmt.Sprintf("Memory Agent 不能调用工具 %q", call.Name), IsError: true}
+	}
+	result, err := tool.Execute(ctx, tools.Execution{
+		Call:          call,
+		Conversation:  request.Conversation,
+		AgentConfig:   request.AgentConfig,
+		WorkspacePath: request.WorkspacePath,
+		RunID:         request.Run.ID,
+	})
+	if err != nil {
+		return domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: err.Error(), IsError: true}
+	}
+	return result
+}
+
+func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime, contextWindow int64) MemoryAgentCompactConfig {
+	config := runtime.MemoryAgentCompact
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = int(contextWindow)
+	}
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = int(runtime.ContextWindow)
+	}
+	if config.ContextWindow <= 0 {
+		config.ContextWindow = defaultMicrocompactContextWindow
+	}
+	if config.TriggerTokenPercent <= 0 {
+		config.TriggerTokenPercent = defaultMemoryAgentTriggerPercent
+	}
+	if config.KeepRecentTools <= 0 {
+		config.KeepRecentTools = defaultMemoryAgentKeepRecentTools
+	}
+	return config
+}
+
+func splitMessagesBeforeRecentTools(ctx context.Context, messages []domain.Message, keepRecentTools int) ([]domain.Message, []domain.Message) {
+	if keepRecentTools <= 0 {
+		return messages, nil
+	}
+	toolIndexes := make([]int, 0)
+	for index, message := range messages {
+		if err := ctx.Err(); err != nil {
+			return nil, messages
+		}
+		if message.Role == domain.RoleTool && message.ToolResult != nil {
+			toolIndexes = append(toolIndexes, index)
+		}
+	}
+	if len(toolIndexes) <= keepRecentTools {
+		return nil, messages
+	}
+	cutoff := toolIndexes[len(toolIndexes)-keepRecentTools]
+	return append([]domain.Message(nil), messages[:cutoff]...), append([]domain.Message(nil), messages[cutoff:]...)
+}
+
+func markdownMemoryAgentPrompt() string {
+	return strings.Join([]string{
+		"你是 Memory Agent，负责维护一本 Markdown 记忆书。",
+		"你的职责不是聊天，也不是完成用户任务，而是整理、压缩、合并、校正和归档记忆。",
+		"你只能根据输入上下文和已读取的记忆页修改记忆。没有证据的内容不能写成事实，只能写成“印象”或“不确定线索”。",
+		"",
+		"记忆分层：",
+		"1. working：当前正在做的事情，保持最新、简短、可直接进入主 agent 上下文。",
+		"2. impression：对人、项目、主题的模糊印象，是上层索引。",
+		"3. topic：某类记忆的主题页，用来组织下层事实和事件。",
+		"4. episode：曾经发生过的一段事情，保留时间、参与者、转折和结果。",
+		"5. fact：经过理解沉淀后的事实、偏好、规则或经验。",
+		"6. evidence：原始消息、工具结果或文件变更摘要。",
+		"",
+		"维护原则：",
+		"- 上层页可以概括，但必须能链接到下层页。",
+		"- 下层证据不能被上层总结替代。",
+		"- 如果新信息反驳旧记忆，不要直接删除旧记忆；先标记 superseded/conflicted，并写明新证据。",
+		"- 如果多条记忆属于同一范围，创建或更新更高层 topic。",
+		"- 如果记忆长期无用或低重要性，先标记 dormant/archive，不要物理删除。",
+		"- 每次修改必须保持 Markdown 可读、结构清晰、标题稳定。",
+		"- 不要为了整洁而丢失重要证据链。",
+		"",
+		"工具使用规则：",
+		"- 修改任何页面前，必须先 read 对应页面。",
+		"- 如果不知道该改哪页，先 read memory/index.md。",
+		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
+		"- write 用于新页面或完整重写。",
+		"- edit 用于小范围修改。",
+		"",
+		"完成整理后，返回一段可放入员工当前头脑的 Markdown 摘要，保持简短、具体、可执行。",
+	}, "\n")
+}
+
+func renderMemoryAgentInput(request MemoryAgentRequest) string {
+	lines := []string{
+		fmt.Sprintf("conversation_id: %s", request.Conversation.ID),
+		fmt.Sprintf("agent_id: %s", request.AgentConfig.ID),
+		fmt.Sprintf("run_id: %s", request.Run.ID),
+		fmt.Sprintf("workspace_path: %s", request.WorkspacePath),
+		"需要整理的旧上下文：",
+	}
+	for _, message := range request.Messages {
+		text := messagePlainText(message)
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("- role=%s id=%s text=%q", message.Role, message.ID, compactLine(text, 1000)))
+	}
+	return strings.Join(lines, "\n")
+}

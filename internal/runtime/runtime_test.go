@@ -295,6 +295,102 @@ func TestMicrocompactPrefersTokenLedgerUsage(t *testing.T) {
 	}
 }
 
+func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
+	ctx := context.Background()
+	messages := make([]domain.Message, 0, 6)
+	for i := 0; i < 4; i++ {
+		content := strings.Repeat(fmt.Sprintf("tool-%d-output ", i), 80)
+		messages = append(messages, domain.Message{
+			ID:             domain.NewID("msg"),
+			ConversationID: "conv-1",
+			AgentID:        "main",
+			Role:           domain.RoleTool,
+			ToolResult:     &domain.ToolResult{ToolCallID: domain.ID(fmt.Sprintf("tool-%d", i)), Name: "read", Content: content},
+			Content:        textContent(content),
+		})
+	}
+	messages = append(messages, domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: "conv-1",
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent("继续当前任务"),
+	})
+	agent := &fixedMemoryAgent{summary: "当前头脑：已经整理旧工具输出。"}
+	runtime := Runtime{
+		MemoryAgent: agent,
+		MemoryAgentCompact: MemoryAgentCompactConfig{
+			Enabled:             true,
+			ContextWindow:       100,
+			TriggerTokenPercent: 0.5,
+			KeepRecentTools:     2,
+		},
+	}
+	state := &domain.AgentState{
+		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/workspace"},
+		AgentConfig:   domain.AgentConfig{ID: "main"},
+		Run:           domain.Run{ID: "run-1"},
+		ContextWindow: 100,
+	}
+	compacted, err := (DefaultContextCompressor{}).memoryAgentMessages(ctx, &runtime, state, messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent.calls != 1 {
+		t.Fatalf("memory agent calls = %d, want 1", agent.calls)
+	}
+	if len(agent.last.Messages) != 2 {
+		t.Fatalf("memory agent received %d messages, want older 2", len(agent.last.Messages))
+	}
+	if len(compacted) != 4 {
+		t.Fatalf("compacted messages = %d, want memory message + recent 3", len(compacted))
+	}
+	if compacted[0].Role != domain.RoleSystem || !strings.Contains(compacted[0].Content[0].Text, "当前头脑") {
+		t.Fatalf("memory agent context message = %#v", compacted[0])
+	}
+	if compacted[1].ToolResult == nil || compacted[1].ToolResult.ToolCallID != "tool-2" {
+		t.Fatalf("recent tool boundary not preserved: %#v", compacted[1])
+	}
+}
+
+func TestMarkdownMemoryAgentUsesOnlyReadWriteEditToolsAndPrompt(t *testing.T) {
+	ctx := context.Background()
+	client := &captureClient{}
+	agent := DefaultMarkdownMemoryAgent{LLM: client, Model: "memory-model"}
+	_, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
+		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/workspace"},
+		AgentConfig:   domain.AgentConfig{ID: "main"},
+		Run:           domain.Run{ID: "run-1"},
+		WorkspacePath: "/workspace",
+		Messages: []domain.Message{{
+			ID:      "msg-user",
+			Role:    domain.RoleUser,
+			Content: textContent("我们要把记忆写成 Markdown 书。"),
+		}},
+	})
+	if err != nil {
+		t.Fatalf("OrganizeMemory() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("memory llm requests = %d, want 1", len(client.requests))
+	}
+	req := client.requests[0]
+	if req.Model != "memory-model" {
+		t.Fatalf("model = %q", req.Model)
+	}
+	toolNames := make([]string, 0, len(req.Tools))
+	for _, tool := range req.Tools {
+		toolNames = append(toolNames, tool.Name)
+	}
+	if strings.Join(toolNames, ",") != "read,write,edit" {
+		t.Fatalf("tools = %#v", toolNames)
+	}
+	prompt := req.Messages[0].Content[0].Text
+	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") {
+		t.Fatalf("memory agent prompt = %q", prompt)
+	}
+}
+
 func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1938,6 +2034,18 @@ func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime,
 		Role:           domain.RoleUser,
 		Content:        textContent(c.content),
 	}}, nil
+}
+
+type fixedMemoryAgent struct {
+	summary string
+	calls   int
+	last    MemoryAgentRequest
+}
+
+func (a *fixedMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+	a.calls++
+	a.last = request
+	return MemoryAgentResult{CurrentMind: a.summary}, nil
 }
 
 type countingContextManager struct {

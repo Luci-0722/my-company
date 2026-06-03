@@ -91,6 +91,10 @@ type Runtime struct {
 	// AutoCompact 配置模型调用前的自动摘要压缩。
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
+	// MemoryAgent 负责在上下文接近阈值时整理 Markdown 记忆书。
+	MemoryAgent MemoryAgent
+	// MemoryAgentCompact 配置模型调用前的记忆整理压缩。
+	MemoryAgentCompact MemoryAgentCompactConfig
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
 	ContextManager     ContextManager
 	runConversationIDs sync.Map

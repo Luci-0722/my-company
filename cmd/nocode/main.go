@@ -57,6 +57,15 @@ func main() {
 		DefaultModel:           defaultModel(settings.Model, cfg.DefaultModel),
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
+		MemoryAgent: runtime.DefaultMarkdownMemoryAgent{
+			LLM:   model,
+			Model: defaultModel(settings.Model, cfg.DefaultModel),
+		},
+		MemoryAgentCompact: runtime.MemoryAgentCompactConfig{
+			Enabled:             true,
+			TriggerTokenPercent: 0.50,
+			KeepRecentTools:     10,
+		},
 		Limits: runtime.Limits{
 			MaxIterations: cfg.MaxIterations,
 			MaxToolCalls:  cfg.MaxToolCalls,

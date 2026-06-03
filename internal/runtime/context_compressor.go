@@ -16,7 +16,11 @@ type DefaultContextCompressor struct{}
 
 // Compress 返回经过上下文压缩策略处理后的模型消息视图。
 func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
-	out, err := c.autoCompactMessages(ctx, runtime, state, messages)
+	out, err := c.memoryAgentMessages(ctx, runtime, state, messages)
+	if err != nil {
+		return nil, err
+	}
+	out, err = c.autoCompactMessages(ctx, runtime, state, out)
 	if err != nil {
 		return nil, err
 	}
