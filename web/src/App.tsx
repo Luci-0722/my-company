@@ -199,6 +199,9 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
   if (role === 'system') {
     return { role: 'system' as const, content };
   }
+  if (role === 'tool') {
+    return { role: 'system' as const, content };
+  }
   if (role === 'user' && trimmed.startsWith(SYSTEM_MESSAGE_PREFIX)) {
     return {
       role: 'system' as const,

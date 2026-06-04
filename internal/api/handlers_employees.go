@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -64,7 +65,7 @@ func (s *Server) handleEmployeeAction(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, prefix), "/")
 	parts := strings.Split(rest, "/")
-	if len(parts) == 0 || parts[0] == "" || len(parts) > 2 {
+	if len(parts) == 0 || parts[0] == "" || len(parts) > 4 {
 		http.NotFound(w, r)
 		return
 	}
@@ -77,6 +78,15 @@ func (s *Server) handleEmployeeAction(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		if len(parts) == 2 && parts[1] == "memory" {
 			s.handleEmployeeMemory(w, r, domain.ID(id))
+			return
+		}
+		if len(parts) == 4 && parts[1] == "memory" && parts[2] == "raw" {
+			messageID, err := url.PathUnescape(parts[3])
+			if err != nil || strings.TrimSpace(messageID) == "" {
+				http.NotFound(w, r)
+				return
+			}
+			s.handleEmployeeRawMemory(w, r, domain.ID(id), domain.ID(messageID))
 			return
 		}
 		http.NotFound(w, r)
@@ -95,6 +105,10 @@ func (s *Server) handleEmployeeAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+type employeeRawMemoryStore interface {
+	ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error)
 }
 
 func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id domain.ID) {
@@ -124,6 +138,44 @@ func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id
 		"historyFiles": historyFiles,
 		"fileCount":    len(files),
 	})
+}
+
+func (s *Server) handleEmployeeRawMemory(w http.ResponseWriter, r *http.Request, employeeID domain.ID, messageID domain.ID) {
+	employee, err := s.store.GetEmployee(r.Context(), employeeID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if employee.ConversationID == "" || strings.TrimSpace(employee.ParticipantID) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("该员工还没有绑定可查看的会话记忆"))
+		return
+	}
+	reader, ok := s.store.(employeeRawMemoryStore)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("当前存储不支持读取原始记忆证据"))
+		return
+	}
+	messages, err := reader.ReadRawMemoryMessages(r.Context(), employee.ConversationID, employee.ParticipantID, []domain.ID{messageID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if len(messages) == 0 {
+		writeError(w, http.StatusNotFound, fmt.Errorf("未找到该员工的原始消息证据"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"message": rawMemoryMessagePayload(messages[0])})
+}
+
+func rawMemoryMessagePayload(message domain.Message) map[string]any {
+	payload := messagePayload(message)
+	if len(message.ToolCalls) > 0 {
+		payload["toolCalls"] = message.ToolCalls
+	}
+	if message.ToolResult != nil {
+		payload["toolResult"] = message.ToolResult
+	}
+	return payload
 }
 
 func (s *Server) memoryRootPath() string {

@@ -187,9 +187,16 @@ export type Message = {
   id: string;
   conversationId: string;
   agentId: string;
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
   reasoningContent?: string;
+  toolCalls?: unknown[];
+  toolResult?: {
+    toolCallId: string;
+    name: string;
+    content: string;
+    isError?: boolean;
+  };
   attachments: ImageAttachment[];
   createdAt: string;
   runId?: string | null;

@@ -1377,6 +1377,59 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	}
 }
 
+func TestEmployeeRawMemoryReturnsScopedMessage(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{ID: "conv-raw-memory", Title: "raw", CreatedAt: now, UpdatedAt: now}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	employee := domain.Employee{
+		ID:             "emp-raw-memory",
+		ParticipantID:  "agent-raw-a",
+		ConversationID: conversation.ID,
+		Name:           "证据员工",
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := server.store.CreateEmployee(ctx, employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-raw-a", ConversationID: conversation.ID, AgentID: "agent-raw-a", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "当前员工证据"}}, CreatedAt: now},
+		{ID: "msg-raw-b", ConversationID: conversation.ID, AgentID: "agent-raw-b", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "其他员工证据"}}, CreatedAt: now},
+	} {
+		if err := server.store.AddMessage(ctx, message); err != nil {
+			t.Fatalf("add message %s: %v", message.ID, err)
+		}
+	}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/employees/emp-raw-memory/memory/raw/msg-raw-a", nil)
+	server.Routes().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("raw memory status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Message struct {
+			ID      string `json:"id"`
+			AgentID string `json:"agentId"`
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	decodeBody(t, response, &body)
+	if body.Message.ID != "msg-raw-a" || body.Message.AgentID != "agent-raw-a" || body.Message.Content != "当前员工证据" {
+		t.Fatalf("raw message body = %#v", body.Message)
+	}
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/api/employees/emp-raw-memory/memory/raw/msg-raw-b", nil)
+	server.Routes().ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("other employee raw status = %d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

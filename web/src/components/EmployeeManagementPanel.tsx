@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, EmployeeMemoryFile, ModelOption, TeamConfig } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
+import type { Employee, EmployeeMemory, EmployeeMemoryFile, Message, ModelOption, TeamConfig } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -66,6 +66,12 @@ type MemoryHistoryEntry = {
   rawRefs: string[];
 };
 
+type RawEvidenceView = {
+  loading?: boolean;
+  message?: Message;
+  error?: string;
+};
+
 type Props = {
   onClose: () => void;
 };
@@ -89,6 +95,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [memoryError, setMemoryError] = useState('');
   const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
   const [modelDraft, setModelDraft] = useState('');
+  const [rawEvidenceById, setRawEvidenceById] = useState<Record<string, RawEvidenceView>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -151,6 +158,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     setMemoryError('');
     setSelectedMemoryPath('');
     setMemoryTab('history');
+    setRawEvidenceById({});
   }, [selectedEmployee?.id]);
 
   useEffect(() => {
@@ -265,6 +273,26 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     setSelectedMemoryPath(path);
   }
 
+  async function loadRawEvidence(messageId: string) {
+    if (!selectedEmployee || rawEvidenceById[messageId]?.loading) {
+      return;
+    }
+    if (rawEvidenceById[messageId]?.message) {
+      setRawEvidenceById((current) => ({ ...current, [messageId]: {} }));
+      return;
+    }
+    setRawEvidenceById((current) => ({ ...current, [messageId]: { loading: true } }));
+    try {
+      const message = await loadEmployeeRawMemory(selectedEmployee.id, messageId);
+      setRawEvidenceById((current) => ({ ...current, [messageId]: { message } }));
+    } catch (caught) {
+      setRawEvidenceById((current) => ({
+        ...current,
+        [messageId]: { error: caught instanceof Error ? caught.message : String(caught) },
+      }));
+    }
+  }
+
   function renderMemoryFileBrowser(files: EmployeeMemoryFile[]) {
     if (memoryLoading) {
       return <div className="team-empty-state">正在读取记忆目录...</div>;
@@ -372,10 +400,18 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                 {entry.rawRefs.length > 0 && (
                   <div className="employee-memory-raw-row" aria-label="原始证据">
                     {entry.rawRefs.map((raw) => (
-                      <code key={raw}>raw:{raw}</code>
+                      <button
+                        key={raw}
+                        type="button"
+                        onClick={() => loadRawEvidence(raw)}
+                        aria-expanded={Boolean(rawEvidenceById[raw]?.message || rawEvidenceById[raw]?.error)}
+                      >
+                        {rawEvidenceById[raw]?.loading ? '读取中' : `raw:${raw}`}
+                      </button>
                     ))}
                   </div>
                 )}
+                {entry.rawRefs.map((raw) => renderRawEvidence(raw, rawEvidenceById[raw]))}
               </div>
             </article>
           ))}
@@ -592,4 +628,28 @@ function memoryHistoryKindLabel(kind: string) {
     default:
       return kind || '记忆';
   }
+}
+
+function renderRawEvidence(raw: string, state?: RawEvidenceView) {
+  if (!state?.message && !state?.error) {
+    return null;
+  }
+  if (state.error) {
+    return <div key={raw} className="employee-memory-raw-evidence error">读取 raw:{raw} 失败：{state.error}</div>;
+  }
+  const message = state.message;
+  if (!message) {
+    return null;
+  }
+  const content = message.toolResult?.content || message.content || '这条原始消息没有文本内容。';
+  return (
+    <div key={raw} className="employee-memory-raw-evidence">
+      <header>
+        <strong>{message.id}</strong>
+        <span>{message.role} · {message.createdAt ? new Date(message.createdAt).toLocaleString() : '-'}</span>
+      </header>
+      {message.toolResult && <p>工具：{message.toolResult.name}{message.toolResult.isError ? ' · 失败' : ''}</p>}
+      <pre>{content}</pre>
+    </div>
+  );
 }

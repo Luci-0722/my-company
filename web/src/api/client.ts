@@ -89,6 +89,11 @@ export async function loadEmployeeMemory(employeeId: string): Promise<EmployeeMe
   return request<EmployeeMemory>(`/api/employees/${encodeURIComponent(employeeId)}/memory`);
 }
 
+export async function loadEmployeeRawMemory(employeeId: string, messageId: string): Promise<Message> {
+  const payload = await request<{ message: Message }>(`/api/employees/${encodeURIComponent(employeeId)}/memory/raw/${encodeURIComponent(messageId)}`);
+  return payload.message;
+}
+
 export async function updateEmployeeModel(employeeId: string, modelName: string): Promise<Employee> {
   const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
     method: 'PATCH',
