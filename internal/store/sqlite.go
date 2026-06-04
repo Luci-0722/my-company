@@ -424,6 +424,51 @@ func (s *SQLiteStore) ListRawMemoryMessages(ctx context.Context, conversationID 
 	return messages, rows.Err()
 }
 
+// ReadRawMemoryMessages 按 message id 精确读取当前员工域内的原始消息证据。
+func (s *SQLiteStore) ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ids := compactDomainIDs(messageIDs)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, conversationID, agentID)
+	for index, id := range ids {
+		placeholders[index] = "?"
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM raw_memory_messages WHERE conversation_id = ? AND agent_id = ? AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byID := make(map[domain.ID]domain.Message, len(ids))
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var message domain.Message
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			return nil, err
+		}
+		byID[message.ID] = message
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	messages := make([]domain.Message, 0, len(byID))
+	for _, id := range ids {
+		if message, ok := byID[id]; ok {
+			messages = append(messages, message)
+		}
+	}
+	return messages, nil
+}
+
 func (s *SQLiteStore) CreateRun(ctx context.Context, run domain.Run) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -727,6 +772,19 @@ func timeString(value time.Time) string {
 		return ""
 	}
 	return value.UTC().Format(time.RFC3339Nano)
+}
+
+func compactDomainIDs(values []domain.ID) []domain.ID {
+	seen := make(map[domain.ID]bool, len(values))
+	out := make([]domain.ID, 0, len(values))
+	for _, value := range values {
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
 }
 
 func sqliteNotFound(err error) error {

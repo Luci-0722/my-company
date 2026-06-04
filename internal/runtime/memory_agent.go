@@ -169,6 +169,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 
 type rawMemoryMessageStore interface {
 	ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+	ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error)
 }
 
 func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
@@ -211,34 +212,32 @@ func (t rawMemoryMessagesTool) Execute(ctx context.Context, exec tools.Execution
 	if t.store == nil {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 store 不支持查询原始消息归档", IsError: true}, nil
 	}
-	messages, err := t.store.ListRawMemoryMessages(ctx, t.conversationID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
 	messageIDs := memoryToolStringSliceArg(exec.Call.Arguments, "message_ids")
 	if len(messageIDs) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "缺少 message_ids。", IsError: true}, nil
 	}
-	byID := make(map[domain.ID]domain.Message, len(messages))
-	for _, message := range messages {
-		if t.agentID != "" && message.AgentID != t.agentID {
-			continue
-		}
-		byID[message.ID] = message
+	ids := make([]domain.ID, 0, len(messageIDs))
+	for _, id := range messageIDs {
+		ids = append(ids, domain.ID(id))
 	}
-	filtered := make([]domain.Message, 0, len(messageIDs))
+	messages, err := t.store.ReadRawMemoryMessages(ctx, t.conversationID, t.agentID, ids)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	found := make(map[domain.ID]bool, len(messages))
+	for _, message := range messages {
+		found[message.ID] = true
+	}
 	missing := make([]string, 0)
 	for _, id := range messageIDs {
-		if message, ok := byID[domain.ID(id)]; ok {
-			filtered = append(filtered, message)
-		} else {
+		if !found[domain.ID(id)] {
 			missing = append(missing, id)
 		}
 	}
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
-		Content:    renderRawMemoryMessages(filtered, missing),
+		Content:    renderRawMemoryMessages(messages, missing),
 	}, nil
 }
 

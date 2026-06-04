@@ -526,6 +526,9 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 	if strings.Contains(result.Content, "其他员工消息") {
 		t.Fatalf("tool leaked other employee message: %s", result.Content)
 	}
+	if !strings.Contains(result.Content, "msg-b") || !strings.Contains(result.Content, "未找到或不属于当前员工") {
+		t.Fatalf("missing scoped miss report: %s", result.Content)
+	}
 }
 
 func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {

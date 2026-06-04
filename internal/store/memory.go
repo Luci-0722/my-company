@@ -214,6 +214,38 @@ func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID
 	return messages, nil
 }
 
+// ListRawMemoryMessages 在内存 store 中用消息列表模拟原始消息归档。
+func (s *MemoryStore) ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
+	return s.ListMessages(ctx, conversationID)
+}
+
+// ReadRawMemoryMessages 按 message id 精确读取当前员工域内的原始消息证据。
+func (s *MemoryStore) ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ids := compactDomainIDs(messageIDs)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	byID := make(map[domain.ID]domain.Message, len(s.messages[conversationID]))
+	for _, message := range s.messages[conversationID] {
+		if agentID != "" && message.AgentID != agentID {
+			continue
+		}
+		byID[message.ID] = message
+	}
+	messages := make([]domain.Message, 0, len(ids))
+	for _, id := range ids {
+		if message, ok := byID[id]; ok {
+			messages = append(messages, message)
+		}
+	}
+	return messages, nil
+}
+
 // CreateRun 持久化一个新 run。
 func (s *MemoryStore) CreateRun(ctx context.Context, run domain.Run) error {
 	if err := ctx.Err(); err != nil {

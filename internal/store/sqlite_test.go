@@ -233,6 +233,52 @@ func TestSQLiteStoreArchivesRawMessagesImmutably(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreReadsRawMessagesByIDAndAgent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            "conv-raw-read",
+		Title:         "Raw Read",
+		WorkspacePath: "/tmp/raw-read",
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	messages := []domain.Message{
+		{ID: "msg-first", ConversationID: conversation.ID, AgentID: "agent-a", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "第一条证据"}}, CreatedAt: now.Add(2 * time.Second)},
+		{ID: "msg-second", ConversationID: conversation.ID, AgentID: "agent-a", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "第二条证据"}}, CreatedAt: now.Add(time.Second)},
+		{ID: "msg-other-agent", ConversationID: conversation.ID, AgentID: "agent-b", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "其他员工证据"}}, CreatedAt: now},
+	}
+	for _, message := range messages {
+		if err := store.AddMessage(ctx, message); err != nil {
+			t.Fatalf("AddMessage(%s) error = %v", message.ID, err)
+		}
+	}
+	archive, err := store.ReadRawMemoryMessages(ctx, conversation.ID, "agent-a", []domain.ID{"msg-second", "msg-other-agent", "msg-first", "msg-second"})
+	if err != nil {
+		t.Fatalf("ReadRawMemoryMessages() error = %v", err)
+	}
+	if len(archive) != 2 {
+		t.Fatalf("expected 2 scoped messages, got %#v", archive)
+	}
+	if archive[0].ID != "msg-second" || archive[1].ID != "msg-first" {
+		t.Fatalf("messages should follow requested id order, got %#v", archive)
+	}
+	for _, message := range archive {
+		if message.AgentID != "agent-a" {
+			t.Fatalf("leaked other agent message: %#v", archive)
+		}
+	}
+}
+
 func TestSQLiteStoreAppendsConversationEventBeforeRunExists(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
