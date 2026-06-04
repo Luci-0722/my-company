@@ -36,6 +36,25 @@ func TestValidateMemoryGraphReportsEvidenceAndCurrentIssues(t *testing.T) {
 	}
 }
 
+func TestValidateMemoryGraphReportsConflictAndSupersededWithoutExplanation(t *testing.T) {
+	memoryPath := filepath.Join(t.TempDir(), "memory")
+	writeRuntimeTestFile(t, filepath.Join(memoryPath, "facts", "old.md"), "# 旧事实\n\n类型：fact\n状态：superseded\n\n## 内容\n- 用户喜欢香蕉。\n\n## 证据\n- [[raw:msg-old]]\n")
+	writeRuntimeTestFile(t, filepath.Join(memoryPath, "facts", "conflict.md"), "# 冲突事实\n\n类型：fact\n状态：conflicted\n\n## 内容\n- 用户喜欢苹果。\n\n## 证据\n- [[raw:msg-conflict]]\n\n## 冲突\n")
+
+	report, err := ValidateMemoryGraph(context.Background(), memoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"facts/old.md superseded 记忆缺少 ## 取代说明",
+		"facts/conflict.md conflicted 记忆缺少 ## 冲突说明",
+	} {
+		if !memoryValidationReportContains(report, want) {
+			t.Fatalf("validation report missing %q: %#v", want, report)
+		}
+	}
+}
+
 func TestValidateMemoryGraphAcceptsCandidateTemplates(t *testing.T) {
 	memoryPath := filepath.Join(t.TempDir(), "memory")
 	if err := ensureMemoryGraph(context.Background(), filepath.Dir(memoryPath), time.Date(2026, 6, 4, 0, 0, 0, 0, time.UTC)); err != nil {

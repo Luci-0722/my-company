@@ -582,6 +582,7 @@ func markdownMemoryAgentPrompt() string {
 		"- 如果记忆长期无用或低重要性，先标记 dormant/archive，不要物理删除。",
 		"- active fact 必须写 `[[raw:msg_xxx]]` 证据；没有 raw 证据只能保持 candidate 或写成不确定线索。",
 		"- active skill 必须链接来源 fact 或 episode，并且 `## 操作规则` 必须是可执行步骤。",
+		"- conflicted 记忆必须写 `## 冲突` 说明；superseded 记忆必须写 `## 取代` 说明。",
 		"- current.md 必须保留 `## 当前任务`、`## 已确定`、`## 待确认`、`## 短期工作痕迹`、`## 回忆线索`。",
 		"- 每次修改必须保持 Markdown 可读、结构清晰、标题稳定。",
 		"- 不要为了整洁而丢失重要证据链。",

@@ -47,6 +47,7 @@ func ValidateMemoryGraph(ctx context.Context, memoryPath string) (MemoryValidati
 }
 
 func validateMemoryPage(path string, content string, report *MemoryValidationReport) {
+	validateMemoryTransitionStatus(path, content, report)
 	switch memoryPathCategory(path) {
 	case "current":
 		validateCurrentMemoryPage(content, report)
@@ -62,6 +63,20 @@ func validateMemoryPage(path string, content string, report *MemoryValidationRep
 			if !memorySectionHasBullet(content, "操作规则") {
 				report.Issues = append(report.Issues, path+" active skill 缺少可执行操作规则")
 			}
+		}
+	}
+}
+
+func validateMemoryTransitionStatus(path string, content string, report *MemoryValidationReport) {
+	status := parseMemoryGovernanceMetadata(content).Status
+	switch status {
+	case memoryStatusConflicted:
+		if !memorySectionHasBullet(content, "冲突") {
+			report.Issues = append(report.Issues, path+" conflicted 记忆缺少 ## 冲突说明")
+		}
+	case memoryStatusSuperseded:
+		if !memorySectionHasBullet(content, "取代") {
+			report.Issues = append(report.Issues, path+" superseded 记忆缺少 ## 取代说明")
 		}
 	}
 }
