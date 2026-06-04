@@ -528,6 +528,51 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 	}
 }
 
+func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	memoryHome := t.TempDir()
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "## 当前头脑\n已整理。"},
+		{Type: llm.ChunkDone},
+	}}}
+	parent := &Runtime{LLM: client, Store: store.NewMemoryStore()}
+	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
+	_, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
+		Conversation: domain.Conversation{ID: "conv-graph", WorkspacePath: workspace},
+		AgentConfig:  domain.AgentConfig{ID: "agent-graph", Name: "员工"},
+		Run:          domain.Run{ID: "run-graph"},
+		Messages:     []domain.Message{{ID: "msg-graph", Role: domain.RoleUser, Content: textContent("测试记忆图初始化")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(memoryHome, "conversations", "conv-graph", "agents", "agent-graph", "memory")
+	for _, path := range []string{
+		"index.md",
+		"current.md",
+		"topics",
+		"episodes",
+		"facts",
+		"skills",
+		"history",
+		"archive",
+		"archive/dormant.md",
+		"archive/superseded.md",
+	} {
+		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
+			t.Fatalf("missing %s: %v", path, err)
+		}
+	}
+	index, err := os.ReadFile(filepath.Join(root, "index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(index), "[[current.md]]") || !strings.Contains(string(index), "[[topics/work.md]]") {
+		t.Fatalf("index content = %q", string(index))
+	}
+}
+
 func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -110,6 +110,9 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		conversation.ID = domain.NewID("conv")
 	}
 	conversation.WorkspacePath = a.memoryWorkspacePath(request)
+	if err := ensureMemoryGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
+		return MemoryAgentResult{}, err
+	}
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
 		return MemoryAgentResult{}, err
 	}
@@ -149,7 +152,19 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	if err != nil {
 		return MemoryAgentResult{}, err
 	}
-	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
+	currentMind := strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))
+	_ = appendMemoryHistory(conversation.WorkspacePath, MemoryHistoryEntry{
+		Time:    time.Now().UTC(),
+		Kind:    "organize",
+		RunID:   string(request.Run.ID),
+		Summary: "Memory Agent 整理旧上下文",
+		Details: []string{
+			fmt.Sprintf("整理消息数：%d", len(request.Messages)),
+			"输出当前头脑供主 Agent 继续运行。",
+		},
+		Nodes: []string{"current.md", "index.md"},
+	})
+	return MemoryAgentResult{CurrentMind: currentMind}, nil
 }
 
 type rawMemoryMessageStore interface {
