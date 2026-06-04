@@ -380,7 +380,7 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:        "call-raw",
 				Name:      "read_raw_messages",
-				Arguments: map[string]any{"agent_id": "main", "limit": 5},
+				Arguments: map[string]any{"message_ids": []any{"msg-raw-old"}},
 			}},
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:   "call-write",
@@ -452,8 +452,79 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") || !strings.Contains(prompt, "read_raw_messages") {
 		t.Fatalf("memory agent prompt = %q", prompt)
 	}
-	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") {
+	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") || !strings.Contains(req.Messages[1].Content[0].Text, "message_id=msg-user") {
 		t.Fatalf("memory agent input = %q", req.Messages[1].Content[0].Text)
+	}
+}
+
+func TestMemoryAgentInputIncludesMessageIDsAndToolMetadata(t *testing.T) {
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	input := renderMemoryAgentInput(MemoryAgentRequest{
+		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/tmp/work"},
+		AgentConfig:   domain.AgentConfig{ID: "agent-1"},
+		Run:           domain.Run{ID: "run-1"},
+		WorkspacePath: "/tmp/work",
+		Messages: []domain.Message{
+			{
+				ID:        "msg-user",
+				Role:      domain.RoleUser,
+				CreatedAt: now,
+				Content:   textContent("用户说要图结构"),
+			},
+			{
+				ID:        "msg-tool",
+				Role:      domain.RoleTool,
+				CreatedAt: now,
+				Content:   textContent("工具结果"),
+				ToolResult: &domain.ToolResult{
+					ToolCallID: "call-read",
+					Name:       "read",
+					Content:    "工具结果",
+				},
+			},
+		},
+	})
+	for _, want := range []string{"message_id=msg-user", "role=user", "message_id=msg-tool", "role=tool", "tool_name=read", "tool_call_id=call-read"} {
+		if !strings.Contains(input, want) {
+			t.Fatalf("memory input missing %q:\n%s", want, input)
+		}
+	}
+}
+
+func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
+	ctx := context.Background()
+	rawStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), filepath.Join(t.TempDir(), "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rawStore.Close()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-a", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("要保留证据"), CreatedAt: now},
+		{ID: "msg-b", ConversationID: conversation.ID, AgentID: "agent-2", Role: domain.RoleUser, Content: textContent("其他员工消息"), CreatedAt: now},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tool := rawMemoryMessagesTool{store: rawStore, conversationID: conversation.ID, agentID: "agent-1"}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-raw",
+		Name:      "read_raw_messages",
+		Arguments: map[string]any{"message_ids": []any{"msg-a", "msg-b"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "message_id: msg-a") || !strings.Contains(result.Content, "要保留证据") {
+		t.Fatalf("missing scoped message: %s", result.Content)
+	}
+	if strings.Contains(result.Content, "其他员工消息") {
+		t.Fatalf("tool leaked other employee message: %s", result.Content)
 	}
 }
 

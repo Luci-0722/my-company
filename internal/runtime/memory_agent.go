@@ -127,7 +127,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	}
 	childRuntime := &Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID),
+		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -156,39 +156,38 @@ type rawMemoryMessageStore interface {
 	ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
 }
 
-func memoryAgentToolRegistry(rawStore any, conversationID domain.ID) tools.Registry {
+func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
 	store, _ := rawStore.(rawMemoryMessageStore)
 	return tools.NewStaticRegistry(
 		tools.ReadTool{},
 		tools.WriteTool{},
 		tools.EditTool{},
-		rawMemoryMessagesTool{store: store, conversationID: conversationID},
+		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
 	)
 }
 
 type rawMemoryMessagesTool struct {
 	store          rawMemoryMessageStore
 	conversationID domain.ID
+	agentID        string
 }
 
 func (t rawMemoryMessagesTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:           "read_raw_messages",
-		Description:    "查询当前会话 SQLite 原始消息归档，用来查证 Memory Agent 整理记忆所需的证据。",
+		Description:    "按 message_ids 批量读取当前员工个人记忆作用域内的 SQLite 原始消息证据。",
 		PermissionMode: tools.PermissionReadonly,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"agent_id": map[string]any{
-					"type":        "string",
-					"description": "可选，只返回指定员工 agent_id 的原始消息。",
-				},
-				"limit": map[string]any{
-					"type":        "integer",
-					"description": "可选，最多返回多少条最近消息，默认 50，最大 200。",
-					"default":     50,
+				"message_ids": map[string]any{
+					"type":        "array",
+					"description": "要读取的原始消息 ID 列表，例如 [\"msg_xxx\", \"msg_yyy\"]。",
+					"items":       map[string]any{"type": "string"},
 				},
 			},
+			"required":             []string{"message_ids"},
+			"additionalProperties": false,
 		},
 	}
 }
@@ -201,83 +200,112 @@ func (t rawMemoryMessagesTool) Execute(ctx context.Context, exec tools.Execution
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	agentID := strings.TrimSpace(memoryToolStringArg(exec.Call.Arguments, "agent_id"))
-	limit := memoryToolIntArg(exec.Call.Arguments, "limit", 50)
-	if limit <= 0 {
-		limit = 50
+	messageIDs := memoryToolStringSliceArg(exec.Call.Arguments, "message_ids")
+	if len(messageIDs) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "缺少 message_ids。", IsError: true}, nil
 	}
-	if limit > 200 {
-		limit = 200
-	}
-	filtered := make([]domain.Message, 0, len(messages))
+	byID := make(map[domain.ID]domain.Message, len(messages))
 	for _, message := range messages {
-		if agentID != "" && message.AgentID != agentID {
+		if t.agentID != "" && message.AgentID != t.agentID {
 			continue
 		}
-		filtered = append(filtered, message)
+		byID[message.ID] = message
 	}
-	if len(filtered) > limit {
-		filtered = filtered[len(filtered)-limit:]
+	filtered := make([]domain.Message, 0, len(messageIDs))
+	missing := make([]string, 0)
+	for _, id := range messageIDs {
+		if message, ok := byID[domain.ID(id)]; ok {
+			filtered = append(filtered, message)
+		} else {
+			missing = append(missing, id)
+		}
 	}
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
-		Content:    renderRawMemoryMessages(filtered),
+		Content:    renderRawMemoryMessages(filtered, missing),
 	}, nil
 }
 
-func renderRawMemoryMessages(messages []domain.Message) string {
-	if len(messages) == 0 {
+func renderRawMemoryMessages(messages []domain.Message, missing []string) string {
+	if len(messages) == 0 && len(missing) == 0 {
 		return "未找到匹配的原始消息。"
 	}
-	lines := []string{fmt.Sprintf("原始消息归档：%d 条", len(messages))}
+	lines := []string{fmt.Sprintf("原始消息证据：%d 条", len(messages))}
 	for _, message := range messages {
-		lines = append(lines, fmt.Sprintf("- id=%s agent_id=%s role=%s created_at=%s text=%q",
-			message.ID,
-			message.AgentID,
-			message.Role,
-			message.CreatedAt.Format(time.RFC3339),
-			compactLine(messagePlainText(message), 1000),
-		))
+		lines = append(lines, renderRawMemoryMessage(message))
+	}
+	if len(missing) > 0 {
+		lines = append(lines, "未找到或不属于当前员工的 message_ids：")
+		for _, id := range missing {
+			lines = append(lines, "- "+id)
+		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func memoryToolStringArg(arguments map[string]any, key string) string {
-	value, ok := arguments[key]
-	if !ok || value == nil {
-		return ""
+func renderRawMemoryMessage(message domain.Message) string {
+	lines := []string{
+		fmt.Sprintf("- message_id: %s", message.ID),
+		fmt.Sprintf("  conversation_id: %s", message.ConversationID),
+		fmt.Sprintf("  agent_id: %s", message.AgentID),
+		fmt.Sprintf("  role: %s", message.Role),
+		fmt.Sprintf("  created_at: %s", message.CreatedAt.Format(time.RFC3339)),
 	}
-	if text, ok := value.(string); ok {
-		return text
+	if message.ToolResult != nil {
+		lines = append(lines,
+			fmt.Sprintf("  tool_name: %s", message.ToolResult.Name),
+			fmt.Sprintf("  tool_call_id: %s", message.ToolResult.ToolCallID),
+		)
 	}
-	return fmt.Sprint(value)
+	if len(message.ToolCalls) > 0 {
+		if value, err := json.Marshal(message.ToolCalls); err == nil {
+			lines = append(lines, fmt.Sprintf("  tool_calls: %s", value))
+		}
+	}
+	lines = append(lines, fmt.Sprintf("  content: %q", compactLine(messagePlainText(message), 2000)))
+	return strings.Join(lines, "\n")
 }
 
-func memoryToolIntArg(arguments map[string]any, key string, fallback int) int {
+func memoryToolStringSliceArg(arguments map[string]any, key string) []string {
 	value, ok := arguments[key]
 	if !ok || value == nil {
-		return fallback
+		return nil
 	}
 	switch typed := value.(type) {
-	case int:
-		return typed
-	case int64:
-		return int(typed)
-	case float64:
-		return int(typed)
-	case json.Number:
-		parsed, err := typed.Int64()
-		if err == nil {
-			return int(parsed)
+	case []string:
+		return compactStringList(typed)
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			text := strings.TrimSpace(fmt.Sprint(item))
+			if text != "" {
+				out = append(out, text)
+			}
 		}
+		return compactStringList(out)
 	case string:
-		var parsed int
-		if _, err := fmt.Sscanf(typed, "%d", &parsed); err == nil {
-			return parsed
+		text := strings.TrimSpace(typed)
+		if text == "" {
+			return nil
 		}
+		return []string{text}
 	}
-	return fallback
+	return nil
+}
+
+func compactStringList(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		text := strings.TrimSpace(value)
+		if text == "" || seen[text] {
+			continue
+		}
+		seen[text] = true
+		out = append(out, text)
+	}
+	return out
 }
 
 func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {
@@ -426,7 +454,7 @@ func markdownMemoryAgentPrompt() string {
 		"- Markdown 记忆书固定存放在当前记忆工作区的 memory/ 目录下。",
 		"- 修改任何页面前，必须先 read 对应页面。",
 		"- 如果不知道该改哪页，先 read memory/index.md。",
-		"- 如果需要查证更早或更完整的原始对话证据，使用 read_raw_messages。",
+		"- 如果需要查证原始消息证据，使用 read_raw_messages 并传入 message_ids。",
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
 		"- write 用于新页面或完整重写。",
 		"- edit 用于小范围修改。",
@@ -448,7 +476,30 @@ func renderMemoryAgentInput(request MemoryAgentRequest) string {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("- role=%s id=%s text=%q", message.Role, message.ID, compactLine(text, 1000)))
+		lines = append(lines, renderMemoryAgentInputMessage(message, text))
 	}
+	return strings.Join(lines, "\n")
+}
+
+func renderMemoryAgentInputMessage(message domain.Message, text string) string {
+	lines := []string{
+		fmt.Sprintf("- message_id=%s", message.ID),
+		fmt.Sprintf("  role=%s", message.Role),
+	}
+	if !message.CreatedAt.IsZero() {
+		lines = append(lines, fmt.Sprintf("  created_at=%s", message.CreatedAt.Format(time.RFC3339)))
+	}
+	if message.ToolResult != nil {
+		lines = append(lines,
+			fmt.Sprintf("  tool_name=%s", message.ToolResult.Name),
+			fmt.Sprintf("  tool_call_id=%s", message.ToolResult.ToolCallID),
+		)
+	}
+	if len(message.ToolCalls) > 0 {
+		if value, err := json.Marshal(message.ToolCalls); err == nil {
+			lines = append(lines, fmt.Sprintf("  tool_calls=%s", value))
+		}
+	}
+	lines = append(lines, fmt.Sprintf("  text=%q", compactLine(text, 1000)))
 	return strings.Join(lines, "\n")
 }
