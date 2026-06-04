@@ -125,12 +125,17 @@ func (s EmbeddingMemorySearchScorer) ScoreMemory(ctx context.Context, query stri
 }
 
 func environmentMemorySearchScorer() MemorySearchScorer {
-	apiKey := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EMBEDDING_API_KEY"), os.Getenv("DASHSCOPE_API_KEY"), os.Getenv("BAILIAN_API_KEY"))
+	apiKey := firstNonEmpty(
+		os.Getenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY"),
+		os.Getenv("NOCODE_MEMORY_EMBEDDING_API_KEY"),
+		os.Getenv("DASHSCOPE_API_KEY"),
+		os.Getenv("BAILIAN_API_KEY"),
+	)
 	if apiKey == "" {
 		return nil
 	}
-	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EMBEDDING_MODEL"), "text-embedding-v4")
-	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EMBEDDING_BASE_URL"), "https://dashscope.aliyuncs.com/compatible-mode/v1")
+	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_EMBED_MODEL"), os.Getenv("NOCODE_MEMORY_EMBEDDING_MODEL"), "text-embedding-v4")
+	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL"), os.Getenv("NOCODE_MEMORY_EMBEDDING_BASE_URL"), "https://dashscope.aliyuncs.com/compatible-mode/v1")
 	return EmbeddingMemorySearchScorer{Client: OpenAICompatibleEmbeddingClient{
 		APIKey:  apiKey,
 		BaseURL: baseURL,

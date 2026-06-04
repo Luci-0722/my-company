@@ -103,6 +103,23 @@ func TestMemorySearchToolKeepsGovernanceFilterWithEmbeddingScorer(t *testing.T) 
 	}
 }
 
+func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
+	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY", "eval-key")
+	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL", "https://example.test/v1")
+	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_MODEL", "eval-embedding")
+	scorer, ok := environmentMemorySearchScorer().(EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected embedding scorer")
+	}
+	client, ok := scorer.Client.(OpenAICompatibleEmbeddingClient)
+	if !ok {
+		t.Fatalf("expected OpenAI-compatible embedding client")
+	}
+	if client.APIKey != "eval-key" || client.BaseURL != "https://example.test/v1" || client.Model != "eval-embedding" {
+		t.Fatalf("client = %#v", client)
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }

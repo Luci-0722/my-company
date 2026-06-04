@@ -14,15 +14,15 @@ import (
 )
 
 func TestMemorySystemRealModelEvaluation(t *testing.T) {
-	if os.Getenv("NOCODE_MEMORY_REAL_EVAL") != "1" {
-		t.Skip("设置 NOCODE_MEMORY_REAL_EVAL=1 后运行真实模型记忆评测")
+	if firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_REAL"), os.Getenv("NOCODE_MEMORY_REAL_EVAL")) != "1" {
+		t.Skip("设置 NOCODE_MEMORY_EVAL_REAL=1 后运行真实模型记忆评测")
 	}
-	apiKey := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_CHAT_API_KEY"), os.Getenv("DEEPSEEK_API_KEY"))
+	apiKey := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_LLM_API_KEY"), os.Getenv("NOCODE_MEMORY_EVAL_CHAT_API_KEY"), os.Getenv("DEEPSEEK_API_KEY"))
 	if apiKey == "" {
-		t.Skip("缺少 NOCODE_MEMORY_EVAL_CHAT_API_KEY 或 DEEPSEEK_API_KEY")
+		t.Skip("缺少 NOCODE_MEMORY_EVAL_LLM_API_KEY 或 DEEPSEEK_API_KEY")
 	}
-	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_CHAT_BASE_URL"), "https://api.deepseek.com/v1")
-	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_CHAT_MODEL"), "deepseek-v4-flash")
+	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_LLM_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_CHAT_BASE_URL"), "https://api.deepseek.com/v1")
+	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_LLM_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_CHAT_MODEL"), "deepseek-v4-flash")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	memoryHome := t.TempDir()
