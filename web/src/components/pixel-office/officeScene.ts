@@ -131,6 +131,7 @@ export type Props = {
   onSelectCompanyContact: (conversationId: string, agentId: string) => void;
   companyChatOpen: boolean;
   onCompanyChatOpenChange: (open: boolean) => void;
+  onOpenCompanyDirectory: () => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenEmployeeManagement: () => void;

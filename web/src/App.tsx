@@ -27,6 +27,7 @@ import {
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
+import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
@@ -762,6 +763,7 @@ function App() {
   const [officeWorkspaceConfirmed, setOfficeWorkspaceConfirmed] = useState(false);
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
+  const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
@@ -1738,6 +1740,16 @@ function App() {
     selectConversation(conversationId, agentId);
   }
 
+  function selectCompanyMemberChat(conversationId: string, agentId: string) {
+    setCompanyChatOpen(false);
+    markNoticeTargetRead({
+      conversationId,
+      targetType: 'company_communication',
+      targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
+    }).catch(() => undefined);
+    selectConversation(conversationId, agentId);
+  }
+
   function openSettings(tab: SettingsTab = 'appearance') {
     setSettingsTab(tab);
     setPage('settings');
@@ -1757,12 +1769,47 @@ function App() {
   }
 
   function openEmployeeManagement() {
+    setEmployeePanelInitialTab('basic');
     setPage('employees');
     markNoticeTargetRead({
       targetType: 'team_management',
       targetId: TEAM_MANAGEMENT_NOTICE_TARGET_ID,
     }).catch(() => undefined);
   }
+
+  function openCompanyMembersChat() {
+    setCompanyChatOpen(false);
+    setEmployeePanelInitialTab('chat');
+    setPage('employees');
+    markNoticeTargetRead({
+      targetType: 'company_communication',
+      targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
+    }).catch(() => undefined);
+  }
+
+  const companyMemberChatPanel = (
+    <>
+      <ChatTimeline
+        agents={conversationAgents}
+        items={visibleItems}
+        selectedAgentId={agentSelectValue}
+        scrollToBottomKey={scrollToBottomKey}
+      />
+      <Composer
+        disabled={false}
+        running={activeAgentRunning}
+        workspacePath={defaultConversationWorkspacePath}
+        toolPermissionMode={toolPermissionMode}
+        pendingPermissions={pendingPermissions}
+        contextUsage={composerContextUsage}
+        onToolPermissionModeChange={setToolPermissionMode}
+        onApprovePermission={approveToolPermission}
+        onRejectPermission={rejectToolPermission}
+        onCancel={interruptRun}
+        onSubmit={sendMessage}
+      />
+    </>
+  );
 
   const settingsPanel = page === 'settings' && (
     <SettingsPanel
@@ -1788,7 +1835,14 @@ function App() {
   );
 
   const employeeManagementPanel = page === 'employees' && (
-    <EmployeeManagementPanel onClose={() => setPage('chat')} />
+    <EmployeeManagementPanel
+      onClose={() => setPage('chat')}
+      initialTab={employeePanelInitialTab}
+      selectedConversationId={activeId || ''}
+      selectedAgentId={agentSelectValue}
+      chatPanel={companyMemberChatPanel}
+      onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
+    />
   );
 
   const ownerSetupPanel = showOwnerSetup && (
@@ -2066,35 +2120,14 @@ function App() {
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
           ownerProfile={companySettings?.owner}
-          chatPanel={(
-            <>
-              <ChatTimeline
-                agents={conversationAgents}
-                items={visibleItems}
-                selectedAgentId={agentSelectValue}
-                scrollToBottomKey={scrollToBottomKey}
-              />
-              <Composer
-                disabled={false}
-                running={activeAgentRunning}
-                workspacePath={defaultConversationWorkspacePath}
-                toolPermissionMode={toolPermissionMode}
-                pendingPermissions={pendingPermissions}
-                contextUsage={composerContextUsage}
-                onToolPermissionModeChange={setToolPermissionMode}
-                onApprovePermission={approveToolPermission}
-                onRejectPermission={rejectToolPermission}
-                onCancel={interruptRun}
-                onSubmit={sendMessage}
-              />
-            </>
-          )}
+          chatPanel={companyMemberChatPanel}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
           onSelectCompanyContact={selectCompanyContact}
           companyChatOpen={companyChatOpen}
           onCompanyChatOpenChange={setCompanyChatOpen}
+          onOpenCompanyDirectory={openCompanyMembersChat}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenEmployeeManagement={openEmployeeManagement}

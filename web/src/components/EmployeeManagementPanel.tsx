@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
 import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption, TeamConfig } from '../types/events';
 
@@ -30,6 +30,17 @@ function modelOptionValue(option: ModelOption) {
   const modelName = (option.modelId || option.id)?.trim();
   if (!modelName) return '';
   return providerName && !modelName.includes('/') ? `${providerName}/${modelName}` : modelName;
+}
+
+function preferredEmployeeID(employees: Employee[], conversationId: string, agentId: string) {
+  if (!conversationId && !agentId) {
+    return '';
+  }
+  const preferred = employees.find((employee) => (
+    (!conversationId || employee.conversationId === conversationId) &&
+    (!agentId || employee.participantId === agentId || employee.id === agentId)
+  ));
+  return preferred?.id || '';
 }
 
 function memoryCategoryLabel(category?: string) {
@@ -76,11 +87,25 @@ type RawEvidenceView = {
 
 type MemoryTab = 'history' | 'files' | 'graph';
 
+export type EmployeeDetailTab = 'basic' | 'chat' | 'memory';
+
 type Props = {
   onClose: () => void;
+  initialTab?: EmployeeDetailTab;
+  selectedConversationId?: string;
+  selectedAgentId?: string;
+  chatPanel?: ReactNode;
+  onSelectEmployeeChat?: (employee: Employee) => void;
 };
 
-export function EmployeeManagementPanel({ onClose }: Props) {
+export function EmployeeManagementPanel({
+  onClose,
+  initialTab = 'basic',
+  selectedConversationId = '',
+  selectedAgentId = '',
+  chatPanel,
+  onSelectEmployeeChat,
+}: Props) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -92,7 +117,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
   const [teamConfigs, setTeamConfigs] = useState<TeamConfig[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
-  const [activeTab, setActiveTab] = useState<'basic' | 'memory'>('basic');
+  const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
   const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
   const [memoryLoading, setMemoryLoading] = useState(false);
@@ -110,7 +135,11 @@ export function EmployeeManagementPanel({ onClose }: Props) {
         if (cancelled) return;
         const next = items || [];
         setEmployees(next);
-        setSelectedEmployeeId((current) => (current && next.some((employee) => employee.id === current) ? current : next[0]?.id || ''));
+        setSelectedEmployeeId((current) => {
+          if (current && next.some((employee) => employee.id === current)) return current;
+          const preferred = preferredEmployeeID(next, selectedConversationId, selectedAgentId);
+          return preferred || next[0]?.id || '';
+        });
       })
       .catch((caught) => {
         if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
@@ -121,7 +150,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, selectedAgentId, selectedConversationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,6 +183,10 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
 
   useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
     setModelDraft(selectedEmployee?.modelName || '');
   }, [selectedEmployee?.id, selectedEmployee?.modelName]);
 
@@ -170,6 +203,13 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       return;
     }
     void loadSelectedEmployeeMemory(selectedEmployee);
+  }, [activeTab, selectedEmployee?.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'chat' || !selectedEmployee) {
+      return;
+    }
+    onSelectEmployeeChat?.(selectedEmployee);
   }, [activeTab, selectedEmployee?.id]);
 
   const teamFilterOptions = teamConfigs
@@ -262,6 +302,13 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     setActiveTab('memory');
     if (selectedEmployee) {
       void loadSelectedEmployeeMemory(selectedEmployee);
+    }
+  }
+
+  function openChatTab() {
+    setActiveTab('chat');
+    if (selectedEmployee) {
+      onSelectEmployeeChat?.(selectedEmployee);
     }
   }
 
@@ -547,8 +594,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">
-            <h2>员工管理</h2>
-            <span>查看公司员工目录、模型配置和个人记忆。</span>
+            <h2>公司成员详情</h2>
+            <span>查看公司成员目录、聊天、模型配置和个人记忆。</span>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
         </header>
@@ -612,6 +659,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                 </header>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
+                  <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
                   <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
                 </nav>
                 {activeTab === 'basic' && (
@@ -667,6 +715,11 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                         {busyEmployeeId === selectedEmployee.id ? '处理中' : '开除员工'}
                       </button>
                     </div>
+                  </div>
+                )}
+                {activeTab === 'chat' && (
+                  <div className="employee-chat-panel" aria-label="成员聊天">
+                    {chatPanel || <div className="team-empty-state">聊天视图尚未就绪。</div>}
                   </div>
                 )}
                 {activeTab === 'memory' && (

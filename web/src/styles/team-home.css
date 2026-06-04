@@ -489,6 +489,7 @@
 }
 
 .employee-basic-panel,
+.employee-chat-panel,
 .employee-memory-panel {
   display: grid;
   align-content: start;
@@ -496,6 +497,30 @@
   min-height: 0;
   overflow: auto;
   padding: 16px;
+}
+
+.employee-chat-panel {
+  grid-template-areas:
+    "timeline"
+    "composer";
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+  min-height: 520px;
+  max-height: calc(100vh - 310px);
+  overflow: hidden;
+}
+
+.employee-chat-panel .timeline {
+  min-height: 0;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+}
+
+.employee-chat-panel .composer {
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #f4dfba;
 }
 
 .employee-basic-grid {
