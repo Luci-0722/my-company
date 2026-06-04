@@ -74,6 +74,35 @@ func TestMemorySearchToolUsesEmbeddingScorer(t *testing.T) {
 	}
 }
 
+func TestMemorySearchToolKeepsGovernanceFilterWithEmbeddingScorer(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "active.md"), "# 活跃记忆\n\n状态：active\n\n用户喜欢可追溯证据。\n")
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "dormant.md"), "# 休眠记忆\n\n状态：dormant\n\n用户喜欢过期噪声。\n")
+	result, err := (MemorySearchTool{Scorer: fixedMemorySearchScorer{
+		scores: map[string]float64{
+			"facts/dormant.md": 100,
+			"facts/active.md":  1,
+		},
+	}}).Execute(ctx, tools.Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "search-embedding-governance",
+			Name:      "search_memory",
+			Arguments: map[string]any{"query": "用户喜欢什么", "limit": 5},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "facts/active.md") {
+		t.Fatalf("active memory missing: %s", result.Content)
+	}
+	if strings.Contains(result.Content, "facts/dormant.md") {
+		t.Fatalf("dormant memory should remain filtered despite high embedding score: %s", result.Content)
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }

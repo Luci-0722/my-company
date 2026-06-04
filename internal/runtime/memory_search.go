@@ -104,6 +104,11 @@ type memorySearchBM25Document struct {
 	Length      float64
 }
 
+type memorySearchRankedScore struct {
+	Path  string
+	Score float64
+}
+
 func memorySearchLimit(arguments map[string]any) int {
 	limit := 5
 	if value, ok := arguments["limit"]; ok {
@@ -199,6 +204,7 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 			externalScores[score.Path] = score.Score
 		}
 	}
+	fusedScores := reciprocalRankFusionScores(bm25Scores, externalScores)
 	results := make([]memorySearchResult, 0, len(documents))
 	now := time.Now().UTC()
 	for _, document := range documents {
@@ -206,10 +212,7 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 		if !searchable {
 			continue
 		}
-		score := bm25Scores[document.Path]
-		if externalScore, ok := externalScores[document.Path]; ok {
-			score += externalScore
-		}
+		score := fusedScores[document.Path]
 		score += governanceScore
 		if score <= 0 {
 			continue
@@ -227,6 +230,36 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 		return results[i].Score > results[j].Score
 	})
 	return results, nil
+}
+
+func reciprocalRankFusionScores(scoreMaps ...map[string]float64) map[string]float64 {
+	const k = 60.0
+	const scale = 100.0
+	fused := map[string]float64{}
+	for _, scores := range scoreMaps {
+		ranked := rankedMemorySearchScores(scores)
+		for rank, item := range ranked {
+			fused[item.Path] += scale / (k + float64(rank+1))
+		}
+	}
+	return fused
+}
+
+func rankedMemorySearchScores(scores map[string]float64) []memorySearchRankedScore {
+	ranked := make([]memorySearchRankedScore, 0, len(scores))
+	for path, score := range scores {
+		if score <= 0 {
+			continue
+		}
+		ranked = append(ranked, memorySearchRankedScore{Path: path, Score: score})
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].Score == ranked[j].Score {
+			return ranked[i].Path < ranked[j].Path
+		}
+		return ranked[i].Score > ranked[j].Score
+	})
+	return ranked
 }
 
 var memorySearchTokenPattern = regexp.MustCompile(`[\p{Han}]+|[A-Za-z0-9._-]+`)

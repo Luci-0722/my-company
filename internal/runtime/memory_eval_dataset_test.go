@@ -27,6 +27,7 @@ type memoryDatasetRecallExpectation struct {
 	Query          string
 	ExpectedPaths  []string
 	ForbiddenPaths []string
+	VectorScores   map[string]float64
 }
 
 type memoryDatasetEvalMetrics struct {
@@ -84,6 +85,27 @@ func TestMemoryDatasetEvaluationMetrics(t *testing.T) {
 			ExpectedReviewLabels: []string{"positive"},
 			ExpectedSkillMarkers: []string{"candidate_for_skill_creator", "[[facts/frontend-qa.md]]"},
 		},
+		{
+			Name: "semantic recall requires embedding",
+			Files: map[string]string{
+				"current.md":                   "# 当前头脑\n\n## 回忆线索\n- [[facts/memory-architecture.md]]\n",
+				"facts/memory-architecture.md": "# 记忆架构\n\n类型：fact\n状态：active\n\n## 内容\n- 用户希望记忆像图一样，从模糊印象逐层找到具体证据。\n\n## 证据\n- [[raw:msg-memory-graph]]\n",
+				"facts/unrelated.md":           "# 无关事实\n\n类型：fact\n状态：active\n\n## 内容\n- 项目注释和文档使用中文。\n\n## 证据\n- [[raw:msg-chinese-docs]]\n",
+				"history/2026-06.md":           "# 记忆历程\n\n- 类型：positive\n- 语义召回命中记忆图架构。\n",
+			},
+			ExpectedFacts:   []string{"用户希望记忆像图一样"},
+			ExpectedRawRefs: []string{"[[raw:msg-memory-graph]]"},
+			RecallQueries: []memoryDatasetRecallExpectation{{
+				Query:         "回忆应该如何从大概印象深入到细节证据",
+				ExpectedPaths: []string{"facts/memory-architecture.md"},
+				VectorScores: map[string]float64{
+					"facts/memory-architecture.md": 100,
+					"facts/unrelated.md":           1,
+				},
+			}},
+			ExpectedCurrentLinks: []string{"[[facts/memory-architecture.md]]"},
+			ExpectedReviewLabels: []string{"positive"},
+		},
 	}
 	metrics := runMemoryDatasetEval(t, cases)
 	assertMemoryMetricAtLeast(t, "save fact accuracy", metrics.SaveFactAccuracy, 0.95)
@@ -127,7 +149,11 @@ func runMemoryDatasetEval(t *testing.T, cases []memoryDatasetEvalCase) memoryDat
 			skillCandidate.add(true)
 		}
 		for _, expectation := range evalCase.RecallQueries {
-			result, err := (MemorySearchTool{}).Execute(context.Background(), tools.Execution{
+			var scorer MemorySearchScorer
+			if len(expectation.VectorScores) > 0 {
+				scorer = fixedMemorySearchScorer{scores: expectation.VectorScores}
+			}
+			result, err := (MemorySearchTool{Scorer: scorer}).Execute(context.Background(), tools.Execution{
 				WorkspacePath: workspace,
 				Call: domain.ToolCall{
 					ID:        domain.NewID("search"),
