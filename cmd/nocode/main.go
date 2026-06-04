@@ -73,6 +73,9 @@ func main() {
 		},
 	}
 	rt.MemoryAgent = runtime.RuntimeBackedMemoryAgent{Runtime: rt}
+	if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
+		rt.Tools = registry.With(runtime.RecallTool{Runtime: rt})
+	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetStaticFiles(web.Files())

@@ -573,6 +573,54 @@ func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {
 	}
 }
 
+func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	memoryHome := t.TempDir()
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "## 回忆结果\n用户喜欢 Markdown 记忆图。"},
+		{Type: llm.ChunkDone},
+	}}}
+	parent := &Runtime{
+		LLM:   client,
+		Store: store.NewMemoryStore(),
+	}
+	parent.MemoryAgent = RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
+	tool := RecallTool{Runtime: parent}
+	result, err := tool.Execute(ctx, tools.Execution{
+		Call: domain.ToolCall{
+			ID:        "call-recall",
+			Name:      "recall",
+			Arguments: map[string]any{"query": "用户对长期记忆系统的偏好是什么？"},
+		},
+		Conversation: domain.Conversation{ID: "conv-recall", WorkspacePath: workspace},
+		AgentConfig:  domain.AgentConfig{ID: "agent-recall", Name: "员工"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "Markdown 记忆图") {
+		t.Fatalf("recall result = %q", result.Content)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("llm requests = %d, want 1", len(client.requests))
+	}
+	req := client.requests[0]
+	toolNames := make([]string, 0, len(req.Tools))
+	for _, spec := range req.Tools {
+		toolNames = append(toolNames, spec.Name)
+	}
+	if strings.Join(toolNames, ",") != "read,grep,read_raw_messages" {
+		t.Fatalf("recall tools = %#v", toolNames)
+	}
+	if strings.Contains(strings.Join(toolNames, ","), "write") || strings.Contains(strings.Join(toolNames, ","), "edit") {
+		t.Fatalf("recall should be readonly tools: %#v", toolNames)
+	}
+	if !strings.Contains(req.Messages[1].Content[0].Text, "用户对长期记忆系统的偏好是什么？") {
+		t.Fatalf("recall input = %q", req.Messages[1].Content[0].Text)
+	}
+}
+
 func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
