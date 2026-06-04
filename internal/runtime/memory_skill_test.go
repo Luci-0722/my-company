@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildMemorySkillDraftFromCandidate(t *testing.T) {
@@ -102,4 +103,53 @@ candidate_for_skill_creator: true
 	if !strings.Contains(string(data), "name: frontend-qa-workflow") || !strings.Contains(string(data), "先运行 npm build") {
 		t.Fatalf("skill file content:\n%s", string(data))
 	}
+}
+
+func TestExportMemorySkillDraftsDeduplicatesBySkillName(t *testing.T) {
+	workspace := t.TempDir()
+	memoryPath := filepath.Join(workspace, "memory")
+	outputRoot := filepath.Join(workspace, "draft-skills")
+	oldPath := filepath.Join(memoryPath, "skills", "frontend-qa-old.md")
+	newPath := filepath.Join(memoryPath, "skills", "frontend-qa-new.md")
+	writeRuntimeTestFile(t, oldPath, memorySkillCandidateContent("旧规则"))
+	writeRuntimeTestFile(t, newPath, memorySkillCandidateContent("新规则"))
+	oldTime := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	newTime := time.Date(2026, 6, 5, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(oldPath, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(newPath, newTime, newTime); err != nil {
+		t.Fatal(err)
+	}
+
+	drafts, err := ExportMemorySkillDrafts(context.Background(), memoryPath, outputRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drafts) != 1 {
+		t.Fatalf("drafts = %#v", drafts)
+	}
+	data, err := os.ReadFile(filepath.Join(outputRoot, "frontend-qa-workflow", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "新规则") || strings.Contains(string(data), "旧规则") {
+		t.Fatalf("skill file should keep newest candidate:\n%s", string(data))
+	}
+}
+
+func memorySkillCandidateContent(rule string) string {
+	return `# 前端验证流程
+
+candidate_for_skill_creator: true
+
+## 适用场景
+- 修改 React 页面或 CSS 后。
+
+## 操作规则
+- ` + rule + `
+
+## 来源记忆
+- [[facts/frontend-qa.md]]
+`
 }

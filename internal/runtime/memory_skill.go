@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // MemorySkillDraft 是从 memory/skills 节点转化出的可安装技能草稿。
@@ -24,7 +25,7 @@ func ExportMemorySkillDrafts(ctx context.Context, memoryPath string, outputRoot 
 	if err != nil {
 		return nil, err
 	}
-	drafts := make([]MemorySkillDraft, 0, len(candidates))
+	selected := make(map[string]memorySkillDraftCandidate)
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -36,6 +37,20 @@ func ExportMemorySkillDrafts(ctx context.Context, memoryPath string, outputRoot 
 		if !ok {
 			continue
 		}
+		existing, exists := selected[draft.Name]
+		if exists && !candidate.ModifiedAt.After(existing.ModifiedAt) {
+			continue
+		}
+		selected[draft.Name] = memorySkillDraftCandidate{Draft: draft, ModifiedAt: candidate.ModifiedAt}
+	}
+	names := make([]string, 0, len(selected))
+	for name := range selected {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	drafts := make([]MemorySkillDraft, 0, len(names))
+	for _, name := range names {
+		draft := selected[name].Draft
 		targetDir := filepath.Join(outputRoot, draft.Name)
 		if err := os.MkdirAll(targetDir, 0o755); err != nil {
 			return nil, err
@@ -46,6 +61,11 @@ func ExportMemorySkillDrafts(ctx context.Context, memoryPath string, outputRoot 
 		drafts = append(drafts, draft)
 	}
 	return drafts, nil
+}
+
+type memorySkillDraftCandidate struct {
+	Draft      MemorySkillDraft
+	ModifiedAt time.Time
 }
 
 // FindMemorySkillCandidates 读取 memory/skills 下标记为 candidate_for_skill_creator 的页面。

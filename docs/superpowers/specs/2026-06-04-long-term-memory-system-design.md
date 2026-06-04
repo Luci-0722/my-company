@@ -237,7 +237,7 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 - [x] 增加 `memory/skills/` 节点类型。
 - [x] skill 必须来自 fact 或 episode。
 - [x] skill 必须可执行，不能写空泛评价。
-- [ ] skill 可以被更新，不重复复制。
+- [x] skill 可以被更新，不重复复制。
 - [x] 如果某个 skill 稳定且高频，标记为 `candidate_for_skill_creator`。
 - [x] 后续再让 Memory Agent 或独立 Skill Agent 通过 skill creator 转成真正可调用的 Codex skill 草稿。
 
