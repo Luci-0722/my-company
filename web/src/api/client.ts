@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -83,6 +83,10 @@ export async function listToolOptions(): Promise<ToolOption[]> {
 export async function listEmployees(): Promise<Employee[]> {
   const payload = await request<{ employees: Employee[] }>('/api/employees');
   return payload.employees;
+}
+
+export async function loadEmployeeMemory(employeeId: string): Promise<EmployeeMemory> {
+  return request<EmployeeMemory>(`/api/employees/${encodeURIComponent(employeeId)}/memory`);
 }
 
 export async function updateEmployeeModel(employeeId: string, modelName: string): Promise<Employee> {

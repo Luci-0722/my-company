@@ -1292,6 +1292,67 @@ func TestFireEmployeeRejectsTeamLeader(t *testing.T) {
 	}
 }
 
+func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	server := newTestServer()
+	now := time.Now().UTC()
+	employee := domain.Employee{
+		ID:             "emp-memory",
+		AgentType:      "001",
+		ParticipantID:  "leader",
+		ConversationID: "conv-memory",
+		TeamID:         "team",
+		TeamName:       "测试团队",
+		Name:           "负责人",
+		Title:          "团队负责人",
+		Role:           domain.EmployeeRoleTeamLeader,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+	memoryDir := filepath.Join(runtime.AgentMemoryWorkspacePath("", employee.ConversationID, employee.ParticipantID), "memory")
+	if err := os.MkdirAll(filepath.Join(memoryDir, "topics"), 0o755); err != nil {
+		t.Fatalf("mkdir memory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(memoryDir, "index.md"), []byte("# 索引\n\n- [偏好](topics/preference.md)\n"), 0o644); err != nil {
+		t.Fatalf("write index: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(memoryDir, "topics", "preference.md"), []byte("# 偏好\n\n喜欢橙子。\n"), 0o644); err != nil {
+		t.Fatalf("write preference: %v", err)
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/employees/emp-memory/memory", nil)
+	server.Routes().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("memory status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		RootPath string `json:"rootPath"`
+		Files    []struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		} `json:"files"`
+	}
+	decodeBody(t, response, &body)
+	if body.RootPath != memoryDir {
+		t.Fatalf("rootPath = %q, want %q", body.RootPath, memoryDir)
+	}
+	if len(body.Files) != 2 {
+		t.Fatalf("files length = %d body=%s", len(body.Files), response.Body.String())
+	}
+	if body.Files[0].Path != "index.md" || !strings.Contains(body.Files[0].Content, "# 索引") {
+		t.Fatalf("first file = %#v", body.Files[0])
+	}
+	if body.Files[1].Path != "topics/preference.md" || !strings.Contains(body.Files[1].Content, "喜欢橙子") {
+		t.Fatalf("second file = %#v", body.Files[1])
+	}
+}
+
 func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {
 	workspace := t.TempDir()
 	home := t.TempDir()

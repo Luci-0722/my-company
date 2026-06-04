@@ -82,6 +82,20 @@ export type Employee = {
   updatedAt: string;
 };
 
+export type EmployeeMemoryFile = {
+  path: string;
+  content: string;
+  size: number;
+  modifiedAt: string;
+};
+
+export type EmployeeMemory = {
+  employee: Employee;
+  rootPath: string;
+  files: EmployeeMemoryFile[];
+  fileCount: number;
+};
+
 export type WorkspaceOption = {
   path: string;
   label: string;

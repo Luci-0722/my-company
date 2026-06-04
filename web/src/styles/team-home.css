@@ -318,12 +318,19 @@
   opacity: 0.56;
 }
 
+.team-employee-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .employee-model-backdrop {
   z-index: 90;
 }
 
-.employee-model-dialog {
-  width: min(520px, 100%);
+.employee-model-dialog,
+.employee-memory-dialog {
   max-height: min(560px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
@@ -335,8 +342,41 @@
   color: var(--pixel-ink);
 }
 
+.employee-model-dialog {
+  width: min(520px, 100%);
+}
+
+.employee-memory-backdrop {
+  z-index: 92;
+}
+
+.employee-memory-dialog {
+  width: min(980px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+}
+
+.employee-memory-dialog .dialog-header > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.employee-memory-dialog .dialog-header span {
+  overflow: hidden;
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .employee-model-dialog-body {
   gap: 14px;
+  background: #f7e5c1;
+}
+
+.employee-memory-dialog-body {
+  gap: 12px;
   background: #f7e5c1;
 }
 
@@ -388,6 +428,155 @@
 .employee-model-dialog-body select:disabled {
   cursor: not-allowed;
   opacity: 0.62;
+}
+
+.employee-memory-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  padding: 9px 11px;
+}
+
+.employee-memory-meta strong {
+  overflow: hidden;
+  color: #5d4e3a;
+  font-size: 12px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-memory-meta span {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+
+.employee-memory-browser {
+  display: grid;
+  grid-template-columns: minmax(170px, 240px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.employee-memory-file-list {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  max-height: 520px;
+  overflow: auto;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #f2ddb5;
+  padding: 8px;
+}
+
+.employee-memory-file-list button {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  padding: 8px 9px;
+  text-align: left;
+}
+
+.employee-memory-file-list button:hover,
+.employee-memory-file-list button.active {
+  border-color: #b98d50;
+  background: #fff7df;
+}
+
+.employee-memory-file-list strong,
+.employee-memory-file-list span {
+  overflow-wrap: anywhere;
+}
+
+.employee-memory-file-list strong {
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.employee-memory-file-list span {
+  color: #6d5d49;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.employee-memory-file-view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+}
+
+.employee-memory-file-view header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid #caa96f;
+  background: #f4dfba;
+  padding: 9px 11px;
+}
+
+.employee-memory-file-view header strong,
+.employee-memory-file-view header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-memory-file-view header strong {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 950;
+}
+
+.employee-memory-file-view header span {
+  flex: 0 0 auto;
+  color: #6d5d49;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.employee-memory-file-view pre {
+  min-width: 0;
+  min-height: 280px;
+  max-height: 480px;
+  overflow: auto;
+  margin: 0;
+  color: #2a2118;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  padding: 14px;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .employee-memory-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .employee-memory-file-list {
+    max-height: 180px;
+  }
 }
 
 .team-employee-danger-button {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, loadTeamSettings, updateEmployeeModel } from '../api/client';
-import type { Employee, ModelOption, TeamConfig } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
+import type { Employee, EmployeeMemory, ModelOption, TeamConfig } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -49,6 +49,11 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [configuringEmployeeId, setConfiguringEmployeeId] = useState('');
   const [modelDraft, setModelDraft] = useState('');
   const [teamConfigs, setTeamConfigs] = useState<TeamConfig[]>([]);
+  const [memoryEmployeeId, setMemoryEmployeeId] = useState('');
+  const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memoryError, setMemoryError] = useState('');
+  const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +137,31 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     }
   }
 
+  async function openEmployeeMemory(employee: Employee) {
+    setMemoryEmployeeId(employee.id);
+    setEmployeeMemory(null);
+    setMemoryError('');
+    setSelectedMemoryPath('');
+    setMemoryLoading(true);
+    try {
+      const memory = await loadEmployeeMemory(employee.id);
+      setEmployeeMemory(memory);
+      setSelectedMemoryPath(memory.files[0]?.path || '');
+    } catch (caught) {
+      setMemoryError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setMemoryLoading(false);
+    }
+  }
+
+  function closeEmployeeMemory() {
+    setMemoryEmployeeId('');
+    setEmployeeMemory(null);
+    setMemoryError('');
+    setSelectedMemoryPath('');
+    setMemoryLoading(false);
+  }
+
   const teamFilterOptions = teamConfigs
     .filter((team) => team.userVisible !== false)
     .map((team) => [team.id, team.name] as const)
@@ -158,6 +188,8 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     ].some((value) => value?.toLowerCase().includes(needle));
   });
   const configuringEmployee = employees.find((employee) => employee.id === configuringEmployeeId) || null;
+  const memoryEmployee = employees.find((employee) => employee.id === memoryEmployeeId) || employeeMemory?.employee || null;
+  const selectedMemoryFile = employeeMemory?.files.find((file) => file.path === selectedMemoryPath) || employeeMemory?.files[0] || null;
 
   function openModelConfig(employee: Employee) {
     setConfiguringEmployeeId(employee.id);
@@ -256,15 +288,25 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                       </td>
                       <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
                       <td>
-                        <button
-                          className="team-employee-danger-button"
-                          type="button"
-                          onClick={() => dismissEmployee(employee)}
-                          disabled={busyEmployeeId === employee.id || employee.status !== 'active' || !canDismiss}
-                          title={canDismiss ? '开除员工' : `${employeeRoleLabel(employee.role)}不能被开除`}
-                        >
-                          {busyEmployeeId === employee.id ? '处理中' : '开除'}
-                        </button>
+                        <div className="team-employee-actions">
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => openEmployeeMemory(employee)}
+                            disabled={memoryLoading && memoryEmployeeId === employee.id}
+                          >
+                            {memoryLoading && memoryEmployeeId === employee.id ? '读取中' : '查看记忆'}
+                          </button>
+                          <button
+                            className="team-employee-danger-button"
+                            type="button"
+                            onClick={() => dismissEmployee(employee)}
+                            disabled={busyEmployeeId === employee.id || employee.status !== 'active' || !canDismiss}
+                            title={canDismiss ? '开除员工' : `${employeeRoleLabel(employee.role)}不能被开除`}
+                          >
+                            {busyEmployeeId === employee.id ? '处理中' : '开除'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -327,6 +369,62 @@ export function EmployeeManagementPanel({ onClose }: Props) {
               >
                 {busyEmployeeId === configuringEmployee.id ? '保存中' : '保存配置'}
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {memoryEmployee && (
+        <div
+          className="modal-backdrop employee-memory-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeEmployeeMemory();
+            }
+          }}
+        >
+          <section className="employee-memory-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-memory-title">
+            <div className="dialog-header">
+              <div>
+                <h2 id="employee-memory-title">员工记忆</h2>
+                <span>{memoryEmployee.name || memoryEmployee.id} / {memoryEmployee.title || memoryEmployee.agentType || '-'}</span>
+              </div>
+              <button className="dialog-close" type="button" onClick={closeEmployeeMemory} aria-label="关闭">×</button>
+            </div>
+            <div className="dialog-body employee-memory-dialog-body">
+              <div className="employee-memory-meta">
+                <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
+                <span>{employeeMemory ? `${employeeMemory.files.length} 个文件` : '正在读取记忆目录'}</span>
+              </div>
+              {memoryLoading && <div className="team-empty-state">正在读取记忆目录...</div>}
+              {!memoryLoading && memoryError && <div className="team-empty-state">读取记忆失败：{memoryError}</div>}
+              {!memoryLoading && !memoryError && employeeMemory && employeeMemory.files.length === 0 && (
+                <div className="team-empty-state">记忆目录尚未生成文件。</div>
+              )}
+              {!memoryLoading && !memoryError && employeeMemory && employeeMemory.files.length > 0 && (
+                <div className="employee-memory-browser">
+                  <nav className="employee-memory-file-list" aria-label="记忆文件目录">
+                    {employeeMemory.files.map((file) => (
+                      <button
+                        key={file.path}
+                        type="button"
+                        className={file.path === selectedMemoryFile?.path ? 'active' : ''}
+                        onClick={() => setSelectedMemoryPath(file.path)}
+                      >
+                        <strong>{file.path}</strong>
+                        <span>{file.size} B</span>
+                      </button>
+                    ))}
+                  </nav>
+                  <article className="employee-memory-file-view">
+                    <header>
+                      <strong>{selectedMemoryFile?.path || '-'}</strong>
+                      <span>{selectedMemoryFile?.modifiedAt ? new Date(selectedMemoryFile.modifiedAt).toLocaleString() : '-'}</span>
+                    </header>
+                    <pre>{selectedMemoryFile?.content || ''}</pre>
+                  </article>
+                </div>
+              )}
             </div>
           </section>
         </div>

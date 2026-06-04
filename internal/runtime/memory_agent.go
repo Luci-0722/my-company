@@ -281,13 +281,18 @@ func memoryToolIntArg(arguments map[string]any, key string, fallback int) int {
 }
 
 func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {
-	root := strings.TrimSpace(a.MemoryRootPath)
+	return AgentMemoryWorkspacePath(a.MemoryRootPath, request.Conversation.ID, request.AgentConfig.ID)
+}
+
+// AgentMemoryWorkspacePath 返回员工记忆管理员使用的会话级工作区路径。
+func AgentMemoryWorkspacePath(rootPath string, conversationID domain.ID, agentID string) string {
+	root := strings.TrimSpace(rootPath)
 	if root == "" {
 		root = defaultNocodeHomePath()
 	}
-	conversationID := safeMemoryPathSegment(string(request.Conversation.ID), "conversation")
-	agentID := safeMemoryPathSegment(request.AgentConfig.ID, "agent")
-	return filepath.Join(root, "conversations", conversationID, "agents", agentID)
+	safeConversationID := safeMemoryPathSegment(string(conversationID), "conversation")
+	safeAgentID := safeMemoryPathSegment(agentID, "agent")
+	return filepath.Join(root, "conversations", safeConversationID, "agents", safeAgentID)
 }
 
 func defaultNocodeHomePath() string {

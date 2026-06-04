@@ -2,13 +2,20 @@ package api
 
 import (
 	"fmt"
+	"io/fs"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/runtime"
 )
+
+const maxEmployeeMemoryFileSize = 1024 * 1024
 
 func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 	employees, err := s.store.ListEmployees(r.Context())
@@ -55,19 +62,134 @@ func (s *Server) handleEmployeeAction(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/v1/employees/") {
 		prefix = "/v1/employees/"
 	}
-	id := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, prefix))
-	if id == "" || strings.Contains(id, "/") {
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, prefix), "/")
+	parts := strings.Split(rest, "/")
+	if len(parts) == 0 || parts[0] == "" || len(parts) > 2 {
+		http.NotFound(w, r)
+		return
+	}
+	id, err := url.PathUnescape(parts[0])
+	if err != nil || strings.TrimSpace(id) == "" {
 		http.NotFound(w, r)
 		return
 	}
 	switch r.Method {
+	case http.MethodGet:
+		if len(parts) == 2 && parts[1] == "memory" {
+			s.handleEmployeeMemory(w, r, domain.ID(id))
+			return
+		}
+		http.NotFound(w, r)
 	case http.MethodPatch:
+		if len(parts) != 1 {
+			http.NotFound(w, r)
+			return
+		}
 		s.handleUpdateEmployeeModel(w, r, domain.ID(id))
 	case http.MethodDelete:
+		if len(parts) != 1 {
+			http.NotFound(w, r)
+			return
+		}
 		s.handleFireEmployee(w, r, domain.ID(id))
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id domain.ID) {
+	employee, err := s.store.GetEmployee(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if employee.ConversationID == "" || strings.TrimSpace(employee.ParticipantID) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("该员工还没有绑定可查看的会话记忆"))
+		return
+	}
+	rootPath := s.memoryRootPath()
+	workspacePath := runtime.AgentMemoryWorkspacePath(rootPath, employee.ConversationID, employee.ParticipantID)
+	memoryPath := filepath.Join(workspacePath, "memory")
+	files, err := readEmployeeMemoryFiles(memoryPath)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"employee":  employeePayload(employee),
+		"rootPath":  memoryPath,
+		"files":     files,
+		"fileCount": len(files),
+	})
+}
+
+func (s *Server) memoryRootPath() string {
+	if s == nil || s.runtime == nil || s.runtime.MemoryAgent == nil {
+		return ""
+	}
+	switch agent := s.runtime.MemoryAgent.(type) {
+	case runtime.RuntimeBackedMemoryAgent:
+		return agent.MemoryRootPath
+	case *runtime.RuntimeBackedMemoryAgent:
+		if agent != nil {
+			return agent.MemoryRootPath
+		}
+	}
+	return ""
+}
+
+func readEmployeeMemoryFiles(memoryPath string) ([]map[string]any, error) {
+	info, err := os.Stat(memoryPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []map[string]any{}, nil
+		}
+		return nil, err
+	}
+	if !info.IsDir() {
+		return []map[string]any{}, nil
+	}
+	files := make([]map[string]any, 0)
+	err = filepath.WalkDir(memoryPath, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		if info.Size() > maxEmployeeMemoryFileSize {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		relativePath, err := filepath.Rel(memoryPath, path)
+		if err != nil {
+			return err
+		}
+		files = append(files, map[string]any{
+			"path":       filepath.ToSlash(relativePath),
+			"content":    string(content),
+			"size":       info.Size(),
+			"modifiedAt": info.ModTime(),
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(files, func(i, j int) bool {
+		return files[i]["path"].(string) < files[j]["path"].(string)
+	})
+	return files, nil
 }
 
 func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Request, id domain.ID) {
