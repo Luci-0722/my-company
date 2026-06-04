@@ -573,6 +573,46 @@ func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {
 	}
 }
 
+func TestRuntimeBackedMemoryAgentReviewRunsGovernance(t *testing.T) {
+	ctx := context.Background()
+	memoryHome := t.TempDir()
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "已评价 recall。"},
+		{Type: llm.ChunkDone},
+	}}}
+	parent := &Runtime{LLM: client, Store: store.NewMemoryStore()}
+	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome, MaxIterations: 1, MaxToolCalls: 1}
+	conversation := domain.Conversation{ID: "conv-governance", WorkspacePath: t.TempDir()}
+	employee := domain.AgentConfig{ID: "agent-governance", Name: "员工"}
+	root := filepath.Join(memoryHome, "conversations", "conv-governance", "agents", "agent-governance", "memory")
+	oldPath := filepath.Join(root, "facts", "old.md")
+	writeRuntimeTestFile(t, oldPath, "# 旧记忆\n\n状态：active\n中性反馈：3\n最后回忆：2025-01-01T00:00:00Z\n\n低价值旧记忆。\n")
+	if err := agent.ReviewRecallImpact(ctx, MemoryImpactReviewRequest{
+		Conversation: conversation,
+		AgentConfig:  employee,
+		Run:          domain.Run{ID: "run-governance"},
+		RecallRecords: []MemoryRecallRecord{{
+			Query:  "旧记忆是否有用",
+			Result: "没有帮助。",
+		}},
+		Messages: []domain.Message{{ID: "msg-governance", Role: domain.RoleAssistant, Content: textContent("完成")}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	content := readMemoryEvalFile(t, oldPath)
+	if !strings.Contains(content, "状态：dormant") {
+		t.Fatalf("old memory was not archived:\n%s", content)
+	}
+	archive := readMemoryEvalFile(t, filepath.Join(root, "archive", "dormant.md"))
+	if !strings.Contains(archive, "[[facts/old.md]]") {
+		t.Fatalf("archive missing old memory:\n%s", archive)
+	}
+	history := readMemoryEvalFile(t, filepath.Join(root, "history", time.Now().UTC().Format("2006-01")+".md"))
+	if !strings.Contains(history, "governance") || !strings.Contains(history, "归档节点数：1") {
+		t.Fatalf("history missing governance entry:\n%s", history)
+	}
+}
+
 func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()

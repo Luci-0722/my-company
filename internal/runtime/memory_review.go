@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -165,6 +166,22 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 		},
 		Nodes: []string{"history/" + time.Now().UTC().Format("2006-01") + ".md"},
 	})
+	report, err := ApplyMemoryGovernance(ctx, filepath.Join(conversation.WorkspacePath, "memory"), MemoryGovernanceConfig{})
+	if err != nil {
+		return err
+	}
+	if len(report.Archived) > 0 {
+		_ = appendMemoryHistory(conversation.WorkspacePath, MemoryHistoryEntry{
+			Time:    time.Now().UTC(),
+			Kind:    "governance",
+			RunID:   string(request.Run.ID),
+			Summary: "Memory Agent 自动归档低活跃记忆",
+			Details: []string{
+				fmt.Sprintf("归档节点数：%d", len(report.Archived)),
+			},
+			Nodes: report.Archived,
+		})
+	}
 	return nil
 }
 
