@@ -23,7 +23,7 @@ func TestMemorySystemRealModelEvaluation(t *testing.T) {
 	}
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_LLM_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_CHAT_BASE_URL"), "https://api.deepseek.com/v1")
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_LLM_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_CHAT_MODEL"), "deepseek-v4-flash")
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	memoryHome := t.TempDir()
 	rawStore := store.NewMemoryStore()

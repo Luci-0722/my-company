@@ -193,6 +193,7 @@ func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agen
 		tools.EditTool{},
 		tools.GrepTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: environmentMemorySearchScorer()},
 	)
 }
 
@@ -205,7 +206,7 @@ func (a RuntimeBackedMemoryAgent) memoryImpactReviewAgentConfig(employee domain.
 	config.Name = firstNonEmpty(employee.Name, employee.ID, "员工") + "的记忆评价员"
 	config.Description = "负责评价 recall 对当前 run 的影响并治理记忆图。"
 	config.SystemPrompt = markdownMemoryImpactReviewPrompt()
-	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "grep", "read_raw_messages"}}
+	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "grep", "search_raw_messages", "read_raw_messages"}}
 	return config
 }
 
@@ -214,7 +215,10 @@ func markdownMemoryImpactReviewPrompt() string {
 		"你是 Memory Agent 的 recall 影响评价模式。",
 		"你的任务是在 run 结束后判断本次 recall 取出的记忆对 run 的影响。",
 		"评价类型只能使用：positive、neutral、stale、misleading、conflicted、overbroad、missing_context。",
+		"所有 read、write、edit、grep 的文件路径都必须以 memory/ 开头，例如 memory/history/2026-06.md、memory/facts/user-preferences.md。",
+		"不要 read 当前记忆工作区根目录，不要把 facts/...、history/... 当成根路径；这些都必须写成 memory/facts/...、memory/history/...。",
 		"如果需要治理记忆，可以更新状态、补链接、标记冲突或取代、更新 archive 索引；第一版不要物理删除记忆。",
+		"如果需要补充证据，可以用 search_raw_messages 搜索当前员工原始消息归档，再用 read_raw_messages 精读。",
 		"必须把本次评价写入 memory/history/ 下的当月 Markdown。",
 	}, "\n")
 }

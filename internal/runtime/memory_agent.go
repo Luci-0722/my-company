@@ -19,8 +19,8 @@ import (
 
 const (
 	defaultMemoryAgentKeepRecentTools = 10
-	defaultMemoryAgentMaxIterations   = 12
-	defaultMemoryAgentMaxToolCalls    = 32
+	defaultMemoryAgentMaxIterations   = 18
+	defaultMemoryAgentMaxToolCalls    = 48
 )
 
 // MemoryAgent 负责把旧上下文整理进员工当前头脑和 Markdown 记忆书。
@@ -183,6 +183,7 @@ func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID str
 		tools.WriteTool{},
 		tools.EditTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: environmentMemorySearchScorer()},
 	)
 }
 
@@ -285,6 +286,117 @@ func renderRawMemoryMessage(message domain.Message) string {
 	return strings.Join(lines, "\n")
 }
 
+type rawMemorySearchTool struct {
+	store          rawMemoryMessageStore
+	conversationID domain.ID
+	agentID        string
+	scorer         MemorySearchScorer
+}
+
+func (t rawMemorySearchTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           "search_raw_messages",
+		Description:    "按自然语言 query 在当前员工个人作用域内搜索 SQLite 原始消息归档，返回可继续 read_raw_messages 的 message_id。",
+		PermissionMode: tools.PermissionReadonly,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"query": map[string]any{
+					"type":        "string",
+					"description": "要搜索的原始消息线索或问题。",
+				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "最多返回多少条结果，默认 5，最大 20。",
+					"default":     5,
+				},
+			},
+			"required":             []string{"query"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	if t.store == nil {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 store 不支持搜索原始消息归档", IsError: true}, nil
+	}
+	query := strings.TrimSpace(recallStringArg(exec.Call.Arguments, "query"))
+	if query == "" {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "缺少 query。", IsError: true}, nil
+	}
+	messages, err := t.store.ListRawMemoryMessages(ctx, t.conversationID)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	documents := rawMessagesToSearchDocuments(messages, t.agentID)
+	if len(documents) == 0 {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前员工没有可搜索的原始消息。"}, nil
+	}
+	results, err := rankMemorySearchDocuments(ctx, query, documents, t.scorer)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	limit := memorySearchLimit(exec.Call.Arguments)
+	if len(results) > limit {
+		results = results[:limit]
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(query, results)}, nil
+}
+
+func rawMessagesToSearchDocuments(messages []domain.Message, agentID string) []MemorySearchDocument {
+	documents := make([]MemorySearchDocument, 0, len(messages))
+	for _, message := range messages {
+		if agentID != "" && message.AgentID != agentID {
+			continue
+		}
+		documents = append(documents, MemorySearchDocument{
+			Path:       string(message.ID),
+			Content:    renderRawMemorySearchDocument(message),
+			ModifiedAt: message.CreatedAt,
+		})
+	}
+	return documents
+}
+
+func renderRawMemorySearchDocument(message domain.Message) string {
+	lines := []string{
+		fmt.Sprintf("message_id: %s", message.ID),
+		fmt.Sprintf("conversation_id: %s", message.ConversationID),
+		fmt.Sprintf("agent_id: %s", message.AgentID),
+		fmt.Sprintf("role: %s", message.Role),
+		fmt.Sprintf("created_at: %s", message.CreatedAt.Format(time.RFC3339)),
+	}
+	if message.ToolResult != nil {
+		lines = append(lines,
+			fmt.Sprintf("tool_name: %s", message.ToolResult.Name),
+			fmt.Sprintf("tool_call_id: %s", message.ToolResult.ToolCallID),
+		)
+	}
+	if len(message.ToolCalls) > 0 {
+		if value, err := json.Marshal(message.ToolCalls); err == nil {
+			lines = append(lines, fmt.Sprintf("tool_calls: %s", value))
+		}
+	}
+	lines = append(lines, "text: "+compactLine(messagePlainText(message), 2400))
+	return strings.Join(lines, "\n")
+}
+
+func renderRawMemorySearchResults(query string, results []memorySearchResult) string {
+	if len(results) == 0 {
+		return "没有搜索到相关原始消息。"
+	}
+	lines := []string{fmt.Sprintf("原始消息搜索：%s", query)}
+	for index, result := range results {
+		lines = append(lines,
+			fmt.Sprintf("%d. message_id: %s", index+1, result.Path),
+			fmt.Sprintf("   score: %.2f", result.Score),
+			"   snippet: "+result.Snippet,
+		)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func memoryToolStringSliceArg(arguments map[string]any, key string) []string {
 	value, ok := arguments[key]
 	if !ok || value == nil {
@@ -383,7 +495,7 @@ func (a RuntimeBackedMemoryAgent) memoryAgentConfig(employee domain.AgentConfig)
 		Description:     "负责整理该员工的 Markdown 记忆书。",
 		Enabled:         true,
 		SystemPrompt:    markdownMemoryAgentPrompt(),
-		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "read_raw_messages"}},
+		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "search_raw_messages", "read_raw_messages"}},
 		ModelName:       firstNonEmpty(a.Model, employee.ModelName),
 		ReasoningEffort: firstNonEmpty(a.ReasoningEffort, employee.ReasoningEffort),
 	}
@@ -470,12 +582,16 @@ func markdownMemoryAgentPrompt() string {
 		"",
 		"工具使用规则：",
 		"- Markdown 记忆书固定存放在当前记忆工作区的 memory/ 目录下。",
+		"- 所有 read、write、edit、grep 的文件路径都必须以 memory/ 开头，例如 memory/current.md、memory/facts/user-preferences.md。",
+		"- 不要 read 当前记忆工作区根目录，不要把 facts/...、history/... 当成根路径；这些都必须写成 memory/facts/...、memory/history/...。",
 		"- 修改任何页面前，必须先 read 对应页面。",
 		"- 如果不知道该改哪页，先 read memory/index.md。",
+		"- 如果输入上下文里的线索不足，可以用 search_raw_messages 搜索当前员工的原始消息归档。",
 		"- 如果需要查证原始消息证据，使用 read_raw_messages 并传入 message_ids。",
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
 		"- write 用于新页面或完整重写。",
 		"- edit 用于小范围修改。",
+		"- 完成必要写入后直接返回当前头脑摘要；不要为了复核反复读取所有记忆页。",
 		"",
 		"完成整理后，返回一段可放入员工当前头脑的 Markdown 摘要，保持简短、具体、可执行。",
 	}, "\n")

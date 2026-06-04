@@ -177,6 +177,7 @@ func memoryRecallToolRegistry(rawStore any, conversationID domain.ID, agentID st
 		tools.GrepTool{},
 		MemorySearchTool{Scorer: environmentMemorySearchScorer()},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: environmentMemorySearchScorer()},
 	)
 }
 
@@ -189,7 +190,7 @@ func (a RuntimeBackedMemoryAgent) memoryRecallAgentConfig(employee domain.AgentC
 	config.Name = firstNonEmpty(employee.Name, employee.ID, "员工") + "的记忆回忆员"
 	config.Description = "负责只读回忆该员工的 Markdown 记忆图。"
 	config.SystemPrompt = markdownMemoryRecallPrompt()
-	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "grep", "search_memory", "read_raw_messages"}}
+	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "grep", "search_memory", "search_raw_messages", "read_raw_messages"}}
 	return config
 }
 
@@ -197,7 +198,10 @@ func markdownMemoryRecallPrompt() string {
 	return strings.Join([]string{
 		"你是 Memory Agent 的只读回忆模式，负责根据 query 从 Markdown 记忆图中找回相关上下文。",
 		"你不能修改记忆书，不能调用 write 或 edit。",
+		"所有 read 和 grep 的文件路径都必须以 memory/ 开头，例如 memory/current.md、memory/facts/user-preferences.md。",
+		"不要 read 当前记忆工作区根目录，不要把 facts/...、history/... 当成根路径；这些都必须写成 memory/facts/...、memory/history/...。",
 		"优先 read memory/current.md 和 memory/index.md，再用 search_memory 搜索相关节点，必要时用 grep 补充查找。",
+		"如果 Markdown 记忆图缺少线索，可以用 search_raw_messages 搜索当前员工的原始消息归档，再用 read_raw_messages 精读命中的 message_id。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:msg_xxx]] 对应 message_ids。",
 		"返回必须是简短 Markdown，并包含以下小标题：",
 		"## 回忆结果",

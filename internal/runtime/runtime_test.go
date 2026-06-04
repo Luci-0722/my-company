@@ -442,14 +442,17 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	for _, tool := range req.Tools {
 		toolNames = append(toolNames, tool.Name)
 	}
-	if strings.Join(toolNames, ",") != "read,write,edit,read_raw_messages" {
+	if strings.Join(toolNames, ",") != "read,write,edit,read_raw_messages,search_raw_messages" {
 		t.Fatalf("tools = %#v", toolNames)
 	}
 	if !toolResultTextExists(client.requests[1].Messages, "原始归档里说用户喜欢橙子") {
 		t.Fatalf("second request does not include raw memory result: %#v", client.requests[1].Messages)
 	}
 	prompt := req.Messages[0].Content[0].Text
-	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") || !strings.Contains(prompt, "read_raw_messages") {
+	if !strings.Contains(prompt, "Markdown 记忆书") ||
+		!strings.Contains(prompt, "修改任何页面前，必须先 read") ||
+		!strings.Contains(prompt, "read_raw_messages") ||
+		!strings.Contains(prompt, "所有 read、write、edit、grep 的文件路径都必须以 memory/ 开头") {
 		t.Fatalf("memory agent prompt = %q", prompt)
 	}
 	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") || !strings.Contains(req.Messages[1].Content[0].Text, "message_id=msg-user") {
@@ -528,6 +531,81 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "msg-b") || !strings.Contains(result.Content, "未找到或不属于当前员工") {
 		t.Fatalf("missing scoped miss report: %s", result.Content)
+	}
+}
+
+func TestSearchRawMessagesToolSearchesEmployeeScope(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-search", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-graph", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("用户希望回忆像图一样，从模糊印象逐层找到细节证据。"), CreatedAt: now},
+		{ID: "msg-orange", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("用户喜欢吃橙子。"), CreatedAt: now.Add(time.Second)},
+		{ID: "msg-other", ConversationID: conversation.ID, AgentID: "agent-2", Role: domain.RoleUser, Content: textContent("其他员工的图搜索噪声。"), CreatedAt: now.Add(2 * time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-raw",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "图式回忆细节证据", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "msg-graph") || !strings.Contains(result.Content, "模糊印象") {
+		t.Fatalf("missing scoped raw search hit: %s", result.Content)
+	}
+	if strings.Contains(result.Content, "msg-other") || strings.Contains(result.Content, "其他员工") {
+		t.Fatalf("raw search leaked other employee message: %s", result.Content)
+	}
+}
+
+func TestSearchRawMessagesToolUsesExternalScorer(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-vector", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-low", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("普通上下文。"), CreatedAt: now},
+		{ID: "msg-high", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("语义相关但没有关键词。"), CreatedAt: now.Add(time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := (rawMemorySearchTool{
+		store:          rawStore,
+		conversationID: conversation.ID,
+		agentID:        "agent-1",
+		scorer: fixedMemorySearchScorer{scores: map[string]float64{
+			"msg-high": 100,
+			"msg-low":  1,
+		}},
+	}).Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-raw-vector",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "完全不在正文里的查询", "limit": 2},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Index(result.Content, "msg-high") > strings.Index(result.Content, "msg-low") {
+		t.Fatalf("external scorer should rank msg-high first: %s", result.Content)
 	}
 }
 
@@ -654,7 +732,7 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	for _, spec := range req.Tools {
 		toolNames = append(toolNames, spec.Name)
 	}
-	if strings.Join(toolNames, ",") != "read,grep,search_memory,read_raw_messages" {
+	if strings.Join(toolNames, ",") != "read,grep,search_memory,read_raw_messages,search_raw_messages" {
 		t.Fatalf("recall tools = %#v", toolNames)
 	}
 	if strings.Contains(strings.Join(toolNames, ","), "write") || strings.Contains(strings.Join(toolNames, ","), "edit") {
