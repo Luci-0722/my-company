@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,6 +94,14 @@ type memorySearchResult struct {
 	Snippet string
 }
 
+type memorySearchBM25Document struct {
+	Path        string
+	Content     string
+	Tokens      []string
+	Frequencies map[string]int
+	Length      float64
+}
+
 func memorySearchLimit(arguments map[string]any) int {
 	limit := 5
 	if value, ok := arguments["limit"]; ok {
@@ -176,6 +185,7 @@ func loadMemorySearchDocuments(ctx context.Context, memoryPath string) ([]Memory
 }
 
 func rankMemorySearchDocuments(ctx context.Context, query string, documents []MemorySearchDocument, scorer MemorySearchScorer) ([]memorySearchResult, error) {
+	bm25Scores := bm25MemorySearchScores(query, documents)
 	externalScores := map[string]float64{}
 	if scorer != nil {
 		scores, err := scorer.ScoreMemory(ctx, query, documents)
@@ -188,7 +198,7 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 	}
 	results := make([]memorySearchResult, 0, len(documents))
 	for _, document := range documents {
-		score := keywordMemorySearchScore(query, document.Path, document.Content)
+		score := bm25Scores[document.Path]
 		if externalScore, ok := externalScores[document.Path]; ok {
 			score += externalScore
 		}
@@ -212,33 +222,98 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 
 var memorySearchTokenPattern = regexp.MustCompile(`[\p{Han}]+|[A-Za-z0-9._-]+`)
 
-func keywordMemorySearchScore(query string, path string, content string) float64 {
-	query = strings.TrimSpace(query)
-	if query == "" {
+func bm25MemorySearchScores(query string, documents []MemorySearchDocument) map[string]float64 {
+	queryTokens := compactStringList(memorySearchTokens(strings.ToLower(query)))
+	scores := make(map[string]float64, len(documents))
+	if len(queryTokens) == 0 || len(documents) == 0 {
+		return scores
+	}
+	prepared := make([]memorySearchBM25Document, 0, len(documents))
+	documentFrequency := make(map[string]int, len(queryTokens))
+	totalLength := 0.0
+	for _, document := range documents {
+		tokens := memorySearchDocumentTokens(document)
+		frequencies := make(map[string]int, len(tokens))
+		seenInDocument := make(map[string]bool, len(queryTokens))
+		for _, token := range tokens {
+			frequencies[token]++
+			seenInDocument[token] = true
+		}
+		for _, token := range queryTokens {
+			if seenInDocument[token] {
+				documentFrequency[token]++
+			}
+		}
+		length := float64(len(tokens))
+		if length == 0 {
+			length = 1
+		}
+		totalLength += length
+		prepared = append(prepared, memorySearchBM25Document{
+			Path:        document.Path,
+			Content:     document.Content,
+			Tokens:      tokens,
+			Frequencies: frequencies,
+			Length:      length,
+		})
+	}
+	averageLength := totalLength / float64(len(prepared))
+	if averageLength <= 0 {
+		averageLength = 1
+	}
+	const k1 = 1.5
+	const b = 0.75
+	documentCount := float64(len(prepared))
+	for _, document := range prepared {
+		score := exactMemorySearchBoost(query, document.Path, document.Content)
+		for _, token := range queryTokens {
+			frequency := float64(document.Frequencies[token])
+			if frequency <= 0 {
+				continue
+			}
+			df := float64(documentFrequency[token])
+			idf := bm25IDF(documentCount, df)
+			denominator := frequency + k1*(1-b+b*(document.Length/averageLength))
+			score += idf * ((frequency * (k1 + 1)) / denominator)
+		}
+		if score > 0 {
+			scores[document.Path] = score
+		}
+	}
+	return scores
+}
+
+func memorySearchDocumentTokens(document MemorySearchDocument) []string {
+	pathTokens := memorySearchTokens(strings.ToLower(strings.ReplaceAll(document.Path, "/", " ")))
+	contentTokens := memorySearchTokens(strings.ToLower(document.Content))
+	tokens := make([]string, 0, len(pathTokens)*2+len(contentTokens))
+	for _, token := range pathTokens {
+		tokens = append(tokens, token, token)
+	}
+	tokens = append(tokens, contentTokens...)
+	return tokens
+}
+
+func bm25IDF(documentCount float64, documentFrequency float64) float64 {
+	if documentFrequency <= 0 {
+		return 0
+	}
+	return 1 + math.Log(1+(documentCount-documentFrequency+0.5)/(documentFrequency+0.5))
+}
+
+func exactMemorySearchBoost(query string, path string, content string) float64 {
+	normalizedQuery := strings.ToLower(strings.TrimSpace(query))
+	if normalizedQuery == "" {
 		return 0
 	}
 	normalizedPath := strings.ToLower(path)
 	normalizedContent := strings.ToLower(content)
-	normalizedQuery := strings.ToLower(query)
 	score := 0.0
 	if strings.Contains(normalizedContent, normalizedQuery) {
-		score += 12
+		score += 6
 	}
 	if strings.Contains(normalizedPath, normalizedQuery) {
-		score += 5
-	}
-	for _, token := range memorySearchTokens(normalizedQuery) {
-		if token == "" {
-			continue
-		}
-		if strings.Contains(normalizedPath, token) {
-			score += 3
-		}
-		count := strings.Count(normalizedContent, token)
-		if count > 8 {
-			count = 8
-		}
-		score += float64(count)
+		score += 3
 	}
 	return score
 }

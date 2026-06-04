@@ -653,6 +653,30 @@ func TestMemorySearchToolRanksMarkdownFiles(t *testing.T) {
 	}
 }
 
+func TestMemorySearchBM25PrefersRareSpecificTerm(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "general.md"), "# 泛化偏好\n\n用户 用户 用户 喜欢 喜欢 喜欢 记录 记录。\n")
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "orange.md"), "# 橙子偏好\n\n用户喜欢吃橙子，证据：[[raw:msg-orange]]。\n")
+	result, err := (MemorySearchTool{}).Execute(ctx, tools.Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "search-bm25",
+			Name:      "search_memory",
+			Arguments: map[string]any{"query": "用户喜欢橙子", "limit": 2},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "facts/orange.md") {
+		t.Fatalf("search result missing rare term document: %s", result.Content)
+	}
+	if strings.Contains(result.Content, "topics/general.md") && strings.Index(result.Content, "facts/orange.md") > strings.Index(result.Content, "topics/general.md") {
+		t.Fatalf("rare term document should rank first: %s", result.Content)
+	}
+}
+
 func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
