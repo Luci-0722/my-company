@@ -302,7 +302,7 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 - [x] 原始消息混合搜索。
 - [x] embedding 检索。
 - [x] evidence 前端展开。
-- [ ] Markdown 记忆图谱可视化。
+- [x] Markdown 记忆图谱可视化。
 - [x] skill creator 转化能力。
 - [x] 遗忘曲线、降权和自动归档策略。
 
