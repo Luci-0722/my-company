@@ -299,7 +299,7 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 
 ## 后续增强
 
-- [ ] 原始消息混合搜索。
+- [x] 原始消息混合搜索。
 - [x] embedding 检索。
 - [x] evidence 前端展开。
 - [ ] Markdown 记忆图谱可视化。
