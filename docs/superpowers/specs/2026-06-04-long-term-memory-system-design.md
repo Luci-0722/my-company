@@ -251,7 +251,7 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 - [x] 每次 recall 后写一条 history。
 - [x] 每次 Recall Impact Review 后写一条 history。
 - [x] 第一版按月写入，例如 `memory/history/2026-06.md`。
-- [ ] 如果后续量大，再按天拆分，例如 `memory/history/2026-06-04.md`。
+- [x] 如果后续量大，再按天拆分，例如 `memory/history/2026-06-04.md`。
 
 ### history 内容
 

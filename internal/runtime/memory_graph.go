@@ -21,6 +21,8 @@ type MemoryHistoryEntry struct {
 	RawMessage []string
 }
 
+const memoryHistoryMonthlySplitBytes = 256 * 1024
+
 func ensureMemoryGraph(ctx context.Context, workspacePath string, now time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -189,12 +191,15 @@ func appendMemoryHistory(workspacePath string, entry MemoryHistoryEntry) error {
 	if when.IsZero() {
 		when = time.Now().UTC()
 	}
-	historyPath := filepath.Join(workspacePath, "memory", "history", when.UTC().Format("2006-01")+".md")
+	historyPath, heading, err := memoryHistoryTargetPath(workspacePath, when)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(historyPath), 0o755); err != nil {
 		return err
 	}
 	if _, err := os.Stat(historyPath); os.IsNotExist(err) {
-		if err := os.WriteFile(historyPath, []byte("# "+when.UTC().Format("2006-01")+" 记忆历程\n\n"), 0o644); err != nil {
+		if err := os.WriteFile(historyPath, []byte("# "+heading+" 记忆历程\n\n"), 0o644); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -208,6 +213,20 @@ func appendMemoryHistory(workspacePath string, entry MemoryHistoryEntry) error {
 	defer file.Close()
 	_, err = file.WriteString(content)
 	return err
+}
+
+func memoryHistoryTargetPath(workspacePath string, when time.Time) (string, string, error) {
+	month := when.UTC().Format("2006-01")
+	monthlyPath := filepath.Join(workspacePath, "memory", "history", month+".md")
+	info, err := os.Stat(monthlyPath)
+	if err == nil && info.Size() > memoryHistoryMonthlySplitBytes {
+		day := when.UTC().Format("2006-01-02")
+		return filepath.Join(workspacePath, "memory", "history", day+".md"), day, nil
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return "", "", err
+	}
+	return monthlyPath, month, nil
 }
 
 func appendMemoryValidationHistory(ctx context.Context, workspacePath string, runID domain.ID) error {
