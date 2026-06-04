@@ -55,6 +55,17 @@ function memoryCategoryLabel(category?: string) {
   }
 }
 
+type MemoryHistoryEntry = {
+  id: string;
+  sourcePath: string;
+  title: string;
+  kind: string;
+  runId: string;
+  details: string[];
+  nodes: string[];
+  rawRefs: string[];
+};
+
 type Props = {
   onClose: () => void;
 };
@@ -178,6 +189,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
   const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
   const selectedMemoryFile = visibleMemoryFiles.find((file) => file.path === selectedMemoryPath) || visibleMemoryFiles[0] || null;
+  const selectedHistoryEntries = useMemo(() => (selectedMemoryFile ? parseMemoryHistoryEntries(selectedMemoryFile) : []), [selectedMemoryFile]);
 
   useEffect(() => {
     if (!selectedMemoryPath || !visibleMemoryFiles.some((file) => file.path === selectedMemoryPath)) {
@@ -245,7 +257,15 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     return [employee.id, employee.title || employee.agentType, employee.teamName].filter(Boolean).join(' / ');
   }
 
-  function renderFileList(files: EmployeeMemoryFile[]) {
+  function openMemoryNode(path: string) {
+    if (!memoryFiles.some((file) => file.path === path)) {
+      return;
+    }
+    setMemoryTab('files');
+    setSelectedMemoryPath(path);
+  }
+
+  function renderMemoryFileBrowser(files: EmployeeMemoryFile[]) {
     if (memoryLoading) {
       return <div className="team-empty-state">正在读取记忆目录...</div>;
     }
@@ -256,7 +276,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       return <div className="team-empty-state">选择员工后读取记忆。</div>;
     }
     if (files.length === 0) {
-      return <div className="team-empty-state">{memoryTab === 'history' ? '还没有记忆历程记录。' : '记忆目录尚未生成文件。'}</div>;
+      return <div className="team-empty-state">记忆目录尚未生成文件。</div>;
     }
     return (
       <div className="employee-memory-browser">
@@ -280,6 +300,86 @@ export function EmployeeManagementPanel({ onClose }: Props) {
           </header>
           <pre>{selectedMemoryFile?.content || ''}</pre>
         </article>
+      </div>
+    );
+  }
+
+  function renderMemoryHistory() {
+    if (memoryLoading) {
+      return <div className="team-empty-state">正在读取记忆历程...</div>;
+    }
+    if (memoryError) {
+      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
+    }
+    if (!employeeMemory) {
+      return <div className="team-empty-state">选择员工后读取记忆。</div>;
+    }
+    if (historyFiles.length === 0) {
+      return <div className="team-empty-state">还没有记忆历程记录。</div>;
+    }
+    return (
+      <div className="employee-memory-history">
+        <nav className="employee-memory-file-list" aria-label="记忆历程文件">
+          {historyFiles.map((file) => (
+            <button
+              key={file.path}
+              type="button"
+              className={file.path === selectedMemoryFile?.path ? 'active' : ''}
+              onClick={() => setSelectedMemoryPath(file.path)}
+            >
+              <strong>{file.path}</strong>
+              <span>{memoryCategoryLabel(file.category)} · {file.size} B</span>
+            </button>
+          ))}
+        </nav>
+        <section className="employee-memory-timeline" aria-label="记忆历程时间线">
+          <header>
+            <strong>{selectedMemoryFile?.path || 'history/'}</strong>
+            <span>{selectedHistoryEntries.length} 条记录</span>
+          </header>
+          {selectedHistoryEntries.length === 0 && <div className="team-empty-state">这个历程文件还没有结构化记录。</div>}
+          {selectedHistoryEntries.map((entry) => (
+            <article key={entry.id} className="employee-memory-history-entry">
+              <div className="employee-memory-history-marker" aria-hidden="true" />
+              <div className="employee-memory-history-card">
+                <header>
+                  <strong>{entry.title}</strong>
+                  <span>{memoryHistoryKindLabel(entry.kind)}</span>
+                </header>
+                {entry.runId && <p className="employee-memory-history-run">run：{entry.runId}</p>}
+                {entry.details.length > 0 && (
+                  <ul>
+                    {entry.details.map((detail) => (
+                      <li key={detail}>{detail}</li>
+                    ))}
+                  </ul>
+                )}
+                {entry.nodes.length > 0 && (
+                  <div className="employee-memory-chip-row" aria-label="相关记忆节点">
+                    {entry.nodes.map((node) => (
+                      <button
+                        key={node}
+                        type="button"
+                        onClick={() => openMemoryNode(node)}
+                        disabled={!memoryFiles.some((file) => file.path === node)}
+                        title={memoryFiles.some((file) => file.path === node) ? '查看记忆文件' : '当前目录没有这个文件'}
+                      >
+                        {node}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {entry.rawRefs.length > 0 && (
+                  <div className="employee-memory-raw-row" aria-label="原始证据">
+                    {entry.rawRefs.map((raw) => (
+                      <code key={raw}>raw:{raw}</code>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </section>
       </div>
     );
   }
@@ -424,7 +524,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                       <button type="button" className={memoryTab === 'history' ? 'active' : ''} onClick={() => setMemoryTab('history')}>记忆历程</button>
                       <button type="button" className={memoryTab === 'files' ? 'active' : ''} onClick={() => setMemoryTab('files')}>全部记忆</button>
                     </nav>
-                    {renderFileList(visibleMemoryFiles)}
+                    {memoryTab === 'history' ? renderMemoryHistory() : renderMemoryFileBrowser(visibleMemoryFiles)}
                   </div>
                 )}
               </>
@@ -434,4 +534,62 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       </section>
     </main>
   );
+}
+
+function parseMemoryHistoryEntries(file: EmployeeMemoryFile): MemoryHistoryEntry[] {
+  const sections = file.content
+    .split(/\n(?=##\s+)/)
+    .map((section) => section.trim())
+    .filter((section) => section.startsWith('## '));
+  return sections.map((section, index) => {
+    const lines = section.split('\n').map((line) => line.trim()).filter(Boolean);
+    const title = lines[0]?.replace(/^##\s+/, '') || file.path;
+    const kind = firstMemoryHistoryField(lines, '类型');
+    const runId = firstMemoryHistoryField(lines, 'run_id');
+    const nodes = collectMemoryLinks(section).filter((link) => !link.startsWith('raw:'));
+    const rawRefs = collectMemoryLinks(section)
+      .filter((link) => link.startsWith('raw:'))
+      .map((link) => link.slice(4));
+    const details = lines
+      .filter((line) => line.startsWith('- '))
+      .map((line) => line.slice(2).trim())
+      .filter((line) => !line.startsWith('类型：') && !line.startsWith('run_id：') && !line.startsWith('[['));
+    return {
+      id: `${file.path}:${index}`,
+      sourcePath: file.path,
+      title,
+      kind,
+      runId,
+      details,
+      nodes,
+      rawRefs,
+    };
+  });
+}
+
+function firstMemoryHistoryField(lines: string[], field: string) {
+  const prefix = `- ${field}：`;
+  const value = lines.find((line) => line.startsWith(prefix))?.slice(prefix.length).trim();
+  return value || '';
+}
+
+function collectMemoryLinks(text: string) {
+  return Array.from(text.matchAll(/\[\[([^\]]+)\]\]/g))
+    .map((match) => match[1]?.trim() || '')
+    .filter(Boolean);
+}
+
+function memoryHistoryKindLabel(kind: string) {
+  switch (kind) {
+    case 'organize':
+      return '整理';
+    case 'recall':
+      return 'Recall';
+    case 'impact_review':
+      return '评价';
+    case 'governance':
+      return '治理';
+    default:
+      return kind || '记忆';
+  }
 }
