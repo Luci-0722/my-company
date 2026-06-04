@@ -84,6 +84,7 @@ export type Employee = {
 
 export type EmployeeMemoryFile = {
   path: string;
+  category: string;
   content: string;
   size: number;
   modifiedAt: string;
@@ -93,6 +94,8 @@ export type EmployeeMemory = {
   employee: Employee;
   rootPath: string;
   files: EmployeeMemoryFile[];
+  memoryFiles?: EmployeeMemoryFile[];
+  historyFiles?: EmployeeMemoryFile[];
   fileCount: number;
 };
 

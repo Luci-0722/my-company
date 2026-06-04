@@ -156,6 +156,31 @@
   margin: 18px;
 }
 
+.employee-management-workbench {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.employee-directory-pane {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-right: 3px solid var(--pixel-ink);
+  background: #f7e5c1;
+}
+
+.employee-detail-pane {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff1d1;
+}
+
 .team-employee-toolbar {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) minmax(150px, 190px) minmax(140px, 180px) auto;
@@ -163,6 +188,11 @@
   border-bottom: 3px solid var(--pixel-ink);
   background: #f4dfba;
   padding: 12px;
+}
+
+.employee-directory-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
 
 .team-employee-toolbar input,
@@ -197,8 +227,68 @@
   opacity: 0.58;
 }
 
+.employee-directory-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.employee-directory-list > button {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  padding: 11px 12px;
+  text-align: left;
+}
+
+.employee-directory-list > button:hover,
+.employee-directory-list > button.active {
+  border-color: var(--pixel-ink);
+  box-shadow: inset 4px 0 0 #5c8a4c;
+}
+
+.employee-directory-list strong,
+.employee-directory-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-directory-list strong {
+  font-size: 15px;
+  font-weight: 950;
+}
+
+.employee-directory-list span {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+}
+
 @media (max-width: 960px) {
   .team-employee-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(128px, auto);
+  }
+
+  .employee-management-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .employee-directory-pane {
+    max-height: 360px;
+    border-right: 0;
+    border-bottom: 3px solid var(--pixel-ink);
+  }
+
+  .employee-directory-toolbar {
     grid-template-columns: minmax(0, 1fr) minmax(128px, auto);
   }
 }
@@ -325,6 +415,173 @@
   align-items: center;
 }
 
+.employee-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  border-bottom: 3px solid var(--pixel-ink);
+  background: #ecd0a4;
+  padding: 15px 18px;
+}
+
+.employee-detail-header > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.employee-detail-header h3 {
+  overflow: hidden;
+  margin: 0;
+  color: var(--pixel-ink);
+  font-size: 22px;
+  font-weight: 950;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-detail-header span:not(.team-employee-status) {
+  overflow: hidden;
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-detail-tabs,
+.employee-memory-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 3px solid #caa96f;
+  background: #f4dfba;
+  padding: 12px 16px;
+}
+
+.employee-detail-tabs button,
+.employee-memory-tabs button,
+.employee-memory-meta button {
+  min-height: 34px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 950;
+  padding: 0 12px;
+}
+
+.employee-detail-tabs button.active,
+.employee-memory-tabs button.active {
+  background: var(--pixel-ink);
+  color: #fff7df;
+}
+
+.employee-detail-tabs button:disabled,
+.employee-memory-tabs button:disabled,
+.employee-memory-meta button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.employee-basic-panel,
+.employee-memory-panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.employee-basic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.employee-basic-grid > div,
+.employee-model-inline,
+.employee-description-panel {
+  min-width: 0;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  padding: 11px 12px;
+}
+
+.employee-basic-grid dt {
+  margin: 0 0 5px;
+  color: #6d5d49;
+  font-size: 11px;
+  font-weight: 950;
+}
+
+.employee-basic-grid dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.employee-basic-grid dd span {
+  display: block;
+  margin-top: 4px;
+  color: #6d5d49;
+  font-size: 11px;
+}
+
+.employee-model-inline {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(180px, 280px) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.employee-model-inline > div,
+.employee-description-panel {
+  display: grid;
+  gap: 4px;
+}
+
+.employee-model-inline strong,
+.employee-description-panel strong {
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 950;
+}
+
+.employee-model-inline span,
+.employee-description-panel p {
+  margin: 0;
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.employee-model-inline select {
+  min-width: 0;
+  min-height: 34px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 8px;
+}
+
+.employee-basic-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .employee-model-backdrop {
   z-index: 90;
 }
@@ -432,7 +689,7 @@
 
 .employee-memory-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   border: 2px solid #caa96f;
@@ -570,6 +827,15 @@
 }
 
 @media (max-width: 760px) {
+  .employee-basic-grid,
+  .employee-model-inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .employee-memory-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .employee-memory-browser {
     grid-template-columns: minmax(0, 1fr);
   }

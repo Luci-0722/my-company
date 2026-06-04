@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, ModelOption, TeamConfig } from '../types/events';
+import type { Employee, EmployeeMemory, EmployeeMemoryFile, ModelOption, TeamConfig } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -32,6 +32,29 @@ function modelOptionValue(option: ModelOption) {
   return providerName && !modelName.includes('/') ? `${providerName}/${modelName}` : modelName;
 }
 
+function memoryCategoryLabel(category?: string) {
+  switch (category) {
+    case 'current':
+      return '当前头脑';
+    case 'index':
+      return '索引';
+    case 'history':
+      return '历程';
+    case 'topic':
+      return '主题';
+    case 'episode':
+      return '事件';
+    case 'fact':
+      return '事实';
+    case 'skill':
+      return '技能';
+    case 'archive':
+      return '归档';
+    default:
+      return '记忆';
+  }
+}
+
 type Props = {
   onClose: () => void;
 };
@@ -46,14 +69,15 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
-  const [configuringEmployeeId, setConfiguringEmployeeId] = useState('');
-  const [modelDraft, setModelDraft] = useState('');
   const [teamConfigs, setTeamConfigs] = useState<TeamConfig[]>([]);
-  const [memoryEmployeeId, setMemoryEmployeeId] = useState('');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [activeTab, setActiveTab] = useState<'basic' | 'memory'>('basic');
+  const [memoryTab, setMemoryTab] = useState<'history' | 'files'>('history');
   const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
   const [memoryLoading, setMemoryLoading] = useState(false);
   const [memoryError, setMemoryError] = useState('');
   const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
+  const [modelDraft, setModelDraft] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +86,9 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     listEmployees()
       .then((items) => {
         if (cancelled) return;
-        setEmployees(items || []);
+        const next = items || [];
+        setEmployees(next);
+        setSelectedEmployeeId((current) => (current && next.some((employee) => employee.id === current) ? current : next[0]?.id || ''));
       })
       .catch((caught) => {
         if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
@@ -103,64 +129,25 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     };
   }, []);
 
-  async function saveEmployeeModel(employee: Employee, modelName: string) {
-    setBusyEmployeeId(employee.id);
-    setError('');
-    try {
-      const updated = await updateEmployeeModel(employee.id, modelName);
-      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setConfiguringEmployeeId('');
-      setModelDraft('');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusyEmployeeId('');
-    }
-  }
+  const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
 
-  async function dismissEmployee(employee: Employee) {
-    if (!employeeCanBeDismissed(employee)) {
-      return;
-    }
-    if (!window.confirm(`确定开除“${employee.name || employee.id}”吗？该员工会从当前团队会话中移除。`)) {
-      return;
-    }
-    setBusyEmployeeId(employee.id);
-    setError('');
-    try {
-      const updated = await fireEmployee(employee.id);
-      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusyEmployeeId('');
-    }
-  }
+  useEffect(() => {
+    setModelDraft(selectedEmployee?.modelName || '');
+  }, [selectedEmployee?.id, selectedEmployee?.modelName]);
 
-  async function openEmployeeMemory(employee: Employee) {
-    setMemoryEmployeeId(employee.id);
+  useEffect(() => {
     setEmployeeMemory(null);
     setMemoryError('');
     setSelectedMemoryPath('');
-    setMemoryLoading(true);
-    try {
-      const memory = await loadEmployeeMemory(employee.id);
-      setEmployeeMemory(memory);
-      setSelectedMemoryPath(memory.files[0]?.path || '');
-    } catch (caught) {
-      setMemoryError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setMemoryLoading(false);
-    }
-  }
+    setMemoryTab('history');
+  }, [selectedEmployee?.id]);
 
-  function closeEmployeeMemory() {
-    setMemoryEmployeeId('');
-    setEmployeeMemory(null);
-    setMemoryError('');
-    setSelectedMemoryPath('');
-    setMemoryLoading(false);
-  }
+  useEffect(() => {
+    if (!selectedEmployee || activeTab !== 'memory' || employeeMemory?.employee.id === selectedEmployee.id || memoryLoading) {
+      return;
+    }
+    void loadSelectedEmployeeMemory(selectedEmployee);
+  }, [activeTab, selectedEmployee?.id]);
 
   const teamFilterOptions = teamConfigs
     .filter((team) => team.userVisible !== false)
@@ -187,22 +174,114 @@ export function EmployeeManagementPanel({ onClose }: Props) {
       employee.status,
     ].some((value) => value?.toLowerCase().includes(needle));
   });
-  const configuringEmployee = employees.find((employee) => employee.id === configuringEmployeeId) || null;
-  const memoryEmployee = employees.find((employee) => employee.id === memoryEmployeeId) || employeeMemory?.employee || null;
-  const selectedMemoryFile = employeeMemory?.files.find((file) => file.path === selectedMemoryPath) || employeeMemory?.files[0] || null;
+  const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
+  const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
+  const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
+  const selectedMemoryFile = visibleMemoryFiles.find((file) => file.path === selectedMemoryPath) || visibleMemoryFiles[0] || null;
 
-  function openModelConfig(employee: Employee) {
-    setConfiguringEmployeeId(employee.id);
-    setModelDraft(employee.modelName || '');
+  useEffect(() => {
+    if (!selectedMemoryPath || !visibleMemoryFiles.some((file) => file.path === selectedMemoryPath)) {
+      setSelectedMemoryPath(visibleMemoryFiles[0]?.path || '');
+    }
+  }, [memoryTab, visibleMemoryFiles, selectedMemoryPath]);
+
+  async function saveEmployeeModel(employee: Employee, modelName: string) {
+    setBusyEmployeeId(employee.id);
     setError('');
+    try {
+      const updated = await updateEmployeeModel(employee.id, modelName);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
   }
 
-  function closeModelConfig() {
-    if (busyEmployeeId) {
+  async function dismissEmployee(employee: Employee) {
+    if (!employeeCanBeDismissed(employee)) {
       return;
     }
-    setConfiguringEmployeeId('');
-    setModelDraft('');
+    if (!window.confirm(`确定开除“${employee.name || employee.id}”吗？该员工会从当前团队会话中移除。`)) {
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await fireEmployee(employee.id);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  async function loadSelectedEmployeeMemory(employee: Employee) {
+    setMemoryLoading(true);
+    setMemoryError('');
+    try {
+      const memory = await loadEmployeeMemory(employee.id);
+      setEmployeeMemory(memory);
+      const nextHistory = memory.historyFiles || memory.files.filter((file) => file.category === 'history');
+      const nextMemory = memory.memoryFiles || memory.files.filter((file) => file.category !== 'history');
+      const nextFiles = memoryTab === 'history' ? nextHistory : nextMemory;
+      setSelectedMemoryPath(nextFiles[0]?.path || '');
+    } catch (caught) {
+      setMemoryError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setMemoryLoading(false);
+    }
+  }
+
+  function openMemoryTab() {
+    setActiveTab('memory');
+    if (selectedEmployee) {
+      void loadSelectedEmployeeMemory(selectedEmployee);
+    }
+  }
+
+  function employeeMeta(employee: Employee) {
+    return [employee.id, employee.title || employee.agentType, employee.teamName].filter(Boolean).join(' / ');
+  }
+
+  function renderFileList(files: EmployeeMemoryFile[]) {
+    if (memoryLoading) {
+      return <div className="team-empty-state">正在读取记忆目录...</div>;
+    }
+    if (memoryError) {
+      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
+    }
+    if (!employeeMemory) {
+      return <div className="team-empty-state">选择员工后读取记忆。</div>;
+    }
+    if (files.length === 0) {
+      return <div className="team-empty-state">{memoryTab === 'history' ? '还没有记忆历程记录。' : '记忆目录尚未生成文件。'}</div>;
+    }
+    return (
+      <div className="employee-memory-browser">
+        <nav className="employee-memory-file-list" aria-label={memoryTab === 'history' ? '记忆历程文件' : '记忆文件目录'}>
+          {files.map((file) => (
+            <button
+              key={file.path}
+              type="button"
+              className={file.path === selectedMemoryFile?.path ? 'active' : ''}
+              onClick={() => setSelectedMemoryPath(file.path)}
+            >
+              <strong>{file.path}</strong>
+              <span>{memoryCategoryLabel(file.category)} · {file.size} B</span>
+            </button>
+          ))}
+        </nav>
+        <article className="employee-memory-file-view">
+          <header>
+            <strong>{selectedMemoryFile?.path || '-'}</strong>
+            <span>{selectedMemoryFile?.modifiedAt ? new Date(selectedMemoryFile.modifiedAt).toLocaleString() : '-'}</span>
+          </header>
+          <pre>{selectedMemoryFile?.content || ''}</pre>
+        </article>
+      </div>
+    );
   }
 
   return (
@@ -211,224 +290,148 @@ export function EmployeeManagementPanel({ onClose }: Props) {
         <header className="settings-header">
           <div className="settings-header-left">
             <h2>员工管理</h2>
-            <span>查看公司员工目录、工号、岗位和团队归属。</span>
+            <span>查看公司员工目录、模型配置和个人记忆。</span>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
         </header>
-        <section className="team-panel team-employees-panel employee-management-panel">
-          <div className="team-panel-header">
-            <strong>员工目录</strong>
-            <span>{visibleEmployees.length} / {employees.length} 名员工</span>
-          </div>
-          <div className="team-employee-toolbar">
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索姓名、工号、岗位或团队"
-              aria-label="搜索员工"
-            />
-            <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队筛选员工">
-              <option value="">全部团队模版</option>
-              {teamFilterOptions.map(([teamId, teamName]) => (
-                <option key={teamId} value={teamId}>{teamName}</option>
-              ))}
-            </select>
-            <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="按 Role 筛选员工">
-              <option value="">全部 Role</option>
-              {roleFilterOptions.map((role) => (
-                <option key={role} value={role}>{employeeRoleLabel(role)}</option>
-              ))}
-            </select>
-            <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
-              {loading ? '刷新中' : '刷新'}
-            </button>
-          </div>
-          <div className="team-employee-table-wrap">
-            <table className="team-employee-table">
-              <thead>
-                <tr>
-                  <th>姓名</th>
-                  <th>工号</th>
-                  <th>岗位</th>
-                  <th>Role</th>
-                  <th>团队</th>
-                  <th>模型</th>
-                  <th>状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleEmployees.map((employee) => {
-                  const canDismiss = employeeCanBeDismissed(employee);
-                  return (
-                    <tr key={employee.id}>
-                      <td>
-                        <strong>{employee.name || '-'}</strong>
-                        <span>{employee.description || employee.participantId}</span>
-                      </td>
-                      <td><code>{employee.id}</code></td>
-                      <td>{employee.title || employee.agentType || '-'}</td>
-                      <td>{employeeRoleLabel(employee.role)}</td>
-                      <td>
-                        <strong>{employee.teamName || '-'}</strong>
-                        <span>{employee.teamId || '-'}</span>
-                      </td>
-                      <td>
-                        <div className="team-employee-model-cell">
-                          <strong>{employee.modelName || '默认模型'}</strong>
-                          <button
-                            className="team-employee-config-button"
-                            type="button"
-                            onClick={() => openModelConfig(employee)}
-                            disabled={busyEmployeeId === employee.id || employee.status !== 'active'}
-                          >
-                            配置
-                          </button>
-                        </div>
-                      </td>
-                      <td><span className={`team-employee-status ${employee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(employee.status)}</span></td>
-                      <td>
-                        <div className="team-employee-actions">
-                          <button
-                            className="team-employee-config-button"
-                            type="button"
-                            onClick={() => openEmployeeMemory(employee)}
-                            disabled={memoryLoading && memoryEmployeeId === employee.id}
-                          >
-                            {memoryLoading && memoryEmployeeId === employee.id ? '读取中' : '查看记忆'}
-                          </button>
-                          <button
-                            className="team-employee-danger-button"
-                            type="button"
-                            onClick={() => dismissEmployee(employee)}
-                            disabled={busyEmployeeId === employee.id || employee.status !== 'active' || !canDismiss}
-                            title={canDismiss ? '开除员工' : `${employeeRoleLabel(employee.role)}不能被开除`}
-                          >
-                            {busyEmployeeId === employee.id ? '处理中' : '开除'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {loading && <div className="team-empty-state">正在读取员工目录...</div>}
-            {!loading && error && <div className="team-empty-state">读取员工目录失败：{error}</div>}
-            {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
-            {!loading && !error && employees.length > 0 && visibleEmployees.length === 0 && <div className="team-empty-state">没有符合条件的员工。</div>}
-          </div>
-        </section>
-      </section>
-      {configuringEmployee && (
-        <div
-          className="modal-backdrop employee-model-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeModelConfig();
-            }
-          }}
-        >
-          <section className="employee-model-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-model-title">
-            <div className="dialog-header">
-              <h2 id="employee-model-title">配置员工模型</h2>
-              <button className="dialog-close" type="button" onClick={closeModelConfig} aria-label="关闭">×</button>
+        <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">
+          <aside className="employee-directory-pane">
+            <div className="team-panel-header">
+              <strong>公司成员</strong>
+              <span>{visibleEmployees.length} / {employees.length}</span>
             </div>
-            <div className="dialog-body employee-model-dialog-body">
-              <div className="employee-model-target">
-                <strong>{configuringEmployee.name || configuringEmployee.id}</strong>
-                <span>{configuringEmployee.title || configuringEmployee.agentType || '-'} / {employeeRoleLabel(configuringEmployee.role)}</span>
-              </div>
-              <label>
-                <span>模型</span>
-                <select
-                  value={modelDraft}
-                  onChange={(event) => setModelDraft(event.target.value)}
-                  disabled={busyEmployeeId === configuringEmployee.id}
-                  aria-label={`配置 ${configuringEmployee.name || configuringEmployee.id} 的模型`}
-                >
-                  <option value="">使用岗位或全局默认模型</option>
-                  {modelOptions.map((model) => (
-                    <option key={model} value={model}>{model}</option>
-                  ))}
-                  {configuringEmployee.modelName && !modelOptions.includes(configuringEmployee.modelName) && (
-                    <option value={configuringEmployee.modelName}>{configuringEmployee.modelName}</option>
-                  )}
-                </select>
-              </label>
-              {modelOptions.length === 0 && <p>还没有可选模型，请先在公司管理里配置模型。</p>}
-            </div>
-            <div className="dialog-actions">
-              <button className="secondary-button" type="button" onClick={closeModelConfig} disabled={Boolean(busyEmployeeId)}>取消</button>
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => saveEmployeeModel(configuringEmployee, modelDraft)}
-                disabled={busyEmployeeId === configuringEmployee.id}
-              >
-                {busyEmployeeId === configuringEmployee.id ? '保存中' : '保存配置'}
+            <div className="team-employee-toolbar employee-directory-toolbar">
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索姓名、工号、岗位"
+                aria-label="搜索员工"
+              />
+              <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队筛选员工">
+                <option value="">全部团队</option>
+                {teamFilterOptions.map(([teamId, teamName]) => (
+                  <option key={teamId} value={teamId}>{teamName}</option>
+                ))}
+              </select>
+              <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="按 Role 筛选员工">
+                <option value="">全部 Role</option>
+                {roleFilterOptions.map((role) => (
+                  <option key={role} value={role}>{employeeRoleLabel(role)}</option>
+                ))}
+              </select>
+              <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
+                {loading ? '刷新中' : '刷新'}
               </button>
             </div>
-          </section>
-        </div>
-      )}
-      {memoryEmployee && (
-        <div
-          className="modal-backdrop employee-memory-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeEmployeeMemory();
-            }
-          }}
-        >
-          <section className="employee-memory-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-memory-title">
-            <div className="dialog-header">
-              <div>
-                <h2 id="employee-memory-title">员工记忆</h2>
-                <span>{memoryEmployee.name || memoryEmployee.id} / {memoryEmployee.title || memoryEmployee.agentType || '-'}</span>
-              </div>
-              <button className="dialog-close" type="button" onClick={closeEmployeeMemory} aria-label="关闭">×</button>
+            <div className="employee-directory-list" role="list" aria-label="公司成员">
+              {visibleEmployees.map((employee) => (
+                <button
+                  key={employee.id}
+                  type="button"
+                  className={employee.id === selectedEmployeeId ? 'active' : ''}
+                  onClick={() => setSelectedEmployeeId(employee.id)}
+                >
+                  <strong>{employee.name || employee.id}</strong>
+                  <span>{employeeMeta(employee)}</span>
+                </button>
+              ))}
+              {loading && <div className="team-empty-state">正在读取员工目录...</div>}
+              {!loading && error && <div className="team-empty-state">读取员工目录失败：{error}</div>}
+              {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
+              {!loading && !error && employees.length > 0 && visibleEmployees.length === 0 && <div className="team-empty-state">没有符合条件的员工。</div>}
             </div>
-            <div className="dialog-body employee-memory-dialog-body">
-              <div className="employee-memory-meta">
-                <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
-                <span>{employeeMemory ? `${employeeMemory.files.length} 个文件` : '正在读取记忆目录'}</span>
-              </div>
-              {memoryLoading && <div className="team-empty-state">正在读取记忆目录...</div>}
-              {!memoryLoading && memoryError && <div className="team-empty-state">读取记忆失败：{memoryError}</div>}
-              {!memoryLoading && !memoryError && employeeMemory && employeeMemory.files.length === 0 && (
-                <div className="team-empty-state">记忆目录尚未生成文件。</div>
-              )}
-              {!memoryLoading && !memoryError && employeeMemory && employeeMemory.files.length > 0 && (
-                <div className="employee-memory-browser">
-                  <nav className="employee-memory-file-list" aria-label="记忆文件目录">
-                    {employeeMemory.files.map((file) => (
-                      <button
-                        key={file.path}
-                        type="button"
-                        className={file.path === selectedMemoryFile?.path ? 'active' : ''}
-                        onClick={() => setSelectedMemoryPath(file.path)}
+          </aside>
+          <section className="employee-detail-pane" aria-label="员工详情">
+            {!selectedEmployee && <div className="team-empty-state">请选择一个员工。</div>}
+            {selectedEmployee && (
+              <>
+                <header className="employee-detail-header">
+                  <div>
+                    <h3>{selectedEmployee.name || selectedEmployee.id}</h3>
+                    <span>{employeeMeta(selectedEmployee)}</span>
+                  </div>
+                  <span className={`team-employee-status ${selectedEmployee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(selectedEmployee.status)}</span>
+                </header>
+                <nav className="employee-detail-tabs" aria-label="员工详情页签">
+                  <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
+                  <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
+                </nav>
+                {activeTab === 'basic' && (
+                  <div className="employee-basic-panel">
+                    <dl className="employee-basic-grid">
+                      <div><dt>工号</dt><dd>{selectedEmployee.id}</dd></div>
+                      <div><dt>岗位</dt><dd>{selectedEmployee.title || selectedEmployee.agentType || '-'}</dd></div>
+                      <div><dt>Role</dt><dd>{employeeRoleLabel(selectedEmployee.role)}</dd></div>
+                      <div><dt>团队</dt><dd>{selectedEmployee.teamName || '-'}<span>{selectedEmployee.teamId || '-'}</span></dd></div>
+                      <div><dt>会话</dt><dd>{selectedEmployee.conversationId || '-'}</dd></div>
+                      <div><dt>Participant</dt><dd>{selectedEmployee.participantId || '-'}</dd></div>
+                    </dl>
+                    <section className="employee-model-inline">
+                      <div>
+                        <strong>模型配置</strong>
+                        <span>{selectedEmployee.modelName || '使用岗位或全局默认模型'}</span>
+                      </div>
+                      <select
+                        value={modelDraft}
+                        onChange={(event) => setModelDraft(event.target.value)}
+                        disabled={busyEmployeeId === selectedEmployee.id}
+                        aria-label={`配置 ${selectedEmployee.name || selectedEmployee.id} 的模型`}
                       >
-                        <strong>{file.path}</strong>
-                        <span>{file.size} B</span>
+                        <option value="">使用岗位或全局默认模型</option>
+                        {modelOptions.map((model) => (
+                          <option key={model} value={model}>{model}</option>
+                        ))}
+                        {selectedEmployee.modelName && !modelOptions.includes(selectedEmployee.modelName) && (
+                          <option value={selectedEmployee.modelName}>{selectedEmployee.modelName}</option>
+                        )}
+                      </select>
+                      <button
+                        className="team-employee-config-button"
+                        type="button"
+                        onClick={() => saveEmployeeModel(selectedEmployee, modelDraft)}
+                        disabled={busyEmployeeId === selectedEmployee.id || modelDraft === (selectedEmployee.modelName || '')}
+                      >
+                        {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存'}
                       </button>
-                    ))}
-                  </nav>
-                  <article className="employee-memory-file-view">
-                    <header>
-                      <strong>{selectedMemoryFile?.path || '-'}</strong>
-                      <span>{selectedMemoryFile?.modifiedAt ? new Date(selectedMemoryFile.modifiedAt).toLocaleString() : '-'}</span>
-                    </header>
-                    <pre>{selectedMemoryFile?.content || ''}</pre>
-                  </article>
-                </div>
-              )}
-            </div>
+                    </section>
+                    <section className="employee-description-panel">
+                      <strong>岗位说明</strong>
+                      <p>{selectedEmployee.description || '暂无岗位说明。'}</p>
+                    </section>
+                    <div className="employee-basic-actions">
+                      <button
+                        className="team-employee-danger-button"
+                        type="button"
+                        onClick={() => dismissEmployee(selectedEmployee)}
+                        disabled={busyEmployeeId === selectedEmployee.id || selectedEmployee.status !== 'active' || !employeeCanBeDismissed(selectedEmployee)}
+                        title={employeeCanBeDismissed(selectedEmployee) ? '开除员工' : `${employeeRoleLabel(selectedEmployee.role)}不能被开除`}
+                      >
+                        {busyEmployeeId === selectedEmployee.id ? '处理中' : '开除员工'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {activeTab === 'memory' && (
+                  <div className="employee-memory-panel">
+                    <div className="employee-memory-meta">
+                      <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
+                      <span>{employeeMemory ? `${employeeMemory.fileCount} 个文件` : '未读取'}</span>
+                      <button type="button" onClick={() => loadSelectedEmployeeMemory(selectedEmployee)} disabled={memoryLoading}>
+                        {memoryLoading ? '刷新中' : '刷新记忆'}
+                      </button>
+                    </div>
+                    <nav className="employee-memory-tabs" aria-label="记忆分类">
+                      <button type="button" className={memoryTab === 'history' ? 'active' : ''} onClick={() => setMemoryTab('history')}>记忆历程</button>
+                      <button type="button" className={memoryTab === 'files' ? 'active' : ''} onClick={() => setMemoryTab('files')}>全部记忆</button>
+                    </nav>
+                    {renderFileList(visibleMemoryFiles)}
+                  </div>
+                )}
+              </>
+            )}
           </section>
-        </div>
-      )}
+        </section>
+      </section>
     </main>
   );
 }
