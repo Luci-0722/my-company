@@ -80,6 +80,11 @@ func (t RecallTool) Execute(ctx context.Context, exec tools.Execution) (domain.T
 	if content == "" {
 		content = "没有回忆到相关记忆。"
 	}
+	t.Runtime.appendMemoryRecallRecord(exec.RunID, MemoryRecallRecord{
+		Query:     query,
+		Result:    content,
+		CreatedAt: time.Now().UTC(),
+	})
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 }
 

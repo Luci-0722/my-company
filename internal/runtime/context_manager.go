@@ -57,9 +57,12 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	return sanitizeToolMessageSequence(baseMessages), nil
 }
 
-// FinishRunContext 预留 run 结束后的上下文沉淀入口。
+// FinishRunContext 在 run 结束后评价 recall 记忆对本次执行的影响。
 func (m DefaultContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
-	return nil
+	if runtime == nil {
+		return nil
+	}
+	return runtime.reviewRecallImpact(ctx, state)
 }
 
 func (m DefaultContextManager) contextCompressor() ContextCompressor {

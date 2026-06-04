@@ -588,6 +588,7 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	parent.MemoryAgent = RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
 	tool := RecallTool{Runtime: parent}
 	result, err := tool.Execute(ctx, tools.Execution{
+		RunID: "run-recall",
 		Call: domain.ToolCall{
 			ID:        "call-recall",
 			Name:      "recall",
@@ -618,6 +619,13 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	}
 	if !strings.Contains(req.Messages[1].Content[0].Text, "用户对长期记忆系统的偏好是什么？") {
 		t.Fatalf("recall input = %q", req.Messages[1].Content[0].Text)
+	}
+	records := parent.memoryRecallRecords("run-recall")
+	if len(records) != 1 {
+		t.Fatalf("recall records = %d, want 1", len(records))
+	}
+	if records[0].Query != "用户对长期记忆系统的偏好是什么？" || !strings.Contains(records[0].Result, "Markdown 记忆图") {
+		t.Fatalf("recall record = %#v", records[0])
 	}
 }
 
@@ -952,6 +960,57 @@ func TestDefaultContextManagerPreparesRunContextSnapshot(t *testing.T) {
 	conversationBlock := state.RunContextSnapshot.Blocks[1]
 	if conversationBlock.Name != "conversation_messages" || conversationBlock.Role != domain.ContextBlockConversation || conversationBlock.MessageCount != 1 {
 		t.Fatalf("conversation block = %#v", conversationBlock)
+	}
+}
+
+func TestDefaultContextManagerReviewsRecallImpact(t *testing.T) {
+	ctx := context.Background()
+	reviewer := &reviewMemoryAgent{}
+	runtime := Runtime{MemoryAgent: reviewer}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-review"},
+		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
+		Run:          domain.Run{ID: "run-review"},
+		Messages: []domain.Message{{
+			ID:             "msg-review",
+			ConversationID: "conv-review",
+			AgentID:        "agent-review",
+			Role:           domain.RoleAssistant,
+			Content:        textContent("基于 recall 完成了回答"),
+		}},
+	}
+	runtime.appendMemoryRecallRecord(state.Run.ID, MemoryRecallRecord{
+		Query:  "用户对长期记忆系统的偏好是什么？",
+		Result: "## 回忆结果\n用户喜欢图结构。",
+	})
+	if err := (DefaultContextManager{}).FinishRunContext(ctx, &runtime, state); err != nil {
+		t.Fatal(err)
+	}
+	if reviewer.calls != 1 {
+		t.Fatalf("review calls = %d, want 1", reviewer.calls)
+	}
+	if len(reviewer.last.RecallRecords) != 1 || reviewer.last.RecallRecords[0].Query != "用户对长期记忆系统的偏好是什么？" {
+		t.Fatalf("review request recall records = %#v", reviewer.last.RecallRecords)
+	}
+	if len(reviewer.last.Messages) != 1 || reviewer.last.Messages[0].ID != "msg-review" {
+		t.Fatalf("review request messages = %#v", reviewer.last.Messages)
+	}
+}
+
+func TestDefaultContextManagerSkipsRecallImpactWithoutRecords(t *testing.T) {
+	ctx := context.Background()
+	reviewer := &reviewMemoryAgent{}
+	runtime := Runtime{MemoryAgent: reviewer}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-review"},
+		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
+		Run:          domain.Run{ID: "run-review"},
+	}
+	if err := (DefaultContextManager{}).FinishRunContext(ctx, &runtime, state); err != nil {
+		t.Fatal(err)
+	}
+	if reviewer.calls != 0 {
+		t.Fatalf("review calls = %d, want 0", reviewer.calls)
 	}
 }
 
@@ -2327,6 +2386,21 @@ func (a *fixedMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAge
 	a.calls++
 	a.last = request
 	return MemoryAgentResult{CurrentMind: a.summary}, nil
+}
+
+type reviewMemoryAgent struct {
+	calls int
+	last  MemoryImpactReviewRequest
+}
+
+func (a *reviewMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+	return MemoryAgentResult{}, nil
+}
+
+func (a *reviewMemoryAgent) ReviewRecallImpact(ctx context.Context, request MemoryImpactReviewRequest) error {
+	a.calls++
+	a.last = request
+	return nil
 }
 
 type countingContextManager struct {

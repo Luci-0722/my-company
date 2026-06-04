@@ -99,6 +99,7 @@ type Runtime struct {
 	ContextManager     ContextManager
 	runConversationIDs sync.Map
 	runSnapshots       sync.Map
+	runRecallRecords   sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -209,6 +210,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
 	defer r.runSnapshots.Delete(run.ID)
+	defer r.runRecallRecords.Delete(run.ID)
 	if existingRun, err := r.Store.GetRun(durableContext(ctx), run.ID); err == nil {
 		run = existingRun
 	} else if errors.Is(err, store.ErrNotFound) {
