@@ -294,14 +294,14 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 - [x] 全部记忆展示左侧文件列表、右侧 Markdown 只读内容。
 - [x] 第一版只读，不在前端编辑 Markdown。
 - [x] 空目录时明确显示“记忆目录尚未生成文件”。
-- [ ] 后续可把 `[[raw:msg_xxx]]` 渲染为可点击证据链接。
+- [x] 后续可把 `[[raw:msg_xxx]]` 渲染为可点击证据链接。
 - [x] 后续可把 `[[path/to/page.md]]` 渲染为记忆图跳转。
 
 ## 后续增强
 
 - [ ] 原始消息混合搜索。
 - [x] embedding 检索。
-- [ ] evidence 前端展开。
+- [x] evidence 前端展开。
 - [ ] Markdown 记忆图谱可视化。
 - [x] skill creator 转化能力。
 - [x] 遗忘曲线、降权和自动归档策略。
