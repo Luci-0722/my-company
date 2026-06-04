@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -126,7 +127,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	}
 	childRuntime := &Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  tools.NewStaticRegistry(tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{}),
+		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -149,6 +150,134 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		return MemoryAgentResult{}, err
 	}
 	return MemoryAgentResult{CurrentMind: strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))}, nil
+}
+
+type rawMemoryMessageStore interface {
+	ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+}
+
+func memoryAgentToolRegistry(rawStore any, conversationID domain.ID) tools.Registry {
+	store, _ := rawStore.(rawMemoryMessageStore)
+	return tools.NewStaticRegistry(
+		tools.ReadTool{},
+		tools.WriteTool{},
+		tools.EditTool{},
+		rawMemoryMessagesTool{store: store, conversationID: conversationID},
+	)
+}
+
+type rawMemoryMessagesTool struct {
+	store          rawMemoryMessageStore
+	conversationID domain.ID
+}
+
+func (t rawMemoryMessagesTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           "read_raw_messages",
+		Description:    "查询当前会话 SQLite 原始消息归档，用来查证 Memory Agent 整理记忆所需的证据。",
+		PermissionMode: tools.PermissionReadonly,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"agent_id": map[string]any{
+					"type":        "string",
+					"description": "可选，只返回指定员工 agent_id 的原始消息。",
+				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "可选，最多返回多少条最近消息，默认 50，最大 200。",
+					"default":     50,
+				},
+			},
+		},
+	}
+}
+
+func (t rawMemoryMessagesTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	if t.store == nil {
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前 store 不支持查询原始消息归档", IsError: true}, nil
+	}
+	messages, err := t.store.ListRawMemoryMessages(ctx, t.conversationID)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	agentID := strings.TrimSpace(memoryToolStringArg(exec.Call.Arguments, "agent_id"))
+	limit := memoryToolIntArg(exec.Call.Arguments, "limit", 50)
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	filtered := make([]domain.Message, 0, len(messages))
+	for _, message := range messages {
+		if agentID != "" && message.AgentID != agentID {
+			continue
+		}
+		filtered = append(filtered, message)
+	}
+	if len(filtered) > limit {
+		filtered = filtered[len(filtered)-limit:]
+	}
+	return domain.ToolResult{
+		ToolCallID: exec.Call.ID,
+		Name:       exec.Call.Name,
+		Content:    renderRawMemoryMessages(filtered),
+	}, nil
+}
+
+func renderRawMemoryMessages(messages []domain.Message) string {
+	if len(messages) == 0 {
+		return "未找到匹配的原始消息。"
+	}
+	lines := []string{fmt.Sprintf("原始消息归档：%d 条", len(messages))}
+	for _, message := range messages {
+		lines = append(lines, fmt.Sprintf("- id=%s agent_id=%s role=%s created_at=%s text=%q",
+			message.ID,
+			message.AgentID,
+			message.Role,
+			message.CreatedAt.Format(time.RFC3339),
+			compactLine(messagePlainText(message), 1000),
+		))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func memoryToolStringArg(arguments map[string]any, key string) string {
+	value, ok := arguments[key]
+	if !ok || value == nil {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return fmt.Sprint(value)
+}
+
+func memoryToolIntArg(arguments map[string]any, key string, fallback int) int {
+	value, ok := arguments[key]
+	if !ok || value == nil {
+		return fallback
+	}
+	switch typed := value.(type) {
+	case int:
+		return typed
+	case int64:
+		return int(typed)
+	case float64:
+		return int(typed)
+	case json.Number:
+		parsed, err := typed.Int64()
+		if err == nil {
+			return int(parsed)
+		}
+	case string:
+		var parsed int
+		if _, err := fmt.Sscanf(typed, "%d", &parsed); err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {
@@ -203,7 +332,7 @@ func (a RuntimeBackedMemoryAgent) memoryAgentConfig(employee domain.AgentConfig)
 		Description:     "负责整理该员工的 Markdown 记忆书。",
 		Enabled:         true,
 		SystemPrompt:    markdownMemoryAgentPrompt(),
-		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit"}},
+		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "read_raw_messages"}},
 		ModelName:       firstNonEmpty(a.Model, employee.ModelName),
 		ReasoningEffort: firstNonEmpty(a.ReasoningEffort, employee.ReasoningEffort),
 	}
@@ -292,6 +421,7 @@ func markdownMemoryAgentPrompt() string {
 		"- Markdown 记忆书固定存放在当前记忆工作区的 memory/ 目录下。",
 		"- 修改任何页面前，必须先 read 对应页面。",
 		"- 如果不知道该改哪页，先 read memory/index.md。",
+		"- 如果需要查证更早或更完整的原始对话证据，使用 read_raw_messages。",
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
 		"- write 用于新页面或完整重写。",
 		"- edit 用于小范围修改。",

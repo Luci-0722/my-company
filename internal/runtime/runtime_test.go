@@ -163,7 +163,7 @@ func TestRunIgnoresOutboundError(t *testing.T) {
 	}
 }
 
-func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
+func TestDefaultCompressorSkipsMicrocompactStage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	conversation, userMessage := seedConversation(t, ctx, store)
@@ -205,11 +205,8 @@ func TestMicrocompactPrunesOldLargeToolResults(t *testing.T) {
 		switch message.ToolResult.ToolCallID {
 		case "old-tool":
 			oldSeen = true
-			if !strings.Contains(message.ToolResult.Content, "...[裁剪") {
-				t.Fatalf("old tool was not pruned: %q", message.ToolResult.Content)
-			}
-			if len(message.ToolResult.Content) >= len(oldContent) {
-				t.Fatalf("old tool content length = %d, want < %d", len(message.ToolResult.Content), len(oldContent))
+			if message.ToolResult.Content != oldContent {
+				t.Fatalf("old tool should not be pruned by default compressor")
 			}
 		case "recent-tool":
 			recentSeen = true
@@ -359,8 +356,32 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()
 	memoryHome := t.TempDir()
+	rawStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), filepath.Join(t.TempDir(), "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rawStore.Close()
+	rawConversation := domain.Conversation{ID: "conv-1", WorkspacePath: workspace, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	if err := rawStore.CreateConversation(ctx, rawConversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	if err := rawStore.AddMessage(ctx, domain.Message{
+		ID:             "msg-raw-old",
+		ConversationID: rawConversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent("原始归档里说用户喜欢橙子"),
+		CreatedAt:      time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("AddMessage(raw) error = %v", err)
+	}
 	client := &scriptedClient{streams: [][]llm.Chunk{
 		{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+				ID:        "call-raw",
+				Name:      "read_raw_messages",
+				Arguments: map[string]any{"agent_id": "main", "limit": 5},
+			}},
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:   "call-write",
 				Name: "write",
@@ -378,7 +399,7 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	}}
 	parent := &Runtime{
 		LLM:                    client,
-		Store:                  store.NewMemoryStore(),
+		Store:                  rawStore,
 		DefaultModel:           "memory-model",
 		DefaultReasoningEffort: "low",
 	}
@@ -421,11 +442,14 @@ func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
 	for _, tool := range req.Tools {
 		toolNames = append(toolNames, tool.Name)
 	}
-	if strings.Join(toolNames, ",") != "read,write,edit" {
+	if strings.Join(toolNames, ",") != "read,write,edit,read_raw_messages" {
 		t.Fatalf("tools = %#v", toolNames)
 	}
+	if !toolResultTextExists(client.requests[1].Messages, "原始归档里说用户喜欢橙子") {
+		t.Fatalf("second request does not include raw memory result: %#v", client.requests[1].Messages)
+	}
 	prompt := req.Messages[0].Content[0].Text
-	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") {
+	if !strings.Contains(prompt, "Markdown 记忆书") || !strings.Contains(prompt, "修改任何页面前，必须先 read") || !strings.Contains(prompt, "read_raw_messages") {
 		t.Fatalf("memory agent prompt = %q", prompt)
 	}
 	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") {
@@ -453,7 +477,7 @@ func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
 	}
 }
 
-func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
+func TestDefaultCompressorSkipsAutoCompactStage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -498,24 +522,16 @@ func TestAutoCompactPublishesEventsAndSummarizesOldMessages(t *testing.T) {
 		t.Fatal("model was not called")
 	}
 	requestMessages := client.requests[0].Messages
-	if len(requestMessages) >= 10 {
-		t.Fatalf("messages were not compacted: %d", len(requestMessages))
+	if len(requestMessages) < 10 {
+		t.Fatalf("messages should not be auto compacted by default compressor: %d", len(requestMessages))
 	}
-	firstConversationMessage := firstNonSystemMessage(t, requestMessages)
-	if got := firstConversationMessage.Content[0].Text; !strings.Contains(got, "压缩摘要") {
-		t.Fatalf("first compacted message = %q", got)
+	if messageTextExists(requestMessages, "压缩摘要") {
+		t.Fatalf("request messages should not include auto compact summary: %#v", requestMessages)
 	}
-	wantEvents := []domain.EventType{
-		domain.EventRunStarted,
-		domain.EventRuntimeAutoCompactStart,
-		domain.EventRuntimeAutoCompactDone,
-		domain.EventAssistantCompleted,
-		domain.EventRunCompleted,
-	}
-	assertEventTypes(t, bus.Events(), wantEvents)
-	donePayload, ok := bus.Events()[2].Payload.(map[string]any)
-	if !ok || donePayload["strategy"] != "heuristic_summary" {
-		t.Fatalf("done payload = %#v", bus.Events()[2].Payload)
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventRuntimeAutoCompactStart || event.Type == domain.EventRuntimeAutoCompactDone {
+			t.Fatalf("auto compact event should not be published by default compressor: %#v", event)
+		}
 	}
 }
 
@@ -1931,6 +1947,15 @@ func firstNonSystemMessage(t *testing.T, messages []domain.Message) domain.Messa
 func messageTextExists(messages []domain.Message, text string) bool {
 	for _, message := range messages {
 		if messagePlainText(message) == text {
+			return true
+		}
+	}
+	return false
+}
+
+func toolResultTextExists(messages []domain.Message, text string) bool {
+	for _, message := range messages {
+		if message.Role == domain.RoleTool && message.ToolResult != nil && strings.Contains(message.ToolResult.Content, text) {
 			return true
 		}
 	}
