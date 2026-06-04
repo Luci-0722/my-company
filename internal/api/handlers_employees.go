@@ -115,11 +115,14 @@ func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	memoryFiles, historyFiles := splitEmployeeMemoryFiles(files)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"employee":  employeePayload(employee),
-		"rootPath":  memoryPath,
-		"files":     files,
-		"fileCount": len(files),
+		"employee":     employeePayload(employee),
+		"rootPath":     memoryPath,
+		"files":        files,
+		"memoryFiles":  memoryFiles,
+		"historyFiles": historyFiles,
+		"fileCount":    len(files),
 	})
 }
 
@@ -138,18 +141,26 @@ func (s *Server) memoryRootPath() string {
 	return ""
 }
 
-func readEmployeeMemoryFiles(memoryPath string) ([]map[string]any, error) {
+type employeeMemoryFile struct {
+	Path       string    `json:"path"`
+	Category   string    `json:"category"`
+	Content    string    `json:"content"`
+	Size       int64     `json:"size"`
+	ModifiedAt time.Time `json:"modifiedAt"`
+}
+
+func readEmployeeMemoryFiles(memoryPath string) ([]employeeMemoryFile, error) {
 	info, err := os.Stat(memoryPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return []map[string]any{}, nil
+			return []employeeMemoryFile{}, nil
 		}
 		return nil, err
 	}
 	if !info.IsDir() {
-		return []map[string]any{}, nil
+		return []employeeMemoryFile{}, nil
 	}
-	files := make([]map[string]any, 0)
+	files := make([]employeeMemoryFile, 0)
 	err = filepath.WalkDir(memoryPath, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -175,11 +186,13 @@ func readEmployeeMemoryFiles(memoryPath string) ([]map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		files = append(files, map[string]any{
-			"path":       filepath.ToSlash(relativePath),
-			"content":    string(content),
-			"size":       info.Size(),
-			"modifiedAt": info.ModTime(),
+		slashPath := filepath.ToSlash(relativePath)
+		files = append(files, employeeMemoryFile{
+			Path:       slashPath,
+			Category:   employeeMemoryFileCategory(slashPath),
+			Content:    string(content),
+			Size:       info.Size(),
+			ModifiedAt: info.ModTime(),
 		})
 		return nil
 	})
@@ -187,9 +200,46 @@ func readEmployeeMemoryFiles(memoryPath string) ([]map[string]any, error) {
 		return nil, err
 	}
 	sort.Slice(files, func(i, j int) bool {
-		return files[i]["path"].(string) < files[j]["path"].(string)
+		return files[i].Path < files[j].Path
 	})
 	return files, nil
+}
+
+func splitEmployeeMemoryFiles(files []employeeMemoryFile) ([]employeeMemoryFile, []employeeMemoryFile) {
+	memoryFiles := make([]employeeMemoryFile, 0, len(files))
+	historyFiles := make([]employeeMemoryFile, 0)
+	for _, file := range files {
+		if file.Category == "history" {
+			historyFiles = append(historyFiles, file)
+			continue
+		}
+		memoryFiles = append(memoryFiles, file)
+	}
+	return memoryFiles, historyFiles
+}
+
+func employeeMemoryFileCategory(path string) string {
+	path = strings.Trim(filepath.ToSlash(path), "/")
+	switch {
+	case path == "current.md":
+		return "current"
+	case path == "index.md":
+		return "index"
+	case strings.HasPrefix(path, "history/"):
+		return "history"
+	case strings.HasPrefix(path, "topics/"):
+		return "topic"
+	case strings.HasPrefix(path, "episodes/"):
+		return "episode"
+	case strings.HasPrefix(path, "facts/"):
+		return "fact"
+	case strings.HasPrefix(path, "skills/"):
+		return "skill"
+	case strings.HasPrefix(path, "archive/"):
+		return "archive"
+	default:
+		return "memory"
+	}
 }
 
 func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Request, id domain.ID) {

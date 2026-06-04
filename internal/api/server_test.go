@@ -1318,11 +1318,17 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(memoryDir, "topics"), 0o755); err != nil {
 		t.Fatalf("mkdir memory: %v", err)
 	}
+	if err := os.MkdirAll(filepath.Join(memoryDir, "history"), 0o755); err != nil {
+		t.Fatalf("mkdir history: %v", err)
+	}
 	if err := os.WriteFile(filepath.Join(memoryDir, "index.md"), []byte("# 索引\n\n- [偏好](topics/preference.md)\n"), 0o644); err != nil {
 		t.Fatalf("write index: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(memoryDir, "topics", "preference.md"), []byte("# 偏好\n\n喜欢橙子。\n"), 0o644); err != nil {
 		t.Fatalf("write preference: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(memoryDir, "history", "2026-06.md"), []byte("# 历程\n\n- recall positive\n"), 0o644); err != nil {
+		t.Fatalf("write history: %v", err)
 	}
 
 	response := httptest.NewRecorder()
@@ -1334,22 +1340,40 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	var body struct {
 		RootPath string `json:"rootPath"`
 		Files    []struct {
-			Path    string `json:"path"`
-			Content string `json:"content"`
+			Path     string `json:"path"`
+			Category string `json:"category"`
+			Content  string `json:"content"`
 		} `json:"files"`
+		MemoryFiles []struct {
+			Path     string `json:"path"`
+			Category string `json:"category"`
+		} `json:"memoryFiles"`
+		HistoryFiles []struct {
+			Path     string `json:"path"`
+			Category string `json:"category"`
+		} `json:"historyFiles"`
 	}
 	decodeBody(t, response, &body)
 	if body.RootPath != memoryDir {
 		t.Fatalf("rootPath = %q, want %q", body.RootPath, memoryDir)
 	}
-	if len(body.Files) != 2 {
+	if len(body.Files) != 3 {
 		t.Fatalf("files length = %d body=%s", len(body.Files), response.Body.String())
 	}
-	if body.Files[0].Path != "index.md" || !strings.Contains(body.Files[0].Content, "# 索引") {
+	if body.Files[0].Path != "history/2026-06.md" || body.Files[0].Category != "history" {
 		t.Fatalf("first file = %#v", body.Files[0])
 	}
-	if body.Files[1].Path != "topics/preference.md" || !strings.Contains(body.Files[1].Content, "喜欢橙子") {
-		t.Fatalf("second file = %#v", body.Files[1])
+	if body.Files[1].Path != "index.md" || body.Files[1].Category != "index" || !strings.Contains(body.Files[1].Content, "# 索引") {
+		t.Fatalf("index file = %#v", body.Files[1])
+	}
+	if body.Files[2].Path != "topics/preference.md" || body.Files[2].Category != "topic" || !strings.Contains(body.Files[2].Content, "喜欢橙子") {
+		t.Fatalf("topic file = %#v", body.Files[2])
+	}
+	if len(body.MemoryFiles) != 2 || len(body.HistoryFiles) != 1 {
+		t.Fatalf("split files memory=%#v history=%#v", body.MemoryFiles, body.HistoryFiles)
+	}
+	if body.HistoryFiles[0].Path != "history/2026-06.md" || body.HistoryFiles[0].Category != "history" {
+		t.Fatalf("history files = %#v", body.HistoryFiles)
 	}
 }
 
