@@ -21,7 +21,7 @@
 
 - [x] 把 raw 原始消息查询工具改为按当前员工域内的 `message_ids` 批量精确读取。
 - [x] 移除 Memory Agent 工具参数里的 `agent_id`、`limit` 和搜索能力。
-- [ ] 工具接口第一版固定为：
+- [x] 工具接口第一版固定为：
 
 ```json
 {
@@ -39,7 +39,7 @@
 
 - [x] 传给 Memory Agent 的旧上下文消息必须渲染 `message_id`。
 - [x] `user`、`assistant`、`tool` 都作为 raw evidence。
-- [ ] Memory Agent 输入中的每条消息使用稳定格式：
+- [x] Memory Agent 输入中的每条消息使用稳定格式：
 
 ```text
 - message_id=msg_aaa
@@ -55,7 +55,7 @@
   text="工具读取了 memory/current.md 的内容。"
 ```
 
-- [ ] Memory Agent 写 Markdown 证据时统一使用：
+- [x] Memory Agent 写 Markdown 证据时统一使用：
 
 ```md
 [[raw:msg_xxx]]
@@ -117,8 +117,8 @@ memory/
 ### 图规则
 
 - [x] 每个页面必须至少有一个上层链接，避免孤岛。
-- [ ] fact 必须有 `[[raw:msg_xxx]]` 证据。
-- [ ] skill 必须链接来源 fact 或 episode，不能凭空生成。
+- [x] fact 必须有 `[[raw:msg_xxx]]` 证据。
+- [x] skill 必须链接来源 fact 或 episode，不能凭空生成。
 - [ ] 冲突不直接删除，写 `## 冲突` 或 `## 取代`。
 - [x] 过期不直接删除，先进入 `archive/` 索引。
 - [x] 页面之间用 `[[path/to/page.md]]` 建立图边。
@@ -143,11 +143,11 @@ memory/
 
 ### 待办
 
-- [ ] `current.md` 保留当前任务状态。
-- [ ] `current.md` 保留已确定事项。
-- [ ] `current.md` 保留待确认事项。
-- [ ] `current.md` 保留短期工作痕迹，例如刚看过的文件、刚讨论过的方案、刚发现的风险。
-- [ ] `current.md` 保留可回忆链接，例如 topic、episode、fact、skill。
+- [x] `current.md` 保留当前任务状态。
+- [x] `current.md` 保留已确定事项。
+- [x] `current.md` 保留待确认事项。
+- [x] `current.md` 保留短期工作痕迹，例如刚看过的文件、刚讨论过的方案、刚发现的风险。
+- [x] `current.md` 保留可回忆链接，例如 topic、episode、fact、skill。
 - [x] 压缩后注入主 Agent 的 `<memory>` 主要来自 Memory Agent 返回的当前头脑，不是整本长期记忆。
 
 ### 推荐格式
@@ -235,8 +235,8 @@ run 结束后，Memory Agent 需要评价本次 recall 对 run 的影响，形�
 ### 待办
 
 - [x] 增加 `memory/skills/` 节点类型。
-- [ ] skill 必须来自 fact 或 episode。
-- [ ] skill 必须可执行，不能写空泛评价。
+- [x] skill 必须来自 fact 或 episode。
+- [x] skill 必须可执行，不能写空泛评价。
 - [ ] skill 可以被更新，不重复复制。
 - [x] 如果某个 skill 稳定且高频，标记为 `candidate_for_skill_creator`。
 - [x] 后续再让 Memory Agent 或独立 Skill Agent 通过 skill creator 转成真正可调用的 Codex skill 草稿。

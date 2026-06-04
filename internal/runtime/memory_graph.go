@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"nocode_go/internal/domain"
 )
 
 // MemoryHistoryEntry 描述一次 Memory Agent 对记忆书的整理、回忆或评价记录。
@@ -206,6 +208,29 @@ func appendMemoryHistory(workspacePath string, entry MemoryHistoryEntry) error {
 	defer file.Close()
 	_, err = file.WriteString(content)
 	return err
+}
+
+func appendMemoryValidationHistory(ctx context.Context, workspacePath string, runID domain.ID) error {
+	report, err := ValidateMemoryGraph(ctx, filepath.Join(workspacePath, "memory"))
+	if err != nil {
+		return err
+	}
+	if len(report.Issues) == 0 {
+		return nil
+	}
+	details := make([]string, 0, len(report.Issues)+1)
+	details = append(details, fmt.Sprintf("结构问题数：%d", len(report.Issues)))
+	for _, issue := range report.Issues {
+		details = append(details, issue)
+	}
+	return appendMemoryHistory(workspacePath, MemoryHistoryEntry{
+		Time:    time.Now().UTC(),
+		Kind:    "validation",
+		RunID:   string(runID),
+		Summary: "Memory Agent 校验记忆图结构",
+		Details: details,
+		Nodes:   []string{"current.md", "index.md"},
+	})
 }
 
 func formatMemoryHistoryEntry(entry MemoryHistoryEntry, when time.Time) string {

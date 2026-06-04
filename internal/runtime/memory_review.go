@@ -182,7 +182,7 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 			Nodes: report.Archived,
 		})
 	}
-	return nil
+	return appendMemoryValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID)
 }
 
 func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
@@ -219,6 +219,8 @@ func markdownMemoryImpactReviewPrompt() string {
 		"不要 read 当前记忆工作区根目录，不要把 facts/...、history/... 当成根路径；这些都必须写成 memory/facts/...、memory/history/...。",
 		"如果需要治理记忆，可以更新状态、补链接、标记冲突或取代、更新 archive 索引；第一版不要物理删除记忆。",
 		"如果需要补充证据，可以用 search_raw_messages 搜索当前员工原始消息归档，再用 read_raw_messages 精读。",
+		"active fact 必须有 `[[raw:msg_xxx]]` 证据；active skill 必须链接来源 fact 或 episode，并写出可执行操作规则。",
+		"current.md 必须保留当前任务、已确定、待确认、短期工作痕迹和回忆线索。",
 		"必须把本次评价写入 memory/history/ 下的当月 Markdown。",
 	}, "\n")
 }

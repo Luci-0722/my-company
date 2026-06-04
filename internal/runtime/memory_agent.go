@@ -168,6 +168,9 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		},
 		Nodes: []string{"current.md", "index.md"},
 	})
+	if err := appendMemoryValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID); err != nil {
+		return MemoryAgentResult{}, err
+	}
 	return MemoryAgentResult{CurrentMind: currentMind}, nil
 }
 
@@ -577,6 +580,9 @@ func markdownMemoryAgentPrompt() string {
 		"- 如果新信息反驳旧记忆，不要直接删除旧记忆；先标记 superseded/conflicted，并写明新证据。",
 		"- 如果多条记忆属于同一范围，创建或更新更高层 topic。",
 		"- 如果记忆长期无用或低重要性，先标记 dormant/archive，不要物理删除。",
+		"- active fact 必须写 `[[raw:msg_xxx]]` 证据；没有 raw 证据只能保持 candidate 或写成不确定线索。",
+		"- active skill 必须链接来源 fact 或 episode，并且 `## 操作规则` 必须是可执行步骤。",
+		"- current.md 必须保留 `## 当前任务`、`## 已确定`、`## 待确认`、`## 短期工作痕迹`、`## 回忆线索`。",
 		"- 每次修改必须保持 Markdown 可读、结构清晰、标题稳定。",
 		"- 不要为了整洁而丢失重要证据链。",
 		"",
@@ -588,6 +594,7 @@ func markdownMemoryAgentPrompt() string {
 		"- 如果不知道该改哪页，先 read memory/index.md。",
 		"- 如果输入上下文里的线索不足，可以用 search_raw_messages 搜索当前员工的原始消息归档。",
 		"- 如果需要查证原始消息证据，使用 read_raw_messages 并传入 message_ids。",
+		"- 写入 Markdown 证据时统一使用 wiki 链接格式 `[[raw:msg_xxx]]`，不要写成普通文本或 Markdown 链接。",
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面。",
 		"- write 用于新页面或完整重写。",
 		"- edit 用于小范围修改。",
