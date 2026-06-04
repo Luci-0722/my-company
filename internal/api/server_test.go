@@ -1321,7 +1321,7 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(memoryDir, "history"), 0o755); err != nil {
 		t.Fatalf("mkdir history: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(memoryDir, "index.md"), []byte("# 索引\n\n- [偏好](topics/preference.md)\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(memoryDir, "index.md"), []byte("# 索引\n\n- [[topics/preference.md]]\n"), 0o644); err != nil {
 		t.Fatalf("write index: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(memoryDir, "topics", "preference.md"), []byte("# 偏好\n\n喜欢橙子。\n"), 0o644); err != nil {
@@ -1344,6 +1344,17 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 			Category string `json:"category"`
 			Content  string `json:"content"`
 		} `json:"files"`
+		Graph struct {
+			Nodes []struct {
+				ID       string `json:"id"`
+				Category string `json:"category"`
+			} `json:"nodes"`
+			Edges []struct {
+				From string `json:"from"`
+				To   string `json:"to"`
+				Type string `json:"type"`
+			} `json:"edges"`
+		} `json:"graph"`
 		MemoryFiles []struct {
 			Path     string `json:"path"`
 			Category string `json:"category"`
@@ -1372,9 +1383,40 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	if len(body.MemoryFiles) != 2 || len(body.HistoryFiles) != 1 {
 		t.Fatalf("split files memory=%#v history=%#v", body.MemoryFiles, body.HistoryFiles)
 	}
+	if !employeeMemoryGraphHasNode(body.Graph.Nodes, "topics/preference.md", "topic") {
+		t.Fatalf("graph nodes = %#v", body.Graph.Nodes)
+	}
+	if !employeeMemoryGraphHasEdge(body.Graph.Edges, "index.md", "topics/preference.md", "memory") {
+		t.Fatalf("graph edges = %#v", body.Graph.Edges)
+	}
 	if body.HistoryFiles[0].Path != "history/2026-06.md" || body.HistoryFiles[0].Category != "history" {
 		t.Fatalf("history files = %#v", body.HistoryFiles)
 	}
+}
+
+func employeeMemoryGraphHasNode(nodes []struct {
+	ID       string `json:"id"`
+	Category string `json:"category"`
+}, id string, category string) bool {
+	for _, node := range nodes {
+		if node.ID == id && node.Category == category {
+			return true
+		}
+	}
+	return false
+}
+
+func employeeMemoryGraphHasEdge(edges []struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Type string `json:"type"`
+}, from string, to string, edgeType string) bool {
+	for _, edge := range edges {
+		if edge.From == from && edge.To == to && edge.Type == edgeType {
+			return true
+		}
+	}
+	return false
 }
 
 func TestEmployeeRawMemoryReturnsScopedMessage(t *testing.T) {

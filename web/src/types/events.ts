@@ -90,12 +90,30 @@ export type EmployeeMemoryFile = {
   modifiedAt: string;
 };
 
+export type EmployeeMemoryGraphNode = {
+  id: string;
+  label: string;
+  category: string;
+};
+
+export type EmployeeMemoryGraphEdge = {
+  from: string;
+  to: string;
+  type: string;
+};
+
+export type EmployeeMemoryGraph = {
+  nodes: EmployeeMemoryGraphNode[];
+  edges: EmployeeMemoryGraphEdge[];
+};
+
 export type EmployeeMemory = {
   employee: Employee;
   rootPath: string;
   files: EmployeeMemoryFile[];
   memoryFiles?: EmployeeMemoryFile[];
   historyFiles?: EmployeeMemoryFile[];
+  graph: EmployeeMemoryGraph;
   fileCount: number;
 };
 

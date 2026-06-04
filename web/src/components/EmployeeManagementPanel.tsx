@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, EmployeeMemoryFile, Message, ModelOption, TeamConfig } from '../types/events';
+import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption, TeamConfig } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -50,6 +50,8 @@ function memoryCategoryLabel(category?: string) {
       return '技能';
     case 'archive':
       return '归档';
+    case 'raw':
+      return '原始证据';
     default:
       return '记忆';
   }
@@ -72,6 +74,8 @@ type RawEvidenceView = {
   error?: string;
 };
 
+type MemoryTab = 'history' | 'files' | 'graph';
+
 type Props = {
   onClose: () => void;
 };
@@ -89,7 +93,7 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   const [teamConfigs, setTeamConfigs] = useState<TeamConfig[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [activeTab, setActiveTab] = useState<'basic' | 'memory'>('basic');
-  const [memoryTab, setMemoryTab] = useState<'history' | 'files'>('history');
+  const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
   const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
   const [memoryLoading, setMemoryLoading] = useState(false);
   const [memoryError, setMemoryError] = useState('');
@@ -266,11 +270,26 @@ export function EmployeeManagementPanel({ onClose }: Props) {
   }
 
   function openMemoryNode(path: string) {
-    if (!memoryFiles.some((file) => file.path === path)) {
+    const memoryFile = memoryFiles.find((file) => file.path === path);
+    const historyFile = historyFiles.find((file) => file.path === path);
+    const targetFile = memoryFile || historyFile;
+    if (!targetFile) {
       return;
     }
-    setMemoryTab('files');
+    setMemoryTab(targetFile.category === 'history' ? 'history' : 'files');
     setSelectedMemoryPath(path);
+  }
+
+  function graphNodeCanOpen(node: EmployeeMemoryGraphNode) {
+    return node.category === 'raw' || memoryFiles.some((file) => file.path === node.id) || historyFiles.some((file) => file.path === node.id);
+  }
+
+  function openGraphNode(node: EmployeeMemoryGraphNode) {
+    if (node.category === 'raw') {
+      void loadRawEvidence(node.id.slice(4));
+      return;
+    }
+    openMemoryNode(node.id);
   }
 
   async function loadRawEvidence(messageId: string) {
@@ -420,6 +439,109 @@ export function EmployeeManagementPanel({ onClose }: Props) {
     );
   }
 
+  function renderMemoryGraph() {
+    if (memoryLoading) {
+      return <div className="team-empty-state">正在读取记忆图谱...</div>;
+    }
+    if (memoryError) {
+      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
+    }
+    if (!employeeMemory) {
+      return <div className="team-empty-state">选择员工后读取记忆。</div>;
+    }
+    if (employeeMemory.graph.nodes.length === 0) {
+      return <div className="team-empty-state">记忆目录尚未形成图谱。</div>;
+    }
+    const layoutNodes = buildMemoryGraphLayout(employeeMemory.graph.nodes);
+    const layoutByID = new Map(layoutNodes.map((node) => [node.id, node]));
+    const categoryCounts = employeeMemory.graph.nodes.reduce<Record<string, number>>((counts, node) => {
+      counts[node.category] = (counts[node.category] || 0) + 1;
+      return counts;
+    }, {});
+    const orderedNodes = [...employeeMemory.graph.nodes].sort(compareMemoryGraphNodes);
+    const rawNodes = orderedNodes.filter((node) => node.category === 'raw');
+    return (
+      <div className="employee-memory-graph">
+        <section className="employee-memory-graph-canvas" aria-label="记忆图谱">
+          <svg viewBox="0 0 900 540" role="img" aria-label={`${employeeMemory.employee.name || employeeMemory.employee.id} 的记忆图谱`}>
+            <g className="employee-memory-graph-edges">
+              {employeeMemory.graph.edges.map((edge) => {
+                const from = layoutByID.get(edge.from);
+                const to = layoutByID.get(edge.to);
+                if (!from || !to) return null;
+                return (
+                  <line
+                    key={`${edge.from}:${edge.to}:${edge.type}`}
+                    className={edge.type === 'raw' ? 'raw' : ''}
+                    x1={from.x}
+                    y1={from.y}
+                    x2={to.x}
+                    y2={to.y}
+                  />
+                );
+              })}
+            </g>
+            <g className="employee-memory-graph-nodes">
+              {layoutNodes.map((node) => {
+                const canOpen = graphNodeCanOpen(node);
+                return (
+                  <g
+                    key={node.id}
+                    className={`employee-memory-graph-node category-${node.category}${canOpen ? ' clickable' : ''}`}
+                    role={canOpen ? 'button' : 'img'}
+                    tabIndex={canOpen ? 0 : undefined}
+                    aria-label={`${memoryCategoryLabel(node.category)}：${node.id}`}
+                    onClick={canOpen ? () => openGraphNode(node) : undefined}
+                    onKeyDown={canOpen ? (event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openGraphNode(node);
+                      }
+                    } : undefined}
+                  >
+                    <circle cx={node.x} cy={node.y} r={node.radius} />
+                    <text x={node.x} y={node.y + node.radius + 18} textAnchor="middle">{shortMemoryGraphLabel(node.label)}</text>
+                    <title>{node.id}</title>
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+        </section>
+        <aside className="employee-memory-graph-side" aria-label="图谱节点">
+          <div className="employee-memory-graph-summary">
+            <strong>{employeeMemory.graph.nodes.length} 个节点</strong>
+            <span>{employeeMemory.graph.edges.length} 条连接</span>
+          </div>
+          <div className="employee-memory-graph-categories" aria-label="节点分类">
+            {Object.entries(categoryCounts).sort(([left], [right]) => memoryGraphCategoryRank(left) - memoryGraphCategoryRank(right)).map(([category, count]) => (
+              <span key={category}>{memoryCategoryLabel(category)} {count}</span>
+            ))}
+          </div>
+          <div className="employee-memory-graph-node-list" role="list" aria-label="记忆图谱节点列表">
+            {orderedNodes.map((node) => {
+              const canOpen = graphNodeCanOpen(node);
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  className={`category-${node.category}`}
+                  onClick={() => openGraphNode(node)}
+                  disabled={!canOpen}
+                  title={canOpen ? '打开节点' : '当前节点没有可打开内容'}
+                >
+                  <strong>{node.label || node.id}</strong>
+                  <span>{memoryCategoryLabel(node.category)} · {node.id}</span>
+                </button>
+              );
+            })}
+          </div>
+          {rawNodes.map((node) => renderRawEvidence(node.id.slice(4), rawEvidenceById[node.id.slice(4)]))}
+        </aside>
+      </div>
+    );
+  }
+
   return (
     <main className="settings-page employee-management-page">
       <section className="settings-panel employee-management-shell">
@@ -559,8 +681,11 @@ export function EmployeeManagementPanel({ onClose }: Props) {
                     <nav className="employee-memory-tabs" aria-label="记忆分类">
                       <button type="button" className={memoryTab === 'history' ? 'active' : ''} onClick={() => setMemoryTab('history')}>记忆历程</button>
                       <button type="button" className={memoryTab === 'files' ? 'active' : ''} onClick={() => setMemoryTab('files')}>全部记忆</button>
+                      <button type="button" className={memoryTab === 'graph' ? 'active' : ''} onClick={() => setMemoryTab('graph')}>记忆图谱</button>
                     </nav>
-                    {memoryTab === 'history' ? renderMemoryHistory() : renderMemoryFileBrowser(visibleMemoryFiles)}
+                    {memoryTab === 'history' && renderMemoryHistory()}
+                    {memoryTab === 'files' && renderMemoryFileBrowser(visibleMemoryFiles)}
+                    {memoryTab === 'graph' && renderMemoryGraph()}
                   </div>
                 )}
               </>
@@ -613,6 +738,122 @@ function collectMemoryLinks(text: string) {
   return Array.from(text.matchAll(/\[\[([^\]]+)\]\]/g))
     .map((match) => match[1]?.trim() || '')
     .filter(Boolean);
+}
+
+type MemoryGraphLayoutNode = EmployeeMemoryGraphNode & {
+  x: number;
+  y: number;
+  radius: number;
+};
+
+function buildMemoryGraphLayout(nodes: EmployeeMemoryGraphNode[]): MemoryGraphLayoutNode[] {
+  const ordered = [...nodes].sort(compareMemoryGraphNodes);
+  const groups = ordered.reduce<Record<string, EmployeeMemoryGraphNode[]>>((current, node) => {
+    const key = memoryGraphGroup(node.category);
+    current[key] = current[key] || [];
+    current[key].push(node);
+    return current;
+  }, {});
+  const groupLayout: Record<string, { radius: number; start: number }> = {
+    core: { radius: 0, start: -90 },
+    knowledge: { radius: 150, start: -120 },
+    record: { radius: 240, start: -150 },
+    evidence: { radius: 315, start: -165 },
+  };
+  const center = { x: 450, y: 260 };
+  const layout: MemoryGraphLayoutNode[] = [];
+  Object.entries(groups).forEach(([group, groupNodes]) => {
+    const config = groupLayout[group] || groupLayout.record;
+    if (config.radius === 0) {
+      const step = 72;
+      const totalWidth = (groupNodes.length - 1) * step;
+      groupNodes.forEach((node, index) => {
+        layout.push({ ...node, x: center.x - totalWidth / 2 + index * step, y: center.y, radius: memoryGraphNodeRadius(node.category) });
+      });
+      return;
+    }
+    groupNodes.forEach((node, index) => {
+      const angle = config.start + (360 / Math.max(groupNodes.length, 1)) * index;
+      const radians = (angle * Math.PI) / 180;
+      layout.push({
+        ...node,
+        x: Math.round(center.x + Math.cos(radians) * config.radius),
+        y: Math.round(center.y + Math.sin(radians) * config.radius * 0.58),
+        radius: memoryGraphNodeRadius(node.category),
+      });
+    });
+  });
+  return layout;
+}
+
+function compareMemoryGraphNodes(left: EmployeeMemoryGraphNode, right: EmployeeMemoryGraphNode) {
+  const rankDelta = memoryGraphCategoryRank(left.category) - memoryGraphCategoryRank(right.category);
+  if (rankDelta !== 0) return rankDelta;
+  return left.id.localeCompare(right.id, 'zh-Hans-CN');
+}
+
+function memoryGraphGroup(category: string) {
+  switch (category) {
+    case 'current':
+    case 'index':
+      return 'core';
+    case 'topic':
+    case 'fact':
+    case 'skill':
+      return 'knowledge';
+    case 'history':
+    case 'episode':
+    case 'archive':
+      return 'record';
+    case 'raw':
+      return 'evidence';
+    default:
+      return 'record';
+  }
+}
+
+function memoryGraphCategoryRank(category: string) {
+  switch (category) {
+    case 'current':
+      return 0;
+    case 'index':
+      return 1;
+    case 'topic':
+      return 2;
+    case 'fact':
+      return 3;
+    case 'skill':
+      return 4;
+    case 'episode':
+      return 5;
+    case 'history':
+      return 6;
+    case 'archive':
+      return 7;
+    case 'raw':
+      return 8;
+    default:
+      return 9;
+  }
+}
+
+function memoryGraphNodeRadius(category: string) {
+  switch (category) {
+    case 'current':
+    case 'index':
+      return 20;
+    case 'raw':
+      return 12;
+    default:
+      return 16;
+  }
+}
+
+function shortMemoryGraphLabel(label: string) {
+  if (label.length <= 9) {
+    return label;
+  }
+  return `${label.slice(0, 8)}...`;
 }
 
 function memoryHistoryKindLabel(kind: string) {

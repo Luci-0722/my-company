@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -134,6 +135,7 @@ func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id
 		"employee":     employeePayload(employee),
 		"rootPath":     memoryPath,
 		"files":        files,
+		"graph":        buildEmployeeMemoryGraph(files),
 		"memoryFiles":  memoryFiles,
 		"historyFiles": historyFiles,
 		"fileCount":    len(files),
@@ -199,6 +201,23 @@ type employeeMemoryFile struct {
 	Content    string    `json:"content"`
 	Size       int64     `json:"size"`
 	ModifiedAt time.Time `json:"modifiedAt"`
+}
+
+type employeeMemoryGraph struct {
+	Nodes []employeeMemoryGraphNode `json:"nodes"`
+	Edges []employeeMemoryGraphEdge `json:"edges"`
+}
+
+type employeeMemoryGraphNode struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Category string `json:"category"`
+}
+
+type employeeMemoryGraphEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Type string `json:"type"`
 }
 
 func readEmployeeMemoryFiles(memoryPath string) ([]employeeMemoryFile, error) {
@@ -268,6 +287,76 @@ func splitEmployeeMemoryFiles(files []employeeMemoryFile) ([]employeeMemoryFile,
 		memoryFiles = append(memoryFiles, file)
 	}
 	return memoryFiles, historyFiles
+}
+
+var employeeMemoryWikiLinkPattern = regexp.MustCompile(`\[\[([^\]]+)\]\]`)
+
+func buildEmployeeMemoryGraph(files []employeeMemoryFile) employeeMemoryGraph {
+	nodeByID := make(map[string]employeeMemoryGraphNode, len(files))
+	edgeSeen := make(map[string]bool)
+	edges := make([]employeeMemoryGraphEdge, 0)
+	for _, file := range files {
+		nodeByID[file.Path] = employeeMemoryGraphNode{
+			ID:       file.Path,
+			Label:    employeeMemoryGraphLabel(file.Path),
+			Category: file.Category,
+		}
+	}
+	for _, file := range files {
+		for _, match := range employeeMemoryWikiLinkPattern.FindAllStringSubmatch(file.Content, -1) {
+			target := strings.TrimSpace(match[1])
+			if target == "" {
+				continue
+			}
+			edgeType := "memory"
+			if strings.HasPrefix(target, "raw:") {
+				edgeType = "raw"
+				if _, ok := nodeByID[target]; !ok {
+					nodeByID[target] = employeeMemoryGraphNode{ID: target, Label: strings.TrimPrefix(target, "raw:"), Category: "raw"}
+				}
+			} else {
+				target = strings.Trim(filepath.ToSlash(target), "/")
+				if target == "" {
+					continue
+				}
+				if _, ok := nodeByID[target]; !ok {
+					nodeByID[target] = employeeMemoryGraphNode{ID: target, Label: employeeMemoryGraphLabel(target), Category: employeeMemoryFileCategory(target)}
+				}
+			}
+			key := file.Path + "\x00" + target + "\x00" + edgeType
+			if edgeSeen[key] {
+				continue
+			}
+			edgeSeen[key] = true
+			edges = append(edges, employeeMemoryGraphEdge{From: file.Path, To: target, Type: edgeType})
+		}
+	}
+	nodes := make([]employeeMemoryGraphNode, 0, len(nodeByID))
+	for _, node := range nodeByID {
+		nodes = append(nodes, node)
+	}
+	sort.Slice(nodes, func(i, j int) bool {
+		return nodes[i].ID < nodes[j].ID
+	})
+	sort.Slice(edges, func(i, j int) bool {
+		if edges[i].From == edges[j].From {
+			if edges[i].To == edges[j].To {
+				return edges[i].Type < edges[j].Type
+			}
+			return edges[i].To < edges[j].To
+		}
+		return edges[i].From < edges[j].From
+	})
+	return employeeMemoryGraph{Nodes: nodes, Edges: edges}
+}
+
+func employeeMemoryGraphLabel(path string) string {
+	base := filepath.Base(filepath.ToSlash(path))
+	label := strings.TrimSuffix(base, filepath.Ext(base))
+	if label == "" || label == "." {
+		return path
+	}
+	return label
 }
 
 func employeeMemoryFileCategory(path string) string {
