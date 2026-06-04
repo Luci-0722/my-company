@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -26,8 +27,9 @@ type MemorySearchScorer interface {
 
 // MemorySearchDocument 是可被搜索的 Markdown 记忆页。
 type MemorySearchDocument struct {
-	Path    string
-	Content string
+	Path       string
+	Content    string
+	ModifiedAt time.Time
 }
 
 // MemorySearchScore 是外部相似度评分结果。
@@ -170,8 +172,9 @@ func loadMemorySearchDocuments(ctx context.Context, memoryPath string) ([]Memory
 			return err
 		}
 		documents = append(documents, MemorySearchDocument{
-			Path:    filepath.ToSlash(relativePath),
-			Content: string(content),
+			Path:       filepath.ToSlash(relativePath),
+			Content:    string(content),
+			ModifiedAt: info.ModTime(),
 		})
 		return nil
 	})
@@ -197,11 +200,17 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 		}
 	}
 	results := make([]memorySearchResult, 0, len(documents))
+	now := time.Now().UTC()
 	for _, document := range documents {
+		governanceScore, searchable := memorySearchGovernanceScore(document, now)
+		if !searchable {
+			continue
+		}
 		score := bm25Scores[document.Path]
 		if externalScore, ok := externalScores[document.Path]; ok {
 			score += externalScore
 		}
+		score += governanceScore
 		if score <= 0 {
 			continue
 		}
