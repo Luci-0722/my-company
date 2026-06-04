@@ -1,0 +1,89 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/tools"
+)
+
+func TestOpenAICompatibleEmbeddingClientEmbeds(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/compatible-mode/v1/embeddings" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer test-key" {
+			t.Fatalf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		var body struct {
+			Model string   `json:"model"`
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Model != "text-embedding-v4" || strings.Join(body.Input, ",") != "query,document" {
+			t.Fatalf("request body = %#v", body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]},{"index":1,"embedding":[0.5,0.5]}]}`))
+	}))
+	defer server.Close()
+	vectors, err := (OpenAICompatibleEmbeddingClient{
+		APIKey:  "test-key",
+		BaseURL: server.URL + "/compatible-mode/v1",
+		Model:   "text-embedding-v4",
+	}).Embed(context.Background(), []string{"query", "document"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) != 2 || vectors[0][0] != 1 || vectors[1][1] != 0.5 {
+		t.Fatalf("vectors = %#v", vectors)
+	}
+}
+
+func TestMemorySearchToolUsesEmbeddingScorer(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "user-preferences.md"), "# 用户偏好\n\n橙子。\n")
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "project-rules.md"), "# 项目规则\n\n中文注释。\n")
+	result, err := (MemorySearchTool{Scorer: fixedMemorySearchScorer{
+		scores: map[string]float64{
+			"topics/project-rules.md":   10,
+			"facts/user-preferences.md": 1,
+		},
+	}}).Execute(ctx, tools.Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "search-embedding",
+			Name:      "search_memory",
+			Arguments: map[string]any{"query": "完全不在正文里的线索", "limit": 2},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Index(result.Content, "topics/project-rules.md") > strings.Index(result.Content, "facts/user-preferences.md") {
+		t.Fatalf("embedding score should rank project rules first: %s", result.Content)
+	}
+}
+
+type fixedMemorySearchScorer struct {
+	scores map[string]float64
+}
+
+func (s fixedMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []MemorySearchDocument) ([]MemorySearchScore, error) {
+	out := make([]MemorySearchScore, 0, len(s.scores))
+	for _, document := range documents {
+		if score := s.scores[document.Path]; score > 0 {
+			out = append(out, MemorySearchScore{Path: document.Path, Score: score})
+		}
+	}
+	return out, nil
+}
