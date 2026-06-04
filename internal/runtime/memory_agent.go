@@ -17,7 +17,11 @@ import (
 	"nocode_go/internal/tools"
 )
 
-const defaultMemoryAgentKeepRecentTools = 10
+const (
+	defaultMemoryAgentKeepRecentTools = 10
+	defaultMemoryAgentMaxIterations   = 12
+	defaultMemoryAgentMaxToolCalls    = 32
+)
 
 // MemoryAgent 负责把旧上下文整理进员工当前头脑和 Markdown 记忆书。
 type MemoryAgent interface {
@@ -138,8 +142,8 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		DefaultReasoningEffort: parent.DefaultReasoningEffort,
 		ContextWindow:          parent.ContextWindow,
 		Limits: Limits{
-			MaxIterations: firstPositive(a.MaxIterations, 3),
-			MaxToolCalls:  firstPositive(a.MaxToolCalls, 8),
+			MaxIterations: firstPositive(a.MaxIterations, defaultMemoryAgentMaxIterations),
+			MaxToolCalls:  firstPositive(a.MaxToolCalls, defaultMemoryAgentMaxToolCalls),
 			Timeout:       parent.Limits.Timeout,
 		},
 	}

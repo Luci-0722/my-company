@@ -96,32 +96,58 @@ type embeddingResponse struct {
 
 // EmbeddingMemorySearchScorer 用 query 和文档向量相似度增强记忆搜索。
 type EmbeddingMemorySearchScorer struct {
-	Client MemoryEmbeddingClient
+	Client       MemoryEmbeddingClient
+	MaxBatchSize int
 }
 
 func (s EmbeddingMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []MemorySearchDocument) ([]MemorySearchScore, error) {
 	if s.Client == nil || strings.TrimSpace(query) == "" || len(documents) == 0 {
 		return nil, nil
 	}
-	input := make([]string, 0, len(documents)+1)
-	input = append(input, query)
-	for _, document := range documents {
-		input = append(input, compactLine(document.Path+"\n"+document.Content, 2400))
-	}
-	vectors, err := s.Client.Embed(ctx, input)
+	queryVectors, err := s.Client.Embed(ctx, []string{query})
 	if err != nil {
 		return nil, err
 	}
-	queryVector := vectors[0]
+	if len(queryVectors) != 1 || len(queryVectors[0]) == 0 {
+		return nil, fmt.Errorf("embedding response missing query vector")
+	}
+	queryVector := queryVectors[0]
+	documentVectors := make([][]float64, 0, len(documents))
+	batchSize := s.batchSize()
+	for start := 0; start < len(documents); start += batchSize {
+		end := start + batchSize
+		if end > len(documents) {
+			end = len(documents)
+		}
+		input := make([]string, 0, end-start)
+		for _, document := range documents[start:end] {
+			input = append(input, compactLine(document.Path+"\n"+document.Content, 2400))
+		}
+		vectors, err := s.Client.Embed(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		if len(vectors) != len(input) {
+			return nil, fmt.Errorf("embedding response vector count mismatch: got %d want %d", len(vectors), len(input))
+		}
+		documentVectors = append(documentVectors, vectors...)
+	}
 	scores := make([]MemorySearchScore, 0, len(documents))
 	for index, document := range documents {
-		score := cosineSimilarity(queryVector, vectors[index+1])
+		score := cosineSimilarity(queryVector, documentVectors[index])
 		if score <= 0 {
 			continue
 		}
 		scores = append(scores, MemorySearchScore{Path: document.Path, Score: score * 20})
 	}
 	return scores, nil
+}
+
+func (s EmbeddingMemorySearchScorer) batchSize() int {
+	if s.MaxBatchSize > 0 {
+		return s.MaxBatchSize
+	}
+	return 10
 }
 
 func environmentMemorySearchScorer() MemorySearchScorer {

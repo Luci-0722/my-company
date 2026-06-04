@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -103,6 +104,27 @@ func TestMemorySearchToolKeepsGovernanceFilterWithEmbeddingScorer(t *testing.T) 
 	}
 }
 
+func TestEmbeddingMemorySearchScorerBatchesDocuments(t *testing.T) {
+	documents := make([]MemorySearchDocument, 0, 12)
+	for index := 0; index < 12; index++ {
+		documents = append(documents, MemorySearchDocument{
+			Path:    filepath.ToSlash(filepath.Join("facts", "doc-"+string(rune('a'+index))+".md")),
+			Content: "测试内容",
+		})
+	}
+	client := &recordingEmbeddingClient{}
+	scores, err := (EmbeddingMemorySearchScorer{Client: client, MaxBatchSize: 10}).ScoreMemory(context.Background(), "查询", documents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(client.batchSizes, ",") != "1,10,2" {
+		t.Fatalf("batch sizes = %#v", client.batchSizes)
+	}
+	if len(scores) != len(documents) {
+		t.Fatalf("scores = %#v", scores)
+	}
+}
+
 func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY", "eval-key")
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL", "https://example.test/v1")
@@ -118,6 +140,22 @@ func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	if client.APIKey != "eval-key" || client.BaseURL != "https://example.test/v1" || client.Model != "eval-embedding" {
 		t.Fatalf("client = %#v", client)
 	}
+}
+
+type recordingEmbeddingClient struct {
+	batchSizes []string
+}
+
+func (c *recordingEmbeddingClient) Embed(ctx context.Context, input []string) ([][]float64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.batchSizes = append(c.batchSizes, strconv.Itoa(len(input)))
+	vectors := make([][]float64, len(input))
+	for index := range input {
+		vectors[index] = []float64{1, 0}
+	}
+	return vectors, nil
 }
 
 type fixedMemorySearchScorer struct {

@@ -141,8 +141,8 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 		DefaultReasoningEffort: parent.DefaultReasoningEffort,
 		ContextWindow:          parent.ContextWindow,
 		Limits: Limits{
-			MaxIterations: firstPositive(a.MaxIterations, 3),
-			MaxToolCalls:  firstPositive(a.MaxToolCalls, 8),
+			MaxIterations: firstPositive(a.MaxIterations, defaultMemoryAgentMaxIterations),
+			MaxToolCalls:  firstPositive(a.MaxToolCalls, defaultMemoryAgentMaxToolCalls),
 			Timeout:       parent.Limits.Timeout,
 		},
 	}

@@ -70,14 +70,14 @@ func TestMemorySystemRealModelEvaluation(t *testing.T) {
 		},
 		Store:        rawStore,
 		DefaultModel: model,
-		Limits:       Limits{MaxIterations: 8, MaxToolCalls: 20},
+		Limits:       Limits{MaxIterations: defaultMemoryAgentMaxIterations, MaxToolCalls: defaultMemoryAgentMaxToolCalls},
 	}
 	memoryAgent := RuntimeBackedMemoryAgent{
 		Runtime:        parent,
 		MemoryRootPath: memoryHome,
 		Model:          model,
-		MaxIterations:  8,
-		MaxToolCalls:   20,
+		MaxIterations:  defaultMemoryAgentMaxIterations,
+		MaxToolCalls:   defaultMemoryAgentMaxToolCalls,
 	}
 	parent.MemoryAgent = memoryAgent
 	organizeResult, err := memoryAgent.OrganizeMemory(ctx, MemoryAgentRequest{
