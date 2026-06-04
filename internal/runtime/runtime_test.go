@@ -611,7 +611,7 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	for _, spec := range req.Tools {
 		toolNames = append(toolNames, spec.Name)
 	}
-	if strings.Join(toolNames, ",") != "read,grep,read_raw_messages" {
+	if strings.Join(toolNames, ",") != "read,grep,search_memory,read_raw_messages" {
 		t.Fatalf("recall tools = %#v", toolNames)
 	}
 	if strings.Contains(strings.Join(toolNames, ","), "write") || strings.Contains(strings.Join(toolNames, ","), "edit") {
@@ -626,6 +626,30 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	}
 	if records[0].Query != "用户对长期记忆系统的偏好是什么？" || !strings.Contains(records[0].Result, "Markdown 记忆图") {
 		t.Fatalf("recall record = %#v", records[0])
+	}
+}
+
+func TestMemorySearchToolRanksMarkdownFiles(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "user-preferences.md"), "# 用户偏好\n\n用户喜欢吃橙子。\n证据：[[raw:msg-pref]]\n")
+	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "project-rules.md"), "# 项目规则\n\n注释和文档使用中文。\n")
+	result, err := (MemorySearchTool{}).Execute(ctx, tools.Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "search-1",
+			Name:      "search_memory",
+			Arguments: map[string]any{"query": "用户喜欢吃什么水果", "limit": 2},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "facts/user-preferences.md") || !strings.Contains(result.Content, "橙子") {
+		t.Fatalf("search result = %q", result.Content)
+	}
+	if strings.Index(result.Content, "facts/user-preferences.md") > strings.Index(result.Content, "topics/project-rules.md") && strings.Contains(result.Content, "topics/project-rules.md") {
+		t.Fatalf("preference file should rank before project rules: %s", result.Content)
 	}
 }
 

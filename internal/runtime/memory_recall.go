@@ -175,6 +175,7 @@ func memoryRecallToolRegistry(rawStore any, conversationID domain.ID, agentID st
 	return tools.NewStaticRegistry(
 		tools.ReadTool{},
 		tools.GrepTool{},
+		MemorySearchTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
 	)
 }
@@ -188,7 +189,7 @@ func (a RuntimeBackedMemoryAgent) memoryRecallAgentConfig(employee domain.AgentC
 	config.Name = firstNonEmpty(employee.Name, employee.ID, "员工") + "的记忆回忆员"
 	config.Description = "负责只读回忆该员工的 Markdown 记忆图。"
 	config.SystemPrompt = markdownMemoryRecallPrompt()
-	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "grep", "read_raw_messages"}}
+	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "grep", "search_memory", "read_raw_messages"}}
 	return config
 }
 
@@ -196,7 +197,7 @@ func markdownMemoryRecallPrompt() string {
 	return strings.Join([]string{
 		"你是 Memory Agent 的只读回忆模式，负责根据 query 从 Markdown 记忆图中找回相关上下文。",
 		"你不能修改记忆书，不能调用 write 或 edit。",
-		"优先 read memory/current.md 和 memory/index.md，再用 grep 搜索相关节点。",
+		"优先 read memory/current.md 和 memory/index.md，再用 search_memory 搜索相关节点，必要时用 grep 补充查找。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:msg_xxx]] 对应 message_ids。",
 		"返回必须是简短 Markdown，并包含以下小标题：",
 		"## 回忆结果",
