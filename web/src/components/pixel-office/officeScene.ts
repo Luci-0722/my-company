@@ -16,6 +16,7 @@ export type AgentOfficeDatum = {
   status: AgentOfficeStatus;
   work: string;
   thinking: string;
+  speech: string;
   activityCount: number;
   tokenText: string;
   mood: string;
@@ -431,6 +432,31 @@ export function latestAgentThinking(items: TimelineItem[], agentId: string) {
   return compactRecentText(latest.thinkingContent || '', 42);
 }
 
+export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
+  const latest = [...items].reverse().find((item) => (
+    item.kind === 'message'
+    && item.role === 'assistant'
+    && item.agentId === agentId
+    && Boolean(item.content?.trim())
+    && !item.showingThinking
+  ));
+  if (!latest || latest.kind !== 'message') return '';
+  return compactText(latest.content || '', 48);
+}
+
+export function shouldBubbleTextSpeak(spokenTexts: Map<string, Set<string>>, agentId: string, text: string) {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  return Boolean(normalized) && !spokenTexts.get(agentId)?.has(normalized);
+}
+
+export function markBubbleTextSpoken(spokenTexts: Map<string, Set<string>>, agentId: string, text: string) {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return;
+  const current = spokenTexts.get(agentId) ?? new Set<string>();
+  current.add(normalized);
+  spokenTexts.set(agentId, current);
+}
+
 export function fitBubbleText(value: string, maxLength: number) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLength) return singleLine;
@@ -672,6 +698,7 @@ export function buildAgentData(
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
       thinking: latestAgentThinking(items, agent.id),
+      speech: latestAgentSpeech(items, agent.id),
       activityCount: agentItems.length,
       tokenText,
       mood,
@@ -1139,6 +1166,7 @@ export class OfficeScene extends Phaser.Scene {
   private amenityObjects = new Map<string, Phaser.GameObjects.Container>();
   private mailEvents: MailEvent[] = [];
   private playedMailEventIds = new Set<string>();
+  private spokenBubbleTexts = new Map<string, Set<string>>();
   private selectedAgentId = '';
   private taskText = '等待新的任务';
   private onSelectAgent: (agentId: string) => void = () => undefined;
@@ -1861,8 +1889,9 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private proximityLineForActor(actor: AgentActor) {
-    if (actor.datum.thinking && actor.datum.thinking !== actor.lastThinkingBubbleText) return actor.datum.thinking;
-    if (actor.datum.work && actor.datum.status !== 'idle') return actor.datum.work;
+    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) return actor.datum.thinking;
+    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) return actor.datum.speech;
+    if (actor.datum.work && actor.datum.status !== 'idle' && shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.work)) return actor.datum.work;
     if (actor.datum.status === 'running') return '我正在处理这个任务';
     if (actor.datum.status === 'working') return '这块我再核一下';
     if (actor.datum.status === 'selected') return '等你下一步安排';
@@ -2011,15 +2040,19 @@ export class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
-    if (actor.datum.thinking && actor.datum.thinking !== actor.lastThinkingBubbleText) {
+    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) {
       actor.lastThinkingBubbleText = actor.datum.thinking;
       actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
       this.showActorSelfTalk(actor, actor.datum.thinking);
       return;
     }
+    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) {
+      this.showActorSelfTalk(actor, actor.datum.speech);
+      return;
+    }
     if (actor.datum.status !== 'idle') {
       const workText = actor.datum.work || this.proximityLineForActor(actor);
-      if (workText && workText !== actor.lastWorkBubbleText) {
+      if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, workText)) {
         actor.lastWorkBubbleText = workText;
         this.showActorSelfTalk(actor, workText);
       }
@@ -2132,6 +2165,7 @@ export class OfficeScene extends Phaser.Scene {
   private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
     actor.actionBubble?.destroy();
     actor.actionBubble = undefined;
+    markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
     const displayDuration = bubbleDisplayDuration(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;

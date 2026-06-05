@@ -1,4 +1,4 @@
-import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
+import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -27,6 +27,21 @@ const thinkingItems: TimelineItem[] = [
 
 if (latestAgentThinking(thinkingItems, 'agent-a') !== '我正在比较几个方案，然后收敛到最小修改') {
   throw new Error('员工气泡应读取该员工最新 assistant 思考过程');
+}
+
+const speechItems: TimelineItem[] = [
+  { id: 'assistant', kind: 'message', role: 'assistant', content: '员工自己的回复', agentId: 'agent-a' },
+  { id: 'user', kind: 'message', role: 'user', content: '老板刚刚发的话', agentId: 'agent-a' },
+];
+
+if (latestAgentSpeech(speechItems, 'agent-a') !== '员工自己的回复') {
+  throw new Error('员工气泡不应复读 user 消息');
+}
+
+const spoken = new Map<string, Set<string>>();
+markBubbleTextSpoken(spoken, 'agent-a', '员工自己的回复');
+if (shouldBubbleTextSpeak(spoken, 'agent-a', '员工自己的回复')) {
+  throw new Error('员工说过的气泡内容不应重复显示');
 }
 
 if (shouldClearBlockedIdleAction(undefined, false)) {
