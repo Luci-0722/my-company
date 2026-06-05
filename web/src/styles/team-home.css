@@ -178,7 +178,7 @@
 
 .employee-detail-pane {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -418,42 +418,6 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-
-.employee-detail-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  border-bottom: 3px solid var(--pixel-ink);
-  background: #ecd0a4;
-  padding: 9px 14px;
-}
-
-.employee-detail-header > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.employee-detail-header h3 {
-  overflow: hidden;
-  margin: 0;
-  color: var(--pixel-ink);
-  font-size: 20px;
-  font-weight: 950;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.employee-detail-header span:not(.team-employee-status) {
-  overflow: hidden;
-  color: #6d5d49;
-  font-size: 12px;
-  font-weight: 850;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .employee-detail-tabs,

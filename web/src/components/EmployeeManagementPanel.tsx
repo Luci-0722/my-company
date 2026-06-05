@@ -634,13 +634,6 @@ export function EmployeeManagementPanel({
             {!selectedEmployee && <div className="team-empty-state">请选择一个员工。</div>}
             {selectedEmployee && (
               <>
-                <header className="employee-detail-header">
-                  <div>
-                    <h3>{selectedEmployee.name || selectedEmployee.id}</h3>
-                    <span>{employeeMeta(selectedEmployee)}</span>
-                  </div>
-                  <span className={`team-employee-status ${selectedEmployee.status === 'active' ? 'active' : ''}`}>{employeeStatusLabel(selectedEmployee.status)}</span>
-                </header>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
@@ -655,6 +648,7 @@ export function EmployeeManagementPanel({
                       <div><dt>团队</dt><dd>{selectedEmployee.teamName || '-'}<span>{selectedEmployee.teamId || '-'}</span></dd></div>
                       <div><dt>会话</dt><dd>{selectedEmployee.conversationId || '-'}</dd></div>
                       <div><dt>Participant</dt><dd>{selectedEmployee.participantId || '-'}</dd></div>
+                      <div><dt>状态</dt><dd>{employeeStatusLabel(selectedEmployee.status)}</dd></div>
                     </dl>
                     <section className="employee-model-inline">
                       <div>
