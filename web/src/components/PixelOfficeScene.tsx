@@ -630,7 +630,7 @@ export function PixelOfficeScene({
       {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && !companyChatOpen && (
         <aside className="pixel-office-dialogue-hint" aria-live="polite">
           <strong>{agentName(dialogueTargetDatum.agent)}</strong>
-          <span>按 Enter 对话</span>
+          <span>Enter 对话 · X 教育</span>
         </aside>
       )}
       {dialogueInputAgentId && dialogueTargetDatum && !chatOpen && !companyChatOpen && (

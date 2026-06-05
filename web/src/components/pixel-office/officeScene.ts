@@ -1126,6 +1126,7 @@ export class OfficeScene extends Phaser.Scene {
   private reservedDeskSlots = new Set<string>();
   private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
   private enterKey?: Phaser.Input.Keyboard.Key;
+  private educateKey?: Phaser.Input.Keyboard.Key;
   private userKeyboardMoving = false;
   private doorNavigatorOpen = false;
   private employeeInteractionCooldown = new Map<string, number>();
@@ -1192,6 +1193,7 @@ export class OfficeScene extends Phaser.Scene {
     this.worldRoot.add(background);
     this.cursorKeys = this.input.keyboard?.createCursorKeys();
     this.enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
+    this.educateKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.X);
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
@@ -1207,6 +1209,7 @@ export class OfficeScene extends Phaser.Scene {
   shutdown() {
     this.cursorKeys = undefined;
     this.enterKey = undefined;
+    this.educateKey = undefined;
   }
 
   update(time: number, delta: number) {
@@ -1215,6 +1218,7 @@ export class OfficeScene extends Phaser.Scene {
     this.updateEmployeeProximity(time);
     this.updateDialogueTarget();
     this.handleDialogueEnterKey();
+    this.handleEducateKey();
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
@@ -1766,6 +1770,47 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.dialogueTargetAgentId) return;
     this.onSelectAgent(this.dialogueTargetAgentId);
     this.onOpenDialogueInput(this.dialogueTargetAgentId);
+  }
+
+  private handleEducateKey() {
+    if (!this.educateKey || !Phaser.Input.Keyboard.JustDown(this.educateKey)) return;
+    if (isTextEditingElement(document.activeElement)) return;
+    if (!this.dialogueTargetAgentId) return;
+    const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
+    if (!actor || actor.datum.isUser || actor.dragging) return;
+    this.playEducateActor(actor);
+  }
+
+  private playEducateActor(actor: AgentActor) {
+    this.stopActorMotion(actor);
+    this.showActorSelfTalk(actor, '收到，我马上改');
+    const startX = actor.root.x;
+    const startY = actor.root.y;
+    this.tweens.add({
+      targets: actor.root,
+      x: {
+        from: startX - 8,
+        to: startX + 8,
+      },
+      duration: 46,
+      repeat: 5,
+      yoyo: true,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        actor.baseY = actor.root.y;
+        actor.deskRoot.x = actor.root.x;
+        actor.deskRoot.y = actor.root.y;
+      },
+      onComplete: () => {
+        actor.root.x = startX;
+        actor.root.y = startY;
+        actor.baseY = startY;
+        actor.deskRoot.x = actor.homePosition.x;
+        actor.deskRoot.y = actor.homePosition.y;
+        this.applyDeskPosture(actor, this.actorIndex(actor));
+        this.applyActorDepth(actor);
+      },
+    });
   }
 
   private proximityLineForActor(actor: AgentActor) {
