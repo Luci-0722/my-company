@@ -616,7 +616,7 @@
 .employee-chat-panel .composer {
   box-sizing: border-box;
   display: grid;
-  align-content: end;
+  align-content: stretch;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -624,24 +624,30 @@
   border: 2px solid #caa96f;
   border-radius: 4px;
   background: #f4dfba;
-  overflow: visible;
-  padding: 6px 8px 8px;
+  overflow: hidden;
+  padding: 0;
 }
 
 .employee-chat-panel .composer-input {
   box-sizing: border-box;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
+  height: 100%;
   max-width: none;
   margin: 0;
   border-width: 3px;
+  border-radius: 3px;
+  box-shadow: none;
   padding: 5px 7px;
 }
 
 .employee-chat-panel .composer textarea {
-  height: 38px;
-  min-height: 38px;
-  max-height: 92px;
-  padding: 5px 8px 1px;
+  height: auto;
+  min-height: 44px;
+  max-height: none;
+  resize: none;
+  padding: 5px 8px 0;
 }
 
 .employee-chat-panel .composer-toolbar {
