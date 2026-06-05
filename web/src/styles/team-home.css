@@ -148,8 +148,10 @@
   z-index: 70;
 }
 
-.employee-management-shell {
+.settings-page .settings-panel.employee-management-shell {
+  display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
 }
 
 .employee-management-shell > .settings-header {
@@ -158,6 +160,7 @@
 
 .employee-management-panel {
   margin: 10px 14px 14px;
+  min-height: 0;
 }
 
 .employee-management-workbench {
@@ -578,6 +581,13 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   align-content: stretch;
   overflow: hidden;
+}
+
+.employee-memory-panel > .team-empty-state {
+  min-height: 0;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
 }
 
 .employee-chat-panel .timeline {
