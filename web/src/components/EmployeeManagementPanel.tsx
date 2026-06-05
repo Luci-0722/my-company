@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, loadTeamSettings, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption, TeamConfig } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeModel } from '../api/client';
+import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption } from '../types/events';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -115,7 +115,6 @@ export function EmployeeManagementPanel({
   const [refreshKey, setRefreshKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
-  const [teamConfigs, setTeamConfigs] = useState<TeamConfig[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
@@ -167,19 +166,6 @@ export function EmployeeManagementPanel({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    loadTeamSettings()
-      .then((settings) => {
-        if (cancelled) return;
-        setTeamConfigs(settings.items);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
 
   useEffect(() => {
@@ -212,15 +198,13 @@ export function EmployeeManagementPanel({
     onSelectEmployeeChat?.(selectedEmployee);
   }, [activeTab, selectedEmployee?.id]);
 
-  const teamFilterOptions = teamConfigs
-    .filter((team) => team.userVisible !== false)
-    .map((team) => [team.id, team.name] as const)
-    .sort((left, right) => left[1].localeCompare(right[1], 'zh-Hans-CN'));
+  const teamFilterOptions = Array.from(new Set(employees.map((employee) => employee.teamName?.trim() || employee.teamId?.trim()).filter(Boolean) as string[]))
+    .sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'));
   const roleFilterOptions = Array.from(new Set(employees.map((employee) => employee.role).filter(Boolean)))
     .sort((left, right) => employeeRoleLabel(left).localeCompare(employeeRoleLabel(right), 'zh-Hans-CN'));
   const visibleEmployees = employees.filter((employee) => {
     if (teamFilter) {
-      const employeeTeam = employee.teamId?.trim() || employee.teamName?.trim();
+      const employeeTeam = employee.teamName?.trim() || employee.teamId?.trim();
       if (employeeTeam !== teamFilter) return false;
     }
     if (roleFilter && employee.role !== roleFilter) {
@@ -612,10 +596,10 @@ export function EmployeeManagementPanel({
                 placeholder="搜索姓名、工号、岗位"
                 aria-label="搜索员工"
               />
-              <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队筛选员工">
-                <option value="">全部团队</option>
-                {teamFilterOptions.map(([teamId, teamName]) => (
-                  <option key={teamId} value={teamId}>{teamName}</option>
+              <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队名称筛选员工">
+                <option value="">全部团队名称</option>
+                {teamFilterOptions.map((teamName) => (
+                  <option key={teamName} value={teamName}>{teamName}</option>
                 ))}
               </select>
               <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="按 Role 筛选员工">
