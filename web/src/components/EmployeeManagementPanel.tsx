@@ -178,7 +178,7 @@ export function EmployeeManagementPanel({
         setSelectedEmployeeId((current) => {
           if (current && next.some((employee) => employee.id === current)) return current;
           const preferred = preferredEmployeeID(next, selectedConversationId, selectedAgentId);
-          return preferred || next[0]?.id || '';
+          return preferred || '';
         });
       })
       .catch((caught) => {
