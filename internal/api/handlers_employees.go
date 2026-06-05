@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
-	"nocode_go/internal/runtime"
+	"nocode_go/internal/memory"
 )
 
 const maxEmployeeMemoryFileSize = 1024 * 1024
@@ -123,7 +123,7 @@ func (s *Server) handleEmployeeMemory(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	rootPath := s.memoryRootPath()
-	workspacePath := runtime.AgentMemoryWorkspacePath(rootPath, employee.ConversationID, employee.ParticipantID)
+	workspacePath := memory.AgentWorkspacePath(rootPath, employee.ConversationID, employee.ParticipantID)
 	memoryPath := filepath.Join(workspacePath, "memory")
 	files, err := readEmployeeMemoryFiles(memoryPath)
 	if err != nil {
@@ -181,16 +181,11 @@ func rawMemoryMessagePayload(message domain.Message) map[string]any {
 }
 
 func (s *Server) memoryRootPath() string {
-	if s == nil || s.runtime == nil || s.runtime.MemoryAgent == nil {
+	if s == nil || s.runtime == nil || s.runtime.Memory == nil {
 		return ""
 	}
-	switch agent := s.runtime.MemoryAgent.(type) {
-	case runtime.RuntimeBackedMemoryAgent:
-		return agent.MemoryRootPath
-	case *runtime.RuntimeBackedMemoryAgent:
-		if agent != nil {
-			return agent.MemoryRootPath
-		}
+	if provider, ok := s.runtime.Memory.(interface{ RootPath() string }); ok {
+		return provider.RootPath()
 	}
 	return ""
 }

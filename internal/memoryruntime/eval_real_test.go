@@ -1,4 +1,4 @@
-package runtime
+package memoryruntime
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 
 	"nocode_go/internal/domain"
 	openai "nocode_go/internal/llm/openai"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
 
@@ -63,24 +65,24 @@ func TestMemorySystemRealModelEvaluation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	parent := &Runtime{
+	parent := &runtime.Runtime{
 		LLM: openai.Client{
 			APIKey:  apiKey,
 			BaseURL: baseURL,
 		},
 		Store:        rawStore,
 		DefaultModel: model,
-		Limits:       Limits{MaxIterations: defaultMemoryAgentMaxIterations, MaxToolCalls: defaultMemoryAgentMaxToolCalls},
+		Limits:       runtime.Limits{MaxIterations: memory.DefaultAgentMaxIterations, MaxToolCalls: memory.DefaultAgentMaxToolCalls},
 	}
 	memoryAgent := RuntimeBackedMemoryAgent{
 		Runtime:        parent,
 		MemoryRootPath: memoryHome,
 		Model:          model,
-		MaxIterations:  defaultMemoryAgentMaxIterations,
-		MaxToolCalls:   defaultMemoryAgentMaxToolCalls,
+		MaxIterations:  memory.DefaultAgentMaxIterations,
+		MaxToolCalls:   memory.DefaultAgentMaxToolCalls,
 	}
-	parent.MemoryAgent = memoryAgent
-	organizeResult, err := memoryAgent.OrganizeMemory(ctx, MemoryAgentRequest{
+	parent.Memory = memoryAgent
+	organizeResult, err := memoryAgent.OrganizeMemory(ctx, memory.OrganizeRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Run:          domain.Run{ID: "run-real-organize"},
@@ -89,11 +91,11 @@ func TestMemorySystemRealModelEvaluation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OrganizeMemory() error = %v", err)
 	}
-	root := AgentMemoryWorkspacePath(memoryHome, conversation.ID, employee.ID)
+	root := memory.AgentWorkspacePath(memoryHome, conversation.ID, employee.ID)
 	allMemory := readRealEvalMemoryTree(t, filepath.Join(root, "memory"))
 	assertRealEvalContains(t, "organize current mind", organizeResult.CurrentMind, []string{"橙子", "记忆"})
 	assertRealEvalContains(t, "memory files", allMemory, []string{"橙子", "msg-real-pref"})
-	recallResult, err := memoryAgent.RecallMemory(ctx, MemoryRecallRequest{
+	recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Query:        "用户喜欢吃什么水果？这条记忆有什么证据？",
@@ -102,11 +104,11 @@ func TestMemorySystemRealModelEvaluation(t *testing.T) {
 		t.Fatalf("RecallMemory() error = %v", err)
 	}
 	assertRealEvalContains(t, "recall result", recallResult.Content, []string{"橙子", "msg-real-pref"})
-	err = memoryAgent.ReviewRecallImpact(ctx, MemoryImpactReviewRequest{
+	err = memoryAgent.ReviewRecallImpact(ctx, memory.ImpactReviewRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Run:          domain.Run{ID: "run-real-main"},
-		RecallRecords: []MemoryRecallRecord{{
+		RecallRecords: []memory.RecallRecord{{
 			Query:  "用户喜欢吃什么水果？这条记忆有什么证据？",
 			Result: recallResult.Content,
 		}},

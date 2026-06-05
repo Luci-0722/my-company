@@ -17,6 +17,7 @@ import (
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/logging"
+	"nocode_go/internal/memory"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
@@ -91,10 +92,10 @@ type Runtime struct {
 	// AutoCompact 配置模型调用前的自动摘要压缩。
 	AutoCompact         AutoCompactConfig
 	autoCompactFailures int
-	// MemoryAgent 负责在上下文接近阈值时整理 Markdown 记忆书。
-	MemoryAgent MemoryAgent
+	// Memory 负责在上下文接近阈值时整理和召回 Markdown 记忆书。
+	Memory memory.Service
 	// MemoryAgentCompact 配置模型调用前的记忆整理压缩。
-	MemoryAgentCompact MemoryAgentCompactConfig
+	MemoryAgentCompact memory.CompactConfig
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
 	ContextManager     ContextManager
 	runConversationIDs sync.Map

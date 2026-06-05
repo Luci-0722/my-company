@@ -1,4 +1,4 @@
-package runtime
+package memory
 
 import (
 	"bytes"
@@ -150,7 +150,7 @@ func (s EmbeddingMemorySearchScorer) batchSize() int {
 	return 10
 }
 
-func environmentMemorySearchScorer() MemorySearchScorer {
+func EnvironmentSearchScorer() MemorySearchScorer {
 	apiKey := firstNonEmpty(
 		os.Getenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY"),
 		os.Getenv("NOCODE_MEMORY_EMBEDDING_API_KEY"),

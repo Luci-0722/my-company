@@ -1,4 +1,4 @@
-package runtime
+package memory_test
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/memory"
 	"nocode_go/internal/tools"
 )
 
@@ -36,7 +37,7 @@ func TestOpenAICompatibleEmbeddingClientEmbeds(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]},{"index":1,"embedding":[0.5,0.5]}]}`))
 	}))
 	defer server.Close()
-	vectors, err := (OpenAICompatibleEmbeddingClient{
+	vectors, err := (memory.OpenAICompatibleEmbeddingClient{
 		APIKey:  "test-key",
 		BaseURL: server.URL + "/compatible-mode/v1",
 		Model:   "text-embedding-v4",
@@ -52,9 +53,9 @@ func TestOpenAICompatibleEmbeddingClientEmbeds(t *testing.T) {
 func TestMemorySearchToolUsesEmbeddingScorer(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "user-preferences.md"), "# 用户偏好\n\n橙子。\n")
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "project-rules.md"), "# 项目规则\n\n中文注释。\n")
-	result, err := (MemorySearchTool{Scorer: fixedMemorySearchScorer{
+	writeMemoryTestFile(t, filepath.Join(workspace, "memory", "facts", "user-preferences.md"), "# 用户偏好\n\n橙子。\n")
+	writeMemoryTestFile(t, filepath.Join(workspace, "memory", "topics", "project-rules.md"), "# 项目规则\n\n中文注释。\n")
+	result, err := (memory.MemorySearchTool{Scorer: fixedMemorySearchScorer{
 		scores: map[string]float64{
 			"topics/project-rules.md":   10,
 			"facts/user-preferences.md": 1,
@@ -78,9 +79,9 @@ func TestMemorySearchToolUsesEmbeddingScorer(t *testing.T) {
 func TestMemorySearchToolKeepsGovernanceFilterWithEmbeddingScorer(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "active.md"), "# 活跃记忆\n\n状态：active\n\n用户喜欢可追溯证据。\n")
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "dormant.md"), "# 休眠记忆\n\n状态：dormant\n\n用户喜欢过期噪声。\n")
-	result, err := (MemorySearchTool{Scorer: fixedMemorySearchScorer{
+	writeMemoryTestFile(t, filepath.Join(workspace, "memory", "facts", "active.md"), "# 活跃记忆\n\n状态：active\n\n用户喜欢可追溯证据。\n")
+	writeMemoryTestFile(t, filepath.Join(workspace, "memory", "facts", "dormant.md"), "# 休眠记忆\n\n状态：dormant\n\n用户喜欢过期噪声。\n")
+	result, err := (memory.MemorySearchTool{Scorer: fixedMemorySearchScorer{
 		scores: map[string]float64{
 			"facts/dormant.md": 100,
 			"facts/active.md":  1,
@@ -105,15 +106,15 @@ func TestMemorySearchToolKeepsGovernanceFilterWithEmbeddingScorer(t *testing.T) 
 }
 
 func TestEmbeddingMemorySearchScorerBatchesDocuments(t *testing.T) {
-	documents := make([]MemorySearchDocument, 0, 12)
+	documents := make([]memory.MemorySearchDocument, 0, 12)
 	for index := 0; index < 12; index++ {
-		documents = append(documents, MemorySearchDocument{
+		documents = append(documents, memory.MemorySearchDocument{
 			Path:    filepath.ToSlash(filepath.Join("facts", "doc-"+string(rune('a'+index))+".md")),
 			Content: "测试内容",
 		})
 	}
 	client := &recordingEmbeddingClient{}
-	scores, err := (EmbeddingMemorySearchScorer{Client: client, MaxBatchSize: 10}).ScoreMemory(context.Background(), "查询", documents)
+	scores, err := (memory.EmbeddingMemorySearchScorer{Client: client, MaxBatchSize: 10}).ScoreMemory(context.Background(), "查询", documents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +130,11 @@ func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY", "eval-key")
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL", "https://example.test/v1")
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_MODEL", "eval-embedding")
-	scorer, ok := environmentMemorySearchScorer().(EmbeddingMemorySearchScorer)
+	scorer, ok := memory.EnvironmentSearchScorer().(memory.EmbeddingMemorySearchScorer)
 	if !ok {
 		t.Fatalf("expected embedding scorer")
 	}
-	client, ok := scorer.Client.(OpenAICompatibleEmbeddingClient)
+	client, ok := scorer.Client.(memory.OpenAICompatibleEmbeddingClient)
 	if !ok {
 		t.Fatalf("expected OpenAI-compatible embedding client")
 	}
@@ -162,11 +163,11 @@ type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
 
-func (s fixedMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []MemorySearchDocument) ([]MemorySearchScore, error) {
-	out := make([]MemorySearchScore, 0, len(s.scores))
+func (s fixedMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []memory.MemorySearchDocument) ([]memory.MemorySearchScore, error) {
+	out := make([]memory.MemorySearchScore, 0, len(s.scores))
 	for _, document := range documents {
 		if score := s.scores[document.Path]; score > 0 {
-			out = append(out, MemorySearchScore{Path: document.Path, Score: score})
+			out = append(out, memory.MemorySearchScore{Path: document.Path, Score: score})
 		}
 	}
 	return out, nil

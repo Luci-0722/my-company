@@ -1,4 +1,4 @@
-package runtime
+package memory
 
 import (
 	"context"
@@ -68,19 +68,19 @@ func (t MemorySearchTool) Spec() tools.Spec {
 }
 
 func (t MemorySearchTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
-	query := strings.TrimSpace(recallStringArg(exec.Call.Arguments, "query"))
+	query := strings.TrimSpace(stringArg(exec.Call.Arguments, "query"))
 	if query == "" {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "缺少 query。", IsError: true}, nil
 	}
 	limit := memorySearchLimit(exec.Call.Arguments)
-	documents, err := loadMemorySearchDocuments(ctx, filepath.Join(exec.WorkspacePath, "memory"))
+	documents, err := LoadSearchDocuments(ctx, filepath.Join(exec.WorkspacePath, "memory"))
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
 	if len(documents) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "记忆目录没有可搜索的 Markdown 文件。"}, nil
 	}
-	results, err := rankMemorySearchDocuments(ctx, query, documents, t.Scorer)
+	results, err := RankSearchDocuments(ctx, query, documents, t.Scorer)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -90,7 +90,7 @@ func (t MemorySearchTool) Execute(ctx context.Context, exec tools.Execution) (do
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderMemorySearchResults(query, results)}, nil
 }
 
-type memorySearchResult struct {
+type SearchResult struct {
 	Path    string
 	Score   float64
 	Snippet string
@@ -136,7 +136,7 @@ func memorySearchLimit(arguments map[string]any) int {
 	return limit
 }
 
-func loadMemorySearchDocuments(ctx context.Context, memoryPath string) ([]MemorySearchDocument, error) {
+func LoadSearchDocuments(ctx context.Context, memoryPath string) ([]MemorySearchDocument, error) {
 	info, err := os.Stat(memoryPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -192,7 +192,7 @@ func loadMemorySearchDocuments(ctx context.Context, memoryPath string) ([]Memory
 	return documents, nil
 }
 
-func rankMemorySearchDocuments(ctx context.Context, query string, documents []MemorySearchDocument, scorer MemorySearchScorer) ([]memorySearchResult, error) {
+func RankSearchDocuments(ctx context.Context, query string, documents []MemorySearchDocument, scorer MemorySearchScorer) ([]SearchResult, error) {
 	bm25Scores := bm25MemorySearchScores(query, documents)
 	externalScores := map[string]float64{}
 	if scorer != nil {
@@ -205,7 +205,7 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 		}
 	}
 	fusedScores := reciprocalRankFusionScores(bm25Scores, externalScores)
-	results := make([]memorySearchResult, 0, len(documents))
+	results := make([]SearchResult, 0, len(documents))
 	now := time.Now().UTC()
 	for _, document := range documents {
 		governanceScore, searchable := memorySearchGovernanceScore(document, now)
@@ -217,7 +217,7 @@ func rankMemorySearchDocuments(ctx context.Context, query string, documents []Me
 		if score <= 0 {
 			continue
 		}
-		results = append(results, memorySearchResult{
+		results = append(results, SearchResult{
 			Path:    document.Path,
 			Score:   score,
 			Snippet: memorySearchSnippet(query, document.Content),
@@ -428,7 +428,7 @@ func memorySearchSnippet(query string, content string) string {
 	return compactLine(snippet, 600)
 }
 
-func renderMemorySearchResults(query string, results []memorySearchResult) string {
+func renderMemorySearchResults(query string, results []SearchResult) string {
 	if len(results) == 0 {
 		return "没有搜索到相关记忆。"
 	}

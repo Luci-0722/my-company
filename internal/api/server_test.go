@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/memory"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -1314,7 +1315,7 @@ func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
 		t.Fatalf("create employee: %v", err)
 	}
-	memoryDir := filepath.Join(runtime.AgentMemoryWorkspacePath("", employee.ConversationID, employee.ParticipantID), "memory")
+	memoryDir := filepath.Join(memory.AgentWorkspacePath("", employee.ConversationID, employee.ParticipantID), "memory")
 	if err := os.MkdirAll(filepath.Join(memoryDir, "topics"), 0o755); err != nil {
 		t.Fatalf("mkdir memory: %v", err)
 	}

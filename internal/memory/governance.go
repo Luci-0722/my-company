@@ -1,4 +1,4 @@
-package runtime
+package memory
 
 import (
 	"context"
@@ -187,7 +187,7 @@ func memoryPathCategory(path string) string {
 func ApplyMemoryGovernance(ctx context.Context, memoryPath string, config MemoryGovernanceConfig) (MemoryGovernanceReport, error) {
 	config = defaultMemoryGovernanceConfig(config)
 	report := MemoryGovernanceReport{}
-	documents, err := loadMemorySearchDocuments(ctx, memoryPath)
+	documents, err := LoadSearchDocuments(ctx, memoryPath)
 	if err != nil {
 		return report, err
 	}

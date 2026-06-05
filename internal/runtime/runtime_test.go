@@ -14,6 +14,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/memory"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
@@ -319,8 +320,8 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	})
 	agent := &fixedMemoryAgent{summary: "当前头脑：已经整理旧工具输出。"}
 	runtime := Runtime{
-		MemoryAgent: agent,
-		MemoryAgentCompact: MemoryAgentCompactConfig{
+		Memory: agent,
+		MemoryAgentCompact: memory.CompactConfig{
 			Enabled:         true,
 			KeepRecentTools: 2,
 		},
@@ -352,361 +353,13 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	}
 }
 
-func TestRuntimeBackedMemoryAgentRunsEmployeeMemoryManager(t *testing.T) {
+func TestRecallToolCallsMemoryService(t *testing.T) {
 	ctx := context.Background()
 	workspace := t.TempDir()
-	memoryHome := t.TempDir()
-	rawStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), filepath.Join(t.TempDir(), "config.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rawStore.Close()
-	rawConversation := domain.Conversation{ID: "conv-1", WorkspacePath: workspace, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-	if err := rawStore.CreateConversation(ctx, rawConversation); err != nil {
-		t.Fatalf("CreateConversation() error = %v", err)
-	}
-	if err := rawStore.AddMessage(ctx, domain.Message{
-		ID:             "msg-raw-old",
-		ConversationID: rawConversation.ID,
-		AgentID:        "main",
-		Role:           domain.RoleUser,
-		Content:        textContent("原始归档里说用户喜欢橙子"),
-		CreatedAt:      time.Now().UTC(),
-	}); err != nil {
-		t.Fatalf("AddMessage(raw) error = %v", err)
-	}
-	client := &scriptedClient{streams: [][]llm.Chunk{
-		{
-			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-				ID:        "call-raw",
-				Name:      "read_raw_messages",
-				Arguments: map[string]any{"message_ids": []any{"msg-raw-old"}},
-			}},
-			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
-				ID:   "call-write",
-				Name: "write",
-				Arguments: map[string]any{
-					"file_path": "memory/index.md",
-					"content":   "# 记忆索引\n\n- 已整理旧上下文\n",
-				},
-			}},
-			{Type: llm.ChunkDone},
-		},
-		{
-			{Type: llm.ChunkText, Text: "## 当前头脑\n- 已整理旧上下文。"},
-			{Type: llm.ChunkDone},
-		},
-	}}
+	service := &fixedMemoryAgent{recall: "## 回忆结果\n用户喜欢 Markdown 记忆图。"}
 	parent := &Runtime{
-		LLM:                    client,
-		Store:                  rawStore,
-		DefaultModel:           "memory-model",
-		DefaultReasoningEffort: "low",
+		Memory: service,
 	}
-	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
-	result, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
-		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: workspace},
-		AgentConfig:   domain.AgentConfig{ID: "main", Name: "负责人", ModelName: "memory-model"},
-		Run:           domain.Run{ID: "run-1"},
-		WorkspacePath: workspace,
-		Messages: []domain.Message{{
-			ID:      "msg-user",
-			Role:    domain.RoleUser,
-			Content: textContent("我们要把记忆写成 Markdown 书。"),
-		}},
-	})
-	if err != nil {
-		t.Fatalf("OrganizeMemory() error = %v", err)
-	}
-	if strings.TrimSpace(result.CurrentMind) != "## 当前头脑\n- 已整理旧上下文。" {
-		t.Fatalf("CurrentMind = %q", result.CurrentMind)
-	}
-	written, err := os.ReadFile(filepath.Join(memoryHome, "conversations", "conv-1", "agents", "main", "memory", "index.md"))
-	if err != nil {
-		t.Fatalf("memory index not written through runtime tool: %v", err)
-	}
-	if !strings.Contains(string(written), "已整理旧上下文") {
-		t.Fatalf("memory index content = %q", string(written))
-	}
-	if _, err := os.Stat(filepath.Join(workspace, "memory", "index.md")); !os.IsNotExist(err) {
-		t.Fatalf("memory should not be written into project workspace, stat error = %v", err)
-	}
-	if len(client.requests) != 2 {
-		t.Fatalf("memory llm requests = %d, want 2", len(client.requests))
-	}
-	req := client.requests[0]
-	if req.Model != "memory-model" {
-		t.Fatalf("model = %q", req.Model)
-	}
-	toolNames := make([]string, 0, len(req.Tools))
-	for _, tool := range req.Tools {
-		toolNames = append(toolNames, tool.Name)
-	}
-	if strings.Join(toolNames, ",") != "read,write,edit,read_raw_messages,search_raw_messages" {
-		t.Fatalf("tools = %#v", toolNames)
-	}
-	if !toolResultTextExists(client.requests[1].Messages, "原始归档里说用户喜欢橙子") {
-		t.Fatalf("second request does not include raw memory result: %#v", client.requests[1].Messages)
-	}
-	prompt := req.Messages[0].Content[0].Text
-	if !strings.Contains(prompt, "Markdown 记忆书") ||
-		!strings.Contains(prompt, "修改任何页面前，必须先 read") ||
-		!strings.Contains(prompt, "read_raw_messages") ||
-		!strings.Contains(prompt, "所有 read、write、edit、grep 的文件路径都必须以 memory/ 开头") {
-		t.Fatalf("memory agent prompt = %q", prompt)
-	}
-	if !strings.Contains(req.Messages[1].Content[0].Text, "agent_id: main") || !strings.Contains(req.Messages[1].Content[0].Text, "message_id=msg-user") {
-		t.Fatalf("memory agent input = %q", req.Messages[1].Content[0].Text)
-	}
-}
-
-func TestMemoryAgentInputIncludesMessageIDsAndToolMetadata(t *testing.T) {
-	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
-	input := renderMemoryAgentInput(MemoryAgentRequest{
-		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/tmp/work"},
-		AgentConfig:   domain.AgentConfig{ID: "agent-1"},
-		Run:           domain.Run{ID: "run-1"},
-		WorkspacePath: "/tmp/work",
-		Messages: []domain.Message{
-			{
-				ID:        "msg-user",
-				Role:      domain.RoleUser,
-				CreatedAt: now,
-				Content:   textContent("用户说要图结构"),
-			},
-			{
-				ID:        "msg-tool",
-				Role:      domain.RoleTool,
-				CreatedAt: now,
-				Content:   textContent("工具结果"),
-				ToolResult: &domain.ToolResult{
-					ToolCallID: "call-read",
-					Name:       "read",
-					Content:    "工具结果",
-				},
-			},
-		},
-	})
-	for _, want := range []string{"message_id=msg-user", "role=user", "message_id=msg-tool", "role=tool", "tool_name=read", "tool_call_id=call-read"} {
-		if !strings.Contains(input, want) {
-			t.Fatalf("memory input missing %q:\n%s", want, input)
-		}
-	}
-}
-
-func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
-	ctx := context.Background()
-	rawStore, err := store.NewSQLiteStoreWithConfig(filepath.Join(t.TempDir(), "state.db"), filepath.Join(t.TempDir(), "config.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rawStore.Close()
-	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
-	conversation := domain.Conversation{ID: "conv-raw", CreatedAt: now, UpdatedAt: now}
-	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range []domain.Message{
-		{ID: "msg-a", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("要保留证据"), CreatedAt: now},
-		{ID: "msg-b", ConversationID: conversation.ID, AgentID: "agent-2", Role: domain.RoleUser, Content: textContent("其他员工消息"), CreatedAt: now},
-	} {
-		if err := rawStore.AddMessage(ctx, message); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tool := rawMemoryMessagesTool{store: rawStore, conversationID: conversation.ID, agentID: "agent-1"}
-	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
-		ID:        "call-raw",
-		Name:      "read_raw_messages",
-		Arguments: map[string]any{"message_ids": []any{"msg-a", "msg-b"}},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "message_id: msg-a") || !strings.Contains(result.Content, "要保留证据") {
-		t.Fatalf("missing scoped message: %s", result.Content)
-	}
-	if strings.Contains(result.Content, "其他员工消息") {
-		t.Fatalf("tool leaked other employee message: %s", result.Content)
-	}
-	if !strings.Contains(result.Content, "msg-b") || !strings.Contains(result.Content, "未找到或不属于当前员工") {
-		t.Fatalf("missing scoped miss report: %s", result.Content)
-	}
-}
-
-func TestSearchRawMessagesToolSearchesEmployeeScope(t *testing.T) {
-	ctx := context.Background()
-	rawStore := store.NewMemoryStore()
-	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
-	conversation := domain.Conversation{ID: "conv-raw-search", CreatedAt: now, UpdatedAt: now}
-	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range []domain.Message{
-		{ID: "msg-graph", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("用户希望回忆像图一样，从模糊印象逐层找到细节证据。"), CreatedAt: now},
-		{ID: "msg-orange", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("用户喜欢吃橙子。"), CreatedAt: now.Add(time.Second)},
-		{ID: "msg-other", ConversationID: conversation.ID, AgentID: "agent-2", Role: domain.RoleUser, Content: textContent("其他员工的图搜索噪声。"), CreatedAt: now.Add(2 * time.Second)},
-	} {
-		if err := rawStore.AddMessage(ctx, message); err != nil {
-			t.Fatal(err)
-		}
-	}
-	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
-	tool, ok := registry.Get("search_raw_messages")
-	if !ok {
-		t.Fatalf("recall registry missing search_raw_messages")
-	}
-	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
-		ID:        "call-search-raw",
-		Name:      "search_raw_messages",
-		Arguments: map[string]any{"query": "图式回忆细节证据", "limit": 5},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "msg-graph") || !strings.Contains(result.Content, "模糊印象") {
-		t.Fatalf("missing scoped raw search hit: %s", result.Content)
-	}
-	if strings.Contains(result.Content, "msg-other") || strings.Contains(result.Content, "其他员工") {
-		t.Fatalf("raw search leaked other employee message: %s", result.Content)
-	}
-}
-
-func TestSearchRawMessagesToolUsesExternalScorer(t *testing.T) {
-	ctx := context.Background()
-	rawStore := store.NewMemoryStore()
-	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
-	conversation := domain.Conversation{ID: "conv-raw-vector", CreatedAt: now, UpdatedAt: now}
-	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range []domain.Message{
-		{ID: "msg-low", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("普通上下文。"), CreatedAt: now},
-		{ID: "msg-high", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("语义相关但没有关键词。"), CreatedAt: now.Add(time.Second)},
-	} {
-		if err := rawStore.AddMessage(ctx, message); err != nil {
-			t.Fatal(err)
-		}
-	}
-	result, err := (rawMemorySearchTool{
-		store:          rawStore,
-		conversationID: conversation.ID,
-		agentID:        "agent-1",
-		scorer: fixedMemorySearchScorer{scores: map[string]float64{
-			"msg-high": 100,
-			"msg-low":  1,
-		}},
-	}).Execute(ctx, tools.Execution{Call: domain.ToolCall{
-		ID:        "call-search-raw-vector",
-		Name:      "search_raw_messages",
-		Arguments: map[string]any{"query": "完全不在正文里的查询", "limit": 2},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Index(result.Content, "msg-high") > strings.Index(result.Content, "msg-low") {
-		t.Fatalf("external scorer should rank msg-high first: %s", result.Content)
-	}
-}
-
-func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {
-	ctx := context.Background()
-	workspace := t.TempDir()
-	memoryHome := t.TempDir()
-	client := &scriptedClient{streams: [][]llm.Chunk{{
-		{Type: llm.ChunkText, Text: "## 当前头脑\n已整理。"},
-		{Type: llm.ChunkDone},
-	}}}
-	parent := &Runtime{LLM: client, Store: store.NewMemoryStore()}
-	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
-	_, err := agent.OrganizeMemory(ctx, MemoryAgentRequest{
-		Conversation: domain.Conversation{ID: "conv-graph", WorkspacePath: workspace},
-		AgentConfig:  domain.AgentConfig{ID: "agent-graph", Name: "员工"},
-		Run:          domain.Run{ID: "run-graph"},
-		Messages:     []domain.Message{{ID: "msg-graph", Role: domain.RoleUser, Content: textContent("测试记忆图初始化")}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := filepath.Join(memoryHome, "conversations", "conv-graph", "agents", "agent-graph", "memory")
-	for _, path := range []string{
-		"index.md",
-		"current.md",
-		"topics",
-		"episodes",
-		"facts",
-		"skills",
-		"history",
-		"archive",
-		"archive/dormant.md",
-		"archive/superseded.md",
-	} {
-		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
-			t.Fatalf("missing %s: %v", path, err)
-		}
-	}
-	index, err := os.ReadFile(filepath.Join(root, "index.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(index), "[[current.md]]") || !strings.Contains(string(index), "[[topics/work.md]]") {
-		t.Fatalf("index content = %q", string(index))
-	}
-}
-
-func TestRuntimeBackedMemoryAgentReviewRunsGovernance(t *testing.T) {
-	ctx := context.Background()
-	memoryHome := t.TempDir()
-	client := &scriptedClient{streams: [][]llm.Chunk{{
-		{Type: llm.ChunkText, Text: "已评价 recall。"},
-		{Type: llm.ChunkDone},
-	}}}
-	parent := &Runtime{LLM: client, Store: store.NewMemoryStore()}
-	agent := RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome, MaxIterations: 1, MaxToolCalls: 1}
-	conversation := domain.Conversation{ID: "conv-governance", WorkspacePath: t.TempDir()}
-	employee := domain.AgentConfig{ID: "agent-governance", Name: "员工"}
-	root := filepath.Join(memoryHome, "conversations", "conv-governance", "agents", "agent-governance", "memory")
-	oldPath := filepath.Join(root, "facts", "old.md")
-	writeRuntimeTestFile(t, oldPath, "# 旧记忆\n\n状态：active\n中性反馈：3\n最后回忆：2025-01-01T00:00:00Z\n\n低价值旧记忆。\n")
-	if err := agent.ReviewRecallImpact(ctx, MemoryImpactReviewRequest{
-		Conversation: conversation,
-		AgentConfig:  employee,
-		Run:          domain.Run{ID: "run-governance"},
-		RecallRecords: []MemoryRecallRecord{{
-			Query:  "旧记忆是否有用",
-			Result: "没有帮助。",
-		}},
-		Messages: []domain.Message{{ID: "msg-governance", Role: domain.RoleAssistant, Content: textContent("完成")}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	content := readMemoryEvalFile(t, oldPath)
-	if !strings.Contains(content, "状态：dormant") {
-		t.Fatalf("old memory was not archived:\n%s", content)
-	}
-	archive := readMemoryEvalFile(t, filepath.Join(root, "archive", "dormant.md"))
-	if !strings.Contains(archive, "[[facts/old.md]]") {
-		t.Fatalf("archive missing old memory:\n%s", archive)
-	}
-	history := readMemoryEvalFile(t, filepath.Join(root, "history", time.Now().UTC().Format("2006-01")+".md"))
-	if !strings.Contains(history, "governance") || !strings.Contains(history, "归档节点数：1") {
-		t.Fatalf("history missing governance entry:\n%s", history)
-	}
-}
-
-func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
-	ctx := context.Background()
-	workspace := t.TempDir()
-	memoryHome := t.TempDir()
-	client := &scriptedClient{streams: [][]llm.Chunk{{
-		{Type: llm.ChunkText, Text: "## 回忆结果\n用户喜欢 Markdown 记忆图。"},
-		{Type: llm.ChunkDone},
-	}}}
-	parent := &Runtime{
-		LLM:   client,
-		Store: store.NewMemoryStore(),
-	}
-	parent.MemoryAgent = RuntimeBackedMemoryAgent{Runtime: parent, MemoryRootPath: memoryHome}
 	tool := RecallTool{Runtime: parent}
 	result, err := tool.Execute(ctx, tools.Execution{
 		RunID: "run-recall",
@@ -724,22 +377,8 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	if !strings.Contains(result.Content, "Markdown 记忆图") {
 		t.Fatalf("recall result = %q", result.Content)
 	}
-	if len(client.requests) != 1 {
-		t.Fatalf("llm requests = %d, want 1", len(client.requests))
-	}
-	req := client.requests[0]
-	toolNames := make([]string, 0, len(req.Tools))
-	for _, spec := range req.Tools {
-		toolNames = append(toolNames, spec.Name)
-	}
-	if strings.Join(toolNames, ",") != "read,grep,search_memory,read_raw_messages,search_raw_messages" {
-		t.Fatalf("recall tools = %#v", toolNames)
-	}
-	if strings.Contains(strings.Join(toolNames, ","), "write") || strings.Contains(strings.Join(toolNames, ","), "edit") {
-		t.Fatalf("recall should be readonly tools: %#v", toolNames)
-	}
-	if !strings.Contains(req.Messages[1].Content[0].Text, "用户对长期记忆系统的偏好是什么？") {
-		t.Fatalf("recall input = %q", req.Messages[1].Content[0].Text)
+	if service.recallCalls != 1 || service.lastRecall.Query != "用户对长期记忆系统的偏好是什么？" {
+		t.Fatalf("recall request = %#v calls=%d", service.lastRecall, service.recallCalls)
 	}
 	records := parent.memoryRecallRecords("run-recall")
 	if len(records) != 1 {
@@ -747,54 +386,6 @@ func TestRecallToolRunsReadonlyMemoryAgent(t *testing.T) {
 	}
 	if records[0].Query != "用户对长期记忆系统的偏好是什么？" || !strings.Contains(records[0].Result, "Markdown 记忆图") {
 		t.Fatalf("recall record = %#v", records[0])
-	}
-}
-
-func TestMemorySearchToolRanksMarkdownFiles(t *testing.T) {
-	ctx := context.Background()
-	workspace := t.TempDir()
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "user-preferences.md"), "# 用户偏好\n\n用户喜欢吃橙子。\n证据：[[raw:msg-pref]]\n")
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "project-rules.md"), "# 项目规则\n\n注释和文档使用中文。\n")
-	result, err := (MemorySearchTool{}).Execute(ctx, tools.Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:        "search-1",
-			Name:      "search_memory",
-			Arguments: map[string]any{"query": "用户喜欢吃什么水果", "limit": 2},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "facts/user-preferences.md") || !strings.Contains(result.Content, "橙子") {
-		t.Fatalf("search result = %q", result.Content)
-	}
-	if strings.Index(result.Content, "facts/user-preferences.md") > strings.Index(result.Content, "topics/project-rules.md") && strings.Contains(result.Content, "topics/project-rules.md") {
-		t.Fatalf("preference file should rank before project rules: %s", result.Content)
-	}
-}
-
-func TestMemorySearchBM25PrefersRareSpecificTerm(t *testing.T) {
-	ctx := context.Background()
-	workspace := t.TempDir()
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "topics", "general.md"), "# 泛化偏好\n\n用户 用户 用户 喜欢 喜欢 喜欢 记录 记录。\n")
-	writeRuntimeTestFile(t, filepath.Join(workspace, "memory", "facts", "orange.md"), "# 橙子偏好\n\n用户喜欢吃橙子，证据：[[raw:msg-orange]]。\n")
-	result, err := (MemorySearchTool{}).Execute(ctx, tools.Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:        "search-bm25",
-			Name:      "search_memory",
-			Arguments: map[string]any{"query": "用户喜欢橙子", "limit": 2},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "facts/orange.md") {
-		t.Fatalf("search result missing rare term document: %s", result.Content)
-	}
-	if strings.Contains(result.Content, "topics/general.md") && strings.Index(result.Content, "facts/orange.md") > strings.Index(result.Content, "topics/general.md") {
-		t.Fatalf("rare term document should rank first: %s", result.Content)
 	}
 }
 
@@ -1135,7 +726,7 @@ func TestDefaultContextManagerPreparesRunContextSnapshot(t *testing.T) {
 func TestDefaultContextManagerReviewsRecallImpact(t *testing.T) {
 	ctx := context.Background()
 	reviewer := &reviewMemoryAgent{}
-	runtime := Runtime{MemoryAgent: reviewer}
+	runtime := Runtime{Memory: reviewer}
 	state := &domain.AgentState{
 		Conversation: domain.Conversation{ID: "conv-review"},
 		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
@@ -1148,7 +739,7 @@ func TestDefaultContextManagerReviewsRecallImpact(t *testing.T) {
 			Content:        textContent("基于 recall 完成了回答"),
 		}},
 	}
-	runtime.appendMemoryRecallRecord(state.Run.ID, MemoryRecallRecord{
+	runtime.appendMemoryRecallRecord(state.Run.ID, memory.RecallRecord{
 		Query:  "用户对长期记忆系统的偏好是什么？",
 		Result: "## 回忆结果\n用户喜欢图结构。",
 	})
@@ -1169,7 +760,7 @@ func TestDefaultContextManagerReviewsRecallImpact(t *testing.T) {
 func TestDefaultContextManagerSkipsRecallImpactWithoutRecords(t *testing.T) {
 	ctx := context.Background()
 	reviewer := &reviewMemoryAgent{}
-	runtime := Runtime{MemoryAgent: reviewer}
+	runtime := Runtime{Memory: reviewer}
 	state := &domain.AgentState{
 		Conversation: domain.Conversation{ID: "conv-review"},
 		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
@@ -2546,27 +2137,44 @@ func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime,
 }
 
 type fixedMemoryAgent struct {
-	summary string
-	calls   int
-	last    MemoryAgentRequest
+	summary     string
+	recall      string
+	calls       int
+	recallCalls int
+	last        memory.OrganizeRequest
+	lastRecall  memory.RecallRequest
 }
 
-func (a *fixedMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+func (a *fixedMemoryAgent) OrganizeMemory(ctx context.Context, request memory.OrganizeRequest) (memory.OrganizeResult, error) {
 	a.calls++
 	a.last = request
-	return MemoryAgentResult{CurrentMind: a.summary}, nil
+	return memory.OrganizeResult{CurrentMind: a.summary}, nil
+}
+
+func (a *fixedMemoryAgent) RecallMemory(ctx context.Context, request memory.RecallRequest) (memory.RecallResult, error) {
+	a.recallCalls++
+	a.lastRecall = request
+	return memory.RecallResult{Content: a.recall}, nil
+}
+
+func (a *fixedMemoryAgent) ReviewRecallImpact(ctx context.Context, request memory.ImpactReviewRequest) error {
+	return nil
 }
 
 type reviewMemoryAgent struct {
 	calls int
-	last  MemoryImpactReviewRequest
+	last  memory.ImpactReviewRequest
 }
 
-func (a *reviewMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
-	return MemoryAgentResult{}, nil
+func (a *reviewMemoryAgent) OrganizeMemory(ctx context.Context, request memory.OrganizeRequest) (memory.OrganizeResult, error) {
+	return memory.OrganizeResult{}, nil
 }
 
-func (a *reviewMemoryAgent) ReviewRecallImpact(ctx context.Context, request MemoryImpactReviewRequest) error {
+func (a *reviewMemoryAgent) RecallMemory(ctx context.Context, request memory.RecallRequest) (memory.RecallResult, error) {
+	return memory.RecallResult{}, nil
+}
+
+func (a *reviewMemoryAgent) ReviewRecallImpact(ctx context.Context, request memory.ImpactReviewRequest) error {
 	a.calls++
 	a.last = request
 	return nil
@@ -2720,6 +2328,15 @@ func writeRuntimeTestFile(t *testing.T, path string, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
+}
+
+func readMemoryEvalFile(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile(%s) error = %v", path, err)
+	}
+	return string(content)
 }
 
 func waitRuntimePermission(t *testing.T, service *permissions.InteractiveService) {

@@ -1,4 +1,4 @@
-package runtime
+package memoryruntime
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
 
@@ -152,10 +154,10 @@ func runMemoryEvalCase(t *testing.T, ctx context.Context, evalCase memoryEvalCas
 			{Type: llm.ChunkDone},
 		},
 	}}
-	parent := &Runtime{
+	parent := &runtime.Runtime{
 		LLM:    client,
 		Store:  rawStore,
-		Limits: Limits{MaxIterations: 6, MaxToolCalls: 20},
+		Limits: runtime.Limits{MaxIterations: 6, MaxToolCalls: 20},
 	}
 	memoryAgent := RuntimeBackedMemoryAgent{
 		Runtime:        parent,
@@ -163,8 +165,8 @@ func runMemoryEvalCase(t *testing.T, ctx context.Context, evalCase memoryEvalCas
 		MaxIterations:  6,
 		MaxToolCalls:   20,
 	}
-	parent.MemoryAgent = memoryAgent
-	organizeResult, err := memoryAgent.OrganizeMemory(ctx, MemoryAgentRequest{
+	parent.Memory = memoryAgent
+	organizeResult, err := memoryAgent.OrganizeMemory(ctx, memory.OrganizeRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Run:          domain.Run{ID: "run-eval-organize"},
@@ -173,14 +175,14 @@ func runMemoryEvalCase(t *testing.T, ctx context.Context, evalCase memoryEvalCas
 	if err != nil {
 		t.Fatalf("OrganizeMemory() error = %v", err)
 	}
-	root := AgentMemoryWorkspacePath(memoryHome, conversation.ID, employee.ID)
+	root := memory.AgentWorkspacePath(memoryHome, conversation.ID, employee.ID)
 	factContent := readMemoryEvalFile(t, filepath.Join(root, "memory", "facts", "user-preferences.md"))
 	currentContent := readMemoryEvalFile(t, filepath.Join(root, "memory", "current.md"))
 	saved := strings.Contains(factContent, evalCase.expectedFact) &&
 		strings.Contains(factContent, evalCase.expectedRawRef) &&
 		strings.Contains(currentContent, evalCase.expectedFact) &&
 		strings.Contains(organizeResult.CurrentMind, evalCase.expectedFact)
-	recallResult, err := memoryAgent.RecallMemory(ctx, MemoryRecallRequest{
+	recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Query:        evalCase.query,
@@ -190,11 +192,11 @@ func runMemoryEvalCase(t *testing.T, ctx context.Context, evalCase memoryEvalCas
 	}
 	recall := strings.Contains(recallResult.Content, evalCase.expectedFact) &&
 		strings.Contains(recallResult.Content, evalCase.expectedRawRef)
-	err = memoryAgent.ReviewRecallImpact(ctx, MemoryImpactReviewRequest{
+	err = memoryAgent.ReviewRecallImpact(ctx, memory.ImpactReviewRequest{
 		Conversation: conversation,
 		AgentConfig:  employee,
 		Run:          domain.Run{ID: "run-eval-main"},
-		RecallRecords: []MemoryRecallRecord{{
+		RecallRecords: []memory.RecallRecord{{
 			Query:  evalCase.query,
 			Result: recallResult.Content,
 		}},

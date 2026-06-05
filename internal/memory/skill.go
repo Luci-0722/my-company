@@ -1,4 +1,4 @@
-package runtime
+package memory
 
 import (
 	"context"
@@ -70,7 +70,7 @@ type memorySkillDraftCandidate struct {
 
 // FindMemorySkillCandidates 读取 memory/skills 下标记为 candidate_for_skill_creator 的页面。
 func FindMemorySkillCandidates(ctx context.Context, memoryPath string) ([]MemorySearchDocument, error) {
-	documents, err := loadMemorySearchDocuments(ctx, memoryPath)
+	documents, err := LoadSearchDocuments(ctx, memoryPath)
 	if err != nil {
 		return nil, err
 	}

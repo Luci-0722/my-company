@@ -1,4 +1,4 @@
-package runtime
+package memory_test
 
 import (
 	"os"
@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nocode_go/internal/memory"
 )
 
 func TestAppendMemoryHistorySplitsLargeMonthlyFileByDay(t *testing.T) {
@@ -16,10 +18,10 @@ func TestAppendMemoryHistorySplitsLargeMonthlyFileByDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	monthlyPath := filepath.Join(historyDir, "2026-06.md")
-	if err := os.WriteFile(monthlyPath, []byte("# 2026-06 记忆历程\n\n"+strings.Repeat("x", memoryHistoryMonthlySplitBytes+1)), 0o644); err != nil {
+	if err := os.WriteFile(monthlyPath, []byte("# 2026-06 记忆历程\n\n"+strings.Repeat("x", 300*1024)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := appendMemoryHistory(workspace, MemoryHistoryEntry{
+	if err := memory.AppendHistory(workspace, memory.MemoryHistoryEntry{
 		Time:    when,
 		Kind:    "organize",
 		Summary: "大文件拆分验证",

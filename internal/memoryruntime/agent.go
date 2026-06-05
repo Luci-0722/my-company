@@ -1,50 +1,24 @@
-package runtime
+package memoryruntime
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
 
-const (
-	defaultMemoryAgentKeepRecentTools = 10
-	defaultMemoryAgentMaxIterations   = 18
-	defaultMemoryAgentMaxToolCalls    = 48
-)
-
-// MemoryAgent 负责把旧上下文整理进员工当前头脑和 Markdown 记忆书。
-type MemoryAgent interface {
-	OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error)
-}
-
-// MemoryAgentRequest 是一次记忆整理请求。
-type MemoryAgentRequest struct {
-	Conversation  domain.Conversation
-	AgentConfig   domain.AgentConfig
-	Run           domain.Run
-	Messages      []domain.Message
-	WorkspacePath string
-}
-
-// MemoryAgentResult 是 Memory Agent 整理后的结果。
-type MemoryAgentResult struct {
-	CurrentMind string
-}
-
 // RuntimeBackedMemoryAgent 复用现有 Runtime 为员工派生一个记忆管理员 Agent。
 type RuntimeBackedMemoryAgent struct {
-	Runtime         *Runtime
+	Runtime         *runtime.Runtime
 	MemoryRootPath  string
 	Model           string
 	ReasoningEffort string
@@ -52,56 +26,15 @@ type RuntimeBackedMemoryAgent struct {
 	MaxToolCalls    int
 }
 
-// MemoryAgentCompactConfig 配置模型调用前的 Memory Agent 整理。
-type MemoryAgentCompactConfig struct {
-	Enabled         bool
-	KeepRecentTools int
-}
-
-func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
-	if runtime == nil || runtime.MemoryAgent == nil || state == nil {
-		return messages, nil
-	}
-	config := c.memoryAgentConfig(runtime)
-	if !config.Enabled {
-		return messages, nil
-	}
-	older, recent := splitMessagesBeforeRecentTools(ctx, messages, config.KeepRecentTools)
-	if len(older) == 0 {
-		return messages, nil
-	}
-	result, err := runtime.MemoryAgent.OrganizeMemory(ctx, MemoryAgentRequest{
-		Conversation:  state.Conversation,
-		AgentConfig:   state.AgentConfig,
-		Run:           state.Run,
-		Messages:      older,
-		WorkspacePath: state.Conversation.WorkspacePath,
-	})
-	if err != nil {
-		return nil, err
-	}
-	currentMind := strings.TrimSpace(result.CurrentMind)
-	if currentMind == "" {
-		return messages, nil
-	}
-	out := make([]domain.Message, 0, len(recent)+1)
-	out = append(out, domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: state.Conversation.ID,
-		AgentID:        state.AgentConfig.ID,
-		Role:           domain.RoleUser,
-		Content:        textContent("<memory>\n当前记忆：\n" + currentMind + "\n</memory>"),
-		CreatedAt:      time.Now().UTC(),
-	})
-	out = append(out, recent...)
-	return out, nil
+func (a RuntimeBackedMemoryAgent) RootPath() string {
+	return a.MemoryRootPath
 }
 
 // OrganizeMemory 调用员工配套的记忆管理员 Agent 整理旧上下文。
-func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request MemoryAgentRequest) (MemoryAgentResult, error) {
+func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request memory.OrganizeRequest) (memory.OrganizeResult, error) {
 	parent := a.Runtime
 	if parent == nil || parent.LLM == nil {
-		return MemoryAgentResult{}, nil
+		return memory.OrganizeResult{}, nil
 	}
 	memoryStore := store.NewMemoryStore()
 	if parent.Store != nil {
@@ -114,11 +47,11 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		conversation.ID = domain.NewID("conv")
 	}
 	conversation.WorkspacePath = a.memoryWorkspacePath(request)
-	if err := ensureMemoryGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
-		return MemoryAgentResult{}, err
+	if err := memory.EnsureGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
+		return memory.OrganizeResult{}, err
 	}
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
-		return MemoryAgentResult{}, err
+		return memory.OrganizeResult{}, err
 	}
 	memoryConfig := a.memoryAgentConfig(request.AgentConfig)
 	userMessageID := domain.NewID("msg")
@@ -132,7 +65,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 			CreatedAt:      time.Now().UTC(),
 		},
 	}
-	childRuntime := &Runtime{
+	childRuntime := &runtime.Runtime{
 		LLM:                    parent.LLM,
 		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID),
 		Store:                  memoryStore,
@@ -141,9 +74,9 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		DefaultModel:           parent.DefaultModel,
 		DefaultReasoningEffort: parent.DefaultReasoningEffort,
 		ContextWindow:          parent.ContextWindow,
-		Limits: Limits{
-			MaxIterations: firstPositive(a.MaxIterations, defaultMemoryAgentMaxIterations),
-			MaxToolCalls:  firstPositive(a.MaxToolCalls, defaultMemoryAgentMaxToolCalls),
+		Limits: runtime.Limits{
+			MaxIterations: firstPositive(a.MaxIterations, memory.DefaultAgentMaxIterations),
+			MaxToolCalls:  firstPositive(a.MaxToolCalls, memory.DefaultAgentMaxToolCalls),
 			Timeout:       parent.Limits.Timeout,
 		},
 	}
@@ -151,13 +84,13 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 	run, err := memoryRunnerAgent.Run(ctx, agent.RunInput{
 		RunID:              domain.NewID("run"),
 		UserMessageID:      userMessageID,
-		ToolPermissionMode: ToolPermissionFullAccess,
+		ToolPermissionMode: runtime.ToolPermissionFullAccess,
 	})
 	if err != nil {
-		return MemoryAgentResult{}, err
+		return memory.OrganizeResult{}, err
 	}
 	currentMind := strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))
-	_ = appendMemoryHistory(conversation.WorkspacePath, MemoryHistoryEntry{
+	_ = memory.AppendHistory(conversation.WorkspacePath, memory.MemoryHistoryEntry{
 		Time:    time.Now().UTC(),
 		Kind:    "organize",
 		RunID:   string(request.Run.ID),
@@ -168,10 +101,10 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request Me
 		},
 		Nodes: []string{"current.md", "index.md"},
 	})
-	if err := appendMemoryValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID); err != nil {
-		return MemoryAgentResult{}, err
+	if err := memory.AppendValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID); err != nil {
+		return memory.OrganizeResult{}, err
 	}
-	return MemoryAgentResult{CurrentMind: currentMind}, nil
+	return memory.OrganizeResult{CurrentMind: currentMind}, nil
 }
 
 type rawMemoryMessageStore interface {
@@ -186,7 +119,7 @@ func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID str
 		tools.WriteTool{},
 		tools.EditTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
-		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: environmentMemorySearchScorer()},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memory.EnvironmentSearchScorer()},
 	)
 }
 
@@ -293,7 +226,7 @@ type rawMemorySearchTool struct {
 	store          rawMemoryMessageStore
 	conversationID domain.ID
 	agentID        string
-	scorer         MemorySearchScorer
+	scorer         memory.MemorySearchScorer
 }
 
 func (t rawMemorySearchTool) Spec() tools.Spec {
@@ -336,7 +269,7 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 	if len(documents) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前员工没有可搜索的原始消息。"}, nil
 	}
-	results, err := rankMemorySearchDocuments(ctx, query, documents, t.scorer)
+	results, err := memory.RankSearchDocuments(ctx, query, documents, t.scorer)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -347,13 +280,13 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(query, results)}, nil
 }
 
-func rawMessagesToSearchDocuments(messages []domain.Message, agentID string) []MemorySearchDocument {
-	documents := make([]MemorySearchDocument, 0, len(messages))
+func rawMessagesToSearchDocuments(messages []domain.Message, agentID string) []memory.MemorySearchDocument {
+	documents := make([]memory.MemorySearchDocument, 0, len(messages))
 	for _, message := range messages {
 		if agentID != "" && message.AgentID != agentID {
 			continue
 		}
-		documents = append(documents, MemorySearchDocument{
+		documents = append(documents, memory.MemorySearchDocument{
 			Path:       string(message.ID),
 			Content:    renderRawMemorySearchDocument(message),
 			ModifiedAt: message.CreatedAt,
@@ -385,7 +318,7 @@ func renderRawMemorySearchDocument(message domain.Message) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderRawMemorySearchResults(query string, results []memorySearchResult) string {
+func renderRawMemorySearchResults(query string, results []memory.SearchResult) string {
 	if len(results) == 0 {
 		return "没有搜索到相关原始消息。"
 	}
@@ -398,6 +331,33 @@ func renderRawMemorySearchResults(query string, results []memorySearchResult) st
 		)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func memorySearchLimit(arguments map[string]any) int {
+	limit := 5
+	if value, ok := arguments["limit"]; ok {
+		switch typed := value.(type) {
+		case int:
+			limit = typed
+		case float64:
+			limit = int(typed)
+		default:
+			limitText := strings.TrimSpace(fmt.Sprint(typed))
+			if limitText != "" {
+				var parsed int
+				if _, err := fmt.Sscanf(limitText, "%d", &parsed); err == nil {
+					limit = parsed
+				}
+			}
+		}
+	}
+	if limit <= 0 {
+		return 5
+	}
+	if limit > 20 {
+		return 20
+	}
+	return limit
 }
 
 func memoryToolStringSliceArg(arguments map[string]any, key string) []string {
@@ -441,46 +401,8 @@ func compactStringList(values []string) []string {
 	return out
 }
 
-func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request MemoryAgentRequest) string {
-	return AgentMemoryWorkspacePath(a.MemoryRootPath, request.Conversation.ID, request.AgentConfig.ID)
-}
-
-// AgentMemoryWorkspacePath 返回员工记忆管理员使用的会话级工作区路径。
-func AgentMemoryWorkspacePath(rootPath string, conversationID domain.ID, agentID string) string {
-	root := strings.TrimSpace(rootPath)
-	if root == "" {
-		root = defaultNocodeHomePath()
-	}
-	safeConversationID := safeMemoryPathSegment(string(conversationID), "conversation")
-	safeAgentID := safeMemoryPathSegment(agentID, "agent")
-	return filepath.Join(root, "conversations", safeConversationID, "agents", safeAgentID)
-}
-
-func defaultNocodeHomePath() string {
-	home, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(home) == "" {
-		return ".nocode"
-	}
-	return filepath.Join(home, ".nocode")
-}
-
-var unsafeMemoryPathChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-
-func safeMemoryPathSegment(value string, fallback string) string {
-	segment := unsafeMemoryPathChars.ReplaceAllString(strings.TrimSpace(value), "_")
-	segment = strings.Trim(segment, "._-")
-	if segment == "" {
-		return fallback
-	}
-	return segment
-}
-
-func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime) MemoryAgentCompactConfig {
-	config := runtime.MemoryAgentCompact
-	if config.KeepRecentTools <= 0 {
-		config.KeepRecentTools = defaultMemoryAgentKeepRecentTools
-	}
-	return config
+func (a RuntimeBackedMemoryAgent) memoryWorkspacePath(request memory.OrganizeRequest) string {
+	return memory.AgentWorkspacePath(a.MemoryRootPath, request.Conversation.ID, request.AgentConfig.ID)
 }
 
 func (a RuntimeBackedMemoryAgent) memoryAgentConfig(employee domain.AgentConfig) domain.AgentConfig {
@@ -540,26 +462,6 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func splitMessagesBeforeRecentTools(ctx context.Context, messages []domain.Message, keepRecentTools int) ([]domain.Message, []domain.Message) {
-	if keepRecentTools <= 0 {
-		return messages, nil
-	}
-	toolIndexes := make([]int, 0)
-	for index, message := range messages {
-		if err := ctx.Err(); err != nil {
-			return nil, messages
-		}
-		if message.Role == domain.RoleTool && message.ToolResult != nil {
-			toolIndexes = append(toolIndexes, index)
-		}
-	}
-	if len(toolIndexes) <= keepRecentTools {
-		return nil, messages
-	}
-	cutoff := toolIndexes[len(toolIndexes)-keepRecentTools]
-	return append([]domain.Message(nil), messages[:cutoff]...), append([]domain.Message(nil), messages[cutoff:]...)
-}
-
 func markdownMemoryAgentPrompt() string {
 	return strings.Join([]string{
 		"你是 Memory Agent，负责维护一本 Markdown 记忆书。",
@@ -605,7 +507,7 @@ func markdownMemoryAgentPrompt() string {
 	}, "\n")
 }
 
-func renderMemoryAgentInput(request MemoryAgentRequest) string {
+func renderMemoryAgentInput(request memory.OrganizeRequest) string {
 	lines := []string{
 		fmt.Sprintf("conversation_id: %s", request.Conversation.ID),
 		fmt.Sprintf("agent_id: %s", request.AgentConfig.ID),

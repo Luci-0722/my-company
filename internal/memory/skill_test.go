@@ -1,4 +1,4 @@
-package runtime
+package memory_test
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nocode_go/internal/memory"
 )
 
 func TestBuildMemorySkillDraftFromCandidate(t *testing.T) {
@@ -29,7 +31,7 @@ candidate_for_skill_creator: true
 ## 证据
 - [[raw:msg-frontend-qa]]
 `
-	draft, ok, err := BuildMemorySkillDraft("skills/frontend-qa-workflow.md", content)
+	draft, ok, err := memory.BuildMemorySkillDraft("skills/frontend-qa-workflow.md", content)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +56,7 @@ candidate_for_skill_creator: true
 }
 
 func TestBuildMemorySkillDraftRequiresSourceFactOrEpisode(t *testing.T) {
-	_, ok, err := BuildMemorySkillDraft("skills/vague.md", `# 空泛技能
+	_, ok, err := memory.BuildMemorySkillDraft("skills/vague.md", `# 空泛技能
 
 candidate_for_skill_creator: true
 
@@ -76,7 +78,7 @@ func TestExportMemorySkillDraftsWritesSkillFiles(t *testing.T) {
 	workspace := t.TempDir()
 	memoryPath := filepath.Join(workspace, "memory")
 	outputRoot := filepath.Join(workspace, "draft-skills")
-	writeRuntimeTestFile(t, filepath.Join(memoryPath, "skills", "frontend-qa-workflow.md"), `# 前端验证流程
+	writeMemoryTestFile(t, filepath.Join(memoryPath, "skills", "frontend-qa-workflow.md"), `# 前端验证流程
 
 candidate_for_skill_creator: true
 
@@ -89,7 +91,7 @@ candidate_for_skill_creator: true
 ## 来源记忆
 - [[facts/frontend-qa.md]]
 `)
-	drafts, err := ExportMemorySkillDrafts(context.Background(), memoryPath, outputRoot)
+	drafts, err := memory.ExportMemorySkillDrafts(context.Background(), memoryPath, outputRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +113,8 @@ func TestExportMemorySkillDraftsDeduplicatesBySkillName(t *testing.T) {
 	outputRoot := filepath.Join(workspace, "draft-skills")
 	oldPath := filepath.Join(memoryPath, "skills", "frontend-qa-old.md")
 	newPath := filepath.Join(memoryPath, "skills", "frontend-qa-new.md")
-	writeRuntimeTestFile(t, oldPath, memorySkillCandidateContent("旧规则"))
-	writeRuntimeTestFile(t, newPath, memorySkillCandidateContent("新规则"))
+	writeMemoryTestFile(t, oldPath, memorySkillCandidateContent("旧规则"))
+	writeMemoryTestFile(t, newPath, memorySkillCandidateContent("新规则"))
 	oldTime := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
 	newTime := time.Date(2026, 6, 5, 10, 0, 0, 0, time.UTC)
 	if err := os.Chtimes(oldPath, oldTime, oldTime); err != nil {
@@ -122,7 +124,7 @@ func TestExportMemorySkillDraftsDeduplicatesBySkillName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	drafts, err := ExportMemorySkillDrafts(context.Background(), memoryPath, outputRoot)
+	drafts, err := memory.ExportMemorySkillDrafts(context.Background(), memoryPath, outputRoot)
 	if err != nil {
 		t.Fatal(err)
 	}

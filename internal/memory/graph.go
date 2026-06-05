@@ -1,4 +1,4 @@
-package runtime
+package memory
 
 import (
 	"context"
@@ -23,7 +23,7 @@ type MemoryHistoryEntry struct {
 
 const memoryHistoryMonthlySplitBytes = 256 * 1024
 
-func ensureMemoryGraph(ctx context.Context, workspacePath string, now time.Time) error {
+func EnsureGraph(ctx context.Context, workspacePath string, now time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func memorySkillTemplate(title string) string {
 `, title)
 }
 
-func appendMemoryHistory(workspacePath string, entry MemoryHistoryEntry) error {
+func AppendHistory(workspacePath string, entry MemoryHistoryEntry) error {
 	when := entry.Time
 	if when.IsZero() {
 		when = time.Now().UTC()
@@ -229,7 +229,7 @@ func memoryHistoryTargetPath(workspacePath string, when time.Time) (string, stri
 	return monthlyPath, month, nil
 }
 
-func appendMemoryValidationHistory(ctx context.Context, workspacePath string, runID domain.ID) error {
+func AppendValidationHistory(ctx context.Context, workspacePath string, runID domain.ID) error {
 	report, err := ValidateMemoryGraph(ctx, filepath.Join(workspacePath, "memory"))
 	if err != nil {
 		return err
@@ -242,7 +242,7 @@ func appendMemoryValidationHistory(ctx context.Context, workspacePath string, ru
 	for _, issue := range report.Issues {
 		details = append(details, issue)
 	}
-	return appendMemoryHistory(workspacePath, MemoryHistoryEntry{
+	return AppendHistory(workspacePath, MemoryHistoryEntry{
 		Time:    time.Now().UTC(),
 		Kind:    "validation",
 		RunID:   string(runID),

@@ -1,4 +1,4 @@
-package runtime
+package memory_test
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/memory"
 	"nocode_go/internal/tools"
 )
 
@@ -123,7 +124,7 @@ func runMemoryDatasetEval(t *testing.T, cases []memoryDatasetEvalCase) memoryDat
 	for _, evalCase := range cases {
 		workspace := t.TempDir()
 		for path, content := range evalCase.Files {
-			writeRuntimeTestFile(t, filepath.Join(workspace, "memory", filepath.FromSlash(path)), content)
+			writeMemoryTestFile(t, filepath.Join(workspace, "memory", filepath.FromSlash(path)), content)
 		}
 		allContent := strings.Join(memoryEvalCaseFileContents(evalCase), "\n")
 		activeContent := strings.Join(memoryEvalActiveFileContents(evalCase), "\n")
@@ -149,11 +150,11 @@ func runMemoryDatasetEval(t *testing.T, cases []memoryDatasetEvalCase) memoryDat
 			skillCandidate.add(true)
 		}
 		for _, expectation := range evalCase.RecallQueries {
-			var scorer MemorySearchScorer
+			var scorer memory.MemorySearchScorer
 			if len(expectation.VectorScores) > 0 {
 				scorer = fixedMemorySearchScorer{scores: expectation.VectorScores}
 			}
-			result, err := (MemorySearchTool{Scorer: scorer}).Execute(context.Background(), tools.Execution{
+			result, err := (memory.MemorySearchTool{Scorer: scorer}).Execute(context.Background(), tools.Execution{
 				WorkspacePath: workspace,
 				Call: domain.ToolCall{
 					ID:        domain.NewID("search"),
@@ -220,13 +221,27 @@ func memoryEvalActiveFileContents(evalCase memoryDatasetEvalCase) []string {
 		if strings.HasPrefix(path, "archive/") || strings.HasPrefix(path, "history/") {
 			continue
 		}
-		meta := parseMemoryGovernanceMetadata(content)
-		if meta.Status == memoryStatusSuperseded || meta.Status == memoryStatusDormant || meta.Status == memoryStatusStale || meta.Status == memoryStatusMisleading {
+		if memoryEvalInactiveContent(content) {
 			continue
 		}
 		out = append(out, content)
 	}
 	return out
+}
+
+func memoryEvalInactiveContent(content string) bool {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
+		for _, separator := range []string{"：", ":"} {
+			if index := strings.Index(line, separator); index >= 0 && strings.TrimSpace(line[:index]) == "状态" {
+				switch strings.ToLower(strings.TrimSpace(line[index+len(separator):])) {
+				case "superseded", "dormant", "stale", "misleading":
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func assertMemoryMetricAtLeast(t *testing.T, name string, got float64, want float64) {

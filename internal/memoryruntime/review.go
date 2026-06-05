@@ -1,105 +1,23 @@
-package runtime
+package memoryruntime
 
 import (
 	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
 
-// MemoryRecallRecord 记录一次 run 内 recall 调用及其返回摘要。
-type MemoryRecallRecord struct {
-	Query     string
-	Result    string
-	CreatedAt time.Time
-}
-
-// MemoryImpactReviewRequest 是 run 结束后的 recall 影响评价请求。
-type MemoryImpactReviewRequest struct {
-	Conversation  domain.Conversation
-	AgentConfig   domain.AgentConfig
-	Run           domain.Run
-	RecallRecords []MemoryRecallRecord
-	Messages      []domain.Message
-}
-
-// ImpactReviewMemoryAgent 是支持 recall 影响评价的 Memory Agent 能力。
-type ImpactReviewMemoryAgent interface {
-	ReviewRecallImpact(ctx context.Context, request MemoryImpactReviewRequest) error
-}
-
-func (r *Runtime) appendMemoryRecallRecord(runID domain.ID, record MemoryRecallRecord) {
-	if r == nil || runID == "" {
-		return
-	}
-	if record.CreatedAt.IsZero() {
-		record.CreatedAt = time.Now().UTC()
-	}
-	value, _ := r.runRecallRecords.LoadOrStore(runID, &memoryRecallRecordList{})
-	list := value.(*memoryRecallRecordList)
-	list.append(record)
-}
-
-func (r *Runtime) memoryRecallRecords(runID domain.ID) []MemoryRecallRecord {
-	if r == nil || runID == "" {
-		return nil
-	}
-	value, ok := r.runRecallRecords.Load(runID)
-	if !ok {
-		return nil
-	}
-	list := value.(*memoryRecallRecordList)
-	return list.records()
-}
-
-func (r *Runtime) reviewRecallImpact(ctx context.Context, state *domain.AgentState) error {
-	if r == nil || r.MemoryAgent == nil || state == nil {
-		return nil
-	}
-	records := r.memoryRecallRecords(state.Run.ID)
-	if len(records) == 0 {
-		return nil
-	}
-	reviewer, ok := r.MemoryAgent.(ImpactReviewMemoryAgent)
-	if !ok {
-		return nil
-	}
-	return reviewer.ReviewRecallImpact(ctx, MemoryImpactReviewRequest{
-		Conversation:  state.Conversation,
-		AgentConfig:   state.AgentConfig,
-		Run:           state.Run,
-		RecallRecords: records,
-		Messages:      append([]domain.Message(nil), state.Messages...),
-	})
-}
-
-type memoryRecallRecordList struct {
-	mu    sync.Mutex
-	items []MemoryRecallRecord
-}
-
-func (l *memoryRecallRecordList) append(record MemoryRecallRecord) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.items = append(l.items, record)
-}
-
-func (l *memoryRecallRecordList) records() []MemoryRecallRecord {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]MemoryRecallRecord(nil), l.items...)
-}
-
 // ReviewRecallImpact 调用员工配套的记忆管理员 Agent 评价 recall 对本次 run 的影响。
-func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, request MemoryImpactReviewRequest) error {
+func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, request memory.ImpactReviewRequest) error {
 	parent := a.Runtime
 	if parent == nil || parent.LLM == nil || len(request.RecallRecords) == 0 {
 		return nil
@@ -114,8 +32,8 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 	if conversation.ID == "" {
 		conversation.ID = domain.NewID("conv")
 	}
-	conversation.WorkspacePath = AgentMemoryWorkspacePath(a.MemoryRootPath, conversation.ID, request.AgentConfig.ID)
-	if err := ensureMemoryGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
+	conversation.WorkspacePath = memory.AgentWorkspacePath(a.MemoryRootPath, conversation.ID, request.AgentConfig.ID)
+	if err := memory.EnsureGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
 		return err
 	}
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
@@ -131,7 +49,7 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 		Content:        textContent(renderMemoryImpactReviewInput(request)),
 		CreatedAt:      time.Now().UTC(),
 	}}
-	childRuntime := &Runtime{
+	childRuntime := &runtime.Runtime{
 		LLM:                    parent.LLM,
 		Tools:                  memoryImpactReviewToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID),
 		Store:                  memoryStore,
@@ -140,9 +58,9 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 		DefaultModel:           parent.DefaultModel,
 		DefaultReasoningEffort: parent.DefaultReasoningEffort,
 		ContextWindow:          parent.ContextWindow,
-		Limits: Limits{
-			MaxIterations: firstPositive(a.MaxIterations, defaultMemoryAgentMaxIterations),
-			MaxToolCalls:  firstPositive(a.MaxToolCalls, defaultMemoryAgentMaxToolCalls),
+		Limits: runtime.Limits{
+			MaxIterations: firstPositive(a.MaxIterations, memory.DefaultAgentMaxIterations),
+			MaxToolCalls:  firstPositive(a.MaxToolCalls, memory.DefaultAgentMaxToolCalls),
 			Timeout:       parent.Limits.Timeout,
 		},
 	}
@@ -150,12 +68,12 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 	run, err := memoryRunnerAgent.Run(ctx, agent.RunInput{
 		RunID:              domain.NewID("run"),
 		UserMessageID:      userMessageID,
-		ToolPermissionMode: ToolPermissionFullAccess,
+		ToolPermissionMode: runtime.ToolPermissionFullAccess,
 	})
 	if err != nil {
 		return err
 	}
-	_ = appendMemoryHistory(conversation.WorkspacePath, MemoryHistoryEntry{
+	_ = memory.AppendHistory(conversation.WorkspacePath, memory.MemoryHistoryEntry{
 		Time:    time.Now().UTC(),
 		Kind:    "impact_review",
 		RunID:   string(request.Run.ID),
@@ -166,12 +84,12 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 		},
 		Nodes: []string{"history/" + time.Now().UTC().Format("2006-01") + ".md"},
 	})
-	report, err := ApplyMemoryGovernance(ctx, filepath.Join(conversation.WorkspacePath, "memory"), MemoryGovernanceConfig{})
+	report, err := memory.ApplyMemoryGovernance(ctx, filepath.Join(conversation.WorkspacePath, "memory"), memory.MemoryGovernanceConfig{})
 	if err != nil {
 		return err
 	}
 	if len(report.Archived) > 0 {
-		_ = appendMemoryHistory(conversation.WorkspacePath, MemoryHistoryEntry{
+		_ = memory.AppendHistory(conversation.WorkspacePath, memory.MemoryHistoryEntry{
 			Time:    time.Now().UTC(),
 			Kind:    "governance",
 			RunID:   string(request.Run.ID),
@@ -182,7 +100,7 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 			Nodes: report.Archived,
 		})
 	}
-	return appendMemoryValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID)
+	return memory.AppendValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID)
 }
 
 func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
@@ -193,7 +111,7 @@ func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agen
 		tools.EditTool{},
 		tools.GrepTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
-		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: environmentMemorySearchScorer()},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memory.EnvironmentSearchScorer()},
 	)
 }
 
@@ -226,7 +144,7 @@ func markdownMemoryImpactReviewPrompt() string {
 	}, "\n")
 }
 
-func renderMemoryImpactReviewInput(request MemoryImpactReviewRequest) string {
+func renderMemoryImpactReviewInput(request memory.ImpactReviewRequest) string {
 	lines := []string{
 		fmt.Sprintf("conversation_id: %s", request.Conversation.ID),
 		fmt.Sprintf("agent_id: %s", request.AgentConfig.ID),

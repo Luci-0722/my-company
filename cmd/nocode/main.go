@@ -15,6 +15,8 @@ import (
 	"nocode_go/internal/llm/configured"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/mcp"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/memoryruntime"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -57,7 +59,7 @@ func main() {
 		DefaultModel:           defaultModel(settings.Model, cfg.DefaultModel),
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
-		MemoryAgentCompact: runtime.MemoryAgentCompactConfig{
+		MemoryAgentCompact: memory.CompactConfig{
 			Enabled:         true,
 			KeepRecentTools: 10,
 		},
@@ -72,7 +74,7 @@ func main() {
 			Timeout:       cfg.RunTimeout,
 		},
 	}
-	rt.MemoryAgent = runtime.RuntimeBackedMemoryAgent{Runtime: rt}
+	rt.Memory = memoryruntime.RuntimeBackedMemoryAgent{Runtime: rt}
 	if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
 		rt.Tools = registry.With(runtime.RecallTool{Runtime: rt})
 	}
