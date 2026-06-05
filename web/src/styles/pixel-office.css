@@ -221,7 +221,7 @@
 }
 
 .pixel-office-dialogue-hint {
-  bottom: 112px;
+  bottom: 190px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -247,7 +247,7 @@
 }
 
 .pixel-office-dialogue-input {
-  bottom: 96px;
+  bottom: 172px;
   display: grid;
   gap: 8px;
   padding: 12px;

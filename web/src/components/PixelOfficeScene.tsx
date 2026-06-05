@@ -208,8 +208,31 @@ export function PixelOfficeScene({
   const handleOpenDialogueInput = useCallback((agentId: string) => {
     setDialogueInputAgentId(agentId);
     setDialogueError('');
-    window.setTimeout(() => dialogueInputRef.current?.focus(), 0);
   }, []);
+
+  function closeOfficeDialogueInput() {
+    setDialogueInputAgentId(null);
+    setDialogueError('');
+  }
+
+  useEffect(() => {
+    if (!dialogueInputAgentId) return;
+    const focusInput = () => dialogueInputRef.current?.focus({ preventScroll: true });
+    focusInput();
+    const frameId = window.requestAnimationFrame(focusInput);
+    const timeoutId = window.setTimeout(focusInput, 60);
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeOfficeDialogueInput();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [dialogueInputAgentId]);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));
@@ -273,8 +296,7 @@ export function PixelOfficeScene({
   function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      setDialogueInputAgentId(null);
-      setDialogueError('');
+      closeOfficeDialogueInput();
       return;
     }
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -629,7 +651,7 @@ export function PixelOfficeScene({
           />
           {dialogueError && <p>{dialogueError}</p>}
           <div>
-            <button type="button" onClick={() => setDialogueInputAgentId(null)} disabled={dialogueSubmitting}>取消</button>
+            <button type="button" onClick={closeOfficeDialogueInput} disabled={dialogueSubmitting}>取消</button>
             <button type="submit" disabled={dialogueSubmitting || !dialogueText.trim()}>
               {dialogueSubmitting ? '发送中' : '发送'}
             </button>
