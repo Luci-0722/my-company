@@ -1499,7 +1499,6 @@ function App() {
     if (event.type === 'run.failed') {
       clearAssistantItemId(event.runId);
       forgetRunningRun(event.runId);
-      setError(event.error);
       setItems((current) => [
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
