@@ -233,16 +233,6 @@ export function EmployeeManagementPanel({
     void loadSelectedEmployeeMemory(selectedEmployee);
   }, [activeTab, selectedEmployee?.id]);
 
-  useEffect(() => {
-    if (activeTab !== 'chat' || !selectedEmployee) {
-      return;
-    }
-    if (selectedDirectoryGroupId || selectedAgentId === GROUP_CHAT_ID) {
-      return;
-    }
-    onSelectEmployeeChat?.(selectedEmployee);
-  }, [activeTab, selectedDirectoryGroupId, selectedAgentId, selectedEmployee?.id]);
-
   const visibleEmployees = employees;
   const pinnedDirectoryEmployees = visibleEmployees
     .filter(employeePinnedInDirectory)
@@ -276,6 +266,7 @@ export function EmployeeManagementPanel({
   }, [memoryTab, visibleMemoryFiles, selectedMemoryPath]);
 
   useEffect(() => {
+    if (activeTab !== 'chat') return;
     if (!employees.length || !selectedConversationId) return;
     if (selectedAgentId === GROUP_CHAT_ID) {
       setSelectedDirectoryGroupId(selectedConversationId);
@@ -285,7 +276,7 @@ export function EmployeeManagementPanel({
     if (!preferred) return;
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
-  }, [employees, selectedAgentId, selectedConversationId]);
+  }, [activeTab, employees, selectedAgentId, selectedConversationId]);
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
