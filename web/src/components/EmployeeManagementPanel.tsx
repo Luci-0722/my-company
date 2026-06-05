@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption } from '../types/events';
+import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, MessageNoticeSummary, ModelOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 
 const GROUP_CHAT_ID = 'group';
@@ -135,16 +135,23 @@ type Props = {
   initialTab?: EmployeeDetailTab;
   selectedConversationId?: string;
   selectedAgentId?: string;
+  messageNoticeSummary?: MessageNoticeSummary | null;
   chatPanel?: ReactNode;
   onSelectEmployeeChat?: (employee: Employee) => void;
   onSelectGroupChat?: (conversationId: string) => void;
 };
+
+function NoticeBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+}
 
 export function EmployeeManagementPanel({
   onClose,
   initialTab = 'basic',
   selectedConversationId = '',
   selectedAgentId = '',
+  messageNoticeSummary,
   chatPanel,
   onSelectEmployeeChat,
   onSelectGroupChat,
@@ -253,6 +260,15 @@ export function EmployeeManagementPanel({
   const activeDirectoryGroupId = activeTab === 'chat'
     ? selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '')
     : '';
+  const noticeCountForGroup = (conversationId: string) => messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0;
+  const noticeCountForEmployee = (employee: Employee) => {
+    const targetId = employee.participantId || employee.id;
+    return messageNoticeSummary?.conversationAgentTargetUnread?.[employee.conversationId]?.[targetId] || 0;
+  };
+  const noticeCountForDirectoryGroup = (group: { conversationId: string; employees: Employee[] }) => (
+    noticeCountForGroup(group.conversationId) +
+    group.employees.reduce((total, employee) => total + noticeCountForEmployee(employee), 0)
+  );
   const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
   const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
   const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
@@ -704,12 +720,14 @@ export function EmployeeManagementPanel({
                       />
                       <strong>{employee.name || employee.id}</strong>
                       <span>{employeeMeta(employee)}</span>
+                      <NoticeBadge count={noticeCountForEmployee(employee)} />
                     </button>
                   ))}
                 </div>
               )}
               {employeeDirectoryGroups.map((group) => {
                 const expanded = expandedDirectoryTeams.has(group.key);
+                const groupNoticeCount = noticeCountForDirectoryGroup(group);
                 return (
                   <section className="employee-directory-group" key={group.key}>
                     <button
@@ -720,6 +738,7 @@ export function EmployeeManagementPanel({
                     >
                       <strong>{group.label}</strong>
                       <span>{group.employees.length}</span>
+                      <NoticeBadge count={groupNoticeCount} />
                     </button>
                     {expanded && (
                       <div className="employee-directory-group-members" role="group" aria-label={`${group.label}成员`}>
@@ -736,6 +755,7 @@ export function EmployeeManagementPanel({
                           </span>
                           <strong>群聊</strong>
                           <span>{group.employees.length} 位成员</span>
+                          <NoticeBadge count={noticeCountForGroup(group.conversationId)} />
                         </button>
                         {group.employees.map((employee) => (
                           <button
@@ -752,6 +772,7 @@ export function EmployeeManagementPanel({
                             />
                             <strong>{employee.name || employee.id}</strong>
                             <span>{employeeMeta(employee)}</span>
+                            <NoticeBadge count={noticeCountForEmployee(employee)} />
                           </button>
                         ))}
                       </div>
