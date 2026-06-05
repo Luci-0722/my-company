@@ -223,6 +223,8 @@ export const AUTO_AMENITY_VISIT_CHANCE = 18;
 export const IDLE_ACTION_MIN_DELAY = 9000;
 export const IDLE_ACTION_MAX_DELAY = 18000;
 export const IDLE_ACTION_DURATION = 3200;
+export const BUBBLE_MIN_DISPLAY_MS = 3800;
+export const BUBBLE_MAX_DISPLAY_MS = 8200;
 export const IDLE_ACTION_TEXT_CHANCE = 18;
 export const ACTOR_DEPTH_BASE = 100;
 export const ACTOR_LABEL_DEPTH_OFFSET = 1;
@@ -428,6 +430,11 @@ export function fitBubbleText(value: string, maxLength: number) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLength) return singleLine;
   return `${singleLine.slice(0, Math.max(1, maxLength - 3))}...`;
+}
+
+export function bubbleDisplayDuration(value: string) {
+  const length = value.replace(/\s+/g, ' ').trim().length;
+  return Phaser.Math.Clamp(BUBBLE_MIN_DISPLAY_MS + length * 72, BUBBLE_MIN_DISPLAY_MS, BUBBLE_MAX_DISPLAY_MS);
 }
 
 export function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
@@ -1961,7 +1968,9 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionUntil = this.time.now + IDLE_ACTION_DURATION;
     actor.nextActionAt = this.time.now + IDLE_ACTION_DURATION + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
     if (action === 'self-talk') {
-      this.showActorSelfTalk(actor);
+      const displayDuration = this.showActorSelfTalk(actor);
+      actor.actionUntil = this.time.now + displayDuration;
+      actor.nextActionAt = actor.actionUntil + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
     } else if (action === 'sip-coffee') {
       this.playSipCoffeeAction(actor);
     } else if (action === 'stretch') {
@@ -2100,6 +2109,7 @@ export class OfficeScene extends Phaser.Scene {
   private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
     actor.actionBubble?.destroy();
     actor.actionBubble = undefined;
+    const displayDuration = bubbleDisplayDuration(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
     this.trackActorActionTween(actor, this.tweens.add({
@@ -2112,10 +2122,11 @@ export class OfficeScene extends Phaser.Scene {
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
       alpha: 0,
-      delay: IDLE_ACTION_DURATION - 360,
+      delay: displayDuration - 420,
       duration: 260,
       ease: 'Quad.easeIn',
     }));
+    return displayDuration;
   }
 
   private maybeShowActorActionText(actor: AgentActor, text: string) {
@@ -2136,12 +2147,25 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private drawAmbientBubble(actor: AgentActor, value: string) {
-    const text = fitBubbleText(value, 13);
-    const width = Phaser.Math.Clamp(text.length * 14 + 30, 116, 218);
-    const bubble = this.add.container(-128, -190);
-    addRect(this, bubble, 0, 0, width, 42, 0xfffbf2, 0x665f58);
-    addRect(this, bubble, 70, 36, 14, 12, 0xfffbf2, 0x665f58);
-    addLabel(this, bubble, text, 15, 12, 13, '#252833');
+    const text = fitBubbleText(value, 48);
+    const width = 330;
+    const lineHeight = 24;
+    const estimatedLines = Math.max(1, Math.ceil(text.length / 18));
+    const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 108);
+    const bubble = this.add.container(-166, -220 - Math.max(0, height - 58));
+    addRect(this, bubble, 0, 0, width, height, 0xfffbf2, 0x665f58);
+    addRect(this, bubble, 92, height - 6, 16, 14, 0xfffbf2, 0x665f58);
+    const label = this.add.text(17, 13, text, {
+      color: '#252833',
+      fontFamily: TEXT_FONT,
+      fontSize: '17px',
+      fontStyle: '700',
+      resolution: 2,
+      lineSpacing: 4,
+      wordWrap: { width: width - 34, useAdvancedWrap: true },
+    });
+    label.setOrigin(0, 0);
+    bubble.add(label);
     bubble.setAlpha(0);
     actor.root.add(bubble);
     return bubble;

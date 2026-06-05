@@ -1,4 +1,4 @@
-import { describeDialogueTarget, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
+import { bubbleDisplayDuration, describeDialogueTarget, fitBubbleText, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -35,4 +35,12 @@ if (shouldClearBlockedIdleAction(undefined, false)) {
 
 if (!shouldClearBlockedIdleAction('self-talk', false)) {
   throw new Error('非 idle 员工仍应清理正在播放的 idle 动作');
+}
+
+if (fitBubbleText('这是一段需要在气泡里显示更多内容的长句子', 30).length <= 16) {
+  throw new Error('气泡应支持显示更多内容');
+}
+
+if (bubbleDisplayDuration('短句') >= bubbleDisplayDuration('这是一段明显更长的气泡内容，需要停留更久方便阅读')) {
+  throw new Error('长气泡应根据内容长度停留更久');
 }
