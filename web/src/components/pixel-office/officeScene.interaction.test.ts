@@ -1,4 +1,4 @@
-import { bubbleDisplayDuration, describeDialogueTarget, fitBubbleText, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
+import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -43,4 +43,12 @@ if (fitBubbleText('这是一段需要在气泡里显示更多内容的长句子'
 
 if (bubbleDisplayDuration('短句') >= bubbleDisplayDuration('这是一段明显更长的气泡内容，需要停留更久方便阅读')) {
   throw new Error('长气泡应根据内容长度停留更久');
+}
+
+if (educateReactionForPress([0, 400, 800], 1000) !== 'cooldown') {
+  throw new Error('短时间教育太多次应进入冷却提示');
+}
+
+if (educateReactionForPress([0, 1800], 2400) !== 'shake') {
+  throw new Error('正常间隔教育应允许抖动反馈');
 }

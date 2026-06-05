@@ -77,7 +77,8 @@ export type AgentActor = {
   lastThinkingBubbleText: string;
   lastWorkBubbleText: string;
   nextThinkingFallbackAt: number;
-  nextEducateAt: number;
+  educatePresses: number[];
+  educateCooldownUntil: number;
 };
 
 export type OfficePosition = {
@@ -225,6 +226,10 @@ export const IDLE_ACTION_MAX_DELAY = 18000;
 export const IDLE_ACTION_DURATION = 3200;
 export const BUBBLE_MIN_DISPLAY_MS = 3800;
 export const BUBBLE_MAX_DISPLAY_MS = 8200;
+export const EDUCATE_PRESS_WINDOW_MS = 1400;
+export const EDUCATE_PRESS_LIMIT = 3;
+export const EDUCATE_COOLDOWN_MS = 4200;
+export const EDUCATE_COOLDOWN_TEXT = '我知道错了，别教育了，休息一会吧';
 export const IDLE_ACTION_TEXT_CHANCE = 18;
 export const ACTOR_DEPTH_BASE = 100;
 export const ACTOR_LABEL_DEPTH_OFFSET = 1;
@@ -435,6 +440,11 @@ export function fitBubbleText(value: string, maxLength: number) {
 export function bubbleDisplayDuration(value: string) {
   const length = value.replace(/\s+/g, ' ').trim().length;
   return Phaser.Math.Clamp(BUBBLE_MIN_DISPLAY_MS + length * 72, BUBBLE_MIN_DISPLAY_MS, BUBBLE_MAX_DISPLAY_MS);
+}
+
+export function educateReactionForPress(pressTimes: number[], now: number) {
+  const recentCount = pressTimes.filter((time) => now - time <= EDUCATE_PRESS_WINDOW_MS).length;
+  return recentCount >= EDUCATE_PRESS_LIMIT ? 'cooldown' : 'shake';
 }
 
 export function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
@@ -1794,13 +1804,26 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private handleEducateKey() {
-    if (!this.educateKey?.isDown) return;
+    if (!this.educateKey || !Phaser.Input.Keyboard.JustDown(this.educateKey)) return;
     if (isTextEditingElement(document.activeElement)) return;
     if (!this.dialogueTargetAgentId) return;
     const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
     if (!actor || actor.datum.isUser || actor.dragging) return;
-    if (this.time.now < actor.nextEducateAt) return;
-    actor.nextEducateAt = this.time.now + 150;
+    if (this.time.now < actor.educateCooldownUntil) {
+      this.showActorSelfTalk(actor, EDUCATE_COOLDOWN_TEXT);
+      return;
+    }
+    actor.educatePresses = actor.educatePresses
+      .filter((pressedAt) => this.time.now - pressedAt <= EDUCATE_PRESS_WINDOW_MS)
+      .concat(this.time.now);
+    if (educateReactionForPress(actor.educatePresses, this.time.now) === 'cooldown') {
+      actor.educateCooldownUntil = this.time.now + EDUCATE_COOLDOWN_MS;
+      actor.educatePresses = [];
+      this.tweens.killTweensOf(actor.root);
+      actor.root.setScale(1);
+      this.showActorSelfTalk(actor, EDUCATE_COOLDOWN_TEXT);
+      return;
+    }
     this.playEducateActor(actor);
   }
 
@@ -2770,7 +2793,8 @@ export class OfficeScene extends Phaser.Scene {
       lastThinkingBubbleText: '',
       lastWorkBubbleText: '',
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
-      nextEducateAt: 0,
+      educatePresses: [],
+      educateCooldownUntil: 0,
     };
     this.applyDeskPosture(actor, index);
     this.applyActorDepth(actor);
