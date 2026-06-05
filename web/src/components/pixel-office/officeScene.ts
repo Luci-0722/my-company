@@ -75,6 +75,7 @@ export type AgentActor = {
   visualKey: string;
   nextThinkingBubbleAt: number;
   lastThinkingBubbleText: string;
+  lastWorkBubbleText: string;
   nextThinkingFallbackAt: number;
   nextEducateAt: number;
 };
@@ -1827,6 +1828,7 @@ export class OfficeScene extends Phaser.Scene {
 
   private proximityLineForActor(actor: AgentActor) {
     if (actor.datum.thinking && actor.datum.thinking !== actor.lastThinkingBubbleText) return actor.datum.thinking;
+    if (actor.datum.work && actor.datum.status !== 'idle') return actor.datum.work;
     if (actor.datum.status === 'running') return '我正在处理这个任务';
     if (actor.datum.status === 'working') return '这块我再核一下';
     if (actor.datum.status === 'selected') return '等你下一步安排';
@@ -1968,9 +1970,23 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private updateActorThinkingBubble(actor: AgentActor, time: number) {
-    if (!actor.datum.thinking || actor.datum.isUser) return;
+    if (actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
+    if (actor.datum.thinking && actor.datum.thinking !== actor.lastThinkingBubbleText) {
+      actor.lastThinkingBubbleText = actor.datum.thinking;
+      actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
+      this.showActorSelfTalk(actor, actor.datum.thinking);
+      return;
+    }
+    if (actor.datum.status !== 'idle') {
+      const workText = actor.datum.work || this.proximityLineForActor(actor);
+      if (workText && workText !== actor.lastWorkBubbleText) {
+        actor.lastWorkBubbleText = workText;
+        this.showActorSelfTalk(actor, workText);
+      }
+      return;
+    }
     if (actor.datum.thinking === actor.lastThinkingBubbleText) {
       if (actor.datum.status === 'idle' && time >= actor.nextThinkingFallbackAt) {
         actor.nextThinkingFallbackAt = time + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
@@ -1978,9 +1994,6 @@ export class OfficeScene extends Phaser.Scene {
       }
       return;
     }
-    actor.lastThinkingBubbleText = actor.datum.thinking;
-    actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
-    this.showActorSelfTalk(actor, actor.datum.thinking);
   }
 
   private pickIdleAction(actor: AgentActor): IdleAction {
@@ -2725,6 +2738,7 @@ export class OfficeScene extends Phaser.Scene {
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
       lastThinkingBubbleText: '',
+      lastWorkBubbleText: '',
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       nextEducateAt: 0,
     };
