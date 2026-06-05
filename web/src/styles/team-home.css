@@ -490,9 +490,11 @@
 .employee-basic-panel,
 .employee-chat-panel,
 .employee-memory-panel {
+  box-sizing: border-box;
   display: grid;
   align-content: start;
   gap: 14px;
+  height: 100%;
   min-height: 0;
   overflow: auto;
   padding: 12px 14px;
@@ -502,12 +504,80 @@
   grid-template-areas:
     "timeline"
     "composer";
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) 144px;
   align-content: stretch;
   height: 100%;
   min-height: 0;
   overflow: hidden;
   gap: 10px;
+}
+
+.employee-basic-panel {
+  align-content: start;
+}
+
+.employee-id-card {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  padding: 12px;
+}
+
+.employee-id-card-photo {
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 92px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #f0dfc1;
+  box-shadow: 3px 3px 0 rgb(67 49 31 / 20%);
+}
+
+.employee-id-card-photo img {
+  width: 56px;
+  height: 72px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.employee-id-card-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.employee-id-card-copy strong,
+.employee-id-card-copy span,
+.employee-id-card-copy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-id-card-copy strong {
+  color: var(--pixel-ink);
+  font-size: 20px;
+  font-weight: 950;
+}
+
+.employee-id-card-copy span,
+.employee-id-card-copy em {
+  color: #6d5d49;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.employee-memory-panel {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-content: stretch;
+  overflow: hidden;
 }
 
 .employee-chat-panel .timeline {
@@ -520,6 +590,7 @@
 .employee-chat-panel .composer {
   box-sizing: border-box;
   width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   border: 2px solid #caa96f;
@@ -539,6 +610,7 @@
 }
 
 .employee-chat-panel .composer textarea {
+  height: 48px;
   min-height: 42px;
   max-height: 92px;
   padding: 6px 8px 2px;
@@ -566,6 +638,7 @@
 }
 
 .employee-chat-panel .context-usage-trigger {
+  height: 36px;
   min-height: 36px;
 }
 
@@ -789,6 +862,7 @@
   display: grid;
   grid-template-columns: minmax(170px, 240px) minmax(0, 1fr);
   gap: 12px;
+  height: 100%;
   min-height: 0;
 }
 
@@ -796,6 +870,7 @@
   display: grid;
   grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
   gap: 12px;
+  height: 100%;
   min-height: 0;
 }
 
@@ -804,7 +879,6 @@
   align-content: start;
   gap: 6px;
   min-height: 0;
-  max-height: 520px;
   overflow: auto;
   border: 2px solid #caa96f;
   border-radius: 4px;
@@ -890,8 +964,7 @@
 
 .employee-memory-file-view pre {
   min-width: 0;
-  min-height: 280px;
-  max-height: 480px;
+  min-height: 0;
   overflow: auto;
   margin: 0;
   color: #2a2118;
@@ -908,7 +981,7 @@
   display: grid;
   align-content: start;
   min-width: 0;
-  max-height: 520px;
+  min-height: 0;
   overflow: auto;
   border: 2px solid #caa96f;
   border-radius: 4px;
@@ -1148,6 +1221,7 @@
   display: grid;
   grid-template-columns: minmax(360px, 1fr) minmax(220px, 300px);
   gap: 12px;
+  height: 100%;
   min-height: 0;
 }
 
@@ -1160,7 +1234,7 @@
 }
 
 .employee-memory-graph-canvas {
-  min-height: 420px;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1168,7 +1242,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 420px;
   background:
     linear-gradient(rgba(202, 169, 111, 0.12) 1px, transparent 1px),
     linear-gradient(90deg, rgba(202, 169, 111, 0.12) 1px, transparent 1px),

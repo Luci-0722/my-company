@@ -190,7 +190,7 @@ export function EmployeeManagementPanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedAgentId, selectedConversationId]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -208,6 +208,7 @@ export function EmployeeManagementPanel({
   }, []);
 
   const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
+  const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -236,8 +237,11 @@ export function EmployeeManagementPanel({
     if (activeTab !== 'chat' || !selectedEmployee) {
       return;
     }
+    if (selectedDirectoryGroupId || selectedAgentId === GROUP_CHAT_ID) {
+      return;
+    }
     onSelectEmployeeChat?.(selectedEmployee);
-  }, [activeTab, selectedEmployee?.id]);
+  }, [activeTab, selectedDirectoryGroupId, selectedAgentId, selectedEmployee?.id]);
 
   const visibleEmployees = employees;
   const pinnedDirectoryEmployees = visibleEmployees
@@ -270,6 +274,18 @@ export function EmployeeManagementPanel({
       setSelectedMemoryPath(visibleMemoryFiles[0]?.path || '');
     }
   }, [memoryTab, visibleMemoryFiles, selectedMemoryPath]);
+
+  useEffect(() => {
+    if (!employees.length || !selectedConversationId) return;
+    if (selectedAgentId === GROUP_CHAT_ID) {
+      setSelectedDirectoryGroupId(selectedConversationId);
+      return;
+    }
+    const preferred = preferredEmployeeID(employees, selectedConversationId, selectedAgentId);
+    if (!preferred) return;
+    setSelectedDirectoryGroupId('');
+    setSelectedEmployeeId(preferred);
+  }, [employees, selectedAgentId, selectedConversationId]);
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
@@ -314,6 +330,9 @@ export function EmployeeManagementPanel({
   function selectDirectoryEmployee(employee: Employee) {
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(employee.id);
+    if (activeTab === 'chat') {
+      onSelectEmployeeChat?.(employee);
+    }
   }
 
   async function saveEmployeeModel(employee: Employee, modelName: string) {
@@ -374,6 +393,10 @@ export function EmployeeManagementPanel({
 
   function openChatTab() {
     setActiveTab('chat');
+    if (selectedDirectoryGroupId) {
+      onSelectGroupChat?.(selectedDirectoryGroupId);
+      return;
+    }
     if (selectedEmployee) {
       onSelectEmployeeChat?.(selectedEmployee);
     }
@@ -762,6 +785,20 @@ export function EmployeeManagementPanel({
                 </nav>
                 {activeTab === 'basic' && (
                   <div className="employee-basic-panel">
+                    <section className="employee-id-card" aria-label="员工工卡">
+                      <div className="employee-id-card-photo">
+                        <img
+                          alt=""
+                          aria-hidden="true"
+                          src={employeeDirectoryAvatarSrc(selectedEmployee, selectedEmployeeDirectoryIndex)}
+                        />
+                      </div>
+                      <div className="employee-id-card-copy">
+                        <strong>{selectedEmployee.name || selectedEmployee.id}</strong>
+                        <span>{selectedEmployee.title || selectedEmployee.agentType || '-'}</span>
+                        <em>{selectedEmployee.teamName || '未分组团队'} / {employeeStatusLabel(selectedEmployee.status)}</em>
+                      </div>
+                    </section>
                     <dl className="employee-basic-grid">
                       <div><dt>工号</dt><dd>{selectedEmployee.id}</dd></div>
                       <div><dt>岗位</dt><dd>{selectedEmployee.title || selectedEmployee.agentType || '-'}</dd></div>

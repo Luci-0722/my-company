@@ -1836,7 +1836,10 @@ function App() {
 
   const employeeManagementPanel = page === 'employees' && (
     <EmployeeManagementPanel
-      onClose={() => setPage('chat')}
+      onClose={() => {
+        setPage('chat');
+        setSessionView('office');
+      }}
       initialTab={employeePanelInitialTab}
       selectedConversationId={activeId || ''}
       selectedAgentId={agentSelectValue}
