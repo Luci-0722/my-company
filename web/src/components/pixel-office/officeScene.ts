@@ -1116,7 +1116,6 @@ export class OfficeScene extends Phaser.Scene {
   private doorNavigatorOpen = false;
   private employeeInteractionCooldown = new Map<string, number>();
   private dialogueTargetAgentId: string | null = null;
-  private dialogueTargetMarker?: Phaser.GameObjects.Container;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -1201,7 +1200,6 @@ export class OfficeScene extends Phaser.Scene {
     this.updateOfficeDoorProximity();
     this.updateEmployeeProximity(time);
     this.updateDialogueTarget();
-    this.updateDialogueTargetMarker(time);
     this.handleDialogueEnterKey();
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
@@ -1743,7 +1741,6 @@ export class OfficeScene extends Phaser.Scene {
     );
     const nextAgentId = target?.id ?? null;
     if (nextAgentId === this.dialogueTargetAgentId) return;
-    this.clearDialogueTargetMarker();
     this.dialogueTargetAgentId = nextAgentId;
     this.onDialogueTargetChange(nextAgentId);
   }
@@ -1755,41 +1752,6 @@ export class OfficeScene extends Phaser.Scene {
     this.onSelectAgent(this.dialogueTargetAgentId);
     this.onInspectAgent(this.dialogueTargetAgentId);
     this.onOpenDialogueInput(this.dialogueTargetAgentId);
-  }
-
-  private clearDialogueTargetMarker() {
-    this.dialogueTargetMarker?.destroy();
-    this.dialogueTargetMarker = undefined;
-  }
-
-  private updateDialogueTargetMarker(time: number) {
-    const actor = this.dialogueTargetAgentId
-      ? this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId)
-      : null;
-    if (!actor) {
-      this.clearDialogueTargetMarker();
-      return;
-    }
-    if (!this.dialogueTargetMarker) {
-      this.dialogueTargetMarker = this.drawDialogueTargetMarker(actor);
-    }
-    this.dialogueTargetMarker.x = 0;
-    this.dialogueTargetMarker.y = 0;
-    this.dialogueTargetMarker.setAlpha(0.82 + Math.sin(time / 180) * 0.1);
-  }
-
-  private drawDialogueTargetMarker(actor: AgentActor) {
-    const root = this.add.container(0, 0);
-    const graphics = this.add.graphics();
-    graphics.lineStyle(4, 0xf0b446, 0.92);
-    graphics.strokeRoundedRect(-82, -130, 164, 156, 4);
-    graphics.lineStyle(2, 0xfffbf2, 0.72);
-    graphics.strokeRoundedRect(-88, -136, 176, 168, 4);
-    root.add(graphics);
-    addLabel(this, root, '回车对话', -46, -166, 13, '#fff6df');
-    root.setDepth(80);
-    actor.root.add(root);
-    return root;
   }
 
   private proximityLineForActor(actor: AgentActor) {
