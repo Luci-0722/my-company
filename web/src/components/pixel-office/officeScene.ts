@@ -74,6 +74,7 @@ export type AgentActor = {
   targetAmenity?: OfficeAmenityVisitTarget;
   visualKey: string;
   nextThinkingBubbleAt: number;
+  lastThinkingBubbleText: string;
   nextEducateAt: number;
 };
 
@@ -1969,6 +1970,8 @@ export class OfficeScene extends Phaser.Scene {
     if (!actor.datum.thinking || actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
+    if (actor.datum.thinking === actor.lastThinkingBubbleText) return;
+    actor.lastThinkingBubbleText = actor.datum.thinking;
     this.showActorSelfTalk(actor, actor.datum.thinking);
   }
 
@@ -2713,6 +2716,7 @@ export class OfficeScene extends Phaser.Scene {
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
+      lastThinkingBubbleText: '',
       nextEducateAt: 0,
     };
     this.applyDeskPosture(actor, index);
