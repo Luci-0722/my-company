@@ -488,11 +488,55 @@
 }
 
 .employee-chat-panel .composer {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   border: 2px solid #caa96f;
   border-radius: 4px;
   background: #f4dfba;
-  min-height: 118px;
-  max-height: 170px;
+  overflow: visible;
+  padding: 8px 10px 10px;
+}
+
+.employee-chat-panel .composer-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-width: 3px;
+  padding: 6px 8px;
+}
+
+.employee-chat-panel .composer textarea {
+  min-height: 42px;
+  max-height: 92px;
+  padding: 6px 8px 2px;
+}
+
+.employee-chat-panel .composer-toolbar {
+  min-height: 36px;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.employee-chat-panel .composer button,
+.employee-chat-panel button.composer-add-image,
+.employee-chat-panel button.composer-send,
+.employee-chat-panel button.composer-stop {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+
+.employee-chat-panel .composer .composer-permission-trigger {
+  width: auto;
+  min-width: 132px;
+  padding: 0 10px;
+}
+
+.employee-chat-panel .context-usage-trigger {
+  min-height: 36px;
 }
 
 .employee-basic-grid {
