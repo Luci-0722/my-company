@@ -96,9 +96,10 @@ export function PixelOfficeScene({
     () => officeAgentsWithAssistantFollower(conversation, ownerProfile, assistantFollower),
     [assistantFollower, conversation, ownerProfile],
   );
+  const officeSelectedAgentId = inspectedAgentId || dialogueInputAgentId || dialogueTargetAgentId || '';
   const data = useMemo(
-    () => buildAgentData(agents, officeKind, items, runningRunByAgent, inspectedAgentId || '', contextUsage, agentContextUsage),
-    [agentContextUsage, agents, contextUsage, inspectedAgentId, items, officeKind, runningRunByAgent],
+    () => buildAgentData(agents, officeKind, items, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage),
+    [agentContextUsage, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
@@ -111,7 +112,7 @@ export function PixelOfficeScene({
   const chatWorkstationSrc = chatDatum
     ? WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS[`${chatAppearance}-idle`]
     : WORKSTATION_ASSETS.empty;
-  const detailDatum = inspectedDatum;
+  const detailDatum = dialogueTargetDatum || inspectedDatum;
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const companyDirectoryGroups = useMemo(() => buildCompanyDirectoryGroups(conversations), [conversations]);
@@ -217,6 +218,10 @@ export function PixelOfficeScene({
 
   useEffect(() => {
     if (!dialogueInputAgentId) return;
+    if (dialogueTargetAgentId !== dialogueInputAgentId) {
+      closeOfficeDialogueInput();
+      return;
+    }
     const focusInput = () => dialogueInputRef.current?.focus({ preventScroll: true });
     focusInput();
     const frameId = window.requestAnimationFrame(focusInput);
@@ -232,7 +237,7 @@ export function PixelOfficeScene({
       window.clearTimeout(timeoutId);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [dialogueInputAgentId]);
+  }, [dialogueInputAgentId, dialogueTargetAgentId]);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));

@@ -1765,7 +1765,6 @@ export class OfficeScene extends Phaser.Scene {
     if (isTextEditingElement(document.activeElement)) return;
     if (!this.dialogueTargetAgentId) return;
     this.onSelectAgent(this.dialogueTargetAgentId);
-    this.onInspectAgent(this.dialogueTargetAgentId);
     this.onOpenDialogueInput(this.dialogueTargetAgentId);
   }
 
