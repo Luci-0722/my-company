@@ -625,7 +625,7 @@
   border-radius: 4px;
   background: #f4dfba;
   overflow: hidden;
-  padding: 0;
+  padding: 0 8px 8px 0;
 }
 
 .employee-chat-panel .composer-input {
