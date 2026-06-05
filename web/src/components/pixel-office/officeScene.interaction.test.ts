@@ -38,6 +38,26 @@ if (latestAgentSpeech(speechItems, 'agent-a') !== '员工自己的回复') {
   throw new Error('员工气泡不应复读 user 消息');
 }
 
+const echoedUserSpeechItems: TimelineItem[] = [
+  { id: 'user', kind: 'message', role: 'user', content: '看看最近有啥新闻', agentId: 'agent-a' },
+  { id: 'echo', kind: 'message', role: 'assistant', content: '看看最近有啥新闻', agentId: 'agent-a' },
+];
+
+if (latestAgentSpeech(echoedUserSpeechItems, 'agent-a') !== '') {
+  throw new Error('员工气泡不应显示与最近 user 输入相同的 assistant 内容');
+}
+
+const assistantContentItems: TimelineItem[] = [
+  { id: 'older', kind: 'message', role: 'assistant', content: '旧回复', agentId: 'agent-a' },
+  { id: 'user', kind: 'message', role: 'user', content: '新任务', agentId: 'agent-a' },
+  { id: 'echo', kind: 'message', role: 'assistant', content: '新任务', agentId: 'agent-a' },
+  { id: 'answer', kind: 'message', role: 'assistant', content: '新的员工回复', agentId: 'agent-a' },
+];
+
+if (latestAgentSpeech(assistantContentItems, 'agent-a') !== '新的员工回复') {
+  throw new Error('员工气泡应跳过 user 回声并继续选择最新 assistant 内容');
+}
+
 const spoken = new Map<string, Set<string>>();
 markBubbleTextSpoken(spoken, 'agent-a', '员工自己的回复');
 if (shouldBubbleTextSpeak(spoken, 'agent-a', '员工自己的回复')) {

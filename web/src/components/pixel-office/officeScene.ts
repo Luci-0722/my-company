@@ -421,36 +421,56 @@ export function compactRecentText(value: string, maxLength = 36) {
   return `...${singleLine.slice(Math.max(0, singleLine.length - maxLength + 3))}`;
 }
 
+export function bubbleTextKey(value: string) {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function recentUserMessageKeys(items: TimelineItem[], agentId: string) {
+  return new Set([...items]
+    .reverse()
+    .flatMap((item) => (
+      item.kind === 'message' && item.role === 'user' && (!item.agentId || item.agentId === agentId)
+        ? [bubbleTextKey(item.content)]
+        : []
+    ))
+    .slice(0, 8)
+    .filter(Boolean));
+}
+
 export function latestAgentThinking(items: TimelineItem[], agentId: string) {
+  const userKeys = recentUserMessageKeys(items, agentId);
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
     && item.role === 'assistant'
     && item.agentId === agentId
     && Boolean(item.thinkingContent?.trim())
+    && !userKeys.has(bubbleTextKey(item.thinkingContent || ''))
   ));
   if (!latest || latest.kind !== 'message') return '';
   return compactRecentText(latest.thinkingContent || '', 42);
 }
 
 export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
+  const userKeys = recentUserMessageKeys(items, agentId);
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
     && item.role === 'assistant'
     && item.agentId === agentId
     && Boolean(item.content?.trim())
     && !item.showingThinking
+    && !userKeys.has(bubbleTextKey(item.content))
   ));
   if (!latest || latest.kind !== 'message') return '';
   return compactText(latest.content || '', 48);
 }
 
 export function shouldBubbleTextSpeak(spokenTexts: Map<string, Set<string>>, agentId: string, text: string) {
-  const normalized = text.replace(/\s+/g, ' ').trim();
+  const normalized = bubbleTextKey(text);
   return Boolean(normalized) && !spokenTexts.get(agentId)?.has(normalized);
 }
 
 export function markBubbleTextSpoken(spokenTexts: Map<string, Set<string>>, agentId: string, text: string) {
-  const normalized = text.replace(/\s+/g, ' ').trim();
+  const normalized = bubbleTextKey(text);
   if (!normalized) return;
   const current = spokenTexts.get(agentId) ?? new Set<string>();
   current.add(normalized);
@@ -2052,6 +2072,10 @@ export class OfficeScene extends Phaser.Scene {
     if (actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
+    if (actor.actionBubble && time < actor.actionUntil) {
+      actor.nextThinkingBubbleAt = Math.max(actor.nextThinkingBubbleAt, actor.actionUntil);
+      return;
+    }
     if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) {
       actor.lastThinkingBubbleText = actor.datum.thinking;
       actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
@@ -2094,6 +2118,9 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionTweens.forEach((tween) => tween.stop());
     actor.actionTweens = [];
     actor.actionRoot?.destroy();
+    if (actor.actionBubble) {
+      this.tweens.killTweensOf(actor.actionBubble);
+    }
     actor.actionBubble?.destroy();
     actor.actionRoot = undefined;
     actor.actionBubble = undefined;
@@ -2175,12 +2202,16 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
-    actor.actionBubble?.destroy();
+    if (actor.actionBubble) {
+      this.tweens.killTweensOf(actor.actionBubble);
+      actor.actionBubble.destroy();
+    }
     actor.actionBubble = undefined;
     markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
     const displayDuration = bubbleDisplayDuration(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
+    actor.actionUntil = Math.max(actor.actionUntil, this.time.now + displayDuration);
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
       alpha: { from: 0, to: 1 },
