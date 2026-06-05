@@ -15,6 +15,7 @@ export type AgentOfficeDatum = {
   isUser: boolean;
   status: AgentOfficeStatus;
   work: string;
+  thinking: string;
   activityCount: number;
   tokenText: string;
   mood: string;
@@ -72,6 +73,7 @@ export type AgentActor = {
   nextActionAt: number;
   targetAmenity?: OfficeAmenityVisitTarget;
   visualKey: string;
+  lastThinkingBubbleText: string;
 };
 
 export type OfficePosition = {
@@ -401,6 +403,17 @@ export function compactText(value: string, maxLength = 36) {
   return singleLine.length > maxLength ? `${singleLine.slice(0, maxLength)}...` : singleLine;
 }
 
+export function latestAgentThinking(items: TimelineItem[], agentId: string) {
+  const latest = [...items].reverse().find((item) => (
+    item.kind === 'message'
+    && item.role === 'assistant'
+    && item.agentId === agentId
+    && Boolean(item.thinkingContent?.trim())
+  ));
+  if (!latest || latest.kind !== 'message') return '';
+  return compactText(latest.thinkingContent || '', 42);
+}
+
 export function fitBubbleText(value: string, maxLength: number) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLength) return singleLine;
@@ -627,6 +640,7 @@ export function buildAgentData(
       isUser: isOfficeUserAgent(agent),
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
+      thinking: latestAgentThinking(items, agent.id),
       activityCount: agentItems.length,
       tokenText,
       mood,
@@ -1205,6 +1219,7 @@ export class OfficeScene extends Phaser.Scene {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
       this.updateActorIdleAction(actor, time);
+      this.updateActorThinkingBubble(actor);
       const characterPose = this.actorCharacterPose(actor);
       this.applyActorCharacterPose(actor, characterPose);
       actor.effectPixels.forEach((pixel, pixelIndex) => {
@@ -1755,6 +1770,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private proximityLineForActor(actor: AgentActor) {
+    if (actor.datum.thinking) return actor.datum.thinking;
     if (actor.datum.status === 'running') return '我正在处理这个任务';
     if (actor.datum.status === 'working') return '这块我再核一下';
     if (actor.datum.status === 'selected') return '等你下一步安排';
@@ -1893,6 +1909,13 @@ export class OfficeScene extends Phaser.Scene {
     } else {
       this.playKeyboardTapAction(actor);
     }
+  }
+
+  private updateActorThinkingBubble(actor: AgentActor) {
+    if (!actor.datum.thinking || actor.datum.isUser) return;
+    if (actor.datum.thinking === actor.lastThinkingBubbleText) return;
+    actor.lastThinkingBubbleText = actor.datum.thinking;
+    this.showActorSelfTalk(actor, actor.datum.thinking);
   }
 
   private pickIdleAction(actor: AgentActor): IdleAction {
@@ -2633,6 +2656,7 @@ export class OfficeScene extends Phaser.Scene {
       actionUntil: 0,
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
+      lastThinkingBubbleText: '',
     };
     this.applyDeskPosture(actor, index);
     this.applyActorDepth(actor);

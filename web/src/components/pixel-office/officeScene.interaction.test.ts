@@ -1,4 +1,5 @@
-import { describeDialogueTarget, isDialogueActorLocked } from './officeScene';
+import { describeDialogueTarget, isDialogueActorLocked, latestAgentThinking } from './officeScene';
+import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
 const nearbyEmployee = { id: 'agent-a', x: 150, y: 100, isUser: false };
@@ -16,4 +17,14 @@ if (!isDialogueActorLocked(nearbyEmployee.id, nearbyEmployee.id)) {
 
 if (describeDialogueTarget(user, [fartherEmployee], 80) !== null) {
   throw new Error('距离过远时不应保留对话对象');
+}
+
+const thinkingItems: TimelineItem[] = [
+  { id: 'older', kind: 'message', role: 'assistant', content: '', agentId: 'agent-a', thinkingContent: '先看输入', showingThinking: true },
+  { id: 'other-agent', kind: 'message', role: 'assistant', content: '', agentId: 'agent-b', thinkingContent: '另一个人的思考', showingThinking: true },
+  { id: 'latest', kind: 'message', role: 'assistant', content: '', agentId: 'agent-a', thinkingContent: '我正在比较几个方案，然后收敛到最小修改', showingThinking: true },
+];
+
+if (latestAgentThinking(thinkingItems, 'agent-a') !== '我正在比较几个方案，然后收敛到最小修改') {
+  throw new Error('员工气泡应读取该员工最新 assistant 思考过程');
 }
