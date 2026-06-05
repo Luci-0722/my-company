@@ -795,8 +795,6 @@ export function EmployeeManagementPanel({
                       <div><dt>岗位</dt><dd>{selectedEmployee.title || selectedEmployee.agentType || '-'}</dd></div>
                       <div><dt>Role</dt><dd>{employeeRoleLabel(selectedEmployee.role)}</dd></div>
                       <div><dt>团队</dt><dd>{selectedEmployee.teamName || '-'}<span>{selectedEmployee.teamId || '-'}</span></dd></div>
-                      <div><dt>会话</dt><dd>{selectedEmployee.conversationId || '-'}</dd></div>
-                      <div><dt>Participant</dt><dd>{selectedEmployee.participantId || '-'}</dd></div>
                       <div><dt>状态</dt><dd>{employeeStatusLabel(selectedEmployee.status)}</dd></div>
                     </dl>
                     <section className="employee-model-inline">
