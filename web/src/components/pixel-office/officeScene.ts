@@ -74,6 +74,7 @@ export type AgentActor = {
   targetAmenity?: OfficeAmenityVisitTarget;
   visualKey: string;
   nextThinkingBubbleAt: number;
+  nextEducateAt: number;
 };
 
 export type OfficePosition = {
@@ -1779,29 +1780,31 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private handleEducateKey() {
-    if (!this.educateKey || !Phaser.Input.Keyboard.JustDown(this.educateKey)) return;
+    if (!this.educateKey?.isDown) return;
     if (isTextEditingElement(document.activeElement)) return;
     if (!this.dialogueTargetAgentId) return;
     const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
     if (!actor || actor.datum.isUser || actor.dragging) return;
+    if (this.time.now < actor.nextEducateAt) return;
+    actor.nextEducateAt = this.time.now + 150;
     this.playEducateActor(actor);
   }
 
   private playEducateActor(actor: AgentActor) {
     this.stopActorMotion(actor);
     this.showActorSelfTalk(actor, '收到，我马上改');
+    this.tweens.killTweensOf(actor.root);
     const startX = actor.root.x;
     const startY = actor.root.y;
     this.tweens.add({
       targets: actor.root,
-      x: {
-        from: startX - 8,
-        to: startX + 8,
-      },
-      duration: 46,
-      repeat: 5,
+      x: startX + 24,
+      scaleX: 1.08,
+      scaleY: 0.94,
+      duration: 34,
+      repeat: 7,
       yoyo: true,
-      ease: 'Sine.easeInOut',
+      ease: 'Stepped',
       onUpdate: () => {
         actor.baseY = actor.root.y;
         actor.deskRoot.x = actor.root.x;
@@ -1810,6 +1813,7 @@ export class OfficeScene extends Phaser.Scene {
       onComplete: () => {
         actor.root.x = startX;
         actor.root.y = startY;
+        actor.root.setScale(1);
         actor.baseY = startY;
         actor.deskRoot.x = actor.homePosition.x;
         actor.deskRoot.y = actor.homePosition.y;
@@ -2709,6 +2713,7 @@ export class OfficeScene extends Phaser.Scene {
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
+      nextEducateAt: 0,
     };
     this.applyDeskPosture(actor, index);
     this.applyActorDepth(actor);
