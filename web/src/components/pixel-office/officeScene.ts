@@ -75,6 +75,7 @@ export type AgentActor = {
   visualKey: string;
   nextThinkingBubbleAt: number;
   lastThinkingBubbleText: string;
+  nextThinkingFallbackAt: number;
   nextEducateAt: number;
 };
 
@@ -1825,7 +1826,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private proximityLineForActor(actor: AgentActor) {
-    if (actor.datum.thinking) return actor.datum.thinking;
+    if (actor.datum.thinking && actor.datum.thinking !== actor.lastThinkingBubbleText) return actor.datum.thinking;
     if (actor.datum.status === 'running') return '我正在处理这个任务';
     if (actor.datum.status === 'working') return '这块我再核一下';
     if (actor.datum.status === 'selected') return '等你下一步安排';
@@ -1970,8 +1971,15 @@ export class OfficeScene extends Phaser.Scene {
     if (!actor.datum.thinking || actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
-    if (actor.datum.thinking === actor.lastThinkingBubbleText) return;
+    if (actor.datum.thinking === actor.lastThinkingBubbleText) {
+      if (actor.datum.status === 'idle' && time >= actor.nextThinkingFallbackAt) {
+        actor.nextThinkingFallbackAt = time + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
+        this.showActorSelfTalk(actor);
+      }
+      return;
+    }
     actor.lastThinkingBubbleText = actor.datum.thinking;
+    actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
     this.showActorSelfTalk(actor, actor.datum.thinking);
   }
 
@@ -2717,6 +2725,7 @@ export class OfficeScene extends Phaser.Scene {
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
       lastThinkingBubbleText: '',
+      nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       nextEducateAt: 0,
     };
     this.applyDeskPosture(actor, index);
