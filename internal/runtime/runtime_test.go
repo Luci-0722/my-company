@@ -69,6 +69,55 @@ func TestRunCompletesTextResponse(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunFailureUsesFriendlyMessageForModelContentRisk(t *testing.T) {
+	ctx := context.Background()
+	memStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, memStore)
+
+	runtime := Runtime{
+		LLM:    streamErrorClient{err: fmt.Errorf(`openai request failed: status=400 body={"error":{"message":"Content Exists Risk","type":"invalid_request_error","code":"invalid_request_error"}}`)},
+		Store:  memStore,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err == nil {
+		t.Fatal("Run() expected error")
+	}
+	if run.Status != domain.RunFailed {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunFailed)
+	}
+	want := "模型服务拒绝了本次请求。请调整输入内容、减少粘贴的日志，或切换其他模型后重试。"
+	if run.Error != want {
+		t.Fatalf("run.Error = %q, want %q", run.Error, want)
+	}
+	if strings.Contains(run.Error, "Content Exists Risk") || strings.Contains(run.Error, "openai request failed") {
+		t.Fatalf("run.Error should not expose upstream details: %q", run.Error)
+	}
+
+	events := bus.Events()
+	if len(events) == 0 {
+		t.Fatal("expected events")
+	}
+	last := events[len(events)-1]
+	if last.Type != domain.EventRunFailed {
+		t.Fatalf("last event = %s, want %s", last.Type, domain.EventRunFailed)
+	}
+	payload, ok := last.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("payload = %#v", last.Payload)
+	}
+	got, _ := payload["error"].(string)
+	if got != want {
+		t.Fatalf("run.failed error = %q, want %q", got, want)
+	}
+}
+
 func TestRunDeliversAssistantOutbound(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -2069,6 +2118,14 @@ type scriptedClient struct {
 
 type captureClient struct {
 	requests []llm.Request
+}
+
+type streamErrorClient struct {
+	err error
+}
+
+func (c streamErrorClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return nil, c.err
 }
 
 func (c *captureClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {

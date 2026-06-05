@@ -40,6 +40,8 @@ type Limits struct {
 
 const defaultMaxModelRetries = 2
 
+const modelContentRejectedMessage = "模型服务拒绝了本次请求。请调整输入内容、减少粘贴的日志，或切换其他模型后重试。"
+
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
 	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
@@ -1066,9 +1068,10 @@ func (r *Runtime) setRunStatus(ctx context.Context, state *domain.AgentState, st
 
 func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause error) error {
 	now := time.Now().UTC()
+	userMessage := userFacingRunError(cause)
 	state.Run.Status = domain.RunFailed
 	state.Run.FinishedAt = now
-	state.Run.Error = cause.Error()
+	state.Run.Error = userMessage
 	if r.Store != nil {
 		if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
 			return err
@@ -1083,12 +1086,36 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 		logging.ErrorAttr(cause),
 	)
 	if err := r.publish(ctx, domain.EventRunFailed, state.Run.ID, map[string]any{
-		"error": cause.Error(),
+		"error": userMessage,
 	}); err != nil {
 		return err
 	}
 	r.finishRunContext(ctx, state)
 	return cause
+}
+
+func userFacingRunError(cause error) string {
+	if cause == nil {
+		return "运行失败，请稍后重试。"
+	}
+	text := strings.TrimSpace(cause.Error())
+	if text == "" {
+		return "运行失败，请稍后重试。"
+	}
+	if isModelContentRejectedError(text) {
+		return modelContentRejectedMessage
+	}
+	return text
+}
+
+func isModelContentRejectedError(text string) bool {
+	lowered := strings.ToLower(text)
+	return strings.Contains(lowered, "content exists risk") ||
+		strings.Contains(lowered, "content existsrisk") ||
+		strings.Contains(lowered, "content_filter") ||
+		strings.Contains(lowered, "content filter") ||
+		strings.Contains(lowered, "moderation") ||
+		strings.Contains(lowered, "safety")
 }
 
 func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause error) error {
