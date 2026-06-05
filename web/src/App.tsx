@@ -149,7 +149,7 @@ function appTeamName(conversation: Conversation | null | undefined) {
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
   if (preferredId === GROUP_CHAT_ID) {
-    return agents[0]?.id || '';
+    return GROUP_CHAT_ID;
   }
   if (agents.some((agent) => agent.id === preferredId)) {
     return preferredId;
