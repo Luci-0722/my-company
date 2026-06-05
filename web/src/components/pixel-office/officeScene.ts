@@ -73,7 +73,7 @@ export type AgentActor = {
   nextActionAt: number;
   targetAmenity?: OfficeAmenityVisitTarget;
   visualKey: string;
-  lastThinkingBubbleText: string;
+  nextThinkingBubbleAt: number;
 };
 
 export type OfficePosition = {
@@ -403,6 +403,12 @@ export function compactText(value: string, maxLength = 36) {
   return singleLine.length > maxLength ? `${singleLine.slice(0, maxLength)}...` : singleLine;
 }
 
+export function compactRecentText(value: string, maxLength = 36) {
+  const singleLine = value.replace(/\s+/g, ' ').trim();
+  if (singleLine.length <= maxLength) return singleLine;
+  return `...${singleLine.slice(Math.max(0, singleLine.length - maxLength + 3))}`;
+}
+
 export function latestAgentThinking(items: TimelineItem[], agentId: string) {
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
@@ -411,7 +417,7 @@ export function latestAgentThinking(items: TimelineItem[], agentId: string) {
     && Boolean(item.thinkingContent?.trim())
   ));
   if (!latest || latest.kind !== 'message') return '';
-  return compactText(latest.thinkingContent || '', 42);
+  return compactRecentText(latest.thinkingContent || '', 42);
 }
 
 export function fitBubbleText(value: string, maxLength: number) {
@@ -1223,7 +1229,7 @@ export class OfficeScene extends Phaser.Scene {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
       this.updateActorIdleAction(actor, time);
-      this.updateActorThinkingBubble(actor);
+      this.updateActorThinkingBubble(actor, time);
       const characterPose = this.actorCharacterPose(actor);
       this.applyActorCharacterPose(actor, characterPose);
       actor.effectPixels.forEach((pixel, pixelIndex) => {
@@ -1955,10 +1961,10 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
-  private updateActorThinkingBubble(actor: AgentActor) {
+  private updateActorThinkingBubble(actor: AgentActor, time: number) {
     if (!actor.datum.thinking || actor.datum.isUser) return;
-    if (actor.datum.thinking === actor.lastThinkingBubbleText) return;
-    actor.lastThinkingBubbleText = actor.datum.thinking;
+    if (time < actor.nextThinkingBubbleAt) return;
+    actor.nextThinkingBubbleAt = time + 1000;
     this.showActorSelfTalk(actor, actor.datum.thinking);
   }
 
@@ -2058,6 +2064,8 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
+    actor.actionBubble?.destroy();
+    actor.actionBubble = undefined;
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
     this.trackActorActionTween(actor, this.tweens.add({
@@ -2700,7 +2708,7 @@ export class OfficeScene extends Phaser.Scene {
       actionUntil: 0,
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
-      lastThinkingBubbleText: '',
+      nextThinkingBubbleAt: this.time.now + index * 160,
     };
     this.applyDeskPosture(actor, index);
     this.applyActorDepth(actor);
