@@ -80,6 +80,8 @@ export type AgentActor = {
   nextThinkingFallbackAt: number;
   educatePresses: number[];
   educateCooldownUntil: number;
+  educateShakeUntil: number;
+  nextEducateCooldownPromptAt: number;
 };
 
 export type OfficePosition = {
@@ -230,6 +232,8 @@ export const BUBBLE_MAX_DISPLAY_MS = 8200;
 export const EDUCATE_PRESS_WINDOW_MS = 1400;
 export const EDUCATE_PRESS_LIMIT = 3;
 export const EDUCATE_COOLDOWN_MS = 4200;
+export const EDUCATE_COOLDOWN_PROMPT_MS = 1200;
+export const EDUCATE_SHAKE_LOCK_MS = 380;
 export const EDUCATE_COOLDOWN_TEXT = '我知道错了，别教育了，休息一会吧';
 export const IDLE_ACTION_TEXT_CHANCE = 18;
 export const ACTOR_DEPTH_BASE = 100;
@@ -1869,8 +1873,12 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.dialogueTargetAgentId) return;
     const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
     if (!actor || actor.datum.isUser || actor.dragging) return;
+    if (this.time.now < actor.educateShakeUntil) return;
     if (this.time.now < actor.educateCooldownUntil) {
-      this.showActorSelfTalk(actor, EDUCATE_COOLDOWN_TEXT);
+      if (this.time.now >= actor.nextEducateCooldownPromptAt) {
+        actor.nextEducateCooldownPromptAt = this.time.now + EDUCATE_COOLDOWN_PROMPT_MS;
+        this.showActorSelfTalk(actor, EDUCATE_COOLDOWN_TEXT);
+      }
       return;
     }
     actor.educatePresses = actor.educatePresses
@@ -1878,6 +1886,7 @@ export class OfficeScene extends Phaser.Scene {
       .concat(this.time.now);
     if (educateReactionForPress(actor.educatePresses, this.time.now) === 'cooldown') {
       actor.educateCooldownUntil = this.time.now + EDUCATE_COOLDOWN_MS;
+      actor.nextEducateCooldownPromptAt = this.time.now + EDUCATE_COOLDOWN_PROMPT_MS;
       actor.educatePresses = [];
       this.tweens.killTweensOf(actor.root);
       actor.root.setScale(1);
@@ -1891,6 +1900,7 @@ export class OfficeScene extends Phaser.Scene {
     this.stopActorMotion(actor);
     this.showActorSelfTalk(actor, '收到，我马上改');
     this.tweens.killTweensOf(actor.root);
+    actor.educateShakeUntil = this.time.now + EDUCATE_SHAKE_LOCK_MS;
     const startX = actor.root.x;
     const startY = actor.root.y;
     this.tweens.add({
@@ -1916,6 +1926,7 @@ export class OfficeScene extends Phaser.Scene {
         actor.deskRoot.y = actor.homePosition.y;
         this.applyDeskPosture(actor, this.actorIndex(actor));
         this.applyActorDepth(actor);
+        actor.educateShakeUntil = 0;
       },
     });
   }
@@ -2872,6 +2883,8 @@ export class OfficeScene extends Phaser.Scene {
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       educatePresses: [],
       educateCooldownUntil: 0,
+      educateShakeUntil: 0,
+      nextEducateCooldownPromptAt: 0,
     };
     this.applyDeskPosture(actor, index);
     this.applyActorDepth(actor);
