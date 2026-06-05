@@ -1,4 +1,4 @@
-import { describeDialogueTarget, isDialogueActorLocked, latestAgentThinking } from './officeScene';
+import { describeDialogueTarget, isDialogueActorLocked, latestAgentThinking, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -27,4 +27,12 @@ const thinkingItems: TimelineItem[] = [
 
 if (latestAgentThinking(thinkingItems, 'agent-a') !== '我正在比较几个方案，然后收敛到最小修改') {
   throw new Error('员工气泡应读取该员工最新 assistant 思考过程');
+}
+
+if (shouldClearBlockedIdleAction(undefined, false)) {
+  throw new Error('非 idle 员工没有 idle 动作时不应每帧清掉气泡');
+}
+
+if (!shouldClearBlockedIdleAction('self-talk', false)) {
+  throw new Error('非 idle 员工仍应清理正在播放的 idle 动作');
 }

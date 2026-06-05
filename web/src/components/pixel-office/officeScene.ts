@@ -553,6 +553,10 @@ export function canAgentIdleAct(datum: AgentOfficeDatum) {
   return !datum.isUser && datum.status === 'idle' && datum.mood !== '打瞌睡';
 }
 
+export function shouldClearBlockedIdleAction(actionMode: IdleAction | undefined, hasActionRoot: boolean) {
+  return Boolean(actionMode || hasActionRoot);
+}
+
 export function isExecutiveAssistantDatum(datum: AgentOfficeDatum) {
   return datum.officeKind === 'company' && !datum.isUser;
 }
@@ -1937,7 +1941,9 @@ export class OfficeScene extends Phaser.Scene {
 
   private updateActorIdleAction(actor: AgentActor, time: number) {
     if (!canAgentIdleAct(actor.datum) || actor.motionMode === 'returning' || actor.dragging) {
-      this.clearActorIdleAction(actor);
+      if (shouldClearBlockedIdleAction(actor.actionMode, Boolean(actor.actionRoot))) {
+        this.clearActorIdleAction(actor);
+      }
       actor.nextActionAt = this.nextIdleActionTime();
       return;
     }
