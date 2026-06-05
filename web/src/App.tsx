@@ -764,6 +764,7 @@ function App() {
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
+  const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
   const [scrollToBottomKey, setScrollToBottomKey] = useState(0);
@@ -1769,6 +1770,7 @@ function App() {
   }
 
   function openEmployeeManagement() {
+    setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setEmployeePanelInitialTab('basic');
     setPage('employees');
     markNoticeTargetRead({
@@ -1778,6 +1780,7 @@ function App() {
   }
 
   function openCompanyMembersChat() {
+    setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setCompanyChatOpen(false);
     setEmployeePanelInitialTab('chat');
     setPage('employees');
@@ -1837,8 +1840,13 @@ function App() {
   const employeeManagementPanel = page === 'employees' && (
     <EmployeeManagementPanel
       onClose={() => {
+        const target = employeePanelReturnTarget;
         setPage('chat');
         setSessionView('office');
+        setEmployeePanelReturnTarget(null);
+        if (target?.conversationId) {
+          selectConversation(target.conversationId, target.agentId);
+        }
       }}
       initialTab={employeePanelInitialTab}
       selectedConversationId={activeId || ''}
