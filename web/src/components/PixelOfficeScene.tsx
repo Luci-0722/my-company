@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
 import type { TeamHomeTab } from './TeamHome';
 import {
@@ -68,6 +68,7 @@ export function PixelOfficeScene({
   onOpenConsoleTab,
   onOpenEmployeeManagement,
   onOpenCompanyManagement,
+  onSubmitToAgent,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
@@ -79,6 +80,11 @@ export function PixelOfficeScene({
   const [officeNavigatorOpen, setOfficeNavigatorOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
+  const [dialogueTargetAgentId, setDialogueTargetAgentId] = useState<string | null>(null);
+  const [dialogueInputAgentId, setDialogueInputAgentId] = useState<string | null>(null);
+  const [dialogueText, setDialogueText] = useState('');
+  const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
+  const [dialogueError, setDialogueError] = useState('');
   const [expandedCompanyDirectoryKeys, setExpandedCompanyDirectoryKeys] = useState<Set<string>>(() => new Set());
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
@@ -97,6 +103,8 @@ export function PixelOfficeScene({
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
+  const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
+  const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
   const chatAppearance = chatDatum ? agentAppearance(chatDatum.agent, chatDatumIndex) : '';
   const chatWorkstationKey = chatDatum ? `${chatAppearance}-${workstationState(chatDatum)}` : '';
@@ -197,12 +205,21 @@ export function PixelOfficeScene({
     });
   }, [conversation?.id]);
   const handleSceneReady = useCallback(() => setSceneReady(true), []);
+  const handleOpenDialogueInput = useCallback((agentId: string) => {
+    setDialogueInputAgentId(agentId);
+    setDialogueError('');
+    window.setTimeout(() => dialogueInputRef.current?.focus(), 0);
+  }, []);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));
     setHoveredAgentId(null);
     setInspectedAgentId(null);
     setChatAgentId(null);
+    setDialogueTargetAgentId(null);
+    setDialogueInputAgentId(null);
+    setDialogueText('');
+    setDialogueError('');
     setChatOpen(false);
     setOfficeNavigatorOpen(false);
     setTaskBoardOpen(false);
@@ -234,6 +251,38 @@ export function PixelOfficeScene({
     if (companyOfficeConversation) {
       onSelectConversation(companyOfficeConversation.id);
     }
+  }
+
+  async function submitOfficeDialogue() {
+    const agentId = dialogueInputAgentId || dialogueTargetAgentId;
+    const text = dialogueText.trim();
+    if (!agentId || !text || dialogueSubmitting) return;
+    setDialogueSubmitting(true);
+    setDialogueError('');
+    try {
+      await onSubmitToAgent(agentId, text, []);
+      setDialogueText('');
+      setDialogueInputAgentId(null);
+    } catch {
+      setDialogueError('消息没有发送成功，请稍后再试。');
+    } finally {
+      setDialogueSubmitting(false);
+    }
+  }
+
+  function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setDialogueInputAgentId(null);
+      setDialogueError('');
+      return;
+    }
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    if (event.shiftKey || event.altKey || event.metaKey) {
+      return;
+    }
+    event.preventDefault();
+    submitOfficeDialogue().catch(() => undefined);
   }
 
   function toggleCompanyDirectoryKey(key: string) {
@@ -316,6 +365,8 @@ export function PixelOfficeScene({
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
+      onDialogueTargetChange: setDialogueTargetAgentId,
+      onOpenDialogueInput: handleOpenDialogueInput,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
@@ -366,12 +417,14 @@ export function PixelOfficeScene({
       onSelectAgent,
       onInspectAgent: setInspectedAgentId,
       onHoverAgent: setHoveredAgentId,
+      onDialogueTargetChange: setDialogueTargetAgentId,
+      onOpenDialogueInput: handleOpenDialogueInput,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, data, handleAgentMove, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
+  }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
@@ -546,6 +599,42 @@ export function PixelOfficeScene({
             ))}
           </ul>
         </aside>
+      )}
+      {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && !companyChatOpen && (
+        <aside className="pixel-office-dialogue-hint" aria-live="polite">
+          <strong>{agentName(dialogueTargetDatum.agent)}</strong>
+          <span>按 Enter 对话</span>
+        </aside>
+      )}
+      {dialogueInputAgentId && dialogueTargetDatum && !chatOpen && !companyChatOpen && (
+        <form
+          className="pixel-office-dialogue-input"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitOfficeDialogue().catch(() => undefined);
+          }}
+        >
+          <label htmlFor="pixel-office-dialogue-text">
+            和 {agentName(dialogueTargetDatum.agent)} 说
+          </label>
+          <textarea
+            id="pixel-office-dialogue-text"
+            ref={dialogueInputRef}
+            value={dialogueText}
+            onChange={(event) => setDialogueText(event.target.value)}
+            onKeyDown={handleDialogueKeyDown}
+            placeholder="输入消息"
+            rows={2}
+            disabled={dialogueSubmitting}
+          />
+          {dialogueError && <p>{dialogueError}</p>}
+          <div>
+            <button type="button" onClick={() => setDialogueInputAgentId(null)} disabled={dialogueSubmitting}>取消</button>
+            <button type="submit" disabled={dialogueSubmitting || !dialogueText.trim()}>
+              {dialogueSubmitting ? '发送中' : '发送'}
+            </button>
+          </div>
+        </form>
       )}
       {detailDatum && (
         <aside className="pixel-office-detail" onPointerDown={(event) => event.stopPropagation()}>

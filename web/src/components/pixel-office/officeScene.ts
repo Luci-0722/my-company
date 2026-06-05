@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { Conversation, ConversationAgent, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
+import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
@@ -136,6 +136,7 @@ export type Props = {
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenEmployeeManagement: () => void;
   onOpenCompanyManagement: () => void;
+  onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[]) => Promise<void>;
 };
 
 export type OfficeScenePayload = {
@@ -150,6 +151,8 @@ export type OfficeScenePayload = {
   onSelectAgent: (agentId: string) => void;
   onInspectAgent: (agentId: string | null) => void;
   onHoverAgent: (agentId: string | null) => void;
+  onDialogueTargetChange: (agentId: string | null) => void;
+  onOpenDialogueInput: (agentId: string) => void;
   onOpenTaskBoard: () => void;
   onOpenOfficeNavigator: () => void;
   onCloseOfficeNavigator: () => void;
@@ -483,6 +486,32 @@ export function amenityVisitPosition(amenity: PlacedAmenity, catalog: OfficeAmen
 
 export function officeDistance(from: OfficePosition, to: OfficePosition) {
   return Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y);
+}
+
+export type DialogueTargetPoint = OfficePosition & {
+  id: string;
+  isUser: boolean;
+};
+
+export function describeDialogueTarget(
+  user: DialogueTargetPoint | null,
+  candidates: DialogueTargetPoint[],
+  distanceLimit: number,
+) {
+  if (!user) return null;
+  const availableCandidates = candidates
+    .filter((candidate) => !candidate.isUser && candidate.id !== user.id)
+    .map((candidate) => ({
+      id: candidate.id,
+      distance: officeDistance(user, candidate),
+    }))
+    .filter((candidate) => candidate.distance <= distanceLimit)
+    .sort((left, right) => left.distance - right.distance);
+  return availableCandidates[0] ?? null;
+}
+
+export function isDialogueActorLocked(agentId: string, dialogueAgentId: string | null) {
+  return Boolean(dialogueAgentId && agentId === dialogueAgentId);
 }
 
 export function isSameOfficePosition(from: OfficePosition, to: OfficePosition, tolerance = 3) {
@@ -1070,6 +1099,8 @@ export class OfficeScene extends Phaser.Scene {
   private onSelectAgent: (agentId: string) => void = () => undefined;
   private onInspectAgent: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
+  private onDialogueTargetChange: (agentId: string | null) => void = () => undefined;
+  private onOpenDialogueInput: (agentId: string) => void = () => undefined;
   private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
   private onOpenOfficeNavigator: () => void = () => undefined;
@@ -1080,9 +1111,12 @@ export class OfficeScene extends Phaser.Scene {
   private deskSlotGuides?: Phaser.GameObjects.Container;
   private reservedDeskSlots = new Set<string>();
   private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
+  private enterKey?: Phaser.Input.Keyboard.Key;
   private userKeyboardMoving = false;
   private doorNavigatorOpen = false;
   private employeeInteractionCooldown = new Map<string, number>();
+  private dialogueTargetAgentId: string | null = null;
+  private dialogueTargetMarker?: Phaser.GameObjects.Container;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -1106,6 +1140,8 @@ export class OfficeScene extends Phaser.Scene {
     this.onSelectAgent = payload.onSelectAgent ?? this.onSelectAgent;
     this.onInspectAgent = payload.onInspectAgent ?? this.onInspectAgent;
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
+    this.onDialogueTargetChange = payload.onDialogueTargetChange ?? this.onDialogueTargetChange;
+    this.onOpenDialogueInput = payload.onOpenDialogueInput ?? this.onOpenDialogueInput;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
     this.onOpenOfficeNavigator = payload.onOpenOfficeNavigator ?? this.onOpenOfficeNavigator;
     this.onCloseOfficeNavigator = payload.onCloseOfficeNavigator ?? this.onCloseOfficeNavigator;
@@ -1142,6 +1178,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.worldRoot.add(background);
     this.cursorKeys = this.input.keyboard?.createCursorKeys();
+    this.enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
@@ -1156,12 +1193,16 @@ export class OfficeScene extends Phaser.Scene {
 
   shutdown() {
     this.cursorKeys = undefined;
+    this.enterKey = undefined;
   }
 
   update(time: number, delta: number) {
     this.updateOfficeUserKeyboard(delta);
     this.updateOfficeDoorProximity();
     this.updateEmployeeProximity(time);
+    this.updateDialogueTarget();
+    this.updateDialogueTargetMarker(time);
+    this.handleDialogueEnterKey();
     this.actors.forEach((actor, index) => {
       if (actor.dragging) return;
       this.updateActorMotion(actor, time);
@@ -1530,6 +1571,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private startActorStroll(actor: AgentActor) {
+    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
     this.sendActorToTarget(actor, target);
@@ -1551,6 +1593,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }) {
+    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
     if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
     const distance = officeDistance(current, target.position);
@@ -1684,6 +1727,71 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
+  private updateDialogueTarget() {
+    const user = this.officeUserActor();
+    const target = describeDialogueTarget(
+      user ? { id: user.datum.agent.id, x: user.root.x, y: user.root.y, isUser: true } : null,
+      this.actors
+        .filter((actor) => !actor.dragging)
+        .map((actor) => ({
+          id: actor.datum.agent.id,
+          x: actor.root.x,
+          y: actor.root.y,
+          isUser: actor.datum.isUser,
+        })),
+      EMPLOYEE_PROXIMITY_DISTANCE,
+    );
+    const nextAgentId = target?.id ?? null;
+    if (nextAgentId === this.dialogueTargetAgentId) return;
+    this.clearDialogueTargetMarker();
+    this.dialogueTargetAgentId = nextAgentId;
+    this.onDialogueTargetChange(nextAgentId);
+  }
+
+  private handleDialogueEnterKey() {
+    if (!this.enterKey || !Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
+    if (isTextEditingElement(document.activeElement)) return;
+    if (!this.dialogueTargetAgentId) return;
+    this.onSelectAgent(this.dialogueTargetAgentId);
+    this.onInspectAgent(this.dialogueTargetAgentId);
+    this.onOpenDialogueInput(this.dialogueTargetAgentId);
+  }
+
+  private clearDialogueTargetMarker() {
+    this.dialogueTargetMarker?.destroy();
+    this.dialogueTargetMarker = undefined;
+  }
+
+  private updateDialogueTargetMarker(time: number) {
+    const actor = this.dialogueTargetAgentId
+      ? this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId)
+      : null;
+    if (!actor) {
+      this.clearDialogueTargetMarker();
+      return;
+    }
+    if (!this.dialogueTargetMarker) {
+      this.dialogueTargetMarker = this.drawDialogueTargetMarker(actor);
+    }
+    this.dialogueTargetMarker.x = 0;
+    this.dialogueTargetMarker.y = 0;
+    this.dialogueTargetMarker.setAlpha(0.82 + Math.sin(time / 180) * 0.1);
+  }
+
+  private drawDialogueTargetMarker(actor: AgentActor) {
+    const root = this.add.container(0, 0);
+    const graphics = this.add.graphics();
+    graphics.lineStyle(4, 0xf0b446, 0.92);
+    graphics.strokeRoundedRect(-82, -130, 164, 156, 4);
+    graphics.lineStyle(2, 0xfffbf2, 0.72);
+    graphics.strokeRoundedRect(-88, -136, 176, 168, 4);
+    root.add(graphics);
+    addLabel(this, root, '回车对话', -46, -166, 13, '#fff6df');
+    root.setDepth(80);
+    actor.root.add(root);
+    return root;
+  }
+
   private proximityLineForActor(actor: AgentActor) {
     if (actor.datum.status === 'running') return '我正在处理这个任务';
     if (actor.datum.status === 'working') return '这块我再核一下';
@@ -1727,6 +1835,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private returnActorToDesk(actor: AgentActor, urgent: boolean) {
+    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
     if (actor.dragging) return;
     actor.targetAmenity = undefined;
     const current = { x: actor.root.x, y: actor.root.y };
@@ -2434,6 +2543,9 @@ export class OfficeScene extends Phaser.Scene {
       moved = false;
       dropSlot = null;
       const actor = this.actors.find((item) => item.root === root);
+      if (actor && isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) {
+        return;
+      }
       if (actor) {
         this.stopActorMotion(actor);
         this.clearActorIdleAction(actor);
@@ -2452,6 +2564,7 @@ export class OfficeScene extends Phaser.Scene {
     root.on('drag', (pointer: Phaser.Input.Pointer) => {
       const world = this.toWorldPosition(pointer.x, pointer.y);
       const actor = this.draggedActor;
+      if (actor?.root !== root) return;
       const pointerPosition = datum.isUser
         ? clampOfficeUserPosition({ x: world.x, y: world.y })
         : clampOfficePosition({ x: world.x, y: world.y });
@@ -2468,6 +2581,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     root.on('dragend', () => {
       const actor = this.draggedActor;
+      if (actor?.root !== root) return;
       if (actor?.root === root) {
         actor.dragging = false;
         actor.baseY = root.y;

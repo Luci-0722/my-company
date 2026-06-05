@@ -206,6 +206,111 @@
   image-rendering: pixelated;
 }
 
+.pixel-office-dialogue-hint,
+.pixel-office-dialogue-input {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  width: min(360px, calc(100vw - 32px));
+  border: 4px solid #0b1119;
+  background: #202938;
+  box-shadow: 6px 6px 0 rgb(74 50 30 / 48%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+  color: #fff6df;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  transform: translateX(-50%);
+}
+
+.pixel-office-dialogue-hint {
+  bottom: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+}
+
+.pixel-office-dialogue-hint strong,
+.pixel-office-dialogue-input label {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-office-dialogue-hint span {
+  flex: none;
+  color: #f0b446;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.pixel-office-dialogue-input {
+  bottom: 96px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.pixel-office-dialogue-input textarea {
+  width: 100%;
+  min-height: 62px;
+  resize: none;
+  border: 3px solid #0b1119;
+  border-radius: 0;
+  background: #fff8e8;
+  color: #1f252d;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  padding: 8px 9px;
+}
+
+.pixel-office-dialogue-input textarea:focus {
+  box-shadow: inset 0 0 0 2px #f0b446;
+}
+
+.pixel-office-dialogue-input textarea:disabled {
+  opacity: 0.7;
+}
+
+.pixel-office-dialogue-input p {
+  margin: 0;
+  color: #ffd0c8;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pixel-office-dialogue-input div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pixel-office-dialogue-input button {
+  min-height: 34px;
+  border: 3px solid #0b1119;
+  border-radius: 0;
+  background: #fff6df;
+  color: #1f252d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 0 12px;
+}
+
+.pixel-office-dialogue-input button[type="submit"] {
+  background: #f0b446;
+}
+
+.pixel-office-dialogue-input button:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
 .pixel-office-company-card,
 .pixel-office-quick-actions,
 .pixel-office-furnishing-panel,

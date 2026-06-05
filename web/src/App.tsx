@@ -1550,10 +1550,11 @@ function App() {
     };
   }
 
-  async function sendMessage(text: string, attachments: ImageAttachment[]) {
+  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string) {
     setError(null);
     const command = text.trim().toLowerCase();
-    const activeRunId = agentSelectValue === GROUP_CHAT_ID ? '' : runningRunByAgent[agentSelectValue] || '';
+    const requestedAgentId = explicitAgentId || agentSelectValue;
+    const activeRunId = requestedAgentId === GROUP_CHAT_ID ? '' : runningRunByAgent[requestedAgentId] || '';
     if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
         setError('请等待当前员工完成后再自审');
@@ -1566,8 +1567,8 @@ function App() {
       const selectedEffort = sessionReasoningEffort.trim();
       // 提取 /self-review 后面的文字作为自审提示词
       const prompt = text.trim().length > '/self-review'.length ? text.trim().slice('/self-review'.length).trim() : '';
-      const run = await createSelfReviewRun(activeId, agentSelectValue, selectedEffort, prompt);
-      runAgentIds.current.set(run.id, run.agentId || agentSelectValue);
+      const run = await createSelfReviewRun(activeId, requestedAgentId, selectedEffort, prompt);
+      runAgentIds.current.set(run.id, run.agentId || requestedAgentId);
       setConversations((current) =>
         current.map((conversation) =>
           conversation.id === activeId
@@ -1575,20 +1576,23 @@ function App() {
             : conversation,
         ),
       );
-      rememberRunningRun(run.id, run.agentId || agentSelectValue);
+      rememberRunningRun(run.id, run.agentId || requestedAgentId);
       connectConversationEvents(activeId);
       return;
     }
     const isNewConversation = !activeId;
     let conversationId = activeId;
-    let targetAgentId = agentSelectValue;
+    let targetAgentId = requestedAgentId;
     if (!conversationId) {
       const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamId);
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
-      targetAgentId = selectConversationAgent(conversation.participants || [], conversation.participants?.[0]?.id || '');
+      targetAgentId = selectConversationAgent(conversation.participants || [], explicitAgentId || conversation.participants?.[0]?.id || '');
       setActiveAgentId(targetAgentId);
+    }
+    if (explicitAgentId && explicitAgentId !== agentSelectValue) {
+      setActiveAgentId(explicitAgentId);
     }
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
@@ -1619,6 +1623,14 @@ function App() {
       setActiveId(conversationId);
     }
     connectConversationEvents(conversationId);
+  }
+
+  async function sendMessage(text: string, attachments: ImageAttachment[]) {
+    await sendMessageToTarget(text, attachments);
+  }
+
+  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[]) {
+    await sendMessageToTarget(text, attachments, agentId);
   }
 
   async function interruptRun() {
@@ -2145,6 +2157,7 @@ function App() {
           onOpenConsoleTab={openConsoleTab}
           onOpenEmployeeManagement={openEmployeeManagement}
           onOpenCompanyManagement={() => openSettings('model')}
+          onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}
       </>
