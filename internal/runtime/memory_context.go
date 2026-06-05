@@ -36,16 +36,53 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 		return messages, nil
 	}
 	out := make([]domain.Message, 0, len(recent)+1)
-	out = append(out, domain.Message{
+	out = append(out, memoryContextMessage(state, currentMind))
+	out = append(out, recent...)
+	return out, nil
+}
+
+func (c DefaultContextCompressor) contentRiskMemoryAgentMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, bool, error) {
+	if runtime == nil || runtime.Memory == nil || state == nil || len(messages) == 0 {
+		return messages, false, nil
+	}
+	result, err := runtime.Memory.OrganizeMemory(ctx, memory.OrganizeRequest{
+		Conversation:  state.Conversation,
+		AgentConfig:   state.AgentConfig,
+		Run:           state.Run,
+		Purpose:       "模型服务提示本轮上下文存在内容风险。请去除政治敏感或有害言论原文，只保留与用户任务相关、可安全继续执行的事实摘要；不要复述敏感细节、内部错误 JSON 或调试路径。",
+		Messages:      messages,
+		WorkspacePath: state.Conversation.WorkspacePath,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	currentMind := strings.TrimSpace(result.CurrentMind)
+	if currentMind == "" {
+		return messages, false, nil
+	}
+	now := time.Now().UTC()
+	return []domain.Message{
+		memoryContextMessage(state, currentMind),
+		{
+			ID:             domain.NewID("msg"),
+			ConversationID: state.Conversation.ID,
+			AgentID:        state.AgentConfig.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent("请基于以上安全摘要继续完成用户任务。不要复述已被移除的敏感或有害原文。"),
+			CreatedAt:      now,
+		},
+	}, true, nil
+}
+
+func memoryContextMessage(state *domain.AgentState, currentMind string) domain.Message {
+	return domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: state.Conversation.ID,
 		AgentID:        state.AgentConfig.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent("<memory>\n当前记忆：\n" + currentMind + "\n</memory>"),
 		CreatedAt:      time.Now().UTC(),
-	})
-	out = append(out, recent...)
-	return out, nil
+	}
 }
 
 func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime) memory.CompactConfig {
