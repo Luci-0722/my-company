@@ -1550,7 +1550,7 @@ function App() {
     };
   }
 
-  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string) {
+  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string) {
     setError(null);
     const command = text.trim().toLowerCase();
     const requestedAgentId = explicitAgentId || agentSelectValue;
@@ -1580,8 +1580,8 @@ function App() {
       connectConversationEvents(activeId);
       return;
     }
-    const isNewConversation = !activeId;
-    let conversationId = activeId;
+    const isNewConversation = !activeId && !explicitConversationId;
+    let conversationId = explicitConversationId || activeId;
     let targetAgentId = requestedAgentId;
     if (!conversationId) {
       const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamId);
@@ -1591,19 +1591,26 @@ function App() {
       targetAgentId = selectConversationAgent(conversation.participants || [], explicitAgentId || conversation.participants?.[0]?.id || '');
       setActiveAgentId(targetAgentId);
     }
-    if (explicitAgentId && explicitAgentId !== agentSelectValue) {
+    const isActiveConversation = conversationId === activeId || isNewConversation;
+    if (explicitAgentId && explicitAgentId !== agentSelectValue && isActiveConversation) {
       setActiveAgentId(explicitAgentId);
     }
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
       const message = await createPendingInput(conversationId, targetAgentId, text, attachments);
-      setItems((current) => appendMessageItem(current, message));
-      connectConversationEvents(conversationId);
+      if (isActiveConversation) {
+        setItems((current) => appendMessageItem(current, message));
+        connectConversationEvents(conversationId);
+      } else {
+        await refreshConversations();
+      }
       return;
     }
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
-    setItems((current) => appendMessageItem(current, message));
+    if (isActiveConversation) {
+      setItems((current) => appendMessageItem(current, message));
+    }
     if (isNewConversation) {
       const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;
       renameConversationById(conversationId, autoTitle).catch(() => {});
@@ -1622,15 +1629,19 @@ function App() {
       activeIdRef.current = conversationId;
       setActiveId(conversationId);
     }
-    connectConversationEvents(conversationId);
+    if (isActiveConversation) {
+      connectConversationEvents(conversationId);
+    } else {
+      await refreshConversations();
+    }
   }
 
   async function sendMessage(text: string, attachments: ImageAttachment[]) {
     await sendMessageToTarget(text, attachments);
   }
 
-  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[]) {
-    await sendMessageToTarget(text, attachments, agentId);
+  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) {
+    await sendMessageToTarget(text, attachments, agentId, conversationId);
   }
 
   async function interruptRun() {

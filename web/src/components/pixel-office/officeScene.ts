@@ -144,7 +144,7 @@ export type Props = {
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenEmployeeManagement: () => void;
   onOpenCompanyManagement: () => void;
-  onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[]) => Promise<void>;
+  onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
 };
 
 export type OfficeScenePayload = {
@@ -651,6 +651,18 @@ export function officeAgentsWithAssistantFollower(
   if (!conversation || conversation.kind === 'company' || !assistantAgent) return agents;
   if (agents.some((agent) => agent.id === assistantAgent.id || agent.employeeId === assistantAgent.employeeId)) return agents;
   return [agents[0], assistantAgent, ...agents.slice(1)].filter(Boolean);
+}
+
+export function officeSubmitConversationId(
+  currentConversationId: string | undefined,
+  companyConversationId: string | undefined,
+  agentId: string,
+  assistantAgentId: string | undefined,
+) {
+  if (companyConversationId && assistantAgentId && agentId === assistantAgentId) {
+    return companyConversationId;
+  }
+  return currentConversationId;
 }
 
 export function buildAgentData(

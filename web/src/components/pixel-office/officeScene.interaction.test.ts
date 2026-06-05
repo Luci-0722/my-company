@@ -1,4 +1,4 @@
-import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -66,4 +66,12 @@ if (educateReactionForPress([0, 400, 800], 1000) !== 'cooldown') {
 
 if (educateReactionForPress([0, 1800], 2400) !== 'shake') {
   throw new Error('正常间隔教育应允许抖动反馈');
+}
+
+if (officeSubmitConversationId('team-1', 'company-1', 'assistant-1', 'assistant-1') !== 'company-1') {
+  throw new Error('团队办公室里的秘书消息应投递到公司会话');
+}
+
+if (officeSubmitConversationId('team-1', 'company-1', 'member-1', 'assistant-1') !== 'team-1') {
+  throw new Error('团队成员消息应投递到当前团队会话');
 }

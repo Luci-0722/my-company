@@ -22,6 +22,7 @@ import {
   firstCompanyDirectoryContact,
   groupConversationsByProject,
   officeAgentsWithAssistantFollower,
+  officeSubmitConversationId,
   officeDisplayRole,
   officeLayoutStorageKey,
   officeProjectName,
@@ -285,10 +286,16 @@ export function PixelOfficeScene({
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
     const text = dialogueText.trim();
     if (!agentId || !text || dialogueSubmitting) return;
+    const submitConversationId = officeSubmitConversationId(
+      conversation?.id,
+      companyOfficeConversation?.id,
+      agentId,
+      assistantFollower?.id,
+    );
     setDialogueSubmitting(true);
     setDialogueError('');
     try {
-      await onSubmitToAgent(agentId, text, []);
+      await onSubmitToAgent(agentId, text, [], submitConversationId);
       setDialogueText('');
       setDialogueInputAgentId(null);
     } catch {
