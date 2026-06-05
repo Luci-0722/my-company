@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeModel } from '../api/client';
 import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, ModelOption } from '../types/events';
+import { agentOfficeAppearance } from '../utils/officeAppearance';
+
+const GROUP_CHAT_ID = 'group';
 
 function employeeRoleLabel(role: string) {
   switch (role) {
@@ -23,6 +26,44 @@ function employeeStatusLabel(status: string) {
 
 function employeeCanBeDismissed(employee: Employee) {
   return employee.role !== 'chairman' && employee.role !== 'executive_assistant' && employee.role !== 'team_leader';
+}
+
+function employeeDirectoryTeamName(employee: Employee) {
+  return employee.teamName?.trim() || employee.teamId?.trim() || '未分组团队';
+}
+
+function employeeDirectoryTeamKey(employee: Employee) {
+  return employeeDirectoryTeamName(employee);
+}
+
+function employeePinnedInDirectory(employee: Employee) {
+  return employee.role === 'chairman' || employee.role === 'executive_assistant';
+}
+
+function employeeDirectorySort(left: Employee, right: Employee) {
+  const roleRank = (employee: Employee) => {
+    if (employee.role === 'chairman') return 0;
+    if (employee.role === 'executive_assistant') return 1;
+    if (employee.role === 'team_leader') return 2;
+    return 3;
+  };
+  const rankDiff = roleRank(left) - roleRank(right);
+  if (rankDiff !== 0) return rankDiff;
+  return (left.name || left.id).localeCompare(right.name || right.id, 'zh-Hans-CN');
+}
+
+function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
+  const appearance = agentOfficeAppearance({
+    id: employee.participantId || employee.id,
+    type: employee.agentType || employee.role || 'employee',
+    name: employee.name || employee.id,
+    title: employee.title,
+    role: employee.role,
+    description: employee.description,
+    joinedAt: employee.createdAt,
+    appearance: employee.appearance,
+  }, index);
+  return `/assets/office-sprites/character-${appearance}-walking.png`;
 }
 
 function modelOptionValue(option: ModelOption) {
@@ -96,6 +137,7 @@ type Props = {
   selectedAgentId?: string;
   chatPanel?: ReactNode;
   onSelectEmployeeChat?: (employee: Employee) => void;
+  onSelectGroupChat?: (conversationId: string) => void;
 };
 
 export function EmployeeManagementPanel({
@@ -105,17 +147,16 @@ export function EmployeeManagementPanel({
   selectedAgentId = '',
   chatPanel,
   onSelectEmployeeChat,
+  onSelectGroupChat,
 }: Props) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [teamFilter, setTeamFilter] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
-  const [refreshKey, setRefreshKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [selectedDirectoryGroupId, setSelectedDirectoryGroupId] = useState('');
+  const [expandedDirectoryTeams, setExpandedDirectoryTeams] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
   const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
@@ -149,7 +190,7 @@ export function EmployeeManagementPanel({
     return () => {
       cancelled = true;
     };
-  }, [refreshKey, selectedAgentId, selectedConversationId]);
+  }, [selectedAgentId, selectedConversationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,29 +239,26 @@ export function EmployeeManagementPanel({
     onSelectEmployeeChat?.(selectedEmployee);
   }, [activeTab, selectedEmployee?.id]);
 
-  const teamFilterOptions = Array.from(new Set(employees.map((employee) => employee.teamName?.trim() || employee.teamId?.trim()).filter(Boolean) as string[]))
-    .sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'));
-  const roleFilterOptions = Array.from(new Set(employees.map((employee) => employee.role).filter(Boolean)))
-    .sort((left, right) => employeeRoleLabel(left).localeCompare(employeeRoleLabel(right), 'zh-Hans-CN'));
-  const visibleEmployees = employees.filter((employee) => {
-    if (teamFilter) {
-      const employeeTeam = employee.teamName?.trim() || employee.teamId?.trim();
-      if (employeeTeam !== teamFilter) return false;
-    }
-    if (roleFilter && employee.role !== roleFilter) {
-      return false;
-    }
-    const needle = query.trim().toLowerCase();
-    if (!needle) return true;
-    return [
-      employee.name,
-      employee.id,
-      employee.title,
-      employee.role,
-      employee.teamName,
-      employee.status,
-    ].some((value) => value?.toLowerCase().includes(needle));
-  });
+  const visibleEmployees = employees;
+  const pinnedDirectoryEmployees = visibleEmployees
+    .filter(employeePinnedInDirectory)
+    .sort(employeeDirectorySort);
+  const employeeDirectoryGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; label: string; conversationId: string; employees: Employee[] }>();
+    visibleEmployees.filter((employee) => !employeePinnedInDirectory(employee)).forEach((employee) => {
+      const key = employeeDirectoryTeamKey(employee);
+      const group = groups.get(key) || { key, label: employeeDirectoryTeamName(employee), conversationId: employee.conversationId, employees: [] };
+      group.employees.push(employee);
+      groups.set(key, group);
+    });
+    return Array.from(groups.values())
+      .map((group) => ({ ...group, employees: group.employees.sort(employeeDirectorySort) }))
+      .sort((left, right) => left.label.localeCompare(right.label, 'zh-Hans-CN'));
+  }, [visibleEmployees]);
+  const directoryGroupKeys = employeeDirectoryGroups.map((group) => group.key).join('\n');
+  const activeDirectoryGroupId = activeTab === 'chat'
+    ? selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '')
+    : '';
   const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
   const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
   const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
@@ -232,6 +270,51 @@ export function EmployeeManagementPanel({
       setSelectedMemoryPath(visibleMemoryFiles[0]?.path || '');
     }
   }, [memoryTab, visibleMemoryFiles, selectedMemoryPath]);
+
+  useEffect(() => {
+    if (!directoryGroupKeys) return;
+    setExpandedDirectoryTeams((current) => {
+      const next = new Set(current);
+      employeeDirectoryGroups.forEach((group) => next.add(group.key));
+      return next;
+    });
+  }, [directoryGroupKeys]);
+
+  useEffect(() => {
+    const selected = employees.find((employee) => employee.id === selectedEmployeeId);
+    if (!selected || employeePinnedInDirectory(selected)) return;
+    const key = employeeDirectoryTeamKey(selected);
+    setExpandedDirectoryTeams((current) => {
+      if (current.has(key)) return current;
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  }, [employees, selectedEmployeeId]);
+
+  function toggleDirectoryTeam(teamKey: string) {
+    setExpandedDirectoryTeams((current) => {
+      const next = new Set(current);
+      if (next.has(teamKey)) {
+        next.delete(teamKey);
+      } else {
+        next.add(teamKey);
+      }
+      return next;
+    });
+  }
+
+  function openDirectoryGroupChat(conversationId: string) {
+    if (!conversationId) return;
+    setSelectedDirectoryGroupId(conversationId);
+    setActiveTab('chat');
+    onSelectGroupChat?.(conversationId);
+  }
+
+  function selectDirectoryEmployee(employee: Employee) {
+    setSelectedDirectoryGroupId('');
+    setSelectedEmployeeId(employee.id);
+  }
 
   async function saveEmployeeModel(employee: Employee, modelName: string) {
     setBusyEmployeeId(employee.id);
@@ -589,41 +672,79 @@ export function EmployeeManagementPanel({
               <strong>公司成员</strong>
               <span>{visibleEmployees.length} / {employees.length}</span>
             </div>
-            <div className="team-employee-toolbar employee-directory-toolbar">
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索姓名、工号、岗位"
-                aria-label="搜索员工"
-              />
-              <select value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} aria-label="按团队名称筛选员工">
-                <option value="">全部团队名称</option>
-                {teamFilterOptions.map((teamName) => (
-                  <option key={teamName} value={teamName}>{teamName}</option>
-                ))}
-              </select>
-              <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="按 Role 筛选员工">
-                <option value="">全部 Role</option>
-                {roleFilterOptions.map((role) => (
-                  <option key={role} value={role}>{employeeRoleLabel(role)}</option>
-                ))}
-              </select>
-              <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
-                {loading ? '刷新中' : '刷新'}
-              </button>
-            </div>
             <div className="employee-directory-list" role="list" aria-label="公司成员">
-              {visibleEmployees.map((employee) => (
-                <button
-                  key={employee.id}
-                  type="button"
-                  className={employee.id === selectedEmployeeId ? 'active' : ''}
-                  onClick={() => setSelectedEmployeeId(employee.id)}
-                >
-                  <strong>{employee.name || employee.id}</strong>
-                  <span>{employeeMeta(employee)}</span>
-                </button>
-              ))}
+              {pinnedDirectoryEmployees.length > 0 && (
+                <div className="employee-directory-pinned" role="group" aria-label="董事长办公室">
+                  {pinnedDirectoryEmployees.map((employee) => (
+                    <button
+                      key={employee.id}
+                      type="button"
+                      className={!activeDirectoryGroupId && employee.id === selectedEmployeeId ? 'employee-directory-person active' : 'employee-directory-person'}
+                      onClick={() => selectDirectoryEmployee(employee)}
+                    >
+                      <img
+                        alt=""
+                        aria-hidden="true"
+                        className="employee-directory-avatar"
+                        src={employeeDirectoryAvatarSrc(employee, Math.max(1, employees.findIndex((item) => item.id === employee.id) + 1))}
+                      />
+                      <strong>{employee.name || employee.id}</strong>
+                      <span>{employeeMeta(employee)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {employeeDirectoryGroups.map((group) => {
+                const expanded = expandedDirectoryTeams.has(group.key);
+                return (
+                  <section className="employee-directory-group" key={group.key}>
+                    <button
+                      type="button"
+                      className="employee-directory-toggle"
+                      onClick={() => toggleDirectoryTeam(group.key)}
+                      aria-expanded={expanded}
+                    >
+                      <strong>{group.label}</strong>
+                      <span>{group.employees.length}</span>
+                    </button>
+                    {expanded && (
+                      <div className="employee-directory-group-members" role="group" aria-label={`${group.label}成员`}>
+                        <button
+                          type="button"
+                          className={activeDirectoryGroupId === group.conversationId ? 'employee-directory-person employee-directory-chat-group active' : 'employee-directory-person employee-directory-chat-group'}
+                          onClick={() => openDirectoryGroupChat(group.conversationId)}
+                        >
+                          <span className="team-group-avatar" aria-hidden="true">
+                            <span className="team-group-avatar-board" />
+                            <span className="team-group-avatar-head one" />
+                            <span className="team-group-avatar-head two" />
+                            <span className="team-group-avatar-head three" />
+                          </span>
+                          <strong>群聊</strong>
+                          <span>{group.employees.length} 位成员</span>
+                        </button>
+                        {group.employees.map((employee) => (
+                          <button
+                            key={employee.id}
+                            type="button"
+                            className={!activeDirectoryGroupId && employee.id === selectedEmployeeId ? 'employee-directory-person active' : 'employee-directory-person'}
+                            onClick={() => selectDirectoryEmployee(employee)}
+                          >
+                            <img
+                              alt=""
+                              aria-hidden="true"
+                              className="employee-directory-avatar"
+                              src={employeeDirectoryAvatarSrc(employee, Math.max(1, employees.findIndex((item) => item.id === employee.id) + 1))}
+                            />
+                            <strong>{employee.name || employee.id}</strong>
+                            <span>{employeeMeta(employee)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
               {loading && <div className="team-empty-state">正在读取员工目录...</div>}
               {!loading && error && <div className="team-empty-state">读取员工目录失败：{error}</div>}
               {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}

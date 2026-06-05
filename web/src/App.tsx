@@ -1842,6 +1842,7 @@ function App() {
       selectedAgentId={agentSelectValue}
       chatPanel={companyMemberChatPanel}
       onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
+      onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
     />
   );
 
