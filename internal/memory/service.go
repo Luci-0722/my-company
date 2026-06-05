@@ -31,7 +31,6 @@ type OrganizeRequest struct {
 	Conversation  domain.Conversation
 	AgentConfig   domain.AgentConfig
 	Run           domain.Run
-	Purpose       string
 	Messages      []domain.Message
 	WorkspacePath string
 }

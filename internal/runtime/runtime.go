@@ -333,10 +333,8 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 
 func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	maxRetries := r.limits().MaxModelRetries
-	maxAttempts := maxRetries + 1
 	var lastErr error
-	contentRiskCompressed := false
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	for attempt := 1; attempt <= maxRetries+1; attempt++ {
 		start := time.Now()
 		logger := runLogger(state).With(
 			"operation", "model_turn",
@@ -347,7 +345,7 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 		)
 		logger.Debug("模型轮次开始")
 		turn, err := r.runModelTurnOnce(ctx, state)
-		if err == nil || isContextCancelled(err) {
+		if err == nil || isContextCancelled(err) || attempt > maxRetries {
 			if err == nil {
 				logger.Info("模型轮次完成",
 					logging.DurationMS(start),
@@ -360,26 +358,6 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 			} else {
 				logger.Error("模型轮次失败", logging.DurationMS(start), logging.ErrorAttr(err))
 			}
-			return turn, err
-		}
-		if isModelContentRejectedError(err.Error()) && !contentRiskCompressed {
-			compressed, compressErr := r.compressRunContextForContentRisk(ctx, state)
-			if compressErr != nil {
-				return modelTurn{}, compressErr
-			}
-			if compressed {
-				contentRiskCompressed = true
-				maxAttempts++
-				lastErr = err
-				logger.Warn("模型内容风险，已触发安全压缩后重试",
-					logging.DurationMS(start),
-					"max_retries", maxRetries,
-				)
-				continue
-			}
-		}
-		if attempt >= maxAttempts {
-			logger.Error("模型轮次失败", logging.DurationMS(start), logging.ErrorAttr(err))
 			return turn, err
 		}
 		lastErr = err
@@ -407,54 +385,6 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 		}
 	}
 	return modelTurn{}, lastErr
-}
-
-func (r *Runtime) compressRunContextForContentRisk(ctx context.Context, state *domain.AgentState) (bool, error) {
-	if r == nil || state == nil {
-		return false, nil
-	}
-	messages := runContextMessages(state)
-	if len(messages) == 0 {
-		return false, nil
-	}
-	preTokens, _ := estimateMessageTokens(ctx, messages)
-	if err := r.publish(ctx, domain.EventRuntimeAutoCompactStart, state.Run.ID, map[string]any{
-		"strategy": "content_risk_memory",
-	}); err != nil {
-		return false, err
-	}
-	compacted, ok, err := (DefaultContextCompressor{}).contentRiskMemoryAgentMessages(ctx, r, state, messages)
-	if err != nil {
-		_ = r.publish(ctx, domain.EventRuntimeAutoCompactFailed, state.Run.ID, map[string]any{
-			"strategy": "content_risk_memory",
-		})
-		return false, err
-	}
-	if !ok {
-		if err := r.publish(ctx, domain.EventRuntimeAutoCompactFailed, state.Run.ID, map[string]any{
-			"strategy": "content_risk_memory",
-		}); err != nil {
-			return false, err
-		}
-		return false, nil
-	}
-	postTokens, _ := estimateMessageTokens(ctx, compacted)
-	state.RunContextSnapshot.Messages = compacted
-	state.RunContextSnapshot.SourceMessageCount = len(state.Messages)
-	state.RunContextSnapshot.Blocks = []domain.ContextBlock{{
-		Name:         "content_risk_memory_summary",
-		Role:         domain.ContextBlockConversation,
-		MessageCount: len(compacted),
-	}}
-	if err := r.publish(ctx, domain.EventRuntimeAutoCompactDone, state.Run.ID, map[string]any{
-		"strategy":       "content_risk_memory",
-		"pre_tokens":     preTokens,
-		"post_tokens":    postTokens,
-		"files_restored": 0,
-	}); err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 var streamChunkIdleTimeout = 45 * time.Second

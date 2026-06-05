@@ -118,62 +118,6 @@ func TestRunFailureUsesFriendlyMessageForModelContentRisk(t *testing.T) {
 	}
 }
 
-func TestRunContentRiskTriggersMemoryCompressionAndRetries(t *testing.T) {
-	ctx := context.Background()
-	memStore := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, memStore)
-	if err := memStore.AddMessage(ctx, domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversation.ID,
-		AgentID:        "main",
-		Role:           domain.RoleUser,
-		Content:        textContent("这是一段需要被安全降噪的政治敏感或有害原文"),
-		CreatedAt:      time.Now().UTC(),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	model := &contentRiskThenSuccessClient{}
-	agent := &fixedMemoryAgent{summary: "安全摘要：用户希望继续软件开发任务；已去除政治敏感或有害言论原文。"}
-	runtime := Runtime{
-		LLM:    model,
-		Store:  memStore,
-		Events: bus,
-		Memory: agent,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: -1},
-	}
-
-	run, err := runtime.Run(ctx, RunInput{
-		ConversationID: conversation.ID,
-		MessageID:      userMessage.ID,
-	})
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if run.Status != domain.RunCompleted {
-		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
-	}
-	if agent.calls != 1 {
-		t.Fatalf("memory agent calls = %d, want 1", agent.calls)
-	}
-	if !strings.Contains(agent.last.Purpose, "内容风险") || !strings.Contains(agent.last.Purpose, "有害言论") {
-		t.Fatalf("memory purpose = %q", agent.last.Purpose)
-	}
-	if len(model.requests) != 2 {
-		t.Fatalf("model requests = %d, want 2", len(model.requests))
-	}
-	secondRequestText := messagesPlainText(model.requests[1].Messages)
-	if !strings.Contains(secondRequestText, "安全摘要") {
-		t.Fatalf("second request did not include memory summary: %q", secondRequestText)
-	}
-	if strings.Contains(secondRequestText, "政治敏感或有害原文") {
-		t.Fatalf("second request should not include raw risky text: %q", secondRequestText)
-	}
-	if !hasEventType(bus.Events(), domain.EventRuntimeAutoCompactDone) {
-		t.Fatalf("expected content risk compression event")
-	}
-}
-
 func TestRunDeliversAssistantOutbound(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -2041,16 +1985,6 @@ func messageTextExists(messages []domain.Message, text string) bool {
 	return false
 }
 
-func messagesPlainText(messages []domain.Message) string {
-	parts := make([]string, 0, len(messages))
-	for _, message := range messages {
-		if text := messagePlainText(message); text != "" {
-			parts = append(parts, text)
-		}
-	}
-	return strings.Join(parts, "\n")
-}
-
 func toolResultTextExists(messages []domain.Message, text string) bool {
 	for _, message := range messages {
 		if message.Role == domain.RoleTool && message.ToolResult != nil && strings.Contains(message.ToolResult.Content, text) {
@@ -2192,43 +2126,6 @@ type streamErrorClient struct {
 
 func (c streamErrorClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	return nil, c.err
-}
-
-type contentRiskThenSuccessClient struct {
-	requests []llm.Request
-}
-
-func (c *contentRiskThenSuccessClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
-	c.requests = append(c.requests, req)
-	if len(c.requests) == 1 {
-		return nil, fmt.Errorf(`openai request failed: status=400 body={"error":{"message":"Content Exists Risk","type":"invalid_request_error","code":"invalid_request_error"}}`)
-	}
-	return &scriptedStream{ctx: ctx, chunks: []llm.Chunk{
-		{Type: llm.ChunkText, Text: "已继续处理"},
-		{Type: llm.ChunkDone},
-	}}, nil
-}
-
-type scriptedStream struct {
-	ctx    context.Context
-	chunks []llm.Chunk
-	index  int
-}
-
-func (s *scriptedStream) Recv() (llm.Chunk, error) {
-	if err := s.ctx.Err(); err != nil {
-		return llm.Chunk{}, err
-	}
-	if s.index >= len(s.chunks) {
-		return llm.Chunk{}, io.EOF
-	}
-	chunk := s.chunks[s.index]
-	s.index++
-	return chunk, nil
-}
-
-func (s *scriptedStream) Close() error {
-	return nil
 }
 
 func (c *captureClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {

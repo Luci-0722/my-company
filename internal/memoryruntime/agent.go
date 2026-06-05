@@ -513,11 +513,8 @@ func renderMemoryAgentInput(request memory.OrganizeRequest) string {
 		fmt.Sprintf("agent_id: %s", request.AgentConfig.ID),
 		fmt.Sprintf("run_id: %s", request.Run.ID),
 		fmt.Sprintf("workspace_path: %s", request.WorkspacePath),
+		"需要整理的旧上下文：",
 	}
-	if purpose := strings.TrimSpace(request.Purpose); purpose != "" {
-		lines = append(lines, "整理目的："+purpose)
-	}
-	lines = append(lines, "需要整理的旧上下文：")
 	for _, message := range request.Messages {
 		text := messagePlainText(message)
 		if strings.TrimSpace(text) == "" {
