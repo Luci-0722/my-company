@@ -786,6 +786,7 @@ function App() {
   const [officeChatRunningRunByAgent, setOfficeChatRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeChatReloadTick, setOfficeChatReloadTick] = useState(0);
   const [officeAssistantItems, setOfficeAssistantItems] = useState<TimelineItem[]>([]);
+  const [officeAssistantRunningRunByAgent, setOfficeAssistantRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeAssistantReloadTick, setOfficeAssistantReloadTick] = useState(0);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
@@ -1196,6 +1197,7 @@ function App() {
       && companyConversation?.id !== activeId;
     if (!shouldLoadAssistantItems || !companyConversation) {
       setOfficeAssistantItems([]);
+      setOfficeAssistantRunningRunByAgent({});
       return;
     }
     let cancelled = false;
@@ -1205,11 +1207,31 @@ function App() {
           if (cancelled) {
             return;
           }
+          const nextRunningRunByAgent: Record<string, string> = {};
+          for (const run of payload.runs) {
+            if (!TERMINAL_RUN_STATUSES.has(run.status)) {
+              nextRunningRunByAgent[run.agentId] = run.id;
+            }
+          }
           setOfficeAssistantItems(replayConversation(payload.messages, payload.runs).items);
+          setOfficeAssistantRunningRunByAgent(nextRunningRunByAgent);
+          const companyAgentIds = new Set((payload.conversation.participants || []).map((agent) => agent.id));
+          setRunningRunByAgent((current) => {
+            const next = { ...current };
+            companyAgentIds.forEach((agentId) => {
+              if (nextRunningRunByAgent[agentId]) {
+                next[agentId] = nextRunningRunByAgent[agentId];
+              } else {
+                delete next[agentId];
+              }
+            });
+            return next;
+          });
         })
         .catch(() => {
           if (!cancelled) {
             setOfficeAssistantItems([]);
+            setOfficeAssistantRunningRunByAgent({});
           }
         });
     };
@@ -1866,6 +1888,9 @@ function App() {
   const officeAgentItemsById = officeAssistantAgentId && officeCompanyConversation?.id !== activeId
     ? { [officeAssistantAgentId]: officeAssistantItems }
     : {};
+  const officeAgentRunningRunById = officeAssistantAgentId && officeCompanyConversation?.id !== activeId
+    ? { [officeAssistantAgentId]: officeAssistantRunningRunByAgent[officeAssistantAgentId] || '' }
+    : {};
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
@@ -2372,6 +2397,7 @@ function App() {
           activeConversationId={activeId}
           items={items}
           agentItemsById={officeAgentItemsById}
+          agentRunningRunById={officeAgentRunningRunById}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
           messageNoticeSummary={messageNoticeSummary}

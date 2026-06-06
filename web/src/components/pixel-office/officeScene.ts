@@ -129,6 +129,7 @@ export type Props = {
   activeConversationId: string | null;
   items: TimelineItem[];
   agentItemsById?: Record<string, TimelineItem[]>;
+  agentRunningRunById?: Record<string, string>;
   runningRunByAgent: Record<string, string>;
   selectedAgentId: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
@@ -235,7 +236,7 @@ export const IDLE_ACTION_MIN_DELAY = 9000;
 export const IDLE_ACTION_MAX_DELAY = 18000;
 export const IDLE_ACTION_DURATION = 3200;
 export const BUBBLE_MIN_DISPLAY_MS = 3800;
-export const BUBBLE_MAX_DISPLAY_MS = 8200;
+export const BUBBLE_MAX_DISPLAY_MS = 12000;
 export const EDUCATE_PRESS_WINDOW_MS = 1400;
 export const EDUCATE_PRESS_LIMIT = 3;
 export const EDUCATE_COOLDOWN_MS = 4200;
@@ -458,7 +459,7 @@ export function latestAgentThinking(items: TimelineItem[], agentId: string) {
     && !userKeys.has(bubbleTextKey(item.thinkingContent || ''))
   ));
   if (!latest || latest.kind !== 'message') return '';
-  return compactRecentText(latest.thinkingContent || '', 42);
+  return compactRecentText(latest.thinkingContent || '', 120);
 }
 
 export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
@@ -472,7 +473,18 @@ export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
     && !userKeys.has(bubbleTextKey(item.content))
   ));
   if (!latest || latest.kind !== 'message') return '';
-  return compactText(latest.content || '', 48);
+  return compactText(latest.content || '', 132);
+}
+
+export function officeAgentRunningRunId(
+  runningRunByAgent: Record<string, string>,
+  agentRunningRunById: Record<string, string>,
+  agentId: string,
+) {
+  if (Object.prototype.hasOwnProperty.call(agentRunningRunById, agentId)) {
+    return agentRunningRunById[agentId] || '';
+  }
+  return runningRunByAgent[agentId] || '';
 }
 
 export function shouldBubbleTextSpeak(spokenTexts: Map<string, Set<string>>, agentId: string, text: string) {
@@ -497,6 +509,24 @@ export function fitBubbleText(value: string, maxLength: number) {
 export function bubbleDisplayDuration(value: string) {
   const length = value.replace(/\s+/g, ' ').trim().length;
   return Phaser.Math.Clamp(BUBBLE_MIN_DISPLAY_MS + length * 72, BUBBLE_MIN_DISPLAY_MS, BUBBLE_MAX_DISPLAY_MS);
+}
+
+export function ambientBubbleMetrics(value: string) {
+  const text = fitBubbleText(value, 132);
+  const length = Math.max(1, text.length);
+  const width = Phaser.Math.Clamp(176 + Math.min(length, 34) * 7, 208, 430);
+  const wrapWidth = width - 34;
+  const estimatedCharsPerLine = Math.max(10, Math.floor(wrapWidth / 17));
+  const estimatedLines = Math.max(1, Math.ceil(length / estimatedCharsPerLine));
+  const lineHeight = 24;
+  const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 172);
+  return {
+    text,
+    width,
+    height,
+    wrapWidth,
+    lineHeight,
+  };
 }
 
 export function educateReactionForPress(pressTimes: number[], now: number) {
@@ -701,6 +731,7 @@ export function buildAgentData(
   officeKind: 'team' | 'company',
   items: TimelineItem[],
   agentItemsById: Record<string, TimelineItem[]>,
+  agentRunningRunById: Record<string, string>,
   runningRunByAgent: Record<string, string>,
   officeSelectedAgentId: string,
   contextUsage: ContextUsage | null,
@@ -721,7 +752,8 @@ export function buildAgentData(
     const agentItems = agentSourceItems.filter((item) => itemAgentId(item) === agent.id);
     const latest = [...agentItems].reverse().find((item) => item.kind !== 'status' || item.text.trim());
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
-    const status: AgentOfficeStatus = runningRunByAgent[agent.id]
+    const runningRunId = officeAgentRunningRunId(runningRunByAgent, agentRunningRunById, agent.id);
+    const status: AgentOfficeStatus = runningRunId
       ? 'running'
       : agent.id === officeSelectedAgentId && !isOfficeUserAgent(agent)
         ? 'selected'
@@ -1891,6 +1923,7 @@ export class OfficeScene extends Phaser.Scene {
       if (distance > EMPLOYEE_PROXIMITY_DISTANCE) continue;
       const nextAllowedAt = this.employeeInteractionCooldown.get(actor.datum.agent.id) || 0;
       if (time < nextAllowedAt) continue;
+      if (actor.actionBubble && time < actor.actionUntil) continue;
       this.employeeInteractionCooldown.set(actor.datum.agent.id, time + EMPLOYEE_PROXIMITY_COOLDOWN_MS);
       this.showActorSelfTalk(actor, this.proximityLineForActor(actor));
       this.faceActorTowardX(actor, user.root.x);
@@ -2324,14 +2357,10 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private drawAmbientBubble(actor: AgentActor, value: string) {
-    const text = fitBubbleText(value, 48);
-    const width = 330;
-    const lineHeight = 24;
-    const estimatedLines = Math.max(1, Math.ceil(text.length / 18));
-    const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 108);
-    const bubble = this.add.container(-166, -220 - Math.max(0, height - 58));
+    const { text, width, height, wrapWidth, lineHeight } = ambientBubbleMetrics(value);
+    const bubble = this.add.container(-Math.round(width / 2), -220 - Math.max(0, height - 58));
     addRect(this, bubble, 0, 0, width, height, 0xfffbf2, 0x665f58);
-    addRect(this, bubble, 92, height - 6, 16, 14, 0xfffbf2, 0x665f58);
+    addRect(this, bubble, Math.round(width * 0.58), height - 6, 16, 14, 0xfffbf2, 0x665f58);
     const label = this.add.text(17, 13, text, {
       color: '#252833',
       fontFamily: TEXT_FONT,
@@ -2339,7 +2368,7 @@ export class OfficeScene extends Phaser.Scene {
       fontStyle: '700',
       resolution: 2,
       lineSpacing: 4,
-      wordWrap: { width: width - 34, useAdvancedWrap: true },
+      wordWrap: { width: wrapWidth, useAdvancedWrap: true },
     });
     label.setOrigin(0, 0);
     bubble.add(label);

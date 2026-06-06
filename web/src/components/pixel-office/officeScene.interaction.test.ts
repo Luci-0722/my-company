@@ -1,4 +1,4 @@
-import { bubbleDisplayDuration, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeAgentRunningRunId, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -78,6 +78,20 @@ if (fitBubbleText('这是一段需要在气泡里显示更多内容的长句子'
 
 if (bubbleDisplayDuration('短句') >= bubbleDisplayDuration('这是一段明显更长的气泡内容，需要停留更久方便阅读')) {
   throw new Error('长气泡应根据内容长度停留更久');
+}
+
+if (officeAgentRunningRunId({ 'assistant-1': 'stale-run' }, { 'assistant-1': '' }, 'assistant-1') !== '') {
+  throw new Error('秘书外部会话完成后应覆盖当前团队里残留的运行状态');
+}
+
+const shortBubble = ambientBubbleMetrics('短句');
+const longBubble = ambientBubbleMetrics('这是一段更长的员工回复内容，需要气泡根据文本长度扩大，并且允许展示更多内容给老板看');
+if (shortBubble.width >= longBubble.width || shortBubble.height >= longBubble.height) {
+  throw new Error('气泡应根据内容自适应扩大，而不是固定尺寸');
+}
+
+if (longBubble.text.length <= 48) {
+  throw new Error('气泡应允许显示比旧版更多的员工内容');
 }
 
 if (educateReactionForPress([0, 400, 800], 1000) !== 'cooldown') {
