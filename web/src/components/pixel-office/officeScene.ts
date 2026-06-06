@@ -197,7 +197,7 @@ const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-03', directions: ['n', 'ne', 'e', 's', 'w', 'nw'] },
+  { appearance: 'style-03', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-04', directions: ['s'] },
   { appearance: 'style-05', directions: ['s'] },
   { appearance: 'style-06', directions: ['s'] },
@@ -971,7 +971,9 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-03-walking-n': { width: 133, top: 71, height: 363, bottom: 434 },
   'style-03-walking-ne': { width: 161, top: 69, height: 349, bottom: 418 },
   'style-03-walking-e': { width: 183, top: 76, height: 350, bottom: 426 },
+  'style-03-walking-se': { width: 180, top: 66, height: 365, bottom: 431 },
   'style-03-walking-s': { width: 180, top: 66, height: 365, bottom: 431 },
+  'style-03-walking-sw': { width: 180, top: 66, height: 365, bottom: 431 },
   'style-03-walking-w': { width: 183, top: 76, height: 350, bottom: 426 },
   'style-03-walking-nw': { width: 161, top: 69, height: 349, bottom: 418 },
   'style-04-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
