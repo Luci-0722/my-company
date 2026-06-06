@@ -53,6 +53,7 @@ export function PixelOfficeScene({
   conversations,
   activeConversationId,
   items,
+  agentItemsById,
   runningRunByAgent,
   selectedAgentId,
   messageNoticeSummary,
@@ -102,8 +103,8 @@ export function PixelOfficeScene({
   );
   const officeSelectedAgentId = inspectedAgentId || dialogueInputAgentId || dialogueTargetAgentId || '';
   const data = useMemo(
-    () => buildAgentData(agents, officeKind, items, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage),
-    [agentContextUsage, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent],
+    () => buildAgentData(agents, officeKind, items, agentItemsById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage),
+    [agentContextUsage, agentItemsById, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;

@@ -785,6 +785,8 @@ function App() {
   const [officeChatAgentContextUsage, setOfficeChatAgentContextUsage] = useState<Record<string, ContextUsage>>({});
   const [officeChatRunningRunByAgent, setOfficeChatRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeChatReloadTick, setOfficeChatReloadTick] = useState(0);
+  const [officeAssistantItems, setOfficeAssistantItems] = useState<TimelineItem[]>([]);
+  const [officeAssistantReloadTick, setOfficeAssistantReloadTick] = useState(0);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1185,6 +1187,39 @@ function App() {
       cancelled = true;
     };
   }, [activeId, officeChatReloadTick, officeChatTarget]);
+
+  useEffect(() => {
+    const companyConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
+    const shouldLoadAssistantItems = sessionView === 'office'
+      && Boolean(activeId)
+      && Boolean(companyConversation)
+      && companyConversation?.id !== activeId;
+    if (!shouldLoadAssistantItems || !companyConversation) {
+      setOfficeAssistantItems([]);
+      return;
+    }
+    let cancelled = false;
+    const refreshAssistantItems = () => {
+      loadConversation(companyConversation.id)
+        .then((payload) => {
+          if (cancelled) {
+            return;
+          }
+          setOfficeAssistantItems(replayConversation(payload.messages, payload.runs).items);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setOfficeAssistantItems([]);
+          }
+        });
+    };
+    refreshAssistantItems();
+    const timer = window.setInterval(refreshAssistantItems, 1800);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeId, conversations, officeAssistantReloadTick, sessionView]);
 
   async function startConversation(workspacePath: string, teamId = defaultTeamId, title = '') {
     const conversation = await createConversation(workspacePath, teamId, title);
@@ -1672,6 +1707,7 @@ function App() {
         connectConversationEvents(conversationId);
       } else {
         await refreshConversations();
+        setOfficeAssistantReloadTick((current) => current + 1);
       }
       return;
     }
@@ -1702,6 +1738,7 @@ function App() {
       connectConversationEvents(conversationId);
     } else {
       await refreshConversations();
+      setOfficeAssistantReloadTick((current) => current + 1);
     }
   }
 
@@ -1824,6 +1861,11 @@ function App() {
   const officeConversation = companyChatOpen || showOwnerSetup || showAssistantActivation
     ? (assistantConversation || companySetupConversation)
     : activeConversation;
+  const officeCompanyConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
+  const officeAssistantAgentId = officeCompanyConversation?.participants?.[0]?.id || '';
+  const officeAgentItemsById = officeAssistantAgentId && officeCompanyConversation?.id !== activeId
+    ? { [officeAssistantAgentId]: officeAssistantItems }
+    : {};
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
@@ -2281,6 +2323,7 @@ function App() {
           conversations={conversations}
           activeConversationId={activeId}
           items={items}
+          agentItemsById={officeAgentItemsById}
           runningRunByAgent={runningRunByAgent}
           selectedAgentId={agentSelectValue}
           messageNoticeSummary={messageNoticeSummary}

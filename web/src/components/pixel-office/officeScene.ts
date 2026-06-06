@@ -128,6 +128,7 @@ export type Props = {
   conversations: Conversation[];
   activeConversationId: string | null;
   items: TimelineItem[];
+  agentItemsById?: Record<string, TimelineItem[]>;
   runningRunByAgent: Record<string, string>;
   selectedAgentId: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
@@ -693,6 +694,7 @@ export function buildAgentData(
   agents: ConversationAgent[],
   officeKind: 'team' | 'company',
   items: TimelineItem[],
+  agentItemsById: Record<string, TimelineItem[]>,
   runningRunByAgent: Record<string, string>,
   officeSelectedAgentId: string,
   contextUsage: ContextUsage | null,
@@ -709,7 +711,8 @@ export function buildAgentData(
       : fallbackConversationTokenText
         ? `暂无个人统计，会话 ${fallbackConversationTokenText}`
         : '暂无个人 token 统计';
-    const agentItems = items.filter((item) => itemAgentId(item) === agent.id);
+    const agentSourceItems = agentItemsById[agent.id] || items;
+    const agentItems = agentSourceItems.filter((item) => itemAgentId(item) === agent.id);
     const latest = [...agentItems].reverse().find((item) => item.kind !== 'status' || item.text.trim());
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
     const status: AgentOfficeStatus = runningRunByAgent[agent.id]
@@ -733,8 +736,8 @@ export function buildAgentData(
       isUser: isOfficeUserAgent(agent),
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
-      thinking: latestAgentThinking(items, agent.id),
-      speech: latestAgentSpeech(items, agent.id),
+      thinking: latestAgentThinking(agentSourceItems, agent.id),
+      speech: latestAgentSpeech(agentSourceItems, agent.id),
       activityCount: agentItems.length,
       tokenText,
       mood,
