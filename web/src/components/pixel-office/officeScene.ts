@@ -80,7 +80,6 @@ export type AgentActor = {
   visualKey: string;
   nextThinkingBubbleAt: number;
   lastThinkingBubbleText: string;
-  lastWorkBubbleText: string;
   nextThinkingFallbackAt: number;
   educatePresses: number[];
   educateCooldownUntil: number;
@@ -529,6 +528,20 @@ export function markBubbleTextSpoken(spokenTexts: Map<string, Set<string>>, agen
   const current = spokenTexts.get(agentId) ?? new Set<string>();
   current.add(normalized);
   spokenTexts.set(agentId, current);
+}
+
+export function nextActorBubbleText(datum: AgentOfficeDatum, spokenTexts: Map<string, Set<string>>, selfTalkText = '') {
+  const agentId = datum.agent.id;
+  if (datum.isUser) {
+    return shouldBubbleTextSpeak(spokenTexts, agentId, datum.speech) ? datum.speech : '';
+  }
+  if (datum.status === 'running' || datum.status === 'working') {
+    return shouldBubbleTextSpeak(spokenTexts, agentId, datum.thinking) ? datum.thinking : '';
+  }
+  if (datum.status === 'idle') {
+    return shouldBubbleTextSpeak(spokenTexts, agentId, selfTalkText) ? selfTalkText : '';
+  }
+  return '';
 }
 
 export function fitBubbleText(value: string, maxLength: number) {
@@ -2067,8 +2080,10 @@ export class OfficeScene extends Phaser.Scene {
       const nextAllowedAt = this.employeeInteractionCooldown.get(actor.datum.agent.id) || 0;
       if (time < nextAllowedAt) continue;
       if (actor.actionBubble && time < actor.actionUntil) continue;
+      const line = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, this.pickSelfTalkLine(actor));
+      if (!line) continue;
       this.employeeInteractionCooldown.set(actor.datum.agent.id, time + EMPLOYEE_PROXIMITY_COOLDOWN_MS);
-      this.showActorSelfTalk(actor, this.proximityLineForActor(actor));
+      this.showActorSelfTalk(actor, line);
       this.faceActorTowardX(actor, user.root.x);
       break;
     }
@@ -2167,18 +2182,6 @@ export class OfficeScene extends Phaser.Scene {
         actor.educateShakeUntil = 0;
       },
     });
-  }
-
-  private proximityLineForActor(actor: AgentActor) {
-    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) return actor.datum.thinking;
-    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) return actor.datum.speech;
-    if (actor.datum.work && actor.datum.status !== 'idle' && shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.work)) return actor.datum.work;
-    if (actor.datum.status === 'running') return '我正在处理这个任务';
-    if (actor.datum.status === 'working') return '这块我再核一下';
-    if (actor.datum.status === 'selected') return '等你下一步安排';
-    if (actor.datum.mood === '打瞌睡') return '我马上清醒一下';
-    if (actor.datum.mood === '喝咖啡') return '咖啡到位，继续推进';
-    return actor.datum.work || '我在待命';
   }
 
   private pickStrollTarget(actor: AgentActor): { position: OfficePosition; amenity?: OfficeAmenityVisitTarget } {
@@ -2324,36 +2327,22 @@ export class OfficeScene extends Phaser.Scene {
       actor.nextThinkingBubbleAt = Math.max(actor.nextThinkingBubbleAt, actor.actionUntil);
       return;
     }
-    if (actor.datum.isUser) {
-      if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) {
-        this.showActorSelfTalk(actor, actor.datum.speech);
-      }
-      return;
-    }
-    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) {
-      actor.lastThinkingBubbleText = actor.datum.thinking;
-      actor.nextThinkingFallbackAt = time + IDLE_ACTION_DURATION;
-      this.showActorSelfTalk(actor, actor.datum.thinking);
-      return;
-    }
-    if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) {
-      this.showActorSelfTalk(actor, actor.datum.speech);
-      return;
-    }
-    if (actor.datum.status !== 'idle') {
-      const workText = actor.datum.work || this.proximityLineForActor(actor);
-      if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, workText)) {
-        actor.lastWorkBubbleText = workText;
-        this.showActorSelfTalk(actor, workText);
-      }
-      return;
-    }
-    if (actor.datum.thinking === actor.lastThinkingBubbleText) {
-      if (actor.datum.status === 'idle' && time >= actor.nextThinkingFallbackAt) {
+    if (!actor.datum.isUser && actor.datum.status === 'idle' && time < actor.nextThinkingFallbackAt) return;
+    const selfTalkText = !actor.datum.isUser && actor.datum.status === 'idle' ? this.pickSelfTalkLine(actor) : '';
+    const bubbleText = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, selfTalkText);
+    if (!bubbleText) {
+      if (!actor.datum.isUser && actor.datum.status === 'idle') {
         actor.nextThinkingFallbackAt = time + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
-        this.showActorSelfTalk(actor);
       }
       return;
+    }
+    const displayDuration = this.showActorSelfTalk(actor, bubbleText);
+    if (!actor.datum.isUser && (actor.datum.status === 'running' || actor.datum.status === 'working')) {
+      actor.lastThinkingBubbleText = bubbleText;
+      actor.nextThinkingFallbackAt = time + displayDuration;
+    }
+    if (!actor.datum.isUser && actor.datum.status === 'idle') {
+      actor.nextThinkingFallbackAt = time + displayDuration + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
     }
   }
 
@@ -3134,7 +3123,6 @@ export class OfficeScene extends Phaser.Scene {
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
       lastThinkingBubbleText: '',
-      lastWorkBubbleText: '',
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       educatePresses: [],
       educateCooldownUntil: 0,

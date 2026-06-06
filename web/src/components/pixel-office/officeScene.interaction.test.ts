@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -91,6 +91,44 @@ if (dataWithUserBubble[0]?.speech !== '帮我看看日报，然后列出风险�
 
 if (dataWithUserBubble[1]?.speech !== '') {
   throw new Error('员工 actor 不应继承发给自己的 user 消息作为气泡内容');
+}
+
+const bubbleStateSpoken = new Map<string, Set<string>>();
+const runningDatum = {
+  agent: { id: 'agent-a', type: '001', name: '苏晚', joinedAt: '' },
+  officeKind: 'team',
+  isUser: false,
+  status: 'running',
+  work: '正在执行任务',
+  thinking: '我在检查最新执行结果',
+  speech: '任务已经完成',
+  activityCount: 8,
+  tokenText: '',
+  mood: '专注冲刺',
+} as const;
+
+if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '我在检查最新执行结果') {
+  throw new Error('运行中员工气泡只能优先显示未展示过的 thinking 内容');
+}
+
+markBubbleTextSpoken(bubbleStateSpoken, 'agent-a', '我在检查最新执行结果');
+if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
+  throw new Error('运行中员工已经展示过的 thinking 不应改播 speech 或 work');
+}
+
+const idleDatum = { ...runningDatum, status: 'idle', thinking: '旧思考', speech: '旧回复', mood: '整理桌面' } as const;
+if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '摸鱼一下') {
+  throw new Error('空闲员工气泡只应显示未展示过的自言自语');
+}
+
+markBubbleTextSpoken(bubbleStateSpoken, 'agent-a', '摸鱼一下');
+if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
+  throw new Error('自言自语已经展示过后不应重复显示');
+}
+
+const userDatum = { ...runningDatum, agent: { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' }, isUser: true, status: 'idle', speech: '请看下日报' } as const;
+if (nextActorBubbleText(userDatum, new Map(), '') !== '请看下日报') {
+  throw new Error('用户 actor 气泡应显示用户刚发出的内容');
 }
 
 const spoken = new Map<string, Set<string>>();
