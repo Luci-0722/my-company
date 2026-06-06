@@ -173,6 +173,12 @@ func TestRunContentRiskClearsMessagesFromUserTurn(t *testing.T) {
 	if messages[0].Role != domain.RoleUser || messagePlainText(messages[0]) != sensitiveTurnClearedMessage {
 		t.Fatalf("replacement message = %#v", messages[0])
 	}
+	if !strings.HasPrefix(messagePlainText(messages[0]), "<system message> ") {
+		t.Fatalf("replacement should use system message prefix: %#v", messages[0])
+	}
+	if !strings.Contains(messagePlainText(messages[0]), "内容存在敏感，已清空本轮对话") {
+		t.Fatalf("replacement should include frontend notice text: %#v", messages[0])
+	}
 	if messages[0].RunID != run.ID {
 		t.Fatalf("replacement RunID = %q, want %q", messages[0].RunID, run.ID)
 	}

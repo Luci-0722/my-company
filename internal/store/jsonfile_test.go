@@ -100,7 +100,7 @@ func TestJSONFileStoreReplaceMessagesFrom(t *testing.T) {
 			t.Fatalf("AddMessage() error = %v", err)
 		}
 	}
-	replacement := domain.Message{ID: "msg-replacement", AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "本轮会话存在敏感内容，已清空"}}, CreatedAt: first.CreatedAt.Add(3 * time.Second)}
+	replacement := domain.Message{ID: "msg-replacement", AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 内容存在敏感，已清空本轮对话"}}, CreatedAt: first.CreatedAt.Add(3 * time.Second)}
 	if err := store.ReplaceMessagesFrom(ctx, conversation.ID, second.ID, replacement); err != nil {
 		t.Fatalf("ReplaceMessagesFrom() error = %v", err)
 	}

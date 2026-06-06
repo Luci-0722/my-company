@@ -40,7 +40,7 @@ type Limits struct {
 
 const defaultMaxModelRetries = 2
 
-const sensitiveTurnClearedMessage = "本轮会话存在敏感内容，已清空"
+const sensitiveTurnClearedMessage = "<system message> 内容存在敏感，已清空本轮对话"
 
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
