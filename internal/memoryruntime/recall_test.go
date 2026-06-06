@@ -18,3 +18,23 @@ func TestMarkdownMemoryRecallPromptTreatsSearchAsClues(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryPromptsRequireExactRawMessageIDs(t *testing.T) {
+	prompts := map[string]string{
+		"organize": markdownMemoryAgentPrompt(),
+		"recall":   markdownMemoryRecallPrompt(),
+		"review":   markdownMemoryImpactReviewPrompt(),
+	}
+	for name, prompt := range prompts {
+		for _, want := range []string{
+			"message_id 必须逐字复制",
+			"不能把连字符改成下划线",
+			"不能改大小写",
+			"不能省略前缀",
+		} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("%s prompt missing %q:\n%s", name, want, prompt)
+			}
+		}
+	}
+}
