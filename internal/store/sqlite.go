@@ -369,6 +369,47 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 	return tx.Commit()
 }
 
+// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
+func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return err
+	}
+	replacement.ConversationID = conversationID
+	value, err := marshalJSON(replacement)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var cutoffCreatedAt string
+	if err := tx.QueryRowContext(ctx, `SELECT created_at FROM messages WHERE conversation_id = ? AND id = ?`, conversationID, fromMessageID).Scan(&cutoffCreatedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM raw_memory_messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		replacement.ID, replacement.ConversationID, replacement.AgentID, replacement.Role, replacement.RunID, value, timeString(replacement.CreatedAt)); err != nil {
+		return err
+	}
+	if err := archiveRawMemoryMessage(ctx, tx, replacement, value); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func archiveRawMemoryMessage(ctx context.Context, tx *sql.Tx, message domain.Message, value string) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO raw_memory_messages(id, conversation_id, agent_id, role, run_id, value_json, archived_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(time.Now().UTC()), timeString(message.CreatedAt))

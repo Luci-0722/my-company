@@ -130,6 +130,57 @@ func TestRunDoesNotPersistStreamingDeltaEvents(t *testing.T) {
 	}
 }
 
+func TestRunContentRiskClearsMessagesFromUserTurn(t *testing.T) {
+	ctx := context.Background()
+	memStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, memStore)
+	if err := memStore.AddMessage(ctx, domain.Message{
+		ID:             "msg-sensitive-followup",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent("后续敏感内容"),
+		CreatedAt:      userMessage.CreatedAt.Add(time.Second),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	runtime := Runtime{
+		LLM:    streamErrorClient{err: fmt.Errorf(`openai request failed: status=400 body={"error":{"message":"Content Exists Risk","type":"invalid_request_error","code":"invalid_request_error"}}`)},
+		Store:  memStore,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: -1},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err == nil {
+		t.Fatal("Run() expected error")
+	}
+	if run.Status != domain.RunFailed {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunFailed)
+	}
+	messages, err := memStore.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("messages = %d, want 1: %#v", len(messages), messages)
+	}
+	if messages[0].Role != domain.RoleUser || messagePlainText(messages[0]) != sensitiveTurnClearedMessage {
+		t.Fatalf("replacement message = %#v", messages[0])
+	}
+	if messages[0].RunID != run.ID {
+		t.Fatalf("replacement RunID = %q, want %q", messages[0].RunID, run.ID)
+	}
+	if messageTextExists(messages, "hello") || messageTextExists(messages, "后续敏感内容") {
+		t.Fatalf("sensitive turn was not cleared: %#v", messages)
+	}
+}
+
 func hasEventType(events []domain.Event, eventType domain.EventType) bool {
 	for _, event := range events {
 		if event.Type == eventType {
@@ -2069,6 +2120,14 @@ type scriptedClient struct {
 
 type captureClient struct {
 	requests []llm.Request
+}
+
+type streamErrorClient struct {
+	err error
+}
+
+func (c streamErrorClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return nil, c.err
 }
 
 func (c *captureClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {

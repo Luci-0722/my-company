@@ -40,6 +40,8 @@ type Limits struct {
 
 const defaultMaxModelRetries = 2
 
+const sensitiveTurnClearedMessage = "本轮会话存在敏感内容，已清空"
+
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
 	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
@@ -256,6 +258,12 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 			if isContextCancelled(err) {
 				return state.Run, r.cancelRun(context.Background(), state, err)
 			}
+			if isModelContentRejectedError(err.Error()) {
+				if scrubErr := r.clearSensitiveUserTurn(ctx, state); scrubErr != nil {
+					return state.Run, r.failRun(ctx, state, scrubErr)
+				}
+				messages = state.Messages
+			}
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if len(turn.ToolCalls) == 0 {
@@ -356,6 +364,10 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 			} else {
 				logger.Error("模型轮次失败", logging.DurationMS(start), logging.ErrorAttr(err))
 			}
+			return turn, err
+		}
+		if isModelContentRejectedError(err.Error()) {
+			logger.Error("模型轮次触发内容风险", logging.DurationMS(start), logging.ErrorAttr(err))
 			return turn, err
 		}
 		lastErr = err
@@ -1062,6 +1074,45 @@ func (r *Runtime) leavePermissionWait(ctx context.Context, state *domain.AgentSt
 func (r *Runtime) setRunStatus(ctx context.Context, state *domain.AgentState, status domain.RunStatus) error {
 	state.Run.Status = status
 	return r.Store.UpdateRun(ctx, state.Run)
+}
+
+func (r *Runtime) clearSensitiveUserTurn(ctx context.Context, state *domain.AgentState) error {
+	if r == nil || r.Store == nil || state == nil || state.Run.UserMessageID == "" {
+		return nil
+	}
+	replacement := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleUser,
+		Content:        textContent(sensitiveTurnClearedMessage),
+		RunID:          state.Run.ID,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := r.Store.ReplaceMessagesFrom(ctx, state.Conversation.ID, state.Run.UserMessageID, replacement); err != nil {
+		return err
+	}
+	messages, err := r.Store.ListMessages(ctx, state.Conversation.ID)
+	if err != nil {
+		return err
+	}
+	state.Messages = messages
+	state.RunContextSnapshot.Messages = messages
+	state.RunContextSnapshot.SourceMessageCount = len(messages)
+	if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": replacement}); err != nil {
+		return err
+	}
+	return nil
+}
+
+func isModelContentRejectedError(text string) bool {
+	lowered := strings.ToLower(text)
+	return strings.Contains(lowered, "content exists risk") ||
+		strings.Contains(lowered, "content existsrisk") ||
+		strings.Contains(lowered, "content_filter") ||
+		strings.Contains(lowered, "content filter") ||
+		strings.Contains(lowered, "moderation") ||
+		strings.Contains(lowered, "safety")
 }
 
 func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause error) error {

@@ -33,6 +33,8 @@ type Store interface {
 
 	// AddMessage 向会话记录追加一条消息。
 	AddMessage(ctx context.Context, message domain.Message) error
+	// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
+	ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error
 	// ListMessages 按对话顺序返回某个会话的消息。
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
 

@@ -203,6 +203,32 @@ func (s *MemoryStore) AddMessage(ctx context.Context, message domain.Message) er
 	return nil
 }
 
+// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
+func (s *MemoryStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[conversationID]; !ok {
+		return ErrNotFound
+	}
+	messages := s.messages[conversationID]
+	index := -1
+	for i, message := range messages {
+		if message.ID == fromMessageID {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return ErrNotFound
+	}
+	replacement.ConversationID = conversationID
+	s.messages[conversationID] = append(append([]domain.Message(nil), messages[:index]...), replacement)
+	return nil
+}
+
 // ListMessages 按写入顺序返回某个会话的消息。
 func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
 	if err := ctx.Err(); err != nil {

@@ -81,6 +81,41 @@ func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	}
 }
 
+func TestJSONFileStoreReplaceMessagesFrom(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewJSONFileStoreWithConfig(filepath.Join(dir, "workspaces"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewJSONFileStoreWithConfig() error = %v", err)
+	}
+	conversation := domain.Conversation{ID: "conv-replace", Title: "替换测试", WorkspacePath: dir, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	first := domain.Message{ID: "msg-1", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "保留"}}, CreatedAt: time.Now().UTC()}
+	second := domain.Message{ID: "msg-2", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "删除"}}, CreatedAt: first.CreatedAt.Add(time.Second)}
+	third := domain.Message{ID: "msg-3", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "也删除"}}, CreatedAt: first.CreatedAt.Add(2 * time.Second)}
+	for _, message := range []domain.Message{first, second, third} {
+		if err := store.AddMessage(ctx, message); err != nil {
+			t.Fatalf("AddMessage() error = %v", err)
+		}
+	}
+	replacement := domain.Message{ID: "msg-replacement", AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "本轮会话存在敏感内容，已清空"}}, CreatedAt: first.CreatedAt.Add(3 * time.Second)}
+	if err := store.ReplaceMessagesFrom(ctx, conversation.ID, second.ID, replacement); err != nil {
+		t.Fatalf("ReplaceMessagesFrom() error = %v", err)
+	}
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(messages) != 2 || messages[0].ID != first.ID || messages[1].ID != replacement.ID {
+		t.Fatalf("messages = %#v", messages)
+	}
+	if messages[1].ConversationID != conversation.ID {
+		t.Fatalf("replacement conversation id = %q", messages[1].ConversationID)
+	}
+}
+
 func TestJSONFileStorePreservesConfiguredBuiltinAgents(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
