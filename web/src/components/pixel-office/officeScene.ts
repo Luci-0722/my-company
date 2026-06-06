@@ -538,6 +538,9 @@ export function nextActorBubbleText(datum: AgentOfficeDatum, spokenTexts: Map<st
   if (datum.isUser) {
     return shouldBubbleTextSpeak(spokenTexts, agentId, datum.speech) ? datum.speech : '';
   }
+  if (datum.speech) {
+    return shouldBubbleTextSpeak(spokenTexts, agentId, datum.speech) ? datum.speech : '';
+  }
   const thinkingText = pendingThinkingText || (datum.status === 'running' || datum.status === 'working' ? datum.thinking : '');
   if (thinkingText) {
     return shouldBubbleTextSpeak(spokenTexts, agentId, thinkingText) ? thinkingText : '';
@@ -546,6 +549,12 @@ export function nextActorBubbleText(datum: AgentOfficeDatum, spokenTexts: Map<st
     return shouldBubbleTextSpeak(spokenTexts, agentId, selfTalkText) ? selfTalkText : '';
   }
   return '';
+}
+
+export function shouldDelayIdleBubble(datum: AgentOfficeDatum, pendingThinkingText: string, time: number, nextThinkingFallbackAt: number) {
+  if (datum.isUser || datum.status !== 'idle' || pendingThinkingText) return false;
+  if (bubbleTextKey(datum.speech)) return false;
+  return time < nextThinkingFallbackAt;
 }
 
 export function fitBubbleText(value: string, maxLength: number) {
@@ -2380,7 +2389,7 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     const pendingThinkingText = actor.pendingThinkingText;
-    if (!pendingThinkingText && !actor.datum.isUser && actor.datum.status === 'idle' && time < actor.nextThinkingFallbackAt) return;
+    if (shouldDelayIdleBubble(actor.datum, pendingThinkingText, time, actor.nextThinkingFallbackAt)) return;
     const selfTalkText = !pendingThinkingText && !actor.datum.isUser && actor.datum.status === 'idle' ? this.pickSelfTalkLine(actor) : '';
     const bubbleText = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, selfTalkText, pendingThinkingText);
     if (!bubbleText) {

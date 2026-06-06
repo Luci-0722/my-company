@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -142,27 +142,50 @@ const runningDatum = {
   mood: '专注冲刺',
 } as const;
 
-if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '我在检查最新执行结果') {
-  throw new Error('运行中员工气泡只能优先显示未展示过的 thinking 内容');
+if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '任务已经完成') {
+  throw new Error('有最新 agent 消息时员工气泡应优先显示消息内容');
+}
+
+const runningSpeechOnlyDatum = { ...runningDatum, thinking: '', speech: '这是最新的 agent 回复' } as const;
+if (nextActorBubbleText(runningSpeechOnlyDatum, new Map(), '摸鱼一下') !== '这是最新的 agent 回复') {
+  throw new Error('运行中没有 thinking 时应显示最新 agent 消息');
 }
 
 markBubbleTextSpoken(bubbleStateSpoken, 'agent-a', '我在检查最新执行结果');
-if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
-  throw new Error('运行中员工已经展示过的 thinking 不应改播 speech 或 work');
+if (nextActorBubbleText(runningDatum, bubbleStateSpoken, '摸鱼一下') !== '任务已经完成') {
+  throw new Error('thinking 展示过后如果有最新 agent 消息，应继续显示 agent 消息');
+}
+
+const runningThinkingOnlyDatum = { ...runningDatum, speech: '' } as const;
+if (nextActorBubbleText(runningThinkingOnlyDatum, new Map(), '摸鱼一下') !== '我在检查最新执行结果') {
+  throw new Error('没有 agent 消息内容时才显示 thinking');
 }
 
 const idleDatum = { ...runningDatum, status: 'idle', thinking: '旧思考', speech: '旧回复', mood: '整理桌面' } as const;
-if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '摸鱼一下') {
-  throw new Error('空闲员工气泡只应显示未展示过的自言自语');
+if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '旧回复') {
+  throw new Error('空闲员工有最新 agent 消息时应优先显示消息');
 }
 
-if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下', '刚结束的最新思考') !== '刚结束的最新思考') {
-  throw new Error('思考刚结束时，即使员工已空闲，也应先显示待展示 thinking');
+if (shouldDelayIdleBubble(idleDatum, '', 1000, 5000)) {
+  throw new Error('空闲员工有最新 agent 消息时不应被自言自语延迟门控拦住');
+}
+
+if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下', '刚结束的最新思考') !== '旧回复') {
+  throw new Error('空闲员工有 agent 消息时 pending thinking 不应抢掉消息');
+}
+
+const idleThinkingOnlyDatum = { ...idleDatum, speech: '' } as const;
+if (!shouldDelayIdleBubble(idleThinkingOnlyDatum, '', 1000, 5000)) {
+  throw new Error('空闲员工没有最新 agent 消息时，自言自语应继续遵守延迟门控');
+}
+
+if (nextActorBubbleText(idleThinkingOnlyDatum, bubbleStateSpoken, '摸鱼一下', '刚结束的最新思考') !== '刚结束的最新思考') {
+  throw new Error('空闲员工没有 agent 消息时才使用待展示 thinking 兜底');
 }
 
 markBubbleTextSpoken(bubbleStateSpoken, 'agent-a', '摸鱼一下');
-if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
-  throw new Error('自言自语已经展示过后不应重复显示');
+if (nextActorBubbleText(idleThinkingOnlyDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
+  throw new Error('没有 agent 消息时，自言自语已经展示过后不应重复显示');
 }
 
 const userDatum = { ...runningDatum, agent: { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' }, isUser: true, status: 'idle', speech: '请看下日报' } as const;
@@ -206,7 +229,7 @@ if (officeAgentRunningRunId({ 'assistant-1': 'stale-run' }, { 'assistant-1': '' 
 }
 
 const shortBubble = ambientBubbleMetrics('短句');
-const longBubble = ambientBubbleMetrics('这是一段更长的员工回复内容，需要气泡根据文本长度扩大，并且允许展示更多内容给老板看');
+const longBubble = ambientBubbleMetrics('这是一段更长的员工回复内容，需要气泡根据文本长度扩大，并且允许展示更多内容给老板看，最好能覆盖五十个字符以上的真实消息');
 if (shortBubble.width >= longBubble.width || shortBubble.height >= longBubble.height) {
   throw new Error('气泡应根据内容自适应扩大，而不是固定尺寸');
 }
