@@ -105,7 +105,11 @@ if (characterImageKey(style03DirectionalDatum, 0, 'walking-s') !== 'character-st
   throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
 }
 
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-ne') !== 'character-style-03-walking') {
+if (characterImageKey(style03DirectionalDatum, 0, 'walking-ne') !== 'character-style-03-walking-ne') {
+  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(style03DirectionalDatum, 0, 'walking-e') !== 'character-style-03-walking') {
   throw new Error('新增员工尚未入库的方向应暂时回落到该角色自己的 walking 图');
 }
 
