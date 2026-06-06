@@ -900,6 +900,11 @@ export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: 
   return `character-${characterAssetKey(appearance, pose)}`;
 }
 
+export function characterImageFlipX(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  const appearance = agentAppearance(datum.agent, index);
+  return characterAssetFlipX(appearance, pose);
+}
+
 function directionalPose(basePose: CharacterBasePose, direction: OfficeDirection): CharacterPose {
   if (basePose === 'scolded') return basePose;
   return `${basePose}-${direction}`;
@@ -1059,10 +1064,12 @@ function characterAssetKey(appearance: string, pose: CharacterPose) {
   return 'style-01-standing';
 }
 
-function characterFallbackFlipX(actor: AgentActor, index: number, pose: CharacterPose) {
-  const appearance = agentAppearance(actor.datum.agent, index);
+function characterAssetFlipX(appearance: string, pose: CharacterPose) {
   if (CHARACTER_ASSETS[`${appearance}-${pose}`]) return false;
   const { direction } = parseDirectionalPose(pose);
+  if (!direction) return false;
+  const resolvedKey = characterAssetKey(appearance, pose);
+  if (resolvedKey === `${appearance}-walking-${direction}`) return false;
   return direction === 'e' || direction === 'ne' || direction === 'se';
 }
 
@@ -2454,7 +2461,7 @@ export class OfficeScene extends Phaser.Scene {
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
     const index = this.actorIndex(actor);
     actor.sprite.setTexture(characterImageKey(actor.datum, index, pose));
-    actor.sprite.setFlipX(characterFallbackFlipX(actor, index, pose));
+    actor.sprite.setFlipX(characterImageFlipX(actor.datum, index, pose));
     this.applyActorSpriteVisual(actor, pose);
   }
 

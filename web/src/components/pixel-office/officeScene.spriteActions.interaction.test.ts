@@ -1,4 +1,4 @@
-import { characterImageKey, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
+import { characterImageFlipX, characterImageKey, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -255,4 +255,23 @@ if (characterImageKey(style08DirectionalDatum, 0, 'walking-ne') !== 'character-s
 
 if (characterImageKey(style08DirectionalDatum, 0, 'walking-step-w') !== 'character-style-08-walking-w') {
   throw new Error('新增员工西向补帧应继续使用该角色自己的方向 PNG');
+}
+
+const directionalDatums = [
+  loafingDatum,
+  style02DirectionalDatum,
+  style03DirectionalDatum,
+  fallbackLoafingDatum,
+  style05DirectionalDatum,
+  style06DirectionalDatum,
+  style07DirectionalDatum,
+  style08DirectionalDatum,
+] as const;
+
+for (const [index, datum] of directionalDatums.entries()) {
+  for (const direction of expectedDirections.map(([, , item]) => item)) {
+    if (characterImageFlipX(datum, index, `walking-step-${direction}`)) {
+      throw new Error(`八向补帧复用 ${datum.agent.appearance} 的 ${direction} 方向 PNG 时不应再水平翻转`);
+    }
+  }
 }
