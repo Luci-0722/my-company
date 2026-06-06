@@ -43,7 +43,7 @@ type MemorySearchTool struct {
 func (t MemorySearchTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:           "search_memory",
-		Description:    "按自然语言 query 搜索当前员工 memory/ 目录下的 Markdown 记忆页，返回最相关的路径和片段。",
+		Description:    "按自然语言 query 搜索当前员工 memory/ 目录下的 Markdown 记忆页，返回候选路径、状态、证据和片段；搜索结果只是线索，必须 read 关键页面并核查 raw evidence 后才能当结论。",
 		PermissionMode: tools.PermissionReadonly,
 		Parameters: map[string]any{
 			"type": "object",
@@ -88,9 +88,12 @@ func (t MemorySearchTool) Execute(ctx context.Context, exec tools.Execution) (do
 }
 
 type SearchResult struct {
-	Path    string
-	Score   float64
-	Snippet string
+	Path     string
+	Category string
+	Status   string
+	Score    float64
+	RawRefs  []string
+	Snippet  string
 }
 
 type memorySearchBM25Document struct {
@@ -215,9 +218,12 @@ func RankSearchDocuments(ctx context.Context, query string, documents []MemorySe
 			continue
 		}
 		results = append(results, SearchResult{
-			Path:    document.Path,
-			Score:   score,
-			Snippet: memorySearchSnippet(query, document.Content),
+			Path:     document.Path,
+			Category: memoryPathCategory(document.Path),
+			Status:   memorySearchDocumentStatus(document),
+			Score:    score,
+			RawRefs:  memoryRawRefs(document.Content),
+			Snippet:  memorySearchSnippet(query, document.Content),
 		})
 	}
 	sort.Slice(results, func(i, j int) bool {
@@ -393,9 +399,36 @@ func renderMemorySearchResults(query string, results []SearchResult) string {
 	for _, result := range results {
 		lines = append(lines,
 			fmt.Sprintf("- path: %s", result.Path),
+			fmt.Sprintf("  category: %s", result.Category),
+			fmt.Sprintf("  status: %s", result.Status),
 			fmt.Sprintf("  score: %.2f", result.Score),
+			fmt.Sprintf("  raw_refs: %s", renderMemoryRawRefs(result.RawRefs)),
 			fmt.Sprintf("  snippet: %q", result.Snippet),
 		)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func memorySearchDocumentStatus(document MemorySearchDocument) string {
+	switch memoryPathCategory(document.Path) {
+	case "current", "index":
+		return "active"
+	}
+	status := strings.TrimSpace(parseMemoryGovernanceMetadata(document.Content).Status)
+	if status == "" {
+		return "active"
+	}
+	return status
+}
+
+func memoryRawRefs(content string) []string {
+	matches := memoryRawRefPattern.FindAllString(content, -1)
+	return compactStringList(matches)
+}
+
+func renderMemoryRawRefs(rawRefs []string) string {
+	if len(rawRefs) == 0 {
+		return "[]"
+	}
+	return strings.Join(rawRefs, ", ")
 }

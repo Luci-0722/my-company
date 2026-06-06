@@ -58,3 +58,30 @@ func TestMemorySearchBM25PrefersRareSpecificTerm(t *testing.T) {
 		t.Fatalf("rare term document should rank first: %s", result.Content)
 	}
 }
+
+func TestMemorySearchToolReturnsCandidateMetadata(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	writeMemoryTestFile(t, filepath.Join(workspace, "memory", "facts", "memory-architecture.md"), "# 记忆架构\n\n类型：fact\n状态：active\n\n用户喜欢 Markdown 记忆图。\n\n## 证据\n- [[raw:msg-memory-graph]]\n")
+	result, err := (memory.MemorySearchTool{}).Execute(ctx, tools.Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "search-metadata",
+			Name:      "search_memory",
+			Arguments: map[string]any{"query": "记忆图", "limit": 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"path: facts/memory-architecture.md",
+		"category: fact",
+		"status: active",
+		"raw_refs: [[raw:msg-memory-graph]]",
+	} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("search metadata missing %q:\n%s", want, result.Content)
+		}
+	}
+}

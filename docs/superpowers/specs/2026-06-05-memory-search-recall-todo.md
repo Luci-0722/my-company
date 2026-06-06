@@ -24,11 +24,11 @@
 - [ ] 给 embedding cache 加失效规则：内容 hash 变化、模型变化、维度变化时重新生成。
 - [ ] 给 embedding scorer 增加批量补齐逻辑，只请求缺失或过期的向量。
 - [ ] 增加搜索指标测试，覆盖关键词召回、语义召回、过期记忆过滤、冲突记忆召回。
-- [ ] 重新确认 reranker 的定位：当前 `search_memory` 是 Memory Agent 的工具，第一阶段不默认引入额外模型 reranker。
-- [ ] 把 `search_memory` 定位为候选生成器，只负责高召回、低成本、可解释地返回候选记忆，不宣称候选就是事实结论。
-- [ ] 强化 Memory Agent 自主筛选：拿到候选后必须 read 关键页面，涉及事实必须核查 raw 证据。
-- [ ] 优化 `search_memory` 返回内容，增加 category、status、score、snippet、raw_refs 等信息，帮助 Memory Agent 自己判断候选价值。
-- [ ] 在 Memory Agent prompt 中明确：search 结果只是线索，不能直接当结论；active/conflicted/superseded/dormant 等状态必须被区别对待。
+- [x] 重新确认 reranker 的定位：当前 `search_memory` 是 Memory Agent 的工具，第一阶段不默认引入额外模型 reranker。
+- [x] 把 `search_memory` 定位为候选生成器，只负责高召回、低成本、可解释地返回候选记忆，不宣称候选就是事实结论。
+- [x] 强化 Memory Agent 自主筛选：拿到候选后必须 read 关键页面，涉及事实必须核查 raw 证据。
+- [x] 优化 `search_memory` 返回内容，增加 category、status、score、snippet、raw_refs 等信息，帮助 Memory Agent 自己判断候选价值。
+- [x] 在 Memory Agent prompt 中明确：search 结果只是线索，不能直接当结论；active/conflicted/superseded/dormant 等状态必须被区别对待。
 - [ ] 保留 `MemoryReranker` 接口设计作为后续备用能力，只在非 Memory Agent 直接消费搜索结果、候选过多或评测证明排序不足时启用。
 - [ ] 如果后续启用 reranker，只允许对 TopN 候选重排，不能全量重排。
 - [ ] 讨论 graph recall：优先从 current/index/topic 开始逐层扩展，而不是只把 Markdown 页平铺搜索。
