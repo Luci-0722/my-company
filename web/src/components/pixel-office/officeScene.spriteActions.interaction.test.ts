@@ -23,10 +23,10 @@ if (workstationImageKey(loafingDatum, 0) !== 'workstation-style-01-loafing') {
 
 const fallbackLoafingDatum = {
   ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-b', appearance: 'style-03' },
+  agent: { ...loafingDatum.agent, id: 'agent-b', appearance: 'style-04' },
 };
 
-if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-03-idle') {
+if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-04-idle') {
   throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
 }
 
@@ -34,7 +34,7 @@ if (characterImageKey(loafingDatum, 0, 'scolded') !== 'character-style-01-scolde
   throw new Error('被教育动作应优先使用该角色自己的独立动作图');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-03-standing') {
+if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-04-standing') {
   throw new Error('缺少被教育动作图时只能回落到该角色自己的 standing 图');
 }
 
@@ -96,10 +96,23 @@ if (characterImageKey(style02DirectionalDatum, 0, 'walking-step-nw') !== 'charac
   throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-03-walking') {
+const style03DirectionalDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'agent-d', appearance: 'style-03' },
+};
+
+if (characterImageKey(style03DirectionalDatum, 0, 'walking-s') !== 'character-style-03-walking-s') {
+  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(style03DirectionalDatum, 0, 'walking-ne') !== 'character-style-03-walking') {
+  throw new Error('新增员工尚未入库的方向应暂时回落到该角色自己的 walking 图');
+}
+
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-04-walking') {
   throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-03-walking') {
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-04-walking') {
   throw new Error('缺少八向补帧时应继续回落到该角色自己的 walking 图');
 }
