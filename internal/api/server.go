@@ -57,6 +57,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 			)
 		}
 	}
+	server.cancelAbandonedRuns(context.Background())
 	return server
 }
 

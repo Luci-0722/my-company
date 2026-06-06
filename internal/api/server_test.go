@@ -72,6 +72,43 @@ func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
 	}
 }
 
+func TestNewServerCancelsAbandonedRuns(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	now := time.Now().UTC().Add(-time.Minute)
+	conversation := domain.Conversation{ID: "conv-abandoned", Title: "测试会话", CreatedAt: now, UpdatedAt: now}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	run := domain.Run{
+		ID:             "run-abandoned",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-a",
+		Status:         domain.RunRunning,
+		CreatedAt:      now,
+		StartedAt:      now,
+	}
+	if err := memStore.CreateRun(context.Background(), run); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+
+	NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{}, permissions.NewInteractiveService())
+
+	updated, err := memStore.GetRun(context.Background(), run.ID)
+	if err != nil {
+		t.Fatalf("get run: %v", err)
+	}
+	if updated.Status != domain.RunCancelled || updated.FinishedAt.IsZero() || !strings.Contains(updated.Error, "程序关闭") {
+		t.Fatalf("run was not recovered as cancelled: %#v", updated)
+	}
+	events, err := memStore.ListRunEvents(context.Background(), run.ID)
+	if err != nil {
+		t.Fatalf("list events: %v", err)
+	}
+	if !hasEvent(events, domain.EventRunCancelled) {
+		t.Fatalf("run.cancelled event missing: %#v", events)
+	}
+}
+
 func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
