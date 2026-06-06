@@ -198,6 +198,11 @@ const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-03', directions: ['n', 'ne', 's'] },
+  { appearance: 'style-04', directions: ['s'] },
+  { appearance: 'style-05', directions: ['s'] },
+  { appearance: 'style-06', directions: ['s'] },
+  { appearance: 'style-07', directions: ['s'] },
+  { appearance: 'style-08', directions: ['s'] },
 ];
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -966,6 +971,11 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-03-walking-n': { width: 133, top: 71, height: 363, bottom: 434 },
   'style-03-walking-ne': { width: 161, top: 69, height: 349, bottom: 418 },
   'style-03-walking-s': { width: 180, top: 66, height: 365, bottom: 431 },
+  'style-04-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
+  'style-05-walking-s': { width: 178, top: 66, height: 365, bottom: 431 },
+  'style-06-walking-s': { width: 186, top: 66, height: 365, bottom: 431 },
+  'style-07-walking-s': { width: 189, top: 66, height: 365, bottom: 431 },
+  'style-08-walking-s': { width: 165, top: 66, height: 365, bottom: 431 },
   'style-01-walking-step': { width: 160, top: 46, height: 413, bottom: 459 },
   'style-01-scolded': { width: 166, top: 48, height: 404, bottom: 452 },
 };
