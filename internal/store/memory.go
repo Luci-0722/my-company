@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +20,14 @@ type MemoryStore struct {
 	notices       map[domain.ID]domain.MessageNotice
 	events        map[domain.ID][]domain.Event
 	selfReviews   map[domain.ID][]string
+	embeddings    map[string]memoryEmbeddingCacheEntry
 	settings      domain.Settings
+}
+
+type memoryEmbeddingCacheEntry struct {
+	Dimensions int
+	Vector     []float64
+	UpdatedAt  time.Time
 }
 
 // NewMemoryStore 创建一个空的内存 store。
@@ -31,8 +40,59 @@ func NewMemoryStore() *MemoryStore {
 		notices:       make(map[domain.ID]domain.MessageNotice),
 		events:        make(map[domain.ID][]domain.Event),
 		selfReviews:   make(map[domain.ID][]string),
+		embeddings:    make(map[string]memoryEmbeddingCacheEntry),
 		settings:      domain.DefaultSettings(),
 	}
+}
+
+// GetMemoryEmbedding 读取匹配当前内容 hash、模型和维度的记忆向量缓存。
+func (s *MemoryStore) GetMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) ([]float64, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if dimensions > 0 {
+		entry, ok := s.embeddings[memoryEmbeddingCacheKey(conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions)]
+		if !ok {
+			return nil, false, nil
+		}
+		return copyFloat64Slice(entry.Vector), true, nil
+	}
+	prefix := memoryEmbeddingCacheKeyPrefix(conversationID, agentID, sourceType, sourceKey, contentHash, model)
+	var latest memoryEmbeddingCacheEntry
+	found := false
+	for key, entry := range s.embeddings {
+		if !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		if !found || entry.UpdatedAt.After(latest.UpdatedAt) {
+			latest = entry
+			found = true
+		}
+	}
+	if !found {
+		return nil, false, nil
+	}
+	return copyFloat64Slice(latest.Vector), true, nil
+}
+
+// PutMemoryEmbedding 写入或更新记忆向量缓存。
+func (s *MemoryStore) PutMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int, vector []float64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if dimensions <= 0 {
+		dimensions = len(vector)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.embeddings[memoryEmbeddingCacheKey(conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions)] = memoryEmbeddingCacheEntry{
+		Dimensions: dimensions,
+		Vector:     copyFloat64Slice(vector),
+		UpdatedAt:  time.Now().UTC(),
+	}
+	return nil
 }
 
 // CreateEmployee 持久化一个公司员工档案。
@@ -447,4 +507,21 @@ func (s *MemoryStore) AppendSelfReview(ctx context.Context, conversationID domai
 	}
 	s.selfReviews[conversationID] = append(s.selfReviews[conversationID], content)
 	return "", nil
+}
+
+func memoryEmbeddingCacheKey(conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) string {
+	return strings.Join([]string{conversationID, agentID, sourceType, sourceKey, contentHash, model, strconv.Itoa(dimensions)}, "\x00")
+}
+
+func memoryEmbeddingCacheKeyPrefix(conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string) string {
+	return strings.Join([]string{conversationID, agentID, sourceType, sourceKey, contentHash, model, ""}, "\x00")
+}
+
+func copyFloat64Slice(values []float64) []float64 {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]float64, len(values))
+	copy(out, values)
+	return out
 }

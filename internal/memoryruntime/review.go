@@ -111,7 +111,7 @@ func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agen
 		tools.EditTool{},
 		tools.GrepTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
-		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memory.EnvironmentSearchScorer()},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
 }
 

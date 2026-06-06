@@ -102,9 +102,9 @@ func memoryRecallToolRegistry(rawStore any, conversationID domain.ID, agentID st
 	return tools.NewStaticRegistry(
 		tools.ReadTool{},
 		tools.GrepTool{},
-		memory.MemorySearchTool{Scorer: memory.EnvironmentSearchScorer()},
+		memory.MemorySearchTool{Scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceMarkdown)},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
-		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memory.EnvironmentSearchScorer()},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
 }
 

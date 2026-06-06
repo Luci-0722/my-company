@@ -16,13 +16,13 @@
 - [x] Analyzer 对英文、路径、函数名、message_id、工具名等代码符号做正则 token 提取和小写归一化。
 - [x] 第一版不再继续评估 Jieba 作为主实现；若 GSE 效果不达标，再补充对 Jieba 词典或更大基础词典的评估。
 - [ ] 评估是否需要 IK/Elasticsearch/OpenSearch；默认不引入重型搜索服务，除非数据规模证明有必要。
-- [ ] 为 Markdown 记忆页实现 embedding 缓存，避免每次搜索都重新向量化全部文件。
-- [ ] 为 raw message 搜索实现 embedding 缓存，按 message_id 和内容 hash 判定是否复用。
-- [ ] 为 query embedding 设计短期缓存，按 normalized query、模型和维度缓存。
-- [ ] 明确 embedding cache 的存储位置，优先复用 SQLite。
-- [ ] 设计 embedding cache 表结构，至少包含 conversation_id、agent_id、source_type、source_key、content_hash、model、dimensions、vector、updated_at。
-- [ ] 给 embedding cache 加失效规则：内容 hash 变化、模型变化、维度变化时重新生成。
-- [ ] 给 embedding scorer 增加批量补齐逻辑，只请求缺失或过期的向量。
+- [x] 为 Markdown 记忆页实现 embedding 缓存，避免每次搜索都重新向量化全部文件。
+- [x] 为 raw message 搜索实现 embedding 缓存，按 message_id 和内容 hash 判定是否复用。
+- [x] 为 query embedding 设计短期缓存，按 normalized query、模型和维度缓存。
+- [x] 明确 embedding cache 的存储位置，优先复用 SQLite。
+- [x] 设计 embedding cache 表结构，至少包含 conversation_id、agent_id、source_type、source_key、content_hash、model、dimensions、vector、updated_at。
+- [x] 给 embedding cache 加失效规则：内容 hash 变化、模型变化、维度变化时重新生成。
+- [x] 给 embedding scorer 增加批量补齐逻辑，只请求缺失或过期的向量。
 - [ ] 增加搜索指标测试，覆盖关键词召回、语义召回、过期记忆过滤、冲突记忆召回。
 - [x] 重新确认 reranker 的定位：当前 `search_memory` 是 Memory Agent 的工具，第一阶段不默认引入额外模型 reranker。
 - [x] 把 `search_memory` 定位为候选生成器，只负责高召回、低成本、可解释地返回候选记忆，不宣称候选就是事实结论。

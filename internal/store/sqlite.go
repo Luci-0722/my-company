@@ -62,6 +62,52 @@ func (s *SQLiteStore) Close() error {
 	return s.db.Close()
 }
 
+// GetMemoryEmbedding 读取匹配当前内容 hash、模型和维度的记忆向量缓存。
+func (s *SQLiteStore) GetMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) ([]float64, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	query := `SELECT vector_json FROM memory_embedding_cache WHERE conversation_id = ? AND agent_id = ? AND source_type = ? AND source_key = ? AND content_hash = ? AND model = ?`
+	args := []any{conversationID, agentID, sourceType, sourceKey, contentHash, model}
+	if dimensions > 0 {
+		query += ` AND dimensions = ?`
+		args = append(args, dimensions)
+	}
+	query += ` ORDER BY updated_at DESC LIMIT 1`
+	var value string
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&value); err != nil {
+		if errors.Is(sqliteNotFound(err), ErrNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	var vector []float64
+	if err := json.Unmarshal([]byte(value), &vector); err != nil {
+		return nil, false, err
+	}
+	return vector, true, nil
+}
+
+// PutMemoryEmbedding 写入或更新记忆向量缓存。
+func (s *SQLiteStore) PutMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int, vector []float64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if dimensions <= 0 {
+		dimensions = len(vector)
+	}
+	value, err := json.Marshal(vector)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO memory_embedding_cache(conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions, vector_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions)
+		DO UPDATE SET vector_json = excluded.vector_json, updated_at = excluded.updated_at`,
+		conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions, string(value), timeString(time.Now().UTC()))
+	return err
+}
+
 func (s *SQLiteStore) init() error {
 	statements := []string{
 		`PRAGMA journal_mode = WAL`,
@@ -129,6 +175,18 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS memory_embedding_cache (
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			source_type TEXT NOT NULL,
+			source_key TEXT NOT NULL,
+			content_hash TEXT NOT NULL,
+			model TEXT NOT NULL,
+			dimensions INTEGER NOT NULL,
+			vector_json TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions)
+		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_conversation_created ON raw_memory_messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_agent_created ON raw_memory_messages(agent_id, created_at, id)`,
@@ -138,6 +196,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_memory_embedding_cache_source ON memory_embedding_cache(conversation_id, agent_id, source_type, source_key)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {

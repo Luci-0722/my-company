@@ -119,8 +119,13 @@ func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID str
 		tools.WriteTool{},
 		tools.EditTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
-		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memory.EnvironmentSearchScorer()},
+		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
+}
+
+func memoryRuntimeSearchScorer(rawStore any, conversationID domain.ID, agentID string, sourceType string) memory.MemorySearchScorer {
+	cache, _ := rawStore.(memory.MemoryEmbeddingCache)
+	return memory.EnvironmentSearchScorerWithCache(cache, string(conversationID), agentID, sourceType)
 }
 
 type rawMemoryMessagesTool struct {

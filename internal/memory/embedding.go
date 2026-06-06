@@ -3,18 +3,33 @@ package memory
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+)
+
+const (
+	MemoryEmbeddingSourceQuery      = "query"
+	MemoryEmbeddingSourceMarkdown   = "markdown"
+	MemoryEmbeddingSourceRawMessage = "raw_message"
 )
 
 // MemoryEmbeddingClient 负责把文本转换成向量。
 type MemoryEmbeddingClient interface {
 	Embed(ctx context.Context, input []string) ([][]float64, error)
+}
+
+// MemoryEmbeddingCache 缓存 query、Markdown 记忆页和 raw message 的向量。
+type MemoryEmbeddingCache interface {
+	GetMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) ([]float64, bool, error)
+	PutMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int, vector []float64) error
 }
 
 // OpenAICompatibleEmbeddingClient 调用 OpenAI-compatible embeddings API。
@@ -96,41 +111,31 @@ type embeddingResponse struct {
 
 // EmbeddingMemorySearchScorer 用 query 和文档向量相似度增强记忆搜索。
 type EmbeddingMemorySearchScorer struct {
-	Client       MemoryEmbeddingClient
-	MaxBatchSize int
+	Client         MemoryEmbeddingClient
+	Cache          MemoryEmbeddingCache
+	ConversationID string
+	AgentID        string
+	SourceType     string
+	Model          string
+	Dimensions     int
+	MaxBatchSize   int
 }
 
 func (s EmbeddingMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []MemorySearchDocument) ([]MemorySearchScore, error) {
 	if s.Client == nil || strings.TrimSpace(query) == "" || len(documents) == 0 {
 		return nil, nil
 	}
-	queryVectors, err := s.Client.Embed(ctx, []string{query})
+	queryText := normalizeEmbeddingQuery(query)
+	queryVector, err := s.embeddingFor(ctx, MemoryEmbeddingSourceQuery, queryText, queryText)
 	if err != nil {
 		return nil, err
 	}
-	if len(queryVectors) != 1 || len(queryVectors[0]) == 0 {
+	if len(queryVector) == 0 {
 		return nil, fmt.Errorf("embedding response missing query vector")
 	}
-	queryVector := queryVectors[0]
-	documentVectors := make([][]float64, 0, len(documents))
-	batchSize := s.batchSize()
-	for start := 0; start < len(documents); start += batchSize {
-		end := start + batchSize
-		if end > len(documents) {
-			end = len(documents)
-		}
-		input := make([]string, 0, end-start)
-		for _, document := range documents[start:end] {
-			input = append(input, compactLine(document.Path+"\n"+document.Content, 2400))
-		}
-		vectors, err := s.Client.Embed(ctx, input)
-		if err != nil {
-			return nil, err
-		}
-		if len(vectors) != len(input) {
-			return nil, fmt.Errorf("embedding response vector count mismatch: got %d want %d", len(vectors), len(input))
-		}
-		documentVectors = append(documentVectors, vectors...)
+	documentVectors, err := s.documentEmbeddings(ctx, documents)
+	if err != nil {
+		return nil, err
 	}
 	scores := make([]MemorySearchScore, 0, len(documents))
 	for index, document := range documents {
@@ -143,6 +148,89 @@ func (s EmbeddingMemorySearchScorer) ScoreMemory(ctx context.Context, query stri
 	return scores, nil
 }
 
+type memoryEmbeddingInput struct {
+	SourceType string
+	SourceKey  string
+	Content    string
+}
+
+func (s EmbeddingMemorySearchScorer) documentEmbeddings(ctx context.Context, documents []MemorySearchDocument) ([][]float64, error) {
+	inputs := make([]memoryEmbeddingInput, 0, len(documents))
+	sourceType := firstNonEmpty(s.SourceType, MemoryEmbeddingSourceMarkdown)
+	for _, document := range documents {
+		inputs = append(inputs, memoryEmbeddingInput{
+			SourceType: sourceType,
+			SourceKey:  document.Path,
+			Content:    compactLine(document.Path+"\n"+document.Content, 2400),
+		})
+	}
+	return s.embeddingsFor(ctx, inputs)
+}
+
+func (s EmbeddingMemorySearchScorer) embeddingFor(ctx context.Context, sourceType string, sourceKey string, content string) ([]float64, error) {
+	vectors, err := s.embeddingsFor(ctx, []memoryEmbeddingInput{{
+		SourceType: sourceType,
+		SourceKey:  sourceKey,
+		Content:    content,
+	}})
+	if err != nil {
+		return nil, err
+	}
+	if len(vectors) != 1 {
+		return nil, fmt.Errorf("embedding response vector count mismatch: got %d want 1", len(vectors))
+	}
+	return vectors[0], nil
+}
+
+func (s EmbeddingMemorySearchScorer) embeddingsFor(ctx context.Context, inputs []memoryEmbeddingInput) ([][]float64, error) {
+	vectors := make([][]float64, len(inputs))
+	missIndexes := make([]int, 0, len(inputs))
+	missInput := make([]string, 0, len(inputs))
+	for index, input := range inputs {
+		hash := memoryEmbeddingContentHash(input.Content)
+		if s.Cache != nil {
+			cached, ok, err := s.Cache.GetMemoryEmbedding(ctx, s.ConversationID, s.AgentID, input.SourceType, input.SourceKey, hash, s.cacheModel(), s.Dimensions)
+			if err != nil {
+				return nil, err
+			}
+			if ok && len(cached) > 0 {
+				vectors[index] = cached
+				continue
+			}
+		}
+		missIndexes = append(missIndexes, index)
+		missInput = append(missInput, input.Content)
+	}
+	batchSize := s.batchSize()
+	for start := 0; start < len(missInput); start += batchSize {
+		end := start + batchSize
+		if end > len(missInput) {
+			end = len(missInput)
+		}
+		batchVectors, err := s.Client.Embed(ctx, missInput[start:end])
+		if err != nil {
+			return nil, err
+		}
+		if len(batchVectors) != end-start {
+			return nil, fmt.Errorf("embedding response vector count mismatch: got %d want %d", len(batchVectors), end-start)
+		}
+		for offset, vector := range batchVectors {
+			index := missIndexes[start+offset]
+			if len(vector) == 0 {
+				return nil, fmt.Errorf("embedding response missing vector at index %d", index)
+			}
+			vectors[index] = vector
+			if s.Cache != nil {
+				input := inputs[index]
+				if err := s.Cache.PutMemoryEmbedding(ctx, s.ConversationID, s.AgentID, input.SourceType, input.SourceKey, memoryEmbeddingContentHash(input.Content), s.cacheModel(), len(vector), vector); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return vectors, nil
+}
+
 func (s EmbeddingMemorySearchScorer) batchSize() int {
 	if s.MaxBatchSize > 0 {
 		return s.MaxBatchSize
@@ -150,7 +238,15 @@ func (s EmbeddingMemorySearchScorer) batchSize() int {
 	return 10
 }
 
+func (s EmbeddingMemorySearchScorer) cacheModel() string {
+	return strings.TrimSpace(s.Model)
+}
+
 func EnvironmentSearchScorer() MemorySearchScorer {
+	return EnvironmentSearchScorerWithCache(nil, "", "", MemoryEmbeddingSourceMarkdown)
+}
+
+func EnvironmentSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string) MemorySearchScorer {
 	apiKey := firstNonEmpty(
 		os.Getenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY"),
 		os.Getenv("NOCODE_MEMORY_EMBEDDING_API_KEY"),
@@ -162,11 +258,33 @@ func EnvironmentSearchScorer() MemorySearchScorer {
 	}
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_EMBED_MODEL"), os.Getenv("NOCODE_MEMORY_EMBEDDING_MODEL"), "text-embedding-v4")
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL"), os.Getenv("NOCODE_MEMORY_EMBEDDING_BASE_URL"), "https://dashscope.aliyuncs.com/compatible-mode/v1")
+	dimensions := intEnv(firstNonEmpty(os.Getenv("NOCODE_MEMORY_EVAL_EMBED_DIMENSIONS"), os.Getenv("NOCODE_MEMORY_EMBEDDING_DIMENSIONS")))
 	return EmbeddingMemorySearchScorer{Client: OpenAICompatibleEmbeddingClient{
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
-	}}
+	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: model, Dimensions: dimensions}
+}
+
+func memoryEmbeddingContentHash(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
+func normalizeEmbeddingQuery(query string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(query)), " "))
+}
+
+func intEnv(value string) int {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed < 0 {
+		return 0
+	}
+	return parsed
 }
 
 func cosineSimilarity(a []float64, b []float64) float64 {

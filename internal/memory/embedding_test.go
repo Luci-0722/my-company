@@ -12,6 +12,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/memory"
+	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
 
@@ -126,10 +127,90 @@ func TestEmbeddingMemorySearchScorerBatchesDocuments(t *testing.T) {
 	}
 }
 
+func TestEmbeddingMemorySearchScorerCachesQueryAndDocuments(t *testing.T) {
+	documents := []memory.MemorySearchDocument{
+		{Path: "facts/a.md", Content: "记忆图"},
+		{Path: "facts/b.md", Content: "当前头脑"},
+	}
+	client := &recordingEmbeddingClient{}
+	cache := store.NewMemoryStore()
+	scorer := memory.EmbeddingMemorySearchScorer{
+		Client:         client,
+		Cache:          cache,
+		ConversationID: "conv-cache",
+		AgentID:        "agent-cache",
+		SourceType:     memory.MemoryEmbeddingSourceMarkdown,
+		Model:          "cache-model",
+		MaxBatchSize:   10,
+	}
+	if _, err := scorer.ScoreMemory(context.Background(), "记忆图查询", documents); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(client.batchSizes, ",") != "1,2" {
+		t.Fatalf("first batch sizes = %#v", client.batchSizes)
+	}
+	if _, err := scorer.ScoreMemory(context.Background(), "记忆图查询", documents); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(client.batchSizes, ",") != "1,2" {
+		t.Fatalf("second search should use cache, batch sizes = %#v", client.batchSizes)
+	}
+}
+
+func TestEmbeddingMemorySearchScorerCachesNormalizedQuery(t *testing.T) {
+	documents := []memory.MemorySearchDocument{{Path: "facts/a.md", Content: "Memory Agent"}}
+	client := &recordingEmbeddingClient{}
+	cache := store.NewMemoryStore()
+	scorer := memory.EmbeddingMemorySearchScorer{
+		Client:         client,
+		Cache:          cache,
+		ConversationID: "conv-cache",
+		AgentID:        "agent-cache",
+		SourceType:     memory.MemoryEmbeddingSourceMarkdown,
+		Model:          "cache-model",
+		MaxBatchSize:   10,
+	}
+	if _, err := scorer.ScoreMemory(context.Background(), "Memory   Agent", documents); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scorer.ScoreMemory(context.Background(), "memory agent", documents); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(client.batchSizes, ",") != "1,1" {
+		t.Fatalf("normalized query should hit cache on second search: %#v", client.batchSizes)
+	}
+}
+
+func TestEmbeddingMemorySearchScorerInvalidatesChangedDocumentContent(t *testing.T) {
+	client := &recordingEmbeddingClient{}
+	cache := store.NewMemoryStore()
+	scorer := memory.EmbeddingMemorySearchScorer{
+		Client:         client,
+		Cache:          cache,
+		ConversationID: "conv-cache",
+		AgentID:        "agent-cache",
+		SourceType:     memory.MemoryEmbeddingSourceMarkdown,
+		Model:          "cache-model",
+		MaxBatchSize:   10,
+	}
+	documents := []memory.MemorySearchDocument{{Path: "facts/a.md", Content: "旧内容"}}
+	if _, err := scorer.ScoreMemory(context.Background(), "查询", documents); err != nil {
+		t.Fatal(err)
+	}
+	documents[0].Content = "新内容"
+	if _, err := scorer.ScoreMemory(context.Background(), "查询", documents); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(client.batchSizes, ",") != "1,1,1" {
+		t.Fatalf("changed document should miss cache while query stays cached: %#v", client.batchSizes)
+	}
+}
+
 func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY", "eval-key")
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_BASE_URL", "https://example.test/v1")
 	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_MODEL", "eval-embedding")
+	t.Setenv("NOCODE_MEMORY_EVAL_EMBED_DIMENSIONS", "1024")
 	scorer, ok := memory.EnvironmentSearchScorer().(memory.EmbeddingMemorySearchScorer)
 	if !ok {
 		t.Fatalf("expected embedding scorer")
@@ -138,7 +219,7 @@ func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected OpenAI-compatible embedding client")
 	}
-	if client.APIKey != "eval-key" || client.BaseURL != "https://example.test/v1" || client.Model != "eval-embedding" {
+	if client.APIKey != "eval-key" || client.BaseURL != "https://example.test/v1" || client.Model != "eval-embedding" || scorer.Dimensions != 1024 {
 		t.Fatalf("client = %#v", client)
 	}
 }

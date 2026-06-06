@@ -50,6 +50,35 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreCachesMemoryEmbeddingsByHashModelAndDimensions(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	defer store.Close()
+	if err := store.PutMemoryEmbedding(ctx, "conv-1", "agent-1", "markdown", "facts/a.md", "hash-a", "model-a", 2, []float64{0.25, 0.75}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := store.GetMemoryEmbedding(ctx, "conv-1", "agent-1", "markdown", "facts/a.md", "hash-a", "model-a", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || len(got) != 2 || got[0] != 0.25 || got[1] != 0.75 {
+		t.Fatalf("cached vector = %#v ok=%v", got, ok)
+	}
+	if _, ok, err := store.GetMemoryEmbedding(ctx, "conv-1", "agent-1", "markdown", "facts/a.md", "hash-b", "model-a", 2); err != nil || ok {
+		t.Fatalf("changed hash should miss, ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := store.GetMemoryEmbedding(ctx, "conv-1", "agent-1", "markdown", "facts/a.md", "hash-a", "model-b", 2); err != nil || ok {
+		t.Fatalf("changed model should miss, ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := store.GetMemoryEmbedding(ctx, "conv-1", "agent-1", "markdown", "facts/a.md", "hash-a", "model-a", 3); err != nil || ok {
+		t.Fatalf("changed dimensions should miss, ok=%v err=%v", ok, err)
+	}
+}
+
 func TestSQLiteStoreReplaceMessagesFromClearsRawArchive(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
