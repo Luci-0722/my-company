@@ -47,6 +47,11 @@ const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
 const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
 
+type OfficeChatTarget = {
+  conversationId: string;
+  agentId: string;
+};
+
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
   return Number.isFinite(stored) ? Math.min(Math.max(stored, 13), 20) : 16;
@@ -278,6 +283,15 @@ function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
     return items;
   }
   return appendMessageItem(items, message);
+}
+
+function itemsForAgent(items: TimelineItem[], agentId: string) {
+  return items.filter((item) => {
+    if (agentId === GROUP_CHAT_ID) {
+      return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
+    }
+    return !('agentId' in item) || !item.agentId || item.agentId === agentId;
+  });
 }
 
 function assistantMessageId(runId: string) {
@@ -764,6 +778,13 @@ function App() {
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
   const [companyChatTarget, setCompanyChatTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
+  const [officeChatTarget, setOfficeChatTarget] = useState<OfficeChatTarget | null>(null);
+  const [officeChatConversation, setOfficeChatConversation] = useState<Conversation | null>(null);
+  const [officeChatItems, setOfficeChatItems] = useState<TimelineItem[]>([]);
+  const [officeChatContextUsage, setOfficeChatContextUsage] = useState<ContextUsage | null>(null);
+  const [officeChatAgentContextUsage, setOfficeChatAgentContextUsage] = useState<Record<string, ContextUsage>>({});
+  const [officeChatRunningRunByAgent, setOfficeChatRunningRunByAgent] = useState<Record<string, string>>({});
+  const [officeChatReloadTick, setOfficeChatReloadTick] = useState(0);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1117,6 +1138,53 @@ function App() {
         }
       });
   }, [activeId]);
+
+  useEffect(() => {
+    if (!officeChatTarget || officeChatTarget.conversationId === activeId) {
+      setOfficeChatConversation(null);
+      setOfficeChatItems([]);
+      setOfficeChatContextUsage(null);
+      setOfficeChatAgentContextUsage({});
+      setOfficeChatRunningRunByAgent({});
+      return;
+    }
+    let cancelled = false;
+    const target = officeChatTarget;
+    loadConversation(target.conversationId)
+      .then((payload) => {
+        if (cancelled) {
+          return;
+        }
+        const replayed = replayConversation(payload.messages, payload.runs);
+        const nextRunningRunByAgent: Record<string, string> = {};
+        for (const run of payload.runs) {
+          if (!TERMINAL_RUN_STATUSES.has(run.status)) {
+            nextRunningRunByAgent[run.agentId] = run.id;
+          }
+        }
+        setOfficeChatConversation(payload.conversation);
+        setOfficeChatItems(replayed.items);
+        setOfficeChatContextUsage(replayed.contextUsage ?? readCachedContextUsage(target.conversationId));
+        setOfficeChatAgentContextUsage({
+          ...readCachedAgentContextUsage(target.conversationId, payload.conversation.participants || []),
+          ...replayed.agentContextUsage,
+        });
+        setOfficeChatRunningRunByAgent(nextRunningRunByAgent);
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setOfficeChatConversation(null);
+          setOfficeChatItems([]);
+          setOfficeChatContextUsage(null);
+          setOfficeChatAgentContextUsage({});
+          setOfficeChatRunningRunByAgent({});
+          setError(errorMessage(caught));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, officeChatReloadTick, officeChatTarget]);
 
   async function startConversation(workspacePath: string, teamId = defaultTeamId, title = '') {
     const conversation = await createConversation(workspacePath, teamId, title);
@@ -1664,6 +1732,30 @@ function App() {
     }
   }
 
+  async function interruptOfficeChatRun() {
+    if (!officeChatUsesExternalConversation) {
+      await interruptRun();
+      return;
+    }
+    const runId = officeChatRunningRunByAgent[officeChatSelectedAgentId] || '';
+    if (!runId || cancellingRunIds[runId]) {
+      return;
+    }
+    setError(null);
+    setCancellingRunIds((current) => ({ ...current, [runId]: true }));
+    try {
+      await cancelRun(runId);
+      setOfficeChatReloadTick((current) => current + 1);
+    } catch (caught) {
+      setCancellingRunIds((current) => {
+        const next = { ...current };
+        delete next[runId];
+        return next;
+      });
+      setError(errorMessage(caught));
+    }
+  }
+
   async function approveToolPermission(permissionId: string) {
     try {
       await approvePermission(permissionId);
@@ -1697,15 +1789,7 @@ function App() {
     }
     markConversationTargetRead(activeId, agentSelectValue);
   }, [activeId, agentSelectValue]);
-  const visibleItems = useMemo(
-    () => items.filter((item) => {
-      if (agentSelectValue === GROUP_CHAT_ID) {
-        return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
-      }
-      return !('agentId' in item) || !item.agentId || item.agentId === agentSelectValue;
-    }),
-    [agentSelectValue, items],
-  );
+  const visibleItems = useMemo(() => itemsForAgent(items, agentSelectValue), [agentSelectValue, items]);
   const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? false : Boolean(runningRunByAgent[agentSelectValue] || '');
   const ownerLocked = Boolean(companySettings?.owner?.locked);
@@ -1748,7 +1832,17 @@ function App() {
     return `${name} - ${role}`;
   }
 
-  function selectOfficeAgent(agentId: string) {
+  function selectOfficeAgent(agentId: string, conversationId?: string) {
+    if (conversationId && conversationId !== activeId) {
+      setOfficeChatTarget({ conversationId, agentId });
+      markNoticeTargetRead({
+        conversationId,
+        targetType: 'company_communication',
+        targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
+      }).catch(() => undefined);
+      return;
+    }
+    setOfficeChatTarget(null);
     setActiveAgentId(agentId);
     if (activeId) {
       markConversationTargetRead(activeId, agentId);
@@ -1756,6 +1850,7 @@ function App() {
   }
 
   function selectCompanyContact(conversationId: string, agentId: string) {
+    setOfficeChatTarget(null);
     setCompanyChatTarget({ conversationId, agentId });
     setCompanyChatOpen(true);
     markNoticeTargetRead({
@@ -1767,6 +1862,7 @@ function App() {
   }
 
   function selectCompanyMemberChat(conversationId: string, agentId: string) {
+    setOfficeChatTarget(null);
     setCompanyChatTarget(null);
     setCompanyChatOpen(false);
     markNoticeTargetRead({
@@ -1797,6 +1893,7 @@ function App() {
 
   function openEmployeeManagement() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+    setOfficeChatTarget(null);
     setEmployeePanelInitialTab('basic');
     setPage('employees');
     markNoticeTargetRead({
@@ -1807,6 +1904,7 @@ function App() {
 
   function openCompanyMembersChat() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+    setOfficeChatTarget(null);
     setCompanyChatTarget(null);
     setCompanyChatOpen(false);
     setEmployeePanelInitialTab('chat');
@@ -1820,26 +1918,50 @@ function App() {
   const companyChatTargetReady = !companyChatOpen
     || !companyChatTarget
     || (activeId === companyChatTarget.conversationId && agentSelectValue === companyChatTarget.agentId);
-  const companyMemberChatPanel = companyChatTargetReady ? (
+  const officeChatUsesExternalConversation = Boolean(officeChatTarget && officeChatTarget.conversationId !== activeId);
+  const officeChatSelectedAgentId = officeChatUsesExternalConversation && officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
+  const officeChatAgents = officeChatUsesExternalConversation ? officeChatConversation?.participants || [] : conversationAgents;
+  const officeChatVisibleItems = officeChatUsesExternalConversation
+    ? itemsForAgent(officeChatItems, officeChatSelectedAgentId)
+    : visibleItems;
+  const officeChatRunning = officeChatUsesExternalConversation
+    ? Boolean(officeChatRunningRunByAgent[officeChatSelectedAgentId] || '')
+    : activeAgentRunning;
+  const officeChatComposerContextUsage = officeChatUsesExternalConversation
+    ? officeChatAgentContextUsage[officeChatSelectedAgentId] ?? ((officeChatConversation?.participants?.length || 0) <= 1 ? officeChatContextUsage : null)
+    : composerContextUsage;
+  const officeChatWorkspacePath = officeChatUsesExternalConversation
+    ? officeChatConversation?.workspacePath || defaultConversationWorkspacePath
+    : defaultConversationWorkspacePath;
+  async function submitOfficeChat(text: string, attachments: ImageAttachment[]) {
+    if (officeChatUsesExternalConversation && officeChatTarget) {
+      await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId);
+      setOfficeChatReloadTick((current) => current + 1);
+      return;
+    }
+    await sendMessage(text, attachments);
+  }
+  const officeChatReady = !officeChatUsesExternalConversation || Boolean(officeChatConversation);
+  const companyMemberChatPanel = companyChatTargetReady && officeChatReady ? (
     <>
       <ChatTimeline
-        agents={conversationAgents}
-        items={visibleItems}
-        selectedAgentId={agentSelectValue}
+        agents={officeChatAgents}
+        items={officeChatVisibleItems}
+        selectedAgentId={officeChatSelectedAgentId}
         scrollToBottomKey={scrollToBottomKey}
       />
       <Composer
         disabled={false}
-        running={activeAgentRunning}
-        workspacePath={defaultConversationWorkspacePath}
+        running={officeChatRunning}
+        workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
         pendingPermissions={pendingPermissions}
-        contextUsage={composerContextUsage}
+        contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}
         onRejectPermission={rejectToolPermission}
-        onCancel={interruptRun}
-        onSubmit={sendMessage}
+        onCancel={interruptOfficeChatRun}
+        onSubmit={submitOfficeChat}
       />
     </>
   ) : (

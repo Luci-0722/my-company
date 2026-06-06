@@ -257,11 +257,17 @@ export function PixelOfficeScene({
   function openAgentChat(agentId: string) {
     const targetDatum = data.find((item) => item.agent.id === agentId);
     if (targetDatum?.isUser) return;
+    const targetConversationId = officeSubmitConversationId(
+      conversation?.id,
+      companyOfficeConversation?.id,
+      agentId,
+      assistantFollower?.id,
+    );
     onCompanyChatOpenChange(false);
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
-    window.setTimeout(() => onSelectAgent(agentId), 0);
+    window.setTimeout(() => onSelectAgent(agentId, targetConversationId), 0);
   }
 
   function openCompanyChat() {

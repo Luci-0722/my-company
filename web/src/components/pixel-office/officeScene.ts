@@ -135,7 +135,7 @@ export type Props = {
   agentContextUsage: Record<string, ContextUsage>;
   ownerProfile?: OwnerProfile;
   chatPanel: ReactNode;
-  onSelectAgent: (agentId: string) => void;
+  onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
   onSelectCompanyContact: (conversationId: string, agentId: string) => void;
