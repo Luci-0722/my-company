@@ -555,6 +555,17 @@ export function bubbleDisplayDuration(value: string) {
   return Phaser.Math.Clamp(BUBBLE_MIN_DISPLAY_MS + length * 72, BUBBLE_MIN_DISPLAY_MS, BUBBLE_MAX_DISPLAY_MS);
 }
 
+export function bubbleLifecycleTiming(value: string) {
+  const displayDuration = bubbleDisplayDuration(value);
+  const fadeDuration = 260;
+  return {
+    displayDuration,
+    fadeDelay: displayDuration,
+    fadeDuration,
+    totalDuration: displayDuration + fadeDuration,
+  };
+}
+
 export function ambientBubbleMetrics(value: string) {
   const text = fitBubbleText(value, 132);
   const length = Math.max(1, text.length);
@@ -2465,11 +2476,11 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionBubble = undefined;
     actor.actionBubbleText = undefined;
     markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
-    const displayDuration = bubbleDisplayDuration(text);
+    const lifecycle = bubbleLifecycleTiming(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
     actor.actionBubbleText = text;
-    actor.actionUntil = Math.max(actor.actionUntil, this.time.now + displayDuration);
+    actor.actionUntil = this.time.now + lifecycle.totalDuration;
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
       alpha: { from: 0, to: 1 },
@@ -2480,11 +2491,11 @@ export class OfficeScene extends Phaser.Scene {
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
       alpha: 0,
-      delay: displayDuration - 420,
-      duration: 260,
+      delay: lifecycle.fadeDelay,
+      duration: lifecycle.fadeDuration,
       ease: 'Quad.easeIn',
     }));
-    return displayDuration;
+    return lifecycle.totalDuration;
   }
 
   private maybeShowActorActionText(actor: AgentActor, text: string) {

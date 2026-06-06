@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -151,6 +151,15 @@ if (fitBubbleText('这是一段需要在气泡里显示更多内容的长句子'
 
 if (bubbleDisplayDuration('短句') >= bubbleDisplayDuration('这是一段明显更长的气泡内容，需要停留更久方便阅读')) {
   throw new Error('长气泡应根据内容长度停留更久');
+}
+
+const shortLifecycle = bubbleLifecycleTiming('短句');
+if (shortLifecycle.fadeDelay < bubbleDisplayDuration('短句')) {
+  throw new Error('气泡应完整停留 displayDuration 后才开始淡出，不能提前变透明');
+}
+
+if (shortLifecycle.totalDuration <= shortLifecycle.fadeDelay) {
+  throw new Error('气泡总生命周期应包含淡出时间，避免逻辑停留和视觉停留不一致');
 }
 
 if (officeAgentRunningRunId({ 'assistant-1': 'stale-run' }, { 'assistant-1': '' }, 'assistant-1') !== '') {
