@@ -1,4 +1,4 @@
-import { bubbleDisplayDuration, describeDialogueTarget, educateReactionForPress, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { bubbleDisplayDuration, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -94,4 +94,55 @@ if (officeSubmitConversationId('team-1', 'company-1', 'assistant-1', 'assistant-
 
 if (officeSubmitConversationId('team-1', 'company-1', 'member-1', 'assistant-1') !== 'team-1') {
   throw new Error('团队成员消息应投递到当前团队会话');
+}
+
+const directoryGroups = [
+  {
+    key: '__assistant__',
+    label: '董事长办公室',
+    detail: '董事长助理',
+    teams: [{
+      key: '__assistant__:office',
+      label: '董事长办公室',
+      contacts: [{
+        key: companyDirectoryContactKey('company-1', 'assistant-1'),
+        conversationId: 'company-1',
+        agent: { id: 'assistant-1', type: '005', name: '苏晚', title: '董事长助理', joinedAt: '' },
+        appearance: 'style-01',
+        projectName: '董事长办公室',
+        teamName: '董事长办公室',
+        isAssistant: true,
+        isLeader: false,
+        isGroup: false,
+      }],
+    }],
+  },
+  {
+    key: 'project-1',
+    label: '项目',
+    detail: '项目',
+    teams: [{
+      key: 'project-1:team-1',
+      label: '开发团队',
+      contacts: [{
+        key: companyDirectoryContactKey('team-1', 'leader-1'),
+        conversationId: 'team-1',
+        agent: { id: 'leader-1', type: '001', name: '乔一', title: '负责人', joinedAt: '' },
+        appearance: 'style-02',
+        projectName: '项目',
+        teamName: '开发团队',
+        isAssistant: false,
+        isLeader: true,
+        isGroup: false,
+      }],
+    }],
+  },
+];
+
+if (findCompanyDirectoryContactByKey(directoryGroups, companyDirectoryContactKey('company-1', 'assistant-1'))?.agent.name !== '苏晚') {
+  throw new Error('公司通讯应能按联系人 key 精确选中董事长助理');
+}
+
+if (findCompanyDirectoryContact(directoryGroups, 'team-1', 'leader-1')?.agent.name !== '乔一') {
+  throw new Error('公司通讯应能按当前会话和员工选中团队成员');
 }

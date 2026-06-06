@@ -763,6 +763,7 @@ function App() {
   const [officeWorkspaceConfirmed, setOfficeWorkspaceConfirmed] = useState(false);
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
   const [companyChatOpen, setCompanyChatOpen] = useState(false);
+  const [companyChatTarget, setCompanyChatTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1755,6 +1756,7 @@ function App() {
   }
 
   function selectCompanyContact(conversationId: string, agentId: string) {
+    setCompanyChatTarget({ conversationId, agentId });
     setCompanyChatOpen(true);
     markNoticeTargetRead({
       conversationId,
@@ -1765,6 +1767,7 @@ function App() {
   }
 
   function selectCompanyMemberChat(conversationId: string, agentId: string) {
+    setCompanyChatTarget(null);
     setCompanyChatOpen(false);
     markNoticeTargetRead({
       conversationId,
@@ -1804,6 +1807,7 @@ function App() {
 
   function openCompanyMembersChat() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+    setCompanyChatTarget(null);
     setCompanyChatOpen(false);
     setEmployeePanelInitialTab('chat');
     setPage('employees');
@@ -1813,7 +1817,10 @@ function App() {
     }).catch(() => undefined);
   }
 
-  const companyMemberChatPanel = (
+  const companyChatTargetReady = !companyChatOpen
+    || !companyChatTarget
+    || (activeId === companyChatTarget.conversationId && agentSelectValue === companyChatTarget.agentId);
+  const companyMemberChatPanel = companyChatTargetReady ? (
     <>
       <ChatTimeline
         agents={conversationAgents}
@@ -1835,6 +1842,8 @@ function App() {
         onSubmit={sendMessage}
       />
     </>
+  ) : (
+    <div className="team-empty-state">正在打开对话...</div>
   );
 
   const settingsPanel = page === 'settings' && (

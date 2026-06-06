@@ -19,6 +19,8 @@ import {
   contactActivityCount,
   contactTokenText,
   currentTask,
+  findCompanyDirectoryContact,
+  findCompanyDirectoryContactByKey,
   firstCompanyDirectoryContact,
   groupConversationsByProject,
   officeAgentsWithAssistantFollower,
@@ -87,6 +89,7 @@ export function PixelOfficeScene({
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
   const [expandedCompanyDirectoryKeys, setExpandedCompanyDirectoryKeys] = useState<Set<string>>(() => new Set());
+  const [selectedCompanyContactKey, setSelectedCompanyContactKey] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
@@ -121,14 +124,10 @@ export function PixelOfficeScene({
   const projectDirectoryGroups = companyDirectoryGroups.filter((group) => group.key !== '__assistant__');
   const fallbackCompanyContact = firstCompanyDirectoryContact(companyDirectoryGroups);
   const selectedCompanyContact = useMemo(() => {
-    for (const group of companyDirectoryGroups) {
-      for (const team of group.teams) {
-        const contact = team.contacts.find((item) => item.conversationId === activeConversationId && item.agent.id === selectedAgentId);
-        if (contact) return contact;
-      }
-    }
-    return fallbackCompanyContact;
-  }, [activeConversationId, companyDirectoryGroups, fallbackCompanyContact, selectedAgentId]);
+    return findCompanyDirectoryContactByKey(companyDirectoryGroups, selectedCompanyContactKey)
+      || findCompanyDirectoryContact(companyDirectoryGroups, activeConversationId, selectedAgentId)
+      || fallbackCompanyContact;
+  }, [activeConversationId, companyDirectoryGroups, fallbackCompanyContact, selectedAgentId, selectedCompanyContactKey]);
   const activeChatContact = companyChatOpen ? selectedCompanyContact : null;
   const chatTitle = activeChatContact
     ? `${agentName(activeChatContact.agent)} - ${activeChatContact.isGroup ? activeChatContact.teamName : activeChatContact.isAssistant ? '董事长助理' : agentRole(activeChatContact.agent)}`
@@ -269,14 +268,17 @@ export function PixelOfficeScene({
     setChatOpen(false);
     onCompanyChatOpenChange(true);
     if (selectedCompanyContact) {
+      setSelectedCompanyContactKey(selectedCompanyContact.key);
       onSelectCompanyContact(selectedCompanyContact.conversationId, selectedCompanyContact.agent.id);
     } else if (fallbackCompanyContact) {
+      setSelectedCompanyContactKey(fallbackCompanyContact.key);
       onSelectCompanyContact(fallbackCompanyContact.conversationId, fallbackCompanyContact.agent.id);
     }
   }
 
   function closeCompanyChat() {
     onCompanyChatOpenChange(false);
+    setSelectedCompanyContactKey(null);
     if (companyOfficeConversation) {
       onSelectConversation(companyOfficeConversation.id);
     }
@@ -344,6 +346,7 @@ export function PixelOfficeScene({
         ].filter(Boolean).join(' ')}
         key={contact.key}
         onClick={() => {
+          setSelectedCompanyContactKey(contact.key);
           onCompanyChatOpenChange(true);
           onSelectCompanyContact(contact.conversationId, contact.agent.id);
         }}

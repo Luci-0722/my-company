@@ -1087,6 +1087,33 @@ export function firstCompanyDirectoryContact(groups: CompanyDirectoryGroup[]) {
   return null;
 }
 
+export function findCompanyDirectoryContactByKey(groups: CompanyDirectoryGroup[], key: string | null | undefined) {
+  const normalizedKey = key?.trim();
+  if (!normalizedKey) return null;
+  for (const group of groups) {
+    for (const team of group.teams) {
+      const contact = team.contacts.find((item) => item.key === normalizedKey);
+      if (contact) return contact;
+    }
+  }
+  return null;
+}
+
+export function findCompanyDirectoryContact(
+  groups: CompanyDirectoryGroup[],
+  conversationId: string | null | undefined,
+  agentId: string | null | undefined,
+) {
+  if (!conversationId || !agentId) return null;
+  for (const group of groups) {
+    for (const team of group.teams) {
+      const contact = team.contacts.find((item) => item.conversationId === conversationId && item.agent.id === agentId);
+      if (contact) return contact;
+    }
+  }
+  return null;
+}
+
 export function companyDirectoryGroupCount(group: CompanyDirectoryGroup) {
   return group.teams.reduce((total, team) => total + team.contacts.length, 0);
 }
