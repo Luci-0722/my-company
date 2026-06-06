@@ -71,25 +71,29 @@ if (characterImageKey(loafingDatum, 0, 'walking-step-sw') !== 'character-style-0
   throw new Error('八向补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
 }
 
-const partialDirectionalDatum = {
+const style02DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-c', appearance: 'style-02' },
 };
 
-if (characterImageKey(partialDirectionalDatum, 0, 'walking-ne') !== 'character-style-02-walking-ne') {
+if (characterImageKey(style02DirectionalDatum, 0, 'walking-ne') !== 'character-style-02-walking-ne') {
   throw new Error('新增员工八向移动图应按该角色自己的方向 PNG 选择');
 }
 
-if (characterImageKey(partialDirectionalDatum, 0, 'walking-step-se') !== 'character-style-02-walking-se') {
+if (characterImageKey(style02DirectionalDatum, 0, 'walking-step-se') !== 'character-style-02-walking-se') {
   throw new Error('新增员工补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
 }
 
-if (characterImageKey(partialDirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking-sw') {
+if (characterImageKey(style02DirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking-sw') {
   throw new Error('新增员工西南向移动图应按该角色自己的方向 PNG 选择');
 }
 
-if (characterImageKey(partialDirectionalDatum, 0, 'walking-w') !== 'character-style-02-walking') {
-  throw new Error('新增员工尚未入库的方向应暂时回落到该角色自己的 walking 图');
+if (characterImageKey(style02DirectionalDatum, 0, 'walking-w') !== 'character-style-02-walking-w') {
+  throw new Error('新增员工西向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(style02DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-02-walking-nw') {
+  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
 }
 
 if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-03-walking') {

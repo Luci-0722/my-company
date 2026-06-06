@@ -196,7 +196,7 @@ const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'workin
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-02', directions: ['n', 'ne', 'e', 'se', 's', 'sw'] },
+  { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
 ];
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -960,6 +960,8 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-02-walking-se': { width: 187, top: 58, height: 361, bottom: 419 },
   'style-02-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
   'style-02-walking-sw': { width: 192, top: 64, height: 369, bottom: 433 },
+  'style-02-walking-w': { width: 201, top: 64, height: 382, bottom: 446 },
+  'style-02-walking-nw': { width: 176, top: 64, height: 359, bottom: 423 },
   'style-01-walking-step': { width: 160, top: 46, height: 413, bottom: 459 },
   'style-01-scolded': { width: 166, top: 48, height: 404, bottom: 452 },
 };
