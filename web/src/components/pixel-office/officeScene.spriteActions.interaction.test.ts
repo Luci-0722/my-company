@@ -170,6 +170,14 @@ if (characterImageKey(style05DirectionalDatum, 0, 'walking-n') !== 'character-st
   throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
 }
 
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-ne') !== 'character-style-05-walking') {
+if (characterImageKey(style05DirectionalDatum, 0, 'walking-ne') !== 'character-style-05-walking-ne') {
+  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(style05DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-05-walking-nw') {
+  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
+}
+
+if (characterImageKey(style05DirectionalDatum, 0, 'walking-e') !== 'character-style-05-walking') {
   throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
 }
