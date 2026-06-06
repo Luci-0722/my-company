@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, markBubbleTextSpoken, officeAgentRunningRunId, officeSubmitConversationId, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -56,6 +56,41 @@ const assistantContentItems: TimelineItem[] = [
 
 if (latestAgentSpeech(assistantContentItems, 'agent-a') !== '新的员工回复') {
   throw new Error('员工气泡应跳过 user 回声并继续选择最新 assistant 内容');
+}
+
+const userOnlyItems: TimelineItem[] = [
+  { id: 'user-targeted', kind: 'message', role: 'user', content: '帮我看看日报，然后列出风险点', agentId: 'agent-a' },
+];
+
+if (latestAgentSpeech(userOnlyItems, 'agent-a') !== '') {
+  throw new Error('员工气泡不能把发给自己的 user 消息当成自己的内容');
+}
+
+if (latestUserSpeech(userOnlyItems) !== '帮我看看日报，然后列出风险点') {
+  throw new Error('用户头顶气泡应显示用户刚刚发出的内容');
+}
+
+const dataWithUserBubble = buildAgentData(
+  [
+    { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' },
+    { id: 'agent-a', type: '001', name: '苏晚', joinedAt: '' },
+  ],
+  'team',
+  userOnlyItems,
+  {},
+  {},
+  {},
+  '',
+  null,
+  {},
+);
+
+if (dataWithUserBubble[0]?.speech !== '帮我看看日报，然后列出风险点') {
+  throw new Error('用户 actor 应拿到自己的最新消息作为气泡内容');
+}
+
+if (dataWithUserBubble[1]?.speech !== '') {
+  throw new Error('员工 actor 不应继承发给自己的 user 消息作为气泡内容');
 }
 
 const spoken = new Map<string, Set<string>>();

@@ -476,6 +476,16 @@ export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
   return compactText(latest.content || '', 132);
 }
 
+export function latestUserSpeech(items: TimelineItem[]) {
+  const latest = [...items].reverse().find((item) => (
+    item.kind === 'message'
+    && item.role === 'user'
+    && Boolean(item.content?.trim())
+  ));
+  if (!latest || latest.kind !== 'message') return '';
+  return compactText(latest.content || '', 132);
+}
+
 export function officeAgentRunningRunId(
   runningRunByAgent: Record<string, string>,
   agentRunningRunById: Record<string, string>,
@@ -741,6 +751,7 @@ export function buildAgentData(
     ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
     : '';
   return agents.map((agent, index) => {
+    const isUserAgent = isOfficeUserAgent(agent);
     const datumOfficeKind = officeKind === 'team' && isExecutiveAssistantAgent(agent) ? 'company' : officeKind;
     const usage = agentContextUsage[agent.id];
     const tokenText = usage
@@ -749,7 +760,15 @@ export function buildAgentData(
         ? `暂无个人统计，会话 ${fallbackConversationTokenText}`
         : '暂无个人 token 统计';
     const agentSourceItems = agentItemsById[agent.id] || items;
-    const agentItems = agentSourceItems.filter((item) => itemAgentId(item) === agent.id);
+    const agentItems = agentSourceItems.filter((item) => {
+      if (isUserAgent) {
+        return item.kind === 'message' && item.role === 'user';
+      }
+      if (item.kind === 'message') {
+        return item.role === 'assistant' && item.agentId === agent.id;
+      }
+      return itemAgentId(item) === agent.id;
+    });
     const latest = [...agentItems].reverse().find((item) => item.kind !== 'status' || item.text.trim());
     const hasRunningTool = agentItems.some((item) => item.kind === 'tool' && item.status === 'running');
     const runningRunId = officeAgentRunningRunId(runningRunByAgent, agentRunningRunById, agent.id);
@@ -771,11 +790,11 @@ export function buildAgentData(
     return {
       agent,
       officeKind: datumOfficeKind,
-      isUser: isOfficeUserAgent(agent),
+      isUser: isUserAgent,
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
-      thinking: latestAgentThinking(agentSourceItems, agent.id),
-      speech: latestAgentSpeech(agentSourceItems, agent.id),
+      thinking: isUserAgent ? '' : latestAgentThinking(agentSourceItems, agent.id),
+      speech: isUserAgent ? latestUserSpeech(agentSourceItems) : latestAgentSpeech(agentSourceItems, agent.id),
       activityCount: agentItems.length,
       tokenText,
       mood,
