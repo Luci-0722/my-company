@@ -1040,6 +1040,14 @@ function characterVisualMetric(appearance: string, pose: CharacterPose) {
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
 }
 
+function characterScaleMetric(appearance: string, pose: CharacterPose) {
+  const { basePose, direction } = parseDirectionalPose(pose);
+  if (direction && (basePose === 'walking' || basePose === 'walking-step')) {
+    return CHARACTER_VISUAL_METRICS[`${appearance}-walking`] || CHARACTER_VISUAL_TARGET.walking;
+  }
+  return characterVisualMetric(appearance, pose);
+}
+
 function workstationAssetKey(appearance: string, state: WorkstationState) {
   const exactKey = `${appearance}-${state}`;
   if (WORKSTATION_ASSETS[exactKey]) return exactKey;
@@ -1073,11 +1081,12 @@ function characterAssetFlipX(appearance: string, pose: CharacterPose) {
   return direction === 'e' || direction === 'ne' || direction === 'se';
 }
 
-function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
+export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
   const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
   const metric = characterVisualMetric(appearance, pose);
-  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height);
+  const scaleMetric = characterScaleMetric(appearance, pose);
+  const scale = CHARACTER_SPRITE_SCALE * (target.height / scaleMetric.height);
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
   const y = targetBottomY - (metric.bottom - originOffset) * scale;

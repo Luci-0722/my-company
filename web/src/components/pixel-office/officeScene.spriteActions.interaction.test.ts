@@ -1,4 +1,4 @@
-import { characterImageFlipX, characterImageKey, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
+import { characterImageFlipX, characterImageKey, characterSpriteVisual, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -274,4 +274,20 @@ for (const [index, datum] of directionalDatums.entries()) {
       throw new Error(`八向补帧复用 ${datum.agent.appearance} 的 ${direction} 方向 PNG 时不应再水平翻转`);
     }
   }
+}
+
+for (const [index, datum] of directionalDatums.entries()) {
+  const southVisual = characterSpriteVisual(datum, index, 'walking-s');
+  for (const direction of expectedDirections.map(([, , item]) => item)) {
+    const visual = characterSpriteVisual(datum, index, `walking-${direction}`);
+    if (visual.scale !== southVisual.scale) {
+      throw new Error(`${datum.agent.appearance} 八向移动应使用同一个人物缩放，避免方向切换时大小跳动`);
+    }
+  }
+}
+
+const style05SouthVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-s');
+const style05NorthWestVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-nw');
+if (style05SouthVisual.scale !== style05NorthWestVisual.scale) {
+  throw new Error('style-05 八向移动应使用同一个人物缩放，避免左上行走比正脸小一圈');
 }
