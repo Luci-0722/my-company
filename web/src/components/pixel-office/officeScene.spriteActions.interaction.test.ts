@@ -44,13 +44,15 @@ if (characterImageKey(loafingDatum, 0, 'walking-step') !== 'character-style-01-w
 
 const expectedDirections = [
   [0, -1, 'n'],
-  [1, -1, 'ne'],
   [1, 0, 'e'],
-  [1, 1, 'se'],
   [0, 1, 's'],
-  [-1, 1, 'sw'],
   [-1, 0, 'w'],
-  [-1, -1, 'nw'],
+  [1, -1, 'e'],
+  [1, 1, 'e'],
+  [-1, 1, 'w'],
+  [-1, -1, 'w'],
+  [0.2, -1, 'n'],
+  [-0.2, 1, 's'],
 ] as const;
 
 for (const [dx, dy, direction] of expectedDirections) {
@@ -59,16 +61,8 @@ for (const [dx, dy, direction] of expectedDirections) {
   }
 }
 
-if (officeDirectionFromVector(0, 0, 'nw') !== 'nw') {
+if (officeDirectionFromVector(0, 0, 'w') !== 'w') {
   throw new Error('零向量应保留上一次朝向');
-}
-
-if (characterImageKey(loafingDatum, 0, 'walking-ne') !== 'character-style-01-walking-ne') {
-  throw new Error('八向移动应优先使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(loafingDatum, 0, 'walking-step-sw') !== 'character-style-01-walking-sw') {
-  throw new Error('八向补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
 }
 
 const style02DirectionalDatum = {
@@ -76,186 +70,30 @@ const style02DirectionalDatum = {
   agent: { ...loafingDatum.agent, id: 'agent-c', appearance: 'style-02' },
 };
 
-if (characterImageKey(style02DirectionalDatum, 0, 'walking-ne') !== 'character-style-02-walking-ne') {
-  throw new Error('新增员工八向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style02DirectionalDatum, 0, 'walking-step-se') !== 'character-style-02-walking-se') {
-  throw new Error('新增员工补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(style02DirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking-sw') {
-  throw new Error('新增员工西南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style02DirectionalDatum, 0, 'walking-w') !== 'character-style-02-walking-w') {
-  throw new Error('新增员工西向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style02DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-02-walking-nw') {
-  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
-}
-
 const style03DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-d', appearance: 'style-03' },
 };
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-s') !== 'character-style-03-walking-s') {
-  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-ne') !== 'character-style-03-walking-ne') {
-  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-03-walking-nw') {
-  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-e') !== 'character-style-03-walking-e') {
-  throw new Error('新增员工东向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-w') !== 'character-style-03-walking-w') {
-  throw new Error('新增员工西向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-se') !== 'character-style-03-walking-se') {
-  throw new Error('新增员工东南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style03DirectionalDatum, 0, 'walking-step-sw') !== 'character-style-03-walking-sw') {
-  throw new Error('新增员工西南向补帧应继续使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-s') !== 'character-style-04-walking-s') {
-  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-n') !== 'character-style-04-walking-n') {
-  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-04-walking-ne') {
-  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-e') !== 'character-style-04-walking-e') {
-  throw new Error('新增员工东向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-se') !== 'character-style-04-walking-se') {
-  throw new Error('新增员工东南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-w') !== 'character-style-04-walking-w') {
-  throw new Error('新增员工西向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-nw') !== 'character-style-04-walking-nw') {
-  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-04-walking-sw') {
-  throw new Error('新增员工西南向补帧应继续使用该角色自己的方向 PNG');
-}
 
 const style05DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-e', appearance: 'style-05' },
 };
 
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-n') !== 'character-style-05-walking-n') {
-  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-ne') !== 'character-style-05-walking-ne') {
-  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-e') !== 'character-style-05-walking-e') {
-  throw new Error('新增员工东向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-se') !== 'character-style-05-walking-se') {
-  throw new Error('新增员工东南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-w') !== 'character-style-05-walking-w') {
-  throw new Error('新增员工西向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-step-sw') !== 'character-style-05-walking-sw') {
-  throw new Error('新增员工西南向补帧应继续使用该角色自己的方向 PNG');
-}
-
-if (characterImageKey(style05DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-05-walking-nw') {
-  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
-}
-
 const style06DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-f', appearance: 'style-06' },
 };
-
-if (characterImageKey(style06DirectionalDatum, 0, 'walking-s') !== 'character-style-06-walking-s') {
-  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style06DirectionalDatum, 0, 'walking-n') !== 'character-style-06-walking-n') {
-  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style06DirectionalDatum, 0, 'walking-se') !== 'character-style-06-walking-se') {
-  throw new Error('新增员工东南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style06DirectionalDatum, 0, 'walking-step-nw') !== 'character-style-06-walking-nw') {
-  throw new Error('新增员工西北向补帧应继续使用该角色自己的方向 PNG');
-}
 
 const style07DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-g', appearance: 'style-07' },
 };
 
-if (characterImageKey(style07DirectionalDatum, 0, 'walking-s') !== 'character-style-07-walking-s') {
-  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style07DirectionalDatum, 0, 'walking-n') !== 'character-style-07-walking-n') {
-  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style07DirectionalDatum, 0, 'walking-e') !== 'character-style-07-walking-e') {
-  throw new Error('新增员工东向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style07DirectionalDatum, 0, 'walking-step-sw') !== 'character-style-07-walking-sw') {
-  throw new Error('新增员工西南向补帧应继续使用该角色自己的方向 PNG');
-}
-
 const style08DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-h', appearance: 'style-08' },
 };
-
-if (characterImageKey(style08DirectionalDatum, 0, 'walking-s') !== 'character-style-08-walking-s') {
-  throw new Error('新增员工南向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style08DirectionalDatum, 0, 'walking-n') !== 'character-style-08-walking-n') {
-  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style08DirectionalDatum, 0, 'walking-ne') !== 'character-style-08-walking-ne') {
-  throw new Error('新增员工东北向移动图应按该角色自己的方向 PNG 选择');
-}
-
-if (characterImageKey(style08DirectionalDatum, 0, 'walking-step-w') !== 'character-style-08-walking-w') {
-  throw new Error('新增员工西向补帧应继续使用该角色自己的方向 PNG');
-}
 
 const directionalDatums = [
   loafingDatum,
@@ -268,26 +106,36 @@ const directionalDatums = [
   style08DirectionalDatum,
 ] as const;
 
+const cardinalDirections = ['n', 'e', 's', 'w'] as const;
+
 for (const [index, datum] of directionalDatums.entries()) {
-  for (const direction of expectedDirections.map(([, , item]) => item)) {
+  for (const direction of cardinalDirections) {
+    if (characterImageKey(datum, index, `walking-${direction}`) !== `character-${datum.agent.appearance}-walking-${direction}`) {
+      throw new Error(`${datum.agent.appearance} 四方向移动应按该角色自己的 ${direction} 方向 PNG 选择`);
+    }
+    if (characterImageKey(datum, index, `walking-step-${direction}`) !== `character-${datum.agent.appearance}-walking-${direction}`) {
+      throw new Error(`${datum.agent.appearance} 四方向补帧应继续使用该角色自己的 ${direction} 方向 PNG`);
+    }
     if (characterImageFlipX(datum, index, `walking-step-${direction}`)) {
-      throw new Error(`八向补帧复用 ${datum.agent.appearance} 的 ${direction} 方向 PNG 时不应再水平翻转`);
+      throw new Error(`四方向补帧复用 ${datum.agent.appearance} 的 ${direction} 方向 PNG 时不应再水平翻转`);
     }
   }
 }
 
 for (const [index, datum] of directionalDatums.entries()) {
   const southVisual = characterSpriteVisual(datum, index, 'walking-s');
-  for (const direction of expectedDirections.map(([, , item]) => item)) {
+  const southHeight = southVisual.bottom - southVisual.top;
+  for (const direction of cardinalDirections) {
     const visual = characterSpriteVisual(datum, index, `walking-${direction}`);
-    if (visual.scale !== southVisual.scale) {
-      throw new Error(`${datum.agent.appearance} 八向移动应使用同一个人物缩放，避免方向切换时大小跳动`);
+    const height = visual.bottom - visual.top;
+    if (Math.abs(height - southHeight) > 0.001) {
+      throw new Error(`${datum.agent.appearance} 四方向移动的显示高度应统一，避免方向切换时高矮跳动`);
     }
   }
 }
 
 const style05SouthVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-s');
-const style05NorthWestVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-nw');
-if (style05SouthVisual.scale !== style05NorthWestVisual.scale) {
-  throw new Error('style-05 八向移动应使用同一个人物缩放，避免左上行走比正脸小一圈');
+const style05WestVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-w');
+if (Math.abs((style05SouthVisual.bottom - style05SouthVisual.top) - (style05WestVisual.bottom - style05WestVisual.top)) > 0.001) {
+  throw new Error('style-05 四方向移动的显示高度应统一，避免侧向行走比正脸小一圈');
 }

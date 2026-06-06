@@ -7,7 +7,7 @@ import type { TeamHomeTab } from '../TeamHome';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing';
-export type OfficeDirection = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+export type OfficeDirection = 'n' | 'e' | 's' | 'w';
 export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'scolded';
 export type CharacterPose = CharacterBasePose | `${CharacterBasePose}-${OfficeDirection}`;
 
@@ -191,7 +191,7 @@ export const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
 export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
-export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
+export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
@@ -648,9 +648,10 @@ export function officeDistance(from: OfficePosition, to: OfficePosition) {
 
 export function officeDirectionFromVector(dx: number, dy: number, fallback: OfficeDirection = 's'): OfficeDirection {
   if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return fallback;
-  const degrees = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
-  const sector = ((Math.round(degrees / 45) % 8) + 8) % 8;
-  return OFFICE_DIRECTIONS[sector];
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? 'e' : 'w';
+  }
+  return dy >= 0 ? 's' : 'n';
 }
 
 export type DialogueTargetPoint = OfficePosition & {
@@ -958,69 +959,37 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-07-walking': { width: 189, top: 66, height: 365, bottom: 431 },
   'style-08-walking': { width: 165, top: 66, height: 365, bottom: 431 },
   'style-01-walking-e': { width: 182, top: 53, height: 363, bottom: 416 },
-  'style-01-walking-se': { width: 179, top: 56, height: 359, bottom: 415 },
   'style-01-walking-s': { width: 136, top: 71, height: 329, bottom: 400 },
-  'style-01-walking-sw': { width: 177, top: 55, height: 364, bottom: 419 },
   'style-01-walking-w': { width: 182, top: 53, height: 363, bottom: 416 },
-  'style-01-walking-nw': { width: 176, top: 57, height: 360, bottom: 417 },
   'style-01-walking-n': { width: 132, top: 67, height: 346, bottom: 413 },
-  'style-01-walking-ne': { width: 164, top: 59, height: 351, bottom: 410 },
   'style-02-walking-n': { width: 141, top: 63, height: 376, bottom: 439 },
-  'style-02-walking-ne': { width: 176, top: 64, height: 359, bottom: 423 },
   'style-02-walking-e': { width: 201, top: 64, height: 382, bottom: 446 },
-  'style-02-walking-se': { width: 187, top: 58, height: 361, bottom: 419 },
   'style-02-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
-  'style-02-walking-sw': { width: 192, top: 64, height: 369, bottom: 433 },
   'style-02-walking-w': { width: 201, top: 64, height: 382, bottom: 446 },
-  'style-02-walking-nw': { width: 176, top: 64, height: 359, bottom: 423 },
   'style-03-walking-n': { width: 133, top: 71, height: 363, bottom: 434 },
-  'style-03-walking-ne': { width: 161, top: 69, height: 349, bottom: 418 },
   'style-03-walking-e': { width: 183, top: 76, height: 350, bottom: 426 },
-  'style-03-walking-se': { width: 180, top: 66, height: 365, bottom: 431 },
   'style-03-walking-s': { width: 180, top: 66, height: 365, bottom: 431 },
-  'style-03-walking-sw': { width: 180, top: 66, height: 365, bottom: 431 },
   'style-03-walking-w': { width: 183, top: 76, height: 350, bottom: 426 },
-  'style-03-walking-nw': { width: 161, top: 69, height: 349, bottom: 418 },
   'style-04-walking-n': { width: 142, top: 63, height: 366, bottom: 429 },
-  'style-04-walking-ne': { width: 176, top: 49, height: 381, bottom: 430 },
   'style-04-walking-e': { width: 190, top: 54, height: 372, bottom: 426 },
-  'style-04-walking-se': { width: 185, top: 66, height: 365, bottom: 431 },
   'style-04-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
-  'style-04-walking-sw': { width: 185, top: 66, height: 365, bottom: 431 },
   'style-04-walking-w': { width: 190, top: 54, height: 372, bottom: 426 },
-  'style-04-walking-nw': { width: 176, top: 49, height: 381, bottom: 430 },
   'style-05-walking-n': { width: 139, top: 67, height: 378, bottom: 445 },
-  'style-05-walking-ne': { width: 180, top: 59, height: 391, bottom: 450 },
   'style-05-walking-e': { width: 166, top: 64, height: 364, bottom: 428 },
-  'style-05-walking-se': { width: 166, top: 73, height: 360, bottom: 433 },
   'style-05-walking-s': { width: 178, top: 66, height: 365, bottom: 431 },
-  'style-05-walking-sw': { width: 166, top: 73, height: 360, bottom: 433 },
   'style-05-walking-w': { width: 166, top: 64, height: 364, bottom: 428 },
-  'style-05-walking-nw': { width: 180, top: 59, height: 391, bottom: 450 },
   'style-06-walking-n': { width: 144, top: 71, height: 359, bottom: 430 },
-  'style-06-walking-ne': { width: 159, top: 66, height: 349, bottom: 415 },
   'style-06-walking-e': { width: 158, top: 71, height: 359, bottom: 430 },
-  'style-06-walking-se': { width: 175, top: 68, height: 355, bottom: 423 },
   'style-06-walking-s': { width: 186, top: 66, height: 365, bottom: 431 },
-  'style-06-walking-sw': { width: 175, top: 68, height: 355, bottom: 423 },
   'style-06-walking-w': { width: 158, top: 71, height: 359, bottom: 430 },
-  'style-06-walking-nw': { width: 159, top: 66, height: 349, bottom: 415 },
   'style-07-walking-n': { width: 144, top: 72, height: 357, bottom: 429 },
-  'style-07-walking-ne': { width: 189, top: 59, height: 373, bottom: 432 },
   'style-07-walking-e': { width: 182, top: 64, height: 362, bottom: 426 },
-  'style-07-walking-se': { width: 195, top: 70, height: 363, bottom: 433 },
   'style-07-walking-s': { width: 189, top: 66, height: 365, bottom: 431 },
-  'style-07-walking-sw': { width: 195, top: 70, height: 363, bottom: 433 },
   'style-07-walking-w': { width: 182, top: 64, height: 362, bottom: 426 },
-  'style-07-walking-nw': { width: 189, top: 59, height: 373, bottom: 432 },
   'style-08-walking-n': { width: 144, top: 60, height: 377, bottom: 437 },
-  'style-08-walking-ne': { width: 158, top: 63, height: 373, bottom: 436 },
   'style-08-walking-e': { width: 164, top: 69, height: 365, bottom: 434 },
-  'style-08-walking-se': { width: 167, top: 56, height: 378, bottom: 434 },
   'style-08-walking-s': { width: 165, top: 66, height: 365, bottom: 431 },
-  'style-08-walking-sw': { width: 167, top: 56, height: 378, bottom: 434 },
   'style-08-walking-w': { width: 164, top: 69, height: 365, bottom: 434 },
-  'style-08-walking-nw': { width: 158, top: 63, height: 373, bottom: 436 },
   'style-01-walking-step': { width: 160, top: 46, height: 413, bottom: 459 },
   'style-01-scolded': { width: 166, top: 48, height: 404, bottom: 452 },
 };
@@ -1038,14 +1007,6 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
-}
-
-function characterScaleMetric(appearance: string, pose: CharacterPose) {
-  const { basePose, direction } = parseDirectionalPose(pose);
-  if (direction && (basePose === 'walking' || basePose === 'walking-step')) {
-    return CHARACTER_VISUAL_METRICS[`${appearance}-walking`] || CHARACTER_VISUAL_TARGET.walking;
-  }
-  return characterVisualMetric(appearance, pose);
 }
 
 function workstationAssetKey(appearance: string, state: WorkstationState) {
@@ -1078,15 +1039,14 @@ function characterAssetFlipX(appearance: string, pose: CharacterPose) {
   if (!direction) return false;
   const resolvedKey = characterAssetKey(appearance, pose);
   if (resolvedKey === `${appearance}-walking-${direction}`) return false;
-  return direction === 'e' || direction === 'ne' || direction === 'se';
+  return direction === 'e';
 }
 
 export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
   const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
   const metric = characterVisualMetric(appearance, pose);
-  const scaleMetric = characterScaleMetric(appearance, pose);
-  const scale = CHARACTER_SPRITE_SCALE * (target.height / scaleMetric.height);
+  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height);
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
   const y = targetBottomY - (metric.bottom - originOffset) * scale;

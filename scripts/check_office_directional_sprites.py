@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验像素办公室员工八向移动 PNG 覆盖情况。"""
+"""校验像素办公室员工四方向移动 PNG 覆盖情况。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ except ImportError as exc:  # pragma: no cover - 由命令行环境决定
 ROOT = Path(__file__).resolve().parents[1]
 SPRITE_DIR = ROOT / "web" / "public" / "assets" / "office-sprites"
 APPEARANCES = [f"style-{index:02d}" for index in range(1, 9)]
-DIRECTIONS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+DIRECTIONS = ["n", "e", "s", "w"]
 EXPECTED_SIZE = (512, 512)
 MIN_PADDING = 30
 
@@ -59,9 +59,9 @@ def main() -> int:
                 continue
             present += 1
             print(f"{appearance}-{direction}: bbox=({left},{top},{right},{bottom}), padding={padding}px")
-        print(f"{appearance}: {present}/8")
+        print(f"{appearance}: {present}/4")
     if errors:
-        print("\n缺失或不合格的八向移动 PNG：", file=sys.stderr)
+        print("\n缺失或不合格的四方向移动 PNG：", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
