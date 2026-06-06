@@ -8,12 +8,16 @@ if (officeDialogueShortcutAction({ key: 'Enter', altKey: true, shiftKey: false, 
   throw new Error('Alt+Enter 应进入单独聊天页面');
 }
 
+if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: false, metaKey: true, ctrlKey: false, isComposing: false }) !== 'open-chat') {
+  throw new Error('Mac 上 Command+Enter 应进入单独聊天页面');
+}
+
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: true, metaKey: false, ctrlKey: false, isComposing: false }) !== 'none') {
   throw new Error('Shift+Enter 不应触发办公室快捷聊天');
 }
 
-if (officeDialogueShortcutAction({ key: 'Enter', altKey: true, shiftKey: false, metaKey: true, ctrlKey: false, isComposing: false }) !== 'none') {
-  throw new Error('组合了 Meta 的 Alt+Enter 不应触发办公室快捷聊天');
+if (officeDialogueShortcutAction({ key: 'Enter', altKey: true, shiftKey: false, metaKey: true, ctrlKey: false, isComposing: false }) !== 'open-chat') {
+  throw new Error('Alt+Command+Enter 也应进入单独聊天页面');
 }
 
 if (shouldCloseSettings(false, () => false) !== true) {

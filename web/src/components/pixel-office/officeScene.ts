@@ -763,8 +763,8 @@ export function officeDialogueEnterKeyAction(
   isEditingText: boolean,
 ): OfficeDialogueEnterAction {
   if (!hasDialogueTarget || isEditingText) return 'none';
-  if (key.shiftKey || key.metaKey || key.ctrlKey) return 'none';
-  return key.altKey ? 'open-chat' : 'quick-dialogue';
+  if (key.shiftKey || key.ctrlKey) return 'none';
+  return key.altKey || key.metaKey ? 'open-chat' : 'quick-dialogue';
 }
 
 export function createOfficeUserAgent(conversation: Conversation | null, ownerProfile?: OwnerProfile): ConversationAgent | null {

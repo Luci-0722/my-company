@@ -11,8 +11,8 @@ export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'non
 
 export function officeDialogueShortcutAction(event: ShortcutKeyEvent): OfficeDialogueShortcutAction {
   if (event.key !== 'Enter' || event.isComposing) return 'none';
-  if (event.shiftKey || event.metaKey || event.ctrlKey) return 'none';
-  return event.altKey ? 'open-chat' : 'quick-dialogue';
+  if (event.shiftKey || event.ctrlKey) return 'none';
+  return event.altKey || event.metaKey ? 'open-chat' : 'quick-dialogue';
 }
 
 export function shouldCloseSettings(hasUnsavedChanges: boolean, confirmClose: () => boolean) {

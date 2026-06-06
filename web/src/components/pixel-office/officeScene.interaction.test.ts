@@ -27,6 +27,10 @@ if (officeDialogueEnterKeyAction({ altKey: true, shiftKey: false, metaKey: false
   throw new Error('靠近员工时 Alt+Enter 应打开发送消息界面');
 }
 
+if (officeDialogueEnterKeyAction({ altKey: false, shiftKey: false, metaKey: true, ctrlKey: false }, true, false) !== 'open-chat') {
+  throw new Error('Mac 上靠近员工时 Command+Enter 应打开发送消息界面');
+}
+
 if (officeDialogueEnterKeyAction({ altKey: true, shiftKey: false, metaKey: false, ctrlKey: false }, true, true) !== 'none') {
   throw new Error('正在编辑文本时办公室 Enter 快捷键不应抢走输入焦点');
 }
