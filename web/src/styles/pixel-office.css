@@ -226,6 +226,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  width: min(520px, calc(100vw - 32px));
   padding: 10px 12px;
 }
 
@@ -240,10 +241,12 @@
 }
 
 .pixel-office-dialogue-hint span {
-  flex: none;
+  flex: 0 1 auto;
   color: #f0b446;
   font-size: 12px;
   font-weight: 900;
+  line-height: 1.35;
+  text-align: right;
 }
 
 .pixel-office-dialogue-input {
