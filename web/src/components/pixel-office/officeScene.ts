@@ -1314,6 +1314,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.worldRoot.add(background);
     this.cursorKeys = this.input.keyboard?.createCursorKeys();
+    this.input.keyboard?.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     this.educateKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.X);
     this.syncChairmanFurniture();
