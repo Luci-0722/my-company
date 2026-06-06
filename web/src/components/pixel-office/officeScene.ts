@@ -210,6 +210,10 @@ export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap
     `/assets/office-sprites/character-${appearance}-${pose}.png`,
   ])
 )).concat([
+  ...OFFICE_DIRECTIONS.map((direction) => [
+    `style-01-walking-${direction}`,
+    `/assets/office-sprites/character-style-01-walking-${direction}.png`,
+  ]),
   ['style-01-walking-step', '/assets/office-sprites/character-style-01-walking-step.png'],
   ['style-01-scolded', '/assets/office-sprites/character-style-01-scolded.png'],
 ])) as Record<string, string>;
@@ -936,6 +940,14 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-06-walking': { width: 186, top: 66, height: 365, bottom: 431 },
   'style-07-walking': { width: 189, top: 66, height: 365, bottom: 431 },
   'style-08-walking': { width: 165, top: 66, height: 365, bottom: 431 },
+  'style-01-walking-e': { width: 182, top: 53, height: 363, bottom: 416 },
+  'style-01-walking-se': { width: 179, top: 56, height: 359, bottom: 415 },
+  'style-01-walking-s': { width: 136, top: 71, height: 329, bottom: 400 },
+  'style-01-walking-sw': { width: 177, top: 55, height: 364, bottom: 419 },
+  'style-01-walking-w': { width: 182, top: 53, height: 363, bottom: 416 },
+  'style-01-walking-nw': { width: 176, top: 57, height: 360, bottom: 417 },
+  'style-01-walking-n': { width: 132, top: 67, height: 346, bottom: 413 },
+  'style-01-walking-ne': { width: 164, top: 59, height: 351, bottom: 410 },
   'style-01-walking-step': { width: 160, top: 46, height: 413, bottom: 459 },
   'style-01-scolded': { width: 166, top: 48, height: 404, bottom: 452 },
 };

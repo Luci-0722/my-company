@@ -63,6 +63,14 @@ if (officeDirectionFromVector(0, 0, 'nw') !== 'nw') {
   throw new Error('零向量应保留上一次朝向');
 }
 
+if (characterImageKey(loafingDatum, 0, 'walking-ne') !== 'character-style-01-walking-ne') {
+  throw new Error('八向移动应优先使用该角色自己的方向 PNG');
+}
+
+if (characterImageKey(loafingDatum, 0, 'walking-step-sw') !== 'character-style-01-walking-sw') {
+  throw new Error('八向补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
+}
+
 if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-02-walking') {
   throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
 }
