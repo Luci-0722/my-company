@@ -557,6 +557,10 @@ export function shouldDelayIdleBubble(datum: AgentOfficeDatum, pendingThinkingTe
   return time < nextThinkingFallbackAt;
 }
 
+export function nextActionAtAfterBubble(currentNextActionAt: number, now: number, bubbleDuration: number, idleDelay: number) {
+  return Math.max(currentNextActionAt, now + bubbleDuration + idleDelay);
+}
+
 export function fitBubbleText(value: string, maxLength: number) {
   const singleLine = value.replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLength) return singleLine;
@@ -2538,6 +2542,14 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionBubble = bubble;
     actor.actionBubbleText = text;
     actor.actionUntil = this.time.now + lifecycle.totalDuration;
+    if (!actor.datum.isUser) {
+      actor.nextActionAt = nextActionAtAfterBubble(
+        actor.nextActionAt,
+        this.time.now,
+        lifecycle.totalDuration,
+        Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY),
+      );
+    }
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
       alpha: { from: 0, to: 1 },

@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -222,6 +222,14 @@ if (shortLifecycle.fadeDelay < bubbleDisplayDuration('短句')) {
 
 if (shortLifecycle.totalDuration <= shortLifecycle.fadeDelay) {
   throw new Error('气泡总生命周期应包含淡出时间，避免逻辑停留和视觉停留不一致');
+}
+
+if (nextActionAtAfterBubble(500, 1000, shortLifecycle.totalDuration, 9000) <= 500) {
+  throw new Error('气泡出现后应推迟已过期的 idle 动作时间，避免下一帧被自言自语抢掉');
+}
+
+if (nextActionAtAfterBubble(20000, 1000, shortLifecycle.totalDuration, 9000) !== 20000) {
+  throw new Error('气泡不应缩短已经排在更晚的 idle 动作时间');
 }
 
 if (officeAgentRunningRunId({ 'assistant-1': 'stale-run' }, { 'assistant-1': '' }, 'assistant-1') !== '') {
