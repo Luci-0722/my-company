@@ -608,8 +608,6 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		cmd.Env = append(cmd.Env, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
 	}
 	configureShellCommand(cmd)
-	cmd.Dir = workspace
-	configureShellCommand(cmd)
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("创建 stdout pipe 失败: %w", err)
@@ -637,8 +635,8 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		killShellCommand(cmd)
 		waitErr = <-waitCh
 	}
-	_ = stdoutPipe.Close()
 	<-done
+	_ = stdoutPipe.Close()
 	content := capture.Result()
 	if runCtx.Err() == context.DeadlineExceeded {
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content + "\n\n[命令执行超时: " + timeout.String() + "]", IsError: true}, nil

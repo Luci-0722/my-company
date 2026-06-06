@@ -263,6 +263,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 					return state.Run, r.failRun(ctx, state, scrubErr)
 				}
 				messages = state.Messages
+				err = errors.New("内容已被清空，请重新输入")
 			}
 			return state.Run, r.failRun(ctx, state, err)
 		}

@@ -1,4 +1,4 @@
-import { characterImageKey, workstationImageKey, workstationState } from './officeScene';
+import { characterImageKey, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -40,4 +40,33 @@ if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-0
 
 if (characterImageKey(loafingDatum, 0, 'walking-step') !== 'character-style-01-walking-step') {
   throw new Error('移动扩展帧应优先使用该角色自己的 walking-step 图');
+}
+
+const expectedDirections = [
+  [0, -1, 'n'],
+  [1, -1, 'ne'],
+  [1, 0, 'e'],
+  [1, 1, 'se'],
+  [0, 1, 's'],
+  [-1, 1, 'sw'],
+  [-1, 0, 'w'],
+  [-1, -1, 'nw'],
+] as const;
+
+for (const [dx, dy, direction] of expectedDirections) {
+  if (officeDirectionFromVector(dx, dy) !== direction) {
+    throw new Error(`移动向量 ${dx},${dy} 应映射到 ${direction}`);
+  }
+}
+
+if (officeDirectionFromVector(0, 0, 'nw') !== 'nw') {
+  throw new Error('零向量应保留上一次朝向');
+}
+
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-02-walking') {
+  throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
+}
+
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-02-walking') {
+  throw new Error('缺少八向补帧时应继续回落到该角色自己的 walking 图');
 }

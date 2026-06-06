@@ -7,7 +7,9 @@ import type { TeamHomeTab } from '../TeamHome';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing';
-export type CharacterPose = 'standing' | 'walking' | 'walking-step' | 'scolded';
+export type OfficeDirection = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'scolded';
+export type CharacterPose = CharacterBasePose | `${CharacterBasePose}-${OfficeDirection}`;
 
 export type AgentOfficeDatum = {
   agent: ConversationAgent;
@@ -61,6 +63,7 @@ export type AgentActor = {
   statusMark?: Phaser.GameObjects.Text;
   baseY: number;
   homePosition: OfficePosition;
+  facingDirection: OfficeDirection;
   phase: number;
   dragging: boolean;
   motionMode: 'at-desk' | 'strolling' | 'returning';
@@ -69,6 +72,7 @@ export type AgentActor = {
   actionMode?: IdleAction;
   actionRoot?: Phaser.GameObjects.Container;
   actionBubble?: Phaser.GameObjects.Container;
+  actionBubbleText?: string;
   actionTweens: Phaser.Tweens.Tween[];
   actionUntil: number;
   nextActionAt: number;
@@ -187,6 +191,7 @@ export const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
 export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
+export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 export const WORKSTATION_ASSETS = {
@@ -625,6 +630,13 @@ export function officeDistance(from: OfficePosition, to: OfficePosition) {
   return Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y);
 }
 
+export function officeDirectionFromVector(dx: number, dy: number, fallback: OfficeDirection = 's'): OfficeDirection {
+  if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return fallback;
+  const degrees = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
+  const sector = ((Math.round(degrees / 45) % 8) + 8) % 8;
+  return OFFICE_DIRECTIONS[sector];
+}
+
 export type DialogueTargetPoint = OfficePosition & {
   id: string;
   isUser: boolean;
@@ -872,6 +884,20 @@ export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: 
   return `character-${characterAssetKey(appearance, pose)}`;
 }
 
+function directionalPose(basePose: CharacterBasePose, direction: OfficeDirection): CharacterPose {
+  if (basePose === 'scolded') return basePose;
+  return `${basePose}-${direction}`;
+}
+
+function parseDirectionalPose(pose: CharacterPose): { basePose: CharacterBasePose; direction?: OfficeDirection } {
+  const direction = OFFICE_DIRECTIONS.find((item) => pose.endsWith(`-${item}`));
+  if (!direction) return { basePose: pose as CharacterBasePose };
+  return {
+    basePose: pose.slice(0, -direction.length - 1) as CharacterBasePose,
+    direction,
+  };
+}
+
 type CharacterVisualMetric = {
   width: number;
   top: number;
@@ -885,7 +911,7 @@ type SpriteVisualBounds = {
   bottom: number;
 };
 
-const CHARACTER_VISUAL_TARGET: Record<CharacterPose, CharacterVisualMetric> = {
+const CHARACTER_VISUAL_TARGET: Record<CharacterBasePose, CharacterVisualMetric> = {
   standing: { width: 169, top: 43, height: 413, bottom: 456 },
   walking: { width: 182, top: 66, height: 365, bottom: 431 },
   'walking-step': { width: 182, top: 66, height: 365, bottom: 431 },
@@ -926,7 +952,7 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
 };
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
-  return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[pose];
+  return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
 }
 
 function workstationAssetKey(appearance: string, state: WorkstationState) {
@@ -939,14 +965,30 @@ function workstationAssetKey(appearance: string, state: WorkstationState) {
 function characterAssetKey(appearance: string, pose: CharacterPose) {
   const exactKey = `${appearance}-${pose}`;
   if (CHARACTER_ASSETS[exactKey]) return exactKey;
+  const { basePose, direction } = parseDirectionalPose(pose);
+  if (direction && basePose === 'walking-step') {
+    const walkingDirectionKey = `${appearance}-walking-${direction}`;
+    if (CHARACTER_ASSETS[walkingDirectionKey]) return walkingDirectionKey;
+  }
+  if (direction) {
+    const baseKey = `${appearance}-${basePose}`;
+    if (CHARACTER_ASSETS[baseKey]) return baseKey;
+  }
   if (pose === 'walking-step' && CHARACTER_ASSETS[`${appearance}-walking`]) return `${appearance}-walking`;
   if (CHARACTER_ASSETS[`${appearance}-standing`]) return `${appearance}-standing`;
   return 'style-01-standing';
 }
 
+function characterFallbackFlipX(actor: AgentActor, index: number, pose: CharacterPose) {
+  const appearance = agentAppearance(actor.datum.agent, index);
+  if (CHARACTER_ASSETS[`${appearance}-${pose}`]) return false;
+  const { direction } = parseDirectionalPose(pose);
+  return direction === 'e' || direction === 'ne' || direction === 'se';
+}
+
 function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
-  const target = CHARACTER_VISUAL_TARGET[pose];
+  const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
   const metric = characterVisualMetric(appearance, pose);
   const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height);
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
@@ -992,9 +1034,6 @@ export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
     datum.officeKind,
     datum.isUser ? 'user' : 'agent',
     characterImageKey(datum, index, 'standing'),
-    workstationImageKey(datum, index),
-    datum.status,
-    datum.mood,
     agentName(datum.agent),
     agentRole(datum.agent),
   ].join('|');
@@ -1442,9 +1481,10 @@ export class OfficeScene extends Phaser.Scene {
       if (actor.statusMark) {
         actor.statusMark.y = -106 + Math.round(Math.sin(time / 180 + index) * 4);
       }
+      const characterBasePose = parseDirectionalPose(characterPose).basePose;
       actor.sprite.y = actor.motionMode === 'at-desk'
         ? 6
-        : 6 + (characterPose === 'walking' ? Math.round(Math.sin(time / 110 + actor.phase) * 2) : 0);
+        : 6 + (characterBasePose === 'walking' || characterBasePose === 'walking-step' ? Math.round(Math.sin(time / 110 + actor.phase) * 2) : 0);
       this.applyActorDepth(actor);
     });
     this.sortWorldByDepth();
@@ -1615,6 +1655,7 @@ export class OfficeScene extends Phaser.Scene {
         existing.root.x = nextPosition.x;
         existing.root.y = nextPosition.y;
         existing.baseY = nextPosition.y;
+        this.syncActorStatusEffects(existing);
         this.applyDeskPosture(existing, index);
         this.applyActorDepth(existing);
         this.alignActorMotionToStatus(existing, true);
@@ -1643,6 +1684,29 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.actors = nextActors;
     this.reservedDeskSlots.clear();
+  }
+
+  private syncActorStatusEffects(actor: AgentActor) {
+    actor.statusMark?.destroy();
+    actor.statusMark = undefined;
+    actor.effectMarks.forEach((mark) => mark.destroy());
+    actor.effectMarks = [];
+    actor.effectPixels.forEach((pixel) => pixel.destroy());
+    actor.effectPixels = [];
+    const { datum, root } = actor;
+    if (datum.status === 'running') {
+      actor.statusMark = addLabel(this, root, '!!', -64, -128, 26, '#d9543c');
+      for (let offset = 0; offset < 4; offset += 1) {
+        actor.effectPixels.push(addPixel(this, root, -26 + offset * 14, -18 - offset * 5, 6, 6, 0xffd66d));
+      }
+    } else if (datum.status === 'idle' && datum.mood === '打瞌睡') {
+      actor.statusMark = addLabel(this, root, 'Zz', -68, -128, 24, '#4f82bd');
+    } else if (datum.mood === '听音乐') {
+      actor.statusMark = addLabel(this, root, '♫', 84, -112, 24, '#7f56c6');
+      actor.effectMarks.push(addLabel(this, root, '♪', 106, -92, 20, '#7f56c6'));
+    } else if (datum.status === 'working') {
+      actor.effectMarks.push(addLabel(this, root, '...', 82, -116, 20, '#5da8d9'));
+    }
   }
 
   private destroyActor(actor: AgentActor) {
@@ -1810,8 +1874,12 @@ export class OfficeScene extends Phaser.Scene {
     this.sendActorToTarget(actor, { position: target.position, amenity: target });
   }
 
+  private setActorFacingFromVector(actor: AgentActor, dx: number, dy: number) {
+    actor.facingDirection = officeDirectionFromVector(dx, dy, actor.facingDirection);
+  }
+
   private faceActorTowardX(actor: AgentActor, targetX: number, currentX = actor.root.x) {
-    actor.sprite.setFlipX(targetX > currentX);
+    this.setActorFacingFromVector(actor, targetX - currentX, 0);
   }
 
   private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }) {
@@ -1830,8 +1898,8 @@ export class OfficeScene extends Phaser.Scene {
     this.stopActorMotion(actor);
     actor.motionMode = 'strolling';
     actor.targetAmenity = target.amenity;
+    this.setActorFacingFromVector(actor, target.position.x - current.x, target.position.y - current.y);
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    this.faceActorTowardX(actor, target.position.x, current.x);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
       x: target.position.x,
@@ -1890,8 +1958,8 @@ export class OfficeScene extends Phaser.Scene {
     });
     if (isSameOfficePosition(current, target, 0)) return;
     actor.motionMode = 'strolling';
+    this.setActorFacingFromVector(actor, inputX, inputY);
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    this.faceActorTowardX(actor, target.x, current.x);
     actor.root.x = target.x;
     actor.root.y = target.y;
     actor.baseY = target.y;
@@ -2103,7 +2171,7 @@ export class OfficeScene extends Phaser.Scene {
       actor.deskRoot.y = actor.homePosition.y;
       actor.baseY = actor.homePosition.y;
       actor.motionMode = 'at-desk';
-      actor.sprite.setFlipX(false);
+      actor.facingDirection = 's';
       actor.nextStrollAt = this.nextStrollTime();
       this.applyDeskPosture(actor, this.actorIndex(actor));
       this.applyActorDepth(actor);
@@ -2117,7 +2185,7 @@ export class OfficeScene extends Phaser.Scene {
       actor.deskRoot.y = actor.homePosition.y;
       actor.baseY = actor.homePosition.y;
       actor.motionMode = 'at-desk';
-      actor.sprite.setFlipX(false);
+      actor.facingDirection = 's';
       actor.nextStrollAt = this.nextStrollTime();
       this.applyDeskPosture(actor, this.actorIndex(actor));
       this.applyActorDepth(actor);
@@ -2128,8 +2196,8 @@ export class OfficeScene extends Phaser.Scene {
     const distance = officeDistance(current, actor.homePosition);
     const speed = urgent ? RETURN_SPEED : STROLL_SPEED * 1.25;
     actor.motionMode = 'returning';
+    this.setActorFacingFromVector(actor, actor.homePosition.x - current.x, actor.homePosition.y - current.y);
     this.applyDeskPosture(actor, this.actorIndex(actor));
-    this.faceActorTowardX(actor, actor.homePosition.x, current.x);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
       x: actor.homePosition.x,
@@ -2147,7 +2215,7 @@ export class OfficeScene extends Phaser.Scene {
         actor.baseY = actor.homePosition.y;
         actor.motionTween = undefined;
         actor.motionMode = 'at-desk';
-        actor.sprite.setFlipX(false);
+        actor.facingDirection = 's';
         actor.nextStrollAt = this.nextStrollTime();
         this.applyDeskPosture(actor, this.actorIndex(actor));
         this.applyActorDepth(actor);
@@ -2194,11 +2262,16 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private updateActorThinkingBubble(actor: AgentActor, time: number) {
-    if (actor.datum.isUser) return;
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
     if (actor.actionBubble && time < actor.actionUntil) {
       actor.nextThinkingBubbleAt = Math.max(actor.nextThinkingBubbleAt, actor.actionUntil);
+      return;
+    }
+    if (actor.datum.isUser) {
+      if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.speech)) {
+        this.showActorSelfTalk(actor, actor.datum.speech);
+      }
       return;
     }
     if (shouldBubbleTextSpeak(this.spokenBubbleTexts, actor.datum.agent.id, actor.datum.thinking)) {
@@ -2249,6 +2322,7 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionBubble?.destroy();
     actor.actionRoot = undefined;
     actor.actionBubble = undefined;
+    actor.actionBubbleText = undefined;
     actor.actionMode = undefined;
     actor.actionUntil = 0;
     actor.sprite.setAngle(0);
@@ -2291,13 +2365,16 @@ export class OfficeScene extends Phaser.Scene {
   private actorCharacterPose(actor: AgentActor, time = this.time.now): CharacterPose {
     if (time < actor.educateShakeUntil) return 'scolded';
     if (actor.motionTween || (actor.datum.isUser && this.userKeyboardMoving)) {
-      return Math.floor(time / 170 + actor.phase) % 2 === 0 ? 'walking' : 'walking-step';
+      const basePose = Math.floor(time / 170 + actor.phase) % 2 === 0 ? 'walking' : 'walking-step';
+      return directionalPose(basePose, actor.facingDirection);
     }
     return 'standing';
   }
 
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
-    actor.sprite.setTexture(characterImageKey(actor.datum, this.actorIndex(actor), pose));
+    const index = this.actorIndex(actor);
+    actor.sprite.setTexture(characterImageKey(actor.datum, index, pose));
+    actor.sprite.setFlipX(characterFallbackFlipX(actor, index, pose));
     this.applyActorSpriteVisual(actor, pose);
   }
 
@@ -2331,15 +2408,22 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
+    const normalizedText = bubbleTextKey(text);
+    if (!normalizedText) return 0;
+    if (actor.actionBubble && this.time.now < actor.actionUntil && bubbleTextKey(actor.actionBubbleText || '') === normalizedText) {
+      return Math.max(0, actor.actionUntil - this.time.now);
+    }
     if (actor.actionBubble) {
       this.tweens.killTweensOf(actor.actionBubble);
       actor.actionBubble.destroy();
     }
     actor.actionBubble = undefined;
+    actor.actionBubbleText = undefined;
     markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
     const displayDuration = bubbleDisplayDuration(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
+    actor.actionBubbleText = text;
     actor.actionUntil = Math.max(actor.actionUntil, this.time.now + displayDuration);
     this.trackActorActionTween(actor, this.tweens.add({
       targets: bubble,
@@ -2983,6 +3067,7 @@ export class OfficeScene extends Phaser.Scene {
       statusMark,
       baseY: y,
       homePosition,
+      facingDirection: 's',
       phase: index * 0.72,
       dragging: false,
       motionMode: isSameOfficePosition(currentPosition, homePosition) ? 'at-desk' : 'strolling',
