@@ -1,8 +1,16 @@
 # Long Term Memory System Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
 **Goal:** Build the long-term personal memory system described in `docs/superpowers/specs/2026-06-04-long-term-memory-system-design.md`, then evaluate and optimize it with repeatable datasets until memory save, recall, and review quality are high.
+
+**Execution Status 2026-06-06:** 已按当前架构完成并通过评测。实际落地时做了包边界调整：记忆图、搜索、治理和评测主要在 `internal/memory`，Memory Agent runtime 适配在 `internal/memoryruntime`，普通 Agent recall 和 run 结束 review 接入点在 `internal/runtime`，原始消息持久化和 embedding cache 在 `internal/store`。最新完成状态以对应 spec 和测试为准：
+
+- `docs/superpowers/specs/2026-06-04-long-term-memory-system-design.md`
+- `docs/superpowers/specs/2026-06-05-memory-search-recall-todo.md`
+- `docs/superpowers/specs/2026-06-06-memory-dictionary-evaluation.md`
+- `go test ./...`
+- `NOCODE_MEMORY_EVAL_REAL=1 go test ./internal/memoryruntime -run TestMemorySystemRealModelEvaluation -v`
 
 **Architecture:** The runtime keeps immutable raw messages in SQLite, while each employee gets a Markdown memory graph under `~/.nocode/conversations/{conversation_id}/agents/{agent_id}/memory/`. Memory Agent writes graph pages and history, main agents call a readonly `recall` tool, and run completion performs recall impact review. Evaluation uses isolated temporary stores and optional real model credentials from environment variables.
 
@@ -35,7 +43,7 @@
 - Modify: `internal/runtime/memory_agent.go`
 - Test: `internal/runtime/runtime_test.go`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Add or update tests in `internal/runtime/runtime_test.go`:
 
@@ -88,7 +96,7 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run tests and verify failure**
+- [x] **Step 2: Run tests and verify failure**
 
 Run:
 
@@ -98,7 +106,7 @@ go test ./internal/runtime -run 'TestMemoryAgentInputIncludesMessageIDsAndToolMe
 
 Expected: compile or assertion failure because `rawMemoryMessagesTool` still accepts `agent_id` and `limit`, and input rendering is not multiline with tool metadata.
 
-- [ ] **Step 3: Implement raw evidence protocol**
+- [x] **Step 3: Implement raw evidence protocol**
 
 Change `read_raw_messages` schema to:
 
@@ -113,7 +121,7 @@ Change `read_raw_messages` schema to:
 
 Store `agentID` in `rawMemoryMessagesTool`, filter exact IDs to the current employee, and render each result with `message_id`, `conversation_id`, `agent_id`, `role`, `created_at`, optional `tool_name`, optional `tool_call_id`, assistant tool calls, and content.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run:
 
@@ -130,7 +138,7 @@ git commit -m "memory: use exact raw evidence ids"
 - Modify: `internal/runtime/memory_agent.go`
 - Test: `internal/runtime/runtime_test.go`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Add tests proving Memory Agent creates initial files under `memory/` when organizing:
 
@@ -160,7 +168,7 @@ func TestRuntimeBackedMemoryAgentBootstrapsMemoryGraph(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Implement templates**
+- [x] **Step 2: Implement templates**
 
 Create helpers:
 
@@ -172,7 +180,7 @@ func appendMemoryHistory(workspacePath string, entry MemoryHistoryEntry) error
 
 Templates must create `index.md`, `current.md`, `topics/`, `episodes/`, `facts/`, `skills/`, `history/`, `archive/`.
 
-- [ ] **Step 3: Run tests and commit**
+- [x] **Step 3: Run tests and commit**
 
 Run:
 
@@ -190,11 +198,11 @@ git commit -m "memory: bootstrap markdown graph"
 - Modify: `cmd/nocode/main.go`
 - Test: `internal/runtime/runtime_test.go`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Add tests that a normal agent sees `recall` and that invoking it runs a readonly Memory Agent with query text.
 
-- [ ] **Step 2: Implement recall API**
+- [x] **Step 2: Implement recall API**
 
 Add:
 
@@ -221,11 +229,11 @@ type RecallMemoryAgent interface {
 
 Register `recall` for normal agents when runtime has a recall-capable Memory Agent.
 
-- [ ] **Step 3: Enforce readonly recall**
+- [x] **Step 3: Enforce readonly recall**
 
 The recall child runtime must expose only `read`, `grep`, and `read_raw_messages`. It must not expose `write` or `edit`.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run:
 
@@ -243,15 +251,15 @@ git commit -m "memory: add recall tool"
 - Modify: `internal/runtime/runtime.go`
 - Test: `internal/runtime/runtime_test.go`
 
-- [ ] **Step 1: Record recall events in memory state**
+- [x] **Step 1: Record recall events in memory state**
 
 Store per-run recall records in `domain.AgentState` or runtime-local state with query, result summary, related nodes, raw evidence ids, and timestamp.
 
-- [ ] **Step 2: Write failing finish-run tests**
+- [x] **Step 2: Write failing finish-run tests**
 
 Add a test where a run uses recall, finishes, and `FinishRunContext` calls Memory Agent impact review. Expected history includes `impact review`.
 
-- [ ] **Step 3: Implement review request**
+- [x] **Step 3: Implement review request**
 
 Add:
 
@@ -267,7 +275,7 @@ type MemoryImpactReviewRequest struct {
 
 Memory Agent review prompt must classify `positive`, `neutral`, `stale`, `misleading`, `conflicted`, `overbroad`, or `missing_context`, then append history.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run:
 
@@ -289,19 +297,19 @@ git commit -m "memory: review recall impact"
 - Modify: `internal/api/handlers_employees.go`
 - Test: `internal/api/server_test.go`
 
-- [ ] **Step 1: Extend API payload**
+- [x] **Step 1: Extend API payload**
 
 Return memory files and history entries in the employee memory endpoint.
 
-- [ ] **Step 2: Build unified panel**
+- [x] **Step 2: Build unified panel**
 
 Left side lists employees grouped by team. Right side has tabs: 基本信息, 聊天, 记忆. Memory tab has 记忆历程 and 全部记忆.
 
-- [ ] **Step 3: Wire existing entrances**
+- [x] **Step 3: Wire existing entrances**
 
 `公司通讯` opens the unified panel on 聊天. `员工管理` opens the same panel on 基本信息.
 
-- [ ] **Step 4: Validate rendered UI**
+- [x] **Step 4: Validate rendered UI**
 
 Run:
 
@@ -312,7 +320,7 @@ go test ./internal/api
 
 Then use browser validation on `http://127.0.0.1:5173/`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src internal/api
@@ -325,7 +333,7 @@ git commit -m "web: unify company member memory view"
 - Create: `internal/runtime/memory_eval_test.go`
 - Create: `internal/runtime/memory_eval_dataset_test.go`
 
-- [ ] **Step 1: Define dataset schema**
+- [x] **Step 1: Define dataset schema**
 
 Use Go structs:
 
@@ -339,11 +347,11 @@ type MemoryEvalCase struct {
 }
 ```
 
-- [ ] **Step 2: Build baseline dataset**
+- [x] **Step 2: Build baseline dataset**
 
 Cases must cover preference changes, project rules, tool evidence, conflicting memories, stale memories, overbroad memories, and skill candidates.
 
-- [ ] **Step 3: Implement metrics**
+- [x] **Step 3: Implement metrics**
 
 Metrics:
 
@@ -354,11 +362,11 @@ Metrics:
 - current continuity
 - impact review accuracy
 
-- [ ] **Step 4: Gate deterministic tests**
+- [x] **Step 4: Gate deterministic tests**
 
 Fake model scripts must pass high thresholds without external APIs.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 go test ./internal/runtime -run MemoryEval
@@ -372,7 +380,7 @@ git commit -m "memory: add deterministic evaluation harness"
 - Create: `internal/runtime/memory_eval_real_test.go`
 - Create: `internal/runtime/memory_eval_env.go`
 
-- [ ] **Step 1: Add opt-in environment variables**
+- [x] **Step 1: Add opt-in environment variables**
 
 Use only environment variables:
 
@@ -386,11 +394,11 @@ NOCODE_MEMORY_EVAL_EMBED_API_KEY
 NOCODE_MEMORY_EVAL_EMBED_MODEL
 ```
 
-- [ ] **Step 2: Implement skip behavior**
+- [x] **Step 2: Implement skip behavior**
 
 If `NOCODE_MEMORY_EVAL_REAL` is not `1`, tests must call `t.Skip`.
 
-- [ ] **Step 3: Run only when explicitly requested**
+- [x] **Step 3: Run only when explicitly requested**
 
 Command:
 
@@ -398,7 +406,7 @@ Command:
 NOCODE_MEMORY_EVAL_REAL=1 go test ./internal/runtime -run TestRealMemoryEvaluation -count=1
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add internal/runtime/memory_eval_real_test.go internal/runtime/memory_eval_env.go
@@ -413,19 +421,19 @@ git commit -m "memory: add opt-in real model evaluation"
 - Create: `internal/runtime/memory_governance.go`
 - Create: `internal/runtime/memory_governance_test.go`
 
-- [ ] **Step 1: Implement BM25 over Markdown pages**
+- [x] **Step 1: Implement BM25 over Markdown pages**
 
 Tokenize Markdown pages and score query matches.
 
-- [ ] **Step 2: Add embedding interface**
+- [x] **Step 2: Add embedding interface**
 
 Embedding provider reads environment variables, caches embeddings in test-local temp storage, and is optional.
 
-- [ ] **Step 3: Combine hybrid score**
+- [x] **Step 3: Combine hybrid score**
 
 Hybrid score combines BM25, vector similarity, recency, feedback score, and archive penalty.
 
-- [ ] **Step 4: Implement governance**
+- [x] **Step 4: Implement governance**
 
 Rules:
 
@@ -435,7 +443,7 @@ Rules:
 - old unused memories become dormant
 - no physical deletion in first version
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 go test ./internal/runtime -run 'MemorySearch|MemoryGovernance'
@@ -449,21 +457,21 @@ git commit -m "memory: add hybrid search governance"
 - Modify: `internal/runtime/memory_eval_dataset_test.go`
 - Modify: memory implementation files based on failures
 
-- [ ] **Step 1: Run baseline eval**
+- [x] **Step 1: Run baseline eval**
 
 ```bash
 go test ./internal/runtime -run MemoryEval -count=1
 ```
 
-- [ ] **Step 2: Add hard cases**
+- [x] **Step 2: Add hard cases**
 
 Add datasets for ambiguous preferences, contradicted tool evidence, old project rules, misleading recall, multi-hop topic to skill recall, and noisy messages.
 
-- [ ] **Step 3: Optimize based on failing metric**
+- [x] **Step 3: Optimize based on failing metric**
 
 Make one focused implementation change per failing metric and commit it separately.
 
-- [ ] **Step 4: Repeat until metrics are excellent**
+- [x] **Step 4: Repeat until metrics are excellent**
 
 Minimum deterministic gate:
 
