@@ -7,12 +7,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/tools"
@@ -262,10 +259,8 @@ func rankedMemorySearchScores(scores map[string]float64) []memorySearchRankedSco
 	return ranked
 }
 
-var memorySearchTokenPattern = regexp.MustCompile(`[\p{Han}]+|[A-Za-z0-9._-]+`)
-
 func bm25MemorySearchScores(query string, documents []MemorySearchDocument) map[string]float64 {
-	queryTokens := compactStringList(memorySearchTokens(strings.ToLower(query)))
+	queryTokens := defaultMemoryAnalyzer.Analyze(query)
 	scores := make(map[string]float64, len(documents))
 	if len(queryTokens) == 0 || len(documents) == 0 {
 		return scores
@@ -326,8 +321,8 @@ func bm25MemorySearchScores(query string, documents []MemorySearchDocument) map[
 }
 
 func memorySearchDocumentTokens(document MemorySearchDocument) []string {
-	pathTokens := memorySearchTokens(strings.ToLower(strings.ReplaceAll(document.Path, "/", " ")))
-	contentTokens := memorySearchTokens(strings.ToLower(document.Content))
+	pathTokens := defaultMemoryAnalyzer.Analyze(strings.ReplaceAll(document.Path, "/", " "))
+	contentTokens := defaultMemoryAnalyzer.Analyze(document.Content)
 	tokens := make([]string, 0, len(pathTokens)*2+len(contentTokens))
 	for _, token := range pathTokens {
 		tokens = append(tokens, token, token)
@@ -360,47 +355,9 @@ func exactMemorySearchBoost(query string, path string, content string) float64 {
 	return score
 }
 
-func memorySearchTokens(query string) []string {
-	matches := memorySearchTokenPattern.FindAllString(query, -1)
-	out := make([]string, 0, len(matches))
-	for _, match := range matches {
-		match = strings.TrimSpace(match)
-		if utf8.RuneCountInString(match) <= 1 {
-			continue
-		}
-		if memorySearchAllHan(match) {
-			out = append(out, memorySearchHanWindows(match)...)
-			continue
-		}
-		out = append(out, match)
-	}
-	return out
-}
-
-func memorySearchAllHan(text string) bool {
-	for _, char := range text {
-		if !unicode.Is(unicode.Han, char) {
-			return false
-		}
-	}
-	return text != ""
-}
-
-func memorySearchHanWindows(text string) []string {
-	runes := []rune(text)
-	out := make([]string, 0, len(runes))
-	if len(runes) <= 8 {
-		out = append(out, string(runes))
-	}
-	for index := 0; index+1 < len(runes); index++ {
-		out = append(out, string(runes[index:index+2]))
-	}
-	return compactStringList(out)
-}
-
 func memorySearchSnippet(query string, content string) string {
 	lines := strings.Split(content, "\n")
-	tokens := memorySearchTokens(strings.ToLower(query))
+	tokens := defaultMemoryAnalyzer.Analyze(query)
 	bestIndex := 0
 	bestScore := -1
 	for index, line := range lines {

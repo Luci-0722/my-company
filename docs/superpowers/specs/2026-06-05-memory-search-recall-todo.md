@@ -6,15 +6,15 @@
 
 ## TODO
 
-- [ ] 设计 `Analyzer` 接口，把当前写死在 BM25 里的分词逻辑抽出来。
-- [ ] 引入 GSE 作为中文基础分词器，优先使用本地随包词典，不在运行时从网络下载词典。
-- [ ] 保留当前 CJK 2-gram 分词器作为兜底实现，命名为 `CJKBigramAnalyzer` 或类似名称。
-- [ ] 设计项目级关键词词典 `domain.txt`，支持维护“记忆图”“当前头脑”“recall”“Memory Agent”等领域词。
-- [ ] Analyzer 输出合并 GSE 分词结果、领域词典命中结果和 CJK 2-gram 兜底结果。
-- [ ] Analyzer 保留 token 重复次数供 BM25 统计 `tf`，不要对最终 token 全量去重。
-- [ ] Analyzer 对单个 token 的超高频重复做上限截断，避免超长文档或模板内容刷分。
-- [ ] Analyzer 对英文、路径、函数名、message_id、工具名等代码符号做正则 token 提取和小写归一化。
-- [ ] 第一版不再继续评估 Jieba 作为主实现；若 GSE 效果不达标，再补充对 Jieba 词典或更大基础词典的评估。
+- [x] 设计 `Analyzer` 接口，把当前写死在 BM25 里的分词逻辑抽出来。
+- [x] 引入 GSE 作为中文基础分词器，优先使用本地随包词典，不在运行时从网络下载词典。
+- [x] 保留当前 CJK 2-gram 分词器作为兜底实现，命名为 `CJKBigramAnalyzer` 或类似名称。
+- [x] 设计项目级关键词词典 `domain.txt`，支持维护“记忆图”“当前头脑”“recall”“Memory Agent”等领域词。
+- [x] Analyzer 输出合并 GSE 分词结果、领域词典命中结果和 CJK 2-gram 兜底结果。
+- [x] Analyzer 保留 token 重复次数供 BM25 统计 `tf`，不要对最终 token 全量去重。
+- [x] Analyzer 对单个 token 的超高频重复做上限截断，避免超长文档或模板内容刷分。
+- [x] Analyzer 对英文、路径、函数名、message_id、工具名等代码符号做正则 token 提取和小写归一化。
+- [x] 第一版不再继续评估 Jieba 作为主实现；若 GSE 效果不达标，再补充对 Jieba 词典或更大基础词典的评估。
 - [ ] 评估是否需要 IK/Elasticsearch/OpenSearch；默认不引入重型搜索服务，除非数据规模证明有必要。
 - [ ] 为 Markdown 记忆页实现 embedding 缓存，避免每次搜索都重新向量化全部文件。
 - [ ] 为 raw message 搜索实现 embedding 缓存，按 message_id 和内容 hash 判定是否复用。
