@@ -160,3 +160,16 @@ if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-nw') !== 'character
 if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-04-walking-sw') {
   throw new Error('新增员工西南向补帧应继续使用该角色自己的方向 PNG');
 }
+
+const style05DirectionalDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'agent-e', appearance: 'style-05' },
+};
+
+if (characterImageKey(style05DirectionalDatum, 0, 'walking-n') !== 'character-style-05-walking-n') {
+  throw new Error('新增员工北向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(style05DirectionalDatum, 0, 'walking-ne') !== 'character-style-05-walking') {
+  throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
+}
