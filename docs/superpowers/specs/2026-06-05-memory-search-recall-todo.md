@@ -32,6 +32,8 @@
 - [x] 保留 `MemoryReranker` 接口设计作为后续备用能力，只在非 Memory Agent 直接消费搜索结果、候选过多或评测证明排序不足时启用。
 - [x] 如果后续启用 reranker，只允许对 TopN 候选重排，不能全量重排。
 - [x] 讨论 graph recall：优先从 current/index/topic 开始逐层扩展，而不是只把 Markdown 页平铺搜索。
+- [ ] 词典质量专项：评估一个可分发的开源中文基础词典，确认许可证、体积和分词效果后固定到仓库或构建产物中。
+- [ ] 给词典入库增加最小校验：许可证记录、词条数量、加载耗时、二进制体积影响、典型记忆查询分词样例。
 
 ## Analyzer 方案定稿
 
@@ -52,10 +54,12 @@ GSE 基础分词
 
 词典策略：
 
-- 开发期选定并固定词典来源，确认许可证后随代码或构建产物一起分发。
+- 开发期可以从网络下载候选开源词典做评估，但不能在运行时联网下载。
+- 词典来源必须固定版本，确认许可证后随代码或构建产物一起分发。
 - 运行时只读取本地词典，不依赖网络下载。
-- 基础词典优先使用 GSE 自带或嵌入词典。
+- 第一版基础词典优先使用 GSE 自带或嵌入词典；如果召回评测证明不足，再补充一个固定版本的开源中文词典。
 - 项目领域词典由仓库维护，第一版文件建议放在 `internal/resources/memory_dict/domain.txt`。
+- 外部词典不能替代项目领域词典；领域词典仍然负责保护 Memory Agent、raw message、current.md、员工团队等产品概念。
 
 第一批领域词：
 
@@ -91,8 +95,8 @@ Recall Impact Review
 建议落地文件：
 
 ```text
-internal/runtime/memory_analyzer.go
-internal/runtime/memory_analyzer_test.go
+internal/memory/memory_analyzer.go
+internal/memory/memory_analyzer_test.go
 internal/resources/memory_dict/domain.txt
 ```
 
