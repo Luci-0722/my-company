@@ -6,8 +6,8 @@ import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
-export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping';
-export type CharacterPose = 'standing' | 'walking';
+export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing';
+export type CharacterPose = 'standing' | 'walking' | 'walking-step' | 'scolded';
 
 export type AgentOfficeDatum = {
   agent: ConversationAgent;
@@ -184,23 +184,29 @@ export const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
 export const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
 export const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
-export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
-export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
+export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing'];
+export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
+const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
+const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   ...Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
-    WORKSTATION_STATES.map((state) => [
+    BASE_WORKSTATION_STATES.map((state) => [
       `${appearance}-${state}`,
       `/assets/office-sprites/workstation-${appearance}-${state}.png`,
     ])
   ))),
+  'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
 } as Record<string, string>;
 export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
-  CHARACTER_POSES.map((pose) => [
+  BASE_CHARACTER_POSES.map((pose) => [
     `${appearance}-${pose}`,
     `/assets/office-sprites/character-${appearance}-${pose}.png`,
   ])
-))) as Record<string, string>;
+)).concat([
+  ['style-01-walking-step', '/assets/office-sprites/character-style-01-walking-step.png'],
+  ['style-01-scolded', '/assets/office-sprites/character-style-01-scolded.png'],
+])) as Record<string, string>;
 export const AMENITY_ASSETS = {
   'water-cooler': '/assets/office-amenities-v2/water-cooler.png',
   'coffee-machine': '/assets/office-amenities-v2/coffee-machine.png',
@@ -801,15 +807,18 @@ export function workstationState(datum: AgentOfficeDatum): WorkstationState {
   if (datum.status === 'selected') return 'selected';
   if (datum.status === 'working') return 'thinking';
   if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'sleeping';
+  if (datum.status === 'idle' && datum.mood === '听音乐') return 'loafing';
   return 'idle';
 }
 
 export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
-  return `workstation-${agentAppearance(datum.agent, index)}-${workstationState(datum)}`;
+  const appearance = agentAppearance(datum.agent, index);
+  return `workstation-${workstationAssetKey(appearance, workstationState(datum))}`;
 }
 
 export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
-  return `character-${agentAppearance(datum.agent, index)}-${pose}`;
+  const appearance = agentAppearance(datum.agent, index);
+  return `character-${characterAssetKey(appearance, pose)}`;
 }
 
 type CharacterVisualMetric = {
@@ -828,6 +837,8 @@ type SpriteVisualBounds = {
 const CHARACTER_VISUAL_TARGET: Record<CharacterPose, CharacterVisualMetric> = {
   standing: { width: 169, top: 43, height: 413, bottom: 456 },
   walking: { width: 182, top: 66, height: 365, bottom: 431 },
+  'walking-step': { width: 182, top: 66, height: 365, bottom: 431 },
+  scolded: { width: 169, top: 43, height: 413, bottom: 456 },
 };
 
 // 这些数值来自各 PNG 的非透明像素边界，用于避免透明画布放大人物点击区。
@@ -848,6 +859,8 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-06-walking': { width: 186, top: 66, height: 365, bottom: 431 },
   'style-07-walking': { width: 189, top: 66, height: 365, bottom: 431 },
   'style-08-walking': { width: 165, top: 66, height: 365, bottom: 431 },
+  'style-01-walking-step': { width: 160, top: 46, height: 413, bottom: 459 },
+  'style-01-scolded': { width: 166, top: 48, height: 404, bottom: 452 },
 };
 
 const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
@@ -862,7 +875,22 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
 };
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
-  return CHARACTER_VISUAL_METRICS[`${appearance}-${pose}`] || CHARACTER_VISUAL_TARGET[pose];
+  return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[pose];
+}
+
+function workstationAssetKey(appearance: string, state: WorkstationState) {
+  const exactKey = `${appearance}-${state}`;
+  if (WORKSTATION_ASSETS[exactKey]) return exactKey;
+  const ownIdleKey = `${appearance}-idle`;
+  return WORKSTATION_ASSETS[ownIdleKey] ? ownIdleKey : 'empty';
+}
+
+function characterAssetKey(appearance: string, pose: CharacterPose) {
+  const exactKey = `${appearance}-${pose}`;
+  if (CHARACTER_ASSETS[exactKey]) return exactKey;
+  if (pose === 'walking-step' && CHARACTER_ASSETS[`${appearance}-walking`]) return `${appearance}-walking`;
+  if (CHARACTER_ASSETS[`${appearance}-standing`]) return `${appearance}-standing`;
+  return 'style-01-standing';
 }
 
 function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
@@ -1350,7 +1378,7 @@ export class OfficeScene extends Phaser.Scene {
       this.updateActorMotion(actor, time);
       this.updateActorIdleAction(actor, time);
       this.updateActorThinkingBubble(actor, time);
-      const characterPose = this.actorCharacterPose(actor);
+      const characterPose = this.actorCharacterPose(actor, time);
       this.applyActorCharacterPose(actor, characterPose);
       actor.effectPixels.forEach((pixel, pixelIndex) => {
         pixel.y = -18 - ((Math.floor(time / 140) + pixelIndex * 7) % 30);
@@ -1930,9 +1958,11 @@ export class OfficeScene extends Phaser.Scene {
 
   private playEducateActor(actor: AgentActor) {
     this.stopActorMotion(actor);
-    this.showActorSelfTalk(actor, '收到，我马上改');
+    this.clearActorIdleAction(actor);
     this.tweens.killTweensOf(actor.root);
     actor.educateShakeUntil = this.time.now + EDUCATE_SHAKE_LOCK_MS;
+    this.applyDeskPosture(actor, this.actorIndex(actor));
+    this.showActorSelfTalk(actor, '收到，我马上改');
     const startX = actor.root.x;
     const startY = actor.root.y;
     this.tweens.add({
@@ -2184,7 +2214,8 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
-    const keepDeskLook = seated || actor.dragging;
+    const showingReactionCharacter = this.time.now < actor.educateShakeUntil;
+    const keepDeskLook = (seated || actor.dragging) && !showingReactionCharacter;
     const deskKey = keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty';
     const deskScale = keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE;
     actor.deskSprite.setTexture(deskKey);
@@ -2205,8 +2236,11 @@ export class OfficeScene extends Phaser.Scene {
       : characterSpriteVisual(actor.datum, index, pose));
   }
 
-  private actorCharacterPose(actor: AgentActor): CharacterPose {
-    if (actor.motionTween || (actor.datum.isUser && this.userKeyboardMoving)) return 'walking';
+  private actorCharacterPose(actor: AgentActor, time = this.time.now): CharacterPose {
+    if (time < actor.educateShakeUntil) return 'scolded';
+    if (actor.motionTween || (actor.datum.isUser && this.userKeyboardMoving)) {
+      return Math.floor(time / 170 + actor.phase) % 2 === 0 ? 'walking' : 'walking-step';
+    }
     return 'standing';
   }
 
