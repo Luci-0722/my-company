@@ -23,10 +23,10 @@ if (workstationImageKey(loafingDatum, 0) !== 'workstation-style-01-loafing') {
 
 const fallbackLoafingDatum = {
   ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-b', appearance: 'style-02' },
+  agent: { ...loafingDatum.agent, id: 'agent-b', appearance: 'style-03' },
 };
 
-if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-02-idle') {
+if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-03-idle') {
   throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
 }
 
@@ -34,7 +34,7 @@ if (characterImageKey(loafingDatum, 0, 'scolded') !== 'character-style-01-scolde
   throw new Error('被教育动作应优先使用该角色自己的独立动作图');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-02-standing') {
+if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-03-standing') {
   throw new Error('缺少被教育动作图时只能回落到该角色自己的 standing 图');
 }
 
@@ -71,10 +71,27 @@ if (characterImageKey(loafingDatum, 0, 'walking-step-sw') !== 'character-style-0
   throw new Error('八向补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-02-walking') {
+const partialDirectionalDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'agent-c', appearance: 'style-02' },
+};
+
+if (characterImageKey(partialDirectionalDatum, 0, 'walking-ne') !== 'character-style-02-walking-ne') {
+  throw new Error('新增员工八向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(partialDirectionalDatum, 0, 'walking-step-se') !== 'character-style-02-walking-se') {
+  throw new Error('新增员工补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
+}
+
+if (characterImageKey(partialDirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking') {
+  throw new Error('新增员工尚未入库的方向应暂时回落到该角色自己的 walking 图');
+}
+
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-ne') !== 'character-style-03-walking') {
   throw new Error('缺少八向移动图时应回落到该角色自己的 walking 图');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-02-walking') {
+if (characterImageKey(fallbackLoafingDatum, 0, 'walking-step-sw') !== 'character-style-03-walking') {
   throw new Error('缺少八向补帧时应继续回落到该角色自己的 walking 图');
 }
