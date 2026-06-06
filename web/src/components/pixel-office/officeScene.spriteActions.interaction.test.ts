@@ -84,7 +84,11 @@ if (characterImageKey(partialDirectionalDatum, 0, 'walking-step-se') !== 'charac
   throw new Error('新增员工补帧缺少独立 step 时应继续使用该角色自己的方向 PNG');
 }
 
-if (characterImageKey(partialDirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking') {
+if (characterImageKey(partialDirectionalDatum, 0, 'walking-sw') !== 'character-style-02-walking-sw') {
+  throw new Error('新增员工西南向移动图应按该角色自己的方向 PNG 选择');
+}
+
+if (characterImageKey(partialDirectionalDatum, 0, 'walking-w') !== 'character-style-02-walking') {
   throw new Error('新增员工尚未入库的方向应暂时回落到该角色自己的 walking 图');
 }
 
