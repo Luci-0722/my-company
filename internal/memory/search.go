@@ -22,6 +22,11 @@ type MemorySearchScorer interface {
 	ScoreMemory(ctx context.Context, query string, documents []MemorySearchDocument) ([]MemorySearchScore, error)
 }
 
+// MemoryReranker 是后续备用的 TopN 候选重排扩展点；第一版 search_memory 不默认启用模型重排。
+type MemoryReranker interface {
+	RerankMemory(ctx context.Context, query string, candidates []SearchResult, documents []MemorySearchDocument) ([]SearchResult, error)
+}
+
 // MemorySearchDocument 是可被搜索的 Markdown 记忆页。
 type MemorySearchDocument struct {
 	Path       string

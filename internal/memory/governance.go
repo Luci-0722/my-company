@@ -71,7 +71,7 @@ func memorySearchGovernanceScore(document MemorySearchDocument, now time.Time) (
 	case memoryStatusDormant, memoryStatusSuperseded, memoryStatusStale, memoryStatusMisleading:
 		return 0, false
 	case memoryStatusConflicted:
-		return -6, true
+		return -0.75, true
 	}
 	config := defaultMemoryGovernanceConfig(MemoryGovernanceConfig{Now: now})
 	score := 0.0
