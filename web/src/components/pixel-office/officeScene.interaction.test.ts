@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -17,6 +17,37 @@ if (!isDialogueActorLocked(nearbyEmployee.id, nearbyEmployee.id)) {
 
 if (describeDialogueTarget(user, [fartherEmployee], 80) !== null) {
   throw new Error('距离过远时不应保留对话对象');
+}
+
+if (officeDialogueEnterKeyAction({ altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, true, false) !== 'quick-dialogue') {
+  throw new Error('靠近员工时 Enter 应打开快速聊天输入框');
+}
+
+if (officeDialogueEnterKeyAction({ altKey: true, shiftKey: false, metaKey: false, ctrlKey: false }, true, false) !== 'open-chat') {
+  throw new Error('靠近员工时 Alt+Enter 应打开发送消息界面');
+}
+
+if (officeDialogueEnterKeyAction({ altKey: true, shiftKey: false, metaKey: false, ctrlKey: false }, true, true) !== 'none') {
+  throw new Error('正在编辑文本时办公室 Enter 快捷键不应抢走输入焦点');
+}
+
+let cursorCaptureEnabled: boolean | undefined;
+const fakeKeyboard = {
+  addKeys(_keys: unknown, enableCapture?: boolean) {
+    cursorCaptureEnabled = enableCapture;
+    return {
+      up: {},
+      down: {},
+      left: {},
+      right: {},
+      space: {},
+      shift: {},
+    };
+  },
+} as Phaser.Input.Keyboard.KeyboardPlugin;
+createOfficeCursorKeys(fakeKeyboard);
+if (cursorCaptureEnabled !== false) {
+  throw new Error('办公室方向键不应阻止文本框里的左右箭头移动光标');
 }
 
 const thinkingItems: TimelineItem[] = [

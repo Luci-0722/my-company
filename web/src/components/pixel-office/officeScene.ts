@@ -168,6 +168,7 @@ export type OfficeScenePayload = {
   onHoverAgent: (agentId: string | null) => void;
   onDialogueTargetChange: (agentId: string | null) => void;
   onOpenDialogueInput: (agentId: string) => void;
+  onOpenAgentChat: (agentId: string) => void;
   onOpenTaskBoard: () => void;
   onOpenOfficeNavigator: () => void;
   onCloseOfficeNavigator: () => void;
@@ -741,6 +742,29 @@ export function isTextEditingElement(element: Element | null) {
     || element instanceof HTMLTextAreaElement
     || element instanceof HTMLSelectElement
     || (element instanceof HTMLElement && element.isContentEditable);
+}
+
+export function createOfficeCursorKeys(keyboard: Phaser.Input.Keyboard.KeyboardPlugin) {
+  return keyboard.addKeys({
+    up: Phaser.Input.Keyboard.KeyCodes.UP,
+    down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+    left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+    right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+    space: Phaser.Input.Keyboard.KeyCodes.SPACE,
+    shift: Phaser.Input.Keyboard.KeyCodes.SHIFT,
+  }, false) as Phaser.Types.Input.Keyboard.CursorKeys;
+}
+
+export type OfficeDialogueEnterAction = 'quick-dialogue' | 'open-chat' | 'none';
+
+export function officeDialogueEnterKeyAction(
+  key: Pick<Phaser.Input.Keyboard.Key, 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey'>,
+  hasDialogueTarget: boolean,
+  isEditingText: boolean,
+): OfficeDialogueEnterAction {
+  if (!hasDialogueTarget || isEditingText) return 'none';
+  if (key.shiftKey || key.metaKey || key.ctrlKey) return 'none';
+  return key.altKey ? 'open-chat' : 'quick-dialogue';
 }
 
 export function createOfficeUserAgent(conversation: Conversation | null, ownerProfile?: OwnerProfile): ConversationAgent | null {
@@ -1438,6 +1462,7 @@ export class OfficeScene extends Phaser.Scene {
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
   private onDialogueTargetChange: (agentId: string | null) => void = () => undefined;
   private onOpenDialogueInput: (agentId: string) => void = () => undefined;
+  private onOpenAgentChat: (agentId: string) => void = () => undefined;
   private onReady: () => void = () => undefined;
   private onOpenTaskBoard: () => void = () => undefined;
   private onOpenOfficeNavigator: () => void = () => undefined;
@@ -1479,6 +1504,7 @@ export class OfficeScene extends Phaser.Scene {
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
     this.onDialogueTargetChange = payload.onDialogueTargetChange ?? this.onDialogueTargetChange;
     this.onOpenDialogueInput = payload.onOpenDialogueInput ?? this.onOpenDialogueInput;
+    this.onOpenAgentChat = payload.onOpenAgentChat ?? this.onOpenAgentChat;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
     this.onOpenOfficeNavigator = payload.onOpenOfficeNavigator ?? this.onOpenOfficeNavigator;
     this.onCloseOfficeNavigator = payload.onCloseOfficeNavigator ?? this.onCloseOfficeNavigator;
@@ -1514,7 +1540,7 @@ export class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
-    this.cursorKeys = this.input.keyboard?.createCursorKeys();
+    this.cursorKeys = this.input.keyboard ? createOfficeCursorKeys(this.input.keyboard) : undefined;
     this.input.keyboard?.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     this.educateKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.X);
@@ -2122,9 +2148,16 @@ export class OfficeScene extends Phaser.Scene {
 
   private handleDialogueEnterKey() {
     if (!this.enterKey || !Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
-    if (this.enterKey.altKey || this.enterKey.shiftKey || this.enterKey.metaKey || this.enterKey.ctrlKey) return;
-    if (isTextEditingElement(document.activeElement)) return;
-    if (!this.dialogueTargetAgentId) return;
+    const action = officeDialogueEnterKeyAction(
+      this.enterKey,
+      Boolean(this.dialogueTargetAgentId),
+      isTextEditingElement(document.activeElement),
+    );
+    if (action === 'none' || !this.dialogueTargetAgentId) return;
+    if (action === 'open-chat') {
+      this.onOpenAgentChat(this.dialogueTargetAgentId);
+      return;
+    }
     this.onSelectAgent(this.dialogueTargetAgentId);
     this.onOpenDialogueInput(this.dialogueTargetAgentId);
   }

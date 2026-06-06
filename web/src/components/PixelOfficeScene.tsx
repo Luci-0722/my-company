@@ -220,6 +220,16 @@ export function PixelOfficeScene({
     setDialogueError('');
   }
 
+  const focusOfficeChatComposer = useCallback(() => {
+    const focusInput = () => {
+      const input = document.querySelector<HTMLTextAreaElement>('.pixel-office-chat-overlay #message-composer');
+      input?.focus({ preventScroll: true });
+    };
+    window.requestAnimationFrame(focusInput);
+    window.setTimeout(focusInput, 80);
+    window.setTimeout(focusInput, 180);
+  }, []);
+
   useEffect(() => {
     if (!dialogueInputAgentId) return;
     if (dialogueTargetAgentId !== dialogueInputAgentId) {
@@ -258,7 +268,7 @@ export function PixelOfficeScene({
     setTeamListOpen(false);
   }, [conversation?.id]);
 
-  function openAgentChat(agentId: string) {
+  const openAgentChat = useCallback((agentId: string) => {
     const targetDatum = data.find((item) => item.agent.id === agentId);
     if (targetDatum?.isUser) return;
     const targetConversationId = officeSubmitConversationId(
@@ -271,8 +281,9 @@ export function PixelOfficeScene({
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
+    focusOfficeChatComposer();
     window.setTimeout(() => onSelectAgent(agentId, targetConversationId), 0);
-  }
+  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onCompanyChatOpenChange, onSelectAgent]);
 
   function openCompanyChat() {
     setChatOpen(false);
@@ -337,7 +348,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, companyChatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, companyChatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, openAgentChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -363,6 +374,7 @@ export function PixelOfficeScene({
   }
 
   function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
       closeOfficeDialogueInput();
@@ -459,6 +471,7 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onDialogueTargetChange: setDialogueTargetAgentId,
       onOpenDialogueInput: handleOpenDialogueInput,
+      onOpenAgentChat: openAgentChat,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
@@ -511,12 +524,13 @@ export function PixelOfficeScene({
       onHoverAgent: setHoveredAgentId,
       onDialogueTargetChange: setDialogueTargetAgentId,
       onOpenDialogueInput: handleOpenDialogueInput,
+      onOpenAgentChat: openAgentChat,
       onOpenTaskBoard: () => setTaskBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeKind, officeLayout, onSelectAgent, selectedAgentId, task]);
+  }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeKind, officeLayout, onSelectAgent, openAgentChat, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" aria-label="像素办公室团队场景">
@@ -717,6 +731,7 @@ export function PixelOfficeScene({
             onKeyDown={handleDialogueKeyDown}
             placeholder="输入消息"
             rows={2}
+            autoFocus
             disabled={dialogueSubmitting}
           />
           {dialogueError && <p>{dialogueError}</p>}
