@@ -7,6 +7,7 @@ const loafingDatum = {
   status: 'idle',
   work: '',
   thinking: '',
+  thinkingKey: '',
   speech: '',
   activityCount: 0,
   tokenText: '',

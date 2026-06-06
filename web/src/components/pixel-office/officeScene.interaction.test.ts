@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestUserSpeech, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentThought, latestUserSpeech, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -62,6 +62,16 @@ const thinkingItems: TimelineItem[] = [
 
 if (latestAgentThinking(thinkingItems, 'agent-a') !== '我正在比较几个方案，然后收敛到最小修改') {
   throw new Error('员工气泡应读取该员工最新 assistant 思考过程');
+}
+
+const partialThought = latestAgentThought([
+  { id: 'streaming', kind: 'message', role: 'assistant', content: '', agentId: 'agent-a', thinkingContent: '先分析', showingThinking: true },
+], 'agent-a');
+const completeThought = latestAgentThought([
+  { id: 'streaming', kind: 'message', role: 'assistant', content: '', agentId: 'agent-a', thinkingContent: '先分析，再给出完整结论', showingThinking: true },
+], 'agent-a');
+if (!completeThought.text.includes('完整结论') || partialThought.key === completeThought.key) {
+  throw new Error('流式 thinking 变完整时应产生新的气泡 key，确保最终内容会重新显示');
 }
 
 const speechItems: TimelineItem[] = [
@@ -128,6 +138,21 @@ if (dataWithUserBubble[1]?.speech !== '') {
   throw new Error('员工 actor 不应继承发给自己的 user 消息作为气泡内容');
 }
 
+const dataWithThinkingBubble = buildAgentData(
+  [{ id: 'agent-a', type: '001', name: '苏晚', joinedAt: '' }],
+  'team',
+  [{ id: 'thought-message', kind: 'message', role: 'assistant', content: '最终回复', agentId: 'agent-a', thinkingContent: '这是完整思考内容' }],
+  {},
+  {},
+  {},
+  '',
+  null,
+  {},
+);
+if (dataWithThinkingBubble[0]?.thinking !== '这是完整思考内容' || !dataWithThinkingBubble[0]?.thinkingKey.includes('thought-message')) {
+  throw new Error('员工 actor 应携带最新 thinking 文本和 message key');
+}
+
 const bubbleStateSpoken = new Map<string, Set<string>>();
 const runningDatum = {
   agent: { id: 'agent-a', type: '001', name: '苏晚', joinedAt: '' },
@@ -136,6 +161,7 @@ const runningDatum = {
   status: 'running',
   work: '正在执行任务',
   thinking: '我在检查最新执行结果',
+  thinkingKey: 'thought-running',
   speech: '任务已经完成',
   activityCount: 8,
   tokenText: '',

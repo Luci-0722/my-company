@@ -18,6 +18,7 @@ export type AgentOfficeDatum = {
   status: AgentOfficeStatus;
   work: string;
   thinking: string;
+  thinkingKey: string;
   speech: string;
   activityCount: number;
   tokenText: string;
@@ -73,6 +74,8 @@ export type AgentActor = {
   actionRoot?: Phaser.GameObjects.Container;
   actionBubble?: Phaser.GameObjects.Container;
   actionBubbleText?: string;
+  actionBubbleUntil: number;
+  actionBubbleTweens: Phaser.Tweens.Tween[];
   actionTweens: Phaser.Tweens.Tween[];
   actionUntil: number;
   nextActionAt: number;
@@ -80,6 +83,7 @@ export type AgentActor = {
   visualKey: string;
   nextThinkingBubbleAt: number;
   lastThinkingBubbleText: string;
+  lastThinkingBubbleKey: string;
   lastSeenThinkingText: string;
   pendingThinkingText: string;
   nextThinkingFallbackAt: number;
@@ -472,7 +476,7 @@ function recentUserMessageKeys(items: TimelineItem[], agentId: string) {
     .filter(Boolean));
 }
 
-export function latestAgentThinking(items: TimelineItem[], agentId: string) {
+export function latestAgentThought(items: TimelineItem[], agentId: string) {
   const userKeys = recentUserMessageKeys(items, agentId);
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
@@ -481,8 +485,16 @@ export function latestAgentThinking(items: TimelineItem[], agentId: string) {
     && Boolean(item.thinkingContent?.trim())
     && !userKeys.has(bubbleTextKey(item.thinkingContent || ''))
   ));
-  if (!latest || latest.kind !== 'message') return '';
-  return compactRecentText(latest.thinkingContent || '', 120);
+  if (!latest || latest.kind !== 'message') return { text: '', key: '' };
+  const text = bubbleTextKey(latest.thinkingContent || '');
+  return {
+    text,
+    key: `${latest.id}:${text.length}:${text}`,
+  };
+}
+
+export function latestAgentThinking(items: TimelineItem[], agentId: string) {
+  return latestAgentThought(items, agentId).text;
 }
 
 export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
@@ -584,14 +596,14 @@ export function bubbleLifecycleTiming(value: string) {
 }
 
 export function ambientBubbleMetrics(value: string) {
-  const text = fitBubbleText(value, 132);
+  const text = fitBubbleText(value, 420);
   const length = Math.max(1, text.length);
-  const width = Phaser.Math.Clamp(176 + Math.min(length, 34) * 7, 208, 430);
+  const width = Phaser.Math.Clamp(176 + Math.min(length, 56) * 7, 208, 600);
   const wrapWidth = width - 34;
   const estimatedCharsPerLine = Math.max(10, Math.floor(wrapWidth / 17));
   const estimatedLines = Math.max(1, Math.ceil(length / estimatedCharsPerLine));
   const lineHeight = 24;
-  const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 172);
+  const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 340);
   return {
     text,
     width,
@@ -880,13 +892,15 @@ export function buildAgentData(
         : status === 'working'
           ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
           : idleMood;
+    const latestThought = isUserAgent ? { text: '', key: '' } : latestAgentThought(agentSourceItems, agent.id);
     return {
       agent,
       officeKind: datumOfficeKind,
       isUser: isUserAgent,
       status,
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
-      thinking: isUserAgent ? '' : latestAgentThinking(agentSourceItems, agent.id),
+      thinking: latestThought.text,
+      thinkingKey: latestThought.key,
       speech: isUserAgent ? latestUserSpeech(agentSourceItems) : latestAgentSpeech(agentSourceItems, agent.id),
       activityCount: agentItems.length,
       tokenText,
@@ -2137,11 +2151,7 @@ export class OfficeScene extends Phaser.Scene {
       if (distance > EMPLOYEE_PROXIMITY_DISTANCE) continue;
       const nextAllowedAt = this.employeeInteractionCooldown.get(actor.datum.agent.id) || 0;
       if (time < nextAllowedAt) continue;
-      if (actor.actionBubble && time < actor.actionUntil) continue;
-      const line = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, this.pickSelfTalkLine(actor));
-      if (!line) continue;
       this.employeeInteractionCooldown.set(actor.datum.agent.id, time + EMPLOYEE_PROXIMITY_COOLDOWN_MS);
-      this.showActorSelfTalk(actor, line);
       this.faceActorTowardX(actor, user.root.x);
       break;
     }
@@ -2369,9 +2379,7 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionUntil = this.time.now + IDLE_ACTION_DURATION;
     actor.nextActionAt = this.time.now + IDLE_ACTION_DURATION + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
     if (action === 'self-talk') {
-      const displayDuration = this.showActorSelfTalk(actor);
-      actor.actionUntil = this.time.now + displayDuration;
-      actor.nextActionAt = actor.actionUntil + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
+      return;
     } else if (action === 'sip-coffee') {
       this.playSipCoffeeAction(actor);
     } else if (action === 'stretch') {
@@ -2388,34 +2396,13 @@ export class OfficeScene extends Phaser.Scene {
   private updateActorThinkingBubble(actor: AgentActor, time: number) {
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
-    if (actor.actionBubble && time < actor.actionUntil) {
-      actor.nextThinkingBubbleAt = Math.max(actor.nextThinkingBubbleAt, actor.actionUntil);
-      return;
-    }
-    const pendingThinkingText = actor.pendingThinkingText;
-    if (shouldDelayIdleBubble(actor.datum, pendingThinkingText, time, actor.nextThinkingFallbackAt)) return;
-    const selfTalkText = !pendingThinkingText && !actor.datum.isUser && actor.datum.status === 'idle' ? this.pickSelfTalkLine(actor) : '';
-    const bubbleText = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, selfTalkText, pendingThinkingText);
-    if (!bubbleText) {
-      if (pendingThinkingText) {
-        actor.pendingThinkingText = '';
-      }
-      if (!actor.datum.isUser && actor.datum.status === 'idle') {
-        actor.nextThinkingFallbackAt = time + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
-      }
-      return;
-    }
-    if (pendingThinkingText && bubbleTextKey(bubbleText) === bubbleTextKey(pendingThinkingText)) {
-      actor.pendingThinkingText = '';
-    }
-    const displayDuration = this.showActorSelfTalk(actor, bubbleText);
-    if (!actor.datum.isUser && (pendingThinkingText || actor.datum.status === 'running' || actor.datum.status === 'working')) {
-      actor.lastThinkingBubbleText = bubbleText;
-      actor.nextThinkingFallbackAt = time + displayDuration;
-    }
-    if (!actor.datum.isUser && actor.datum.status === 'idle') {
-      actor.nextThinkingFallbackAt = time + displayDuration + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
-    }
+    if (actor.datum.isUser) return;
+    const bubbleText = actor.datum.thinking;
+    const bubbleKey = actor.datum.thinkingKey || bubbleTextKey(bubbleText);
+    if (!bubbleText || !bubbleKey || bubbleKey === actor.lastThinkingBubbleKey) return;
+    actor.lastThinkingBubbleKey = bubbleKey;
+    actor.lastThinkingBubbleText = bubbleText;
+    this.showActorSelfTalk(actor, bubbleText, { markSpoken: false });
   }
 
   private pickIdleAction(actor: AgentActor): IdleAction {
@@ -2433,13 +2420,16 @@ export class OfficeScene extends Phaser.Scene {
     actor.actionTweens.forEach((tween) => tween.stop());
     actor.actionTweens = [];
     actor.actionRoot?.destroy();
-    if (actor.actionBubble) {
+    if (actor.actionBubble && this.time.now >= actor.actionBubbleUntil) {
+      actor.actionBubbleTweens.forEach((tween) => tween.stop());
+      actor.actionBubbleTweens = [];
       this.tweens.killTweensOf(actor.actionBubble);
+      actor.actionBubble.destroy();
+      actor.actionBubble = undefined;
+      actor.actionBubbleText = undefined;
+      actor.actionBubbleUntil = 0;
     }
-    actor.actionBubble?.destroy();
     actor.actionRoot = undefined;
-    actor.actionBubble = undefined;
-    actor.actionBubbleText = undefined;
     actor.actionMode = undefined;
     actor.actionUntil = 0;
     actor.sprite.setAngle(0);
@@ -2524,24 +2514,35 @@ export class OfficeScene extends Phaser.Scene {
     return tween;
   }
 
-  private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor)) {
+  private trackActorBubbleTween(actor: AgentActor, tween: Phaser.Tweens.Tween) {
+    actor.actionBubbleTweens.push(tween);
+    return tween;
+  }
+
+  private showActorSelfTalk(actor: AgentActor, text: string = this.pickSelfTalkLine(actor), options: { markSpoken?: boolean } = {}) {
     const normalizedText = bubbleTextKey(text);
     if (!normalizedText) return 0;
-    if (actor.actionBubble && this.time.now < actor.actionUntil && bubbleTextKey(actor.actionBubbleText || '') === normalizedText) {
-      return Math.max(0, actor.actionUntil - this.time.now);
+    if (actor.actionBubble && this.time.now < actor.actionBubbleUntil && bubbleTextKey(actor.actionBubbleText || '') === normalizedText) {
+      return Math.max(0, actor.actionBubbleUntil - this.time.now);
     }
     if (actor.actionBubble) {
+      actor.actionBubbleTweens.forEach((tween) => tween.stop());
+      actor.actionBubbleTweens = [];
       this.tweens.killTweensOf(actor.actionBubble);
       actor.actionBubble.destroy();
     }
     actor.actionBubble = undefined;
     actor.actionBubbleText = undefined;
-    markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
+    actor.actionBubbleUntil = 0;
+    if (options.markSpoken !== false) {
+      markBubbleTextSpoken(this.spokenBubbleTexts, actor.datum.agent.id, text);
+    }
     const lifecycle = bubbleLifecycleTiming(text);
     const bubble = this.drawAmbientBubble(actor, text);
     actor.actionBubble = bubble;
     actor.actionBubbleText = text;
-    actor.actionUntil = this.time.now + lifecycle.totalDuration;
+    actor.actionBubbleUntil = this.time.now + lifecycle.totalDuration;
+    actor.actionUntil = Math.max(actor.actionUntil, actor.actionBubbleUntil);
     if (!actor.datum.isUser) {
       actor.nextActionAt = nextActionAtAfterBubble(
         actor.nextActionAt,
@@ -2550,26 +2551,35 @@ export class OfficeScene extends Phaser.Scene {
         Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY),
       );
     }
-    this.trackActorActionTween(actor, this.tweens.add({
+    this.trackActorBubbleTween(actor, this.tweens.add({
       targets: bubble,
       alpha: { from: 0, to: 1 },
       y: bubble.y - 6,
       duration: 170,
       ease: 'Quad.easeOut',
     }));
-    this.trackActorActionTween(actor, this.tweens.add({
+    this.trackActorBubbleTween(actor, this.tweens.add({
       targets: bubble,
       alpha: 0,
       delay: lifecycle.fadeDelay,
       duration: lifecycle.fadeDuration,
       ease: 'Quad.easeIn',
+      onComplete: () => {
+        if (actor.actionBubble !== bubble || this.time.now < actor.actionBubbleUntil) return;
+        actor.actionBubbleTweens = [];
+        bubble.destroy();
+        actor.actionBubble = undefined;
+        actor.actionBubbleText = undefined;
+        actor.actionBubbleUntil = 0;
+      },
     }));
     return lifecycle.totalDuration;
   }
 
   private maybeShowActorActionText(actor: AgentActor, text: string) {
     if (Phaser.Math.Between(0, 100) >= IDLE_ACTION_TEXT_CHANCE) return;
-    this.showActorSelfTalk(actor, text);
+    void actor;
+    void text;
   }
 
   private pickSelfTalkLine(actor: AgentActor) {
@@ -3197,12 +3207,15 @@ export class OfficeScene extends Phaser.Scene {
       dragging: false,
       motionMode: isSameOfficePosition(currentPosition, homePosition) ? 'at-desk' : 'strolling',
       nextStrollAt: this.nextStrollTime(index * 140),
+      actionBubbleUntil: 0,
+      actionBubbleTweens: [],
       actionTweens: [],
       actionUntil: 0,
       nextActionAt: this.nextIdleActionTime(index * 220),
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
       lastThinkingBubbleText: '',
+      lastThinkingBubbleKey: '',
       lastSeenThinkingText: datum.thinking,
       pendingThinkingText: datum.status === 'running' || datum.status === 'working' ? datum.thinking : '',
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
