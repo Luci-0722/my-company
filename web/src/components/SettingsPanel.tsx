@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
+import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
@@ -93,11 +94,70 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const savedModelRef = useRef('');
+  const savedProxyRef = useRef('');
+  const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
   const savedTeamRef = useRef('');
+  const savedChannelRef = useRef('');
+  const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
+  const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
+  const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
+  const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
+  const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
+
+  function modelSnapshot(value: {
+    providers: ProviderSettings[];
+    providerName: string;
+    selectedProviderName: string;
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    defaultProviderName: string;
+    defaultModel: string;
+    defaultReasoningEffort: string;
+    providerModels: string[];
+    temperature: number;
+    maxOutputTokens: number;
+  }) {
+    return JSON.stringify(value);
+  }
+
+  function currentModelSnapshot() {
+    return modelSnapshot({
+      providers,
+      providerName,
+      selectedProviderName,
+      baseUrl,
+      apiKey,
+      model,
+      defaultProviderName,
+      defaultModel,
+      defaultReasoningEffort,
+      providerModels,
+      temperature,
+      maxOutputTokens,
+    });
+  }
+
+  function currentProxySnapshot() {
+    return JSON.stringify({ http: proxyHttp, https: proxyHttps, noProxy: proxyNoProxy });
+  }
+
+  function currentMcpSnapshot() {
+    return JSON.stringify(mcpServers);
+  }
+
+  function currentChannelSnapshot() {
+    return JSON.stringify({
+      defaultWorkspacePath: channelDefaultWorkspacePath,
+      defaultConversationId: channelDefaultConversationId,
+      defaultAgentId: channelDefaultAgentId,
+    });
+  }
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
     setProviderName(provider.name);
@@ -355,14 +415,30 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         const nextProviders = settings.providers.length > 0
           ? settings.providers
           : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        const nextDefaultProviderName = splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '';
+        const nextDefaultReasoningEffort = settings.defaultReasoningEffort || '';
         setProviders(nextProviders);
         setPersistedProviderNames(nextProviders.map((provider) => provider.name));
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
-        setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
+        setDefaultProviderName(nextDefaultProviderName);
         setDefaultModel(settings.defaultModel);
-        setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
+        setDefaultReasoningEffort(nextDefaultReasoningEffort);
         const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
+        savedModelRef.current = modelSnapshot({
+          providers: nextProviders,
+          providerName: active.name,
+          selectedProviderName: active.name,
+          baseUrl: active.baseUrl,
+          apiKey: active.apiKey || '',
+          model: active.enabled ? settings.model : '',
+          defaultProviderName: nextDefaultProviderName,
+          defaultModel: settings.defaultModel,
+          defaultReasoningEffort: nextDefaultReasoningEffort,
+          providerModels: active.models || [],
+          temperature: settings.temperature,
+          maxOutputTokens: settings.maxOutputTokens,
+        });
         selectProvider(active, settings.model);
       })
       .catch((caught) => setError(String(caught)));
@@ -371,12 +447,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setProxyHttp(proxy.http);
         setProxyHttps(proxy.https);
         setProxyNoProxy(proxy.noProxy.join(', '));
+        savedProxyRef.current = JSON.stringify({ http: proxy.http, https: proxy.https, noProxy: proxy.noProxy.join(', ') });
       })
       .catch(() => {});
     loadMcpSettings()
       .then((settings) => {
         setMcpServers(settings.servers);
         setMcpServerName(settings.servers[0]?.name ?? '');
+        savedMcpRef.current = JSON.stringify(settings.servers);
       })
       .catch(() => {});
     loadAgentSettings()
@@ -412,6 +490,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
         setChannelDefaultConversationId(settings.defaultConversationId || '');
         setChannelDefaultAgentId(settings.defaultAgentId || '');
+        savedChannelRef.current = JSON.stringify({
+          defaultWorkspacePath: settings.defaultWorkspacePath || '',
+          defaultConversationId: settings.defaultConversationId || '',
+          defaultAgentId: settings.defaultAgentId || '',
+        });
       })
       .catch(() => {});
   }, [open]);
@@ -511,6 +594,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setShowApiKey(false);
       setApiKeyConfigured(savedProvider.apiKeyConfigured);
       setSelectedProviderName(savedProvider.name);
+      savedModelRef.current = modelSnapshot({
+        providers: nextProviders,
+        providerName: savedProvider.name,
+        selectedProviderName: savedProvider.name,
+        baseUrl: savedProvider.baseUrl,
+        apiKey: '',
+        model: savedProvider.enabled ? settings.model : '',
+        defaultProviderName: splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '',
+        defaultModel: settings.defaultModel,
+        defaultReasoningEffort: settings.defaultReasoningEffort || '',
+        providerModels: savedProvider.models || [],
+        temperature: settings.temperature,
+        maxOutputTokens: settings.maxOutputTokens,
+      });
       onSaved(settings);
       setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
@@ -547,6 +644,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
       const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
       selectProvider(active, settings.model);
+      savedModelRef.current = modelSnapshot({
+        providers: nextProviders,
+        providerName: active.name,
+        selectedProviderName: active.name,
+        baseUrl: active.baseUrl,
+        apiKey: active.apiKey || '',
+        model: active.enabled ? settings.model : '',
+        defaultProviderName: splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '',
+        defaultModel: settings.defaultModel,
+        defaultReasoningEffort: settings.defaultReasoningEffort || '',
+        providerModels: active.models || [],
+        temperature: settings.temperature,
+        maxOutputTokens: settings.maxOutputTokens,
+      });
       onSaved(settings);
       setMessage(`已删除 Provider：${name}`);
     } catch (caught) {
@@ -620,6 +731,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setProxyHttp(settings.http);
       setProxyHttps(settings.https);
       setProxyNoProxy(settings.noProxy.join(', '));
+      savedProxyRef.current = JSON.stringify({ http: settings.http, https: settings.https, noProxy: settings.noProxy.join(', ') });
       setMessage('代理设置已保存');
     } catch (caught) {
       setError(String(caught));
@@ -672,6 +784,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = await saveMcpSettings(mcpServers);
       setMcpServers(settings.servers);
       setMcpServerName(settings.servers[0]?.name ?? '');
+      savedMcpRef.current = JSON.stringify(settings.servers);
       setMessage('MCP 服务器设置已保存');
     } catch (caught) {
       setError(String(caught));
@@ -968,6 +1081,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
       setChannelDefaultConversationId(settings.defaultConversationId || '');
       setChannelDefaultAgentId(settings.defaultAgentId || '');
+      savedChannelRef.current = JSON.stringify({
+        defaultWorkspacePath: settings.defaultWorkspacePath || '',
+        defaultConversationId: settings.defaultConversationId || '',
+        defaultAgentId: settings.defaultAgentId || '',
+      });
       setMessage('远程办公设置已保存');
     } catch (caught) {
       setError(String(caught));
@@ -1003,6 +1121,63 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     event.preventDefault();
   }
+
+  function requestCloseSettingsPanel() {
+    const canClose = shouldCloseSettings(
+      settingsDirty,
+      () => window.confirm('设置里有未保存内容，退出后这些修改会丢失。要继续退出吗？'),
+    );
+    if (canClose) {
+      onClose();
+    }
+  }
+
+  function closeTopSettingsLayer() {
+    if (modelMenuOpen) {
+      setModelMenuOpen(false);
+      return true;
+    }
+    if (skillPurchaseTarget && skillPurchaseBusy === null) {
+      setSkillPurchaseTarget(null);
+      return true;
+    }
+    if (deleteConfirmation) {
+      setDeleteConfirmation(null);
+      return true;
+    }
+    if (agentConfigDialog) {
+      setAgentConfigDialog(null);
+      return true;
+    }
+    if (channelConfigDialog) {
+      setChannelConfigDialog(null);
+      return true;
+    }
+    if (teamConfigDialog) {
+      setTeamConfigDialog(null);
+      return true;
+    }
+    if (agentPromptOpen) {
+      setAgentPromptOpen(false);
+      return true;
+    }
+    if (agentToolboxDialog) {
+      setAgentToolboxDialog(null);
+      return true;
+    }
+    return false;
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape') return;
+      event.preventDefault();
+      if (closeTopSettingsLayer()) return;
+      requestCloseSettingsPanel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   const activeMcp = activeMcpServer();
   const activeAgentConfig = activeAgent();
@@ -1146,7 +1321,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       <form className="settings-panel" onSubmit={submitSettingsForm}>
         <div className="settings-header">
           <div className="settings-header-left">
-            <button className="back-to-app-button" type="button" onClick={onClose}>
+            <button className="back-to-app-button" type="button" onClick={requestCloseSettingsPanel}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 4l-6 6 6 6" /></svg>
               回到办公室
             </button>

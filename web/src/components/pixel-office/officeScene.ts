@@ -1892,6 +1892,7 @@ export class OfficeScene extends Phaser.Scene {
 
   private handleDialogueEnterKey() {
     if (!this.enterKey || !Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
+    if (this.enterKey.altKey || this.enterKey.shiftKey || this.enterKey.metaKey || this.enterKey.ctrlKey) return;
     if (isTextEditingElement(document.activeElement)) return;
     if (!this.dialogueTargetAgentId) return;
     this.onSelectAgent(this.dialogueTargetAgentId);

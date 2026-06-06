@@ -1920,6 +1920,54 @@ function App() {
     setPage('settings');
   }
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape' || page === 'settings') return;
+      if (deleteTeamConfirmationId) {
+        event.preventDefault();
+        setDeleteTeamConfirmationId(null);
+        return;
+      }
+      if (error) {
+        event.preventDefault();
+        setError(null);
+        return;
+      }
+      if (modelSetupDialogOpen) {
+        event.preventDefault();
+        setModelSetupDialogOpen(false);
+        return;
+      }
+      if (newConversationOpen) {
+        event.preventDefault();
+        setNewConversationOpen(false);
+        return;
+      }
+      if (officeWorkspaceDialogOpen) {
+        event.preventDefault();
+        setOfficeWorkspaceDialogOpen(false);
+        return;
+      }
+      if (page === 'employees') {
+        event.preventDefault();
+        const target = employeePanelReturnTarget;
+        setPage('chat');
+        setSessionView('office');
+        setEmployeePanelReturnTarget(null);
+        if (target?.conversationId) {
+          selectConversation(target.conversationId, target.agentId);
+        }
+        return;
+      }
+      if (sessionView === 'workspace') {
+        event.preventDefault();
+        setSessionView('office');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
+
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
     setPage('chat');

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
+import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
 import type { TeamHomeTab } from './TeamHome';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
@@ -23,6 +24,7 @@ import {
   findCompanyDirectoryContactByKey,
   firstCompanyDirectoryContact,
   groupConversationsByProject,
+  isTextEditingElement,
   officeAgentsWithAssistantFollower,
   officeSubmitConversationId,
   officeDisplayRole,
@@ -290,6 +292,51 @@ export function PixelOfficeScene({
       onSelectConversation(companyOfficeConversation.id);
     }
   }
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        if (chatOpen) {
+          event.preventDefault();
+          setChatOpen(false);
+          return;
+        }
+        if (companyChatOpen) {
+          event.preventDefault();
+          closeCompanyChat();
+          return;
+        }
+        if (officeNavigatorOpen) {
+          event.preventDefault();
+          setOfficeNavigatorOpen(false);
+          return;
+        }
+        if (taskBoardOpen) {
+          event.preventDefault();
+          setTaskBoardOpen(false);
+          return;
+        }
+        if (teamListOpen) {
+          event.preventDefault();
+          setTeamListOpen(false);
+        }
+        return;
+      }
+      if (chatOpen || companyChatOpen || dialogueInputAgentId || isTextEditingElement(document.activeElement)) return;
+      const action = officeDialogueShortcutAction(event);
+      if (action === 'none' || !dialogueTargetAgentId) return;
+      event.preventDefault();
+      if (action === 'open-chat') {
+        openAgentChat(dialogueTargetAgentId);
+        return;
+      }
+      onSelectAgent(dialogueTargetAgentId);
+      handleOpenDialogueInput(dialogueTargetAgentId);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [chatOpen, companyChatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
