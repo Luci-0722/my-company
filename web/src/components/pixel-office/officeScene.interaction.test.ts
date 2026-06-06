@@ -156,6 +156,10 @@ if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '摸�
   throw new Error('空闲员工气泡只应显示未展示过的自言自语');
 }
 
+if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下', '刚结束的最新思考') !== '刚结束的最新思考') {
+  throw new Error('思考刚结束时，即使员工已空闲，也应先显示待展示 thinking');
+}
+
 markBubbleTextSpoken(bubbleStateSpoken, 'agent-a', '摸鱼一下');
 if (nextActorBubbleText(idleDatum, bubbleStateSpoken, '摸鱼一下') !== '') {
   throw new Error('自言自语已经展示过后不应重复显示');

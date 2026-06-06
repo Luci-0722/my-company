@@ -80,6 +80,8 @@ export type AgentActor = {
   visualKey: string;
   nextThinkingBubbleAt: number;
   lastThinkingBubbleText: string;
+  lastSeenThinkingText: string;
+  pendingThinkingText: string;
   nextThinkingFallbackAt: number;
   educatePresses: number[];
   educateCooldownUntil: number;
@@ -531,13 +533,14 @@ export function markBubbleTextSpoken(spokenTexts: Map<string, Set<string>>, agen
   spokenTexts.set(agentId, current);
 }
 
-export function nextActorBubbleText(datum: AgentOfficeDatum, spokenTexts: Map<string, Set<string>>, selfTalkText = '') {
+export function nextActorBubbleText(datum: AgentOfficeDatum, spokenTexts: Map<string, Set<string>>, selfTalkText = '', pendingThinkingText = '') {
   const agentId = datum.agent.id;
   if (datum.isUser) {
     return shouldBubbleTextSpeak(spokenTexts, agentId, datum.speech) ? datum.speech : '';
   }
-  if (datum.status === 'running' || datum.status === 'working') {
-    return shouldBubbleTextSpeak(spokenTexts, agentId, datum.thinking) ? datum.thinking : '';
+  const thinkingText = pendingThinkingText || (datum.status === 'running' || datum.status === 'working' ? datum.thinking : '');
+  if (thinkingText) {
+    return shouldBubbleTextSpeak(spokenTexts, agentId, thinkingText) ? thinkingText : '';
   }
   if (datum.status === 'idle') {
     return shouldBubbleTextSpeak(spokenTexts, agentId, selfTalkText) ? selfTalkText : '';
@@ -1748,6 +1751,11 @@ export class OfficeScene extends Phaser.Scene {
       const existing = existingById.get(datum.agent.id);
       const nextVisualKey = actorVisualKey(datum, index);
       if (existing && existing.visualKey === nextVisualKey) {
+        const nextThinkingText = bubbleTextKey(datum.thinking);
+        if (nextThinkingText && nextThinkingText !== bubbleTextKey(existing.lastSeenThinkingText)) {
+          existing.pendingThinkingText = datum.thinking;
+          existing.lastSeenThinkingText = datum.thinking;
+        }
         existing.datum = datum;
         existing.homePosition = this.homePositionForDatum(datum, index, this.layout[datum.agent.id] ?? existing.homePosition);
         existing.deskRoot.x = existing.homePosition.x;
@@ -2371,17 +2379,24 @@ export class OfficeScene extends Phaser.Scene {
       actor.nextThinkingBubbleAt = Math.max(actor.nextThinkingBubbleAt, actor.actionUntil);
       return;
     }
-    if (!actor.datum.isUser && actor.datum.status === 'idle' && time < actor.nextThinkingFallbackAt) return;
-    const selfTalkText = !actor.datum.isUser && actor.datum.status === 'idle' ? this.pickSelfTalkLine(actor) : '';
-    const bubbleText = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, selfTalkText);
+    const pendingThinkingText = actor.pendingThinkingText;
+    if (!pendingThinkingText && !actor.datum.isUser && actor.datum.status === 'idle' && time < actor.nextThinkingFallbackAt) return;
+    const selfTalkText = !pendingThinkingText && !actor.datum.isUser && actor.datum.status === 'idle' ? this.pickSelfTalkLine(actor) : '';
+    const bubbleText = nextActorBubbleText(actor.datum, this.spokenBubbleTexts, selfTalkText, pendingThinkingText);
     if (!bubbleText) {
+      if (pendingThinkingText) {
+        actor.pendingThinkingText = '';
+      }
       if (!actor.datum.isUser && actor.datum.status === 'idle') {
         actor.nextThinkingFallbackAt = time + Phaser.Math.Between(IDLE_ACTION_MIN_DELAY, IDLE_ACTION_MAX_DELAY);
       }
       return;
     }
+    if (pendingThinkingText && bubbleTextKey(bubbleText) === bubbleTextKey(pendingThinkingText)) {
+      actor.pendingThinkingText = '';
+    }
     const displayDuration = this.showActorSelfTalk(actor, bubbleText);
-    if (!actor.datum.isUser && (actor.datum.status === 'running' || actor.datum.status === 'working')) {
+    if (!actor.datum.isUser && (pendingThinkingText || actor.datum.status === 'running' || actor.datum.status === 'working')) {
       actor.lastThinkingBubbleText = bubbleText;
       actor.nextThinkingFallbackAt = time + displayDuration;
     }
@@ -3167,6 +3182,8 @@ export class OfficeScene extends Phaser.Scene {
       visualKey: actorVisualKey(datum, index),
       nextThinkingBubbleAt: this.time.now + index * 160,
       lastThinkingBubbleText: '',
+      lastSeenThinkingText: datum.thinking,
+      pendingThinkingText: datum.status === 'running' || datum.status === 'working' ? datum.thinking : '',
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       educatePresses: [],
       educateCooldownUntil: 0,
