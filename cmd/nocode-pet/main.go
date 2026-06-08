@@ -1,0 +1,79 @@
+package main
+
+import (
+	"flag"
+	"log"
+	"log/slog"
+
+	"nocode_go/internal/desktoppet"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+const (
+	petWindowWidth  = 520
+	petWindowHeight = 330
+)
+
+func main() {
+	serverURL := flag.String("server", "http://127.0.0.1:8080", "nocode 主程序地址")
+	flag.Parse()
+
+	petApp := NewPetApp(*serverURL)
+	app := application.New(application.Options{
+		Name:        "NoCode Desktop Pet",
+		Description: "董事长助理桌面宠物",
+		LogLevel:    slog.LevelWarn,
+		Services: []application.Service{
+			application.NewService(petApp),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+
+	position := initialWindowState(app)
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "desktop-pet",
+		Title:                      "董事长助理",
+		Width:                      petWindowWidth,
+		Height:                     petWindowHeight,
+		MinWidth:                   petWindowWidth,
+		MinHeight:                  petWindowHeight,
+		MaxWidth:                   petWindowWidth,
+		MaxHeight:                  petWindowHeight,
+		X:                          position.WindowX,
+		Y:                          position.WindowY,
+		InitialPosition:            application.WindowXY,
+		AlwaysOnTop:                true,
+		DisableResize:              true,
+		Frameless:                  true,
+		BackgroundType:             application.BackgroundTypeTransparent,
+		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
+		HTML:                       petHTML(*serverURL),
+		DevToolsEnabled:            false,
+		DefaultContextMenuDisabled: true,
+		MinimiseButtonState:        application.ButtonHidden,
+		MaximiseButtonState:        application.ButtonHidden,
+		FullscreenButtonState:      application.ButtonHidden,
+	})
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func initialWindowState(app *application.App) desktoppet.WindowState {
+	size := desktoppet.WindowSize{Width: petWindowWidth, Height: petWindowHeight}
+	screen := app.Screen.GetPrimary()
+	if screen == nil {
+		return desktoppet.DefaultWindowState(desktoppet.ScreenBounds{Width: 1440, Height: 900}, size)
+	}
+	state := desktoppet.DefaultWindowState(desktoppet.ScreenBounds{
+		Width:  screen.WorkArea.Width,
+		Height: screen.WorkArea.Height,
+	}, size)
+	state.WindowX += screen.WorkArea.X
+	state.WindowY += screen.WorkArea.Y
+	return state
+}
