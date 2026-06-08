@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,6 +80,7 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`0x4E500005`,
 		`main.PetApp.WindowPosition`,
 		`main.PetApp.MoveWindowTo`,
+		`move-window-confirmed`,
 		`--wails-draggable: drag`,
 		`wails:drag`,
 		`walking-e`,
@@ -144,5 +147,25 @@ func TestPetAppMoveWindowToUsesBoundWindow(t *testing.T) {
 	app.MoveWindowTo(132, 215)
 	if window.x != 132 || window.y != 215 {
 		t.Fatalf("窗口移动位置不正确：got (%d,%d)", window.x, window.y)
+	}
+}
+
+func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = filepath.Join(t.TempDir(), "desktop-pet-interaction.log")
+	window := &fakePetWindow{x: 100, y: 200}
+	app.BindWindow(window)
+
+	app.MoveWindowTo(132, 215)
+
+	content, err := os.ReadFile(app.tracePath)
+	if err != nil {
+		t.Fatalf("读取桌宠移动日志失败：%v", err)
+	}
+	logText := string(content)
+	for _, required := range []string{`move-window-applied`, `"fromX":100`, `"fromY":200`, `"toX":132`, `"toY":215`, `"afterX":132`, `"afterY":215`} {
+		if !strings.Contains(logText, required) {
+			t.Fatalf("桌宠移动日志缺少 %s，日志：%s", required, logText)
+		}
 	}
 }

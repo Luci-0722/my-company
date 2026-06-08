@@ -152,7 +152,17 @@ func (a *PetApp) MoveWindowTo(x int, y int) {
 		a.traceInteraction("move-window-missing", map[string]any{"x": x, "y": y})
 		return
 	}
+	beforeX, beforeY := window.Position()
 	window.SetPosition(x, y)
+	afterX, afterY := window.Position()
+	a.traceInteraction("move-window-applied", map[string]any{
+		"fromX":  beforeX,
+		"fromY":  beforeY,
+		"toX":    x,
+		"toY":    y,
+		"afterX": afterX,
+		"afterY": afterY,
+	})
 }
 
 func (a *PetApp) TraceInteraction(event string, dataJSON string) {
@@ -607,7 +617,16 @@ const petHTMLTemplate = `<!doctype html>
     function moveWindowTo(x, y) {
       const nextX = Math.round(x);
       const nextY = Math.round(y);
-      void callPet("MoveWindowTo", nextX, nextY).catch((error) => {
+      void callPet("MoveWindowTo", nextX, nextY).then(() => {
+        return readWindowPosition().then((position) => {
+          traceInteraction("move-window-confirmed", {
+            requestedX: nextX,
+            requestedY: nextY,
+            x: position.x,
+            y: position.y,
+          });
+        });
+      }).catch((error) => {
         traceInteraction("move-window-service-error", { message: String(error) });
         moveWindowRuntime(nextX, nextY);
       });
