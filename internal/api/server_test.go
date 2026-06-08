@@ -367,6 +367,28 @@ func TestDesktopPetOverviewReportsWorkingRun(t *testing.T) {
 	}
 }
 
+func TestDesktopPetOpenLaunchesSidecar(t *testing.T) {
+	server := newTestServer()
+	launched := false
+	var launchedServerURL string
+	server.launchDesktopPet = func(_ context.Context, serverURL string) error {
+		launched = true
+		launchedServerURL = serverURL
+		return nil
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/open", map[string]any{})
+	if response.Code != http.StatusOK {
+		t.Fatalf("open status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !launched || launchedServerURL != "http://example.com" {
+		t.Fatalf("launcher called=%v serverURL=%q", launched, launchedServerURL)
+	}
+	if !strings.Contains(response.Body.String(), "秘书桌宠已打开") {
+		t.Fatalf("open body = %s", response.Body.String())
+	}
+}
+
 func TestDesktopPetReplyRejectsEmptyText(t *testing.T) {
 	server := newTestServer()
 	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/reply", map[string]any{"text": "  "})

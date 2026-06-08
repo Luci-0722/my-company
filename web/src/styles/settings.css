@@ -141,6 +141,16 @@
   padding: 14px;
 }
 
+.desktop-pet-launch-row {
+  border-top: 1px solid var(--border, #deded8);
+  padding-top: 12px;
+}
+
+.desktop-pet-launch-row .secondary-button {
+  min-width: 132px;
+  white-space: nowrap;
+}
+
 .model-default-section h4 {
   margin: 0 0 4px;
   color: var(--text, #1f1f1c);

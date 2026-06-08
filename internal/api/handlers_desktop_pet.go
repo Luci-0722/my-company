@@ -50,6 +50,18 @@ func (s *Server) handleDesktopPetOverview(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"overview": overview})
 }
 
+func (s *Server) handleDesktopPetOpen(w http.ResponseWriter, r *http.Request) {
+	if s.launchDesktopPet == nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("当前版本没有配置秘书桌宠启动器"))
+		return
+	}
+	if err := s.launchDesktopPet(r.Context(), requestBaseURL(r)); err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("打开秘书桌宠失败：%w", err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"started": true, "message": "秘书桌宠已打开"})
+}
+
 func (s *Server) handleDesktopPetReply(w http.ResponseWriter, r *http.Request) {
 	var req desktopPetReplyRequest
 	if err := readJSON(r, &req); err != nil {

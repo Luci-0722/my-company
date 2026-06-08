@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"nocode_go/internal/channels"
+	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/gateway"
@@ -29,6 +30,8 @@ type Server struct {
 	weixinPoller *channels.Poller
 	mu           sync.Mutex
 	runCancels   map[domain.ID]context.CancelFunc
+
+	launchDesktopPet func(context.Context, string) error
 }
 
 // NewServer 创建 HTTP API server。
@@ -45,6 +48,9 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		gateway:     messageGateway,
 		notices:     noticeService,
 		runCancels:  make(map[domain.ID]context.CancelFunc),
+	}
+	server.launchDesktopPet = func(ctx context.Context, serverURL string) error {
+		return desktoppet.Launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})
 	}
 	if rt != nil {
 		rt.Notices = noticeService

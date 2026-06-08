@@ -76,6 +76,13 @@ export async function generateAssistantProfile(workspacePath: string): Promise<{
   });
 }
 
+export async function openDesktopPet(): Promise<{ started: boolean; message: string }> {
+  return request<{ started: boolean; message: string }>('/api/desktop-pet/open', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 export async function listToolOptions(): Promise<ToolOption[]> {
   const payload = await request<{ tools: ToolOption[] }>('/api/tools');
   return payload.tools;

@@ -66,6 +66,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/message-notices/summary", s.handleMessageNoticeSummary)
 	mux.HandleFunc("POST /api/message-notices/read", s.handleMarkMessageNoticesRead)
 	mux.HandleFunc("GET /api/desktop-pet/overview", s.handleDesktopPetOverview)
+	mux.HandleFunc("POST /api/desktop-pet/open", s.handleDesktopPetOpen)
 	mux.HandleFunc("POST /api/desktop-pet/reply", s.handleDesktopPetReply)
 	mux.HandleFunc("GET /api/desktop-pet/events", s.handleDesktopPetEvents)
 	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)

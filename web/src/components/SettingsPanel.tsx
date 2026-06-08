@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
+import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -150,6 +151,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelConversations, setChannelConversations] = useState<Conversation[]>([]);
   const [channelSaving, setChannelSaving] = useState(false);
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
+  const [desktopPetOpening, setDesktopPetOpening] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -1376,6 +1378,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function handleOpenDesktopPet() {
+    setDesktopPetOpening(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await openDesktopPet();
+      setMessage(result.message || '秘书桌宠已打开');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setDesktopPetOpening(false);
+    }
+  }
+
   async function submitChannel(event: FormEvent) {
     event.preventDefault();
     setChannelSaving(true);
@@ -1696,6 +1712,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <div className="font-preview" style={{ fontSize: chatFontSize }}>
                     <p><strong>预览</strong> Markdown 输出、代码块和列表会按这个字号显示。</p>
                     <code>const model = "codex";</code>
+                  </div>
+                  <div className="appearance-row desktop-pet-launch-row">
+                    <div>
+                      <span className="appearance-label">秘书桌宠</span>
+                      <p className="appearance-hint">把董事长助理显示到系统桌面，跟随公司助理状态提醒。</p>
+                    </div>
+                    <button className="secondary-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
+                      {desktopPetLaunchButtonLabel(desktopPetOpening)}
+                    </button>
                   </div>
                 </div>
               </div>

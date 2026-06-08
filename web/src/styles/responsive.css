@@ -724,6 +724,10 @@ button.composer-send:not(:disabled):hover {
   gap: 18px;
 }
 
+.desktop-pet-launch-row {
+  align-items: flex-start;
+}
+
 .appearance-label {
   color: var(--text-soft);
   font-weight: 650;
