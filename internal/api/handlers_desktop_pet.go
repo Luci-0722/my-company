@@ -54,6 +54,7 @@ type desktopPetBubbleResponse struct {
 	ID       string           `json:"id"`
 	Title    string           `json:"title"`
 	Content  string           `json:"content"`
+	Detail   string           `json:"detail"`
 	Status   desktopPetStatus `json:"status"`
 	Closable bool             `json:"closable"`
 }
@@ -240,12 +241,26 @@ func (s *Server) desktopPetMessageBubbles(ctx context.Context, conversationID do
 		return []desktopPetBubbleResponse{{
 			ID:       string(message.ID),
 			Title:    firstNonEmpty(assistantName, "董事长助理"),
-			Content:  text,
+			Content:  desktopPetBubbleSummary(text),
+			Detail:   text,
 			Status:   status,
 			Closable: true,
 		}}
 	}
 	return nil
+}
+
+func desktopPetBubbleSummary(text string) string {
+	normalized := strings.Join(strings.Fields(text), " ")
+	if normalized == "" {
+		return ""
+	}
+	const limit = 42
+	runes := []rune(normalized)
+	if len(runes) <= limit {
+		return normalized
+	}
+	return string(runes[:limit]) + "..."
 }
 
 func (s *Server) desktopPetRunStatus(ctx context.Context, conversationID domain.ID, agentID string, assistantName string) (desktopPetStatus, string, string) {

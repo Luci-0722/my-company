@@ -79,6 +79,7 @@ type PetBubble struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Content  string `json:"content"`
+	Detail   string `json:"detail"`
 	Status   string `json:"status"`
 	Closable bool   `json:"closable"`
 }
@@ -772,14 +773,15 @@ const petHTMLTemplate = `<!doctype html>
         id: cleanText(item.id) || "bubble-" + index,
         title: cleanText(item.title),
         content: cleanText(item.content),
+        detail: cleanText(item.detail) || cleanText(item.content),
         status: cleanStatus(item.status),
         closable: item.closable !== false,
-      })).filter((item) => item.title || item.content);
+      })).filter((item) => item.title || item.content || item.detail);
       return normalized.slice(0, 3);
     }
     function renderBubbles(next) {
       const allItems = overviewBubbles(next);
-      const signature = JSON.stringify(allItems.map((item) => [item.id, item.title, item.content, item.status]));
+      const signature = JSON.stringify(allItems.map((item) => [item.id, item.title, item.content, item.detail, item.status]));
       if (signature !== lastBubbleSignature) {
         const currentIDs = new Set(allItems.map((item) => item.id));
         for (const id of Array.from(hiddenBubbleIds)) {
@@ -796,6 +798,10 @@ const petHTMLTemplate = `<!doctype html>
       for (const item of items) {
         const card = document.createElement("article");
         card.className = "bubble " + item.status + (item.closable ? " has-close" : "");
+        const detailText = [item.title, item.detail].filter(Boolean).join("\n");
+        if (detailText) {
+          card.title = detailText;
+        }
         if (item.closable) {
           const close = document.createElement("button");
           close.className = "bubble-close";
@@ -818,7 +824,7 @@ const petHTMLTemplate = `<!doctype html>
         content.textContent = item.content;
         const detail = document.createElement("div");
         detail.className = "bubble-detail";
-        detail.textContent = [item.title, item.content].filter(Boolean).join("\n");
+        detail.textContent = detailText;
         const status = document.createElement("span");
         status.className = "bubble-status";
         status.setAttribute("aria-hidden", "true");

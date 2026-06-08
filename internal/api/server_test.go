@@ -475,7 +475,7 @@ func TestDesktopPetOverviewShowsLatestAssistantMessageBody(t *testing.T) {
 		ConversationID:   "company-1",
 		AgentID:          "assistant-1",
 		Role:             domain.RoleAssistant,
-		Content:          []domain.ContentBlock{{Type: domain.ContentText, Text: "这是应该显示在桌宠气泡里的 agent 消息正文"}},
+		Content:          []domain.ContentBlock{{Type: domain.ContentText, Text: "这是应该完整显示在桌宠气泡详情里的 agent 消息正文，主气泡只展示摘要，鼠标悬停时需要显示这里的完整内容。"}},
 		ReasoningContent: "这里是思考过程，不能显示",
 		CreatedAt:        now.Add(time.Second),
 	}); err != nil {
@@ -498,13 +498,16 @@ func TestDesktopPetOverviewShowsLatestAssistantMessageBody(t *testing.T) {
 		t.Fatalf("bubbles = %#v", body.Overview.Bubbles)
 	}
 	bubble := body.Overview.Bubbles[0]
-	if bubble.Title != "苏晚" || bubble.Content != "这是应该显示在桌宠气泡里的 agent 消息正文" {
+	if bubble.Title != "苏晚" || bubble.Detail != "这是应该完整显示在桌宠气泡详情里的 agent 消息正文，主气泡只展示摘要，鼠标悬停时需要显示这里的完整内容。" {
+		t.Fatalf("bubble = %#v", bubble)
+	}
+	if bubble.Content == bubble.Detail || !strings.HasSuffix(bubble.Content, "...") {
 		t.Fatalf("bubble = %#v", bubble)
 	}
 	if !bubble.Closable {
 		t.Fatalf("agent 消息气泡应支持关闭：%#v", bubble)
 	}
-	if strings.Contains(bubble.Content, "思考") || strings.Contains(bubble.Content, "用户问题") {
+	if strings.Contains(bubble.Detail, "思考") || strings.Contains(bubble.Detail, "用户问题") {
 		t.Fatalf("气泡不应显示思考或用户消息：%#v", bubble)
 	}
 }
