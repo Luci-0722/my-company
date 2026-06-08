@@ -449,12 +449,12 @@ const petHTMLTemplate = `<!doctype html>
     .bubble.has-close {
       padding-left: 48px;
     }
-    .bubble-detail {
+    .bubble-detail-popover {
       position: absolute;
-      left: 0;
-      top: calc(100% + 6px);
+      left: 8px;
+      top: 78px;
       width: 360px;
-      max-height: 168px;
+      max-height: 178px;
       overflow-y: auto;
       box-sizing: border-box;
       padding: 12px 14px;
@@ -467,7 +467,7 @@ const petHTMLTemplate = `<!doctype html>
       transform: translateY(-4px);
       pointer-events: none;
       transition: opacity .12s ease, transform .12s ease;
-      z-index: 30;
+      z-index: 80;
       white-space: pre-wrap;
       word-break: break-word;
       font-size: 14px;
@@ -475,8 +475,7 @@ const petHTMLTemplate = `<!doctype html>
       font-weight: 600;
       --wails-draggable: no-drag;
     }
-    .bubble:hover .bubble-detail,
-    .bubble:focus-within .bubble-detail {
+    .bubble-detail-popover.visible {
       opacity: 1;
       transform: translateY(0);
       pointer-events: auto;
@@ -612,6 +611,7 @@ const petHTMLTemplate = `<!doctype html>
 <body>
   <main id="root" class="pet-root idle">
     <section class="bubble-stack" id="bubbleStack" aria-label="桌宠提醒"></section>
+    <aside class="bubble-detail-popover" id="bubbleDetail" aria-hidden="true"></aside>
     <form class="reply-form" id="replyForm" aria-label="给董事长助理发送消息">
       <button class="reply-close" id="replyClose" type="button" aria-label="关闭输入框">×</button>
       <input id="replyInput" type="text" autocomplete="off" maxlength="160" placeholder="发给助理" />
@@ -625,6 +625,7 @@ const petHTMLTemplate = `<!doctype html>
     const serverURL = "{{SERVER_URL}}";
     const root = document.getElementById("root");
     const bubbleStack = document.getElementById("bubbleStack");
+    const bubbleDetail = document.getElementById("bubbleDetail");
     const replyForm = document.getElementById("replyForm");
     const replyClose = document.getElementById("replyClose");
     const replyInput = document.getElementById("replyInput");
@@ -643,6 +644,7 @@ const petHTMLTemplate = `<!doctype html>
     let reconnectTimer = null;
     let lastBubbleSignature = "";
     let petScale = 1.24;
+    let bubbleDetailTimer = null;
     const hiddenBubbleIds = new Set(readHiddenBubbleIds());
     const walkingPoses = {
       e: "walking-e",
@@ -754,6 +756,9 @@ const petHTMLTemplate = `<!doctype html>
     function cleanText(value) {
       return String(value || "").replace(/\s+/g, " ").trim();
     }
+    function cleanDetailText(value) {
+      return String(value || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+    }
     function readHiddenBubbleIds() {
       try {
         const parsed = JSON.parse(localStorage.getItem("nocode.pet.hiddenBubbles") || "[]");
@@ -773,11 +778,46 @@ const petHTMLTemplate = `<!doctype html>
         id: cleanText(item.id) || "bubble-" + index,
         title: cleanText(item.title),
         content: cleanText(item.content),
-        detail: cleanText(item.detail) || cleanText(item.content),
+        detail: cleanDetailText(item.detail) || cleanDetailText(item.content),
         status: cleanStatus(item.status),
         closable: item.closable !== false,
       })).filter((item) => item.title || item.content || item.detail);
       return normalized.slice(0, 3);
+    }
+    function hideBubbleDetail() {
+      if (bubbleDetailTimer) {
+        clearTimeout(bubbleDetailTimer);
+        bubbleDetailTimer = null;
+      }
+      bubbleDetail.classList.remove("visible");
+      bubbleDetail.setAttribute("aria-hidden", "true");
+    }
+    function scheduleHideBubbleDetail() {
+      if (bubbleDetailTimer) {
+        clearTimeout(bubbleDetailTimer);
+      }
+      bubbleDetailTimer = setTimeout(hideBubbleDetail, 120);
+    }
+    function showBubbleDetail(item, card) {
+      const detailText = [item.title, item.detail].filter(Boolean).join("\n");
+      if (!detailText) {
+        hideBubbleDetail();
+        return;
+      }
+      if (bubbleDetailTimer) {
+        clearTimeout(bubbleDetailTimer);
+        bubbleDetailTimer = null;
+      }
+      bubbleDetail.textContent = detailText;
+      bubbleDetail.setAttribute("aria-hidden", "false");
+      const rootRect = root.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      const left = clamp(cardRect.left - rootRect.left, 8, 82);
+      const top = clamp(cardRect.bottom - rootRect.top + 6, 62, 124);
+      bubbleDetail.style.left = left + "px";
+      bubbleDetail.style.top = top + "px";
+      bubbleDetail.classList.add("visible");
+      traceInteraction("bubble-detail-open", { id: item.id, detailLength: detailText.length });
     }
     function renderBubbles(next) {
       const allItems = overviewBubbles(next);
@@ -795,6 +835,9 @@ const petHTMLTemplate = `<!doctype html>
       const items = allItems.filter((item) => !hiddenBubbleIds.has(item.id));
       bubbleStack.innerHTML = "";
       bubbleStack.classList.toggle("collapsed", items.length === 0);
+      if (items.length === 0) {
+        hideBubbleDetail();
+      }
       for (const item of items) {
         const card = document.createElement("article");
         card.className = "bubble " + item.status + (item.closable ? " has-close" : "");
@@ -812,6 +855,7 @@ const petHTMLTemplate = `<!doctype html>
             event.stopPropagation();
             hiddenBubbleIds.add(item.id);
             persistHiddenBubbleIds();
+            hideBubbleDetail();
             renderBubbles(overview || {});
           });
           card.appendChild(close);
@@ -822,13 +866,18 @@ const petHTMLTemplate = `<!doctype html>
         const content = document.createElement("p");
         content.className = "bubble-content";
         content.textContent = item.content;
-        const detail = document.createElement("div");
-        detail.className = "bubble-detail";
-        detail.textContent = detailText;
         const status = document.createElement("span");
         status.className = "bubble-status";
         status.setAttribute("aria-hidden", "true");
-        card.append(title, content, status, detail);
+        card.append(title, content, status);
+        const openDetail = () => showBubbleDetail(item, card);
+        card.addEventListener("pointerenter", openDetail);
+        card.addEventListener("mouseenter", openDetail);
+        card.addEventListener("mouseover", openDetail);
+        card.addEventListener("pointerleave", scheduleHideBubbleDetail);
+        card.addEventListener("mouseleave", scheduleHideBubbleDetail);
+        card.addEventListener("focusin", openDetail);
+        card.addEventListener("focusout", scheduleHideBubbleDetail);
         card.addEventListener("click", (event) => {
           event.preventDefault();
           if (suppressNextClick) {
@@ -1164,6 +1213,20 @@ const petHTMLTemplate = `<!doctype html>
       replyClose.blur();
       replyInput.blur();
     });
+    bubbleDetail.addEventListener("pointerenter", () => {
+      if (bubbleDetailTimer) {
+        clearTimeout(bubbleDetailTimer);
+        bubbleDetailTimer = null;
+      }
+    });
+    bubbleDetail.addEventListener("mouseenter", () => {
+      if (bubbleDetailTimer) {
+        clearTimeout(bubbleDetailTimer);
+        bubbleDetailTimer = null;
+      }
+    });
+    bubbleDetail.addEventListener("pointerleave", scheduleHideBubbleDetail);
+    bubbleDetail.addEventListener("mouseleave", scheduleHideBubbleDetail);
     replyInput.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
