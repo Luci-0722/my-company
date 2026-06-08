@@ -376,6 +376,7 @@ const petHTMLTemplate = `<!doctype html>
       pointer-events: auto;
       cursor: grab;
       --wails-draggable: no-drag;
+      overflow: visible;
     }
     .bubble-stack.collapsed {
       display: none;
@@ -390,7 +391,7 @@ const petHTMLTemplate = `<!doctype html>
       background: rgba(255, 255, 255, .96);
       color: #20242d;
       box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
-      overflow: hidden;
+      overflow: visible;
     }
     .bubble-title {
       display: block;
@@ -446,6 +447,38 @@ const petHTMLTemplate = `<!doctype html>
     }
     .bubble.has-close {
       padding-left: 48px;
+    }
+    .bubble-detail {
+      position: absolute;
+      left: 0;
+      top: calc(100% + 6px);
+      width: 360px;
+      max-height: 168px;
+      overflow-y: auto;
+      box-sizing: border-box;
+      padding: 12px 14px;
+      border: 1px solid rgba(205, 210, 218, .96);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .98);
+      color: #20242d;
+      box-shadow: 0 14px 30px rgba(18, 24, 38, .18);
+      opacity: 0;
+      transform: translateY(-4px);
+      pointer-events: none;
+      transition: opacity .12s ease, transform .12s ease;
+      z-index: 30;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 14px;
+      line-height: 1.45;
+      font-weight: 600;
+      --wails-draggable: no-drag;
+    }
+    .bubble:hover .bubble-detail,
+    .bubble:focus-within .bubble-detail {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
     }
     .pet {
       position: absolute;
@@ -783,10 +816,13 @@ const petHTMLTemplate = `<!doctype html>
         const content = document.createElement("p");
         content.className = "bubble-content";
         content.textContent = item.content;
+        const detail = document.createElement("div");
+        detail.className = "bubble-detail";
+        detail.textContent = [item.title, item.content].filter(Boolean).join("\n");
         const status = document.createElement("span");
         status.className = "bubble-status";
         status.setAttribute("aria-hidden", "true");
-        card.append(title, content, status);
+        card.append(title, content, status, detail);
         card.addEventListener("click", (event) => {
           event.preventDefault();
           if (suppressNextClick) {
