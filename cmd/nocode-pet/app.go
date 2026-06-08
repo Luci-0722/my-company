@@ -33,16 +33,25 @@ type petOverviewEnvelope struct {
 }
 
 type PetOverview struct {
-	AssistantGenerated  bool   `json:"assistantGenerated"`
-	AssistantName       string `json:"assistantName"`
-	AssistantTitle      string `json:"assistantTitle"`
-	AssistantAppearance string `json:"assistantAppearance"`
-	ConversationID      string `json:"conversationId"`
-	Status              string `json:"status"`
-	Headline            string `json:"headline"`
-	Summary             string `json:"summary"`
-	UnreadCount         int    `json:"unreadCount"`
-	OpenURL             string `json:"openURL"`
+	AssistantGenerated  bool        `json:"assistantGenerated"`
+	AssistantName       string      `json:"assistantName"`
+	AssistantTitle      string      `json:"assistantTitle"`
+	AssistantAppearance string      `json:"assistantAppearance"`
+	ConversationID      string      `json:"conversationId"`
+	Status              string      `json:"status"`
+	Headline            string      `json:"headline"`
+	Summary             string      `json:"summary"`
+	UnreadCount         int         `json:"unreadCount"`
+	OpenURL             string      `json:"openURL"`
+	Bubbles             []PetBubble `json:"bubbles"`
+}
+
+type PetBubble struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Content  string `json:"content"`
+	Status   string `json:"status"`
+	Closable bool   `json:"closable"`
 }
 
 func NewPetApp(serverURL string) *PetApp {
@@ -187,13 +196,111 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet-root {
       position: relative;
-      width: 220px;
-      height: 260px;
+      width: 560px;
+      height: 620px;
       background: transparent !important;
+      pointer-events: none;
+    }
+    .bubble-stack {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      width: 520px;
+      max-height: 392px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .bubble-stack.collapsed {
+      display: none;
+    }
+    .bubble {
+      position: relative;
+      min-height: 74px;
+      padding: 13px 50px 13px 22px;
+      box-sizing: border-box;
+      border: 1px solid rgba(215, 218, 224, .92);
+      border-radius: 26px;
+      background: rgba(255, 255, 255, .96);
+      color: #20242d;
+      box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
+      overflow: hidden;
+    }
+    .bubble-title {
+      display: block;
+      margin: 0 0 5px;
+      max-width: 440px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 24px;
+      line-height: 1.18;
+      font-weight: 850;
+    }
+    .bubble-content {
+      display: -webkit-box;
+      margin: 0;
+      max-width: 442px;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 23px;
+      line-height: 1.18;
+      font-weight: 650;
+    }
+    .bubble-status {
+      position: absolute;
+      right: 18px;
+      top: 22px;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      border: 3px solid rgba(92, 96, 105, .82);
+      border-top-color: transparent;
+      box-sizing: border-box;
+    }
+    .bubble.working .bubble-status,
+    .bubble.thinking .bubble-status {
+      animation: spin .9s linear infinite;
+    }
+    .bubble-close {
+      position: absolute;
+      left: 18px;
+      top: 14px;
+      width: 22px;
+      height: 22px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: #252a34;
+      font-size: 25px;
+      line-height: 20px;
+      cursor: pointer;
+    }
+    .bubble.has-close {
+      padding-left: 52px;
+    }
+    .bubble-toggle {
+      position: absolute;
+      right: 6px;
+      bottom: 180px;
+      width: 54px;
+      height: 54px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .96);
+      color: #6f7680;
+      box-shadow: 0 8px 20px rgba(18, 24, 38, .14);
+      font-size: 34px;
+      line-height: 44px;
+      cursor: pointer;
+      pointer-events: auto;
     }
     .pet {
       position: absolute;
-      inset: 0;
+      right: 28px;
+      bottom: 12px;
       width: 220px;
       height: 260px;
       padding: 0;
@@ -208,6 +315,7 @@ const petHTMLTemplate = `<!doctype html>
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
+      pointer-events: auto;
     }
     .pet:focus,
     .pet:focus-visible,
@@ -236,10 +344,15 @@ const petHTMLTemplate = `<!doctype html>
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-6px); }
     }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
   </style>
 </head>
 <body>
   <main id="root" class="pet-root idle">
+    <section class="bubble-stack" id="bubbleStack" aria-label="桌宠提醒"></section>
+    <button class="bubble-toggle" id="bubbleToggle" type="button" aria-label="收起提醒">⌄</button>
     <div class="pet" id="pet" role="button" aria-label="打开董事长办公室" title="左键打开，右键关闭">
       <img id="petImage" alt="" />
     </div>
@@ -247,6 +360,8 @@ const petHTMLTemplate = `<!doctype html>
   <script>
     const serverURL = "{{SERVER_URL}}";
     const root = document.getElementById("root");
+    const bubbleStack = document.getElementById("bubbleStack");
+    const bubbleToggle = document.getElementById("bubbleToggle");
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     let overview = null;
@@ -255,6 +370,8 @@ const petHTMLTemplate = `<!doctype html>
     let dragState = null;
     let suppressNextClick = false;
     let tracedFirstMove = false;
+    let bubblesCollapsed = false;
+    const hiddenBubbleIds = new Set();
     const walkingPoses = {
       e: "walking-e",
       w: "walking-w",
@@ -270,8 +387,70 @@ const petHTMLTemplate = `<!doctype html>
       const status = cleanStatus(next.status);
       root.className = "pet-root " + status + (dragState && dragState.active ? " dragging" : "");
       currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "style-01");
+      renderBubbles(next);
       if (!dragState || !dragState.active) {
         setCharacterPose("standing");
+      }
+    }
+    function cleanText(value) {
+      return String(value || "").replace(/\s+/g, " ").trim();
+    }
+    function overviewBubbles(next) {
+      const items = Array.isArray(next.bubbles) ? next.bubbles : [];
+      const normalized = items.map((item, index) => ({
+        id: cleanText(item.id) || "bubble-" + index,
+        title: cleanText(item.title),
+        content: cleanText(item.content),
+        status: cleanStatus(item.status),
+        closable: item.closable !== false,
+      })).filter((item) => item.title || item.content);
+      if (normalized.length > 0) return normalized.slice(0, 3);
+      const title = cleanText(next.headline);
+      const content = cleanText(next.summary);
+      if (!title && !content) return [];
+      return [{
+        id: "overview",
+        title: title || "董事长助理",
+        content: content || "需要时我会在这里提醒你。",
+        status: cleanStatus(next.status),
+        closable: false,
+      }];
+    }
+    function renderBubbles(next) {
+      const items = overviewBubbles(next).filter((item) => !hiddenBubbleIds.has(item.id));
+      bubbleStack.innerHTML = "";
+      bubbleStack.classList.toggle("collapsed", bubblesCollapsed || items.length === 0);
+      bubbleToggle.hidden = items.length === 0;
+      bubbleToggle.textContent = bubblesCollapsed ? "⌃" : "⌄";
+      bubbleToggle.setAttribute("aria-label", bubblesCollapsed ? "展开提醒" : "收起提醒");
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "bubble " + item.status + (item.closable ? " has-close" : "");
+        if (item.closable) {
+          const close = document.createElement("button");
+          close.className = "bubble-close";
+          close.type = "button";
+          close.setAttribute("aria-label", "关闭提醒");
+          close.textContent = "×";
+          close.addEventListener("click", (event) => {
+            event.stopPropagation();
+            hiddenBubbleIds.add(item.id);
+            renderBubbles(overview || {});
+          });
+          card.appendChild(close);
+        }
+        const title = document.createElement("strong");
+        title.className = "bubble-title";
+        title.textContent = item.title;
+        const content = document.createElement("p");
+        content.className = "bubble-content";
+        content.textContent = item.content;
+        const status = document.createElement("span");
+        status.className = "bubble-status";
+        status.setAttribute("aria-hidden", "true");
+        card.append(title, content, status);
+        card.addEventListener("click", openMain);
+        bubbleStack.appendChild(card);
       }
     }
     function resolveOfficeAppearance(appearance) {
@@ -468,6 +647,11 @@ const petHTMLTemplate = `<!doctype html>
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       closeDesktopPet();
+    });
+    bubbleToggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      bubblesCollapsed = !bubblesCollapsed;
+      renderBubbles(overview || {});
     });
     refresh();
     setInterval(refresh, 5000);

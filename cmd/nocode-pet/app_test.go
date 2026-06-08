@@ -29,18 +29,23 @@ func TestPetHTMLUsesOfficeCharacterAssets(t *testing.T) {
 	}
 }
 
-func TestPetHTMLRendersOnlyCharacter(t *testing.T) {
+func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
-	for _, forbidden := range []string{`class="bubble"`, `id="reply"`, `id="send"`, `class="pet-label"`, `id="closePet"`} {
+	for _, forbidden := range []string{`id="reply"`, `id="send"`, `class="pet-label"`, `id="closePet"`} {
 		if strings.Contains(html, forbidden) {
-			t.Fatalf("单人物桌宠不应包含界面元素 %s", forbidden)
+			t.Fatalf("桌宠不应恢复输入框或旧界面元素 %s", forbidden)
 		}
 	}
-	if strings.Contains(html, `<button`) {
+	if strings.Contains(html, `<button class="pet"`) {
 		t.Fatal("桌宠人物不应用 button 承载，避免按钮原生白底和焦点边框")
 	}
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
+	}
+	for _, required := range []string{`id="bubbleStack"`, `class="bubble-toggle"`, `overviewBubbles`, `headline`, `summary`, `slice(0, 3)`} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
+		}
 	}
 	if !strings.Contains(html, `/wails/runtime.js`) {
 		t.Fatal("桌宠页面应显式加载 Wails runtime")
@@ -96,6 +101,16 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少点击交互或焦点线处理：%s", required)
 		}
+	}
+}
+
+func TestPetWindowSizedForBubblesAndCharacter(t *testing.T) {
+	options := petWindowOptions(10, 20, "http://127.0.0.1:8765")
+	if options.Width < 520 || options.Height < 560 {
+		t.Fatalf("桌宠窗口尺寸不足以展示气泡和人物：%dx%d", options.Width, options.Height)
+	}
+	if options.BackgroundColour.Alpha != 0 {
+		t.Fatal("桌宠窗口背景应保持透明")
 	}
 }
 
