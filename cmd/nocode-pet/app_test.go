@@ -53,7 +53,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `/wails/runtime.js`) {
 		t.Fatal("桌宠页面应显式加载 Wails runtime")
 	}
-	if !strings.Contains(html, "wails.Call.PetApp.Close") {
+	if !strings.Contains(html, `main.PetApp.Close`) {
 		t.Fatal("桌宠应保留关闭能力")
 	}
 	if !strings.Contains(html, "contextmenu") {
@@ -68,8 +68,11 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`pointermove`,
 		`pointerup`,
 		`setPointerCapture`,
-		`wails.Call.PetApp.WindowPosition`,
-		`wails.Call.PetApp.MoveWindowTo`,
+		`wails.Call.ByName`,
+		`main.PetApp.WindowPosition`,
+		`main.PetApp.MoveWindowTo`,
+		`--wails-draggable: drag`,
+		`wails:drag`,
 		`walking-e`,
 		`walking-w`,
 		`walking-n`,
@@ -90,8 +93,8 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
-		`wails.Call.PetApp.OpenMain`,
-		`wails.Call.PetApp.TraceInteraction`,
+		`main.PetApp.OpenMain`,
+		`main.PetApp.TraceInteraction`,
 		`event.button === 2`,
 		`closeDesktopPet();`,
 		`pet.addEventListener("click"`,
@@ -109,10 +112,10 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 
 func TestPetWindowSizedForBubblesAndCharacter(t *testing.T) {
 	options := petWindowOptions(10, 20, "http://127.0.0.1:8765")
-	if options.Width < 500 || options.Height < 360 {
+	if options.Width < 480 || options.Height < 280 {
 		t.Fatalf("桌宠窗口尺寸不足以展示气泡和人物：%dx%d", options.Width, options.Height)
 	}
-	if options.Height > 420 {
+	if options.Width > 520 || options.Height > 320 {
 		t.Fatalf("桌宠窗口不应占据过高的透明鼠标区域：%d", options.Height)
 	}
 	if options.BackgroundColour.Alpha != 0 {

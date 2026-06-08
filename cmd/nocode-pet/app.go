@@ -196,33 +196,34 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet-root {
       position: relative;
-      width: 540px;
-      height: 390px;
+      width: 500px;
+      height: 300px;
       background: transparent !important;
       pointer-events: none;
     }
     .bubble-stack {
       position: absolute;
-      left: 12px;
-      top: 12px;
-      width: 500px;
-      max-height: 132px;
+      left: 8px;
+      top: 8px;
+      width: 472px;
+      max-height: 112px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
       pointer-events: auto;
       cursor: grab;
+      --wails-draggable: drag;
     }
     .bubble-stack.collapsed {
       display: none;
     }
     .bubble {
       position: relative;
-      min-height: 70px;
-      padding: 12px 48px 12px 20px;
+      min-height: 56px;
+      padding: 10px 42px 10px 18px;
       box-sizing: border-box;
       border: 1px solid rgba(215, 218, 224, .92);
-      border-radius: 24px;
+      border-radius: 22px;
       background: rgba(255, 255, 255, .96);
       color: #20242d;
       box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
@@ -230,32 +231,32 @@ const petHTMLTemplate = `<!doctype html>
     }
     .bubble-title {
       display: block;
-      margin: 0 0 5px;
-      max-width: 420px;
+      margin: 0 0 4px;
+      max-width: 390px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 22px;
+      font-size: 20px;
       line-height: 1.18;
       font-weight: 850;
     }
     .bubble-content {
       display: -webkit-box;
       margin: 0;
-      max-width: 422px;
+      max-width: 392px;
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
-      font-size: 21px;
+      font-size: 19px;
       line-height: 1.18;
       font-weight: 650;
     }
     .bubble-status {
       position: absolute;
-      right: 18px;
-      top: 22px;
-      width: 19px;
-      height: 19px;
+      right: 16px;
+      top: 18px;
+      width: 17px;
+      height: 17px;
       border-radius: 50%;
       border: 3px solid rgba(92, 96, 105, .82);
       border-top-color: transparent;
@@ -267,8 +268,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .bubble-close {
       position: absolute;
-      left: 18px;
-      top: 14px;
+      left: 16px;
+      top: 12px;
       width: 22px;
       height: 22px;
       border: 0;
@@ -278,16 +279,17 @@ const petHTMLTemplate = `<!doctype html>
       font-size: 25px;
       line-height: 20px;
       cursor: pointer;
+      --wails-draggable: no-drag;
     }
     .bubble.has-close {
-      padding-left: 52px;
+      padding-left: 48px;
     }
     .pet {
       position: absolute;
-      right: 22px;
-      bottom: 12px;
-      width: 220px;
-      height: 260px;
+      right: 10px;
+      bottom: 0;
+      width: 170px;
+      height: 210px;
       padding: 0;
       border: 0;
       outline: none;
@@ -296,7 +298,7 @@ const petHTMLTemplate = `<!doctype html>
       background: transparent !important;
       background-color: transparent !important;
       cursor: pointer;
-      --wails-draggable: no-drag;
+      --wails-draggable: drag;
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
@@ -318,8 +320,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet img {
       display: block;
-      width: 220px;
-      height: 260px;
+      width: 170px;
+      height: 210px;
       object-fit: contain;
       image-rendering: pixelated;
       pointer-events: none;
@@ -360,7 +362,35 @@ const petHTMLTemplate = `<!doctype html>
       n: "walking-n",
       s: "walking-s",
     };
+    const petMethods = {
+      Close: "main.PetApp.Close",
+      OpenMain: "main.PetApp.OpenMain",
+      TraceInteraction: "main.PetApp.TraceInteraction",
+      WindowPosition: "main.PetApp.WindowPosition",
+      MoveWindowTo: "main.PetApp.MoveWindowTo",
+    };
 
+    function callPet(method, ...args) {
+      const serviceName = petMethods[method] || "main.PetApp." + method;
+      if (window.wails && window.wails.Call && typeof window.wails.Call.ByName === "function") {
+        return window.wails.Call.ByName(serviceName, ...args);
+      }
+      const call = window.wails && window.wails.Call;
+      const service = call && call.PetApp;
+      if (service && typeof service[method] === "function") {
+        return service[method](...args);
+      }
+      return Promise.reject(new Error("Wails service runtime unavailable"));
+    }
+    function invokeNativeDrag() {
+      if (window._wails && typeof window._wails.invoke === "function") {
+        try {
+          window._wails.invoke("wails:drag");
+          return true;
+        } catch (_) {}
+      }
+      return false;
+    }
     function cleanStatus(value) {
       return ["idle", "attention", "thinking", "working", "error"].includes(value) ? value : "idle";
     }
@@ -480,48 +510,47 @@ const petHTMLTemplate = `<!doctype html>
     async function openMain() {
       const target = (overview && overview.openURL) || serverURL;
       try {
-        await wails.Call.PetApp.OpenMain(target);
+        await callPet("OpenMain", target);
       } catch (_) {
         window.open(target, "_blank");
       }
     }
     async function closeDesktopPet() {
       try {
-        await wails.Call.PetApp.Close();
+        await callPet("Close");
       } catch (_) {
         window.close();
       }
     }
     function traceInteraction(event, data) {
-      if (!window.wails || !wails.Call || !wails.Call.PetApp || !wails.Call.PetApp.TraceInteraction) return;
-      void wails.Call.PetApp.TraceInteraction(event, data || {}).catch(() => {});
+      void callPet("TraceInteraction", event, data || {}).catch(() => {});
     }
     async function readWindowPosition() {
-      if (window.wails && wails.Call && wails.Call.PetApp && wails.Call.PetApp.WindowPosition) {
-        const position = await wails.Call.PetApp.WindowPosition();
+      try {
+        const position = await callPet("WindowPosition");
         return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+      } catch (error) {
+        if (window.wails && window.wails.Window && window.wails.Window.Position) {
+          const position = await window.wails.Window.Position();
+          return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+        }
+        throw error;
       }
-      if (window.wails && wails.Window && wails.Window.Position) {
-        const position = await wails.Window.Position();
-        return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+    }
+    function moveWindowRuntime(nextX, nextY) {
+      if (window.wails && window.wails.Window && window.wails.Window.SetPosition) {
+        void window.wails.Window.SetPosition(nextX, nextY).catch(() => {});
+        return true;
       }
-      throw new Error("窗口运行时未就绪");
+      return false;
     }
     function moveWindowTo(x, y) {
       const nextX = Math.round(x);
       const nextY = Math.round(y);
-      if (window.wails && wails.Call && wails.Call.PetApp && wails.Call.PetApp.MoveWindowTo) {
-        void wails.Call.PetApp.MoveWindowTo(nextX, nextY).catch((error) => {
-          traceInteraction("move-window-service-error", { message: String(error) });
-          if (window.wails && wails.Window && wails.Window.SetPosition) {
-            void wails.Window.SetPosition(nextX, nextY).catch(() => {});
-          }
-        });
-        return;
-      }
-      if (window.wails && wails.Window && wails.Window.SetPosition) {
-        void wails.Window.SetPosition(nextX, nextY).catch(() => {});
-      }
+      void callPet("MoveWindowTo", nextX, nextY).catch((error) => {
+        traceInteraction("move-window-service-error", { message: String(error) });
+        moveWindowRuntime(nextX, nextY);
+      });
     }
     function finishDrag() {
       if (!dragState) return;
@@ -561,6 +590,7 @@ const petHTMLTemplate = `<!doctype html>
         windowY: 0,
         ready: false,
         moved: false,
+        nativeDragStarted: false,
       };
       root.classList.add("dragging");
       try {
@@ -600,6 +630,9 @@ const petHTMLTemplate = `<!doctype html>
       }
       if (!dragState.moved) return;
       setWalkingPose(dragState.totalX, dragState.totalY);
+      if (!dragState.nativeDragStarted) {
+        dragState.nativeDragStarted = invokeNativeDrag();
+      }
       if (!tracedFirstMove) {
         tracedFirstMove = true;
         traceInteraction("drag-first-move", {
@@ -608,6 +641,7 @@ const petHTMLTemplate = `<!doctype html>
           totalX: dragState.totalX,
           totalY: dragState.totalY,
           ready: dragState.ready,
+          nativeDrag: dragState.nativeDragStarted,
         });
       }
       if (dragState.ready) {
