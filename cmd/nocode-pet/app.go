@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +16,9 @@ import (
 type PetApp struct {
 	serverURL string
 	client    *http.Client
+	mu        sync.Mutex
+	windowX   int
+	windowY   int
 }
 
 type petOverviewEnvelope struct {
@@ -77,6 +81,23 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
+func (a *PetApp) SetWindowPosition(x int, y int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.windowX = x
+	a.windowY = y
+}
+
+func (a *PetApp) MoveBy(deltaX int, deltaY int) {
+	a.mu.Lock()
+	a.windowX += deltaX
+	a.windowY += deltaY
+	x := a.windowX
+	y := a.windowY
+	a.mu.Unlock()
+	application.Get().Window.Current().SetPosition(x, y)
+}
+
 func (a *PetApp) Close() {
 	application.Get().Quit()
 }
@@ -106,7 +127,7 @@ const petHTMLTemplate = `<!doctype html>
       user-select: none;
     }
     body {
-      --wails-draggable: drag;
+      --wails-draggable: no-drag;
     }
     .pet-root {
       position: relative;
@@ -124,7 +145,12 @@ const petHTMLTemplate = `<!doctype html>
       background: transparent !important;
       cursor: pointer;
       --wails-draggable: no-drag;
+      touch-action: none;
       animation: idle 2.4s ease-in-out infinite;
+    }
+    .dragging .pet {
+      cursor: grabbing;
+      animation: none;
     }
     .pet img {
       display: block;
@@ -133,26 +159,6 @@ const petHTMLTemplate = `<!doctype html>
       object-fit: contain;
       image-rendering: pixelated;
       filter: drop-shadow(0 9px 0 rgba(28, 49, 104, .22));
-    }
-    .thinking .pet::before,
-    .working .pet::before {
-      position: absolute;
-      right: 16px;
-      top: 18px;
-      padding: 5px 9px;
-      border-radius: 999px;
-      color: #27303c;
-      background: rgba(255,255,255,.96);
-      box-shadow: 0 5px 13px rgba(16, 20, 28, .15);
-      font-size: 17px;
-      font-weight: 950;
-      line-height: 1;
-    }
-    .thinking .pet::before {
-      content: "...";
-    }
-    .working .pet::before {
-      content: ">";
     }
     @keyframes idle {
       0%, 100% { transform: translateY(0); }
@@ -172,6 +178,15 @@ const petHTMLTemplate = `<!doctype html>
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     let overview = null;
+    let currentAppearance = "style-01";
+    let currentPose = "standing";
+    let dragState = null;
+    const walkingPoses = {
+      e: "walking-e",
+      w: "walking-w",
+      n: "walking-n",
+      s: "walking-s",
+    };
 
     function cleanStatus(value) {
       return ["idle", "attention", "thinking", "working", "error"].includes(value) ? value : "idle";
@@ -179,20 +194,39 @@ const petHTMLTemplate = `<!doctype html>
     function render(next) {
       overview = next;
       const status = cleanStatus(next.status);
-      root.className = "pet-root " + status;
-      setPetImage(next.assistantAppearance || "assistant-01", status);
+      root.className = "pet-root " + status + (dragState && dragState.active ? " dragging" : "");
+      currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "style-01");
+      if (!dragState || !dragState.active) {
+        setCharacterPose("standing");
+      }
     }
-    function setPetImage(appearance, status) {
+    function resolveOfficeAppearance(appearance) {
       const safeAppearance = String(appearance || "style-01").replace(/[^a-zA-Z0-9_-]/g, "") || "style-01";
-      const officeAppearance = /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "style-01";
+      return /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "style-01";
+    }
+    function characterSrc(appearance, pose) {
+      return serverURL + "/assets/office-sprites/character-" + appearance + "-" + pose + ".png";
+    }
+    function setCharacterPose(pose) {
+      currentPose = pose;
       const fallbackSrc = serverURL + "/assets/office-sprites/character-style-01-standing.png";
-      const stateSrc = serverURL + "/assets/office-sprites/character-" + officeAppearance + "-standing.png";
+      const stateSrc = characterSrc(currentAppearance, pose);
       petImage.onerror = () => {
         if (petImage.src !== fallbackSrc) {
           petImage.src = fallbackSrc;
         }
       };
       petImage.src = stateSrc;
+    }
+    function directionFromDelta(deltaX, deltaY) {
+      if (Math.abs(deltaX) >= Math.abs(deltaY)) {
+        return deltaX >= 0 ? "e" : "w";
+      }
+      return deltaY >= 0 ? "s" : "n";
+    }
+    function setWalkingPose(deltaX, deltaY) {
+      const direction = directionFromDelta(deltaX, deltaY);
+      setCharacterPose(walkingPoses[direction] || "walking-s");
     }
     async function refresh() {
       try {
@@ -215,7 +249,63 @@ const petHTMLTemplate = `<!doctype html>
         window.close();
       }
     }
-    pet.onclick = openMain;
+    function finishDrag(event) {
+      if (!dragState) return;
+      const wasMoved = dragState.moved;
+      const pointerId = dragState.pointerId;
+      dragState.active = false;
+      dragState = null;
+      root.classList.remove("dragging");
+      try {
+        pet.releasePointerCapture(pointerId);
+      } catch (_) {}
+      if (currentPose !== "standing") {
+        setCharacterPose("standing");
+      }
+      if (!wasMoved && event.button === 0) {
+        openMain();
+      }
+    }
+    pet.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      dragState = {
+        active: true,
+        pointerId: event.pointerId,
+        startX: event.screenX,
+        startY: event.screenY,
+        lastX: event.screenX,
+        lastY: event.screenY,
+        moved: false,
+      };
+      root.classList.add("dragging");
+      try {
+        pet.setPointerCapture(event.pointerId);
+      } catch (_) {}
+    });
+    pet.addEventListener("pointermove", (event) => {
+      if (!dragState || !dragState.active || event.pointerId !== dragState.pointerId) return;
+      const deltaX = Math.round(event.screenX - dragState.lastX);
+      const deltaY = Math.round(event.screenY - dragState.lastY);
+      const totalX = event.screenX - dragState.startX;
+      const totalY = event.screenY - dragState.startY;
+      if (deltaX === 0 && deltaY === 0) return;
+      dragState.lastX = event.screenX;
+      dragState.lastY = event.screenY;
+      if (Math.abs(totalX) + Math.abs(totalY) > 3) {
+        dragState.moved = true;
+      }
+      if (!dragState.moved) return;
+      setWalkingPose(totalX, totalY);
+      void wails.Call.PetApp.MoveBy(deltaX, deltaY).catch(() => {});
+    });
+    pet.addEventListener("pointerup", finishDrag);
+    pet.addEventListener("pointercancel", () => {
+      if (!dragState) return;
+      dragState = null;
+      root.classList.remove("dragging");
+      setCharacterPose("standing");
+    });
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       closeDesktopPet();

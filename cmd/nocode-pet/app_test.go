@@ -32,3 +32,24 @@ func TestPetHTMLRendersOnlyCharacter(t *testing.T) {
 		t.Fatal("桌宠应支持右键关闭")
 	}
 }
+
+func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`pointerdown`,
+		`pointermove`,
+		`pointerup`,
+		`wails.Call.PetApp.MoveBy`,
+		`walking-e`,
+		`walking-w`,
+		`walking-n`,
+		`walking-s`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少鼠标互动或方向行走能力：%s", required)
+		}
+	}
+	if strings.Contains(html, `pet.onclick = openMain`) {
+		t.Fatal("桌宠不能用简单 onclick 打开主界面，否则会和拖拽冲突")
+	}
+}
