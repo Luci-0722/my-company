@@ -224,6 +224,158 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	}
 }
 
+func TestDesktopPetOverviewBeforeAssistantGenerated(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/desktop-pet/overview", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Overview desktopPetOverviewResponse `json:"overview"`
+	}
+	decodeBody(t, response, &body)
+	if body.Overview.AssistantGenerated {
+		t.Fatalf("assistantGenerated = true, want false")
+	}
+	if body.Overview.Status != "attention" || !strings.Contains(body.Overview.Headline, "生成董事长助理") {
+		t.Fatalf("overview = %#v", body.Overview)
+	}
+}
+
+func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Assistant = domain.AssistantProfile{
+		AgentID:    "005",
+		Name:       "许清禾",
+		Title:      "董事长助理",
+		Appearance: "assistant-01",
+		Generated:  true,
+	}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "许清禾",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{Store: memStore}, permissions.NewInteractiveService())
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/desktop-pet/overview", nil)
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Overview desktopPetOverviewResponse `json:"overview"`
+	}
+	decodeBody(t, response, &body)
+	if !body.Overview.AssistantGenerated || body.Overview.AssistantName != "许清禾" || body.Overview.ConversationID != "company-1" {
+		t.Fatalf("overview = %#v", body.Overview)
+	}
+	if body.Overview.AssistantAppearance != "assistant-01" || body.Overview.Status != "idle" {
+		t.Fatalf("overview = %#v", body.Overview)
+	}
+}
+
+func TestDesktopPetReplyRejectsEmptyText(t *testing.T) {
+	server := newTestServer()
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/reply", map[string]any{"text": "  "})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("reply status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "请输入要发送给董事长助理的内容") {
+		t.Fatalf("reply body = %s", response.Body.String())
+	}
+}
+
+func TestDesktopPetReplyAddsMessageAndStartsRun(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Owner = domain.OwnerProfile{Name: "路总", Title: "董事长", Locked: true}
+	settings.Company.Assistant = domain.AssistantProfile{AgentID: "005", Name: "许清禾", Title: "董事长助理", Appearance: "assistant-01", Generated: true}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "许清禾",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{
+		LLM:      llm.FakeClient{Chunks: []llm.Chunk{{Type: llm.ChunkText, Text: "收到"}, {Type: llm.ChunkDone}}},
+		Store:    memStore,
+		Events:   bus,
+		EventLog: memStore,
+		Limits:   runtime.Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/reply", map[string]any{"text": "整理一下今天的风险"})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("reply status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Message domain.Message `json:"message"`
+		RunID   domain.ID      `json:"runId"`
+	}
+	decodeBody(t, response, &body)
+	if body.Message.ConversationID != "company-1" || body.Message.Role != domain.RoleUser || body.RunID == "" {
+		t.Fatalf("reply body = %#v", body)
+	}
+	messages, err := memStore.ListMessages(context.Background(), "company-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) == 0 || contentText(messages[0].Content) != "整理一下今天的风险" {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

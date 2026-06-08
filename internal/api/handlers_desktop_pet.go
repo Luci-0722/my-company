@@ -1,0 +1,227 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+)
+
+type desktopPetStatus string
+
+const (
+	desktopPetStatusIdle      desktopPetStatus = "idle"
+	desktopPetStatusAttention desktopPetStatus = "attention"
+	desktopPetStatusThinking  desktopPetStatus = "thinking"
+	desktopPetStatusWorking   desktopPetStatus = "working"
+	desktopPetStatusError     desktopPetStatus = "error"
+)
+
+type desktopPetOverviewResponse struct {
+	AssistantGenerated  bool             `json:"assistantGenerated"`
+	AssistantAgentID    string           `json:"assistantAgentId"`
+	AssistantName       string           `json:"assistantName"`
+	AssistantTitle      string           `json:"assistantTitle"`
+	AssistantAppearance string           `json:"assistantAppearance"`
+	ConversationID      domain.ID        `json:"conversationId"`
+	Status              desktopPetStatus `json:"status"`
+	Headline            string           `json:"headline"`
+	Summary             string           `json:"summary"`
+	UnreadCount         int              `json:"unreadCount"`
+	OpenURL             string           `json:"openURL"`
+}
+
+type desktopPetReplyRequest struct {
+	Text string `json:"text"`
+}
+
+func (s *Server) handleDesktopPetOverview(w http.ResponseWriter, r *http.Request) {
+	overview, err := s.desktopPetOverview(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("读取桌宠状态失败"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"overview": overview})
+}
+
+func (s *Server) handleDesktopPetReply(w http.ResponseWriter, r *http.Request) {
+	var req desktopPetReplyRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请求格式不正确"))
+		return
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入要发送给董事长助理的内容"))
+		return
+	}
+	overview, err := s.desktopPetOverview(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("读取董事长助理状态失败"))
+		return
+	}
+	if !overview.AssistantGenerated || overview.ConversationID == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先在主界面生成董事长助理"))
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), overview.ConversationID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先在主界面生成董事长助理"))
+		return
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        conversationDefaultAgentID(conversation),
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.store.AddMessage(r.Context(), message); err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("发送给董事长助理失败"))
+		return
+	}
+	runID := domain.NewID("run")
+	s.StartTrackedRun(runID, runtime.RunInput{
+		RunID:          runID,
+		ConversationID: conversation.ID,
+		AgentID:        domain.ID(message.AgentID),
+		MessageID:      message.ID,
+	})
+	writeJSON(w, http.StatusAccepted, map[string]any{"message": message, "runId": runID})
+}
+
+func (s *Server) handleDesktopPetEvents(w http.ResponseWriter, r *http.Request) {
+	overview, err := s.desktopPetOverview(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("读取桌宠状态失败"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("当前环境不支持桌宠事件流"))
+		return
+	}
+	writeDesktopPetSSE(w, overview)
+	flusher.Flush()
+	if overview.ConversationID == "" || s.events == nil {
+		return
+	}
+	ch, cancel := s.events.SubscribeConversation(overview.ConversationID)
+	defer cancel()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ch:
+			next, err := s.desktopPetOverview(r)
+			if err != nil {
+				next = overview
+				next.Status = desktopPetStatusError
+				next.Headline = "桌宠状态更新失败"
+				next.Summary = "请打开主界面查看详情。"
+			}
+			writeDesktopPetSSE(w, next)
+			flusher.Flush()
+		}
+	}
+}
+
+func writeDesktopPetSSE(w http.ResponseWriter, overview desktopPetOverviewResponse) {
+	data, _ := json.Marshal(map[string]any{"type": "desktop_pet.updated", "overview": overview})
+	fmt.Fprintf(w, "event: desktop_pet.updated\n")
+	fmt.Fprintf(w, "data: %s\n\n", data)
+}
+
+func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse, error) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		return desktopPetOverviewResponse{}, err
+	}
+	assistant := settings.Company.Assistant
+	if !assistant.Generated {
+		return desktopPetOverviewResponse{
+			AssistantGenerated:  false,
+			AssistantName:       "董事长助理",
+			AssistantTitle:      "董事长助理",
+			AssistantAppearance: "assistant-01",
+			Status:              desktopPetStatusAttention,
+			Headline:            "请先生成董事长助理",
+			Summary:             "打开主界面完成董事长助理生成后，我会在桌面提醒你。",
+			OpenURL:             requestBaseURL(r),
+		}, nil
+	}
+	conversation, agent := findDesktopPetAssistantConversation(r.Context(), s.store, assistant)
+	overview := desktopPetOverviewResponse{
+		AssistantGenerated:  true,
+		AssistantAgentID:    string(agent.ID),
+		AssistantName:       firstNonEmpty(agent.Name, assistant.Name, "董事长助理"),
+		AssistantTitle:      firstNonEmpty(agent.Title, assistant.Title, "董事长助理"),
+		AssistantAppearance: firstNonEmpty(agent.Appearance, assistant.Appearance, "assistant-01"),
+		ConversationID:      conversation.ID,
+		Status:              desktopPetStatusIdle,
+		Headline:            "暂无待处理事项",
+		Summary:             "需要时我会在这里提醒你。",
+		OpenURL:             requestBaseURL(r),
+	}
+	if conversation.ID != "" {
+		overview.OpenURL = fmt.Sprintf("%s?conversation=%s", requestBaseURL(r), conversation.ID)
+	}
+	if conversation.ID == "" {
+		overview.Status = desktopPetStatusAttention
+		overview.Headline = "请先生成董事长助理"
+		overview.Summary = "还没有找到董事长办公室会话，请回到主界面检查。"
+	}
+	return overview, nil
+}
+
+func findDesktopPetAssistantConversation(ctx context.Context, st store.Store, assistant domain.AssistantProfile) (domain.Conversation, domain.ConversationAgent) {
+	conversations, err := st.ListConversations(ctx)
+	if err != nil {
+		return domain.Conversation{}, domain.ConversationAgent{}
+	}
+	for _, conversation := range conversations {
+		if conversation.Kind != domain.ConversationKindCompany {
+			continue
+		}
+		for _, participant := range conversation.Participants {
+			if assistant.AgentID != "" && (participant.ID == assistant.AgentID || participant.Type == assistant.AgentID) {
+				return conversation, participant
+			}
+			if participant.Title == "董事长助理" {
+				return conversation, participant
+			}
+		}
+	}
+	return domain.Conversation{}, domain.ConversationAgent{}
+}
+
+func requestBaseURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	host := r.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return scheme + "://" + host
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
