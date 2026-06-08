@@ -301,6 +301,9 @@ func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
 	if body.Overview.AssistantAppearance != "style-02" || body.Overview.Status != "idle" {
 		t.Fatalf("overview = %#v", body.Overview)
 	}
+	if len(body.Overview.Bubbles) != 0 {
+		t.Fatalf("没有 agent 消息时不应显示桌宠气泡：%#v", body.Overview.Bubbles)
+	}
 }
 
 func TestDesktopPetOverviewResolvesOfficeAssistantAppearance(t *testing.T) {

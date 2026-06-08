@@ -54,10 +54,13 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
 	}
-	for _, required := range []string{`id="bubbleStack"`, `overviewBubbles`, `headline`, `summary`, `slice(0, 3)`} {
+	for _, required := range []string{`id="bubbleStack"`, `overviewBubbles`, `Array.isArray(next.bubbles)`, `slice(0, 3)`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
+	}
+	if strings.Contains(html, `需要时我会在这里提醒你。`) || strings.Contains(html, `overview-`) {
+		t.Fatal("桌宠没有 agent 消息时不应回落显示默认气泡")
 	}
 	if strings.Contains(html, `id="bubbleToggle"`) || strings.Contains(html, `class="bubble-toggle"`) {
 		t.Fatal("桌宠不应显示额外的圆形箭头按钮")

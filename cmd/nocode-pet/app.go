@@ -729,17 +729,7 @@ const petHTMLTemplate = `<!doctype html>
         status: cleanStatus(item.status),
         closable: item.closable !== false,
       })).filter((item) => item.title || item.content);
-      if (normalized.length > 0) return normalized.slice(0, 3);
-      const title = cleanText(next.headline);
-      const content = cleanText(next.summary);
-      if (!title && !content) return [];
-      return [{
-        id: "overview-" + cleanStatus(next.status) + "-" + title + "-" + content,
-        title: title || "董事长助理",
-        content: content || "需要时我会在这里提醒你。",
-        status: cleanStatus(next.status),
-        closable: false,
-      }];
+      return normalized.slice(0, 3);
     }
     function renderBubbles(next) {
       const allItems = overviewBubbles(next);
