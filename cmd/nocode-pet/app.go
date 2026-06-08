@@ -615,17 +615,25 @@ const petHTMLTemplate = `<!doctype html>
     function finishDrag() {
       if (!dragState) return;
       suppressNextClick = dragState.moved;
-      traceInteraction("drag-end", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
-      try {
-        dragState.handle.releasePointerCapture(dragState.pointerId);
-      } catch (_) {}
+      traceInteraction("drag-end", {
+        input: dragState.input,
+        moved: dragState.moved,
+        totalX: dragState.totalX,
+        totalY: dragState.totalY,
+      });
+      if (dragState.input === "pointer") {
+        try {
+          dragState.handle.releasePointerCapture(dragState.pointerId);
+        } catch (_) {}
+      }
       dragState = null;
       root.classList.remove("dragging");
       if (currentPose !== "standing") {
         setCharacterPose("standing");
       }
     }
-    function startDrag(event, handle) {
+    function startDrag(event, handle, input) {
+      if (dragState && dragState.active) return;
       if (event.button === 2) {
         event.preventDefault();
         traceInteraction("right-click-close", {});
@@ -638,6 +646,7 @@ const petHTMLTemplate = `<!doctype html>
       tracedFirstMove = false;
       dragState = {
         active: true,
+        input,
         pointerId: event.pointerId,
         handle,
         startX: event.screenX,
@@ -653,10 +662,12 @@ const petHTMLTemplate = `<!doctype html>
         nativeDragStarted: false,
       };
       root.classList.add("dragging");
-      try {
-        handle.setPointerCapture(event.pointerId);
-      } catch (_) {}
-      traceInteraction("drag-start", { screenX: event.screenX, screenY: event.screenY });
+      if (input === "pointer") {
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (_) {}
+      }
+      traceInteraction("drag-start", { input, screenX: event.screenX, screenY: event.screenY });
       readWindowPosition().then((position) => {
         if (!dragState) return;
         dragState.windowX = position.x;
@@ -671,7 +682,9 @@ const petHTMLTemplate = `<!doctype html>
       });
     }
     function continueDrag(event) {
-      if (!dragState || !dragState.active || event.pointerId !== dragState.pointerId) return;
+      if (!dragState || !dragState.active) return;
+      if (dragState.input === "pointer" && event.type.indexOf("pointer") === 0 && event.pointerId !== dragState.pointerId) return;
+      event.preventDefault();
       let deltaX = Math.round(event.screenX - dragState.lastX);
       let deltaY = Math.round(event.screenY - dragState.lastY);
       if (deltaX === 0 && Math.round(event.movementX || 0) !== 0) {
@@ -700,6 +713,7 @@ const petHTMLTemplate = `<!doctype html>
           deltaY,
           totalX: dragState.totalX,
           totalY: dragState.totalY,
+          input: dragState.input,
           ready: dragState.ready,
           nativeDrag: dragState.nativeDragStarted,
         });
@@ -708,14 +722,15 @@ const petHTMLTemplate = `<!doctype html>
         moveWindowTo(dragState.windowX + dragState.totalX, dragState.windowY + dragState.totalY);
       }
     }
-    pet.addEventListener("pointerdown", (event) => startDrag(event, pet));
-    bubbleStack.addEventListener("pointerdown", (event) => startDrag(event, bubbleStack));
-    pet.addEventListener("pointermove", continueDrag);
-    bubbleStack.addEventListener("pointermove", continueDrag);
-    pet.addEventListener("pointerup", finishDrag);
-    bubbleStack.addEventListener("pointerup", finishDrag);
-    pet.addEventListener("pointercancel", finishDrag);
-    bubbleStack.addEventListener("pointercancel", finishDrag);
+    pet.addEventListener("pointerdown", (event) => startDrag(event, pet, "pointer"));
+    bubbleStack.addEventListener("pointerdown", (event) => startDrag(event, bubbleStack, "pointer"));
+    pet.addEventListener("mousedown", (event) => startDrag(event, pet, "mouse"));
+    bubbleStack.addEventListener("mousedown", (event) => startDrag(event, bubbleStack, "mouse"));
+    window.addEventListener("pointermove", continueDrag);
+    window.addEventListener("mousemove", continueDrag);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("mouseup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
     window.addEventListener("blur", () => {
       if (!dragState) return;
       traceInteraction("drag-blur", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
