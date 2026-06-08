@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1781,6 +1782,85 @@ func TestPurchaseSkillUsesConfiguredProxy(t *testing.T) {
 	}
 }
 
+func TestImportSkillZipInstallsCompanySkill(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	server := newTestServer()
+
+	response := performMultipartSkillImport(t, server.Routes(), map[string]string{
+		"scope": "company",
+	}, "company-skill.zip", testZipBytes(t, map[string]string{
+		"SKILL.md":       "---\nname: company-import\ndescription: 公司导入技能\n---\n# Company Import\n",
+		"scripts/run.sh": "#!/bin/sh\nexit 0\n",
+	}))
+	if response.Code != http.StatusOK {
+		t.Fatalf("import status = %d body=%s", response.Code, response.Body.String())
+	}
+	content, err := os.ReadFile(filepath.Join(home, ".nocode", "skills", "company-import", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "公司导入技能") {
+		t.Fatalf("SKILL.md = %q", content)
+	}
+	if !strings.Contains(response.Body.String(), `"name":"company-import"`) {
+		t.Fatalf("response body=%s", response.Body.String())
+	}
+}
+
+func TestImportSkillZipInstallsProjectSkill(t *testing.T) {
+	workspace := t.TempDir()
+	server := newTestServer()
+
+	response := performMultipartSkillImport(t, server.Routes(), map[string]string{
+		"scope":          "project",
+		"workspace_path": workspace,
+	}, "project-skill.zip", testZipBytes(t, map[string]string{
+		"SKILL.md": "---\nname: project-import\ndescription: 项目导入技能\n---\n# Project Import\n",
+	}))
+	if response.Code != http.StatusOK {
+		t.Fatalf("import status = %d body=%s", response.Code, response.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(workspace, ".nocode", "skills", "project-import", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImportSkillZipRejectsExistingSkill(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeTestFile(t, filepath.Join(home, ".nocode", "skills", "existing-skill", "SKILL.md"), "---\nname: existing-skill\n---\n# Existing\n")
+	server := newTestServer()
+
+	response := performMultipartSkillImport(t, server.Routes(), map[string]string{
+		"scope": "company",
+	}, "existing.zip", testZipBytes(t, map[string]string{
+		"SKILL.md": "---\nname: existing-skill\ndescription: 新内容\n---\n# New\n",
+	}))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("import status = %d body=%s", response.Code, response.Body.String())
+	}
+	content, err := os.ReadFile(filepath.Join(home, ".nocode", "skills", "existing-skill", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(content), "新内容") {
+		t.Fatalf("existing skill was overwritten: %q", content)
+	}
+}
+
+func TestImportSkillZipRejectsInvalidSkillName(t *testing.T) {
+	server := newTestServer()
+	response := performMultipartSkillImport(t, server.Routes(), map[string]string{
+		"scope": "company",
+	}, "bad.zip", testZipBytes(t, map[string]string{
+		"SKILL.md": "---\nname: ../bad\ndescription: 错误技能\n---\n# Bad\n",
+	}))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("import status = %d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestInstallClawhubSkillRejectsUnsafeZipPath(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "skills", "unsafe")
 	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2046,6 +2126,32 @@ func performJSON(t *testing.T, handler http.Handler, method string, path string,
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(method, path, bytes.NewReader(data))
 	request.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func performMultipartSkillImport(t *testing.T, handler http.Handler, fields map[string]string, filename string, zipContent []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for key, value := range fields {
+		if err := writer.WriteField(key, value); err != nil {
+			t.Fatalf("WriteField() error = %v", err)
+		}
+	}
+	fileWriter, err := writer.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatalf("CreateFormFile() error = %v", err)
+	}
+	if _, err := fileWriter.Write(zipContent); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/skills/import", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
 	handler.ServeHTTP(response, request)
 	return response
 }

@@ -3,12 +3,13 @@ import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, E
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers ?? {});
+  if (!(options?.body instanceof FormData) && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json');
+  }
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers: {
-      'content-type': 'application/json',
-      ...(options?.headers ?? {}),
-    },
+    headers,
   });
   if (!response.ok) {
     const text = await response.text();
@@ -321,6 +322,17 @@ export async function purchaseSkill(slug: string, scope: 'project' | 'company', 
       scope,
       workspace_path: workspacePath || '',
     }),
+  });
+}
+
+export async function importSkillZip(file: File, scope: 'project' | 'company', workspacePath?: string): Promise<{ imported: boolean; name: string; path: string; skills: SkillOption[] }> {
+  const formData = new FormData();
+  formData.set('file', file);
+  formData.set('scope', scope);
+  formData.set('workspace_path', workspacePath || '');
+  return request<{ imported: boolean; name: string; path: string; skills: SkillOption[] }>('/api/skills/import', {
+    method: 'POST',
+    body: formData,
   });
 }
 

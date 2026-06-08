@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
@@ -129,6 +129,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [skillMarketLoading, setSkillMarketLoading] = useState(false);
   const [skillPurchaseTarget, setSkillPurchaseTarget] = useState<SkillMarketItem | null>(null);
   const [skillPurchaseBusy, setSkillPurchaseBusy] = useState<'project' | 'company' | null>(null);
+  const [skillImportDialogOpen, setSkillImportDialogOpen] = useState(false);
+  const [skillImportScope, setSkillImportScope] = useState<'project' | 'company'>('company');
+  const [skillImportBusy, setSkillImportBusy] = useState(false);
   const [skillProjectOptions, setSkillProjectOptions] = useState<WorkspaceOption[]>([]);
   const [skillProjectPath, setSkillProjectPath] = useState(workspacePath);
   const [installedCompanySkills, setInstalledCompanySkills] = useState<SkillOption[]>([]);
@@ -155,6 +158,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedAgentRef = useRef('');
   const savedTeamRef = useRef('');
   const savedChannelRef = useRef('');
+  const skillImportFileRef = useRef<HTMLInputElement>(null);
   const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
   const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
@@ -582,6 +586,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError(String(caught));
     } finally {
       setSkillPurchaseBusy(null);
+    }
+  }
+
+  async function importSkill() {
+    const file = skillImportFileRef.current?.files?.[0];
+    if (!file || file.size === 0) {
+      setError('请选择要导入的技能 zip 包');
+      return;
+    }
+    const targetWorkspacePath = skillImportScope === 'project' ? skillProjectPath : '';
+    if (skillImportScope === 'project' && !targetWorkspacePath) {
+      setError('请先选择要导入的项目目录');
+      return;
+    }
+    setSkillImportBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await importSkillZip(file, skillImportScope, targetWorkspacePath);
+      setSkillOptions(result.skills);
+      setMessage(skillImportScope === 'company' ? `已导入到公司：${result.name}` : `已导入到项目：${result.name}`);
+      setSkillImportDialogOpen(false);
+      await refreshInstalledSkills();
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setSkillImportBusy(false);
     }
   }
 
@@ -1415,6 +1446,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     if (skillPurchaseTarget && skillPurchaseBusy === null) {
       setSkillPurchaseTarget(null);
+      return true;
+    }
+    if (skillImportDialogOpen && !skillImportBusy) {
+      setSkillImportDialogOpen(false);
       return true;
     }
     if (deleteConfirmation) {
@@ -2634,6 +2669,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <h3 className="settings-section-title">技能市场</h3>
                     <p className="settings-section-desc">从 ClawHub 采购 Agent Skill。公司级技能会进入用户目录，项目级技能会进入当前项目目录。</p>
                   </div>
+                  <button className="secondary-button" type="button" onClick={() => setSkillImportDialogOpen(true)}>
+                    导入技能
+                  </button>
                 </div>
 
                 <div className="skill-market-toolbar">
@@ -2803,6 +2841,85 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
                     <span className="skill-purchase-path-preview">~/.nocode/skills</span>
                   </section>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+        {skillImportDialogOpen && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog skill-purchase-dialog" aria-label="导入技能">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>导入技能</h3>
+                  <span>zip 包</span>
+                </div>
+                <button className="ghost-button" type="button" disabled={skillImportBusy} onClick={() => setSkillImportDialogOpen(false)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body skill-purchase-body">
+                <label className="field">
+                  <span>技能 zip 包</span>
+                  <input ref={skillImportFileRef} name="skill_file" type="file" accept=".zip,application/zip" disabled={skillImportBusy} />
+                </label>
+                <div className="skill-purchase-targets">
+                  <section className={`skill-purchase-target${skillImportScope === 'project' ? ' selected' : ''}`}>
+                    <div className="skill-purchase-target-header">
+                      <label>
+                        <input
+                          type="radio"
+                          name="skill_import_scope"
+                          checked={skillImportScope === 'project'}
+                          disabled={skillImportBusy}
+                          onChange={() => setSkillImportScope('project')}
+                        />
+                        导入到项目
+                      </label>
+                    </div>
+                    <div className="skill-purchase-project-picker">
+                      <select
+                        value={skillProjectPath}
+                        onChange={(event) => setSkillProjectPath(event.target.value)}
+                        disabled={skillImportBusy || skillImportScope !== 'project'}
+                        aria-label="选择已有项目"
+                      >
+                        <option value="">选择已有项目</option>
+                        {skillProjectOptions.map((option) => (
+                          <option key={option.path} value={option.path}>{option.label || option.path}</option>
+                        ))}
+                      </select>
+                      <button className="secondary-button" type="button" disabled={skillImportBusy || skillImportScope !== 'project'} onClick={chooseSkillProjectDirectory}>
+                        选择目录
+                      </button>
+                    </div>
+                    <span className="skill-purchase-path-preview">{skillProjectPath ? `${skillProjectPath}/.nocode/skills` : '请选择要导入项目级技能的项目目录'}</span>
+                  </section>
+
+                  <section className={`skill-purchase-target${skillImportScope === 'company' ? ' selected' : ''}`}>
+                    <div className="skill-purchase-target-header">
+                      <label>
+                        <input
+                          type="radio"
+                          name="skill_import_scope"
+                          checked={skillImportScope === 'company'}
+                          disabled={skillImportBusy}
+                          onChange={() => setSkillImportScope('company')}
+                        />
+                        导入到公司
+                      </label>
+                    </div>
+                    <span className="skill-purchase-path-preview">~/.nocode/skills</span>
+                  </section>
+                </div>
+                <div className="settings-actions split-actions">
+                  <button className="secondary-button" type="button" disabled={skillImportBusy} onClick={() => setSkillImportDialogOpen(false)}>
+                    取消
+                  </button>
+                  <button className="primary-button" type="button" disabled={skillImportBusy} onClick={importSkill}>
+                    {skillImportBusy ? '导入中...' : '导入技能'}
+                  </button>
                 </div>
               </div>
             </section>

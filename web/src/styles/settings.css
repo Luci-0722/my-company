@@ -431,11 +431,25 @@
   padding: 12px;
 }
 
+.skill-purchase-target.selected {
+  border-color: #8f6b35;
+  background: #fff3d4;
+}
+
 .skill-purchase-target-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.skill-purchase-target-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #2b241b;
+  font-size: 14px;
+  font-weight: 900;
 }
 
 .skill-purchase-target-header strong {
@@ -456,6 +470,10 @@
   font-size: 12px;
   font-weight: 850;
   overflow-wrap: anywhere;
+}
+
+.skill-purchase-body input[type="file"] {
+  max-width: 100%;
 }
 
 .provider-list {

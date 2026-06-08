@@ -105,6 +105,57 @@ func (s *Server) handleDeleteSkill(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, fmt.Errorf("未找到要删除的技能"))
 }
 
+func (s *Server) handleImportSkill(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxClawhubDownloadBytes)
+	if err := r.ParseMultipartForm(maxClawhubDownloadBytes); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("导入文件过大或表单格式不正确"))
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请选择要导入的技能 zip 包"))
+		return
+	}
+	defer file.Close()
+	body, err := io.ReadAll(io.LimitReader(file, maxClawhubDownloadBytes+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("读取导入文件失败"))
+		return
+	}
+	if int64(len(body)) > maxClawhubDownloadBytes {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("导入文件过大"))
+		return
+	}
+	slug, err := skillSlugFromZip(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workdir, installPath, err := skillPurchaseTarget(r.FormValue("scope"), r.FormValue("workspace_path"), slug)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := os.Stat(installPath); err == nil {
+		writeError(w, http.StatusConflict, fmt.Errorf("技能已存在，请先删除后再导入"))
+		return
+	}
+	if err := os.MkdirAll(workdir, 0o755); err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Errorf("创建技能目录失败：%w", err))
+		return
+	}
+	if err := installSkillZipArchive(body, installPath); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	skills, err := resources.DiscoverSkills(r.FormValue("workspace_path"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "name": slug, "path": installPath, "skills": skills})
+}
+
 func (s *Server) handleSkillMarket(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("query"))
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
@@ -365,13 +416,68 @@ func installClawhubSkillWithClient(ctx context.Context, client *http.Client, slu
 	if err != nil {
 		return err
 	}
+	return installSkillZipArchive(body, installPath)
+}
 
+func skillSlugFromZip(body []byte) (string, error) {
 	reader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
-		return fmt.Errorf("ClawHub 下载包不是有效 zip")
+		return "", fmt.Errorf("技能包不是有效 zip")
 	}
 	if len(reader.File) == 0 || len(reader.File) > maxClawhubZipFiles {
-		return fmt.Errorf("ClawHub 下载包文件数量不正确")
+		return "", fmt.Errorf("技能包文件数量不正确")
+	}
+	for _, file := range reader.File {
+		name, err := normalizedSkillZipName(file.Name)
+		if err != nil {
+			return "", err
+		}
+		if file.FileInfo().IsDir() || name != "SKILL.md" {
+			continue
+		}
+		if file.UncompressedSize64 > maxClawhubFileBytes {
+			return "", fmt.Errorf("技能包内 SKILL.md 过大")
+		}
+		content, err := readSkillZipFile(file)
+		if err != nil {
+			return "", err
+		}
+		slug := skillSlugFromMarkdown(string(content))
+		if !clawhubSkillSlugPattern.MatchString(slug) {
+			return "", fmt.Errorf("SKILL.md 中的 name 不正确")
+		}
+		return slug, nil
+	}
+	return "", fmt.Errorf("技能包缺少根目录 SKILL.md")
+}
+
+func skillSlugFromMarkdown(markdown string) string {
+	text := strings.TrimSpace(markdown)
+	if !strings.HasPrefix(text, "---") {
+		return ""
+	}
+	rest := text[3:]
+	close := strings.Index(rest, "\n---")
+	if close < 0 {
+		return ""
+	}
+	for _, line := range strings.Split(rest[:close], "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok || strings.TrimSpace(key) != "name" {
+			continue
+		}
+		return strings.Trim(strings.TrimSpace(value), `"'`)
+	}
+	return ""
+}
+
+func installSkillZipArchive(body []byte, installPath string) error {
+	reader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return fmt.Errorf("技能包不是有效 zip")
+	}
+	if len(reader.File) == 0 || len(reader.File) > maxClawhubZipFiles {
+		return fmt.Errorf("技能包文件数量不正确")
 	}
 
 	parent := filepath.Dir(installPath)
@@ -391,11 +497,14 @@ func installClawhubSkillWithClient(ctx context.Context, client *http.Client, slu
 
 	hasSkillMD := false
 	for _, file := range reader.File {
-		name := strings.TrimSpace(file.Name)
+		name, err := normalizedSkillZipName(file.Name)
+		if err != nil {
+			return err
+		}
 		if name == "" {
 			continue
 		}
-		destination, err := safeClawhubZipDestination(tmpDir, name)
+		destination, err := safeSkillZipDestination(tmpDir, name)
 		if err != nil {
 			return err
 		}
@@ -406,7 +515,7 @@ func installClawhubSkillWithClient(ctx context.Context, client *http.Client, slu
 			continue
 		}
 		if file.UncompressedSize64 > maxClawhubFileBytes {
-			return fmt.Errorf("ClawHub 下载包内文件过大：%s", name)
+			return fmt.Errorf("技能包内文件过大：%s", name)
 		}
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 			return fmt.Errorf("创建技能子目录失败：%w", err)
@@ -414,12 +523,12 @@ func installClawhubSkillWithClient(ctx context.Context, client *http.Client, slu
 		if err := extractClawhubZipFile(file, destination); err != nil {
 			return err
 		}
-		if filepath.ToSlash(name) == "SKILL.md" {
+		if name == "SKILL.md" {
 			hasSkillMD = true
 		}
 	}
 	if !hasSkillMD {
-		return fmt.Errorf("ClawHub 下载包缺少 SKILL.md")
+		return fmt.Errorf("技能包缺少根目录 SKILL.md")
 	}
 	if err := os.Rename(tmpDir, installPath); err != nil {
 		return fmt.Errorf("写入技能目录失败：%w", err)
@@ -475,21 +584,28 @@ func clawhubRequestURL(endpoint string, params map[string]string) string {
 	return requestURL
 }
 
-func safeClawhubZipDestination(root string, name string) (string, error) {
-	normalized := strings.ReplaceAll(filepath.ToSlash(name), "\\", "/")
+func normalizedSkillZipName(name string) (string, error) {
+	normalized := strings.TrimSpace(strings.ReplaceAll(filepath.ToSlash(name), "\\", "/"))
+	if normalized == "" {
+		return "", nil
+	}
 	if strings.HasPrefix(normalized, "/") || strings.Contains(normalized, ":") {
-		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+		return "", fmt.Errorf("技能包包含不安全路径：%s", name)
 	}
 	for _, segment := range strings.Split(normalized, "/") {
 		if segment == ".." {
-			return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+			return "", fmt.Errorf("技能包包含不安全路径：%s", name)
 		}
 	}
 	cleaned := path.Clean(normalized)
 	if cleaned == "." {
-		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+		return "", nil
 	}
-	destination := filepath.Join(root, filepath.FromSlash(cleaned))
+	return cleaned, nil
+}
+
+func safeSkillZipDestination(root string, name string) (string, error) {
+	destination := filepath.Join(root, filepath.FromSlash(name))
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return "", fmt.Errorf("技能目录不正确")
@@ -499,17 +615,16 @@ func safeClawhubZipDestination(root string, name string) (string, error) {
 		return "", fmt.Errorf("技能文件路径不正确")
 	}
 	if !pathInside(absRoot, absDestination) && absRoot != absDestination {
-		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+		return "", fmt.Errorf("技能包包含不安全路径：%s", name)
 	}
 	return destination, nil
 }
 
 func extractClawhubZipFile(file *zip.File, destination string) error {
-	source, err := file.Open()
+	content, err := readSkillZipFile(file)
 	if err != nil {
-		return fmt.Errorf("读取技能文件失败：%w", err)
+		return err
 	}
-	defer source.Close()
 	mode := file.Mode().Perm()
 	if mode == 0 {
 		mode = 0o644
@@ -519,10 +634,26 @@ func extractClawhubZipFile(file *zip.File, destination string) error {
 		return fmt.Errorf("写入技能文件失败：%w", err)
 	}
 	defer target.Close()
-	if _, err := io.Copy(target, io.LimitReader(source, maxClawhubFileBytes+1)); err != nil {
+	if _, err := target.Write(content); err != nil {
 		return fmt.Errorf("写入技能文件失败：%w", err)
 	}
 	return nil
+}
+
+func readSkillZipFile(file *zip.File) ([]byte, error) {
+	source, err := file.Open()
+	if err != nil {
+		return nil, fmt.Errorf("读取技能文件失败：%w", err)
+	}
+	defer source.Close()
+	content, err := io.ReadAll(io.LimitReader(source, maxClawhubFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("读取技能文件失败：%w", err)
+	}
+	if int64(len(content)) > maxClawhubFileBytes {
+		return nil, fmt.Errorf("技能包内文件过大：%s", file.Name)
+	}
+	return content, nil
 }
 
 func firstLine(message string) string {
