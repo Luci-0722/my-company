@@ -15,12 +15,20 @@ func TestPetHTMLUsesOfficeCharacterAssets(t *testing.T) {
 	}
 }
 
-func TestPetHTMLHasCloseControl(t *testing.T) {
+func TestPetHTMLRendersOnlyCharacter(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
-	if !strings.Contains(html, `id="closePet"`) {
-		t.Fatal("桌宠页面应提供关闭按钮")
+	for _, forbidden := range []string{`class="bubble"`, `id="reply"`, `id="send"`, `class="pet-label"`, `id="closePet"`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("单人物桌宠不应包含界面元素 %s", forbidden)
+		}
+	}
+	if !strings.Contains(html, `id="petImage"`) {
+		t.Fatal("桌宠页面应保留人物图片")
 	}
 	if !strings.Contains(html, "wails.Call.PetApp.Close") {
-		t.Fatal("关闭按钮应调用桌宠 Go service 退出进程")
+		t.Fatal("桌宠应保留关闭能力")
+	}
+	if !strings.Contains(html, "contextmenu") {
+		t.Fatal("桌宠应支持右键关闭")
 	}
 }
