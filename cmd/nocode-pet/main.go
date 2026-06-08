@@ -4,6 +4,7 @@ import (
 	"flag"
 	"log"
 	"log/slog"
+	"net/http"
 
 	"nocode_go/internal/desktoppet"
 
@@ -25,6 +26,10 @@ func main() {
 		Name:        "NoCode Desktop Pet",
 		Description: "董事长助理桌面宠物",
 		LogLevel:    slog.LevelWarn,
+		Assets: application.AssetOptions{
+			Handler:        petAssetHandler(*serverURL),
+			DisableLogging: true,
+		},
 		Services: []application.Service{
 			application.NewService(petApp),
 		},
@@ -46,6 +51,7 @@ func petWindowOptions(x int, y int, serverURL string) application.WebviewWindowO
 	return application.WebviewWindowOptions{
 		Name:                       "desktop-pet",
 		Title:                      "董事长助理",
+		URL:                        "/",
 		Width:                      petWindowWidth,
 		Height:                     petWindowHeight,
 		MinWidth:                   petWindowWidth,
@@ -60,7 +66,6 @@ func petWindowOptions(x int, y int, serverURL string) application.WebviewWindowO
 		Frameless:                  true,
 		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
-		HTML:                       petHTML(serverURL),
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
 		MinimiseButtonState:        application.ButtonHidden,
@@ -79,6 +84,21 @@ func petWindowOptions(x int, y int, serverURL string) application.WebviewWindowO
 			DisableFramelessWindowDecorations: true,
 		},
 	}
+}
+
+func petAssetHandler(serverURL string) http.Handler {
+	html := []byte(petHTML(serverURL))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/", "/index.html":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(html)
+		case "/favicon.ico":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 func initialWindowState(app *application.App) desktoppet.WindowState {

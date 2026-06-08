@@ -744,6 +744,11 @@ const petHTMLTemplate = `<!doctype html>
         width: window.innerWidth,
         height: window.innerHeight,
       });
+      readWindowPosition().then((position) => {
+        traceInteraction("pet-boot-position", position);
+      }).catch((error) => {
+        traceInteraction("pet-boot-position-error", { message: String(error) });
+      });
     });
     refresh();
     setInterval(refresh, 5000);
