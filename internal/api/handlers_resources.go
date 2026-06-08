@@ -318,45 +318,15 @@ func fetchClawhubSkills(ctx context.Context, query string) ([]clawhubSkillMarket
 
 func fetchClawhubSkillsWithClient(ctx context.Context, client *http.Client, query string) ([]clawhubSkillMarketItem, error) {
 	if query == "" {
-		var payload struct {
-			Items []struct {
-				Slug        string `json:"slug"`
-				DisplayName string `json:"displayName"`
-				Summary     string `json:"summary"`
-				Tags        struct {
-					Latest string `json:"latest"`
-				} `json:"tags"`
-				Stats struct {
-					Downloads       int `json:"downloads"`
-					InstallsAllTime int `json:"installsAllTime"`
-					InstallsCurrent int `json:"installsCurrent"`
-					Stars           int `json:"stars"`
-				} `json:"stats"`
-			} `json:"items"`
-		}
-		if err := clawhubGetJSON(ctx, client, "/api/v1/skills", map[string]string{
-			"limit":             "24",
-			"sort":              "trending",
-			"nonSuspiciousOnly": "true",
-		}, &payload); err != nil {
+		items, err := fetchClawhubTrendingSkills(ctx, client, true)
+		if err != nil {
 			return nil, fmt.Errorf("读取 ClawHub 技能市场失败：%w", err)
 		}
-		items := make([]clawhubSkillMarketItem, 0, len(payload.Items))
-		for _, item := range payload.Items {
-			installs := item.Stats.InstallsCurrent
-			if installs == 0 {
-				installs = item.Stats.InstallsAllTime
+		if len(items) == 0 {
+			items, err = fetchClawhubTrendingSkills(ctx, client, false)
+			if err != nil {
+				return nil, fmt.Errorf("读取 ClawHub 技能市场失败：%w", err)
 			}
-			items = append(items, clawhubSkillMarketItem{
-				Slug:        item.Slug,
-				DisplayName: item.DisplayName,
-				Summary:     item.Summary,
-				Version:     item.Tags.Latest,
-				Downloads:   item.Stats.Downloads,
-				Installs:    installs,
-				Stars:       item.Stats.Stars,
-				Security:    clawhubSkillSecurity{Status: "unknown"},
-			})
 		}
 		return items, nil
 	}
@@ -387,6 +357,53 @@ func fetchClawhubSkillsWithClient(ctx context.Context, client *http.Client, quer
 			Owner:       item.OwnerHandle,
 			Version:     item.Version,
 			Score:       item.Score,
+			Security:    clawhubSkillSecurity{Status: "unknown"},
+		})
+	}
+	return items, nil
+}
+
+func fetchClawhubTrendingSkills(ctx context.Context, client *http.Client, nonSuspiciousOnly bool) ([]clawhubSkillMarketItem, error) {
+	var payload struct {
+		Items []struct {
+			Slug        string `json:"slug"`
+			DisplayName string `json:"displayName"`
+			Summary     string `json:"summary"`
+			Tags        struct {
+				Latest string `json:"latest"`
+			} `json:"tags"`
+			Stats struct {
+				Downloads       int `json:"downloads"`
+				InstallsAllTime int `json:"installsAllTime"`
+				InstallsCurrent int `json:"installsCurrent"`
+				Stars           int `json:"stars"`
+			} `json:"stats"`
+		} `json:"items"`
+	}
+	params := map[string]string{
+		"limit": "24",
+		"sort":  "trending",
+	}
+	if nonSuspiciousOnly {
+		params["nonSuspiciousOnly"] = "true"
+	}
+	if err := clawhubGetJSON(ctx, client, "/api/v1/skills", params, &payload); err != nil {
+		return nil, err
+	}
+	items := make([]clawhubSkillMarketItem, 0, len(payload.Items))
+	for _, item := range payload.Items {
+		installs := item.Stats.InstallsCurrent
+		if installs == 0 {
+			installs = item.Stats.InstallsAllTime
+		}
+		items = append(items, clawhubSkillMarketItem{
+			Slug:        item.Slug,
+			DisplayName: item.DisplayName,
+			Summary:     item.Summary,
+			Version:     item.Tags.Latest,
+			Downloads:   item.Stats.Downloads,
+			Installs:    installs,
+			Stars:       item.Stats.Stars,
 			Security:    clawhubSkillSecurity{Status: "unknown"},
 		})
 	}
