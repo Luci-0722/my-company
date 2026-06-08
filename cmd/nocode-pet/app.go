@@ -17,8 +17,13 @@ type PetApp struct {
 	serverURL string
 	client    *http.Client
 	mu        sync.Mutex
+	window    windowMover
 	windowX   int
 	windowY   int
+}
+
+type windowMover interface {
+	SetPosition(x int, y int)
 }
 
 type petOverviewEnvelope struct {
@@ -81,9 +86,10 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
-func (a *PetApp) SetWindowPosition(x int, y int) {
+func (a *PetApp) BindWindow(window windowMover, x int, y int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.window = window
 	a.windowX = x
 	a.windowY = y
 }
@@ -94,8 +100,19 @@ func (a *PetApp) MoveBy(deltaX int, deltaY int) {
 	a.windowY += deltaY
 	x := a.windowX
 	y := a.windowY
+	window := a.window
 	a.mu.Unlock()
-	application.Get().Window.Current().SetPosition(x, y)
+	if window != nil {
+		window.SetPosition(x, y)
+	}
+}
+
+func (a *PetApp) OpenMain(openURL string) {
+	target := strings.TrimSpace(openURL)
+	if target == "" {
+		target = a.serverURL
+	}
+	_ = application.Get().Browser.OpenURL(target)
 }
 
 func (a *PetApp) Close() {
@@ -142,11 +159,19 @@ const petHTMLTemplate = `<!doctype html>
       height: 260px;
       padding: 0;
       border: 0;
+      outline: none;
       background: transparent !important;
       cursor: pointer;
       --wails-draggable: no-drag;
       touch-action: none;
+      -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
+    }
+    .pet:focus,
+    .pet:focus-visible,
+    .pet:active {
+      outline: none;
+      box-shadow: none;
     }
     .dragging .pet {
       cursor: grabbing;
@@ -158,6 +183,7 @@ const petHTMLTemplate = `<!doctype html>
       height: 260px;
       object-fit: contain;
       image-rendering: pixelated;
+      pointer-events: none;
       filter: drop-shadow(0 9px 0 rgba(28, 49, 104, .22));
     }
     @keyframes idle {
@@ -238,9 +264,13 @@ const petHTMLTemplate = `<!doctype html>
         render({ status: "error", headline: "无法连接 nocode", summary: "请确认主程序已经启动。", assistantName: "助理" });
       }
     }
-    function openMain() {
+    async function openMain() {
       const target = (overview && overview.openURL) || serverURL;
-      window.open(target, "_blank");
+      try {
+        await wails.Call.PetApp.OpenMain(target);
+      } catch (_) {
+        window.open(target, "_blank");
+      }
     }
     async function closeDesktopPet() {
       try {
@@ -267,6 +297,11 @@ const petHTMLTemplate = `<!doctype html>
       }
     }
     pet.addEventListener("pointerdown", (event) => {
+      if (event.button === 2) {
+        event.preventDefault();
+        closeDesktopPet();
+        return;
+      }
       if (event.button !== 0) return;
       event.preventDefault();
       dragState = {
