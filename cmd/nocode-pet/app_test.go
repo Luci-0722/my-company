@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +43,7 @@ func TestPetHTMLUsesOfficeCharacterAssets(t *testing.T) {
 
 func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
-	for _, forbidden := range []string{`id="reply"`, `id="send"`, `class="pet-label"`, `id="closePet"`} {
+	for _, forbidden := range []string{`class="pet-label"`, `id="closePet"`} {
 		if strings.Contains(html, forbidden) {
 			t.Fatalf("桌宠不应恢复输入框或旧界面元素 %s", forbidden)
 		}
@@ -65,8 +68,13 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `main.PetApp.Close`) {
 		t.Fatal("桌宠应保留关闭能力")
 	}
-	if !strings.Contains(html, "contextmenu") {
-		t.Fatal("桌宠应支持右键关闭")
+	for _, required := range []string{`id="replyForm"`, `id="replyInput"`, `id="replySend"`, `main.PetApp.Reply`, `0x4E500008`} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少消息发送入口：%s", required)
+		}
+	}
+	if !strings.Contains(html, "contextmenu") || strings.Contains(html, "right-click-close") || strings.Contains(html, "右键关闭") {
+		t.Fatal("桌宠应拦截右键菜单但不能再用右键关闭")
 	}
 }
 
@@ -91,6 +99,7 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`main.PetApp.MoveWindowTo`,
 		`main.PetApp.BeginWindowDrag`,
 		`main.PetApp.EndWindowDrag`,
+		`main.PetApp.Reply`,
 		`backend-drag-start-error`,
 		`EndWindowDrag`,
 		`move-window-confirmed`,
@@ -121,9 +130,10 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		`main.PetApp.OpenMain`,
 		`main.PetApp.TraceInteraction`,
 		`event.button === 2`,
-		`closeDesktopPet();`,
+		`right-click-ignored`,
 		`pet.addEventListener("click"`,
 		`suppressNextClick`,
+		`replyInput.focus()`,
 		`role="button"`,
 		`.pet:focus`,
 		`outline: none`,
@@ -132,6 +142,9 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少点击交互或焦点线处理：%s", required)
 		}
+	}
+	if strings.Contains(html, `right-click-close`) || strings.Contains(html, `closeDesktopPet();`) {
+		t.Fatal("桌宠右键不应再直接关闭窗口")
 	}
 }
 
@@ -182,6 +195,34 @@ func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
 		if !strings.Contains(logText, required) {
 			t.Fatalf("桌宠移动日志缺少 %s，日志：%s", required, logText)
 		}
+	}
+}
+
+func TestPetAppReplyPostsTrimmedMessage(t *testing.T) {
+	var gotPath string
+	var gotText string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		var payload struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("解析回复请求失败：%v", err)
+		}
+		gotText = payload.Text
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	app := NewPetApp(server.URL)
+	if err := app.Reply("  你好，安排一下会议  "); err != nil {
+		t.Fatalf("发送桌宠消息失败：%v", err)
+	}
+	if gotPath != "/api/desktop-pet/reply" {
+		t.Fatalf("回复 API 路径不正确：got %q", gotPath)
+	}
+	if gotText != "你好，安排一下会议" {
+		t.Fatalf("回复内容未正确裁剪：got %q", gotText)
 	}
 }
 

@@ -33,6 +33,7 @@ const (
 	petMethodMoveWindowToID   uint32 = 0x4E500005
 	petMethodBeginDragID      uint32 = 0x4E500006
 	petMethodEndDragID        uint32 = 0x4E500007
+	petMethodReplyID          uint32 = 0x4E500008
 )
 
 func registerPetBindingMethodIDs() {
@@ -43,6 +44,7 @@ func registerPetBindingMethodIDs() {
 	application.RegisterBindingMethodID((*PetApp).MoveWindowTo, petMethodMoveWindowToID)
 	application.RegisterBindingMethodID((*PetApp).BeginWindowDrag, petMethodBeginDragID)
 	application.RegisterBindingMethodID((*PetApp).EndWindowDrag, petMethodEndDragID)
+	application.RegisterBindingMethodID((*PetApp).Reply, petMethodReplyID)
 }
 
 type petWindow interface {
@@ -487,6 +489,59 @@ const petHTMLTemplate = `<!doctype html>
       pointer-events: none;
       filter: drop-shadow(0 9px 0 rgba(28, 49, 104, .22));
     }
+    .reply-form {
+      position: absolute;
+      left: 8px;
+      bottom: 14px;
+      width: 256px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px;
+      box-sizing: border-box;
+      border: 1px solid rgba(215, 218, 224, .92);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
+      pointer-events: auto;
+      --wails-draggable: no-drag;
+    }
+    .reply-form input {
+      width: 0;
+      flex: 1;
+      height: 30px;
+      border: 0;
+      outline: none;
+      padding: 0 8px;
+      box-sizing: border-box;
+      background: transparent;
+      color: #20242d;
+      font-size: 15px;
+      font-weight: 650;
+      font-family: inherit;
+      --wails-draggable: no-drag;
+    }
+    .reply-form input::placeholder {
+      color: rgba(87, 93, 105, .58);
+    }
+    .reply-form button {
+      width: 56px;
+      height: 30px;
+      border: 0;
+      border-radius: 14px;
+      background: #8fa3d8;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      --wails-draggable: no-drag;
+    }
+    .reply-form button:disabled {
+      cursor: default;
+      background: rgba(143, 163, 216, .62);
+    }
     @keyframes idle {
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-6px); }
@@ -499,7 +554,11 @@ const petHTMLTemplate = `<!doctype html>
 <body>
   <main id="root" class="pet-root idle">
     <section class="bubble-stack" id="bubbleStack" aria-label="桌宠提醒"></section>
-    <div class="pet" id="pet" role="button" aria-label="打开董事长办公室" title="左键打开，右键关闭">
+    <form class="reply-form" id="replyForm" aria-label="给董事长助理发送消息">
+      <input id="replyInput" type="text" autocomplete="off" maxlength="160" placeholder="发给助理" />
+      <button id="replySend" type="submit">发送</button>
+    </form>
+    <div class="pet" id="pet" role="button" aria-label="和董事长助理对话" title="拖动移动，左键对话">
       <img id="petImage" alt="" />
     </div>
   </main>
@@ -507,6 +566,9 @@ const petHTMLTemplate = `<!doctype html>
     const serverURL = "{{SERVER_URL}}";
     const root = document.getElementById("root");
     const bubbleStack = document.getElementById("bubbleStack");
+    const replyForm = document.getElementById("replyForm");
+    const replyInput = document.getElementById("replyInput");
+    const replySend = document.getElementById("replySend");
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     let overview = null;
@@ -530,6 +592,7 @@ const petHTMLTemplate = `<!doctype html>
       MoveWindowTo: "main.PetApp.MoveWindowTo",
       BeginWindowDrag: "main.PetApp.BeginWindowDrag",
       EndWindowDrag: "main.PetApp.EndWindowDrag",
+      Reply: "main.PetApp.Reply",
     };
     const petMethodIDs = {
       Close: 0x4E500001,
@@ -539,6 +602,7 @@ const petHTMLTemplate = `<!doctype html>
       MoveWindowTo: 0x4E500005,
       BeginWindowDrag: 0x4E500006,
       EndWindowDrag: 0x4E500007,
+      Reply: 0x4E500008,
     };
 
     function callPet(method, ...args) {
@@ -706,6 +770,29 @@ const petHTMLTemplate = `<!doctype html>
         window.close();
       }
     }
+    async function sendReply() {
+      const text = cleanText(replyInput.value);
+      if (!text) {
+        replyInput.focus();
+        return;
+      }
+      replySend.disabled = true;
+      replyInput.disabled = true;
+      try {
+        await callPet("Reply", text);
+        traceInteraction("reply-sent", { length: text.length });
+        replyInput.value = "";
+        replyInput.placeholder = "发给助理";
+        await refresh();
+      } catch (error) {
+        traceInteraction("reply-error", { message: String(error) });
+        replyInput.placeholder = "发送失败，请重试";
+      } finally {
+        replySend.disabled = false;
+        replyInput.disabled = false;
+        replyInput.focus();
+      }
+    }
     function traceInteraction(event, data) {
       let payload = "{}";
       try {
@@ -774,12 +861,11 @@ const petHTMLTemplate = `<!doctype html>
       if (dragState && dragState.active) return;
       if (event.button === 2) {
         event.preventDefault();
-        traceInteraction("right-click-close", {});
-        closeDesktopPet();
+        traceInteraction("right-click-ignored", {});
         return;
       }
       if (event.button !== 0) return;
-      if (event.target && event.target.closest && event.target.closest(".bubble-close")) return;
+      if (event.target && event.target.closest && event.target.closest(".bubble-close, .reply-form")) return;
       event.preventDefault();
       tracedFirstMove = false;
       dragState = {
@@ -881,12 +967,19 @@ const petHTMLTemplate = `<!doctype html>
         suppressNextClick = false;
         return;
       }
-      traceInteraction("left-click-open", {});
-      openMain();
+      traceInteraction("left-click-reply-focus", {});
+      replyInput.focus();
     });
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      closeDesktopPet();
+      traceInteraction("right-click-ignored", {});
+    });
+    window.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+    });
+    replyForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void sendReply();
     });
     whenWailsReady(() => {
       traceInteraction("pet-boot", {
