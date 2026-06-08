@@ -609,7 +609,7 @@ const petHTMLTemplate = `<!doctype html>
     let reconnectTimer = null;
     let lastBubbleSignature = "";
     let petScale = 1.24;
-    const hiddenBubbleIds = new Set();
+    const hiddenBubbleIds = new Set(readHiddenBubbleIds());
     const walkingPoses = {
       e: "walking-e",
       w: "walking-w",
@@ -720,6 +720,19 @@ const petHTMLTemplate = `<!doctype html>
     function cleanText(value) {
       return String(value || "").replace(/\s+/g, " ").trim();
     }
+    function readHiddenBubbleIds() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem("nocode.pet.hiddenBubbles") || "[]");
+        return Array.isArray(parsed) ? parsed.map((item) => String(item)) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+    function persistHiddenBubbleIds() {
+      try {
+        localStorage.setItem("nocode.pet.hiddenBubbles", JSON.stringify(Array.from(hiddenBubbleIds).slice(-20)));
+      } catch (_) {}
+    }
     function overviewBubbles(next) {
       const items = Array.isArray(next.bubbles) ? next.bubbles : [];
       const normalized = items.map((item, index) => ({
@@ -735,7 +748,13 @@ const petHTMLTemplate = `<!doctype html>
       const allItems = overviewBubbles(next);
       const signature = JSON.stringify(allItems.map((item) => [item.id, item.title, item.content, item.status]));
       if (signature !== lastBubbleSignature) {
-        hiddenBubbleIds.clear();
+        const currentIDs = new Set(allItems.map((item) => item.id));
+        for (const id of Array.from(hiddenBubbleIds)) {
+          if (!currentIDs.has(id)) {
+            hiddenBubbleIds.delete(id);
+          }
+        }
+        persistHiddenBubbleIds();
         lastBubbleSignature = signature;
       }
       const items = allItems.filter((item) => !hiddenBubbleIds.has(item.id));
@@ -753,6 +772,7 @@ const petHTMLTemplate = `<!doctype html>
           close.addEventListener("click", (event) => {
             event.stopPropagation();
             hiddenBubbleIds.add(item.id);
+            persistHiddenBubbleIds();
             renderBubbles(overview || {});
           });
           card.appendChild(close);

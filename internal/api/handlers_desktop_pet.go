@@ -242,7 +242,7 @@ func (s *Server) desktopPetMessageBubbles(ctx context.Context, conversationID do
 			Title:    firstNonEmpty(assistantName, "董事长助理"),
 			Content:  text,
 			Status:   status,
-			Closable: false,
+			Closable: true,
 		}}
 	}
 	return nil

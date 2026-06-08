@@ -501,6 +501,9 @@ func TestDesktopPetOverviewShowsLatestAssistantMessageBody(t *testing.T) {
 	if bubble.Title != "苏晚" || bubble.Content != "这是应该显示在桌宠气泡里的 agent 消息正文" {
 		t.Fatalf("bubble = %#v", bubble)
 	}
+	if !bubble.Closable {
+		t.Fatalf("agent 消息气泡应支持关闭：%#v", bubble)
+	}
 	if strings.Contains(bubble.Content, "思考") || strings.Contains(bubble.Content, "用户问题") {
 		t.Fatalf("气泡不应显示思考或用户消息：%#v", bubble)
 	}

@@ -54,7 +54,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
 	}
-	for _, required := range []string{`id="bubbleStack"`, `overviewBubbles`, `Array.isArray(next.bubbles)`, `slice(0, 3)`} {
+	for _, required := range []string{`id="bubbleStack"`, `overviewBubbles`, `Array.isArray(next.bubbles)`, `slice(0, 3)`, `className = "bubble-close"`, `nocode.pet.hiddenBubbles`, `persistHiddenBubbleIds()`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
