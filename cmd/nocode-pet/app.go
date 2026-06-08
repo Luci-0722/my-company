@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type PetApp struct {
@@ -73,6 +75,10 @@ func (a *PetApp) Reply(text string) error {
 		return fmt.Errorf("发送给董事长助理失败")
 	}
 	return nil
+}
+
+func (a *PetApp) Close() {
+	application.Get().Quit()
 }
 
 func petHTML(serverURL string) string {
@@ -173,7 +179,8 @@ const petHTMLTemplate = `<!doctype html>
       box-shadow: 0 0 0 3px rgba(77, 116, 255, .14);
     }
     .reply-row button,
-    .toggle {
+    .toggle,
+    .close-pet {
       border: 0;
       color: #fff;
       background: #9ea2a9;
@@ -202,6 +209,23 @@ const petHTMLTemplate = `<!doctype html>
       background: #fff;
       color: #7b8088;
       box-shadow: 0 4px 11px rgba(16, 20, 28, .16);
+    }
+    .close-pet {
+      position: absolute;
+      right: 56px;
+      top: 18px;
+      width: 31px;
+      height: 31px;
+      border-radius: 999px;
+      line-height: 31px;
+      background: #fff;
+      color: #7b8088;
+      box-shadow: 0 4px 11px rgba(16, 20, 28, .16);
+    }
+    .close-pet:hover,
+    .toggle:hover {
+      color: #20242d;
+      background: #f4f5f7;
     }
     .pet {
       position: absolute;
@@ -336,6 +360,7 @@ const petHTMLTemplate = `<!doctype html>
 <body>
   <main id="root" class="pet-root idle">
     <section class="bubble" id="bubble">
+      <button class="close-pet" id="closePet" type="button" aria-label="关闭桌宠">×</button>
       <button class="toggle" id="toggle" type="button">⌄</button>
       <strong class="headline" id="headline">连接董事长助理</strong>
       <p class="summary" id="summary">正在读取 nocode 状态。</p>
@@ -366,6 +391,7 @@ const petHTMLTemplate = `<!doctype html>
     const badge = document.getElementById("badge");
     const reply = document.getElementById("reply");
     const send = document.getElementById("send");
+    const closePet = document.getElementById("closePet");
     const toggle = document.getElementById("toggle");
     const pet = document.getElementById("pet");
     const errorModal = document.getElementById("errorModal");
@@ -447,6 +473,14 @@ const petHTMLTemplate = `<!doctype html>
       const target = (overview && overview.openURL) || serverURL;
       window.open(target, "_blank");
     }
+    async function closeDesktopPet() {
+      try {
+        await wails.Call.PetApp.Close();
+      } catch (_) {
+        window.close();
+      }
+    }
+    closePet.onclick = closeDesktopPet;
     toggle.onclick = () => {
       collapsed = !collapsed;
       toggle.textContent = collapsed ? "⌃" : "⌄";
