@@ -16,7 +16,7 @@ const (
 )
 
 func main() {
-	serverURL := flag.String("server", "http://127.0.0.1:8080", "nocode 主程序地址")
+	serverURL := flag.String("server", "http://127.0.0.1:8765", "nocode 主程序地址")
 	flag.Parse()
 
 	petApp := NewPetApp(*serverURL)
