@@ -249,7 +249,7 @@ const petHTMLTemplate = `<!doctype html>
       gap: 6px;
       pointer-events: auto;
       cursor: grab;
-      --wails-draggable: drag;
+      --wails-draggable: no-drag;
     }
     .bubble-stack.collapsed {
       display: none;
@@ -335,7 +335,7 @@ const petHTMLTemplate = `<!doctype html>
       background: transparent !important;
       background-color: transparent !important;
       cursor: pointer;
-      --wails-draggable: drag;
+      --wails-draggable: no-drag;
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
@@ -447,15 +447,6 @@ const petHTMLTemplate = `<!doctype html>
         }
       };
       check();
-    }
-    function invokeNativeDrag() {
-      if (window._wails && typeof window._wails.invoke === "function") {
-        try {
-          window._wails.invoke("wails:drag");
-          return true;
-        } catch (_) {}
-      }
-      return false;
     }
     function cleanStatus(value) {
       return ["idle", "attention", "thinking", "working", "error"].includes(value) ? value : "idle";
@@ -678,7 +669,6 @@ const petHTMLTemplate = `<!doctype html>
         windowY: 0,
         ready: false,
         moved: false,
-        nativeDragStarted: false,
       };
       root.classList.add("dragging");
       if (input === "pointer") {
@@ -722,9 +712,6 @@ const petHTMLTemplate = `<!doctype html>
       }
       if (!dragState.moved) return;
       setWalkingPose(dragState.totalX, dragState.totalY);
-      if (!dragState.nativeDragStarted) {
-        dragState.nativeDragStarted = invokeNativeDrag();
-      }
       if (!tracedFirstMove) {
         tracedFirstMove = true;
         traceInteraction("drag-first-move", {
@@ -734,7 +721,6 @@ const petHTMLTemplate = `<!doctype html>
           totalY: dragState.totalY,
           input: dragState.input,
           ready: dragState.ready,
-          nativeDrag: dragState.nativeDragStarted,
         });
       }
       if (dragState.ready) {

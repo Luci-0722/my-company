@@ -81,8 +81,7 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`main.PetApp.WindowPosition`,
 		`main.PetApp.MoveWindowTo`,
 		`move-window-confirmed`,
-		`--wails-draggable: drag`,
-		`wails:drag`,
+		`--wails-draggable: no-drag`,
 		`walking-e`,
 		`walking-w`,
 		`walking-n`,
@@ -96,7 +95,10 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		t.Fatal("桌宠不能用简单 onclick 打开主界面，否则会和拖拽冲突")
 	}
 	if strings.Contains(html, `wails.Call.PetApp.MoveBy`) {
-		t.Fatal("桌宠移动应使用 Wails 原生窗口拖拽，不应再调用 MoveBy")
+		t.Fatal("桌宠移动应使用 MoveWindowTo 自定义窗口移动，不应再调用 MoveBy")
+	}
+	if strings.Contains(html, `--wails-draggable: drag`) || strings.Contains(html, `wails:drag`) {
+		t.Fatal("桌宠不应再启用 Wails 原生拖拽，避免 runtime 抢占自定义窗口移动事件")
 	}
 }
 
