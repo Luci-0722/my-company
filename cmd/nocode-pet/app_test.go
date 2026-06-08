@@ -42,10 +42,13 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
 	}
-	for _, required := range []string{`id="bubbleStack"`, `class="bubble-toggle"`, `overviewBubbles`, `headline`, `summary`, `slice(0, 3)`} {
+	for _, required := range []string{`id="bubbleStack"`, `overviewBubbles`, `headline`, `summary`, `slice(0, 3)`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
+	}
+	if strings.Contains(html, `id="bubbleToggle"`) || strings.Contains(html, `class="bubble-toggle"`) {
+		t.Fatal("桌宠不应显示额外的圆形箭头按钮")
 	}
 	if !strings.Contains(html, `/wails/runtime.js`) {
 		t.Fatal("桌宠页面应显式加载 Wails runtime")
@@ -106,8 +109,11 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 
 func TestPetWindowSizedForBubblesAndCharacter(t *testing.T) {
 	options := petWindowOptions(10, 20, "http://127.0.0.1:8765")
-	if options.Width < 520 || options.Height < 560 {
+	if options.Width < 500 || options.Height < 360 {
 		t.Fatalf("桌宠窗口尺寸不足以展示气泡和人物：%dx%d", options.Width, options.Height)
+	}
+	if options.Height > 420 {
+		t.Fatalf("桌宠窗口不应占据过高的透明鼠标区域：%d", options.Height)
 	}
 	if options.BackgroundColour.Alpha != 0 {
 		t.Fatal("桌宠窗口背景应保持透明")

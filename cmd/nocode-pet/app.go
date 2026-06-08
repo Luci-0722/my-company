@@ -196,8 +196,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet-root {
       position: relative;
-      width: 560px;
-      height: 620px;
+      width: 540px;
+      height: 390px;
       background: transparent !important;
       pointer-events: none;
     }
@@ -205,23 +205,24 @@ const petHTMLTemplate = `<!doctype html>
       position: absolute;
       left: 12px;
       top: 12px;
-      width: 520px;
-      max-height: 392px;
+      width: 500px;
+      max-height: 132px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       pointer-events: auto;
+      cursor: grab;
     }
     .bubble-stack.collapsed {
       display: none;
     }
     .bubble {
       position: relative;
-      min-height: 74px;
-      padding: 13px 50px 13px 22px;
+      min-height: 70px;
+      padding: 12px 48px 12px 20px;
       box-sizing: border-box;
       border: 1px solid rgba(215, 218, 224, .92);
-      border-radius: 26px;
+      border-radius: 24px;
       background: rgba(255, 255, 255, .96);
       color: #20242d;
       box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
@@ -230,22 +231,22 @@ const petHTMLTemplate = `<!doctype html>
     .bubble-title {
       display: block;
       margin: 0 0 5px;
-      max-width: 440px;
+      max-width: 420px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 24px;
+      font-size: 22px;
       line-height: 1.18;
       font-weight: 850;
     }
     .bubble-content {
       display: -webkit-box;
       margin: 0;
-      max-width: 442px;
+      max-width: 422px;
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
-      font-size: 23px;
+      font-size: 21px;
       line-height: 1.18;
       font-weight: 650;
     }
@@ -281,25 +282,9 @@ const petHTMLTemplate = `<!doctype html>
     .bubble.has-close {
       padding-left: 52px;
     }
-    .bubble-toggle {
-      position: absolute;
-      right: 6px;
-      bottom: 180px;
-      width: 54px;
-      height: 54px;
-      border: 0;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, .96);
-      color: #6f7680;
-      box-shadow: 0 8px 20px rgba(18, 24, 38, .14);
-      font-size: 34px;
-      line-height: 44px;
-      cursor: pointer;
-      pointer-events: auto;
-    }
     .pet {
       position: absolute;
-      right: 28px;
+      right: 22px;
       bottom: 12px;
       width: 220px;
       height: 260px;
@@ -352,7 +337,6 @@ const petHTMLTemplate = `<!doctype html>
 <body>
   <main id="root" class="pet-root idle">
     <section class="bubble-stack" id="bubbleStack" aria-label="桌宠提醒"></section>
-    <button class="bubble-toggle" id="bubbleToggle" type="button" aria-label="收起提醒">⌄</button>
     <div class="pet" id="pet" role="button" aria-label="打开董事长办公室" title="左键打开，右键关闭">
       <img id="petImage" alt="" />
     </div>
@@ -361,7 +345,6 @@ const petHTMLTemplate = `<!doctype html>
     const serverURL = "{{SERVER_URL}}";
     const root = document.getElementById("root");
     const bubbleStack = document.getElementById("bubbleStack");
-    const bubbleToggle = document.getElementById("bubbleToggle");
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     let overview = null;
@@ -370,7 +353,6 @@ const petHTMLTemplate = `<!doctype html>
     let dragState = null;
     let suppressNextClick = false;
     let tracedFirstMove = false;
-    let bubblesCollapsed = false;
     const hiddenBubbleIds = new Set();
     const walkingPoses = {
       e: "walking-e",
@@ -419,10 +401,7 @@ const petHTMLTemplate = `<!doctype html>
     function renderBubbles(next) {
       const items = overviewBubbles(next).filter((item) => !hiddenBubbleIds.has(item.id));
       bubbleStack.innerHTML = "";
-      bubbleStack.classList.toggle("collapsed", bubblesCollapsed || items.length === 0);
-      bubbleToggle.hidden = items.length === 0;
-      bubbleToggle.textContent = bubblesCollapsed ? "⌃" : "⌄";
-      bubbleToggle.setAttribute("aria-label", bubblesCollapsed ? "展开提醒" : "收起提醒");
+      bubbleStack.classList.toggle("collapsed", items.length === 0);
       for (const item of items) {
         const card = document.createElement("article");
         card.className = "bubble " + item.status + (item.closable ? " has-close" : "");
@@ -449,7 +428,14 @@ const petHTMLTemplate = `<!doctype html>
         status.className = "bubble-status";
         status.setAttribute("aria-hidden", "true");
         card.append(title, content, status);
-        card.addEventListener("click", openMain);
+        card.addEventListener("click", (event) => {
+          event.preventDefault();
+          if (suppressNextClick) {
+            suppressNextClick = false;
+            return;
+          }
+          openMain();
+        });
         bubbleStack.appendChild(card);
       }
     }
@@ -542,7 +528,7 @@ const petHTMLTemplate = `<!doctype html>
       suppressNextClick = dragState.moved;
       traceInteraction("drag-end", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
       try {
-        pet.releasePointerCapture(dragState.pointerId);
+        dragState.handle.releasePointerCapture(dragState.pointerId);
       } catch (_) {}
       dragState = null;
       root.classList.remove("dragging");
@@ -550,7 +536,7 @@ const petHTMLTemplate = `<!doctype html>
         setCharacterPose("standing");
       }
     }
-    pet.addEventListener("pointerdown", (event) => {
+    function startDrag(event, handle) {
       if (event.button === 2) {
         event.preventDefault();
         traceInteraction("right-click-close", {});
@@ -558,11 +544,13 @@ const petHTMLTemplate = `<!doctype html>
         return;
       }
       if (event.button !== 0) return;
+      if (event.target && event.target.closest && event.target.closest(".bubble-close")) return;
       event.preventDefault();
       tracedFirstMove = false;
       dragState = {
         active: true,
         pointerId: event.pointerId,
+        handle,
         startX: event.screenX,
         startY: event.screenY,
         lastX: event.screenX,
@@ -576,7 +564,7 @@ const petHTMLTemplate = `<!doctype html>
       };
       root.classList.add("dragging");
       try {
-        pet.setPointerCapture(event.pointerId);
+        handle.setPointerCapture(event.pointerId);
       } catch (_) {}
       traceInteraction("drag-start", { screenX: event.screenX, screenY: event.screenY });
       readWindowPosition().then((position) => {
@@ -591,8 +579,8 @@ const petHTMLTemplate = `<!doctype html>
       }).catch((error) => {
         traceInteraction("drag-position-error", { message: String(error) });
       });
-    });
-    pet.addEventListener("pointermove", (event) => {
+    }
+    function continueDrag(event) {
       if (!dragState || !dragState.active || event.pointerId !== dragState.pointerId) return;
       let deltaX = Math.round(event.screenX - dragState.lastX);
       let deltaY = Math.round(event.screenY - dragState.lastY);
@@ -625,9 +613,15 @@ const petHTMLTemplate = `<!doctype html>
       if (dragState.ready) {
         moveWindowTo(dragState.windowX + dragState.totalX, dragState.windowY + dragState.totalY);
       }
-    });
+    }
+    pet.addEventListener("pointerdown", (event) => startDrag(event, pet));
+    bubbleStack.addEventListener("pointerdown", (event) => startDrag(event, bubbleStack));
+    pet.addEventListener("pointermove", continueDrag);
+    bubbleStack.addEventListener("pointermove", continueDrag);
     pet.addEventListener("pointerup", finishDrag);
+    bubbleStack.addEventListener("pointerup", finishDrag);
     pet.addEventListener("pointercancel", finishDrag);
+    bubbleStack.addEventListener("pointercancel", finishDrag);
     window.addEventListener("blur", () => {
       if (!dragState) return;
       traceInteraction("drag-blur", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
@@ -647,11 +641,6 @@ const petHTMLTemplate = `<!doctype html>
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       closeDesktopPet();
-    });
-    bubbleToggle.addEventListener("click", (event) => {
-      event.preventDefault();
-      bubblesCollapsed = !bubblesCollapsed;
-      renderBubbles(overview || {});
     });
     refresh();
     setInterval(refresh, 5000);
