@@ -346,7 +346,7 @@ const petHTMLTemplate = `<!doctype html>
       </div>
     </section>
     <button class="pet" id="pet" type="button" aria-label="打开董事长办公室">
-      <img id="petImage" alt="董事长助理" />
+      <img id="petImage" alt="" />
       <span class="pet-label" id="petName">助理</span>
     </button>
     <span class="badge" id="badge">!</span>
@@ -389,13 +389,13 @@ const petHTMLTemplate = `<!doctype html>
       badge.textContent = unread > 0 ? String(Math.min(unread, 99)) : "!";
     }
     function setPetImage(appearance, status) {
-      const safeAppearance = String(appearance || "assistant-01").replace(/[^a-zA-Z0-9_-]/g, "") || "assistant-01";
-      const state = ["thinking", "working", "attention"].includes(status) ? status : "idle";
-      const idleSrc = serverURL + "/assets/desktop-pet/" + safeAppearance + "-idle.png";
-      const stateSrc = serverURL + "/assets/desktop-pet/" + safeAppearance + "-" + state + ".png";
+      const safeAppearance = String(appearance || "style-01").replace(/[^a-zA-Z0-9_-]/g, "") || "style-01";
+      const officeAppearance = /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "style-01";
+      const fallbackSrc = serverURL + "/assets/office-sprites/character-style-01-standing.png";
+      const stateSrc = serverURL + "/assets/office-sprites/character-" + officeAppearance + "-standing.png";
       petImage.onerror = () => {
-        if (petImage.src !== idleSrc) {
-          petImage.src = idleSrc;
+        if (petImage.src !== fallbackSrc) {
+          petImage.src = fallbackSrc;
         }
       };
       petImage.src = stateSrc;

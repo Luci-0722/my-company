@@ -298,8 +298,62 @@ func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
 	if !body.Overview.AssistantGenerated || body.Overview.AssistantName != "许清禾" || body.Overview.ConversationID != "company-1" {
 		t.Fatalf("overview = %#v", body.Overview)
 	}
-	if body.Overview.AssistantAppearance != "assistant-01" || body.Overview.Status != "idle" {
+	if body.Overview.AssistantAppearance != "style-02" || body.Overview.Status != "idle" {
 		t.Fatalf("overview = %#v", body.Overview)
+	}
+}
+
+func TestDesktopPetOverviewResolvesOfficeAssistantAppearance(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Assistant = domain.AssistantProfile{
+		AgentID:    "005",
+		Name:       "苏晚",
+		Title:      "董事长助理",
+		Appearance: "assistant-03",
+		Generated:  true,
+	}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "苏晚",
+			Title:      "董事长助理",
+			Appearance: "assistant-03",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{Store: memStore}, permissions.NewInteractiveService())
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/desktop-pet/overview", nil)
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Overview desktopPetOverviewResponse `json:"overview"`
+	}
+	decodeBody(t, response, &body)
+	if body.Overview.AssistantAppearance != "style-04" {
+		t.Fatalf("assistantAppearance = %q, want style-04", body.Overview.AssistantAppearance)
 	}
 }
 

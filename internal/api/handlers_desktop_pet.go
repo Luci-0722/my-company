@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
@@ -22,6 +23,17 @@ const (
 	desktopPetStatusWorking   desktopPetStatus = "working"
 	desktopPetStatusError     desktopPetStatus = "error"
 )
+
+var desktopPetOfficeAppearances = []string{
+	"style-01",
+	"style-02",
+	"style-03",
+	"style-04",
+	"style-05",
+	"style-06",
+	"style-07",
+	"style-08",
+}
 
 type desktopPetOverviewResponse struct {
 	AssistantGenerated  bool             `json:"assistantGenerated"`
@@ -178,7 +190,7 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 		AssistantAgentID:    string(agent.ID),
 		AssistantName:       firstNonEmpty(agent.Name, assistant.Name, "董事长助理"),
 		AssistantTitle:      firstNonEmpty(agent.Title, assistant.Title, "董事长助理"),
-		AssistantAppearance: firstNonEmpty(agent.Appearance, assistant.Appearance, "assistant-01"),
+		AssistantAppearance: desktopPetOfficeAppearance(agent, assistant, 1),
 		ConversationID:      conversation.ID,
 		Status:              desktopPetStatusIdle,
 		Headline:            "暂无待处理事项",
@@ -241,6 +253,21 @@ func findDesktopPetAssistantConversation(ctx context.Context, st store.Store, as
 		}
 	}
 	return domain.Conversation{}, domain.ConversationAgent{}
+}
+
+func desktopPetOfficeAppearance(agent domain.ConversationAgent, assistant domain.AssistantProfile, index int) string {
+	appearance := firstNonEmpty(agent.Appearance, assistant.Appearance)
+	for _, item := range desktopPetOfficeAppearances {
+		if appearance == item {
+			return item
+		}
+	}
+	seed := fmt.Sprintf("%s:%s:%d", firstNonEmpty(string(agent.ID), assistant.AgentID), firstNonEmpty(agent.Name, assistant.Name), index)
+	var hash uint32
+	for _, codeUnit := range utf16.Encode([]rune(seed)) {
+		hash = hash*31 + uint32(codeUnit)
+	}
+	return desktopPetOfficeAppearances[int((hash+uint32(index))%uint32(len(desktopPetOfficeAppearances)))]
 }
 
 func requestBaseURL(r *http.Request) string {
