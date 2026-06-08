@@ -44,6 +44,19 @@ if (characterImageKey(loafingDatum, 0, 'walking-step') !== 'character-style-01-w
   throw new Error('移动扩展帧应优先使用该角色自己的 walking-step 图');
 }
 
+const assistantDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'assistant-1', type: 'executive_assistant', role: 'executive_assistant', appearance: 'style-04' },
+};
+
+if (characterImageKey(assistantDatum, 0, 'standing') !== 'character-assistant-01-standing') {
+  throw new Error('董事长助理必须强制使用 assistant-01 standing 形象');
+}
+
+if (characterImageKey(assistantDatum, 0, 'walking-e') !== 'character-assistant-01-walking-e') {
+  throw new Error('董事长助理移动时必须使用 assistant-01 专用方向图');
+}
+
 const expectedDirections = [
   [0, -1, 'n'],
   [1, 0, 'e'],

@@ -43,6 +43,8 @@ type AssistantProfile struct {
 	Raw             map[string]interface{} `json:"raw,omitempty" yaml:"raw,omitempty"`
 }
 
+const ExecutiveAssistantAppearance = "assistant-01"
+
 // AssistantPersonality 是模型生成并持久化的助理性格档案。
 type AssistantPersonality struct {
 	Summary       string   `json:"summary" yaml:"summary"`
@@ -249,7 +251,7 @@ func DefaultSettings() Settings {
 			},
 			Assistant: AssistantProfile{
 				Title:      "董事长助理",
-				Appearance: "assistant-01",
+				Appearance: ExecutiveAssistantAppearance,
 			},
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},

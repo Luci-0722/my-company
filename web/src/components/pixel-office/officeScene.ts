@@ -196,12 +196,14 @@ export const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
 export const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
 export const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
+export const ASSISTANT_APPEARANCE_ID = 'assistant-01';
 export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
+  { appearance: ASSISTANT_APPEARANCE_ID, directions: OFFICE_DIRECTIONS },
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-03', directions: OFFICE_DIRECTIONS },
@@ -227,6 +229,10 @@ export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap
     `/assets/office-sprites/character-${appearance}-${pose}.png`,
   ])
 )).concat([
+  ...CHARACTER_POSES.map((pose) => [
+    `${ASSISTANT_APPEARANCE_ID}-${pose}`,
+    `/assets/office-sprites/character-${ASSISTANT_APPEARANCE_ID}-${pose}.png`,
+  ]),
   ...CHARACTER_DIRECTIONAL_ASSET_GROUPS.flatMap(({ appearance, directions }) => (
     directions.map((direction) => [
       `${appearance}-walking-${direction}`,
@@ -1083,6 +1089,14 @@ const CHARACTER_VISUAL_TARGET: Record<CharacterBasePose, CharacterVisualMetric> 
 
 // 这些数值来自各 PNG 的非透明像素边界，用于避免透明画布放大人物点击区。
 const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
+  'assistant-01-standing': { width: 121, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking': { width: 139, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking-e': { width: 178, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking-s': { width: 139, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking-w': { width: 178, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking-n': { width: 137, top: 43, height: 413, bottom: 456 },
+  'assistant-01-walking-step': { width: 139, top: 43, height: 413, bottom: 456 },
+  'assistant-01-scolded': { width: 131, top: 43, height: 413, bottom: 456 },
   'style-01-standing': { width: 169, top: 43, height: 413, bottom: 456 },
   'style-02-standing': { width: 170, top: 52, height: 405, bottom: 457 },
   'style-03-standing': { width: 154, top: 51, height: 400, bottom: 451 },

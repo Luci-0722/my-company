@@ -11,7 +11,10 @@ export const AGENT_APPEARANCES = [
   'style-08',
 ] as const;
 
+export const EXECUTIVE_ASSISTANT_APPEARANCE = 'assistant-01';
+
 export function agentOfficeAppearance(agent: ConversationAgent, index: number) {
+  if (agent.role === 'executive_assistant' || agent.type === 'executive_assistant') return EXECUTIVE_ASSISTANT_APPEARANCE;
   if (agent.appearance && (AGENT_APPEARANCES as readonly string[]).includes(agent.appearance)) return agent.appearance;
   const seed = `${agent.id}:${agent.name}:${index}`;
   let hash = 0;

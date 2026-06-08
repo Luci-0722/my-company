@@ -66,9 +66,7 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 		req.Owner.Appearance = "style-01"
 	}
 	req.Assistant.Title = "董事长助理"
-	if req.Assistant.Appearance == "" {
-		req.Assistant.Appearance = "assistant-01"
-	}
+	req.Assistant.Appearance = domain.ExecutiveAssistantAppearance
 	if req.Owner.Name != "" {
 		req.Owner.Locked = true
 	}
@@ -122,9 +120,7 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 	profile.Title = "董事长助理"
 	profile.Enabled = true
 	profile.Generated = true
-	if strings.TrimSpace(profile.Appearance) == "" {
-		profile.Appearance = "assistant-01"
-	}
+	profile.Appearance = domain.ExecutiveAssistantAppearance
 	settings, err = s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		if settings.Company.Assistant.Generated {
 			return settings, nil
@@ -756,7 +752,7 @@ func assistantProfileUserPrompt(owner domain.OwnerProfile) string {
 	if ownerTitle == "" {
 		ownerTitle = "董事长"
 	}
-	return fmt.Sprintf("董事长称呼：%s\n董事长职位：%s\n请生成一位全新的董事长助理。appearance 使用简短稳定 ID，例如 assistant-01。", ownerName, ownerTitle)
+	return fmt.Sprintf("董事长称呼：%s\n董事长职位：%s\n请生成一位全新的董事长助理。appearance 必须使用 %s。", ownerName, ownerTitle, domain.ExecutiveAssistantAppearance)
 }
 
 func parseAssistantProfileJSON(text string) (domain.AssistantProfile, error) {
@@ -782,7 +778,7 @@ func fallbackAssistantProfile() domain.AssistantProfile {
 		Name:       "林知夏",
 		Title:      "董事长助理",
 		Age:        27,
-		Appearance: "assistant-01",
+		Appearance: domain.ExecutiveAssistantAppearance,
 		Personality: domain.AssistantPersonality{
 			Summary:       "冷静专业，偶尔用轻微吐槽提醒董事长别拖延。",
 			Traits:        []string{"细致", "克制", "可靠"},

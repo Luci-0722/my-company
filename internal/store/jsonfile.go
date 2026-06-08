@@ -129,6 +129,7 @@ func (s *JSONFileStore) CreateConversation(ctx context.Context, conversation dom
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	conversation = normalizeConversation(conversation)
 	s.state.Conversations[conversation.ID] = conversation
 	return s.saveConversationLocked(conversation.ID)
 }
@@ -144,7 +145,7 @@ func (s *JSONFileStore) GetConversation(ctx context.Context, id domain.ID) (doma
 	if !ok {
 		return domain.Conversation{}, ErrNotFound
 	}
-	return conversation, nil
+	return normalizeConversation(conversation), nil
 }
 
 // ListConversations 返回所有会话。
@@ -156,7 +157,7 @@ func (s *JSONFileStore) ListConversations(ctx context.Context) ([]domain.Convers
 	defer s.mu.RUnlock()
 	conversations := make([]domain.Conversation, 0, len(s.state.Conversations))
 	for _, conversation := range s.state.Conversations {
-		conversations = append(conversations, conversation)
+		conversations = append(conversations, normalizeConversation(conversation))
 	}
 	return conversations, nil
 }
@@ -172,6 +173,7 @@ func (s *JSONFileStore) UpdateConversation(ctx context.Context, conversation dom
 	if !ok {
 		return ErrNotFound
 	}
+	conversation = normalizeConversation(conversation)
 	s.state.Conversations[conversation.ID] = conversation
 	if err := s.saveConversationLocked(conversation.ID); err != nil {
 		return err
@@ -198,6 +200,7 @@ func (s *JSONFileStore) UpdateConversationParticipants(ctx context.Context, conv
 	if err != nil {
 		return err
 	}
+	updated = normalizeConversation(updated)
 	s.state.Conversations[conversationID] = updated
 	if err := s.saveConversationLocked(conversationID); err != nil {
 		return err
@@ -609,7 +612,13 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 	if conversation.ID == "" {
 		return nil
 	}
-	s.state.Conversations[conversation.ID] = conversation
+	normalized := normalizeConversation(conversation)
+	s.state.Conversations[conversation.ID] = normalized
+	if !reflect.DeepEqual(conversation, normalized) {
+		if err := writeJSON(filepath.Join(dir, conversationFile), normalized); err != nil {
+			return err
+		}
+	}
 
 	var messages []domain.Message
 	if err := readOptionalJSON(filepath.Join(dir, messagesFile), &messages); err != nil {
@@ -809,9 +818,7 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if strings.TrimSpace(settings.Company.Assistant.Title) == "" {
 		settings.Company.Assistant.Title = defaults.Company.Assistant.Title
 	}
-	if strings.TrimSpace(settings.Company.Assistant.Appearance) == "" {
-		settings.Company.Assistant.Appearance = defaults.Company.Assistant.Appearance
-	}
+	settings.Company.Assistant.Appearance = domain.ExecutiveAssistantAppearance
 	if settings.Proxy.NoProxy == nil {
 		settings.Proxy.NoProxy = []string{}
 	}
@@ -836,6 +843,17 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 		settings.Teams.DefaultTeamID = firstVisibleEnabledTeamID(settings.Teams.Items)
 	}
 	return settings
+}
+
+func normalizeConversation(conversation domain.Conversation) domain.Conversation {
+	for index, participant := range conversation.Participants {
+		if participant.Role == domain.EmployeeRoleExecutiveAssistant ||
+			participant.Type == "executive_assistant" ||
+			participant.Title == "董事长助理" {
+			conversation.Participants[index].Appearance = domain.ExecutiveAssistantAppearance
+		}
+	}
+	return conversation
 }
 
 func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {

@@ -195,6 +195,9 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if !body.Settings.Assistant.Generated || body.Settings.Assistant.Name != "许清禾" || body.Settings.Assistant.Title != "董事长助理" {
 		t.Fatalf("assistant = %#v", body.Settings.Assistant)
 	}
+	if body.Settings.Assistant.Appearance != domain.ExecutiveAssistantAppearance {
+		t.Fatalf("assistant appearance = %q", body.Settings.Assistant.Appearance)
+	}
 	if body.Conversation.Kind != domain.ConversationKindCompany || len(body.Conversation.Participants) != 1 {
 		t.Fatalf("conversation = %#v", body.Conversation)
 	}
@@ -204,6 +207,9 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	assistant := body.Conversation.Participants[0]
 	if assistant.Type != "005" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
+	}
+	if assistant.Appearance != domain.ExecutiveAssistantAppearance {
+		t.Fatalf("assistant participant appearance = %q", assistant.Appearance)
 	}
 	if body.Conversation.Team.ID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
 		t.Fatalf("conversation team = %#v", body.Conversation.Team)
@@ -298,7 +304,7 @@ func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
 	if !body.Overview.AssistantGenerated || body.Overview.AssistantName != "许清禾" || body.Overview.ConversationID != "company-1" {
 		t.Fatalf("overview = %#v", body.Overview)
 	}
-	if body.Overview.AssistantAppearance != "style-02" || body.Overview.Status != "idle" {
+	if body.Overview.AssistantAppearance != domain.ExecutiveAssistantAppearance || body.Overview.Status != "idle" {
 		t.Fatalf("overview = %#v", body.Overview)
 	}
 	if len(body.Overview.Bubbles) != 0 {
@@ -355,8 +361,8 @@ func TestDesktopPetOverviewResolvesOfficeAssistantAppearance(t *testing.T) {
 		Overview desktopPetOverviewResponse `json:"overview"`
 	}
 	decodeBody(t, response, &body)
-	if body.Overview.AssistantAppearance != "style-04" {
-		t.Fatalf("assistantAppearance = %q, want style-04", body.Overview.AssistantAppearance)
+	if body.Overview.AssistantAppearance != domain.ExecutiveAssistantAppearance {
+		t.Fatalf("assistantAppearance = %q, want %s", body.Overview.AssistantAppearance, domain.ExecutiveAssistantAppearance)
 	}
 }
 

@@ -158,6 +158,7 @@ func (s *MemoryStore) CreateConversation(ctx context.Context, conversation domai
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	conversation = normalizeConversation(conversation)
 	s.conversations[conversation.ID] = conversation
 	return nil
 }
@@ -173,7 +174,7 @@ func (s *MemoryStore) GetConversation(ctx context.Context, id domain.ID) (domain
 	if !ok {
 		return domain.Conversation{}, ErrNotFound
 	}
-	return conversation, nil
+	return normalizeConversation(conversation), nil
 }
 
 // ListConversations 返回所有会话。
@@ -185,7 +186,7 @@ func (s *MemoryStore) ListConversations(ctx context.Context) ([]domain.Conversat
 	defer s.mu.RUnlock()
 	conversations := make([]domain.Conversation, 0, len(s.conversations))
 	for _, conversation := range s.conversations {
-		conversations = append(conversations, conversation)
+		conversations = append(conversations, normalizeConversation(conversation))
 	}
 	return conversations, nil
 }
@@ -200,6 +201,7 @@ func (s *MemoryStore) UpdateConversation(ctx context.Context, conversation domai
 	if _, ok := s.conversations[conversation.ID]; !ok {
 		return ErrNotFound
 	}
+	conversation = normalizeConversation(conversation)
 	s.conversations[conversation.ID] = conversation
 	return nil
 }
@@ -219,6 +221,7 @@ func (s *MemoryStore) UpdateConversationParticipants(ctx context.Context, conver
 	if err != nil {
 		return err
 	}
+	updated = normalizeConversation(updated)
 	s.conversations[conversationID] = updated
 	return nil
 }

@@ -633,7 +633,7 @@ const petHTMLTemplate = `<!doctype html>
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     let overview = null;
-    let currentAppearance = "style-01";
+    let currentAppearance = "assistant-01";
     let currentPose = "standing";
     let dragState = null;
     let suppressNextClick = false;
@@ -747,7 +747,7 @@ const petHTMLTemplate = `<!doctype html>
       overview = next;
       const status = cleanStatus(next.status);
       root.className = rootClass(status);
-      currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "style-01");
+      currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "assistant-01");
       renderBubbles(next);
       if (!dragState || !dragState.active) {
         setCharacterPose("standing");
@@ -890,15 +890,15 @@ const petHTMLTemplate = `<!doctype html>
       }
     }
     function resolveOfficeAppearance(appearance) {
-      const safeAppearance = String(appearance || "style-01").replace(/[^a-zA-Z0-9_-]/g, "") || "style-01";
-      return /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "style-01";
+      const safeAppearance = String(appearance || "assistant-01").replace(/[^a-zA-Z0-9_-]/g, "") || "assistant-01";
+      return safeAppearance === "assistant-01" || /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "assistant-01";
     }
     function characterSrc(appearance, pose) {
       return serverURL + "/assets/office-sprites/character-" + appearance + "-" + pose + ".png";
     }
     function setCharacterPose(pose) {
       currentPose = pose;
-      const fallbackSrc = serverURL + "/assets/office-sprites/character-style-01-standing.png";
+      const fallbackSrc = serverURL + "/assets/office-sprites/character-assistant-01-standing.png";
       const stateSrc = characterSrc(currentAppearance, pose);
       petImage.onerror = () => {
         if (petImage.src !== fallbackSrc) {

@@ -275,6 +275,7 @@ func (s *SQLiteStore) CreateConversation(ctx context.Context, conversation domai
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	conversation = normalizeConversation(conversation)
 	value, err := marshalJSON(conversation)
 	if err != nil {
 		return err
@@ -296,7 +297,7 @@ func (s *SQLiteStore) GetConversation(ctx context.Context, id domain.ID) (domain
 	if err := json.Unmarshal([]byte(value), &conversation); err != nil {
 		return domain.Conversation{}, err
 	}
-	return conversation, nil
+	return normalizeConversation(conversation), nil
 }
 
 func (s *SQLiteStore) ListConversations(ctx context.Context) ([]domain.Conversation, error) {
@@ -318,7 +319,7 @@ func (s *SQLiteStore) ListConversations(ctx context.Context) ([]domain.Conversat
 		if err := json.Unmarshal([]byte(value), &conversation); err != nil {
 			return nil, err
 		}
-		conversations = append(conversations, conversation)
+		conversations = append(conversations, normalizeConversation(conversation))
 	}
 	return conversations, rows.Err()
 }
@@ -327,6 +328,7 @@ func (s *SQLiteStore) UpdateConversation(ctx context.Context, conversation domai
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	conversation = normalizeConversation(conversation)
 	value, err := marshalJSON(conversation)
 	if err != nil {
 		return err
@@ -359,6 +361,7 @@ func (s *SQLiteStore) UpdateConversationParticipants(ctx context.Context, conver
 	if err != nil {
 		return err
 	}
+	updated = normalizeConversation(updated)
 	updatedValue, err := marshalJSON(updated)
 	if err != nil {
 		return err
