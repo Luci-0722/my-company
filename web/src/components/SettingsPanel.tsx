@@ -2143,9 +2143,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           </div>
                         )}
 
-                        <p className="field-hint">
-                          向量维度填 0 表示使用模型默认输出维度。切换 Provider、Base URL、模型或维度后，会使用新的向量缓存身份；旧缓存不会被误复用。
-                        </p>
                       </div>
                     </div>
                   </>
