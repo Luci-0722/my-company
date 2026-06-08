@@ -527,6 +527,10 @@ export function latestAgentThinking(items: TimelineItem[], agentId: string) {
 }
 
 export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
+  return latestAgentSpeechEvent(items, agentId).text;
+}
+
+export function latestAgentSpeechEvent(items: TimelineItem[], agentId: string) {
   const userKeys = recentUserMessageKeys(items, agentId);
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
@@ -536,8 +540,12 @@ export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
     && !item.showingThinking
     && !userKeys.has(bubbleTextKey(item.content))
   ));
-  if (!latest || latest.kind !== 'message') return '';
-  return compactText(latest.content || '', 132);
+  if (!latest || latest.kind !== 'message') return { text: '', key: '' };
+  const text = bubbleTextKey(latest.content || '');
+  return {
+    text,
+    key: `${latest.id}:${text.length}:${text}`,
+  };
 }
 
 export function latestUserSpeech(items: TimelineItem[]) {
@@ -936,7 +944,7 @@ export function buildAgentData(
           ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
           : idleMood;
     const latestThought = isUserAgent ? { text: '', key: '' } : latestAgentThought(agentSourceItems, agent.id);
-    const latestUserSpeechValue = isUserAgent ? latestUserSpeechEvent(agentSourceItems) : { text: latestAgentSpeech(agentSourceItems, agent.id), key: '' };
+    const latestSpeech = isUserAgent ? latestUserSpeechEvent(agentSourceItems) : latestAgentSpeechEvent(agentSourceItems, agent.id);
     return {
       agent,
       officeKind: datumOfficeKind,
@@ -945,8 +953,8 @@ export function buildAgentData(
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
       thinking: latestThought.text,
       thinkingKey: latestThought.key,
-      speech: latestUserSpeechValue.text,
-      speechKey: latestUserSpeechValue.key,
+      speech: latestSpeech.text,
+      speechKey: latestSpeech.key,
       activityCount: agentItems.length,
       tokenText,
       mood,
@@ -2441,10 +2449,8 @@ export class OfficeScene extends Phaser.Scene {
   private updateActorThinkingBubble(actor: AgentActor, time: number) {
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
-    const bubbleText = actor.datum.isUser ? actor.datum.speech : actor.datum.thinking;
-    const bubbleKey = actor.datum.isUser
-      ? actor.datum.speechKey || bubbleTextKey(bubbleText)
-      : actor.datum.thinkingKey || bubbleTextKey(bubbleText);
+    const bubbleText = actor.datum.speech;
+    const bubbleKey = actor.datum.speechKey || bubbleTextKey(bubbleText);
     if (!bubbleText || !bubbleKey || bubbleKey === actor.lastThinkingBubbleKey) return;
     if (!shouldShowOfficeBubble(shownOfficeBubbleKeySet, actor.datum.agent.id, bubbleKey)) {
       actor.lastThinkingBubbleKey = bubbleKey;
