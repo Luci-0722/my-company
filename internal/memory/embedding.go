@@ -13,6 +13,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"nocode_go/internal/domain"
 )
 
 const (
@@ -264,6 +266,26 @@ func EnvironmentSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID
 		BaseURL: baseURL,
 		Model:   model,
 	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: model, Dimensions: dimensions}
+}
+
+func SettingsSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string, settings domain.EmbeddingSettings) MemorySearchScorer {
+	if envScorer := EnvironmentSearchScorerWithCache(cache, conversationID, agentID, sourceType); envScorer != nil {
+		return envScorer
+	}
+	apiKey := strings.TrimSpace(settings.APIKey)
+	model := strings.TrimSpace(settings.Model)
+	if apiKey == "" || model == "" {
+		return nil
+	}
+	baseURL := strings.TrimSpace(settings.BaseURL)
+	if baseURL == "" {
+		baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	}
+	return EmbeddingMemorySearchScorer{Client: OpenAICompatibleEmbeddingClient{
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: model, Dimensions: settings.Dimensions}
 }
 
 func memoryEmbeddingContentHash(content string) string {

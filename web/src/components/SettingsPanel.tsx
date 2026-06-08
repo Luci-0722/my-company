@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
+import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
@@ -15,6 +15,21 @@ function editableTeams(settings: TeamSettings) {
 function firstEditableTeamId(settings: TeamSettings) {
   const teams = editableTeams(settings);
   return teams.find((team) => team.id === settings.defaultTeamId)?.id || teams[0]?.id || '';
+}
+
+const DEFAULT_EMBEDDING_PROVIDER = 'dashscope';
+const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
+const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v4';
+
+function embeddingDraftFromSettings(settings?: Partial<EmbeddingSettings>): EmbeddingSettings {
+  return {
+    providerName: settings?.providerName || DEFAULT_EMBEDDING_PROVIDER,
+    baseUrl: settings?.baseUrl || DEFAULT_EMBEDDING_BASE_URL,
+    apiKey: '',
+    model: settings?.model || DEFAULT_EMBEDDING_MODEL,
+    dimensions: settings?.dimensions || 0,
+    apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+  };
 }
 
 type Props = {
@@ -37,16 +52,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [modelConfigTab, setModelConfigTab] = useState<'chat' | 'embedding'>('chat');
   const [defaultProviderName, setDefaultProviderName] = useState('');
   const [defaultModel, setDefaultModel] = useState('');
   const [defaultReasoningEffort, setDefaultReasoningEffort] = useState('');
   const [providerModels, setProviderModels] = useState<string[]>([]);
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
+  const [embedding, setEmbedding] = useState<EmbeddingSettings>(embeddingDraftFromSettings());
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+  const [showEmbeddingApiKey, setShowEmbeddingApiKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingProvider, setDeletingProvider] = useState('');
@@ -122,6 +140,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     providerModels: string[];
     temperature: number;
     maxOutputTokens: number;
+    embedding: EmbeddingSettings;
   }) {
     return JSON.stringify(value);
   }
@@ -140,6 +159,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       providerModels,
       temperature,
       maxOutputTokens,
+      embedding,
     });
   }
 
@@ -249,6 +269,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return providerModels;
     }
     return [...providerModels, modelName];
+  }
+
+  function updateEmbedding(patch: Partial<EmbeddingSettings>) {
+    setEmbedding((current) => ({ ...current, ...patch }));
+  }
+
+  function embeddingForSave(): EmbeddingSettings {
+    return {
+      providerName: embedding.providerName.trim(),
+      baseUrl: embedding.baseUrl.trim(),
+      apiKey: embedding.apiKey.trim(),
+      model: embedding.model.trim(),
+      dimensions: Number.isFinite(embedding.dimensions) && embedding.dimensions > 0 ? Math.floor(embedding.dimensions) : 0,
+      apiKeyConfigured: embedding.apiKeyConfigured || Boolean(embedding.apiKey.trim()),
+    };
   }
 
   function removeLocalProvider(name: string) {
@@ -421,6 +456,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setPersistedProviderNames(nextProviders.map((provider) => provider.name));
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
+        const nextEmbedding = embeddingDraftFromSettings(settings.embedding);
+        setEmbedding(nextEmbedding);
+        setShowEmbeddingApiKey(false);
         setDefaultProviderName(nextDefaultProviderName);
         setDefaultModel(settings.defaultModel);
         setDefaultReasoningEffort(nextDefaultReasoningEffort);
@@ -438,6 +476,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           providerModels: active.models || [],
           temperature: settings.temperature,
           maxOutputTokens: settings.maxOutputTokens,
+          embedding: nextEmbedding,
         });
         selectProvider(active, settings.model);
       })
@@ -574,7 +613,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts, submittedDefaultProviderName, submittedDefaultModel);
       const nextModel = modelForSave(nextProviderDrafts, nextDefaultModel);
       const nextProviderModels = nextProviderDrafts.find((provider) => provider.name === savedProviderName)?.models || providerModels;
-      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens);
+      const nextEmbedding = embeddingForSave();
+      const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens, nextEmbedding);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
@@ -587,6 +627,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setProviderModels(savedProvider.models || []);
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
+      const savedEmbedding = embeddingDraftFromSettings(settings.embedding);
+      setEmbedding(savedEmbedding);
+      setShowEmbeddingApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
       setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
@@ -607,6 +650,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         providerModels: savedProvider.models || [],
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
+        embedding: savedEmbedding,
       });
       onSaved(settings);
       setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
@@ -639,6 +683,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setPersistedProviderNames(nextProviders.map((provider) => provider.name));
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
+      const nextEmbedding = embeddingDraftFromSettings(settings.embedding);
+      setEmbedding(nextEmbedding);
+      setShowEmbeddingApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
       setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
@@ -657,6 +704,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         providerModels: active.models || [],
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
+        embedding: nextEmbedding,
       });
       onSaved(settings);
       setMessage(`已删除 Provider：${name}`);
@@ -1373,245 +1421,343 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'model' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">模型配置</h3>
-                <p className="settings-section-desc">配置全局默认模型，并管理模型 Provider。</p>
+                <p className="settings-section-desc">分别配置对话模型和长期记忆使用的向量化模型。</p>
 
-                <section className="model-default-section" aria-label="全局默认模型">
-                  <div>
-                    <h4>全局默认</h4>
-                    <p>岗位未单独配置模型或思考时使用这里的设置。</p>
-                  </div>
-                  <div className="model-default-controls">
-                    <label className="field">
-                      <span>默认 Provider</span>
-                      <select
-                        name="default_provider"
-                        value={defaultProvider?.name ?? ''}
-                        onChange={(event) => {
-                          const provider = providers.find((item) => item.name === event.target.value);
-                          setDefaultProviderName(event.target.value);
-                          setDefaultModel(defaultModelForProvider(provider));
-                        }}
-                      >
-                        {providers.map((provider) => (
-                          <option key={provider.name} value={provider.name}>{provider.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>默认模型</span>
-                      <select name="default_model" value={defaultModel} onChange={(event) => setDefaultModel(event.target.value)} disabled={defaultProviderModelOptions.length === 0}>
-                        {defaultProviderModelOptions.length === 0 && <option value="">请先添加模型</option>}
-                        {defaultProviderModelOptions.map((option) => (
-                          <option key={option} value={option}>{splitModelName(option).modelName || option}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>默认思考</span>
-                      <select value={defaultReasoningEffort} onChange={(event) => setDefaultReasoningEffort(event.target.value)}>
-                        {AGENT_REASONING_OPTIONS.map((option) => (
-                          <option key={option.value || 'default'} value={option.value}>{option.label}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                </section>
+                <nav className="model-config-tabs" aria-label="模型配置类型">
+                  <button type="button" className={modelConfigTab === 'chat' ? 'active' : ''} onClick={() => setModelConfigTab('chat')}>对话模型</button>
+                  <button type="button" className={modelConfigTab === 'embedding' ? 'active' : ''} onClick={() => setModelConfigTab('embedding')}>向量化模型</button>
+                </nav>
 
-                <h4 className="settings-subsection-title">Provider 管理</h4>
-
-                <div className="provider-settings-layout">
-                  <div className="provider-list">
-                    {providers.map((provider) => {
-                      const isEditingProvider = provider.name === selectedProviderName;
-                      return (
-                        <div className={isEditingProvider ? 'provider-item active' : 'provider-item'} key={provider.name}>
-                          <button
-                            className="provider-select-button"
-                            type="button"
-                            onClick={() => {
-                              if (!isEditingProvider) {
-                                selectProvider(provider, provider.enabled ? model : '');
-                              }
+                {modelConfigTab === 'chat' && (
+                  <>
+                    <section className="model-default-section" aria-label="全局默认模型">
+                      <div>
+                        <h4>全局默认</h4>
+                        <p>岗位未单独配置模型或思考时使用这里的设置。</p>
+                      </div>
+                      <div className="model-default-controls">
+                        <label className="field">
+                          <span>默认 Provider</span>
+                          <select
+                            name="default_provider"
+                            value={defaultProvider?.name ?? ''}
+                            onChange={(event) => {
+                              const provider = providers.find((item) => item.name === event.target.value);
+                              setDefaultProviderName(event.target.value);
+                              setDefaultModel(defaultModelForProvider(provider));
                             }}
                           >
-                            <span>{provider.name}</span>
-                            {provider.name === defaultProvider?.name && <em>默认</em>}
-                          </button>
-                          <button
-                            className="provider-delete-button"
-                            type="button"
-                            onClick={() => removeProvider(provider.name)}
-                            disabled={providers.length <= 1 || deletingProvider !== ''}
-                            aria-label={`删除 Provider ${provider.name}`}
-                            title="删除 Provider"
-                          >
-                            <svg viewBox="0 0 16 16" aria-hidden="true">
-                              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                            </svg>
-                          </button>
-                        </div>
-                      );
-                    })}
-                    <button className="add-provider-button" type="button" onClick={addProvider}>
-                      + 新增 Provider
-                    </button>
-                  </div>
+                            {providers.map((provider) => (
+                              <option key={provider.name} value={provider.name}>{provider.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>默认模型</span>
+                          <select name="default_model" value={defaultModel} onChange={(event) => setDefaultModel(event.target.value)} disabled={defaultProviderModelOptions.length === 0}>
+                            {defaultProviderModelOptions.length === 0 && <option value="">请先添加模型</option>}
+                            {defaultProviderModelOptions.map((option) => (
+                              <option key={option} value={option}>{splitModelName(option).modelName || option}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>默认思考</span>
+                          <select value={defaultReasoningEffort} onChange={(event) => setDefaultReasoningEffort(event.target.value)}>
+                            {AGENT_REASONING_OPTIONS.map((option) => (
+                              <option key={option.value || 'default'} value={option.value}>{option.label}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </section>
 
-                  <div className="provider-editor">
-                    <label className="field">
-                      <span>Provider 名称</span>
-                      <input
-                        name="provider_name"
-                        value={providerName}
-                        onChange={(event) => updateProviderName(event.target.value)}
-                        placeholder="custom"
-                        autoComplete="off"
-                        required
-                      />
-                    </label>
+                    <h4 className="settings-subsection-title">Provider 管理</h4>
 
-                    <label className="field">
-                      <span>Base URL</span>
-                      <input
-                        name="base_url"
-                        value={baseUrl}
-                        onChange={(event) => setBaseUrl(event.target.value)}
-                        placeholder="https://api.openai.com/v1"
-                        autoComplete="url"
-                        required
-                      />
-                    </label>
-
-                    <label className="field">
-                      <span>API Key</span>
-                      <div className="secret-input-wrap">
-                        <input
-                          name="api_key"
-                          value={apiKey}
-                          onChange={(event) => setApiKey(event.target.value)}
-                          placeholder="输入 API Key"
-                          autoComplete="current-password"
-                          type={showApiKey ? 'text' : 'password'}
-                        />
-                        <button
-                          className="secret-toggle-button"
-                          type="button"
-                          onClick={() => setShowApiKey((current) => !current)}
-                          aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                          title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                        >
-                          {showApiKey ? (
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path d="M3 3l18 18" />
-                              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-                              <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
-                              <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
-                            </svg>
-                          ) : (
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </svg>
-                          )}
+                    <div className="provider-settings-layout">
+                      <div className="provider-list">
+                        {providers.map((provider) => {
+                          const isEditingProvider = provider.name === selectedProviderName;
+                          return (
+                            <div className={isEditingProvider ? 'provider-item active' : 'provider-item'} key={provider.name}>
+                              <button
+                                className="provider-select-button"
+                                type="button"
+                                onClick={() => {
+                                  if (!isEditingProvider) {
+                                    selectProvider(provider, provider.enabled ? model : '');
+                                  }
+                                }}
+                              >
+                                <span>{provider.name}</span>
+                                {provider.name === defaultProvider?.name && <em>默认</em>}
+                              </button>
+                              <button
+                                className="provider-delete-button"
+                                type="button"
+                                onClick={() => removeProvider(provider.name)}
+                                disabled={providers.length <= 1 || deletingProvider !== ''}
+                                aria-label={`删除 Provider ${provider.name}`}
+                                title="删除 Provider"
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                </svg>
+                              </button>
+                            </div>
+                          );
+                        })}
+                        <button className="add-provider-button" type="button" onClick={addProvider}>
+                          + 新增 Provider
                         </button>
                       </div>
-                    </label>
 
-                    <div className="settings-row model-picker-row">
-                      <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
-                        {loading ? '拉取中...' : '拉取模型列表'}
-                      </button>
-                      <label className="field model-field">
-                        <span>启用模型</span>
-                        <div className="model-combobox" ref={modelPickerRef}>
+                      <div className="provider-editor">
+                        <label className="field">
+                          <span>Provider 名称</span>
                           <input
-                            name="model"
-                            value={model}
-                            onChange={(event) => setModel(event.target.value)}
-                            onFocus={() => setModelMenuOpen(models.length > 0)}
-                            placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                            name="provider_name"
+                            value={providerName}
+                            onChange={(event) => updateProviderName(event.target.value)}
+                            placeholder="custom"
                             autoComplete="off"
-                            aria-haspopup="listbox"
-                            aria-expanded={modelMenuOpen}
+                            required
+                          />
+                        </label>
+
+                        <label className="field">
+                          <span>Base URL</span>
+                          <input
+                            name="base_url"
+                            value={baseUrl}
+                            onChange={(event) => setBaseUrl(event.target.value)}
+                            placeholder="https://api.openai.com/v1"
+                            autoComplete="url"
+                            required
+                          />
+                        </label>
+
+                        <label className="field">
+                          <span>API Key</span>
+                          <div className="secret-input-wrap">
+                            <input
+                              name="api_key"
+                              value={apiKey}
+                              onChange={(event) => setApiKey(event.target.value)}
+                              placeholder="输入 API Key"
+                              autoComplete="current-password"
+                              type={showApiKey ? 'text' : 'password'}
+                            />
+                            <button
+                              className="secret-toggle-button"
+                              type="button"
+                              onClick={() => setShowApiKey((current) => !current)}
+                              aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                              title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                            >
+                              {showApiKey ? (
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M3 3l18 18" />
+                                  <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                  <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                  <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                                </svg>
+                              ) : (
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              )}
+                            </button>
+                          </div>
+                        </label>
+
+                        <div className="settings-row model-picker-row">
+                          <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
+                            {loading ? '拉取中...' : '拉取模型列表'}
+                          </button>
+                          <label className="field model-field">
+                            <span>启用模型</span>
+                            <div className="model-combobox" ref={modelPickerRef}>
+                              <input
+                                name="model"
+                                value={model}
+                                onChange={(event) => setModel(event.target.value)}
+                                onFocus={() => setModelMenuOpen(models.length > 0)}
+                                placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                                autoComplete="off"
+                                aria-haspopup="listbox"
+                                aria-expanded={modelMenuOpen}
+                              />
+                              <button
+                                className="model-combobox-toggle"
+                                type="button"
+                                onClick={() => setModelMenuOpen((current) => models.length > 0 && !current)}
+                                disabled={models.length === 0}
+                                aria-label="展开模型列表"
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4 6l4 4 4-4" />
+                                </svg>
+                              </button>
+                              {modelMenuOpen && models.length > 0 && (
+                                <div className="model-option-menu" role="listbox">
+                                  {models.map((item) => (
+                                    <button
+                                      className={item.id === model ? 'model-option-item active' : 'model-option-item'}
+                                      type="button"
+                                      key={item.id}
+                                      onClick={() => {
+                                        setModel(item.id);
+                                        setModelMenuOpen(false);
+                                      }}
+                                      role="option"
+                                      aria-selected={item.id === model}
+                                    >
+                                      <strong>{item.id}</strong>
+                                      {item.display_name && item.display_name !== item.id && <span>{item.display_name}</span>}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                          <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
+                            添加模型
+                          </button>
+                        </div>
+
+                        {providerModels.length > 0 && (
+                          <div className="provider-model-list" aria-label="已添加模型">
+                            {providerModels.map((item) => (
+                              <button className="provider-model-chip" type="button" key={item} onClick={() => removeProviderModel(item)} title="移除模型">
+                                <span>{item}</span>
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                </svg>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="settings-row">
+                          <label className="field">
+                            <span>热度</span>
+                            <input
+                              name="temperature"
+                              type="number"
+                              min="0"
+                              max="2"
+                              step="0.1"
+                              value={temperature}
+                              onChange={(event) => setTemperature(Number(event.target.value))}
+                            />
+                          </label>
+                          <label className="field">
+                            <span>Max Output Tokens</span>
+                            <input
+                              name="max_output_tokens"
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={maxOutputTokens}
+                              onChange={(event) => setMaxOutputTokens(Number(event.target.value))}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {modelConfigTab === 'embedding' && (
+                  <section className="model-default-section embedding-settings-section" aria-label="向量化模型">
+                    <div>
+                      <h4>向量化模型</h4>
+                      <p>长期记忆 search、raw message 搜索和语义召回会使用这里的 embedding 配置。</p>
+                    </div>
+                    <div className="embedding-settings-grid">
+                      <label className="field">
+                        <span>向量化 Provider</span>
+                        <input
+                          name="embedding_provider"
+                          value={embedding.providerName}
+                          onChange={(event) => updateEmbedding({ providerName: event.target.value })}
+                          placeholder={DEFAULT_EMBEDDING_PROVIDER}
+                          autoComplete="off"
+                        />
+                      </label>
+                      <label className="field">
+                        <span>向量化 Base URL</span>
+                        <input
+                          name="embedding_base_url"
+                          value={embedding.baseUrl}
+                          onChange={(event) => updateEmbedding({ baseUrl: event.target.value })}
+                          placeholder={DEFAULT_EMBEDDING_BASE_URL}
+                          autoComplete="url"
+                        />
+                      </label>
+                      <label className="field">
+                        <span>向量化 API Key</span>
+                        <div className="secret-input-wrap">
+                          <input
+                            name="embedding_api_key"
+                            value={embedding.apiKey}
+                            onChange={(event) => updateEmbedding({ apiKey: event.target.value })}
+                            placeholder={embedding.apiKeyConfigured ? '已配置，留空则沿用' : '输入向量化 API Key'}
+                            autoComplete="current-password"
+                            type={showEmbeddingApiKey ? 'text' : 'password'}
                           />
                           <button
-                            className="model-combobox-toggle"
+                            className="secret-toggle-button"
                             type="button"
-                            onClick={() => setModelMenuOpen((current) => models.length > 0 && !current)}
-                            disabled={models.length === 0}
-                            aria-label="展开模型列表"
+                            onClick={() => setShowEmbeddingApiKey((current) => !current)}
+                            aria-label={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
+                            title={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
                           >
-                            <svg viewBox="0 0 16 16" aria-hidden="true">
-                              <path d="M4 6l4 4 4-4" />
-                            </svg>
+                            {showEmbeddingApiKey ? (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 3l18 18" />
+                                <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                              </svg>
+                            ) : (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            )}
                           </button>
-                          {modelMenuOpen && models.length > 0 && (
-                            <div className="model-option-menu" role="listbox">
-                              {models.map((item) => (
-                                <button
-                                  className={item.id === model ? 'model-option-item active' : 'model-option-item'}
-                                  type="button"
-                                  key={item.id}
-                                  onClick={() => {
-                                    setModel(item.id);
-                                    setModelMenuOpen(false);
-                                  }}
-                                  role="option"
-                                  aria-selected={item.id === model}
-                                >
-                                  <strong>{item.id}</strong>
-                                  {item.display_name && item.display_name !== item.id && <span>{item.display_name}</span>}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       </label>
-                      <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
-                        添加模型
-                      </button>
-                    </div>
-
-                    {providerModels.length > 0 && (
-                      <div className="provider-model-list" aria-label="已添加模型">
-                        {providerModels.map((item) => (
-                          <button className="provider-model-chip" type="button" key={item} onClick={() => removeProviderModel(item)} title="移除模型">
-                            <span>{item}</span>
-                            <svg viewBox="0 0 16 16" aria-hidden="true">
-                              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                            </svg>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="settings-row">
                       <label className="field">
-                        <span>热度</span>
+                        <span>向量化模型名称</span>
                         <input
-                          name="temperature"
+                          name="embedding_model"
+                          value={embedding.model}
+                          onChange={(event) => updateEmbedding({ model: event.target.value })}
+                          placeholder={DEFAULT_EMBEDDING_MODEL}
+                          autoComplete="off"
+                        />
+                      </label>
+                      <label className="field">
+                        <span>向量维度</span>
+                        <input
+                          name="embedding_dimensions"
                           type="number"
                           min="0"
-                          max="2"
-                          step="0.1"
-                          value={temperature}
-                          onChange={(event) => setTemperature(Number(event.target.value))}
-                        />
-                      </label>
-                      <label className="field">
-                        <span>Max Output Tokens</span>
-                        <input
-                          name="max_output_tokens"
-                          type="number"
-                          min="1"
                           step="1"
-                          value={maxOutputTokens}
-                          onChange={(event) => setMaxOutputTokens(Number(event.target.value))}
+                          value={embedding.dimensions || 0}
+                          onChange={(event) => updateEmbedding({ dimensions: Number(event.target.value) })}
                         />
                       </label>
+                      <p className="field-hint embedding-settings-hint">
+                        维度填 0 表示使用模型默认输出维度。当前运行环境变量仍可显式覆盖这里的配置。
+                      </p>
                     </div>
-                  </div>
-                </div>
+                  </section>
+                )}
 
                 {error && <div className="settings-error">{error}</div>}
                 {message && <div className="settings-message">{message}</div>}

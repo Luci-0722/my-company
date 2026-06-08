@@ -201,6 +201,18 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 		"temperature":            settings.Temperature,
 		"maxOutputTokens":        settings.MaxOutputTokens,
 		"providers":              providerPayloads,
+		"embedding":              embeddingSettingsPayload(settings.Embedding),
+	}
+}
+
+func embeddingSettingsPayload(settings domain.EmbeddingSettings) map[string]any {
+	return map[string]any{
+		"providerName":     settings.ProviderName,
+		"baseUrl":          settings.BaseURL,
+		"apiKey":           settings.APIKey,
+		"model":            settings.Model,
+		"dimensions":       settings.Dimensions,
+		"apiKeyConfigured": settings.APIKeyConfigured || settings.APIKey != "",
 	}
 }
 

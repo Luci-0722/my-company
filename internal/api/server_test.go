@@ -712,6 +712,13 @@ func TestCompatSettingsPersist(t *testing.T) {
 		"model":             "demo-model",
 		"temperature":       0.2,
 		"max_output_tokens": 1234,
+		"embedding": map[string]any{
+			"providerName": "dashscope",
+			"baseUrl":      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+			"apiKey":       "embed-secret",
+			"model":        "text-embedding-v4",
+			"dimensions":   1024,
+		},
 	})
 	if modelResponse.Code != http.StatusOK {
 		t.Fatalf("save model settings status = %d body=%s", modelResponse.Code, modelResponse.Body.String())
@@ -726,10 +733,27 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if got := modelBody.Settings["apiKey"]; got != "secret" {
 		t.Fatalf("apiKey = %v", got)
 	}
+	embedding, ok := modelBody.Settings["embedding"].(map[string]any)
+	if !ok {
+		t.Fatalf("embedding payload = %#v", modelBody.Settings["embedding"])
+	}
+	if embedding["providerName"] != "dashscope" || embedding["baseUrl"] != "https://dashscope.aliyuncs.com/compatible-mode/v1" || embedding["model"] != "text-embedding-v4" {
+		t.Fatalf("embedding payload = %#v", embedding)
+	}
+	if embedding["apiKeyConfigured"] != true {
+		t.Fatalf("embedding api key configured = %#v", embedding["apiKeyConfigured"])
+	}
 	secondModelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
 		"provider_name": "deepseek",
 		"base_url":      "https://api.deepseek.com/chat/completions",
 		"model":         "deepseek-chat",
+		"embedding": map[string]any{
+			"providerName":     "dashscope",
+			"baseUrl":          "https://dashscope.aliyuncs.com/compatible-mode/v1",
+			"apiKeyConfigured": true,
+			"model":            "text-embedding-v4",
+			"dimensions":       1024,
+		},
 	})
 	if secondModelResponse.Code != http.StatusOK {
 		t.Fatalf("save second model settings status = %d body=%s", secondModelResponse.Code, secondModelResponse.Body.String())
@@ -743,6 +767,12 @@ func TestCompatSettingsPersist(t *testing.T) {
 	}
 	if settings.Model.BaseURL != "https://api.deepseek.com/v1" {
 		t.Fatalf("normalized base url = %q", settings.Model.BaseURL)
+	}
+	if settings.Model.Embedding.APIKey != "embed-secret" {
+		t.Fatalf("embedding api key was not preserved")
+	}
+	if settings.Model.Embedding.Model != "text-embedding-v4" || settings.Model.Embedding.Dimensions != 1024 {
+		t.Fatalf("embedding settings = %#v", settings.Model.Embedding)
 	}
 
 	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{

@@ -224,6 +224,46 @@ func TestEnvironmentMemorySearchScorerUsesEvalEmbeddingEnv(t *testing.T) {
 	}
 }
 
+func TestSettingsMemorySearchScorerUsesSavedEmbeddingSettings(t *testing.T) {
+	scorer, ok := memory.SettingsSearchScorerWithCache(nil, "conv-settings", "agent-settings", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{
+		ProviderName: "dashscope",
+		BaseURL:      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+		APIKey:       "settings-key",
+		Model:        "text-embedding-v4",
+		Dimensions:   1024,
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected embedding scorer")
+	}
+	client, ok := scorer.Client.(memory.OpenAICompatibleEmbeddingClient)
+	if !ok {
+		t.Fatalf("expected OpenAI-compatible embedding client")
+	}
+	if client.APIKey != "settings-key" || client.BaseURL != "https://dashscope.aliyuncs.com/compatible-mode/v1" || client.Model != "text-embedding-v4" {
+		t.Fatalf("client = %#v", client)
+	}
+	if scorer.ConversationID != "conv-settings" || scorer.AgentID != "agent-settings" || scorer.Dimensions != 1024 {
+		t.Fatalf("scorer = %#v", scorer)
+	}
+}
+
+func TestSettingsMemorySearchScorerKeepsEnvOverride(t *testing.T) {
+	t.Setenv("NOCODE_MEMORY_EMBEDDING_API_KEY", "env-key")
+	t.Setenv("NOCODE_MEMORY_EMBEDDING_BASE_URL", "https://env.test/v1")
+	t.Setenv("NOCODE_MEMORY_EMBEDDING_MODEL", "env-embedding")
+	scorer, ok := memory.SettingsSearchScorerWithCache(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{
+		APIKey: "settings-key",
+		Model:  "settings-model",
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected embedding scorer")
+	}
+	client := scorer.Client.(memory.OpenAICompatibleEmbeddingClient)
+	if client.APIKey != "env-key" || client.BaseURL != "https://env.test/v1" || client.Model != "env-embedding" {
+		t.Fatalf("client = %#v", client)
+	}
+}
+
 type recordingEmbeddingClient struct {
 	batchSizes []string
 }

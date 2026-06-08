@@ -250,6 +250,15 @@ export type ProviderSettings = {
   enabled: boolean;
 };
 
+export type EmbeddingSettings = {
+  providerName: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  dimensions: number;
+  apiKeyConfigured: boolean;
+};
+
 export type ModelSettings = {
   providerName: string;
   baseUrl: string;
@@ -261,6 +270,7 @@ export type ModelSettings = {
   providers: ProviderSettings[];
   temperature: number;
   maxOutputTokens: number;
+  embedding: EmbeddingSettings;
 };
 
 export type AssistantPersonality = {

@@ -64,6 +64,7 @@ type ModelSettings struct {
 	Temperature            float64            `json:"temperature" yaml:"temperature"`
 	MaxOutputTokens        int                `json:"maxOutputTokens" yaml:"maxOutputTokens"`
 	Providers              []ProviderSettings `json:"providers" yaml:"providers"`
+	Embedding              EmbeddingSettings  `json:"embedding" yaml:"embedding"`
 }
 
 // ProviderSettings 保存一个模型供应商的 UI 配置。
@@ -74,6 +75,16 @@ type ProviderSettings struct {
 	Models           []string `json:"models" yaml:"models"`
 	APIKeyConfigured bool     `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
 	Enabled          bool     `json:"enabled" yaml:"enabled"`
+}
+
+// EmbeddingSettings 保存长期记忆向量化模型配置。
+type EmbeddingSettings struct {
+	ProviderName     string `json:"providerName" yaml:"providerName"`
+	BaseURL          string `json:"baseUrl" yaml:"baseUrl"`
+	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Model            string `json:"model" yaml:"model"`
+	Dimensions       int    `json:"dimensions" yaml:"dimensions"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
 }
 
 // ProxySettings 保存代理配置。

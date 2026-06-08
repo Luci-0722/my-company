@@ -396,6 +396,9 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		if req.MaxOutputTokens != nil {
 			settings.Model.MaxOutputTokens = *req.MaxOutputTokens
 		}
+		if req.Embedding != nil {
+			settings.Model.Embedding = normalizeEmbeddingSettings(*req.Embedding, settings.Model.Embedding)
+		}
 		settings.Model.DefaultReasoningEffort = normalizeReasoningEffort(req.DefaultReasoningEffort)
 		apiKey := strings.TrimSpace(req.APIKey)
 		if apiKey == "" && previousProviderName != providerName {
@@ -545,6 +548,24 @@ func cleanProviderSettings(providers []domain.ProviderSettings) []domain.Provide
 		out = append(out, provider)
 	}
 	return out
+}
+
+func normalizeEmbeddingSettings(next domain.EmbeddingSettings, previous domain.EmbeddingSettings) domain.EmbeddingSettings {
+	next.ProviderName = strings.TrimSpace(next.ProviderName)
+	next.BaseURL = modelcatalog.NormalizeBaseURL(next.BaseURL)
+	next.APIKey = strings.TrimSpace(next.APIKey)
+	next.Model = strings.TrimSpace(next.Model)
+	if next.APIKey == "" && strings.TrimSpace(previous.APIKey) != "" {
+		next.APIKey = previous.APIKey
+	}
+	if next.APIKey == "" && next.APIKeyConfigured {
+		next.APIKey = strings.TrimSpace(previous.APIKey)
+	}
+	next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
+	if next.Dimensions < 0 {
+		next.Dimensions = 0
+	}
+	return next
 }
 
 func splitDefaultModel(value string) (string, string) {

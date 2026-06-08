@@ -125,7 +125,38 @@ func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID str
 
 func memoryRuntimeSearchScorer(rawStore any, conversationID domain.ID, agentID string, sourceType string) memory.MemorySearchScorer {
 	cache, _ := rawStore.(memory.MemoryEmbeddingCache)
-	return memory.EnvironmentSearchScorerWithCache(cache, string(conversationID), agentID, sourceType)
+	return runtimeSettingsMemorySearchScorer{store: rawStore, cache: cache, conversationID: conversationID, agentID: agentID, sourceType: sourceType}
+}
+
+type runtimeSettingsMemorySearchScorer struct {
+	store          any
+	cache          memory.MemoryEmbeddingCache
+	conversationID domain.ID
+	agentID        string
+	sourceType     string
+}
+
+type memorySettingsStore interface {
+	GetSettings(ctx context.Context) (domain.Settings, error)
+}
+
+func (s runtimeSettingsMemorySearchScorer) ScoreMemory(ctx context.Context, query string, documents []memory.MemorySearchDocument) ([]memory.MemorySearchScore, error) {
+	if store, ok := s.store.(memorySettingsStore); ok {
+		settings, err := store.GetSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		scorer := memory.SettingsSearchScorerWithCache(s.cache, string(s.conversationID), s.agentID, s.sourceType, settings.Model.Embedding)
+		if scorer != nil {
+			return scorer.ScoreMemory(ctx, query, documents)
+		}
+		return nil, nil
+	}
+	scorer := memory.EnvironmentSearchScorerWithCache(s.cache, string(s.conversationID), s.agentID, s.sourceType)
+	if scorer == nil {
+		return nil, nil
+	}
+	return scorer.ScoreMemory(ctx, query, documents)
 }
 
 type rawMemoryMessagesTool struct {

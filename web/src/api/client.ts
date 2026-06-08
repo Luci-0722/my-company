@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -532,6 +532,7 @@ export async function saveModelSettings(
   providers: ProviderSettings[],
   temperature?: number,
   maxOutputTokens?: number,
+  embedding?: EmbeddingSettings,
 ): Promise<ModelSettings> {
   const payload = await request<{ settings: ModelSettings }>('/api/settings/model', {
     method: 'PUT',
@@ -547,6 +548,7 @@ export async function saveModelSettings(
       providers,
       temperature,
       max_output_tokens: maxOutputTokens,
+      embedding,
     }),
   });
   return payload.settings;
