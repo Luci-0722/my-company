@@ -265,6 +265,7 @@ export const IDLE_ACTION_MAX_DELAY = 18000;
 export const IDLE_ACTION_DURATION = 3200;
 export const BUBBLE_MIN_DISPLAY_MS = 3800;
 export const BUBBLE_MAX_DISPLAY_MS = 12000;
+export const OFFICE_BUBBLE_CACHE_LIMIT = 360;
 export const EDUCATE_PRESS_WINDOW_MS = 1400;
 export const EDUCATE_PRESS_LIMIT = 3;
 export const EDUCATE_COOLDOWN_MS = 4200;
@@ -463,6 +464,33 @@ export function compactRecentText(value: string, maxLength = 36) {
 
 export function bubbleTextKey(value: string) {
   return value.replace(/\s+/g, ' ').trim();
+}
+
+const shownOfficeBubbleKeySet = new Set<string>();
+const shownOfficeBubbleKeys: string[] = [];
+
+export function officeBubbleCacheKey(agentId: string, bubbleKey: string) {
+  const normalized = bubbleTextKey(bubbleKey);
+  return normalized ? `${agentId}:${normalized}` : '';
+}
+
+export function shouldShowOfficeBubble(cache: Set<string>, agentId: string, bubbleKey: string) {
+  const cacheKey = officeBubbleCacheKey(agentId, bubbleKey);
+  return Boolean(cacheKey) && !cache.has(cacheKey);
+}
+
+export function markOfficeBubbleShown(cache: Set<string>, order: string[], agentId: string, bubbleKey: string, limit = OFFICE_BUBBLE_CACHE_LIMIT) {
+  const cacheKey = officeBubbleCacheKey(agentId, bubbleKey);
+  if (!cacheKey || cache.has(cacheKey)) return false;
+  cache.add(cacheKey);
+  order.push(cacheKey);
+  while (order.length > limit) {
+    const removed = order.shift();
+    if (removed) {
+      cache.delete(removed);
+    }
+  }
+  return true;
 }
 
 function recentUserMessageKeys(items: TimelineItem[], agentId: string) {
@@ -2418,8 +2446,13 @@ export class OfficeScene extends Phaser.Scene {
       ? actor.datum.speechKey || bubbleTextKey(bubbleText)
       : actor.datum.thinkingKey || bubbleTextKey(bubbleText);
     if (!bubbleText || !bubbleKey || bubbleKey === actor.lastThinkingBubbleKey) return;
+    if (!shouldShowOfficeBubble(shownOfficeBubbleKeySet, actor.datum.agent.id, bubbleKey)) {
+      actor.lastThinkingBubbleKey = bubbleKey;
+      return;
+    }
     actor.lastThinkingBubbleKey = bubbleKey;
     actor.lastThinkingBubbleText = bubbleText;
+    markOfficeBubbleShown(shownOfficeBubbleKeySet, shownOfficeBubbleKeys, actor.datum.agent.id, bubbleKey);
     this.showActorSelfTalk(actor, bubbleText, { markSpoken: false });
   }
 

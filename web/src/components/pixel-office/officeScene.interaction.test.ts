@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -119,6 +119,23 @@ const firstUserSpeechEvent = latestUserSpeechEvent([{ id: 'user-1', kind: 'messa
 const secondUserSpeechEvent = latestUserSpeechEvent([{ id: 'user-2', kind: 'message', role: 'user', content: '重复内容', agentId: 'agent-a' }]);
 if (firstUserSpeechEvent.text !== '重复内容' || firstUserSpeechEvent.key === secondUserSpeechEvent.key) {
   throw new Error('董事长连续快速发送相同内容时，也应通过不同消息 key 重新显示气泡');
+}
+
+const officeBubbleCache = new Set<string>();
+const officeBubbleOrder: string[] = [];
+if (!shouldShowOfficeBubble(officeBubbleCache, 'agent-a', 'message-1:12:已经说过')) {
+  throw new Error('未展示过的办公室气泡应允许显示');
+}
+
+markOfficeBubbleShown(officeBubbleCache, officeBubbleOrder, 'agent-a', 'message-1:12:已经说过', 2);
+if (shouldShowOfficeBubble(officeBubbleCache, 'agent-a', 'message-1:12:已经说过')) {
+  throw new Error('同一个员工说过的气泡 key 不应在重新进入办公室时重复显示');
+}
+
+markOfficeBubbleShown(officeBubbleCache, officeBubbleOrder, 'agent-a', 'message-2:12:第二条', 2);
+markOfficeBubbleShown(officeBubbleCache, officeBubbleOrder, 'agent-a', 'message-3:12:第三条', 2);
+if (officeBubbleCache.has(officeBubbleCacheKey('agent-a', 'message-1:12:已经说过')) || !officeBubbleCache.has(officeBubbleCacheKey('agent-a', 'message-3:12:第三条'))) {
+  throw new Error('办公室气泡缓存应按上限淘汰旧 key，避免无限增长');
 }
 
 const dataWithUserBubble = buildAgentData(
