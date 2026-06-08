@@ -22,8 +22,14 @@ func TestPetHTMLRendersOnlyCharacter(t *testing.T) {
 			t.Fatalf("单人物桌宠不应包含界面元素 %s", forbidden)
 		}
 	}
+	if strings.Contains(html, `<button`) {
+		t.Fatal("桌宠人物不应用 button 承载，避免按钮原生白底和焦点边框")
+	}
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
+	}
+	if !strings.Contains(html, `/wails/runtime.js`) {
+		t.Fatal("桌宠页面应显式加载 Wails runtime")
 	}
 	if !strings.Contains(html, "wails.Call.PetApp.Close") {
 		t.Fatal("桌宠应保留关闭能力")
@@ -39,7 +45,8 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`mousedown`,
 		`mousemove`,
 		`mouseup`,
-		`--wails-draggable: drag`,
+		`wails.Window.Position`,
+		`wails.Window.SetPosition`,
 		`walking-e`,
 		`walking-w`,
 		`walking-n`,
@@ -64,8 +71,11 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		`event.button === 2`,
 		`closeDesktopPet();`,
 		`pet.addEventListener("click"`,
+		`suppressNextClick`,
+		`role="button"`,
 		`.pet:focus`,
 		`outline: none`,
+		`appearance: none`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少点击交互或焦点线处理：%s", required)

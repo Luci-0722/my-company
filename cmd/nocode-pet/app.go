@@ -100,6 +100,7 @@ const petHTMLTemplate = `<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>董事长助理桌宠</title>
+  <script type="module" src="/wails/runtime.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -130,9 +131,12 @@ const petHTMLTemplate = `<!doctype html>
       padding: 0;
       border: 0;
       outline: none;
+      appearance: none;
+      -webkit-appearance: none;
       background: transparent !important;
+      background-color: transparent !important;
       cursor: pointer;
-      --wails-draggable: drag;
+      --wails-draggable: no-drag;
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
@@ -142,6 +146,10 @@ const petHTMLTemplate = `<!doctype html>
     .pet:active {
       outline: none;
       box-shadow: none;
+    }
+    .pet::-moz-focus-inner {
+      border: 0;
+      padding: 0;
     }
     .dragging .pet {
       cursor: grabbing;
@@ -164,9 +172,9 @@ const petHTMLTemplate = `<!doctype html>
 </head>
 <body>
   <main id="root" class="pet-root idle">
-    <button class="pet" id="pet" type="button" aria-label="打开董事长办公室" title="左键打开，右键关闭">
+    <div class="pet" id="pet" role="button" aria-label="打开董事长办公室" title="左键打开，右键关闭">
       <img id="petImage" alt="" />
-    </button>
+    </div>
   </main>
   <script>
     const serverURL = "{{SERVER_URL}}";
@@ -177,6 +185,7 @@ const petHTMLTemplate = `<!doctype html>
     let currentAppearance = "style-01";
     let currentPose = "standing";
     let dragState = null;
+    let suppressNextClick = false;
     const walkingPoses = {
       e: "walking-e",
       w: "walking-w",
@@ -249,8 +258,20 @@ const petHTMLTemplate = `<!doctype html>
         window.close();
       }
     }
-    function finishDrag(event) {
+    async function readWindowPosition() {
+      if (!window.wails || !wails.Window || !wails.Window.Position) {
+        throw new Error("窗口运行时未就绪");
+      }
+      const position = await wails.Window.Position();
+      return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+    }
+    function moveWindowTo(x, y) {
+      if (!window.wails || !wails.Window || !wails.Window.SetPosition) return;
+      void wails.Window.SetPosition(Math.round(x), Math.round(y)).catch(() => {});
+    }
+    function finishDrag() {
       if (!dragState) return;
+      suppressNextClick = dragState.moved;
       dragState = null;
       root.classList.remove("dragging");
       if (currentPose !== "standing") {
@@ -264,15 +285,25 @@ const petHTMLTemplate = `<!doctype html>
         return;
       }
       if (event.button !== 0) return;
+      event.preventDefault();
       dragState = {
         active: true,
         startX: event.screenX,
         startY: event.screenY,
         lastX: event.screenX,
         lastY: event.screenY,
+        windowX: 0,
+        windowY: 0,
+        ready: false,
         moved: false,
       };
       root.classList.add("dragging");
+      readWindowPosition().then((position) => {
+        if (!dragState) return;
+        dragState.windowX = position.x;
+        dragState.windowY = position.y;
+        dragState.ready = true;
+      }).catch(() => {});
     });
     window.addEventListener("mousemove", (event) => {
       if (!dragState || !dragState.active) return;
@@ -288,6 +319,9 @@ const petHTMLTemplate = `<!doctype html>
       }
       if (!dragState.moved) return;
       setWalkingPose(totalX, totalY);
+      if (dragState.ready) {
+        moveWindowTo(dragState.windowX + totalX, dragState.windowY + totalY);
+      }
     });
     window.addEventListener("mouseup", finishDrag);
     window.addEventListener("blur", () => {
@@ -298,6 +332,10 @@ const petHTMLTemplate = `<!doctype html>
     });
     pet.addEventListener("click", (event) => {
       event.preventDefault();
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
       openMain();
     });
     pet.addEventListener("contextmenu", (event) => {
