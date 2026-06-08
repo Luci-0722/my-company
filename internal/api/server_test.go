@@ -303,6 +303,70 @@ func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
 	}
 }
 
+func TestDesktopPetOverviewReportsWorkingRun(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Assistant = domain.AssistantProfile{
+		AgentID:    "005",
+		Name:       "许清禾",
+		Title:      "董事长助理",
+		Appearance: "assistant-01",
+		Generated:  true,
+	}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "许清禾",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{Store: memStore}, permissions.NewInteractiveService())
+	if err := memStore.CreateRun(context.Background(), domain.Run{
+		ID:             "run-working",
+		ConversationID: "company-1",
+		AgentID:        "assistant-1",
+		Status:         domain.RunRunning,
+		CreatedAt:      now,
+		StartedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/desktop-pet/overview", nil)
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Overview desktopPetOverviewResponse `json:"overview"`
+	}
+	decodeBody(t, response, &body)
+	if body.Overview.Status != "working" || !strings.Contains(body.Overview.Headline, "正在处理") {
+		t.Fatalf("overview = %#v", body.Overview)
+	}
+}
+
 func TestDesktopPetReplyRejectsEmptyText(t *testing.T) {
 	server := newTestServer()
 	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/reply", map[string]any{"text": "  "})

@@ -175,6 +175,11 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 	}
 	if conversation.ID != "" {
 		overview.OpenURL = fmt.Sprintf("%s?conversation=%s", requestBaseURL(r), conversation.ID)
+		if status, headline, summary := s.desktopPetRunStatus(r.Context(), conversation.ID, agent.ID, overview.AssistantName); status != "" {
+			overview.Status = status
+			overview.Headline = headline
+			overview.Summary = summary
+		}
 	}
 	if conversation.ID == "" {
 		overview.Status = desktopPetStatusAttention
@@ -182,6 +187,27 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 		overview.Summary = "还没有找到董事长办公室会话，请回到主界面检查。"
 	}
 	return overview, nil
+}
+
+func (s *Server) desktopPetRunStatus(ctx context.Context, conversationID domain.ID, agentID string, assistantName string) (desktopPetStatus, string, string) {
+	runs, err := s.store.ListRunsByConversation(ctx, conversationID)
+	if err != nil {
+		return "", "", ""
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		run := runs[i]
+		if run.AgentID != agentID || isTerminalRunStatus(run.Status) {
+			continue
+		}
+		name := firstNonEmpty(assistantName, "董事长助理")
+		switch run.Status {
+		case domain.RunWaitingPermission:
+			return desktopPetStatusAttention, name + "正在等待授权", "请打开主界面处理权限确认。"
+		default:
+			return desktopPetStatusWorking, name + "正在处理", "我正在整理董事长办公室的最新回复。"
+		}
+	}
+	return "", "", ""
 }
 
 func findDesktopPetAssistantConversation(ctx context.Context, st store.Store, assistant domain.AssistantProfile) (domain.Conversation, domain.ConversationAgent) {
