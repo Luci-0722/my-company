@@ -26,4 +26,4 @@
 - `POST /api/skill-market/purchase`：采购技能到项目或公司目录。
 - `DELETE /api/skills`：删除公司级或项目级技能。
 
-采购接口会调用 `npx clawhub@latest` 安装技能，但安装路径由 NoCode 后端控制，确保落到 `.nocode/skills` 下，供现有技能发现逻辑直接扫描。
+技能市场后端会实时请求 ClawHub HTTP API，不依赖用户机器安装 `node`、`npm` 或 `npx`。列表和搜索接口读取 ClawHub 当前数据，采购接口会实时下载技能 zip 包，校验压缩包路径安全和根目录 `SKILL.md` 后写入 `.nocode/skills`。所有 ClawHub 请求都会使用应用内“代理设置”中配置的公司网络代理；未配置时再使用系统环境变量代理。

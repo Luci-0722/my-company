@@ -1,25 +1,36 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"nocode_go/internal/domain"
+	"nocode_go/internal/httpclient"
 	"nocode_go/internal/resources"
 )
 
 var (
-	clawhubSkillSlugPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-	clawhubSearchLinePattern = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,127})\s+@(\S+)\s+(.+?)(?:\s+\(([-0-9.]+)\))?$`)
+	clawhubSkillSlugPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	clawhubAPIBaseURL       = "https://clawhub.ai"
+	clawhubHTTPClient       = httpclient.New(domain.ProxySettings{}, 45*time.Second)
+)
+
+const (
+	maxClawhubDownloadBytes = 25 << 20
+	maxClawhubFileBytes     = 10 << 20
+	maxClawhubZipFiles      = 512
 )
 
 type clawhubSkillMarketItem struct {
@@ -98,7 +109,12 @@ func (s *Server) handleSkillMarket(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("query"))
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	items, err := fetchClawhubSkills(ctx, query)
+	client, err := s.clawhubClient(ctx, 45*time.Second)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	items, err := fetchClawhubSkillsWithClient(ctx, client, query)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err)
 		return
@@ -139,9 +155,14 @@ func (s *Server) handlePurchaseSkill(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	output, err := runClawhub(ctx, "--workdir", workdir, "--dir", "skills", "--no-input", "install", slug)
+	client, err := s.clawhubClient(ctx, 90*time.Second)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, fmt.Errorf("从 ClawHub 采购技能失败：%s", summarizeCommandFailure(output, err)))
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	err = installClawhubSkillWithClient(ctx, client, slug, installPath)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, fmt.Errorf("从 ClawHub 采购技能失败：%s", err))
 		return
 	}
 
@@ -151,6 +172,14 @@ func (s *Server) handlePurchaseSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"installed": true, "path": installPath, "skills": skills})
+}
+
+func (s *Server) clawhubClient(ctx context.Context, timeout time.Duration) (*http.Client, error) {
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("读取代理设置失败：%w", err)
+	}
+	return httpclient.New(settings.Proxy, timeout), nil
 }
 
 func validateDeletableSkillDir(skillDir string, source string, workspacePath string) error {
@@ -233,144 +262,273 @@ func skillPurchaseTarget(scope string, workspacePath string, slug string) (strin
 }
 
 func fetchClawhubSkills(ctx context.Context, query string) ([]clawhubSkillMarketItem, error) {
+	return fetchClawhubSkillsWithClient(ctx, clawhubHTTPClient, query)
+}
+
+func fetchClawhubSkillsWithClient(ctx context.Context, client *http.Client, query string) ([]clawhubSkillMarketItem, error) {
 	if query == "" {
-		output, err := runClawhub(ctx, "explore", "--limit", "24", "--sort", "trending", "--json")
-		if err != nil {
-			return nil, fmt.Errorf("读取 ClawHub 技能市场失败：%s", summarizeCommandFailure(output, err))
+		var payload struct {
+			Items []struct {
+				Slug        string `json:"slug"`
+				DisplayName string `json:"displayName"`
+				Summary     string `json:"summary"`
+				Tags        struct {
+					Latest string `json:"latest"`
+				} `json:"tags"`
+				Stats struct {
+					Downloads       int `json:"downloads"`
+					InstallsAllTime int `json:"installsAllTime"`
+					InstallsCurrent int `json:"installsCurrent"`
+					Stars           int `json:"stars"`
+				} `json:"stats"`
+			} `json:"items"`
 		}
-		return parseClawhubExplore(output)
-	}
-
-	output, err := runClawhub(ctx, "search", query, "--limit", "24")
-	if err != nil {
-		return nil, fmt.Errorf("搜索 ClawHub 技能失败：%s", summarizeCommandFailure(output, err))
-	}
-	return parseClawhubSearch(output), nil
-}
-
-func runClawhub(ctx context.Context, args ...string) ([]byte, error) {
-	cmdArgs := append([]string{"clawhub@latest"}, args...)
-	cmd := exec.CommandContext(ctx, "npx", cmdArgs...)
-	cmd.Env = clawhubCommandEnv(os.Environ())
-	var combined bytes.Buffer
-	cmd.Stdout = &combined
-	cmd.Stderr = &combined
-	err := cmd.Run()
-	return combined.Bytes(), err
-}
-
-func clawhubCommandEnv(environ []string) []string {
-	filtered := make([]string, 0, len(environ))
-	for _, item := range environ {
-		if strings.HasPrefix(item, "NODE_TLS_REJECT_UNAUTHORIZED=") {
-			continue
+		if err := clawhubGetJSON(ctx, client, "/api/v1/skills", map[string]string{
+			"limit":             "24",
+			"sort":              "trending",
+			"nonSuspiciousOnly": "true",
+		}, &payload); err != nil {
+			return nil, fmt.Errorf("读取 ClawHub 技能市场失败：%w", err)
 		}
-		filtered = append(filtered, item)
+		items := make([]clawhubSkillMarketItem, 0, len(payload.Items))
+		for _, item := range payload.Items {
+			installs := item.Stats.InstallsCurrent
+			if installs == 0 {
+				installs = item.Stats.InstallsAllTime
+			}
+			items = append(items, clawhubSkillMarketItem{
+				Slug:        item.Slug,
+				DisplayName: item.DisplayName,
+				Summary:     item.Summary,
+				Version:     item.Tags.Latest,
+				Downloads:   item.Stats.Downloads,
+				Installs:    installs,
+				Stars:       item.Stats.Stars,
+				Security:    clawhubSkillSecurity{Status: "unknown"},
+			})
+		}
+		return items, nil
 	}
-	return append(filtered, "NODE_TLS_REJECT_UNAUTHORIZED=0")
-}
 
-func parseClawhubExplore(output []byte) ([]clawhubSkillMarketItem, error) {
-	raw := string(output)
-	start := strings.Index(raw, "{")
-	if start < 0 {
-		return nil, fmt.Errorf("ClawHub 返回内容不完整")
-	}
 	var payload struct {
-		Items []struct {
-			Slug        string `json:"slug"`
-			DisplayName string `json:"displayName"`
-			Summary     string `json:"summary"`
-			Tags        struct {
-				Latest string `json:"latest"`
-			} `json:"tags"`
-			Stats struct {
-				Downloads       int `json:"downloads"`
-				InstallsAllTime int `json:"installsAllTime"`
-				InstallsCurrent int `json:"installsCurrent"`
-				Stars           int `json:"stars"`
-			} `json:"stats"`
-		} `json:"items"`
+		Results []struct {
+			Score       float64 `json:"score"`
+			Slug        string  `json:"slug"`
+			DisplayName string  `json:"displayName"`
+			Summary     string  `json:"summary"`
+			Version     string  `json:"version"`
+			OwnerHandle string  `json:"ownerHandle"`
+		} `json:"results"`
 	}
-	if err := json.Unmarshal([]byte(raw[start:]), &payload); err != nil {
-		return nil, err
+	if err := clawhubGetJSON(ctx, client, "/api/v1/search", map[string]string{
+		"q":                 query,
+		"limit":             "24",
+		"nonSuspiciousOnly": "true",
+	}, &payload); err != nil {
+		return nil, fmt.Errorf("搜索 ClawHub 技能失败：%w", err)
 	}
-	items := make([]clawhubSkillMarketItem, 0, len(payload.Items))
-	for _, item := range payload.Items {
-		installs := item.Stats.InstallsCurrent
-		if installs == 0 {
-			installs = item.Stats.InstallsAllTime
-		}
+	items := make([]clawhubSkillMarketItem, 0, len(payload.Results))
+	for _, item := range payload.Results {
 		items = append(items, clawhubSkillMarketItem{
 			Slug:        item.Slug,
 			DisplayName: item.DisplayName,
 			Summary:     item.Summary,
-			Version:     item.Tags.Latest,
-			Downloads:   item.Stats.Downloads,
-			Installs:    installs,
-			Stars:       item.Stats.Stars,
+			Owner:       item.OwnerHandle,
+			Version:     item.Version,
+			Score:       item.Score,
 			Security:    clawhubSkillSecurity{Status: "unknown"},
 		})
 	}
 	return items, nil
 }
 
-func parseClawhubSearch(output []byte) []clawhubSkillMarketItem {
-	var items []clawhubSkillMarketItem
-	for _, line := range strings.Split(string(output), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "- Searching") {
-			continue
-		}
-		match := clawhubSearchLinePattern.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		score := 0.0
-		if match[4] != "" {
-			score, _ = strconv.ParseFloat(match[4], 64)
-		}
-		items = append(items, clawhubSkillMarketItem{
-			Slug:        match[1],
-			DisplayName: match[3],
-			Summary:     match[3],
-			Owner:       match[2],
-			Score:       score,
-			Security:    clawhubSkillSecurity{Status: "unknown"},
-		})
+func clawhubGetJSON(ctx context.Context, client *http.Client, endpoint string, params map[string]string, out any) error {
+	body, err := clawhubGetBytes(ctx, client, endpoint, params, maxClawhubDownloadBytes)
+	if err != nil {
+		return err
 	}
-	return items
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("ClawHub 返回内容无法解析")
+	}
+	return nil
 }
 
-func summarizeCommandFailure(output []byte, err error) string {
-	message := strings.TrimSpace(string(output))
-	if message == "" {
-		message = err.Error()
+func installClawhubSkill(ctx context.Context, slug string, installPath string) error {
+	return installClawhubSkillWithClient(ctx, clawhubHTTPClient, slug, installPath)
+}
+
+func installClawhubSkillWithClient(ctx context.Context, client *http.Client, slug string, installPath string) error {
+	body, err := clawhubGetBytes(ctx, client, "/api/v1/download", map[string]string{
+		"slug": slug,
+		"tag":  "latest",
+	}, maxClawhubDownloadBytes)
+	if err != nil {
+		return err
 	}
-	lines := strings.FieldsFunc(message, func(r rune) bool { return r == '\n' || r == '\r' })
-	cleaned := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(strings.TrimPrefix(line, "✖"))
-		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
-		if isNodeTLSWarning(line) {
+
+	reader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return fmt.Errorf("ClawHub 下载包不是有效 zip")
+	}
+	if len(reader.File) == 0 || len(reader.File) > maxClawhubZipFiles {
+		return fmt.Errorf("ClawHub 下载包文件数量不正确")
+	}
+
+	parent := filepath.Dir(installPath)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return fmt.Errorf("创建技能目录失败：%w", err)
+	}
+	tmpDir, err := os.MkdirTemp(parent, "."+filepath.Base(installPath)+".tmp-")
+	if err != nil {
+		return fmt.Errorf("创建临时技能目录失败：%w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(tmpDir)
+		}
+	}()
+
+	hasSkillMD := false
+	for _, file := range reader.File {
+		name := strings.TrimSpace(file.Name)
+		if name == "" {
 			continue
 		}
-		if line != "" {
-			cleaned = append(cleaned, line)
+		destination, err := safeClawhubZipDestination(tmpDir, name)
+		if err != nil {
+			return err
+		}
+		if file.FileInfo().IsDir() {
+			if err := os.MkdirAll(destination, 0o755); err != nil {
+				return fmt.Errorf("创建技能子目录失败：%w", err)
+			}
+			continue
+		}
+		if file.UncompressedSize64 > maxClawhubFileBytes {
+			return fmt.Errorf("ClawHub 下载包内文件过大：%s", name)
+		}
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			return fmt.Errorf("创建技能子目录失败：%w", err)
+		}
+		if err := extractClawhubZipFile(file, destination); err != nil {
+			return err
+		}
+		if filepath.ToSlash(name) == "SKILL.md" {
+			hasSkillMD = true
 		}
 	}
-	if len(cleaned) == 0 {
+	if !hasSkillMD {
+		return fmt.Errorf("ClawHub 下载包缺少 SKILL.md")
+	}
+	if err := os.Rename(tmpDir, installPath); err != nil {
+		return fmt.Errorf("写入技能目录失败：%w", err)
+	}
+	committed = true
+	return nil
+}
+
+func clawhubGetBytes(ctx context.Context, client *http.Client, endpoint string, params map[string]string, maxBytes int64) ([]byte, error) {
+	requestURL := clawhubRequestURL(endpoint, params)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("ClawHub 请求地址不正确")
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("无法连接 ClawHub：%w", err)
+	}
+	defer response.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	if readErr != nil {
+		return nil, fmt.Errorf("读取 ClawHub 响应失败")
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, fmt.Errorf("ClawHub 响应过大")
+	}
+	if response.StatusCode == http.StatusTooManyRequests {
+		retryAfter := strings.TrimSpace(response.Header.Get("Retry-After"))
+		if retryAfter != "" {
+			return nil, fmt.Errorf("ClawHub 请求过于频繁，请 %s 秒后重试", retryAfter)
+		}
+		return nil, fmt.Errorf("ClawHub 请求过于频繁，请稍后重试")
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		message := strings.TrimSpace(string(body))
+		if message == "" {
+			message = response.Status
+		}
+		return nil, fmt.Errorf("ClawHub 返回错误：%s", firstLine(message))
+	}
+	return body, nil
+}
+
+func clawhubRequestURL(endpoint string, params map[string]string) string {
+	query := url.Values{}
+	for key, value := range params {
+		query.Set(key, value)
+	}
+	requestURL := strings.TrimRight(clawhubAPIBaseURL, "/") + endpoint
+	if len(query) > 0 {
+		requestURL += "?" + query.Encode()
+	}
+	return requestURL
+}
+
+func safeClawhubZipDestination(root string, name string) (string, error) {
+	normalized := strings.ReplaceAll(filepath.ToSlash(name), "\\", "/")
+	if strings.HasPrefix(normalized, "/") || strings.Contains(normalized, ":") {
+		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+	}
+	for _, segment := range strings.Split(normalized, "/") {
+		if segment == ".." {
+			return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+		}
+	}
+	cleaned := path.Clean(normalized)
+	if cleaned == "." {
+		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+	}
+	destination := filepath.Join(root, filepath.FromSlash(cleaned))
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("技能目录不正确")
+	}
+	absDestination, err := filepath.Abs(destination)
+	if err != nil {
+		return "", fmt.Errorf("技能文件路径不正确")
+	}
+	if !pathInside(absRoot, absDestination) && absRoot != absDestination {
+		return "", fmt.Errorf("ClawHub 下载包包含不安全路径：%s", name)
+	}
+	return destination, nil
+}
+
+func extractClawhubZipFile(file *zip.File, destination string) error {
+	source, err := file.Open()
+	if err != nil {
+		return fmt.Errorf("读取技能文件失败：%w", err)
+	}
+	defer source.Close()
+	mode := file.Mode().Perm()
+	if mode == 0 {
+		mode = 0o644
+	}
+	target, err := os.OpenFile(destination, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return fmt.Errorf("写入技能文件失败：%w", err)
+	}
+	defer target.Close()
+	if _, err := io.Copy(target, io.LimitReader(source, maxClawhubFileBytes+1)); err != nil {
+		return fmt.Errorf("写入技能文件失败：%w", err)
+	}
+	return nil
+}
+
+func firstLine(message string) string {
+	lines := strings.FieldsFunc(message, func(r rune) bool { return r == '\n' || r == '\r' })
+	if len(lines) == 0 {
 		return "请稍后重试"
 	}
-	if len(cleaned) > 3 {
-		cleaned = cleaned[:3]
-	}
-	return strings.Join(cleaned, "；")
-}
-
-func isNodeTLSWarning(line string) bool {
-	normalized := strings.ToLower(line)
-	return strings.Contains(normalized, "node_tls_reject_unauthorized") ||
-		(strings.Contains(normalized, "tls") &&
-			strings.Contains(normalized, "reject unauthorized"))
+	return strings.TrimSpace(lines[0])
 }

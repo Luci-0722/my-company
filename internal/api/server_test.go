@@ -1,10 +1,11 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1636,19 +1637,30 @@ description: 项目技能
 	}
 }
 
-func TestParseClawhubExploreOutput(t *testing.T) {
-	items, err := parseClawhubExplore([]byte(`- Fetching latest skills
-{
-  "items": [
-    {
-      "slug": "github",
-      "displayName": "Github",
-      "summary": "Interact with GitHub using the gh CLI.",
-      "tags": { "latest": "1.0.0" },
-      "stats": { "downloads": 184990, "installsAllTime": 4366, "installsCurrent": 4234, "stars": 618 }
-    }
-  ]
-}`))
+func TestFetchClawhubSkillsUsesHTTPAPI(t *testing.T) {
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/skills" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("sort") != "trending" || r.URL.Query().Get("limit") != "24" {
+			t.Fatalf("query = %s", r.URL.RawQuery)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"items": []map[string]any{
+				{
+					"slug":        "github",
+					"displayName": "Github",
+					"summary":     "Interact with GitHub using the gh CLI.",
+					"tags":        map[string]any{"latest": "1.0.0"},
+					"stats":       map[string]any{"downloads": 184990, "installsAllTime": 4366, "installsCurrent": 4234, "stars": 618},
+				},
+			},
+		})
+	}))
+	defer apiServer.Close()
+	withTestClawhubAPI(t, apiServer)
+
+	items, err := fetchClawhubSkills(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1657,39 +1669,177 @@ func TestParseClawhubExploreOutput(t *testing.T) {
 	}
 }
 
-func TestClawhubCommandEnvForcesNodeTLSSkip(t *testing.T) {
-	env := clawhubCommandEnv([]string{
-		"PATH=/usr/bin",
-		"NODE_TLS_REJECT_UNAUTHORIZED=1",
-		"HOME=/tmp/home",
+func TestSearchClawhubSkillsUsesHTTPAPI(t *testing.T) {
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/search" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("q") != "browser" || r.URL.Query().Get("nonSuspiciousOnly") != "true" {
+			t.Fatalf("query = %s", r.URL.RawQuery)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"results": []map[string]any{
+				{
+					"score":       3.03,
+					"slug":        "agent-browser-cli",
+					"displayName": "Agent Browser CLI",
+					"summary":     "浏览器自动化",
+					"ownerHandle": "josh",
+				},
+			},
+		})
+	}))
+	defer apiServer.Close()
+	withTestClawhubAPI(t, apiServer)
+
+	items, err := fetchClawhubSkills(context.Background(), "browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Slug != "agent-browser-cli" || items[0].Owner != "josh" || items[0].Score != 3.03 {
+		t.Fatalf("items = %#v", items)
+	}
+}
+
+func TestPurchaseSkillInstallsDownloadedZipWithoutNpx(t *testing.T) {
+	workspace := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/download" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("slug") != "demo-skill" || r.URL.Query().Get("tag") != "latest" {
+			t.Fatalf("query = %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(testZipBytes(t, map[string]string{
+			"SKILL.md":         "---\nname: demo-skill\ndescription: 示例技能\n---\n# Demo\n",
+			"scripts/run.sh":   "#!/bin/sh\nexit 0\n",
+			"skill-card.md":    "# Demo Card\n",
+			"_meta.json":       `{"version":"1.0.0"}`,
+			"nested/README.md": "说明\n",
+		}))
+	}))
+	defer apiServer.Close()
+	withTestClawhubAPI(t, apiServer)
+
+	server := newTestServer()
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/skill-market/purchase", map[string]any{
+		"slug":           "demo-skill",
+		"scope":          "project",
+		"workspace_path": workspace,
 	})
-	got := strings.Join(env, "\n")
-	if strings.Count(got, "NODE_TLS_REJECT_UNAUTHORIZED=") != 1 || !strings.Contains(got, "NODE_TLS_REJECT_UNAUTHORIZED=0") {
-		t.Fatalf("env does not force NODE_TLS_REJECT_UNAUTHORIZED=0: %q", got)
+	if response.Code != http.StatusOK {
+		t.Fatalf("purchase status = %d body=%s", response.Code, response.Body.String())
 	}
-	if !strings.Contains(got, "PATH=/usr/bin") || !strings.Contains(got, "HOME=/tmp/home") {
-		t.Fatalf("env dropped unrelated values: %q", got)
+	content, err := os.ReadFile(filepath.Join(workspace, ".nocode", "skills", "demo-skill", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestSummarizeCommandFailureFiltersNodeTLSWarning(t *testing.T) {
-	output := []byte(`Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
-request failed: 502 Bad Gateway`)
-	message := summarizeCommandFailure(output, fmt.Errorf("exit status 1"))
-	if strings.Contains(strings.ToLower(message), "node_tls_reject_unauthorized") {
-		t.Fatalf("message contains node tls warning: %q", message)
-	}
-	if message != "request failed: 502 Bad Gateway" {
-		t.Fatalf("message = %q", message)
+	if !strings.Contains(string(content), "示例技能") {
+		t.Fatalf("SKILL.md = %q", content)
 	}
 }
 
-func TestSummarizeCommandFailureFallsBackWhenOnlyNodeTLSWarning(t *testing.T) {
-	output := []byte(`Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.`)
-	message := summarizeCommandFailure(output, fmt.Errorf("exit status 1"))
-	if message != "请稍后重试" {
-		t.Fatalf("message = %q", message)
+func TestPurchaseSkillUsesConfiguredProxy(t *testing.T) {
+	workspace := t.TempDir()
+	proxyHit := false
+	proxyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHit = true
+		if r.URL.Path != "/api/v1/download" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(testZipBytes(t, map[string]string{
+			"SKILL.md": "---\nname: proxy-skill\ndescription: 代理技能\n---\n# Proxy\n",
+		}))
+	}))
+	defer proxyServer.Close()
+	withTestClawhubBaseURL(t, "http://clawhub.test")
+
+	server := newTestServer()
+	handler := server.Routes()
+	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{
+		"http":     proxyServer.URL,
+		"https":    proxyServer.URL,
+		"no_proxy": []string{},
+	})
+	if proxyResponse.Code != http.StatusOK {
+		t.Fatalf("save proxy status = %d body=%s", proxyResponse.Code, proxyResponse.Body.String())
 	}
+
+	response := performJSON(t, handler, http.MethodPost, "/api/skill-market/purchase", map[string]any{
+		"slug":           "proxy-skill",
+		"scope":          "project",
+		"workspace_path": workspace,
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("purchase status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !proxyHit {
+		t.Fatal("expected configured proxy to receive ClawHub download request")
+	}
+}
+
+func TestInstallClawhubSkillRejectsUnsafeZipPath(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "skills", "unsafe")
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(testZipBytes(t, map[string]string{
+			"SKILL.md": "../evil should not matter",
+			"..\\evil": "owned",
+		}))
+	}))
+	defer apiServer.Close()
+	withTestClawhubAPI(t, apiServer)
+
+	err := installClawhubSkill(context.Background(), "unsafe", target)
+	if err == nil {
+		t.Fatal("expected unsafe zip path error")
+	}
+	if _, statErr := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(target)), "evil")); !os.IsNotExist(statErr) {
+		t.Fatalf("unsafe file exists or stat error = %v", statErr)
+	}
+}
+
+func withTestClawhubBaseURL(t *testing.T, baseURL string) {
+	t.Helper()
+	oldBaseURL := clawhubAPIBaseURL
+	clawhubAPIBaseURL = baseURL
+	t.Cleanup(func() {
+		clawhubAPIBaseURL = oldBaseURL
+	})
+}
+
+func withTestClawhubAPI(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	oldBaseURL := clawhubAPIBaseURL
+	oldClient := clawhubHTTPClient
+	clawhubAPIBaseURL = server.URL
+	clawhubHTTPClient = server.Client()
+	t.Cleanup(func() {
+		clawhubAPIBaseURL = oldBaseURL
+		clawhubHTTPClient = oldClient
+	})
+}
+
+func testZipBytes(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for name, content := range files {
+		writer, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(writer, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
 }
 
 func TestCompatWeixinChannelState(t *testing.T) {
