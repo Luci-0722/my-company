@@ -242,8 +242,32 @@ func TestSettingsMemorySearchScorerUsesSavedEmbeddingSettings(t *testing.T) {
 	if client.APIKey != "settings-key" || client.BaseURL != "https://dashscope.aliyuncs.com/compatible-mode/v1" || client.Model != "text-embedding-v4" {
 		t.Fatalf("client = %#v", client)
 	}
-	if scorer.ConversationID != "conv-settings" || scorer.AgentID != "agent-settings" || scorer.Dimensions != 1024 {
+	if scorer.ConversationID != "conv-settings" || scorer.AgentID != "agent-settings" || scorer.Dimensions != 1024 || scorer.Model != "dashscope|https://dashscope.aliyuncs.com/compatible-mode/v1|text-embedding-v4" {
 		t.Fatalf("scorer = %#v", scorer)
+	}
+}
+
+func TestSettingsMemorySearchScorerCacheModelIncludesProviderEndpoint(t *testing.T) {
+	first, ok := memory.SettingsSearchScorerWithCache(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{
+		ProviderName: "dashscope",
+		BaseURL:      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+		APIKey:       "key",
+		Model:        "text-embedding-v4",
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected first embedding scorer")
+	}
+	second, ok := memory.SettingsSearchScorerWithCache(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{
+		ProviderName: "custom",
+		BaseURL:      "https://embedding.example.test/v1",
+		APIKey:       "key",
+		Model:        "text-embedding-v4",
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected second embedding scorer")
+	}
+	if first.Model == second.Model {
+		t.Fatalf("cache model should include provider and endpoint: %q", first.Model)
 	}
 }
 

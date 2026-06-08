@@ -79,12 +79,13 @@ type ProviderSettings struct {
 
 // EmbeddingSettings 保存长期记忆向量化模型配置。
 type EmbeddingSettings struct {
-	ProviderName     string `json:"providerName" yaml:"providerName"`
-	BaseURL          string `json:"baseUrl" yaml:"baseUrl"`
-	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
-	Model            string `json:"model" yaml:"model"`
-	Dimensions       int    `json:"dimensions" yaml:"dimensions"`
-	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	ProviderName     string             `json:"providerName" yaml:"providerName"`
+	BaseURL          string             `json:"baseUrl" yaml:"baseUrl"`
+	APIKey           string             `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Model            string             `json:"model" yaml:"model"`
+	Dimensions       int                `json:"dimensions" yaml:"dimensions"`
+	APIKeyConfigured bool               `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	Providers        []ProviderSettings `json:"providers" yaml:"providers"`
 }
 
 // ProxySettings 保存代理配置。

@@ -206,6 +206,27 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 }
 
 func embeddingSettingsPayload(settings domain.EmbeddingSettings) map[string]any {
+	providers := settings.Providers
+	if len(providers) == 0 && settings.ProviderName != "" {
+		providers = []domain.ProviderSettings{{
+			Name:             settings.ProviderName,
+			BaseURL:          settings.BaseURL,
+			Models:           cleanStringList([]string{settings.Model}),
+			APIKeyConfigured: settings.APIKey != "",
+			Enabled:          true,
+		}}
+	}
+	providerPayloads := make([]map[string]any, 0, len(providers))
+	for _, provider := range providers {
+		providerPayloads = append(providerPayloads, map[string]any{
+			"name":             provider.Name,
+			"baseUrl":          provider.BaseURL,
+			"apiKey":           provider.APIKey,
+			"models":           cleanStringList(provider.Models),
+			"apiKeyConfigured": provider.APIKeyConfigured || provider.APIKey != "",
+			"enabled":          provider.Enabled,
+		})
+	}
 	return map[string]any{
 		"providerName":     settings.ProviderName,
 		"baseUrl":          settings.BaseURL,
@@ -213,6 +234,7 @@ func embeddingSettingsPayload(settings domain.EmbeddingSettings) map[string]any 
 		"model":            settings.Model,
 		"dimensions":       settings.Dimensions,
 		"apiKeyConfigured": settings.APIKeyConfigured || settings.APIKey != "",
+		"providers":        providerPayloads,
 	}
 }
 

@@ -257,6 +257,7 @@ export type EmbeddingSettings = {
   model: string;
   dimensions: number;
   apiKeyConfigured: boolean;
+  providers: ProviderSettings[];
 };
 
 export type ModelSettings = {

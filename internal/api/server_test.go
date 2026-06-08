@@ -718,6 +718,13 @@ func TestCompatSettingsPersist(t *testing.T) {
 			"apiKey":       "embed-secret",
 			"model":        "text-embedding-v4",
 			"dimensions":   1024,
+			"providers": []map[string]any{{
+				"name":    "dashscope",
+				"baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+				"apiKey":  "embed-secret",
+				"models":  []string{"text-embedding-v4"},
+				"enabled": true,
+			}},
 		},
 	})
 	if modelResponse.Code != http.StatusOK {
@@ -743,6 +750,10 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if embedding["apiKeyConfigured"] != true {
 		t.Fatalf("embedding api key configured = %#v", embedding["apiKeyConfigured"])
 	}
+	embeddingProviders, ok := embedding["providers"].([]any)
+	if !ok || len(embeddingProviders) != 1 {
+		t.Fatalf("embedding providers = %#v", embedding["providers"])
+	}
 	secondModelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
 		"provider_name": "deepseek",
 		"base_url":      "https://api.deepseek.com/chat/completions",
@@ -753,6 +764,13 @@ func TestCompatSettingsPersist(t *testing.T) {
 			"apiKeyConfigured": true,
 			"model":            "text-embedding-v4",
 			"dimensions":       1024,
+			"providers": []map[string]any{{
+				"name":             "dashscope",
+				"baseUrl":          "https://dashscope.aliyuncs.com/compatible-mode/v1",
+				"models":           []string{"text-embedding-v4"},
+				"apiKeyConfigured": true,
+				"enabled":          true,
+			}},
 		},
 	})
 	if secondModelResponse.Code != http.StatusOK {
@@ -773,6 +791,9 @@ func TestCompatSettingsPersist(t *testing.T) {
 	}
 	if settings.Model.Embedding.Model != "text-embedding-v4" || settings.Model.Embedding.Dimensions != 1024 {
 		t.Fatalf("embedding settings = %#v", settings.Model.Embedding)
+	}
+	if len(settings.Model.Embedding.Providers) != 1 || settings.Model.Embedding.Providers[0].APIKey != "embed-secret" {
+		t.Fatalf("embedding providers were not preserved: %#v", settings.Model.Embedding.Providers)
 	}
 
 	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{

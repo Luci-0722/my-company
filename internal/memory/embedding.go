@@ -265,7 +265,7 @@ func EnvironmentSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
-	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: model, Dimensions: dimensions}
+	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: embeddingCacheModel("env", baseURL, model), Dimensions: dimensions}
 }
 
 func SettingsSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string, settings domain.EmbeddingSettings) MemorySearchScorer {
@@ -285,7 +285,15 @@ func SettingsSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID st
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
-	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: model, Dimensions: settings.Dimensions}
+	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: embeddingCacheModel(settings.ProviderName, baseURL, model), Dimensions: settings.Dimensions}
+}
+
+func embeddingCacheModel(providerName string, baseURL string, model string) string {
+	return strings.Join([]string{
+		strings.TrimSpace(providerName),
+		strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		strings.TrimSpace(model),
+	}, "|")
 }
 
 func memoryEmbeddingContentHash(content string) string {

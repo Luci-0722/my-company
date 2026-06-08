@@ -22,14 +22,40 @@ const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mo
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v4';
 
 function embeddingDraftFromSettings(settings?: Partial<EmbeddingSettings>): EmbeddingSettings {
+  const providers = embeddingProvidersFromSettings(settings);
+  const activeProvider = providers.find((provider) => provider.name === settings?.providerName)
+    ?? providers.find((provider) => provider.enabled)
+    ?? providers[0];
   return {
-    providerName: settings?.providerName || DEFAULT_EMBEDDING_PROVIDER,
-    baseUrl: settings?.baseUrl || DEFAULT_EMBEDDING_BASE_URL,
+    providerName: settings?.providerName || activeProvider?.name || DEFAULT_EMBEDDING_PROVIDER,
+    baseUrl: settings?.baseUrl || activeProvider?.baseUrl || DEFAULT_EMBEDDING_BASE_URL,
     apiKey: '',
-    model: settings?.model || DEFAULT_EMBEDDING_MODEL,
+    model: settings?.model || activeProvider?.models?.[0] || DEFAULT_EMBEDDING_MODEL,
     dimensions: settings?.dimensions || 0,
     apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+    providers,
   };
+}
+
+function embeddingProvidersFromSettings(settings?: Partial<EmbeddingSettings>): ProviderSettings[] {
+  const providers = settings?.providers?.length
+    ? settings.providers
+    : [{
+      name: settings?.providerName || DEFAULT_EMBEDDING_PROVIDER,
+      baseUrl: settings?.baseUrl || DEFAULT_EMBEDDING_BASE_URL,
+      apiKey: settings?.apiKey || '',
+      models: settings?.model ? [settings.model] : [DEFAULT_EMBEDDING_MODEL],
+      apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+      enabled: true,
+    }];
+  return providers.map((provider, index) => ({
+    name: provider.name || (index === 0 ? DEFAULT_EMBEDDING_PROVIDER : `embedding${index + 1}`),
+    baseUrl: provider.baseUrl || DEFAULT_EMBEDDING_BASE_URL,
+    apiKey: provider.apiKey || '',
+    models: provider.models?.length ? provider.models : [DEFAULT_EMBEDDING_MODEL],
+    apiKeyConfigured: Boolean(provider.apiKeyConfigured || provider.apiKey),
+    enabled: provider.enabled || provider.name === settings?.providerName,
+  }));
 }
 
 type Props = {
@@ -60,6 +86,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
   const [embedding, setEmbedding] = useState<EmbeddingSettings>(embeddingDraftFromSettings());
+  const [embeddingProviders, setEmbeddingProviders] = useState<ProviderSettings[]>(embeddingDraftFromSettings().providers);
+  const [embeddingDefaultProviderName, setEmbeddingDefaultProviderName] = useState(DEFAULT_EMBEDDING_PROVIDER);
+  const [embeddingProviderName, setEmbeddingProviderName] = useState(DEFAULT_EMBEDDING_PROVIDER);
+  const [selectedEmbeddingProviderName, setSelectedEmbeddingProviderName] = useState(DEFAULT_EMBEDDING_PROVIDER);
+  const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState(DEFAULT_EMBEDDING_BASE_URL);
+  const [embeddingApiKey, setEmbeddingApiKey] = useState('');
+  const [embeddingModel, setEmbeddingModel] = useState(DEFAULT_EMBEDDING_MODEL);
+  const [embeddingProviderModels, setEmbeddingProviderModels] = useState<string[]>([DEFAULT_EMBEDDING_MODEL]);
+  const [embeddingApiKeyConfigured, setEmbeddingApiKeyConfigured] = useState(false);
+  const [embeddingModelOptions, setEmbeddingModelOptions] = useState<ModelOption[]>([]);
+  const [embeddingModelMenuOpen, setEmbeddingModelMenuOpen] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
@@ -126,6 +163,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
   const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
+  const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -141,6 +179,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     temperature: number;
     maxOutputTokens: number;
     embedding: EmbeddingSettings;
+    embeddingProviders: ProviderSettings[];
+    embeddingDefaultProviderName: string;
+    embeddingProviderName: string;
+    selectedEmbeddingProviderName: string;
+    embeddingBaseUrl: string;
+    embeddingApiKey: string;
+    embeddingModel: string;
+    embeddingProviderModels: string[];
+    embeddingApiKeyConfigured: boolean;
   }) {
     return JSON.stringify(value);
   }
@@ -160,6 +207,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       temperature,
       maxOutputTokens,
       embedding,
+      embeddingProviders,
+      embeddingDefaultProviderName,
+      embeddingProviderName,
+      selectedEmbeddingProviderName,
+      embeddingBaseUrl,
+      embeddingApiKey,
+      embeddingModel,
+      embeddingProviderModels,
+      embeddingApiKeyConfigured,
     });
   }
 
@@ -271,19 +327,142 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return [...providerModels, modelName];
   }
 
-  function updateEmbedding(patch: Partial<EmbeddingSettings>) {
-    setEmbedding((current) => ({ ...current, ...patch }));
+  function selectEmbeddingProvider(provider: ProviderSettings, selectedModel = '') {
+    setEmbeddingProviderName(provider.name);
+    setSelectedEmbeddingProviderName(provider.name);
+    setEmbeddingBaseUrl(provider.baseUrl);
+    setEmbeddingApiKey(provider.apiKey || '');
+    setShowEmbeddingApiKey(true);
+    setEmbeddingApiKeyConfigured(provider.apiKeyConfigured);
+    setEmbeddingModel(selectedModel || provider.models?.[0] || '');
+    setEmbeddingProviderModels(provider.models || []);
+    setEmbeddingModelOptions((provider.models || []).map((item) => ({ id: item, display_name: item })));
+  }
+
+  function applyEmbeddingDraft(nextEmbedding: EmbeddingSettings) {
+    const nextProviders = nextEmbedding.providers.length > 0 ? nextEmbedding.providers : embeddingProvidersFromSettings(nextEmbedding);
+    const nextDefaultProviderName = nextEmbedding.providerName || nextProviders.find((provider) => provider.enabled)?.name || nextProviders[0]?.name || '';
+    const active = nextProviders.find((provider) => provider.name === nextDefaultProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
+    setEmbedding(nextEmbedding);
+    setEmbeddingProviders(nextProviders);
+    setEmbeddingDefaultProviderName(nextDefaultProviderName);
+    if (active) {
+      selectEmbeddingProvider(active, nextEmbedding.model);
+    }
+  }
+
+  function updateSelectedEmbeddingProviderDraft(patch: Partial<ProviderSettings>) {
+    setEmbeddingProviders((current) =>
+      current.map((provider) =>
+        provider.name === selectedEmbeddingProviderName ? { ...provider, ...patch } : provider,
+      ),
+    );
+  }
+
+  function embeddingProviderModelsForSave() {
+    const currentModel = embeddingModel.trim();
+    if (!currentModel || embeddingProviderModels.includes(currentModel)) {
+      return embeddingProviderModels;
+    }
+    return [...embeddingProviderModels, currentModel];
+  }
+
+  function currentEmbeddingProviderDraft(nextDefaultProviderName = embeddingDefaultProviderName): ProviderSettings {
+    return {
+      name: embeddingProviderName.trim(),
+      baseUrl: embeddingBaseUrl,
+      apiKey: embeddingApiKey,
+      models: embeddingProviderModelsForSave(),
+      apiKeyConfigured: embeddingApiKeyConfigured || Boolean(embeddingApiKey.trim()),
+      enabled: nextDefaultProviderName === embeddingProviderName.trim(),
+    };
+  }
+
+  function mergedEmbeddingProviderDrafts(nextDefaultProviderName = embeddingDefaultProviderName) {
+    const draft = currentEmbeddingProviderDraft(nextDefaultProviderName);
+    const next = embeddingProviders.map((provider) =>
+      provider.name === selectedEmbeddingProviderName || provider.name === draft.name
+        ? { ...provider, ...draft, enabled: provider.name === draft.name && draft.enabled }
+        : { ...provider, enabled: provider.name === nextDefaultProviderName },
+    );
+    if (!next.some((provider) => provider.name === draft.name)) {
+      next.push(draft);
+    }
+    return next;
   }
 
   function embeddingForSave(): EmbeddingSettings {
+    const nextProviders = mergedEmbeddingProviderDrafts();
+    const defaultProvider = nextProviders.find((provider) => provider.name === embeddingDefaultProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
+    const modelName = embedding.model.trim() || defaultProvider?.models?.[0] || '';
     return {
-      providerName: embedding.providerName.trim(),
-      baseUrl: embedding.baseUrl.trim(),
-      apiKey: embedding.apiKey.trim(),
-      model: embedding.model.trim(),
+      providerName: defaultProvider?.name || embeddingDefaultProviderName.trim(),
+      baseUrl: defaultProvider?.baseUrl || '',
+      apiKey: defaultProvider?.apiKey || '',
+      model: modelName,
       dimensions: Number.isFinite(embedding.dimensions) && embedding.dimensions > 0 ? Math.floor(embedding.dimensions) : 0,
-      apiKeyConfigured: embedding.apiKeyConfigured || Boolean(embedding.apiKey.trim()),
+      apiKeyConfigured: Boolean(defaultProvider?.apiKeyConfigured || defaultProvider?.apiKey || embedding.apiKeyConfigured),
+      providers: nextProviders,
     };
+  }
+
+  function addEmbeddingProvider() {
+    let index = embeddingProviders.length + 1;
+    let name = `embedding${index}`;
+    while (embeddingProviders.some((item) => item.name === name)) {
+      index += 1;
+      name = `embedding${index}`;
+    }
+    const next = { name, baseUrl: DEFAULT_EMBEDDING_BASE_URL, apiKey: '', models: [DEFAULT_EMBEDDING_MODEL], apiKeyConfigured: false, enabled: false };
+    setEmbeddingProviders((current) => [...current, next]);
+    selectEmbeddingProvider(next);
+    setMessage('');
+    setError('');
+  }
+
+  function removeEmbeddingProvider(name: string) {
+    if (embeddingProviders.length <= 1) {
+      return;
+    }
+    const nextProviders = embeddingProviders.filter((provider) => provider.name !== name);
+    setEmbeddingProviders(nextProviders);
+    const active = nextProviders.find((provider) => provider.name === embeddingDefaultProviderName) ?? nextProviders[0];
+    setEmbeddingDefaultProviderName(active?.name || '');
+    if (active) {
+      selectEmbeddingProvider(active, active.models?.[0] || '');
+    }
+  }
+
+  function updateEmbeddingProviderName(value: string) {
+    const nextName = value.trim();
+    if (selectedEmbeddingProviderName === embeddingDefaultProviderName) {
+      setEmbeddingDefaultProviderName(nextName);
+      setEmbedding((current) => ({ ...current, providerName: nextName }));
+    }
+    setEmbeddingProviderName(value);
+  }
+
+  function addEmbeddingProviderModel() {
+    const nextModel = embeddingModel.trim();
+    if (!nextModel || embeddingProviderModels.includes(nextModel)) {
+      return;
+    }
+    const nextModels = [...embeddingProviderModels, nextModel];
+    setEmbeddingProviderModels(nextModels);
+    updateSelectedEmbeddingProviderDraft({ models: nextModels });
+    if (embeddingProviderName === embeddingDefaultProviderName && !embedding.model) {
+      setEmbedding((current) => ({ ...current, model: nextModel }));
+    }
+    setEmbeddingModel('');
+  }
+
+  function removeEmbeddingProviderModel(name: string) {
+    const nextModels = embeddingProviderModels.filter((item) => item !== name);
+    setEmbeddingProviderModels(nextModels);
+    updateSelectedEmbeddingProviderDraft({ models: nextModels });
+    if (embedding.model === name) {
+      setEmbedding((current) => ({ ...current, model: nextModels[0] || '' }));
+    }
   }
 
   function removeLocalProvider(name: string) {
@@ -457,7 +636,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
         const nextEmbedding = embeddingDraftFromSettings(settings.embedding);
-        setEmbedding(nextEmbedding);
+        applyEmbeddingDraft(nextEmbedding);
         setShowEmbeddingApiKey(false);
         setDefaultProviderName(nextDefaultProviderName);
         setDefaultModel(settings.defaultModel);
@@ -477,6 +656,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           temperature: settings.temperature,
           maxOutputTokens: settings.maxOutputTokens,
           embedding: nextEmbedding,
+          embeddingProviders: nextEmbedding.providers,
+          embeddingDefaultProviderName: nextEmbedding.providerName,
+          embeddingProviderName: nextEmbedding.providerName,
+          selectedEmbeddingProviderName: nextEmbedding.providerName,
+          embeddingBaseUrl: nextEmbedding.baseUrl,
+          embeddingApiKey: nextEmbedding.providers.find((provider) => provider.name === nextEmbedding.providerName)?.apiKey || '',
+          embeddingModel: nextEmbedding.model,
+          embeddingProviderModels: nextEmbedding.providers.find((provider) => provider.name === nextEmbedding.providerName)?.models || [],
+          embeddingApiKeyConfigured: nextEmbedding.apiKeyConfigured,
         });
         selectProvider(active, settings.model);
       })
@@ -543,6 +731,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       if (!modelPickerRef.current?.contains(event.target as Node)) {
         setModelMenuOpen(false);
       }
+      if (!embeddingModelPickerRef.current?.contains(event.target as Node)) {
+        setEmbeddingModelMenuOpen(false);
+      }
     }
     document.addEventListener('mousedown', closeModelMenu);
     return () => document.removeEventListener('mousedown', closeModelMenu);
@@ -599,6 +790,25 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function fetchEmbeddingModels() {
+    setLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      const next = await fetchModelOptions(embeddingProviderName, embeddingBaseUrl, embeddingApiKey);
+      setEmbeddingModelOptions(next);
+      setEmbeddingModelMenuOpen(next.length > 0);
+      if (next.length > 0 && !next.some((item) => item.id === embeddingModel)) {
+        setEmbeddingModel(next[0].id);
+      }
+      setMessage(`已拉取 ${next.length} 个向量化模型`);
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -628,7 +838,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
       const savedEmbedding = embeddingDraftFromSettings(settings.embedding);
-      setEmbedding(savedEmbedding);
+      applyEmbeddingDraft(savedEmbedding);
       setShowEmbeddingApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
@@ -651,6 +861,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
         embedding: savedEmbedding,
+        embeddingProviders: savedEmbedding.providers,
+        embeddingDefaultProviderName: savedEmbedding.providerName,
+        embeddingProviderName: savedEmbedding.providerName,
+        selectedEmbeddingProviderName: savedEmbedding.providerName,
+        embeddingBaseUrl: savedEmbedding.baseUrl,
+        embeddingApiKey: savedEmbedding.providers.find((provider) => provider.name === savedEmbedding.providerName)?.apiKey || '',
+        embeddingModel: savedEmbedding.model,
+        embeddingProviderModels: savedEmbedding.providers.find((provider) => provider.name === savedEmbedding.providerName)?.models || [],
+        embeddingApiKeyConfigured: savedEmbedding.apiKeyConfigured,
       });
       onSaved(settings);
       setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
@@ -684,7 +903,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
       const nextEmbedding = embeddingDraftFromSettings(settings.embedding);
-      setEmbedding(nextEmbedding);
+      applyEmbeddingDraft(nextEmbedding);
       setShowEmbeddingApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
@@ -705,6 +924,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
         embedding: nextEmbedding,
+        embeddingProviders: nextEmbedding.providers,
+        embeddingDefaultProviderName: nextEmbedding.providerName,
+        embeddingProviderName: nextEmbedding.providerName,
+        selectedEmbeddingProviderName: nextEmbedding.providerName,
+        embeddingBaseUrl: nextEmbedding.baseUrl,
+        embeddingApiKey: nextEmbedding.providers.find((provider) => provider.name === nextEmbedding.providerName)?.apiKey || '',
+        embeddingModel: nextEmbedding.model,
+        embeddingProviderModels: nextEmbedding.providers.find((provider) => provider.name === nextEmbedding.providerName)?.models || [],
+        embeddingApiKeyConfigured: nextEmbedding.apiKeyConfigured,
       });
       onSaved(settings);
       setMessage(`已删除 Provider：${name}`);
@@ -1262,6 +1490,24 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     return [...options];
   })();
+  const embeddingDefaultProvider = embeddingProviders.find((provider) => provider.name === embeddingDefaultProviderName) ?? embeddingProviders.find((provider) => provider.enabled) ?? embeddingProviders[0];
+  const embeddingDefaultModelOptions = (() => {
+    const provider = embeddingDefaultProvider;
+    if (!provider) {
+      return [];
+    }
+    const options = new Set<string>();
+    for (const item of provider.models || []) {
+      const name = item.trim();
+      if (name) {
+        options.add(name);
+      }
+    }
+    if (embedding.model.trim()) {
+      options.add(embedding.model.trim());
+    }
+    return [...options];
+  })();
   const agentModelOptions = (() => {
     const options = new Set<string>();
     for (const provider of providers) {
@@ -1671,92 +1917,238 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 )}
 
                 {modelConfigTab === 'embedding' && (
-                  <section className="model-default-section embedding-settings-section" aria-label="向量化模型">
-                    <div>
-                      <h4>向量化模型</h4>
-                      <p>长期记忆 search、raw message 搜索和语义召回会使用这里的 embedding 配置。</p>
-                    </div>
-                    <div className="embedding-settings-grid">
-                      <label className="field">
-                        <span>向量化 Provider</span>
-                        <input
-                          name="embedding_provider"
-                          value={embedding.providerName}
-                          onChange={(event) => updateEmbedding({ providerName: event.target.value })}
-                          placeholder={DEFAULT_EMBEDDING_PROVIDER}
-                          autoComplete="off"
-                        />
-                      </label>
-                      <label className="field">
-                        <span>向量化 Base URL</span>
-                        <input
-                          name="embedding_base_url"
-                          value={embedding.baseUrl}
-                          onChange={(event) => updateEmbedding({ baseUrl: event.target.value })}
-                          placeholder={DEFAULT_EMBEDDING_BASE_URL}
-                          autoComplete="url"
-                        />
-                      </label>
-                      <label className="field">
-                        <span>向量化 API Key</span>
-                        <div className="secret-input-wrap">
-                          <input
-                            name="embedding_api_key"
-                            value={embedding.apiKey}
-                            onChange={(event) => updateEmbedding({ apiKey: event.target.value })}
-                            placeholder={embedding.apiKeyConfigured ? '已配置，留空则沿用' : '输入向量化 API Key'}
-                            autoComplete="current-password"
-                            type={showEmbeddingApiKey ? 'text' : 'password'}
-                          />
-                          <button
-                            className="secret-toggle-button"
-                            type="button"
-                            onClick={() => setShowEmbeddingApiKey((current) => !current)}
-                            aria-label={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
-                            title={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
+                  <>
+                    <section className="model-default-section" aria-label="全局默认向量化模型">
+                      <div>
+                        <h4>全局默认</h4>
+                        <p>长期记忆 search、raw message 搜索和语义召回会使用这里的设置。</p>
+                      </div>
+                      <div className="model-default-controls embedding-default-controls">
+                        <label className="field">
+                          <span>默认 Provider</span>
+                          <select
+                            name="embedding_default_provider"
+                            value={embeddingDefaultProvider?.name ?? ''}
+                            onChange={(event) => {
+                              const provider = embeddingProviders.find((item) => item.name === event.target.value);
+                              const nextModel = provider?.models?.[0] || '';
+                              setEmbeddingDefaultProviderName(event.target.value);
+                              setEmbedding((current) => ({
+                                ...current,
+                                providerName: event.target.value,
+                                baseUrl: provider?.baseUrl || current.baseUrl,
+                                model: nextModel,
+                                apiKeyConfigured: Boolean(provider?.apiKeyConfigured || provider?.apiKey),
+                              }));
+                            }}
                           >
-                            {showEmbeddingApiKey ? (
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M3 3l18 18" />
-                                <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-                                <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
-                                <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
-                              </svg>
-                            ) : (
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            )}
+                            {embeddingProviders.map((provider) => (
+                              <option key={provider.name} value={provider.name}>{provider.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>默认模型</span>
+                          <select
+                            name="embedding_default_model"
+                            value={embedding.model}
+                            onChange={(event) => setEmbedding((current) => ({ ...current, model: event.target.value }))}
+                            disabled={embeddingDefaultModelOptions.length === 0}
+                          >
+                            {embeddingDefaultModelOptions.length === 0 && <option value="">请先添加模型</option>}
+                            {embeddingDefaultModelOptions.map((option) => (
+                              <option key={option} value={option}>{option}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>向量维度</span>
+                          <input
+                            name="embedding_dimensions"
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={embedding.dimensions || 0}
+                            onChange={(event) => setEmbedding((current) => ({ ...current, dimensions: Number(event.target.value) }))}
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <h4 className="settings-subsection-title">Provider 管理</h4>
+
+                    <div className="provider-settings-layout">
+                      <div className="provider-list">
+                        {embeddingProviders.map((provider) => {
+                          const isEditingProvider = provider.name === selectedEmbeddingProviderName;
+                          return (
+                            <div className={isEditingProvider ? 'provider-item active' : 'provider-item'} key={provider.name}>
+                              <button
+                                className="provider-select-button"
+                                type="button"
+                                onClick={() => {
+                                  if (!isEditingProvider) {
+                                    selectEmbeddingProvider(provider, provider.name === embeddingDefaultProviderName ? embedding.model : '');
+                                  }
+                                }}
+                              >
+                                <span>{provider.name}</span>
+                                {provider.name === embeddingDefaultProvider?.name && <em>默认</em>}
+                              </button>
+                              <button
+                                className="provider-delete-button"
+                                type="button"
+                                onClick={() => removeEmbeddingProvider(provider.name)}
+                                disabled={embeddingProviders.length <= 1}
+                                aria-label={`删除向量化 Provider ${provider.name}`}
+                                title="删除 Provider"
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                </svg>
+                              </button>
+                            </div>
+                          );
+                        })}
+                        <button className="add-provider-button" type="button" onClick={addEmbeddingProvider}>
+                          + 新增 Provider
+                        </button>
+                      </div>
+
+                      <div className="provider-editor">
+                        <label className="field">
+                          <span>Provider 名称</span>
+                          <input
+                            name="embedding_provider_name"
+                            value={embeddingProviderName}
+                            onChange={(event) => updateEmbeddingProviderName(event.target.value)}
+                            placeholder={DEFAULT_EMBEDDING_PROVIDER}
+                            autoComplete="off"
+                            required
+                          />
+                        </label>
+
+                        <label className="field">
+                          <span>Base URL</span>
+                          <input
+                            name="embedding_base_url"
+                            value={embeddingBaseUrl}
+                            onChange={(event) => setEmbeddingBaseUrl(event.target.value)}
+                            placeholder={DEFAULT_EMBEDDING_BASE_URL}
+                            autoComplete="url"
+                            required
+                          />
+                        </label>
+
+                        <label className="field">
+                          <span>API Key</span>
+                          <div className="secret-input-wrap">
+                            <input
+                              name="embedding_api_key"
+                              value={embeddingApiKey}
+                              onChange={(event) => setEmbeddingApiKey(event.target.value)}
+                              placeholder={embeddingApiKeyConfigured ? '已配置，留空则沿用' : '输入向量化 API Key'}
+                              autoComplete="current-password"
+                              type={showEmbeddingApiKey ? 'text' : 'password'}
+                            />
+                            <button
+                              className="secret-toggle-button"
+                              type="button"
+                              onClick={() => setShowEmbeddingApiKey((current) => !current)}
+                              aria-label={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
+                              title={showEmbeddingApiKey ? '隐藏向量化 API Key' : '显示向量化 API Key'}
+                            >
+                              {showEmbeddingApiKey ? (
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M3 3l18 18" />
+                                  <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                  <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                  <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                                </svg>
+                              ) : (
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              )}
+                            </button>
+                          </div>
+                        </label>
+
+                        <div className="settings-row model-picker-row">
+                          <button className="secondary-button" type="button" onClick={fetchEmbeddingModels} disabled={loading || !embeddingBaseUrl.trim() || !embeddingProviderName.trim()}>
+                            {loading ? '拉取中...' : '拉取模型列表'}
+                          </button>
+                          <label className="field model-field">
+                            <span>启用模型</span>
+                            <div className="model-combobox" ref={embeddingModelPickerRef}>
+                              <input
+                                name="embedding_model"
+                                value={embeddingModel}
+                                onChange={(event) => setEmbeddingModel(event.target.value)}
+                                onFocus={() => setEmbeddingModelMenuOpen(embeddingModelOptions.length > 0)}
+                                placeholder={embeddingModelOptions.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                                autoComplete="off"
+                                aria-haspopup="listbox"
+                                aria-expanded={embeddingModelMenuOpen}
+                              />
+                              <button
+                                className="model-combobox-toggle"
+                                type="button"
+                                onClick={() => setEmbeddingModelMenuOpen((current) => embeddingModelOptions.length > 0 && !current)}
+                                disabled={embeddingModelOptions.length === 0}
+                                aria-label="展开向量化模型列表"
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4 6l4 4 4-4" />
+                                </svg>
+                              </button>
+                              {embeddingModelMenuOpen && embeddingModelOptions.length > 0 && (
+                                <div className="model-option-menu" role="listbox">
+                                  {embeddingModelOptions.map((item) => (
+                                    <button
+                                      className={item.id === embeddingModel ? 'model-option-item active' : 'model-option-item'}
+                                      type="button"
+                                      key={item.id}
+                                      onClick={() => {
+                                        setEmbeddingModel(item.id);
+                                        setEmbeddingModelMenuOpen(false);
+                                      }}
+                                      role="option"
+                                      aria-selected={item.id === embeddingModel}
+                                    >
+                                      <strong>{item.id}</strong>
+                                      {item.display_name && item.display_name !== item.id && <span>{item.display_name}</span>}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                          <button className="secondary-button" type="button" onClick={addEmbeddingProviderModel} disabled={!embeddingModel.trim() || embeddingProviderModels.includes(embeddingModel.trim())}>
+                            添加模型
                           </button>
                         </div>
-                      </label>
-                      <label className="field">
-                        <span>向量化模型名称</span>
-                        <input
-                          name="embedding_model"
-                          value={embedding.model}
-                          onChange={(event) => updateEmbedding({ model: event.target.value })}
-                          placeholder={DEFAULT_EMBEDDING_MODEL}
-                          autoComplete="off"
-                        />
-                      </label>
-                      <label className="field">
-                        <span>向量维度</span>
-                        <input
-                          name="embedding_dimensions"
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={embedding.dimensions || 0}
-                          onChange={(event) => updateEmbedding({ dimensions: Number(event.target.value) })}
-                        />
-                      </label>
-                      <p className="field-hint embedding-settings-hint">
-                        维度填 0 表示使用模型默认输出维度。当前运行环境变量仍可显式覆盖这里的配置。
-                      </p>
+
+                        {embeddingProviderModels.length > 0 && (
+                          <div className="provider-model-list" aria-label="已添加向量化模型">
+                            {embeddingProviderModels.map((item) => (
+                              <button className="provider-model-chip" type="button" key={item} onClick={() => removeEmbeddingProviderModel(item)} title="移除模型">
+                                <span>{item}</span>
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                </svg>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <p className="field-hint">
+                          向量维度填 0 表示使用模型默认输出维度。切换 Provider、Base URL、模型或维度后，会使用新的向量缓存身份；旧缓存不会被误复用。
+                        </p>
+                      </div>
                     </div>
-                  </section>
+                  </>
                 )}
 
                 {error && <div className="settings-error">{error}</div>}

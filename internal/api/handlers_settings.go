@@ -555,17 +555,101 @@ func normalizeEmbeddingSettings(next domain.EmbeddingSettings, previous domain.E
 	next.BaseURL = modelcatalog.NormalizeBaseURL(next.BaseURL)
 	next.APIKey = strings.TrimSpace(next.APIKey)
 	next.Model = strings.TrimSpace(next.Model)
-	if next.APIKey == "" && strings.TrimSpace(previous.APIKey) != "" {
-		next.APIKey = previous.APIKey
-	}
-	if next.APIKey == "" && next.APIKeyConfigured {
-		next.APIKey = strings.TrimSpace(previous.APIKey)
-	}
-	next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
 	if next.Dimensions < 0 {
 		next.Dimensions = 0
 	}
+	providers := cleanEmbeddingProviderSettings(next.Providers, previous.Providers)
+	if len(providers) == 0 && next.ProviderName != "" {
+		providers = []domain.ProviderSettings{{
+			Name:             next.ProviderName,
+			BaseURL:          next.BaseURL,
+			APIKey:           next.APIKey,
+			Models:           cleanStringList([]string{next.Model}),
+			APIKeyConfigured: next.APIKeyConfigured || next.APIKey != "",
+			Enabled:          true,
+		}}
+	}
+	if next.ProviderName == "" && len(providers) > 0 {
+		next.ProviderName = enabledProviderName(providers)
+		if next.ProviderName == "" {
+			next.ProviderName = providers[0].Name
+		}
+	}
+	if next.Model != "" {
+		for index := range providers {
+			if providers[index].Name == next.ProviderName && !containsString(providers[index].Models, next.Model) {
+				providers[index].Models = append(providers[index].Models, next.Model)
+			}
+		}
+	}
+	for index := range providers {
+		providers[index].Enabled = providers[index].Name == next.ProviderName
+	}
+	active := findProviderByName(providers, next.ProviderName)
+	if active.Name == "" && len(providers) > 0 {
+		active = providers[0]
+		active.Enabled = true
+		next.ProviderName = active.Name
+		for index := range providers {
+			providers[index].Enabled = providers[index].Name == active.Name
+		}
+	}
+	if active.Name != "" {
+		next.BaseURL = active.BaseURL
+		if next.Model == "" && len(active.Models) > 0 {
+			next.Model = active.Models[0]
+		}
+		if next.APIKey == "" {
+			next.APIKey = active.APIKey
+		}
+		next.APIKeyConfigured = active.APIKeyConfigured || active.APIKey != "" || next.APIKeyConfigured
+	}
+	if next.APIKey == "" && next.APIKeyConfigured {
+		next.APIKey = providerAPIKey(previous.Providers, next.ProviderName)
+	}
+	if next.APIKey == "" && strings.TrimSpace(previous.APIKey) != "" && next.ProviderName == previous.ProviderName {
+		next.APIKey = previous.APIKey
+	}
+	next.APIKeyConfigured = next.APIKeyConfigured || next.APIKey != ""
+	if next.APIKey != "" {
+		for index := range providers {
+			if providers[index].Name == next.ProviderName && providers[index].APIKey == "" {
+				providers[index].APIKey = next.APIKey
+				providers[index].APIKeyConfigured = true
+			}
+		}
+	}
+	next.Providers = providers
 	return next
+}
+
+func cleanEmbeddingProviderSettings(next []domain.ProviderSettings, previous []domain.ProviderSettings) []domain.ProviderSettings {
+	out := cleanProviderSettings(next)
+	for index := range out {
+		if out[index].APIKey == "" {
+			out[index].APIKey = providerAPIKey(previous, out[index].Name)
+		}
+		out[index].APIKeyConfigured = out[index].APIKeyConfigured || out[index].APIKey != ""
+	}
+	return out
+}
+
+func enabledProviderName(providers []domain.ProviderSettings) string {
+	for _, provider := range providers {
+		if provider.Enabled {
+			return provider.Name
+		}
+	}
+	return ""
+}
+
+func findProviderByName(providers []domain.ProviderSettings, name string) domain.ProviderSettings {
+	for _, provider := range providers {
+		if provider.Name == name {
+			return provider
+		}
+	}
+	return domain.ProviderSettings{}
 }
 
 func splitDefaultModel(value string) (string, string) {
