@@ -9,6 +9,7 @@ const loafingDatum = {
   thinking: '',
   thinkingKey: '',
   speech: '',
+  speechKey: '',
   activityCount: 0,
   tokenText: '',
   mood: '听音乐',

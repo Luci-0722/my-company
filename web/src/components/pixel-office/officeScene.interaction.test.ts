@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentThought, latestUserSpeech, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -115,6 +115,12 @@ if (latestUserSpeech(userOnlyItems) !== '帮我看看日报，然后列出风险
   throw new Error('用户头顶气泡应显示用户刚刚发出的内容');
 }
 
+const firstUserSpeechEvent = latestUserSpeechEvent([{ id: 'user-1', kind: 'message', role: 'user', content: '重复内容', agentId: 'agent-a' }]);
+const secondUserSpeechEvent = latestUserSpeechEvent([{ id: 'user-2', kind: 'message', role: 'user', content: '重复内容', agentId: 'agent-a' }]);
+if (firstUserSpeechEvent.text !== '重复内容' || firstUserSpeechEvent.key === secondUserSpeechEvent.key) {
+  throw new Error('董事长连续快速发送相同内容时，也应通过不同消息 key 重新显示气泡');
+}
+
 const dataWithUserBubble = buildAgentData(
   [
     { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' },
@@ -132,6 +138,10 @@ const dataWithUserBubble = buildAgentData(
 
 if (dataWithUserBubble[0]?.speech !== '帮我看看日报，然后列出风险点') {
   throw new Error('用户 actor 应拿到自己的最新消息作为气泡内容');
+}
+
+if (!dataWithUserBubble[0]?.speechKey.includes('user-targeted')) {
+  throw new Error('用户 actor 应携带最新 user 消息 key，供董事长头顶气泡去重');
 }
 
 if (dataWithUserBubble[1]?.speech !== '') {
@@ -163,6 +173,7 @@ const runningDatum = {
   thinking: '我在检查最新执行结果',
   thinkingKey: 'thought-running',
   speech: '任务已经完成',
+  speechKey: '',
   activityCount: 8,
   tokenText: '',
   mood: '专注冲刺',

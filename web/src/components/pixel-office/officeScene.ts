@@ -20,6 +20,7 @@ export type AgentOfficeDatum = {
   thinking: string;
   thinkingKey: string;
   speech: string;
+  speechKey: string;
   activityCount: number;
   tokenText: string;
   mood: string;
@@ -521,6 +522,20 @@ export function latestUserSpeech(items: TimelineItem[]) {
   return compactText(latest.content || '', 132);
 }
 
+export function latestUserSpeechEvent(items: TimelineItem[]) {
+  const latest = [...items].reverse().find((item) => (
+    item.kind === 'message'
+    && item.role === 'user'
+    && Boolean(item.content?.trim())
+  ));
+  if (!latest || latest.kind !== 'message') return { text: '', key: '' };
+  const text = compactText(latest.content || '', 132);
+  return {
+    text,
+    key: `${latest.id}:${bubbleTextKey(latest.content || '').length}:${bubbleTextKey(latest.content || '')}`,
+  };
+}
+
 export function officeAgentRunningRunId(
   runningRunByAgent: Record<string, string>,
   agentRunningRunById: Record<string, string>,
@@ -893,6 +908,7 @@ export function buildAgentData(
           ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
           : idleMood;
     const latestThought = isUserAgent ? { text: '', key: '' } : latestAgentThought(agentSourceItems, agent.id);
+    const latestUserSpeechValue = isUserAgent ? latestUserSpeechEvent(agentSourceItems) : { text: latestAgentSpeech(agentSourceItems, agent.id), key: '' };
     return {
       agent,
       officeKind: datumOfficeKind,
@@ -901,7 +917,8 @@ export function buildAgentData(
       work: compactText(latest ? summarizeItem(latest) : agent.description || mood, 34),
       thinking: latestThought.text,
       thinkingKey: latestThought.key,
-      speech: isUserAgent ? latestUserSpeech(agentSourceItems) : latestAgentSpeech(agentSourceItems, agent.id),
+      speech: latestUserSpeechValue.text,
+      speechKey: latestUserSpeechValue.key,
       activityCount: agentItems.length,
       tokenText,
       mood,
@@ -2396,9 +2413,10 @@ export class OfficeScene extends Phaser.Scene {
   private updateActorThinkingBubble(actor: AgentActor, time: number) {
     if (time < actor.nextThinkingBubbleAt) return;
     actor.nextThinkingBubbleAt = time + 1000;
-    if (actor.datum.isUser) return;
-    const bubbleText = actor.datum.thinking;
-    const bubbleKey = actor.datum.thinkingKey || bubbleTextKey(bubbleText);
+    const bubbleText = actor.datum.isUser ? actor.datum.speech : actor.datum.thinking;
+    const bubbleKey = actor.datum.isUser
+      ? actor.datum.speechKey || bubbleTextKey(bubbleText)
+      : actor.datum.thinkingKey || bubbleTextKey(bubbleText);
     if (!bubbleText || !bubbleKey || bubbleKey === actor.lastThinkingBubbleKey) return;
     actor.lastThinkingBubbleKey = bubbleKey;
     actor.lastThinkingBubbleText = bubbleText;
