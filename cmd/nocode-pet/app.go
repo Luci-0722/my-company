@@ -102,7 +102,7 @@ const petHTMLTemplate = `<!doctype html>
       height: 100%;
       margin: 0;
       overflow: hidden;
-      background: transparent;
+      background: transparent !important;
       user-select: none;
     }
     body {
@@ -112,6 +112,7 @@ const petHTMLTemplate = `<!doctype html>
       position: relative;
       width: 220px;
       height: 260px;
+      background: transparent !important;
     }
     .pet {
       position: absolute;
@@ -120,7 +121,7 @@ const petHTMLTemplate = `<!doctype html>
       height: 260px;
       padding: 0;
       border: 0;
-      background: transparent;
+      background: transparent !important;
       cursor: pointer;
       --wails-draggable: no-drag;
       animation: idle 2.4s ease-in-out infinite;

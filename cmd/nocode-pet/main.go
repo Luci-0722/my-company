@@ -33,7 +33,15 @@ func main() {
 	})
 
 	position := initialWindowState(app)
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	app.Window.NewWithOptions(petWindowOptions(position.WindowX, position.WindowY, *serverURL))
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func petWindowOptions(x int, y int, serverURL string) application.WebviewWindowOptions {
+	return application.WebviewWindowOptions{
 		Name:                       "desktop-pet",
 		Title:                      "董事长助理",
 		Width:                      petWindowWidth,
@@ -42,24 +50,32 @@ func main() {
 		MinHeight:                  petWindowHeight,
 		MaxWidth:                   petWindowWidth,
 		MaxHeight:                  petWindowHeight,
-		X:                          position.WindowX,
-		Y:                          position.WindowY,
+		X:                          x,
+		Y:                          y,
 		InitialPosition:            application.WindowXY,
 		AlwaysOnTop:                true,
 		DisableResize:              true,
 		Frameless:                  true,
 		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
-		HTML:                       petHTML(*serverURL),
+		HTML:                       petHTML(serverURL),
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
 		MinimiseButtonState:        application.ButtonHidden,
 		MaximiseButtonState:        application.ButtonHidden,
 		FullscreenButtonState:      application.ButtonHidden,
-	})
-
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
+		Mac: application.MacWindow{
+			Backdrop:      application.MacBackdropTransparent,
+			DisableShadow: true,
+			TitleBar:      application.MacTitleBarHidden,
+			WindowLevel:   application.MacWindowLevelFloating,
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
+				application.MacWindowCollectionBehaviorFullScreenAuxiliary |
+				application.MacWindowCollectionBehaviorIgnoresCycle,
+		},
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+		},
 	}
 }
 
