@@ -20,6 +20,7 @@ func main() {
 	flag.Parse()
 
 	petApp := NewPetApp(*serverURL)
+	registerPetBindingMethodIDs()
 	app := application.New(application.Options{
 		Name:        "NoCode Desktop Pet",
 		Description: "董事长助理桌面宠物",

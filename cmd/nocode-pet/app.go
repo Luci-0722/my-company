@@ -23,6 +23,22 @@ type PetApp struct {
 	tracePath string
 }
 
+const (
+	petMethodCloseID          uint32 = 0x4E500001
+	petMethodOpenMainID       uint32 = 0x4E500002
+	petMethodTraceID          uint32 = 0x4E500003
+	petMethodWindowPositionID uint32 = 0x4E500004
+	petMethodMoveWindowToID   uint32 = 0x4E500005
+)
+
+func registerPetBindingMethodIDs() {
+	application.RegisterBindingMethodID((*PetApp).Close, petMethodCloseID)
+	application.RegisterBindingMethodID((*PetApp).OpenMain, petMethodOpenMainID)
+	application.RegisterBindingMethodID((*PetApp).TraceInteraction, petMethodTraceID)
+	application.RegisterBindingMethodID((*PetApp).WindowPosition, petMethodWindowPositionID)
+	application.RegisterBindingMethodID((*PetApp).MoveWindowTo, petMethodMoveWindowToID)
+}
+
 type petWindow interface {
 	Position() (int, int)
 	SetPosition(x int, y int)
@@ -121,7 +137,7 @@ func (a *PetApp) WindowPosition() map[string]int {
 	window := a.window
 	a.mu.RUnlock()
 	if window == nil {
-		a.TraceInteraction("window-position-missing", nil)
+		a.traceInteraction("window-position-missing", nil)
 		return map[string]int{"x": 0, "y": 0}
 	}
 	x, y := window.Position()
@@ -133,13 +149,24 @@ func (a *PetApp) MoveWindowTo(x int, y int) {
 	window := a.window
 	a.mu.RUnlock()
 	if window == nil {
-		a.TraceInteraction("move-window-missing", map[string]any{"x": x, "y": y})
+		a.traceInteraction("move-window-missing", map[string]any{"x": x, "y": y})
 		return
 	}
 	window.SetPosition(x, y)
 }
 
-func (a *PetApp) TraceInteraction(event string, data map[string]any) {
+func (a *PetApp) TraceInteraction(event string, dataJSON string) {
+	var data any
+	trimmed := strings.TrimSpace(dataJSON)
+	if trimmed != "" {
+		if err := json.Unmarshal([]byte(trimmed), &data); err != nil {
+			data = map[string]any{"raw": trimmed}
+		}
+	}
+	a.traceInteraction(event, data)
+}
+
+func (a *PetApp) traceInteraction(event string, data any) {
 	if a.tracePath == "" {
 		return
 	}
@@ -369,10 +396,25 @@ const petHTMLTemplate = `<!doctype html>
       WindowPosition: "main.PetApp.WindowPosition",
       MoveWindowTo: "main.PetApp.MoveWindowTo",
     };
+    const petMethodIDs = {
+      Close: 0x4E500001,
+      OpenMain: 0x4E500002,
+      TraceInteraction: 0x4E500003,
+      WindowPosition: 0x4E500004,
+      MoveWindowTo: 0x4E500005,
+    };
 
     function callPet(method, ...args) {
       const serviceName = petMethods[method] || "main.PetApp." + method;
+      const methodID = petMethodIDs[method];
       if (window.wails && window.wails.Call && typeof window.wails.Call.ByName === "function") {
+        if (Number.isFinite(methodID) && typeof window.wails.Call.ByID === "function") {
+          return window.wails.Call.ByID(methodID, ...args).catch((error) => {
+            return window.wails.Call.ByName(serviceName, ...args).catch(() => {
+              throw error;
+            });
+          });
+        }
         return window.wails.Call.ByName(serviceName, ...args);
       }
       const call = window.wails && window.wails.Call;
@@ -381,6 +423,20 @@ const petHTMLTemplate = `<!doctype html>
         return service[method](...args);
       }
       return Promise.reject(new Error("Wails service runtime unavailable"));
+    }
+    function whenWailsReady(callback) {
+      let attempts = 0;
+      const check = () => {
+        if (window.wails && window.wails.Call && (window.wails.Call.ByID || window.wails.Call.ByName)) {
+          callback();
+          return;
+        }
+        attempts += 1;
+        if (attempts <= 100) {
+          setTimeout(check, 50);
+        }
+      };
+      check();
     }
     function invokeNativeDrag() {
       if (window._wails && typeof window._wails.invoke === "function") {
@@ -523,7 +579,11 @@ const petHTMLTemplate = `<!doctype html>
       }
     }
     function traceInteraction(event, data) {
-      void callPet("TraceInteraction", event, data || {}).catch(() => {});
+      let payload = "{}";
+      try {
+        payload = JSON.stringify(data || {});
+      } catch (_) {}
+      void callPet("TraceInteraction", event, payload).catch(() => {});
     }
     async function readWindowPosition() {
       try {
@@ -675,6 +735,15 @@ const petHTMLTemplate = `<!doctype html>
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       closeDesktopPet();
+    });
+    whenWailsReady(() => {
+      traceInteraction("pet-boot", {
+        byID: Boolean(window.wails && window.wails.Call && window.wails.Call.ByID),
+        byName: Boolean(window.wails && window.wails.Call && window.wails.Call.ByName),
+        nativeInvoke: Boolean(window._wails && window._wails.invoke),
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
     });
     refresh();
     setInterval(refresh, 5000);
