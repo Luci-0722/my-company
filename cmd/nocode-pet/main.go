@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	petWindowWidth  = 430
-	petWindowHeight = 270
+	petWindowWidth  = 450
+	petWindowHeight = 310
 )
 
 func main() {

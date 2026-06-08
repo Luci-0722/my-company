@@ -358,8 +358,9 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet-root {
       position: relative;
-      width: 430px;
-      height: 270px;
+      width: 450px;
+      height: 310px;
+      --pet-scale: 1.24;
       background: transparent !important;
       pointer-events: none;
     }
@@ -367,11 +368,11 @@ const petHTMLTemplate = `<!doctype html>
       position: absolute;
       left: 8px;
       top: 8px;
-      width: 414px;
-      max-height: 108px;
+      width: 360px;
+      max-height: 78px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       pointer-events: auto;
       cursor: grab;
       --wails-draggable: no-drag;
@@ -381,11 +382,11 @@ const petHTMLTemplate = `<!doctype html>
     }
     .bubble {
       position: relative;
-      min-height: 56px;
-      padding: 10px 42px 10px 18px;
+      min-height: 44px;
+      padding: 8px 34px 8px 14px;
       box-sizing: border-box;
       border: 1px solid rgba(215, 218, 224, .92);
-      border-radius: 22px;
+      border-radius: 18px;
       background: rgba(255, 255, 255, .96);
       color: #20242d;
       box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
@@ -393,34 +394,34 @@ const petHTMLTemplate = `<!doctype html>
     }
     .bubble-title {
       display: block;
-      margin: 0 0 4px;
-      max-width: 332px;
+      margin: 0 0 2px;
+      max-width: 292px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 20px;
-      line-height: 1.18;
+      font-size: 16px;
+      line-height: 1.16;
       font-weight: 850;
     }
     .bubble-content {
       display: -webkit-box;
       margin: 0;
-      max-width: 334px;
+      max-width: 294px;
       overflow: hidden;
       -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      font-size: 19px;
-      line-height: 1.18;
+      -webkit-line-clamp: 1;
+      font-size: 14px;
+      line-height: 1.2;
       font-weight: 650;
     }
     .bubble-status {
       position: absolute;
-      right: 16px;
-      top: 18px;
-      width: 17px;
-      height: 17px;
+      right: 14px;
+      top: 14px;
+      width: 14px;
+      height: 14px;
       border-radius: 50%;
-      border: 3px solid rgba(92, 96, 105, .82);
+      border: 2px solid rgba(92, 96, 105, .82);
       border-top-color: transparent;
       box-sizing: border-box;
     }
@@ -450,8 +451,8 @@ const petHTMLTemplate = `<!doctype html>
       position: absolute;
       right: 10px;
       bottom: 0;
-      width: 142px;
-      height: 176px;
+      width: calc(142px * var(--pet-scale));
+      height: calc(176px * var(--pet-scale));
       padding: 0;
       border: 0;
       outline: none;
@@ -482,8 +483,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet img {
       display: block;
-      width: 142px;
-      height: 176px;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
       image-rendering: pixelated;
       pointer-events: none;
@@ -504,8 +505,17 @@ const petHTMLTemplate = `<!doctype html>
       border-radius: 18px;
       background: rgba(255, 255, 255, .94);
       box-shadow: 0 8px 18px rgba(18, 24, 38, .12);
-      pointer-events: auto;
+      opacity: 0;
+      transform: translateY(8px) scale(.98);
+      pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
       --wails-draggable: no-drag;
+    }
+    .reply-open .reply-form,
+    .reply-form:focus-within {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
     }
     .reply-form input {
       width: 0;
@@ -577,6 +587,12 @@ const petHTMLTemplate = `<!doctype html>
     let dragState = null;
     let suppressNextClick = false;
     let tracedFirstMove = false;
+    let replyOpen = false;
+    let eventSource = null;
+    let refreshTimer = null;
+    let reconnectTimer = null;
+    let lastBubbleSignature = "";
+    let petScale = 1.24;
     const hiddenBubbleIds = new Set();
     const walkingPoses = {
       e: "walking-e",
@@ -642,10 +658,43 @@ const petHTMLTemplate = `<!doctype html>
     function cleanStatus(value) {
       return ["idle", "attention", "thinking", "working", "error"].includes(value) ? value : "idle";
     }
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+    function readPetScale() {
+      try {
+        const value = Number(localStorage.getItem("nocode.pet.scale"));
+        return Number.isFinite(value) ? clamp(value, .9, 1.45) : 1.24;
+      } catch (_) {
+        return 1.24;
+      }
+    }
+    function applyPetScale(nextScale) {
+      petScale = clamp(nextScale, .9, 1.45);
+      root.style.setProperty("--pet-scale", String(petScale));
+      try {
+        localStorage.setItem("nocode.pet.scale", String(petScale));
+      } catch (_) {}
+    }
+    function adjustPetScale(delta) {
+      applyPetScale(petScale + delta);
+      traceInteraction("pet-scale-changed", { scale: petScale });
+    }
+    function rootClass(status) {
+      return "pet-root " + cleanStatus(status) + (dragState && dragState.active ? " dragging" : "") + (replyOpen ? " reply-open" : "");
+    }
+    function setReplyOpen(open) {
+      replyOpen = open;
+      const status = overview ? overview.status : "idle";
+      root.className = rootClass(status);
+      if (open) {
+        replyInput.focus();
+      }
+    }
     function render(next) {
       overview = next;
       const status = cleanStatus(next.status);
-      root.className = "pet-root " + status + (dragState && dragState.active ? " dragging" : "");
+      root.className = rootClass(status);
       currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "style-01");
       renderBubbles(next);
       if (!dragState || !dragState.active) {
@@ -669,7 +718,7 @@ const petHTMLTemplate = `<!doctype html>
       const content = cleanText(next.summary);
       if (!title && !content) return [];
       return [{
-        id: "overview",
+        id: "overview-" + cleanStatus(next.status) + "-" + title + "-" + content,
         title: title || "董事长助理",
         content: content || "需要时我会在这里提醒你。",
         status: cleanStatus(next.status),
@@ -677,7 +726,13 @@ const petHTMLTemplate = `<!doctype html>
       }];
     }
     function renderBubbles(next) {
-      const items = overviewBubbles(next).filter((item) => !hiddenBubbleIds.has(item.id));
+      const allItems = overviewBubbles(next);
+      const signature = JSON.stringify(allItems.map((item) => [item.id, item.title, item.content, item.status]));
+      if (signature !== lastBubbleSignature) {
+        hiddenBubbleIds.clear();
+        lastBubbleSignature = signature;
+      }
+      const items = allItems.filter((item) => !hiddenBubbleIds.has(item.id));
       bubbleStack.innerHTML = "";
       bubbleStack.classList.toggle("collapsed", items.length === 0);
       for (const item of items) {
@@ -755,6 +810,49 @@ const petHTMLTemplate = `<!doctype html>
         render({ status: "error", headline: "无法连接 nocode", summary: "请确认主程序已经启动。", assistantName: "助理" });
       }
     }
+    function startPolling() {
+      if (refreshTimer) return;
+      refreshTimer = setInterval(refresh, 10000);
+    }
+    function stopPolling() {
+      if (!refreshTimer) return;
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+    function connectEvents() {
+      if (!window.EventSource || eventSource) {
+        startPolling();
+        return;
+      }
+      try {
+        eventSource = new EventSource(serverURL + "/api/desktop-pet/events");
+      } catch (error) {
+        traceInteraction("events-connect-error", { message: String(error) });
+        startPolling();
+        return;
+      }
+      eventSource.addEventListener("desktop_pet.updated", (event) => {
+        stopPolling();
+        try {
+          const payload = JSON.parse(event.data || "{}");
+          if (payload.overview) {
+            render(payload.overview);
+          }
+        } catch (error) {
+          traceInteraction("events-parse-error", { message: String(error) });
+        }
+      });
+      eventSource.onerror = () => {
+        traceInteraction("events-error", {});
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        startPolling();
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectEvents, 3000);
+      };
+    }
     async function openMain() {
       const target = (overview && overview.openURL) || serverURL;
       try {
@@ -783,6 +881,7 @@ const petHTMLTemplate = `<!doctype html>
         traceInteraction("reply-sent", { length: text.length });
         replyInput.value = "";
         replyInput.placeholder = "发给助理";
+        setReplyOpen(false);
         await refresh();
       } catch (error) {
         traceInteraction("reply-error", { message: String(error) });
@@ -790,7 +889,9 @@ const petHTMLTemplate = `<!doctype html>
       } finally {
         replySend.disabled = false;
         replyInput.disabled = false;
-        replyInput.focus();
+        if (replyOpen) {
+          replyInput.focus();
+        }
       }
     }
     function traceInteraction(event, data) {
@@ -853,6 +954,7 @@ const petHTMLTemplate = `<!doctype html>
       }
       dragState = null;
       root.classList.remove("dragging");
+      root.className = rootClass(overview ? overview.status : "idle");
       if (currentPose !== "standing") {
         setCharacterPose("standing");
       }
@@ -959,6 +1061,7 @@ const petHTMLTemplate = `<!doctype html>
       void callPet("EndWindowDrag").catch(() => {});
       dragState = null;
       root.classList.remove("dragging");
+      root.className = rootClass(overview ? overview.status : "idle");
       setCharacterPose("standing");
     });
     pet.addEventListener("click", (event) => {
@@ -967,9 +1070,13 @@ const petHTMLTemplate = `<!doctype html>
         suppressNextClick = false;
         return;
       }
-      traceInteraction("left-click-reply-focus", {});
-      replyInput.focus();
+      traceInteraction("left-click-reply-open", {});
+      setReplyOpen(true);
     });
+    pet.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      adjustPetScale(event.deltaY < 0 ? .06 : -.06);
+    }, { passive: false });
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       traceInteraction("right-click-ignored", {});
@@ -980,6 +1087,12 @@ const petHTMLTemplate = `<!doctype html>
     replyForm.addEventListener("submit", (event) => {
       event.preventDefault();
       void sendReply();
+    });
+    replyInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setReplyOpen(false);
+      }
     });
     whenWailsReady(() => {
       traceInteraction("pet-boot", {
@@ -995,8 +1108,9 @@ const petHTMLTemplate = `<!doctype html>
         traceInteraction("pet-boot-position-error", { message: String(error) });
       });
     });
+    applyPetScale(readPetScale());
     refresh();
-    setInterval(refresh, 5000);
+    connectEvents();
   </script>
 </body>
 </html>`

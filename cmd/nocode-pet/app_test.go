@@ -73,6 +73,11 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠缺少消息发送入口：%s", required)
 		}
 	}
+	for _, required := range []string{`opacity: 0`, `.reply-open .reply-form`, `setReplyOpen(true)`, `left-click-reply-open`} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠发送框应默认隐藏并由左键人物打开：%s", required)
+		}
+	}
 	if !strings.Contains(html, "contextmenu") || strings.Contains(html, "right-click-close") || strings.Contains(html, "右键关闭") {
 		t.Fatal("桌宠应拦截右键菜单但不能再用右键关闭")
 	}
@@ -100,9 +105,15 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`main.PetApp.BeginWindowDrag`,
 		`main.PetApp.EndWindowDrag`,
 		`main.PetApp.Reply`,
+		`new EventSource(serverURL + "/api/desktop-pet/events")`,
+		`desktop_pet.updated`,
+		`events-error`,
 		`backend-drag-start-error`,
 		`EndWindowDrag`,
 		`move-window-confirmed`,
+		`pet.addEventListener("wheel"`,
+		`localStorage.setItem("nocode.pet.scale"`,
+		`--pet-scale`,
 		`--wails-draggable: no-drag`,
 		`walking-e`,
 		`walking-w`,
@@ -121,6 +132,9 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 	}
 	if strings.Contains(html, `--wails-draggable: drag`) || strings.Contains(html, `wails:drag`) {
 		t.Fatal("桌宠不应再启用 Wails 原生拖拽，避免 runtime 抢占自定义窗口移动事件")
+	}
+	if strings.Contains(html, `setInterval(refresh, 5000)`) {
+		t.Fatal("桌宠不应只依赖 5 秒轮询刷新气泡，应优先使用事件流同步")
 	}
 }
 
@@ -150,10 +164,10 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 
 func TestPetWindowSizedForBubblesAndCharacter(t *testing.T) {
 	options := petWindowOptions(10, 20, "http://127.0.0.1:8765")
-	if options.Width < 420 || options.Height < 260 {
+	if options.Width < 440 || options.Height < 300 {
 		t.Fatalf("桌宠窗口尺寸不足以展示气泡和人物：%dx%d", options.Width, options.Height)
 	}
-	if options.Width > 450 || options.Height > 285 {
+	if options.Width > 470 || options.Height > 330 {
 		t.Fatalf("桌宠窗口不应占据过高的透明鼠标区域：%d", options.Height)
 	}
 	if options.BackgroundColour.Alpha != 0 {
