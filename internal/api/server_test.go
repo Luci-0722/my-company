@@ -421,6 +421,88 @@ func TestDesktopPetOverviewReportsWorkingRun(t *testing.T) {
 	}
 }
 
+func TestDesktopPetOverviewShowsLatestAssistantMessageBody(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Assistant = domain.AssistantProfile{
+		AgentID:    "005",
+		Name:       "苏晚",
+		Title:      "董事长助理",
+		Appearance: "assistant-01",
+		Generated:  true,
+	}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "苏晚",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memStore.AddMessage(context.Background(), domain.Message{
+		ID:             "msg-user",
+		ConversationID: "company-1",
+		AgentID:        "assistant-1",
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "用户问题不应显示"}},
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := memStore.AddMessage(context.Background(), domain.Message{
+		ID:               "msg-assistant",
+		ConversationID:   "company-1",
+		AgentID:          "assistant-1",
+		Role:             domain.RoleAssistant,
+		Content:          []domain.ContentBlock{{Type: domain.ContentText, Text: "这是应该显示在桌宠气泡里的 agent 消息正文"}},
+		ReasoningContent: "这里是思考过程，不能显示",
+		CreatedAt:        now.Add(time.Second),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{Store: memStore}, permissions.NewInteractiveService())
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/desktop-pet/overview", nil)
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("overview status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Overview desktopPetOverviewResponse `json:"overview"`
+	}
+	decodeBody(t, response, &body)
+	if len(body.Overview.Bubbles) != 1 {
+		t.Fatalf("bubbles = %#v", body.Overview.Bubbles)
+	}
+	bubble := body.Overview.Bubbles[0]
+	if bubble.Title != "苏晚" || bubble.Content != "这是应该显示在桌宠气泡里的 agent 消息正文" {
+		t.Fatalf("bubble = %#v", bubble)
+	}
+	if strings.Contains(bubble.Content, "思考") || strings.Contains(bubble.Content, "用户问题") {
+		t.Fatalf("气泡不应显示思考或用户消息：%#v", bubble)
+	}
+}
+
 func TestDesktopPetOpenLaunchesSidecar(t *testing.T) {
 	server := newTestServer()
 	launched := false

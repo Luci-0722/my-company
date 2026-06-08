@@ -36,17 +36,26 @@ var desktopPetOfficeAppearances = []string{
 }
 
 type desktopPetOverviewResponse struct {
-	AssistantGenerated  bool             `json:"assistantGenerated"`
-	AssistantAgentID    string           `json:"assistantAgentId"`
-	AssistantName       string           `json:"assistantName"`
-	AssistantTitle      string           `json:"assistantTitle"`
-	AssistantAppearance string           `json:"assistantAppearance"`
-	ConversationID      domain.ID        `json:"conversationId"`
-	Status              desktopPetStatus `json:"status"`
-	Headline            string           `json:"headline"`
-	Summary             string           `json:"summary"`
-	UnreadCount         int              `json:"unreadCount"`
-	OpenURL             string           `json:"openURL"`
+	AssistantGenerated  bool                       `json:"assistantGenerated"`
+	AssistantAgentID    string                     `json:"assistantAgentId"`
+	AssistantName       string                     `json:"assistantName"`
+	AssistantTitle      string                     `json:"assistantTitle"`
+	AssistantAppearance string                     `json:"assistantAppearance"`
+	ConversationID      domain.ID                  `json:"conversationId"`
+	Status              desktopPetStatus           `json:"status"`
+	Headline            string                     `json:"headline"`
+	Summary             string                     `json:"summary"`
+	UnreadCount         int                        `json:"unreadCount"`
+	OpenURL             string                     `json:"openURL"`
+	Bubbles             []desktopPetBubbleResponse `json:"bubbles"`
+}
+
+type desktopPetBubbleResponse struct {
+	ID       string           `json:"id"`
+	Title    string           `json:"title"`
+	Content  string           `json:"content"`
+	Status   desktopPetStatus `json:"status"`
+	Closable bool             `json:"closable"`
 }
 
 type desktopPetReplyRequest struct {
@@ -204,6 +213,7 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 			overview.Headline = headline
 			overview.Summary = summary
 		}
+		overview.Bubbles = s.desktopPetMessageBubbles(r.Context(), conversation.ID, agent.ID, overview.AssistantName, overview.Status)
 	}
 	if conversation.ID == "" {
 		overview.Status = desktopPetStatusAttention
@@ -211,6 +221,31 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 		overview.Summary = "还没有找到董事长办公室会话，请回到主界面检查。"
 	}
 	return overview, nil
+}
+
+func (s *Server) desktopPetMessageBubbles(ctx context.Context, conversationID domain.ID, agentID string, assistantName string, status desktopPetStatus) []desktopPetBubbleResponse {
+	messages, err := s.store.ListMessages(ctx, conversationID)
+	if err != nil {
+		return nil
+	}
+	for index := len(messages) - 1; index >= 0; index-- {
+		message := messages[index]
+		if message.Role != domain.RoleAssistant || message.AgentID != agentID {
+			continue
+		}
+		text := strings.TrimSpace(contentText(message.Content))
+		if text == "" {
+			continue
+		}
+		return []desktopPetBubbleResponse{{
+			ID:       string(message.ID),
+			Title:    firstNonEmpty(assistantName, "董事长助理"),
+			Content:  text,
+			Status:   status,
+			Closable: false,
+		}}
+	}
+	return nil
 }
 
 func (s *Server) desktopPetRunStatus(ctx context.Context, conversationID domain.ID, agentID string, assistantName string) (desktopPetStatus, string, string) {
