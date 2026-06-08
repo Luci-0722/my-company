@@ -37,6 +37,7 @@ import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import { composerDraftKey } from './utils/composerDrafts';
 import { AGENT_APPEARANCES } from './utils/officeAppearance';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
@@ -2048,6 +2049,10 @@ function App() {
   const officeChatWorkspacePath = officeChatUsesExternalConversation
     ? officeChatConversation?.workspacePath || defaultConversationWorkspacePath
     : defaultConversationWorkspacePath;
+  const officeChatComposerDraftKey = composerDraftKey(
+    officeChatUsesExternalConversation ? officeChatTarget?.conversationId : activeId,
+    officeChatSelectedAgentId,
+  );
   async function submitOfficeChat(text: string, attachments: ImageAttachment[]) {
     if (officeChatUsesExternalConversation && officeChatTarget) {
       await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId);
@@ -2068,6 +2073,7 @@ function App() {
       <Composer
         disabled={false}
         running={officeChatRunning}
+        draftKey={officeChatComposerDraftKey}
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
         pendingPermissions={pendingPermissions}

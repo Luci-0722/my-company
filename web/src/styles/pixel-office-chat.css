@@ -504,9 +504,19 @@ button.composer-stop:not(:disabled):hover {
 }
 
 .pixel-office-chat-panel .composer {
-  padding: 14px 20px 18px;
+  padding: 18px 24px 22px;
 }
 
 .pixel-office-chat-panel .composer-input {
   max-width: none;
+  margin: 0;
+  padding: 12px;
+}
+
+.pixel-office-chat-panel .composer textarea {
+  border: 2px solid #7e6549;
+  border-radius: 3px;
+  background: #fff0d0;
+  box-shadow: inset 0 2px 0 rgb(126 101 73 / 18%);
+  padding: 12px 14px 8px;
 }

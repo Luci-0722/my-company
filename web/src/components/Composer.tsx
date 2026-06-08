@@ -1,10 +1,12 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { listSkills } from '../api/client';
 import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
+import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 
 type Props = {
   disabled: boolean;
   running: boolean;
+  draftKey?: string;
   workspacePath?: string;
   toolPermissionMode: ToolPermissionMode;
   pendingPermissions: PendingPermission[];
@@ -97,6 +99,7 @@ function usageFromContext(contextUsage: ContextUsage) {
 export function Composer({
   disabled,
   running,
+  draftKey,
   workspacePath,
   toolPermissionMode,
   pendingPermissions,
@@ -107,8 +110,7 @@ export function Composer({
   onCancel,
   onSubmit,
 }: Props) {
-  const [text, setText] = useState('');
-  const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
+  const [draft, setDraftState] = useState<ComposerDraft>(() => readComposerDraft(draftKey));
   const [error, setError] = useState('');
   const [skills, setSkills] = useState<SkillOption[]>([]);
   const [skillPickerOpen, setSkillPickerOpen] = useState(false);
@@ -117,8 +119,12 @@ export function Composer({
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
+  const activeDraftKeyRef = useRef(draftKey);
+  const draftRef = useRef(draft);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const text = draft.text;
+  const attachments = draft.attachments;
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -140,6 +146,28 @@ export function Composer({
     [filteredCommands, filteredSkills],
   );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
+
+  function setDraft(next: ComposerDraft | ((current: ComposerDraft) => ComposerDraft)) {
+    setDraftState((current) => {
+      const resolved = typeof next === 'function' ? next(current) : next;
+      draftRef.current = resolved;
+      writeComposerDraft(activeDraftKeyRef.current, resolved);
+      return resolved;
+    });
+  }
+
+  useEffect(() => {
+    if (activeDraftKeyRef.current === draftKey) {
+      return;
+    }
+    writeComposerDraft(activeDraftKeyRef.current, draftRef.current);
+    activeDraftKeyRef.current = draftKey;
+    const nextDraft = readComposerDraft(draftKey);
+    draftRef.current = nextDraft;
+    setDraftState(nextDraft);
+    setError('');
+    closeSkillPicker();
+  }, [draftKey]);
 
   useEffect(() => {
     if (!previewAttachment) {
@@ -218,7 +246,7 @@ export function Composer({
     const needsTrailingSpace = suffix.length > 0 && !/^\s/.test(suffix);
     const nextText = `${prefix}${insertion}${needsTrailingSpace ? ' ' : ''}${suffix}`;
     const nextCursor = prefix.length + insertion.length + (needsTrailingSpace ? 1 : 0);
-    setText(nextText);
+    setDraft((current) => ({ ...current, text: nextText }));
     closeSkillPicker();
     requestAnimationFrame(() => {
       if (!textarea) {
@@ -241,7 +269,7 @@ export function Composer({
     const needsTrailingSpace = suffix.length > 0 && !/^\s/.test(suffix);
     const nextText = `${prefix}${insertion}${needsTrailingSpace ? ' ' : ''}${suffix}`;
     const nextCursor = prefix.length + insertion.length + (needsTrailingSpace ? 1 : 0);
-    setText(nextText);
+    setDraft((current) => ({ ...current, text: nextText }));
     closeSkillPicker();
     requestAnimationFrame(() => {
       if (!textarea) {
@@ -276,7 +304,7 @@ export function Composer({
     }
     try {
       const next = await Promise.all(imageFiles.map(readImageFile));
-      setAttachments((current) => [...current, ...next]);
+      setDraft((current) => ({ ...current, attachments: [...current.attachments, ...next] }));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }
@@ -290,15 +318,13 @@ export function Composer({
     }
     const submittedText = value;
     const submittedAttachments = attachments;
-    setText('');
-    setAttachments([]);
+    setDraft({ text: '', attachments: [] });
     setError('');
     closeSkillPicker();
     try {
       await onSubmit(submittedText, submittedAttachments);
     } catch (caught) {
-      setText(submittedText);
-      setAttachments(submittedAttachments);
+      setDraft({ text: submittedText, attachments: submittedAttachments });
       setError(caught instanceof Error ? caught.message : String(caught));
     }
   }
@@ -348,7 +374,7 @@ export function Composer({
       const start = target.selectionStart;
       const end = target.selectionEnd;
       const nextText = `${text.slice(0, start)}\n${text.slice(end)}`;
-      setText(nextText);
+      setDraft((current) => ({ ...current, text: nextText }));
       requestAnimationFrame(() => {
         target.selectionStart = start + 1;
         target.selectionEnd = start + 1;
@@ -360,7 +386,7 @@ export function Composer({
   }
 
   function changeText(value: string, cursor: number) {
-    setText(value);
+    setDraft((current) => ({ ...current, text: value }));
     if (skillPickerOpen) {
       updateSkillPicker(value, cursor);
     }
@@ -447,7 +473,7 @@ export function Composer({
                   aria-label="移除图片"
                   className="composer-remove-image"
                   disabled={disabled}
-                  onClick={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}
+                  onClick={() => setDraft((current) => ({ ...current, attachments: current.attachments.filter((item) => item.id !== attachment.id) }))}
                   type="button"
                 >
                   ×

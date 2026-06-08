@@ -3,6 +3,7 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
+import { composerDraftKey } from '../utils/composerDrafts';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
@@ -336,6 +337,7 @@ function ChatTab({
         <Composer
           disabled={!conversation}
           running={!groupSelected && activeAgentRunning}
+          draftKey={composerDraftKey(conversation?.id, selectedAgentId)}
           workspacePath={workspacePath}
           toolPermissionMode={toolPermissionMode}
           pendingPermissions={pendingPermissions}

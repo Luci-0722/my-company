@@ -1,0 +1,27 @@
+import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
+
+const firstAgentDraftKey = composerDraftKey('conversation-a', 'agent-a');
+const secondAgentDraftKey = composerDraftKey('conversation-a', 'agent-b');
+const secondConversationDraftKey = composerDraftKey('conversation-b', 'agent-a');
+
+writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [] });
+writeComposerDraft(secondAgentDraftKey, { text: '你负责检查样式问题', attachments: [] });
+writeComposerDraft(secondConversationDraftKey, { text: '另一个团队的草稿', attachments: [] });
+
+if (readComposerDraft(firstAgentDraftKey).text !== '先帮我整理接口方案') {
+  throw new Error('同一会话不同员工的输入草稿不应串台');
+}
+
+if (readComposerDraft(secondAgentDraftKey).text !== '你负责检查样式问题') {
+  throw new Error('切回员工会话时应恢复该员工自己的草稿');
+}
+
+if (readComposerDraft(secondConversationDraftKey).text !== '另一个团队的草稿') {
+  throw new Error('不同团队会话的输入草稿应独立保存');
+}
+
+writeComposerDraft(firstAgentDraftKey, { text: '', attachments: [] });
+
+if (readComposerDraft(firstAgentDraftKey).text !== '') {
+  throw new Error('发送或清空后不应继续保留旧草稿');
+}
