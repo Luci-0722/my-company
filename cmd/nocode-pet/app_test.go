@@ -4,19 +4,26 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 type fakePetWindow struct {
-	x int
-	y int
+	mu sync.Mutex
+	x  int
+	y  int
 }
 
 func (w *fakePetWindow) Position() (int, int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	return w.x, w.y
 }
 
 func (w *fakePetWindow) SetPosition(x int, y int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.x = x
 	w.y = y
 }
@@ -78,8 +85,14 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`petMethodIDs`,
 		`0x4E500004`,
 		`0x4E500005`,
+		`0x4E500006`,
+		`0x4E500007`,
 		`main.PetApp.WindowPosition`,
 		`main.PetApp.MoveWindowTo`,
+		`main.PetApp.BeginWindowDrag`,
+		`main.PetApp.EndWindowDrag`,
+		`backend-drag-start-error`,
+		`EndWindowDrag`,
 		`move-window-confirmed`,
 		`--wails-draggable: no-drag`,
 		`walking-e`,
@@ -124,10 +137,10 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 
 func TestPetWindowSizedForBubblesAndCharacter(t *testing.T) {
 	options := petWindowOptions(10, 20, "http://127.0.0.1:8765")
-	if options.Width < 480 || options.Height < 280 {
+	if options.Width < 420 || options.Height < 260 {
 		t.Fatalf("桌宠窗口尺寸不足以展示气泡和人物：%dx%d", options.Width, options.Height)
 	}
-	if options.Width > 520 || options.Height > 320 {
+	if options.Width > 450 || options.Height > 285 {
 		t.Fatalf("桌宠窗口不应占据过高的透明鼠标区域：%d", options.Height)
 	}
 	if options.BackgroundColour.Alpha != 0 {
@@ -170,4 +183,48 @@ func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
 			t.Fatalf("桌宠移动日志缺少 %s，日志：%s", required, logText)
 		}
 	}
+}
+
+func TestPetAppBackendDragMovesWindowFromSystemMouse(t *testing.T) {
+	oldMousePosition := currentSystemMousePosition
+	oldLeftMouseDown := currentSystemLeftMouseDown
+	defer func() {
+		currentSystemMousePosition = oldMousePosition
+		currentSystemLeftMouseDown = oldLeftMouseDown
+	}()
+
+	var mouseMu sync.Mutex
+	mouseX := 300
+	mouseY := 400
+	currentSystemMousePosition = func() (int, int, bool) {
+		mouseMu.Lock()
+		defer mouseMu.Unlock()
+		return mouseX, mouseY, true
+	}
+	currentSystemLeftMouseDown = func() bool {
+		return true
+	}
+
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = filepath.Join(t.TempDir(), "desktop-pet-interaction.log")
+	window := &fakePetWindow{x: 100, y: 200}
+	app.BindWindow(window)
+
+	app.BeginWindowDrag(0, 0)
+	mouseMu.Lock()
+	mouseX = 326
+	mouseY = 419
+	mouseMu.Unlock()
+	defer app.EndWindowDrag()
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		x, y := window.Position()
+		if x == 126 && y == 219 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	x, y := window.Position()
+	t.Fatalf("后端拖动没有按系统鼠标位移移动窗口：got (%d,%d), want (126,219)", x, y)
 }

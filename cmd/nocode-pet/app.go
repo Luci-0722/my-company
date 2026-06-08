@@ -21,6 +21,8 @@ type PetApp struct {
 	mu        sync.RWMutex
 	window    petWindow
 	tracePath string
+	dragMu    sync.Mutex
+	dragStop  chan struct{}
 }
 
 const (
@@ -29,6 +31,8 @@ const (
 	petMethodTraceID          uint32 = 0x4E500003
 	petMethodWindowPositionID uint32 = 0x4E500004
 	petMethodMoveWindowToID   uint32 = 0x4E500005
+	petMethodBeginDragID      uint32 = 0x4E500006
+	petMethodEndDragID        uint32 = 0x4E500007
 )
 
 func registerPetBindingMethodIDs() {
@@ -37,12 +41,19 @@ func registerPetBindingMethodIDs() {
 	application.RegisterBindingMethodID((*PetApp).TraceInteraction, petMethodTraceID)
 	application.RegisterBindingMethodID((*PetApp).WindowPosition, petMethodWindowPositionID)
 	application.RegisterBindingMethodID((*PetApp).MoveWindowTo, petMethodMoveWindowToID)
+	application.RegisterBindingMethodID((*PetApp).BeginWindowDrag, petMethodBeginDragID)
+	application.RegisterBindingMethodID((*PetApp).EndWindowDrag, petMethodEndDragID)
 }
 
 type petWindow interface {
 	Position() (int, int)
 	SetPosition(x int, y int)
 }
+
+var (
+	currentSystemMousePosition = systemMousePosition
+	currentSystemLeftMouseDown = systemLeftMouseDown
+)
 
 type petOverviewEnvelope struct {
 	Overview PetOverview `json:"overview"`
@@ -165,6 +176,118 @@ func (a *PetApp) MoveWindowTo(x int, y int) {
 	})
 }
 
+func (a *PetApp) BeginWindowDrag(screenX int, screenY int) {
+	a.mu.RLock()
+	window := a.window
+	a.mu.RUnlock()
+	if window == nil {
+		a.traceInteraction("backend-drag-missing-window", map[string]any{"screenX": screenX, "screenY": screenY})
+		return
+	}
+
+	if mouseX, mouseY, ok := currentSystemMousePosition(); ok {
+		screenX = mouseX
+		screenY = mouseY
+	}
+	windowX, windowY := window.Position()
+	stop := a.replaceBackendDrag()
+	a.traceInteraction("backend-drag-start", map[string]any{
+		"screenX": screenX,
+		"screenY": screenY,
+		"windowX": windowX,
+		"windowY": windowY,
+	})
+	go a.runBackendDrag(stop, window, screenX, screenY, windowX, windowY)
+}
+
+func (a *PetApp) EndWindowDrag() {
+	a.dragMu.Lock()
+	a.stopBackendDragLocked()
+	a.dragMu.Unlock()
+	a.traceInteraction("backend-drag-end-request", nil)
+}
+
+func (a *PetApp) replaceBackendDrag() chan struct{} {
+	a.dragMu.Lock()
+	defer a.dragMu.Unlock()
+	a.stopBackendDragLocked()
+	stop := make(chan struct{})
+	a.dragStop = stop
+	return stop
+}
+
+func (a *PetApp) stopBackendDragLocked() {
+	if a.dragStop == nil {
+		return
+	}
+	close(a.dragStop)
+	a.dragStop = nil
+}
+
+func (a *PetApp) clearBackendDrag(stop chan struct{}) {
+	a.dragMu.Lock()
+	defer a.dragMu.Unlock()
+	if a.dragStop == stop {
+		a.dragStop = nil
+	}
+}
+
+func (a *PetApp) runBackendDrag(stop chan struct{}, window petWindow, startMouseX int, startMouseY int, startWindowX int, startWindowY int) {
+	defer a.clearBackendDrag(stop)
+	ticker := time.NewTicker(16 * time.Millisecond)
+	defer ticker.Stop()
+	startedAt := time.Now()
+	loggedFirstMove := false
+	lastX := startWindowX
+	lastY := startWindowY
+
+	for {
+		select {
+		case <-stop:
+			a.traceInteraction("backend-drag-stopped", map[string]any{"x": lastX, "y": lastY})
+			return
+		case <-ticker.C:
+			mouseX, mouseY, ok := currentSystemMousePosition()
+			if !ok {
+				continue
+			}
+			if time.Since(startedAt) > 150*time.Millisecond && !currentSystemLeftMouseDown() {
+				a.traceInteraction("backend-drag-mouse-up", map[string]any{"x": lastX, "y": lastY})
+				return
+			}
+			if time.Since(startedAt) > 10*time.Second {
+				a.traceInteraction("backend-drag-timeout", map[string]any{"x": lastX, "y": lastY})
+				return
+			}
+			nextX := startWindowX + mouseX - startMouseX
+			nextY := startWindowY + mouseY - startMouseY
+			if nextX == lastX && nextY == lastY {
+				continue
+			}
+			lastX = nextX
+			lastY = nextY
+			window.SetPosition(nextX, nextY)
+			if !loggedFirstMove && absInt(nextX-startWindowX)+absInt(nextY-startWindowY) > 2 {
+				loggedFirstMove = true
+				afterX, afterY := window.Position()
+				a.traceInteraction("backend-drag-first-move", map[string]any{
+					"toX":    nextX,
+					"toY":    nextY,
+					"afterX": afterX,
+					"afterY": afterY,
+				})
+			}
+		}
+	}
+}
+
+func absInt(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
+
 func (a *PetApp) TraceInteraction(event string, dataJSON string) {
 	var data any
 	trimmed := strings.TrimSpace(dataJSON)
@@ -233,8 +356,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet-root {
       position: relative;
-      width: 500px;
-      height: 300px;
+      width: 430px;
+      height: 270px;
       background: transparent !important;
       pointer-events: none;
     }
@@ -242,8 +365,8 @@ const petHTMLTemplate = `<!doctype html>
       position: absolute;
       left: 8px;
       top: 8px;
-      width: 472px;
-      max-height: 112px;
+      width: 414px;
+      max-height: 108px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -269,7 +392,7 @@ const petHTMLTemplate = `<!doctype html>
     .bubble-title {
       display: block;
       margin: 0 0 4px;
-      max-width: 390px;
+      max-width: 332px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -280,7 +403,7 @@ const petHTMLTemplate = `<!doctype html>
     .bubble-content {
       display: -webkit-box;
       margin: 0;
-      max-width: 392px;
+      max-width: 334px;
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -325,8 +448,8 @@ const petHTMLTemplate = `<!doctype html>
       position: absolute;
       right: 10px;
       bottom: 0;
-      width: 170px;
-      height: 210px;
+      width: 142px;
+      height: 176px;
       padding: 0;
       border: 0;
       outline: none;
@@ -357,8 +480,8 @@ const petHTMLTemplate = `<!doctype html>
     }
     .pet img {
       display: block;
-      width: 170px;
-      height: 210px;
+      width: 142px;
+      height: 176px;
       object-fit: contain;
       image-rendering: pixelated;
       pointer-events: none;
@@ -405,6 +528,8 @@ const petHTMLTemplate = `<!doctype html>
       TraceInteraction: "main.PetApp.TraceInteraction",
       WindowPosition: "main.PetApp.WindowPosition",
       MoveWindowTo: "main.PetApp.MoveWindowTo",
+      BeginWindowDrag: "main.PetApp.BeginWindowDrag",
+      EndWindowDrag: "main.PetApp.EndWindowDrag",
     };
     const petMethodIDs = {
       Close: 0x4E500001,
@@ -412,6 +537,8 @@ const petHTMLTemplate = `<!doctype html>
       TraceInteraction: 0x4E500003,
       WindowPosition: 0x4E500004,
       MoveWindowTo: 0x4E500005,
+      BeginWindowDrag: 0x4E500006,
+      EndWindowDrag: 0x4E500007,
     };
 
     function callPet(method, ...args) {
@@ -631,6 +758,7 @@ const petHTMLTemplate = `<!doctype html>
         totalX: dragState.totalX,
         totalY: dragState.totalY,
       });
+      void callPet("EndWindowDrag").catch(() => {});
       if (dragState.input === "pointer") {
         try {
           dragState.handle.releasePointerCapture(dragState.pointerId);
@@ -677,6 +805,9 @@ const petHTMLTemplate = `<!doctype html>
         } catch (_) {}
       }
       traceInteraction("drag-start", { input, screenX: event.screenX, screenY: event.screenY });
+      void callPet("BeginWindowDrag", Math.round(event.screenX), Math.round(event.screenY)).catch((error) => {
+        traceInteraction("backend-drag-start-error", { message: String(error) });
+      });
       readWindowPosition().then((position) => {
         if (!dragState) return;
         dragState.windowX = position.x;
@@ -739,6 +870,7 @@ const petHTMLTemplate = `<!doctype html>
     window.addEventListener("blur", () => {
       if (!dragState) return;
       traceInteraction("drag-blur", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
+      void callPet("EndWindowDrag").catch(() => {});
       dragState = null;
       root.classList.remove("dragging");
       setCharacterPose("standing");
