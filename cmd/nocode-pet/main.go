@@ -33,7 +33,8 @@ func main() {
 	})
 
 	position := initialWindowState(app)
-	app.Window.NewWithOptions(petWindowOptions(position.WindowX, position.WindowY, *serverURL))
+	window := app.Window.NewWithOptions(petWindowOptions(position.WindowX, position.WindowY, *serverURL))
+	petApp.BindWindow(window)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

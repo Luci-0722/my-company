@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+type fakePetWindow struct {
+	x int
+	y int
+}
+
+func (w *fakePetWindow) Position() (int, int) {
+	return w.x, w.y
+}
+
+func (w *fakePetWindow) SetPosition(x int, y int) {
+	w.x = x
+	w.y = y
+}
+
 func TestPetHTMLUsesOfficeCharacterAssets(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	if !strings.Contains(html, "/assets/office-sprites/character-") {
@@ -42,11 +56,12 @@ func TestPetHTMLRendersOnlyCharacter(t *testing.T) {
 func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
-		`mousedown`,
-		`mousemove`,
-		`mouseup`,
-		`wails.Window.Position`,
-		`wails.Window.SetPosition`,
+		`pointerdown`,
+		`pointermove`,
+		`pointerup`,
+		`setPointerCapture`,
+		`wails.Call.PetApp.WindowPosition`,
+		`wails.Call.PetApp.MoveWindowTo`,
 		`walking-e`,
 		`walking-w`,
 		`walking-n`,
@@ -68,6 +83,7 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
 		`wails.Call.PetApp.OpenMain`,
+		`wails.Call.PetApp.TraceInteraction`,
 		`event.button === 2`,
 		`closeDesktopPet();`,
 		`pet.addEventListener("click"`,
@@ -80,5 +96,22 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少点击交互或焦点线处理：%s", required)
 		}
+	}
+}
+
+func TestPetAppMoveWindowToUsesBoundWindow(t *testing.T) {
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = ""
+	window := &fakePetWindow{x: 100, y: 200}
+	app.BindWindow(window)
+
+	position := app.WindowPosition()
+	if position["x"] != 100 || position["y"] != 200 {
+		t.Fatalf("窗口初始位置不正确：got (%d,%d)", position["x"], position["y"])
+	}
+
+	app.MoveWindowTo(132, 215)
+	if window.x != 132 || window.y != 215 {
+		t.Fatalf("窗口移动位置不正确：got (%d,%d)", window.x, window.y)
 	}
 }

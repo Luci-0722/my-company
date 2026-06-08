@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +18,14 @@ import (
 type PetApp struct {
 	serverURL string
 	client    *http.Client
+	mu        sync.RWMutex
+	window    petWindow
+	tracePath string
+}
+
+type petWindow interface {
+	Position() (int, int)
+	SetPosition(x int, y int)
 }
 
 type petOverviewEnvelope struct {
@@ -35,9 +46,14 @@ type PetOverview struct {
 }
 
 func NewPetApp(serverURL string) *PetApp {
+	tracePath := ""
+	if cacheDir, err := os.UserCacheDir(); err == nil {
+		tracePath = filepath.Join(cacheDir, "nocode", "desktop-pet-interaction.log")
+	}
 	return &PetApp{
 		serverURL: strings.TrimRight(serverURL, "/"),
 		client:    &http.Client{Timeout: 10 * time.Second},
+		tracePath: tracePath,
 	}
 }
 
@@ -83,6 +99,58 @@ func (a *PetApp) OpenMain(openURL string) {
 		target = a.serverURL
 	}
 	_ = application.Get().Browser.OpenURL(target)
+}
+
+func (a *PetApp) BindWindow(window petWindow) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.window = window
+}
+
+func (a *PetApp) WindowPosition() map[string]int {
+	a.mu.RLock()
+	window := a.window
+	a.mu.RUnlock()
+	if window == nil {
+		a.TraceInteraction("window-position-missing", nil)
+		return map[string]int{"x": 0, "y": 0}
+	}
+	x, y := window.Position()
+	return map[string]int{"x": x, "y": y}
+}
+
+func (a *PetApp) MoveWindowTo(x int, y int) {
+	a.mu.RLock()
+	window := a.window
+	a.mu.RUnlock()
+	if window == nil {
+		a.TraceInteraction("move-window-missing", map[string]any{"x": x, "y": y})
+		return
+	}
+	window.SetPosition(x, y)
+}
+
+func (a *PetApp) TraceInteraction(event string, data map[string]any) {
+	if a.tracePath == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(a.tracePath), 0o755); err != nil {
+		return
+	}
+	file, err := os.OpenFile(a.tracePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	line, err := json.Marshal(map[string]any{
+		"time":  time.Now().Format(time.RFC3339Nano),
+		"event": strings.TrimSpace(event),
+		"data":  data,
+	})
+	if err != nil {
+		return
+	}
+	_, _ = file.Write(append(line, '\n'))
 }
 
 func (a *PetApp) Close() {
@@ -186,6 +254,7 @@ const petHTMLTemplate = `<!doctype html>
     let currentPose = "standing";
     let dragState = null;
     let suppressNextClick = false;
+    let tracedFirstMove = false;
     const walkingPoses = {
       e: "walking-e",
       w: "walking-w",
@@ -258,74 +327,131 @@ const petHTMLTemplate = `<!doctype html>
         window.close();
       }
     }
+    function traceInteraction(event, data) {
+      if (!window.wails || !wails.Call || !wails.Call.PetApp || !wails.Call.PetApp.TraceInteraction) return;
+      void wails.Call.PetApp.TraceInteraction(event, data || {}).catch(() => {});
+    }
     async function readWindowPosition() {
-      if (!window.wails || !wails.Window || !wails.Window.Position) {
-        throw new Error("窗口运行时未就绪");
+      if (window.wails && wails.Call && wails.Call.PetApp && wails.Call.PetApp.WindowPosition) {
+        const position = await wails.Call.PetApp.WindowPosition();
+        return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
       }
-      const position = await wails.Window.Position();
-      return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+      if (window.wails && wails.Window && wails.Window.Position) {
+        const position = await wails.Window.Position();
+        return { x: Math.round(position.x || 0), y: Math.round(position.y || 0) };
+      }
+      throw new Error("窗口运行时未就绪");
     }
     function moveWindowTo(x, y) {
-      if (!window.wails || !wails.Window || !wails.Window.SetPosition) return;
-      void wails.Window.SetPosition(Math.round(x), Math.round(y)).catch(() => {});
+      const nextX = Math.round(x);
+      const nextY = Math.round(y);
+      if (window.wails && wails.Call && wails.Call.PetApp && wails.Call.PetApp.MoveWindowTo) {
+        void wails.Call.PetApp.MoveWindowTo(nextX, nextY).catch((error) => {
+          traceInteraction("move-window-service-error", { message: String(error) });
+          if (window.wails && wails.Window && wails.Window.SetPosition) {
+            void wails.Window.SetPosition(nextX, nextY).catch(() => {});
+          }
+        });
+        return;
+      }
+      if (window.wails && wails.Window && wails.Window.SetPosition) {
+        void wails.Window.SetPosition(nextX, nextY).catch(() => {});
+      }
     }
     function finishDrag() {
       if (!dragState) return;
       suppressNextClick = dragState.moved;
+      traceInteraction("drag-end", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
+      try {
+        pet.releasePointerCapture(dragState.pointerId);
+      } catch (_) {}
       dragState = null;
       root.classList.remove("dragging");
       if (currentPose !== "standing") {
         setCharacterPose("standing");
       }
     }
-    pet.addEventListener("mousedown", (event) => {
+    pet.addEventListener("pointerdown", (event) => {
       if (event.button === 2) {
         event.preventDefault();
+        traceInteraction("right-click-close", {});
         closeDesktopPet();
         return;
       }
       if (event.button !== 0) return;
       event.preventDefault();
+      tracedFirstMove = false;
       dragState = {
         active: true,
+        pointerId: event.pointerId,
         startX: event.screenX,
         startY: event.screenY,
         lastX: event.screenX,
         lastY: event.screenY,
+        totalX: 0,
+        totalY: 0,
         windowX: 0,
         windowY: 0,
         ready: false,
         moved: false,
       };
       root.classList.add("dragging");
+      try {
+        pet.setPointerCapture(event.pointerId);
+      } catch (_) {}
+      traceInteraction("drag-start", { screenX: event.screenX, screenY: event.screenY });
       readWindowPosition().then((position) => {
         if (!dragState) return;
         dragState.windowX = position.x;
         dragState.windowY = position.y;
         dragState.ready = true;
-      }).catch(() => {});
+        traceInteraction("drag-position-ready", position);
+        if (dragState.moved) {
+          moveWindowTo(dragState.windowX + dragState.totalX, dragState.windowY + dragState.totalY);
+        }
+      }).catch((error) => {
+        traceInteraction("drag-position-error", { message: String(error) });
+      });
     });
-    window.addEventListener("mousemove", (event) => {
-      if (!dragState || !dragState.active) return;
-      const deltaX = Math.round(event.screenX - dragState.lastX);
-      const deltaY = Math.round(event.screenY - dragState.lastY);
-      const totalX = event.screenX - dragState.startX;
-      const totalY = event.screenY - dragState.startY;
+    pet.addEventListener("pointermove", (event) => {
+      if (!dragState || !dragState.active || event.pointerId !== dragState.pointerId) return;
+      let deltaX = Math.round(event.screenX - dragState.lastX);
+      let deltaY = Math.round(event.screenY - dragState.lastY);
+      if (deltaX === 0 && Math.round(event.movementX || 0) !== 0) {
+        deltaX = Math.round(event.movementX);
+      }
+      if (deltaY === 0 && Math.round(event.movementY || 0) !== 0) {
+        deltaY = Math.round(event.movementY);
+      }
       if (deltaX === 0 && deltaY === 0) return;
       dragState.lastX = event.screenX;
       dragState.lastY = event.screenY;
-      if (Math.abs(totalX) + Math.abs(totalY) > 3) {
+      dragState.totalX += deltaX;
+      dragState.totalY += deltaY;
+      if (Math.abs(dragState.totalX) + Math.abs(dragState.totalY) > 3) {
         dragState.moved = true;
       }
       if (!dragState.moved) return;
-      setWalkingPose(totalX, totalY);
+      setWalkingPose(dragState.totalX, dragState.totalY);
+      if (!tracedFirstMove) {
+        tracedFirstMove = true;
+        traceInteraction("drag-first-move", {
+          deltaX,
+          deltaY,
+          totalX: dragState.totalX,
+          totalY: dragState.totalY,
+          ready: dragState.ready,
+        });
+      }
       if (dragState.ready) {
-        moveWindowTo(dragState.windowX + totalX, dragState.windowY + totalY);
+        moveWindowTo(dragState.windowX + dragState.totalX, dragState.windowY + dragState.totalY);
       }
     });
-    window.addEventListener("mouseup", finishDrag);
+    pet.addEventListener("pointerup", finishDrag);
+    pet.addEventListener("pointercancel", finishDrag);
     window.addEventListener("blur", () => {
       if (!dragState) return;
+      traceInteraction("drag-blur", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
       dragState = null;
       root.classList.remove("dragging");
       setCharacterPose("standing");
@@ -336,6 +462,7 @@ const petHTMLTemplate = `<!doctype html>
         suppressNextClick = false;
         return;
       }
+      traceInteraction("left-click-open", {});
       openMain();
     });
     pet.addEventListener("contextmenu", (event) => {
