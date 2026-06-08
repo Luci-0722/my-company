@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -308,6 +308,12 @@ if (shortBubble.width >= longBubble.width || shortBubble.height >= longBubble.he
 
 if (longBubble.text.length <= 48) {
   throw new Error('气泡应允许显示比旧版更多的员工内容');
+}
+
+const multilineBubble = ambientBubbleMetrics('哈哈，谢谢路总关心！不过您忘啦——我不用睡觉的，您休息了我就在这儿守着，明天您醒了随时找我！您才是早点休息，都晚上9点了，忙完就回家吧～');
+const multilineCount = estimateBubbleTextLines(multilineBubble.text, multilineBubble.wrapWidth);
+if (multilineBubble.height < multilineCount * multilineBubble.lineHeight + 36) {
+  throw new Error('多行中文气泡应留足底部空间，不能裁掉最后一行');
 }
 
 if (educateReactionForPress([0, 400, 800], 1000) !== 'cooldown') {

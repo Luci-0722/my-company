@@ -646,15 +646,25 @@ export function bubbleLifecycleTiming(value: string) {
   };
 }
 
+export function estimateBubbleTextLines(text: string, wrapWidth: number) {
+  const cjkCount = (text.match(/[\u3400-\u9fff\uff00-\uffef]/g) || []).length;
+  const otherCount = Math.max(0, text.length - cjkCount);
+  const estimatedUnits = cjkCount * 1.05 + otherCount * 0.62;
+  const unitsPerLine = Math.max(8, Math.floor(wrapWidth / 18));
+  return Math.max(1, Math.ceil(estimatedUnits / unitsPerLine));
+}
+
 export function ambientBubbleMetrics(value: string) {
   const text = fitBubbleText(value, 420);
   const length = Math.max(1, text.length);
   const width = Phaser.Math.Clamp(176 + Math.min(length, 56) * 7, 208, 600);
-  const wrapWidth = width - 34;
-  const estimatedCharsPerLine = Math.max(10, Math.floor(wrapWidth / 17));
-  const estimatedLines = Math.max(1, Math.ceil(length / estimatedCharsPerLine));
-  const lineHeight = 24;
-  const height = Phaser.Math.Clamp(estimatedLines * lineHeight + 28, 58, 340);
+  const paddingX = 18;
+  const paddingTop = 15;
+  const paddingBottom = 24;
+  const wrapWidth = width - paddingX * 2;
+  const estimatedLines = estimateBubbleTextLines(text, wrapWidth);
+  const lineHeight = 25;
+  const height = Phaser.Math.Clamp(estimatedLines * lineHeight + paddingTop + paddingBottom, 66, 430);
   return {
     text,
     width,
