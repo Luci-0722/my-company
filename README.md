@@ -152,6 +152,12 @@ go run ./cmd/nocode
 http://127.0.0.1:8765/
 ```
 
+启动主程序后，可以单独启动董事长助理桌面宠物：
+
+```bash
+go run ./cmd/nocode-pet --server http://127.0.0.1:8765
+```
+
 ## 本地开发
 
 开发时直接启动 Go 服务即可，服务会使用已构建的内嵌前端：
@@ -198,17 +204,32 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o d
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/nocode ./cmd/nocode
 ```
 
+构建 Windows x64 桌面宠物：
+
+```bash
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/windows-amd64/nocode-pet.exe ./cmd/nocode-pet
+```
+
+构建 macOS Apple Silicon 桌面宠物：
+
+```bash
+GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/nocode-pet ./cmd/nocode-pet
+```
+
 生成的程序位于：
 
 ```text
 dist/windows-amd64/nocode.exe
 dist/darwin-arm64/nocode
+dist/windows-amd64/nocode-pet.exe
+dist/darwin-arm64/nocode-pet
 ```
 
 ## 项目结构
 
 ```text
 cmd/nocode          程序入口
+cmd/nocode-pet      董事长助理系统桌面宠物入口
 internal/api        HTTP API、SSE、兼容路由和静态资源服务
 internal/runtime    Agent loop、工具执行和事件生成
 internal/llm        模型客户端边界和 OpenAI-compatible 适配
