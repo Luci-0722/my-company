@@ -127,6 +127,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [skillMarketItems, setSkillMarketItems] = useState<SkillMarketItem[]>([]);
   const [skillMarketQuery, setSkillMarketQuery] = useState('');
   const [skillMarketLoading, setSkillMarketLoading] = useState(false);
+  const [skillMarketSubTab, setSkillMarketSubTab] = useState<'purchase' | 'installed'>('purchase');
   const [skillPurchaseTarget, setSkillPurchaseTarget] = useState<SkillMarketItem | null>(null);
   const [skillPurchaseBusy, setSkillPurchaseBusy] = useState<'project' | 'company' | null>(null);
   const [skillImportDialogOpen, setSkillImportDialogOpen] = useState(false);
@@ -608,6 +609,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setSkillOptions(result.skills);
       setMessage(skillImportScope === 'company' ? `已导入到公司：${result.name}` : `已导入到项目：${result.name}`);
       setSkillImportDialogOpen(false);
+      setSkillMarketSubTab('installed');
       await refreshInstalledSkills();
     } catch (caught) {
       setError(String(caught));
@@ -2669,118 +2671,133 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <h3 className="settings-section-title">技能市场</h3>
                     <p className="settings-section-desc">从 ClawHub 采购 Agent Skill。公司级技能会进入用户目录，项目级技能会进入当前项目目录。</p>
                   </div>
-                  <button className="secondary-button" type="button" onClick={() => setSkillImportDialogOpen(true)}>
-                    导入技能
+                </div>
+
+                <div className="skill-market-tabs" role="tablist" aria-label="技能市场分区">
+                  <button className={skillMarketSubTab === 'purchase' ? 'active' : ''} type="button" role="tab" aria-selected={skillMarketSubTab === 'purchase'} onClick={() => setSkillMarketSubTab('purchase')}>
+                    采购
+                  </button>
+                  <button className={skillMarketSubTab === 'installed' ? 'active' : ''} type="button" role="tab" aria-selected={skillMarketSubTab === 'installed'} onClick={() => setSkillMarketSubTab('installed')}>
+                    已有
                   </button>
                 </div>
 
-                <div className="skill-market-toolbar">
-                  <label className="field skill-market-search">
-                    <span>搜索技能</span>
-                    <input
-                      value={skillMarketQuery}
-                      onChange={(event) => setSkillMarketQuery(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          refreshSkillMarket(skillMarketQuery);
-                        }
-                      }}
-                      placeholder="frontend、github、docs..."
-                      autoComplete="off"
-                    />
-                  </label>
-                  <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => refreshSkillMarket(skillMarketQuery)}>
-                    {skillMarketLoading ? '搜索中...' : '搜索'}
-                  </button>
-                  <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => { setSkillMarketQuery(''); refreshSkillMarket(''); }}>
-                    热门
-                  </button>
-                </div>
-
-                <div className="skill-market-scope-note">
-                  <span>项目目录：采购时选择已有项目</span>
-                  <span>公司目录：~/.nocode/skills</span>
-                </div>
-
-                <section className="installed-skills-panel" aria-label="已有技能">
-                  <div className="installed-skills-header">
-                    <div>
-                      <h4>已有技能</h4>
-                      <p>{activeInstalledSkillGroup.detail}</p>
-                    </div>
-                    <div className="installed-skills-controls">
-                      <select
-                        value={activeInstalledSkillGroup.value}
-                        onChange={(event) => setInstalledSkillFilter(event.target.value as InstalledSkillFilter)}
-                        aria-label="筛选已有技能"
-                      >
-                        {installedSkillFilterOptions.map((option) => (
-                          <option key={option.value} value={option.value}>{option.label}</option>
-                        ))}
-                      </select>
-                      <button className="secondary-button" type="button" disabled={installedSkillsLoading} onClick={() => refreshInstalledSkills()}>
-                        {installedSkillsLoading ? '刷新中...' : '刷新'}
+                {skillMarketSubTab === 'purchase' && (
+                  <>
+                    <div className="skill-market-toolbar">
+                      <label className="field skill-market-search">
+                        <span>搜索技能</span>
+                        <input
+                          value={skillMarketQuery}
+                          onChange={(event) => setSkillMarketQuery(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              refreshSkillMarket(skillMarketQuery);
+                            }
+                          }}
+                          placeholder="frontend、github、docs..."
+                          autoComplete="off"
+                        />
+                      </label>
+                      <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => refreshSkillMarket(skillMarketQuery)}>
+                        {skillMarketLoading ? '搜索中...' : '搜索'}
+                      </button>
+                      <button className="secondary-button" type="button" disabled={skillMarketLoading} onClick={() => { setSkillMarketQuery(''); refreshSkillMarket(''); }}>
+                        热门
                       </button>
                     </div>
-                  </div>
 
-                  <div className="installed-skills-list" aria-live="polite">
-                    {activeInstalledSkillGroup.skills.length > 0 ? (
-                      activeInstalledSkillGroup.skills.map((skill) => (
-                        <article className="installed-skill-row" key={`${activeInstalledSkillGroup.value}-${skill.name}`}>
-                          <div className="installed-skill-main">
-                            <strong>{skill.label || skill.name}</strong>
-                            <span>{skill.name}</span>
+                    <div className="skill-market-scope-note">
+                      <span>项目目录：采购时选择已有项目</span>
+                      <span>公司目录：~/.nocode/skills</span>
+                    </div>
+
+                    <div className="skill-market-list" role="tabpanel" aria-label="采购技能">
+                      {skillMarketItems.map((skill) => (
+                        <article className="skill-market-row" key={skill.slug}>
+                          <div className="skill-market-row-main">
+                            <h4>{skill.displayName || skill.slug}</h4>
+                            <span>{skill.slug}{skill.owner ? ` · @${skill.owner}` : ''}</span>
                           </div>
-                          <p>{skill.description || '暂无技能说明'}</p>
-                          <em>{skill.sourceLabel}</em>
-                          {activeInstalledSkillGroup.source !== 'builtin' && (
-                            <button
-                              className="secondary-button installed-skill-delete"
-                              type="button"
-                              disabled={deletingSkillName === skill.name}
-                              onClick={() => removeInstalledSkill(skill)}
-                            >
-                              {deletingSkillName === skill.name ? '删除中...' : '删除'}
-                            </button>
-                          )}
+                          <p>{skill.summary || '这个技能暂无简介。'}</p>
+                          <div className="skill-market-stats">
+                            <span>{skill.version ? `v${skill.version}` : skill.score ? skill.score.toFixed(2) : 'skill'}</span>
+                            <span>{skill.downloads ? `${skill.downloads.toLocaleString()} 下载` : 'ClawHub'}</span>
+                            <span>{skill.installs ? `${skill.installs.toLocaleString()} 安装` : '可采购'}</span>
+                            <span>{skill.stars ? `${skill.stars.toLocaleString()} 收藏` : skill.security.status}</span>
+                          </div>
+                          <button className="primary-button skill-market-buy" type="button" onClick={() => setSkillPurchaseTarget(skill)}>
+                            采购
+                          </button>
                         </article>
-                      ))
-                    ) : (
-                      <div className="installed-skill-empty-row">
-                        <div>
-                          <strong>暂无技能</strong>
-                          <span>{activeInstalledSkillGroup.detail}</span>
-                        </div>
-                      </div>
+                      ))}
+                    </div>
+
+                    {!skillMarketLoading && skillMarketItems.length === 0 && (
+                      <div className="mcp-empty">没有找到匹配的 ClawHub 技能</div>
                     )}
-                  </div>
-                </section>
+                  </>
+                )}
 
-                <div className="skill-market-list">
-                  {skillMarketItems.map((skill) => (
-                    <article className="skill-market-row" key={skill.slug}>
-                      <div className="skill-market-row-main">
-                        <h4>{skill.displayName || skill.slug}</h4>
-                        <span>{skill.slug}{skill.owner ? ` · @${skill.owner}` : ''}</span>
+                {skillMarketSubTab === 'installed' && (
+                  <section className="installed-skills-panel" aria-label="已有技能" role="tabpanel">
+                    <div className="installed-skills-header">
+                      <div>
+                        <h4>已有技能</h4>
+                        <p>{activeInstalledSkillGroup.detail}</p>
                       </div>
-                      <p>{skill.summary || '这个技能暂无简介。'}</p>
-                      <div className="skill-market-stats">
-                        <span>{skill.version ? `v${skill.version}` : skill.score ? skill.score.toFixed(2) : 'skill'}</span>
-                        <span>{skill.downloads ? `${skill.downloads.toLocaleString()} 下载` : 'ClawHub'}</span>
-                        <span>{skill.installs ? `${skill.installs.toLocaleString()} 安装` : '可采购'}</span>
-                        <span>{skill.stars ? `${skill.stars.toLocaleString()} 收藏` : skill.security.status}</span>
+                      <div className="installed-skills-controls">
+                        <select
+                          value={activeInstalledSkillGroup.value}
+                          onChange={(event) => setInstalledSkillFilter(event.target.value as InstalledSkillFilter)}
+                          aria-label="筛选已有技能"
+                        >
+                          {installedSkillFilterOptions.map((option) => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </select>
+                        <button className="secondary-button" type="button" disabled={installedSkillsLoading} onClick={() => refreshInstalledSkills()}>
+                          {installedSkillsLoading ? '刷新中...' : '刷新'}
+                        </button>
+                        <button className="secondary-button" type="button" onClick={() => setSkillImportDialogOpen(true)}>
+                          导入技能
+                        </button>
                       </div>
-                      <button className="primary-button skill-market-buy" type="button" onClick={() => setSkillPurchaseTarget(skill)}>
-                        采购
-                      </button>
-                    </article>
-                  ))}
-                </div>
+                    </div>
 
-                {!skillMarketLoading && skillMarketItems.length === 0 && (
-                  <div className="mcp-empty">没有找到匹配的 ClawHub 技能</div>
+                    <div className="installed-skills-list" aria-live="polite">
+                      {activeInstalledSkillGroup.skills.length > 0 ? (
+                        activeInstalledSkillGroup.skills.map((skill) => (
+                          <article className="installed-skill-row" key={`${activeInstalledSkillGroup.value}-${skill.name}`}>
+                            <div className="installed-skill-main">
+                              <strong>{skill.label || skill.name}</strong>
+                              <span>{skill.name}</span>
+                            </div>
+                            <p>{skill.description || '暂无技能说明'}</p>
+                            <em>{skill.sourceLabel}</em>
+                            {activeInstalledSkillGroup.source !== 'builtin' && (
+                              <button
+                                className="secondary-button installed-skill-delete"
+                                type="button"
+                                disabled={deletingSkillName === skill.name}
+                                onClick={() => removeInstalledSkill(skill)}
+                              >
+                                {deletingSkillName === skill.name ? '删除中...' : '删除'}
+                              </button>
+                            )}
+                          </article>
+                        ))
+                      ) : (
+                        <div className="installed-skill-empty-row">
+                          <div>
+                            <strong>暂无技能</strong>
+                            <span>{activeInstalledSkillGroup.detail}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 )}
 
                 {error && <div className="settings-error">{error}</div>}
