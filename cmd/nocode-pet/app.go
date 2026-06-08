@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -16,14 +15,6 @@ import (
 type PetApp struct {
 	serverURL string
 	client    *http.Client
-	mu        sync.Mutex
-	window    windowMover
-	windowX   int
-	windowY   int
-}
-
-type windowMover interface {
-	SetPosition(x int, y int)
 }
 
 type petOverviewEnvelope struct {
@@ -86,27 +77,6 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
-func (a *PetApp) BindWindow(window windowMover, x int, y int) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.window = window
-	a.windowX = x
-	a.windowY = y
-}
-
-func (a *PetApp) MoveBy(deltaX int, deltaY int) {
-	a.mu.Lock()
-	a.windowX += deltaX
-	a.windowY += deltaY
-	x := a.windowX
-	y := a.windowY
-	window := a.window
-	a.mu.Unlock()
-	if window != nil {
-		window.SetPosition(x, y)
-	}
-}
-
 func (a *PetApp) OpenMain(openURL string) {
 	target := strings.TrimSpace(openURL)
 	if target == "" {
@@ -162,7 +132,7 @@ const petHTMLTemplate = `<!doctype html>
       outline: none;
       background: transparent !important;
       cursor: pointer;
-      --wails-draggable: no-drag;
+      --wails-draggable: drag;
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
       animation: idle 2.4s ease-in-out infinite;
@@ -281,32 +251,21 @@ const petHTMLTemplate = `<!doctype html>
     }
     function finishDrag(event) {
       if (!dragState) return;
-      const wasMoved = dragState.moved;
-      const pointerId = dragState.pointerId;
-      dragState.active = false;
       dragState = null;
       root.classList.remove("dragging");
-      try {
-        pet.releasePointerCapture(pointerId);
-      } catch (_) {}
       if (currentPose !== "standing") {
         setCharacterPose("standing");
       }
-      if (!wasMoved && event.button === 0) {
-        openMain();
-      }
     }
-    pet.addEventListener("pointerdown", (event) => {
+    pet.addEventListener("mousedown", (event) => {
       if (event.button === 2) {
         event.preventDefault();
         closeDesktopPet();
         return;
       }
       if (event.button !== 0) return;
-      event.preventDefault();
       dragState = {
         active: true,
-        pointerId: event.pointerId,
         startX: event.screenX,
         startY: event.screenY,
         lastX: event.screenX,
@@ -314,12 +273,9 @@ const petHTMLTemplate = `<!doctype html>
         moved: false,
       };
       root.classList.add("dragging");
-      try {
-        pet.setPointerCapture(event.pointerId);
-      } catch (_) {}
     });
-    pet.addEventListener("pointermove", (event) => {
-      if (!dragState || !dragState.active || event.pointerId !== dragState.pointerId) return;
+    window.addEventListener("mousemove", (event) => {
+      if (!dragState || !dragState.active) return;
       const deltaX = Math.round(event.screenX - dragState.lastX);
       const deltaY = Math.round(event.screenY - dragState.lastY);
       const totalX = event.screenX - dragState.startX;
@@ -332,14 +288,17 @@ const petHTMLTemplate = `<!doctype html>
       }
       if (!dragState.moved) return;
       setWalkingPose(totalX, totalY);
-      void wails.Call.PetApp.MoveBy(deltaX, deltaY).catch(() => {});
     });
-    pet.addEventListener("pointerup", finishDrag);
-    pet.addEventListener("pointercancel", () => {
+    window.addEventListener("mouseup", finishDrag);
+    window.addEventListener("blur", () => {
       if (!dragState) return;
       dragState = null;
       root.classList.remove("dragging");
       setCharacterPose("standing");
+    });
+    pet.addEventListener("click", (event) => {
+      event.preventDefault();
+      openMain();
     });
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
