@@ -68,12 +68,12 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `main.PetApp.Close`) {
 		t.Fatal("桌宠应保留关闭能力")
 	}
-	for _, required := range []string{`id="replyForm"`, `id="replyInput"`, `id="replySend"`, `main.PetApp.Reply`, `0x4E500008`} {
+	for _, required := range []string{`id="replyForm"`, `id="replyClose"`, `id="replyInput"`, `id="replySend"`, `main.PetApp.Reply`, `0x4E500008`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少消息发送入口：%s", required)
 		}
 	}
-	for _, required := range []string{`opacity: 0`, `.reply-open .reply-form`, `setReplyOpen(true)`, `left-click-reply-open`} {
+	for _, required := range []string{`opacity: 0`, `.reply-open .reply-form`, `.reply-close`, `setReplyOpen(true)`, `reply-closed`, `left-click-reply-open`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠发送框应默认隐藏并由左键人物打开：%s", required)
 		}

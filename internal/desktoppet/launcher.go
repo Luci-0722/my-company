@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 )
 
 // LaunchOptions 控制桌宠 sidecar 的启动参数。
@@ -14,6 +15,13 @@ type LaunchOptions struct {
 	ServerURL      string
 	ExecutablePath string
 	WorkingDir     string
+}
+
+var activeLaunch petLaunchState
+
+type petLaunchState struct {
+	mu   sync.Mutex
+	done <-chan struct{}
 }
 
 // CandidateExecutablePaths 返回可能的桌宠可执行文件位置。
@@ -40,6 +48,17 @@ func Launch(ctx context.Context, options LaunchOptions) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("启动桌宠请求已取消")
 	}
+	done := make(chan struct{})
+	if !activeLaunch.reserve(done) {
+		return nil
+	}
+	started := false
+	defer func() {
+		if !started {
+			activeLaunch.clear(done)
+			close(done)
+		}
+	}()
 	petPath := options.ExecutablePath
 	workingDir := options.WorkingDir
 	if workingDir == "" {
@@ -64,10 +83,36 @@ func Launch(ctx context.Context, options LaunchOptions) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("启动桌宠进程失败")
 	}
-	if cmd.Process != nil {
-		_ = cmd.Process.Release()
-	}
+	started = true
+	go func() {
+		_ = cmd.Wait()
+		activeLaunch.clear(done)
+		close(done)
+	}()
 	return nil
+}
+
+func (s *petLaunchState) reserve(done <-chan struct{}) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done != nil {
+		select {
+		case <-s.done:
+			s.done = nil
+		default:
+			return false
+		}
+	}
+	s.done = done
+	return true
+}
+
+func (s *petLaunchState) clear(done <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done == done {
+		s.done = nil
+	}
 }
 
 func findExecutable(candidates []string) (string, error) {

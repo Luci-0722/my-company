@@ -535,7 +535,21 @@ const petHTMLTemplate = `<!doctype html>
     .reply-form input::placeholder {
       color: rgba(87, 93, 105, .58);
     }
-    .reply-form button {
+    .reply-close {
+      width: 26px;
+      height: 30px;
+      border: 0;
+      border-radius: 13px;
+      background: transparent;
+      color: rgba(72, 78, 88, .76);
+      font-size: 22px;
+      line-height: 28px;
+      font-weight: 650;
+      font-family: inherit;
+      cursor: pointer;
+      --wails-draggable: no-drag;
+    }
+    .reply-form button[type="submit"] {
       width: 56px;
       height: 30px;
       border: 0;
@@ -548,7 +562,7 @@ const petHTMLTemplate = `<!doctype html>
       cursor: pointer;
       --wails-draggable: no-drag;
     }
-    .reply-form button:disabled {
+    .reply-form button[type="submit"]:disabled {
       cursor: default;
       background: rgba(143, 163, 216, .62);
     }
@@ -565,6 +579,7 @@ const petHTMLTemplate = `<!doctype html>
   <main id="root" class="pet-root idle">
     <section class="bubble-stack" id="bubbleStack" aria-label="桌宠提醒"></section>
     <form class="reply-form" id="replyForm" aria-label="给董事长助理发送消息">
+      <button class="reply-close" id="replyClose" type="button" aria-label="关闭输入框">×</button>
       <input id="replyInput" type="text" autocomplete="off" maxlength="160" placeholder="发给助理" />
       <button id="replySend" type="submit">发送</button>
     </form>
@@ -577,6 +592,7 @@ const petHTMLTemplate = `<!doctype html>
     const root = document.getElementById("root");
     const bubbleStack = document.getElementById("bubbleStack");
     const replyForm = document.getElementById("replyForm");
+    const replyClose = document.getElementById("replyClose");
     const replyInput = document.getElementById("replyInput");
     const replySend = document.getElementById("replySend");
     const petImage = document.getElementById("petImage");
@@ -1087,6 +1103,14 @@ const petHTMLTemplate = `<!doctype html>
     replyForm.addEventListener("submit", (event) => {
       event.preventDefault();
       void sendReply();
+    });
+    replyClose.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      traceInteraction("reply-closed", {});
+      setReplyOpen(false);
+      replyClose.blur();
+      replyInput.blur();
     });
     replyInput.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
