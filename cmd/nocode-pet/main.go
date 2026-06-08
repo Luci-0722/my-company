@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"log"
 	"log/slog"
@@ -19,6 +20,16 @@ const (
 func main() {
 	serverURL := flag.String("server", "http://127.0.0.1:8765", "nocode 主程序地址")
 	flag.Parse()
+
+	lock, err := acquirePetInstanceLock(*serverURL)
+	if err != nil {
+		if errors.Is(err, errPetInstanceAlreadyRunning) {
+			log.Printf("同一个 nocode 后端的桌宠已经运行：%s", *serverURL)
+			return
+		}
+		log.Fatal(err)
+	}
+	defer lock.Release()
 
 	petApp := NewPetApp(*serverURL)
 	registerPetBindingMethodIDs()

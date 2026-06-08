@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,4 +52,85 @@ func TestPetAssetHandlerServesHTMLFromRoot(t *testing.T) {
 	if body := response.Body.String(); !strings.Contains(body, `/wails/runtime.js`) || !strings.Contains(body, `id="pet"`) {
 		t.Fatal("AssetServer 根路径应返回完整桌宠 HTML")
 	}
+}
+
+func TestPetInstanceLockAllowsOnlyOnePetPerServerURL(t *testing.T) {
+	restorePetLockTestHooks(t)
+	tempDir := t.TempDir()
+	currentPetLockBaseDir = func() string { return tempDir }
+	currentProcessRunning = func(pid int) bool { return pid == os.Getpid() }
+	currentPetProcessRunning = func(serverURL string) bool { return false }
+
+	first, err := acquirePetInstanceLock("http://127.0.0.1:8765")
+	if err != nil {
+		t.Fatalf("第一次获取桌宠锁失败：%v", err)
+	}
+	defer first.Release()
+
+	second, err := acquirePetInstanceLock("http://127.0.0.1:8765")
+	if !errors.Is(err, errPetInstanceAlreadyRunning) {
+		if second != nil {
+			second.Release()
+		}
+		t.Fatalf("同一个后端地址应拒绝第二个桌宠，err=%v", err)
+	}
+
+	other, err := acquirePetInstanceLock("http://127.0.0.1:8766")
+	if err != nil {
+		t.Fatalf("不同后端地址应允许单独桌宠：%v", err)
+	}
+	other.Release()
+}
+
+func TestPetInstanceLockRemovesStalePID(t *testing.T) {
+	restorePetLockTestHooks(t)
+	tempDir := t.TempDir()
+	currentPetLockBaseDir = func() string { return tempDir }
+	currentProcessRunning = func(pid int) bool { return false }
+	currentPetProcessRunning = func(serverURL string) bool { return false }
+
+	path, err := petInstanceLockPath("http://127.0.0.1:8765")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"pid":999999,"serverURL":"http://127.0.0.1:8765"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := acquirePetInstanceLock("http://127.0.0.1:8765")
+	if err != nil {
+		t.Fatalf("应清理死进程锁并启动桌宠：%v", err)
+	}
+	lock.Release()
+}
+
+func TestPetInstanceLockRejectsExistingPetProcess(t *testing.T) {
+	restorePetLockTestHooks(t)
+	currentPetLockBaseDir = func() string { return t.TempDir() }
+	currentPetProcessRunning = func(serverURL string) bool {
+		return serverURL == "http://127.0.0.1:8765"
+	}
+
+	lock, err := acquirePetInstanceLock("http://127.0.0.1:8765")
+	if !errors.Is(err, errPetInstanceAlreadyRunning) {
+		if lock != nil {
+			lock.Release()
+		}
+		t.Fatalf("已有同后端桌宠进程时应拒绝启动，err=%v", err)
+	}
+}
+
+func restorePetLockTestHooks(t *testing.T) {
+	t.Helper()
+	oldBaseDir := currentPetLockBaseDir
+	oldProcessRunning := currentProcessRunning
+	oldPetProcessRunning := currentPetProcessRunning
+	t.Cleanup(func() {
+		currentPetLockBaseDir = oldBaseDir
+		currentProcessRunning = oldProcessRunning
+		currentPetProcessRunning = oldPetProcessRunning
+	})
 }
