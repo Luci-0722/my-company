@@ -116,6 +116,7 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	handler := server.Routes()
 
 	first := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
+		Name:  "星河软件",
 		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "chairman-01"},
 		Assistant: domain.AssistantProfile{
 			AgentID:    "002",
@@ -134,8 +135,12 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	if !body.Settings.Owner.Locked || body.Settings.Assistant.Title != "董事长助理" {
 		t.Fatalf("settings = %#v", body.Settings)
 	}
+	if body.Settings.Name != "星河软件" {
+		t.Fatalf("company name = %q", body.Settings.Name)
+	}
 
 	second := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
+		Name:  "星河软件",
 		Owner: domain.OwnerProfile{Name: "新名字", Title: "董事长", Description: "最终决策者", Appearance: "chairman-01"},
 		Assistant: domain.AssistantProfile{
 			AgentID:    "002",
@@ -195,7 +200,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if !body.Settings.Assistant.Generated || body.Settings.Assistant.Name != "许清禾" || body.Settings.Assistant.Title != "董事长助理" {
 		t.Fatalf("assistant = %#v", body.Settings.Assistant)
 	}
-	if body.Settings.Assistant.Appearance != "assistant-03" {
+	if body.Settings.Assistant.Appearance != "assistant-01" {
 		t.Fatalf("assistant appearance = %q", body.Settings.Assistant.Appearance)
 	}
 	if body.Conversation.Kind != domain.ConversationKindCompany || len(body.Conversation.Participants) != 1 {
@@ -208,7 +213,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if assistant.Type != "005" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
 	}
-	if assistant.Appearance != "assistant-03" {
+	if assistant.Appearance != "assistant-01" {
 		t.Fatalf("assistant participant appearance = %q", assistant.Appearance)
 	}
 	if body.Conversation.Team.ID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
@@ -227,6 +232,57 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	}
 	if len(conversations) != 1 {
 		t.Fatalf("conversations = %#v", conversations)
+	}
+}
+
+func TestGenerateAssistantKeepsSelectedAppearance(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Model.DefaultModel = "test/model"
+	settings.Company.Assistant.Appearance = "assistant-04"
+	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
+	settings.Teams.Items = []domain.TeamConfig{{
+		ID:              "company_office",
+		Name:            "董事长办公室",
+		Enabled:         true,
+		LeaderAgentType: "005",
+		AgentTypes:      []domain.TeamAgentConfig{{Type: "005", MaxCount: 1, AutoJoin: true}},
+	}}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{
+		LLM: llm.FakeClient{Chunks: []llm.Chunk{
+			{Type: llm.ChunkText, Text: `{"name":"许清禾","age":29,"appearance":"assistant-03","personality":{"summary":"冷静但会用短句催办。","traits":["冷静","直接"],"speakingStyle":"先结论后提醒。","workStyle":"整理风险和待办。","quirks":["喜欢把事项编号"],"boundaries":["不会替董事长配置模型"]}}`},
+			{Type: llm.ChunkDone},
+		}},
+		Store:    memStore,
+		Events:   bus,
+		EventLog: memStore,
+	}
+	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{
+		"workspace_path": t.TempDir(),
+	})
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Settings     domain.CompanySettings `json:"settings"`
+		Conversation domain.Conversation    `json:"conversation"`
+	}
+	decodeBody(t, response, &body)
+	if body.Settings.Assistant.Appearance != "assistant-04" {
+		t.Fatalf("assistant appearance = %q, want assistant-04", body.Settings.Assistant.Appearance)
+	}
+	if got := body.Conversation.Participants[0].Appearance; got != "assistant-04" {
+		t.Fatalf("assistant participant appearance = %q, want assistant-04", got)
 	}
 }
 

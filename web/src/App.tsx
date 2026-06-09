@@ -38,7 +38,7 @@ import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { composerDraftKey } from './utils/composerDrafts';
-import { CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE } from './utils/officeAppearance';
+import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -170,10 +170,20 @@ const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) =>
   label: `董事长 ${index + 1}`,
   src: `/assets/office-sprites/character-${appearance}-standing.png`,
 }));
+const ASSISTANT_APPEARANCE_OPTIONS = ASSISTANT_APPEARANCES.map((appearance, index) => ({
+  value: appearance,
+  label: `秘书 ${index + 1}`,
+  src: `/assets/office-sprites/character-${appearance}-standing.png`,
+}));
 
 function normalizeOwnerAppearance(value: string | undefined) {
   const candidate = value?.trim() || '';
   return CHAIRMAN_APPEARANCES.includes(candidate as (typeof CHAIRMAN_APPEARANCES)[number]) ? candidate : DEFAULT_CHAIRMAN_APPEARANCE;
+}
+
+function normalizeAssistantAppearance(value: string | undefined) {
+  const candidate = value?.trim() || '';
+  return ASSISTANT_APPEARANCES.includes(candidate as (typeof ASSISTANT_APPEARANCES)[number]) ? candidate : EXECUTIVE_ASSISTANT_APPEARANCE;
 }
 
 function agentMessageNoticeText(content: string) {
@@ -769,8 +779,10 @@ function App() {
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [companyDraftName, setCompanyDraftName] = useState('');
   const [ownerDraftName, setOwnerDraftName] = useState('');
-  const [ownerDraftAppearance, setOwnerDraftAppearance] = useState('style-01');
+  const [ownerDraftAppearance, setOwnerDraftAppearance] = useState<string>(DEFAULT_CHAIRMAN_APPEARANCE);
+  const [assistantDraftAppearance, setAssistantDraftAppearance] = useState<string>(EXECUTIVE_ASSISTANT_APPEARANCE);
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [assistantGenerating, setAssistantGenerating] = useState(false);
   const [modelSetupDialogOpen, setModelSetupDialogOpen] = useState(false);
@@ -1032,8 +1044,10 @@ function App() {
     if (!companySettings || companySettings.owner.locked) {
       return;
     }
+    setCompanyDraftName(companySettings.name || '');
     setOwnerDraftName(companySettings.owner.name || '');
     setOwnerDraftAppearance(normalizeOwnerAppearance(companySettings.owner.appearance));
+    setAssistantDraftAppearance(normalizeAssistantAppearance(companySettings.assistant.appearance));
   }, [companySettings]);
 
   useEffect(() => {
@@ -1287,7 +1301,12 @@ function App() {
     if (!companySettings || ownerSaving) {
       return;
     }
+    const nextCompanyName = companyDraftName.trim();
     const nextName = ownerDraftName.trim();
+    if (!nextCompanyName) {
+      setError('请先填写公司名称。');
+      return;
+    }
     if (!nextName) {
       setError('请先填写董事长称呼。');
       return;
@@ -1297,12 +1316,18 @@ function App() {
     try {
       const nextSettings = await saveCompanySettings({
         ...companySettings,
+        name: nextCompanyName,
         owner: {
           ...companySettings.owner,
           name: nextName,
           title: '董事长',
           appearance: normalizeOwnerAppearance(ownerDraftAppearance),
           locked: true,
+        },
+        assistant: {
+          ...companySettings.assistant,
+          title: '董事长助理',
+          appearance: normalizeAssistantAppearance(assistantDraftAppearance),
         },
       });
       setCompanySettings(nextSettings);
@@ -2143,11 +2168,21 @@ function App() {
         }}
       >
         <div className="assistant-activation-main owner-setup-main">
-          <strong>确认董事长身份</strong>
-          <p>称呼和形象保存后不可修改，会作为公司最高身份进入董事长办公室。</p>
+          <strong>创建公司身份</strong>
+          <p>公司名称、董事长身份和秘书形象保存后会进入董事长办公室。</p>
           <div className="owner-setup-fields">
             <label>
-              <span>称呼</span>
+              <span>公司名称</span>
+              <input
+                value={companyDraftName}
+                onChange={(event) => setCompanyDraftName(event.target.value)}
+                maxLength={36}
+                placeholder="例如：星河软件"
+                autoComplete="organization"
+              />
+            </label>
+            <label>
+              <span>董事长称呼</span>
               <input
                 value={ownerDraftName}
                 onChange={(event) => setOwnerDraftName(event.target.value)}
@@ -2157,29 +2192,54 @@ function App() {
               />
             </label>
           </div>
-          <div className="owner-appearance-picker" aria-label="选择董事长形象">
-            {OWNER_APPEARANCE_OPTIONS.map((option) => {
-              const selected = ownerDraftAppearance === option.value;
-              return (
-                <button
-                  aria-pressed={selected}
-                  className={`owner-appearance-option${selected ? ' active' : ''}`}
-                  key={option.value}
-                  onClick={() => setOwnerDraftAppearance(option.value)}
-                  type="button"
-                >
-                  <span className="owner-appearance-preview">
-                    <img alt="" src={option.src} />
-                  </span>
-                  <strong>{option.label}</strong>
-                </button>
-              );
-            })}
+          <div className="owner-appearance-group">
+            <span>董事长形象</span>
+            <div className="owner-appearance-picker" aria-label="选择董事长形象">
+              {OWNER_APPEARANCE_OPTIONS.map((option) => {
+                const selected = ownerDraftAppearance === option.value;
+                return (
+                  <button
+                    aria-pressed={selected}
+                    className={`owner-appearance-option${selected ? ' active' : ''}`}
+                    key={option.value}
+                    onClick={() => setOwnerDraftAppearance(option.value)}
+                    type="button"
+                  >
+                    <span className="owner-appearance-preview">
+                      <img alt="" src={option.src} />
+                    </span>
+                    <strong>{option.label}</strong>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="owner-appearance-group">
+            <span>秘书形象</span>
+            <div className="owner-appearance-picker assistant-appearance-picker" aria-label="选择秘书形象">
+              {ASSISTANT_APPEARANCE_OPTIONS.map((option) => {
+                const selected = assistantDraftAppearance === option.value;
+                return (
+                  <button
+                    aria-pressed={selected}
+                    className={`owner-appearance-option${selected ? ' active' : ''}`}
+                    key={option.value}
+                    onClick={() => setAssistantDraftAppearance(option.value)}
+                    type="button"
+                  >
+                    <span className="owner-appearance-preview">
+                      <img alt="" src={option.src} />
+                    </span>
+                    <strong>{option.label}</strong>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
         <div className="assistant-activation-actions">
           <button type="submit" disabled={ownerSaving}>
-            {ownerSaving ? '保存中...' : '保存身份'}
+            {ownerSaving ? '保存中...' : '创建公司'}
           </button>
         </div>
       </form>

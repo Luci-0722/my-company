@@ -710,10 +710,25 @@
   box-shadow: inset 3px 3px 0 rgb(74 50 30 / 13%), 0 0 0 3px rgb(240 180 70 / 28%);
 }
 
+.owner-appearance-group {
+  display: grid;
+  gap: 6px;
+}
+
+.owner-appearance-group > span {
+  color: #3b2b16;
+  font-size: 12px;
+  font-weight: 950;
+}
+
 .owner-appearance-picker {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 10px;
+}
+
+.assistant-appearance-picker {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
 .owner-appearance-option {

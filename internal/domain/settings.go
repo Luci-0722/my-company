@@ -18,6 +18,7 @@ type Settings struct {
 
 // CompanySettings 保存公司级游戏状态。
 type CompanySettings struct {
+	Name      string           `json:"name" yaml:"name"`
 	Owner     OwnerProfile     `json:"owner" yaml:"owner"`
 	Assistant AssistantProfile `json:"assistant" yaml:"assistant"`
 }

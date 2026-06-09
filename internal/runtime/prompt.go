@@ -17,11 +17,14 @@ type instructionFile struct {
 	content string
 }
 
-func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig, owner domain.OwnerProfile) string {
+func buildAgentSystemPrompt(conversation domain.Conversation, config domain.AgentConfig, company domain.CompanySettings) string {
 	workspacePath := conversation.WorkspacePath
 	sections := []string{strings.TrimSpace(config.SystemPrompt)}
-	if ownerIdentity := renderOwnerIdentity(owner); ownerIdentity != "" {
+	if ownerIdentity := renderOwnerIdentity(company.Owner); ownerIdentity != "" {
 		sections = append(sections, ownerIdentity)
+	}
+	if companyIdentity := renderCompanyIdentity(company); companyIdentity != "" {
+		sections = append(sections, companyIdentity)
 	}
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
@@ -32,6 +35,18 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func renderCompanyIdentity(company domain.CompanySettings) string {
+	name := strings.TrimSpace(company.Name)
+	if name == "" {
+		return ""
+	}
+	return strings.Join([]string{
+		"# 公司身份",
+		fmt.Sprintf("- 公司名称：%s", name),
+		"协作、汇报、称呼组织和理解业务上下文时，必须使用这个公司名称。",
+	}, "\n")
 }
 
 func renderOwnerIdentity(owner domain.OwnerProfile) string {

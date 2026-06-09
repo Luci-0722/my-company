@@ -649,11 +649,11 @@ func (r *Runtime) contextManager() ContextManager {
 }
 
 func (r *Runtime) systemPrompt(state *domain.AgentState) string {
-	owner := domain.OwnerProfile{}
+	company := domain.CompanySettings{}
 	if snapshot := r.snapshot(state); snapshot != nil {
-		owner = snapshot.Settings.Company.Owner
+		company = snapshot.Settings.Company
 	}
-	systemText := buildAgentSystemPrompt(state.Conversation, state.AgentConfig, owner)
+	systemText := buildAgentSystemPrompt(state.Conversation, state.AgentConfig, company)
 	if listing := r.skillListing(state); listing != "" {
 		if systemText != "" {
 			systemText += "\n\n"

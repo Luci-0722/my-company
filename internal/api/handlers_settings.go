@@ -49,6 +49,7 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	req.Name = strings.TrimSpace(req.Name)
 	req.Owner.Name = strings.TrimSpace(req.Owner.Name)
 	req.Owner.Title = strings.TrimSpace(req.Owner.Title)
 	req.Owner.Description = strings.TrimSpace(req.Owner.Description)
@@ -61,6 +62,10 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	req.Assistant.ReasoningEffort = normalizeReasoningEffort(req.Assistant.ReasoningEffort)
 	if req.Owner.Title == "" {
 		req.Owner.Title = "董事长"
+	}
+	if req.Owner.Name != "" && req.Name == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先填写公司名称"))
+		return
 	}
 	req.Owner.Appearance = domain.NormalizeChairmanAppearance(req.Owner.Appearance)
 	req.Assistant.Title = "董事长助理"
@@ -114,11 +119,12 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		profile = fallbackAssistantProfile()
 	}
+	selectedAppearance := domain.NormalizeExecutiveAssistantAppearance(settings.Company.Assistant.Appearance)
 	profile.AgentID = strings.TrimSpace(settings.Company.Assistant.AgentID)
 	profile.Title = "董事长助理"
 	profile.Enabled = true
 	profile.Generated = true
-	profile.Appearance = domain.NormalizeExecutiveAssistantAppearance(profile.Appearance)
+	profile.Appearance = selectedAppearance
 	settings, err = s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		if settings.Company.Assistant.Generated {
 			return settings, nil

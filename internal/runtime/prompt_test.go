@@ -10,10 +10,13 @@ import (
 func TestBuildAgentSystemPromptIncludesOwnerIdentity(t *testing.T) {
 	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
 		SystemPrompt: "你是执行 Agent。",
-	}, domain.OwnerProfile{
-		Name:        "路总",
-		Title:       "董事长",
-		Description: "最终决策者。",
+	}, domain.CompanySettings{
+		Name: "星河软件",
+		Owner: domain.OwnerProfile{
+			Name:        "路总",
+			Title:       "董事长",
+			Description: "最终决策者。",
+		},
 	})
 
 	for _, want := range []string{
@@ -32,7 +35,7 @@ func TestBuildAgentSystemPromptIncludesOwnerIdentity(t *testing.T) {
 func TestBuildAgentSystemPromptIncludesCompanyHierarchy(t *testing.T) {
 	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
 		SystemPrompt: "你是执行 Agent。",
-	}, domain.OwnerProfile{})
+	}, domain.CompanySettings{})
 
 	for _, want := range []string{
 		"# 公司层级",
@@ -41,6 +44,22 @@ func TestBuildAgentSystemPromptIncludesCompanyHierarchy(t *testing.T) {
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("系统提示词缺少公司层级内容 %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestBuildAgentSystemPromptIncludesCompanyIdentity(t *testing.T) {
+	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
+		SystemPrompt: "你是执行 Agent。",
+	}, domain.CompanySettings{Name: "星河软件"})
+
+	for _, want := range []string{
+		"# 公司身份",
+		"- 公司名称：星河软件",
+		"理解业务上下文时，必须使用这个公司名称",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("系统提示词缺少公司身份内容 %q:\n%s", want, prompt)
 		}
 	}
 }
