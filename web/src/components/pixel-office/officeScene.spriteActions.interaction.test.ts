@@ -66,8 +66,8 @@ if (characterImageKey(assistantVariantDatum, 0, 'standing') !== 'character-assis
   throw new Error('董事长助理合法新形象应使用自己的 standing 图');
 }
 
-if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking-e') {
-  throw new Error('董事长助理新形象应使用自己的四方向移动图');
+if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking-w' || !characterImageFlipX(assistantVariantDatum, 0, 'walking-e')) {
+  throw new Error('董事长助理新形象向右移动应镜像自己的左向移动图');
 }
 
 if (characterImageKey(assistantVariantDatum, 0, 'walking-step') !== 'character-assistant-04-walking-step') {
@@ -87,8 +87,12 @@ if (characterImageKey(chairmanDatum, 0, 'standing') !== 'character-chairman-01-s
   throw new Error('董事长必须使用独立董事长形象，不能复用普通员工形象');
 }
 
+if (characterImageKey(chairmanDatum, 0, 'walking-e') !== 'character-chairman-01-walking-w' || !characterImageFlipX(chairmanDatum, 0, 'walking-e')) {
+  throw new Error('董事长向右移动必须镜像自己的左向移动图');
+}
+
 if (characterImageKey(chairmanDatum, 0, 'walking-n') !== 'character-chairman-01-walking-n') {
-  throw new Error('董事长必须使用独立董事长四方向移动图');
+  throw new Error('董事长必须使用独立董事长纵向移动图');
 }
 
 if (characterImageKey(chairmanDatum, 0, 'scolded') !== 'character-chairman-01-scolded') {
@@ -186,11 +190,18 @@ for (const [appearance, role] of newRoleAppearances) {
     agent: { ...loafingDatum.agent, id: `${appearance}-datum`, type: role, role, appearance },
   };
   for (const direction of cardinalDirections) {
-    if (characterImageKey(datum, 0, `walking-${direction}`) !== `character-${appearance}-walking-${direction}`) {
-      throw new Error(`${appearance} 必须使用自己的 ${direction} 方向移动图`);
+    const expectedKey = direction === 'e' ? `character-${appearance}-walking-w` : `character-${appearance}-walking-${direction}`;
+    if (characterImageKey(datum, 0, `walking-${direction}`) !== expectedKey) {
+      throw new Error(`${appearance} 必须使用自己的 ${direction} 方向移动图或镜像图`);
     }
-    if (characterImageKey(datum, 0, `walking-step-${direction}`) !== `character-${appearance}-walking-${direction}`) {
-      throw new Error(`${appearance} 四方向补帧必须复用自己的 ${direction} 方向移动图`);
+    if (direction === 'e' && !characterImageFlipX(datum, 0, `walking-${direction}`)) {
+      throw new Error(`${appearance} 向右移动必须水平镜像`);
+    }
+    if (direction !== 'e' && characterImageFlipX(datum, 0, `walking-${direction}`)) {
+      throw new Error(`${appearance} 非右向移动不应水平镜像`);
+    }
+    if (characterImageKey(datum, 0, `walking-step-${direction}`) !== expectedKey) {
+      throw new Error(`${appearance} 四方向补帧必须复用自己的 ${direction} 方向移动图或镜像图`);
     }
   }
   if (characterImageKey(datum, 0, 'walking-step') !== `character-${appearance}-walking-step`) {
@@ -198,6 +209,11 @@ for (const [appearance, role] of newRoleAppearances) {
   }
   if (characterImageKey(datum, 0, 'scolded') !== `character-${appearance}-scolded`) {
     throw new Error(`${appearance} 必须使用自己的 scolded 图`);
+  }
+  const standingVisual = characterSpriteVisual(datum, 0, 'standing');
+  const walkingVisual = characterSpriteVisual(datum, 0, 'walking-s');
+  if (Math.abs((standingVisual.bottom - standingVisual.top) - (walkingVisual.bottom - walkingVisual.top)) > 0.001) {
+    throw new Error(`${appearance} 正面和移动姿态的显示高度应一致`);
   }
 }
 

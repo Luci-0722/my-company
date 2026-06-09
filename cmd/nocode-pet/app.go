@@ -896,6 +896,9 @@ const petHTMLTemplate = `<!doctype html>
     function characterSrc(appearance, pose) {
       return serverURL + "/assets/office-sprites/character-" + appearance + "-" + pose + ".png";
     }
+    function shouldMirrorEastWalking(appearance, pose) {
+      return appearance !== "assistant-01" && /^assistant-0[2-4]$/.test(appearance) && pose === "walking-e";
+    }
     function fallbackPoseFor(pose) {
       if (/^walking-[nesw]$/.test(pose)) return "walking";
       if (pose !== "standing") return "standing";
@@ -904,7 +907,9 @@ const petHTMLTemplate = `<!doctype html>
     function setCharacterPose(pose) {
       currentPose = pose;
       const fallbackSrc = serverURL + "/assets/office-sprites/character-assistant-01-standing.png";
-      const stateSrc = characterSrc(currentAppearance, pose);
+      const mirrorEast = shouldMirrorEastWalking(currentAppearance, pose);
+      const stateSrc = characterSrc(currentAppearance, mirrorEast ? "walking-w" : pose);
+      petImage.style.transform = mirrorEast ? "scaleX(-1)" : "";
       petImage.onerror = () => {
         const nextPose = fallbackPoseFor(currentPose);
         const sameAppearanceFallback = nextPose ? characterSrc(currentAppearance, nextPose) : "";

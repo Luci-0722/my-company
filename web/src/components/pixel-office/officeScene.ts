@@ -1220,6 +1220,10 @@ function characterVisualMetric(appearance: string, pose: CharacterPose) {
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
 }
 
+function roleAppearanceUsesMirroredEastWalking(appearance: string) {
+  return appearance !== ASSISTANT_APPEARANCE_ID && (appearance.startsWith('assistant-') || appearance.startsWith('chairman-'));
+}
+
 function workstationAssetKey(appearance: string, state: WorkstationState) {
   const exactKey = `${appearance}-${state}`;
   if (WORKSTATION_ASSETS[exactKey]) return exactKey;
@@ -1228,9 +1232,13 @@ function workstationAssetKey(appearance: string, state: WorkstationState) {
 }
 
 function characterAssetKey(appearance: string, pose: CharacterPose) {
+  const { basePose, direction } = parseDirectionalPose(pose);
+  if (direction === 'e' && (basePose === 'walking' || basePose === 'walking-step') && roleAppearanceUsesMirroredEastWalking(appearance)) {
+    const westKey = `${appearance}-walking-w`;
+    if (CHARACTER_ASSETS[westKey]) return westKey;
+  }
   const exactKey = `${appearance}-${pose}`;
   if (CHARACTER_ASSETS[exactKey]) return exactKey;
-  const { basePose, direction } = parseDirectionalPose(pose);
   if (direction && basePose === 'walking-step') {
     const walkingDirectionKey = `${appearance}-walking-${direction}`;
     if (CHARACTER_ASSETS[walkingDirectionKey]) return walkingDirectionKey;
@@ -1245,17 +1253,21 @@ function characterAssetKey(appearance: string, pose: CharacterPose) {
 }
 
 function characterAssetFlipX(appearance: string, pose: CharacterPose) {
-  if (CHARACTER_ASSETS[`${appearance}-${pose}`]) return false;
   const { direction } = parseDirectionalPose(pose);
   if (!direction) return false;
   const resolvedKey = characterAssetKey(appearance, pose);
+  if (direction === 'e' && roleAppearanceUsesMirroredEastWalking(appearance) && resolvedKey === `${appearance}-walking-w`) return true;
+  if (CHARACTER_ASSETS[`${appearance}-${pose}`]) return false;
   if (resolvedKey === `${appearance}-walking-${direction}`) return false;
   return direction === 'e';
 }
 
 export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
-  const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
+  const basePose = parseDirectionalPose(pose).basePose;
+  const target = roleAppearanceUsesMirroredEastWalking(appearance) && (basePose === 'walking' || basePose === 'walking-step')
+    ? CHARACTER_VISUAL_TARGET.standing
+    : CHARACTER_VISUAL_TARGET[basePose];
   const metric = characterVisualMetric(appearance, pose);
   const appearanceScale = appearance.startsWith('assistant-')
     ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER
