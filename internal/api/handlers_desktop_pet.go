@@ -175,7 +175,7 @@ func (s *Server) desktopPetOverview(r *http.Request) (desktopPetOverviewResponse
 			AssistantGenerated:  false,
 			AssistantName:       "董事长助理",
 			AssistantTitle:      "董事长助理",
-			AssistantAppearance: "assistant-01",
+			AssistantAppearance: domain.ExecutiveAssistantAppearance,
 			Status:              desktopPetStatusAttention,
 			Headline:            "请先生成董事长助理",
 			Summary:             "打开主界面完成董事长助理生成后，我会在桌面提醒你。",
@@ -294,7 +294,10 @@ func findDesktopPetAssistantConversation(ctx context.Context, st store.Store, as
 }
 
 func desktopPetOfficeAppearance(agent domain.ConversationAgent, assistant domain.AssistantProfile, index int) string {
-	return domain.ExecutiveAssistantAppearance
+	if strings.TrimSpace(agent.Appearance) != "" {
+		return domain.NormalizeExecutiveAssistantAppearance(agent.Appearance)
+	}
+	return domain.NormalizeExecutiveAssistantAppearance(assistant.Appearance)
 }
 
 func requestBaseURL(r *http.Request) string {

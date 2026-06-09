@@ -62,11 +62,9 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	if req.Owner.Title == "" {
 		req.Owner.Title = "董事长"
 	}
-	if req.Owner.Appearance == "" {
-		req.Owner.Appearance = "style-01"
-	}
+	req.Owner.Appearance = domain.NormalizeChairmanAppearance(req.Owner.Appearance)
 	req.Assistant.Title = "董事长助理"
-	req.Assistant.Appearance = domain.ExecutiveAssistantAppearance
+	req.Assistant.Appearance = domain.NormalizeExecutiveAssistantAppearance(req.Assistant.Appearance)
 	if req.Owner.Name != "" {
 		req.Owner.Locked = true
 	}
@@ -120,7 +118,7 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 	profile.Title = "董事长助理"
 	profile.Enabled = true
 	profile.Generated = true
-	profile.Appearance = domain.ExecutiveAssistantAppearance
+	profile.Appearance = domain.NormalizeExecutiveAssistantAppearance(profile.Appearance)
 	settings, err = s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		if settings.Company.Assistant.Generated {
 			return settings, nil
@@ -728,6 +726,7 @@ func (s *Server) generateAssistantProfile(ctx context.Context, settings domain.S
 	if strings.TrimSpace(profile.Personality.Summary) == "" {
 		return domain.AssistantProfile{}, fmt.Errorf("assistant personality summary is required")
 	}
+	profile.Appearance = domain.NormalizeExecutiveAssistantAppearance(profile.Appearance)
 	profile.Raw = map[string]interface{}{"generatedText": builder.String()}
 	return profile, nil
 }
@@ -752,7 +751,7 @@ func assistantProfileUserPrompt(owner domain.OwnerProfile) string {
 	if ownerTitle == "" {
 		ownerTitle = "董事长"
 	}
-	return fmt.Sprintf("董事长称呼：%s\n董事长职位：%s\n请生成一位全新的董事长助理。appearance 必须使用 %s。", ownerName, ownerTitle, domain.ExecutiveAssistantAppearance)
+	return fmt.Sprintf("董事长称呼：%s\n董事长职位：%s\n请生成一位全新的董事长助理。appearance 必须从这些值里选择一个：%s。", ownerName, ownerTitle, strings.Join(domain.ExecutiveAssistantAppearances, ", "))
 }
 
 func parseAssistantProfileJSON(text string) (domain.AssistantProfile, error) {
@@ -839,7 +838,7 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	participants[0].Name = name
 	participants[0].Title = assistant.Title
 	participants[0].Description = assistant.Title
-	participants[0].Appearance = assistant.Appearance
+	participants[0].Appearance = domain.NormalizeExecutiveAssistantAppearance(assistant.Appearance)
 	participants[0].JoinedAt = now
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),

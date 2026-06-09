@@ -812,13 +812,14 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if strings.TrimSpace(settings.Company.Owner.Appearance) == "" {
 		settings.Company.Owner.Appearance = defaults.Company.Owner.Appearance
 	}
+	settings.Company.Owner.Appearance = domain.NormalizeChairmanAppearance(settings.Company.Owner.Appearance)
 	if strings.TrimSpace(settings.Company.Assistant.AgentID) == "" {
 		settings.Company.Assistant.AgentID = defaults.Company.Assistant.AgentID
 	}
 	if strings.TrimSpace(settings.Company.Assistant.Title) == "" {
 		settings.Company.Assistant.Title = defaults.Company.Assistant.Title
 	}
-	settings.Company.Assistant.Appearance = domain.ExecutiveAssistantAppearance
+	settings.Company.Assistant.Appearance = domain.NormalizeExecutiveAssistantAppearance(settings.Company.Assistant.Appearance)
 	if settings.Proxy.NoProxy == nil {
 		settings.Proxy.NoProxy = []string{}
 	}
@@ -850,7 +851,7 @@ func normalizeConversation(conversation domain.Conversation) domain.Conversation
 		if participant.Role == domain.EmployeeRoleExecutiveAssistant ||
 			participant.Type == "executive_assistant" ||
 			participant.Title == "董事长助理" {
-			conversation.Participants[index].Appearance = domain.ExecutiveAssistantAppearance
+			conversation.Participants[index].Appearance = domain.NormalizeExecutiveAssistantAppearance(participant.Appearance)
 		}
 	}
 	return conversation

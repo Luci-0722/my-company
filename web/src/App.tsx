@@ -38,7 +38,7 @@ import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { composerDraftKey } from './utils/composerDrafts';
-import { AGENT_APPEARANCES } from './utils/officeAppearance';
+import { CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE } from './utils/officeAppearance';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -165,15 +165,15 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
 
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
 const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
-const OWNER_APPEARANCE_OPTIONS = AGENT_APPEARANCES.map((appearance, index) => ({
+const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
-  label: `形象 ${index + 1}`,
+  label: `董事长 ${index + 1}`,
   src: `/assets/office-sprites/character-${appearance}-standing.png`,
 }));
 
 function normalizeOwnerAppearance(value: string | undefined) {
   const candidate = value?.trim() || '';
-  return AGENT_APPEARANCES.includes(candidate as (typeof AGENT_APPEARANCES)[number]) ? candidate : 'style-01';
+  return CHAIRMAN_APPEARANCES.includes(candidate as (typeof CHAIRMAN_APPEARANCES)[number]) ? candidate : DEFAULT_CHAIRMAN_APPEARANCE;
 }
 
 function agentMessageNoticeText(content: string) {

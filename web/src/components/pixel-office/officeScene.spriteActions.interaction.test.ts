@@ -57,6 +57,28 @@ if (characterImageKey(assistantDatum, 0, 'walking-e') !== 'character-assistant-0
   throw new Error('董事长助理移动时必须使用 assistant-01 专用方向图');
 }
 
+const assistantVariantDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'assistant-4', type: 'executive_assistant', role: 'executive_assistant', appearance: 'assistant-04' },
+};
+
+if (characterImageKey(assistantVariantDatum, 0, 'standing') !== 'character-assistant-04-standing') {
+  throw new Error('董事长助理合法新形象应使用自己的 standing 图');
+}
+
+if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking') {
+  throw new Error('缺少四方向图的新秘书形象应回落到自己的 walking 图');
+}
+
+const chairmanDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'style-01' },
+};
+
+if (characterImageKey(chairmanDatum, 0, 'standing') !== 'character-chairman-01-standing') {
+  throw new Error('董事长必须使用独立董事长形象，不能复用普通员工形象');
+}
+
 const assistantStandingVisual = characterSpriteVisual(assistantDatum, 0, 'standing');
 const normalStandingVisual = characterSpriteVisual(loafingDatum, 0, 'standing');
 if ((assistantStandingVisual.bottom - assistantStandingVisual.top) <= (normalStandingVisual.bottom - normalStandingVisual.top)) {

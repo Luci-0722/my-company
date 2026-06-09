@@ -59,7 +59,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
 	}
-	for _, required := range []string{`let currentAppearance = "assistant-01"`, `character-assistant-01-standing.png`, `safeAppearance === "assistant-01"`} {
+	for _, required := range []string{`let currentAppearance = "assistant-01"`, `character-assistant-01-standing.png`, `assistant-0[1-4]`, `fallbackPoseFor(currentPose)`, `characterSrc(currentAppearance, nextPose)`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠应默认使用秘书形象：%s", required)
 		}

@@ -891,16 +891,27 @@ const petHTMLTemplate = `<!doctype html>
     }
     function resolveOfficeAppearance(appearance) {
       const safeAppearance = String(appearance || "assistant-01").replace(/[^a-zA-Z0-9_-]/g, "") || "assistant-01";
-      return safeAppearance === "assistant-01" || /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "assistant-01";
+      return /^assistant-0[1-4]$/.test(safeAppearance) || /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "assistant-01";
     }
     function characterSrc(appearance, pose) {
       return serverURL + "/assets/office-sprites/character-" + appearance + "-" + pose + ".png";
+    }
+    function fallbackPoseFor(pose) {
+      if (/^walking-[nesw]$/.test(pose)) return "walking";
+      if (pose !== "standing") return "standing";
+      return "";
     }
     function setCharacterPose(pose) {
       currentPose = pose;
       const fallbackSrc = serverURL + "/assets/office-sprites/character-assistant-01-standing.png";
       const stateSrc = characterSrc(currentAppearance, pose);
       petImage.onerror = () => {
+        const nextPose = fallbackPoseFor(currentPose);
+        const sameAppearanceFallback = nextPose ? characterSrc(currentAppearance, nextPose) : "";
+        if (sameAppearanceFallback && petImage.src !== sameAppearanceFallback) {
+          petImage.src = sameAppearanceFallback;
+          return;
+        }
         if (petImage.src !== fallbackSrc) {
           petImage.src = fallbackSrc;
         }

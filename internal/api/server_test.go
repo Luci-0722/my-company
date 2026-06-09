@@ -116,7 +116,7 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	handler := server.Routes()
 
 	first := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
-		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
+		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "chairman-01"},
 		Assistant: domain.AssistantProfile{
 			AgentID:    "002",
 			Name:       "林知夏",
@@ -136,7 +136,7 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	}
 
 	second := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
-		Owner: domain.OwnerProfile{Name: "新名字", Title: "董事长", Description: "最终决策者", Appearance: "style-01"},
+		Owner: domain.OwnerProfile{Name: "新名字", Title: "董事长", Description: "最终决策者", Appearance: "chairman-01"},
 		Assistant: domain.AssistantProfile{
 			AgentID:    "002",
 			Name:       "林知夏",
@@ -195,7 +195,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if !body.Settings.Assistant.Generated || body.Settings.Assistant.Name != "许清禾" || body.Settings.Assistant.Title != "董事长助理" {
 		t.Fatalf("assistant = %#v", body.Settings.Assistant)
 	}
-	if body.Settings.Assistant.Appearance != domain.ExecutiveAssistantAppearance {
+	if body.Settings.Assistant.Appearance != "assistant-03" {
 		t.Fatalf("assistant appearance = %q", body.Settings.Assistant.Appearance)
 	}
 	if body.Conversation.Kind != domain.ConversationKindCompany || len(body.Conversation.Participants) != 1 {
@@ -208,7 +208,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if assistant.Type != "005" || assistant.Name != "许清禾" {
 		t.Fatalf("assistant participant = %#v", assistant)
 	}
-	if assistant.Appearance != domain.ExecutiveAssistantAppearance {
+	if assistant.Appearance != "assistant-03" {
 		t.Fatalf("assistant participant appearance = %q", assistant.Appearance)
 	}
 	if body.Conversation.Team.ID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
@@ -361,8 +361,8 @@ func TestDesktopPetOverviewResolvesOfficeAssistantAppearance(t *testing.T) {
 		Overview desktopPetOverviewResponse `json:"overview"`
 	}
 	decodeBody(t, response, &body)
-	if body.Overview.AssistantAppearance != domain.ExecutiveAssistantAppearance {
-		t.Fatalf("assistantAppearance = %q, want %s", body.Overview.AssistantAppearance, domain.ExecutiveAssistantAppearance)
+	if body.Overview.AssistantAppearance != "assistant-03" {
+		t.Fatalf("assistantAppearance = %q, want assistant-03", body.Overview.AssistantAppearance)
 	}
 }
 

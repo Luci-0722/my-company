@@ -1,6 +1,9 @@
 package domain
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
@@ -43,7 +46,36 @@ type AssistantProfile struct {
 	Raw             map[string]interface{} `json:"raw,omitempty" yaml:"raw,omitempty"`
 }
 
-const ExecutiveAssistantAppearance = "assistant-01"
+const (
+	// ExecutiveAssistantAppearance 是董事长助理默认形象。
+	ExecutiveAssistantAppearance = "assistant-01"
+	DefaultChairmanAppearance    = "chairman-01"
+)
+
+var (
+	ExecutiveAssistantAppearances = []string{"assistant-01", "assistant-02", "assistant-03", "assistant-04"}
+	ChairmanAppearances           = []string{"chairman-01", "chairman-02", "chairman-03"}
+)
+
+func NormalizeExecutiveAssistantAppearance(value string) string {
+	value = strings.TrimSpace(value)
+	for _, appearance := range ExecutiveAssistantAppearances {
+		if value == appearance {
+			return appearance
+		}
+	}
+	return ExecutiveAssistantAppearance
+}
+
+func NormalizeChairmanAppearance(value string) string {
+	value = strings.TrimSpace(value)
+	for _, appearance := range ChairmanAppearances {
+		if value == appearance {
+			return appearance
+		}
+	}
+	return DefaultChairmanAppearance
+}
 
 // AssistantPersonality 是模型生成并持久化的助理性格档案。
 type AssistantPersonality struct {
@@ -247,7 +279,7 @@ func DefaultSettings() Settings {
 		Company: CompanySettings{
 			Owner: OwnerProfile{
 				Title:      "董事长",
-				Appearance: "style-01",
+				Appearance: DefaultChairmanAppearance,
 			},
 			Assistant: AssistantProfile{
 				Title:      "董事长助理",

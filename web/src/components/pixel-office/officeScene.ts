@@ -196,12 +196,15 @@ export const CHAIRMAN_BOSS_DESK_HEIGHT = 440;
 export const CHAIRMAN_BOSS_DESK_HIT_WIDTH = 404;
 export const CHAIRMAN_BOSS_DESK_HIT_HEIGHT = 175;
 export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style-04', 'style-05', 'style-06', 'style-07', 'style-08'] as const;
-export const ASSISTANT_APPEARANCE_ID = 'assistant-01';
+export const ASSISTANT_APPEARANCE_IDS = ['assistant-01', 'assistant-02', 'assistant-03', 'assistant-04'] as const;
+export const CHAIRMAN_APPEARANCE_IDS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
+export const ASSISTANT_APPEARANCE_ID = ASSISTANT_APPEARANCE_IDS[0];
 export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
+const ROLE_CHARACTER_APPEARANCE_IDS = [...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
   { appearance: ASSISTANT_APPEARANCE_ID, directions: OFFICE_DIRECTIONS },
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
@@ -229,6 +232,12 @@ export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap
     `/assets/office-sprites/character-${appearance}-${pose}.png`,
   ])
 )).concat([
+  ...ROLE_CHARACTER_APPEARANCE_IDS.flatMap((appearance) => (
+    BASE_CHARACTER_POSES.map((pose) => [
+      `${appearance}-${pose}`,
+      `/assets/office-sprites/character-${appearance}-${pose}.png`,
+    ])
+  )),
   ...CHARACTER_POSES.map((pose) => [
     `${ASSISTANT_APPEARANCE_ID}-${pose}`,
     `/assets/office-sprites/character-${ASSISTANT_APPEARANCE_ID}-${pose}.png`,
@@ -252,6 +261,7 @@ export const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 export const DESK_SPRITE_SCALE = 0.5;
 export const CHARACTER_SPRITE_SCALE = 0.44;
 export const ASSISTANT_CHARACTER_SCALE_MULTIPLIER = 1.14;
+export const CHAIRMAN_CHARACTER_SCALE_MULTIPLIER = 1.1;
 export const CHARACTER_SPRITE_Y = 6;
 export const CHARACTER_SPRITE_CANVAS_SIZE = 512;
 export const CHARACTER_SPRITE_ORIGIN_Y = 0.68;
@@ -1099,6 +1109,18 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'assistant-01-walking-n': { width: 137, top: 43, height: 413, bottom: 456 },
   'assistant-01-walking-step': { width: 139, top: 43, height: 413, bottom: 456 },
   'assistant-01-scolded': { width: 131, top: 43, height: 413, bottom: 456 },
+  'assistant-02-standing': { width: 160, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking': { width: 160, top: 34, height: 430, bottom: 464 },
+  'assistant-03-standing': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-04-standing': { width: 163, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking': { width: 163, top: 34, height: 430, bottom: 464 },
+  'chairman-01-standing': { width: 169, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking': { width: 169, top: 34, height: 430, bottom: 464 },
+  'chairman-02-standing': { width: 146, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking': { width: 146, top: 34, height: 430, bottom: 464 },
+  'chairman-03-standing': { width: 143, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking': { width: 143, top: 34, height: 430, bottom: 464 },
   'style-01-standing': { width: 169, top: 43, height: 413, bottom: 456 },
   'style-02-standing': { width: 170, top: 52, height: 405, bottom: 457 },
   'style-03-standing': { width: 154, top: 51, height: 400, bottom: 451 },
@@ -1203,7 +1225,11 @@ export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, po
   const appearance = agentAppearance(datum.agent, index);
   const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
   const metric = characterVisualMetric(appearance, pose);
-  const appearanceScale = appearance === ASSISTANT_APPEARANCE_ID ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER : 1;
+  const appearanceScale = appearance.startsWith('assistant-')
+    ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER
+    : appearance.startsWith('chairman-')
+      ? CHAIRMAN_CHARACTER_SCALE_MULTIPLIER
+      : 1;
   const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height) * appearanceScale;
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
