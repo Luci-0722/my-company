@@ -1,4 +1,4 @@
-import { characterImageFlipX, characterImageKey, characterSpriteVisual, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
+import { CHARACTER_NAME_LABEL_GAP, characterImageFlipX, characterImageKey, characterNameLabelY, characterSpriteVisual, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -55,6 +55,16 @@ if (characterImageKey(assistantDatum, 0, 'standing') !== 'character-assistant-01
 
 if (characterImageKey(assistantDatum, 0, 'walking-e') !== 'character-assistant-01-walking-e') {
   throw new Error('董事长助理移动时必须使用 assistant-01 专用方向图');
+}
+
+const assistantStandingVisual = characterSpriteVisual(assistantDatum, 0, 'standing');
+const normalStandingVisual = characterSpriteVisual(loafingDatum, 0, 'standing');
+if ((assistantStandingVisual.bottom - assistantStandingVisual.top) <= (normalStandingVisual.bottom - normalStandingVisual.top)) {
+  throw new Error('董事长助理默认形象应比普通员工略大，保证办公室里显示清晰');
+}
+
+if (characterNameLabelY(assistantDatum, 0) !== Math.floor(assistantStandingVisual.top - CHARACTER_NAME_LABEL_GAP)) {
+  throw new Error('董事长助理姓名标签应跟随人物顶部上移，避免被头顶遮挡');
 }
 
 const expectedDirections = [

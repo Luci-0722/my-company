@@ -251,9 +251,11 @@ export const TEXT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
 export const OFFICE_LAYOUT_STORAGE_PREFIX = 'nocode-office-layout';
 export const DESK_SPRITE_SCALE = 0.5;
 export const CHARACTER_SPRITE_SCALE = 0.44;
+export const ASSISTANT_CHARACTER_SCALE_MULTIPLIER = 1.14;
 export const CHARACTER_SPRITE_Y = 6;
 export const CHARACTER_SPRITE_CANVAS_SIZE = 512;
 export const CHARACTER_SPRITE_ORIGIN_Y = 0.68;
+export const CHARACTER_NAME_LABEL_GAP = 24;
 export const DESK_SLOT_WIDTH = 186;
 export const DESK_SLOT_HEIGHT = 132;
 export const STROLL_MIN_DISTANCE = 58;
@@ -1201,13 +1203,18 @@ export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, po
   const appearance = agentAppearance(datum.agent, index);
   const target = CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
   const metric = characterVisualMetric(appearance, pose);
-  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height);
+  const appearanceScale = appearance === ASSISTANT_APPEARANCE_ID ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER : 1;
+  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height) * appearanceScale;
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
   const y = targetBottomY - (metric.bottom - originOffset) * scale;
   const top = y + (metric.top - originOffset) * scale;
   const bottom = y + (metric.bottom - originOffset) * scale;
   return { scale, y, width: metric.width * scale, top, bottom };
+}
+
+export function characterNameLabelY(datum: AgentOfficeDatum, index: number) {
+  return Math.floor(characterSpriteVisual(datum, index, 'standing').top - CHARACTER_NAME_LABEL_GAP);
 }
 
 function workstationVisualBounds(appearance: string) {
@@ -3246,7 +3253,7 @@ export class OfficeScene extends Phaser.Scene {
       }
     });
 
-    this.drawNameLabel(root, datum);
+    this.drawNameLabel(root, datum, index);
     const sprite = this.add.image(0, CHARACTER_SPRITE_Y, characterImageKey(datum, index));
     sprite.setOrigin(0.5, CHARACTER_SPRITE_ORIGIN_Y);
     const visual = characterSpriteVisual(datum, index, 'standing');
@@ -3377,8 +3384,8 @@ export class OfficeScene extends Phaser.Scene {
     };
   }
 
-  private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum) {
-    const label = this.add.text(0, -158, fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
+  private drawNameLabel(root: Phaser.GameObjects.Container, datum: AgentOfficeDatum, index: number) {
+    const label = this.add.text(0, characterNameLabelY(datum, index), fitBubbleText(`${agentName(datum.agent)} · ${officeDisplayRole(datum)}`, 16), {
       color: '#252833',
       fontFamily: TEXT_FONT,
       fontSize: '15px',
