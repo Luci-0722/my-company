@@ -206,7 +206,7 @@ const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'workin
 const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
 const ROLE_CHARACTER_APPEARANCE_IDS = [...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
-  { appearance: ASSISTANT_APPEARANCE_ID, directions: OFFICE_DIRECTIONS },
+  ...ROLE_CHARACTER_APPEARANCE_IDS.map((appearance) => ({ appearance, directions: OFFICE_DIRECTIONS })),
   { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
   { appearance: 'style-03', directions: OFFICE_DIRECTIONS },
@@ -233,15 +233,11 @@ export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap
   ])
 )).concat([
   ...ROLE_CHARACTER_APPEARANCE_IDS.flatMap((appearance) => (
-    BASE_CHARACTER_POSES.map((pose) => [
+    CHARACTER_POSES.map((pose) => [
       `${appearance}-${pose}`,
       `/assets/office-sprites/character-${appearance}-${pose}.png`,
     ])
   )),
-  ...CHARACTER_POSES.map((pose) => [
-    `${ASSISTANT_APPEARANCE_ID}-${pose}`,
-    `/assets/office-sprites/character-${ASSISTANT_APPEARANCE_ID}-${pose}.png`,
-  ]),
   ...CHARACTER_DIRECTIONAL_ASSET_GROUPS.flatMap(({ appearance, directions }) => (
     directions.map((direction) => [
       `${appearance}-walking-${direction}`,
@@ -1111,16 +1107,52 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'assistant-01-scolded': { width: 131, top: 43, height: 413, bottom: 456 },
   'assistant-02-standing': { width: 160, top: 34, height: 430, bottom: 464 },
   'assistant-02-walking': { width: 160, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking-e': { width: 190, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking-n': { width: 168, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking-s': { width: 144, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking-w': { width: 206, top: 34, height: 430, bottom: 464 },
+  'assistant-02-walking-step': { width: 169, top: 34, height: 430, bottom: 464 },
+  'assistant-02-scolded': { width: 165, top: 34, height: 430, bottom: 464 },
   'assistant-03-standing': { width: 142, top: 34, height: 430, bottom: 464 },
   'assistant-03-walking': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking-e': { width: 159, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking-n': { width: 145, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking-s': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking-w': { width: 176, top: 34, height: 430, bottom: 464 },
+  'assistant-03-walking-step': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-03-scolded': { width: 151, top: 34, height: 430, bottom: 464 },
   'assistant-04-standing': { width: 163, top: 34, height: 430, bottom: 464 },
   'assistant-04-walking': { width: 163, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking-e': { width: 158, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking-n': { width: 128, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking-s': { width: 142, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking-w': { width: 170, top: 34, height: 430, bottom: 464 },
+  'assistant-04-walking-step': { width: 152, top: 34, height: 430, bottom: 464 },
+  'assistant-04-scolded': { width: 141, top: 34, height: 430, bottom: 464 },
   'chairman-01-standing': { width: 169, top: 34, height: 430, bottom: 464 },
   'chairman-01-walking': { width: 169, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking-e': { width: 178, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking-n': { width: 156, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking-s': { width: 160, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking-w': { width: 193, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking-step': { width: 163, top: 34, height: 430, bottom: 464 },
+  'chairman-01-scolded': { width: 144, top: 34, height: 430, bottom: 464 },
   'chairman-02-standing': { width: 146, top: 34, height: 430, bottom: 464 },
   'chairman-02-walking': { width: 146, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking-e': { width: 177, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking-n': { width: 143, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking-s': { width: 135, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking-w': { width: 180, top: 34, height: 430, bottom: 464 },
+  'chairman-02-walking-step': { width: 134, top: 34, height: 430, bottom: 464 },
+  'chairman-02-scolded': { width: 123, top: 34, height: 430, bottom: 464 },
   'chairman-03-standing': { width: 143, top: 34, height: 430, bottom: 464 },
   'chairman-03-walking': { width: 143, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking-e': { width: 173, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking-n': { width: 158, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking-s': { width: 161, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking-w': { width: 178, top: 34, height: 430, bottom: 464 },
+  'chairman-03-walking-step': { width: 137, top: 34, height: 430, bottom: 464 },
+  'chairman-03-scolded': { width: 120, top: 34, height: 430, bottom: 464 },
   'style-01-standing': { width: 169, top: 43, height: 413, bottom: 456 },
   'style-02-standing': { width: 170, top: 52, height: 405, bottom: 457 },
   'style-03-standing': { width: 154, top: 51, height: 400, bottom: 451 },

@@ -66,8 +66,16 @@ if (characterImageKey(assistantVariantDatum, 0, 'standing') !== 'character-assis
   throw new Error('董事长助理合法新形象应使用自己的 standing 图');
 }
 
-if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking') {
-  throw new Error('缺少四方向图的新秘书形象应回落到自己的 walking 图');
+if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking-e') {
+  throw new Error('董事长助理新形象应使用自己的四方向移动图');
+}
+
+if (characterImageKey(assistantVariantDatum, 0, 'walking-step') !== 'character-assistant-04-walking-step') {
+  throw new Error('董事长助理新形象应使用自己的 walking-step 图');
+}
+
+if (characterImageKey(assistantVariantDatum, 0, 'scolded') !== 'character-assistant-04-scolded') {
+  throw new Error('董事长助理新形象应使用自己的 scolded 图');
 }
 
 const chairmanDatum = {
@@ -77,6 +85,14 @@ const chairmanDatum = {
 
 if (characterImageKey(chairmanDatum, 0, 'standing') !== 'character-chairman-01-standing') {
   throw new Error('董事长必须使用独立董事长形象，不能复用普通员工形象');
+}
+
+if (characterImageKey(chairmanDatum, 0, 'walking-n') !== 'character-chairman-01-walking-n') {
+  throw new Error('董事长必须使用独立董事长四方向移动图');
+}
+
+if (characterImageKey(chairmanDatum, 0, 'scolded') !== 'character-chairman-01-scolded') {
+  throw new Error('董事长必须使用独立董事长受批评动作图');
 }
 
 const assistantStandingVisual = characterSpriteVisual(assistantDatum, 0, 'standing');
@@ -154,6 +170,36 @@ const directionalDatums = [
 ] as const;
 
 const cardinalDirections = ['n', 'e', 's', 'w'] as const;
+
+const newRoleAppearances = [
+  ['assistant-02', 'executive_assistant'],
+  ['assistant-03', 'executive_assistant'],
+  ['assistant-04', 'executive_assistant'],
+  ['chairman-01', 'chairman'],
+  ['chairman-02', 'chairman'],
+  ['chairman-03', 'chairman'],
+] as const;
+
+for (const [appearance, role] of newRoleAppearances) {
+  const datum = {
+    ...loafingDatum,
+    agent: { ...loafingDatum.agent, id: `${appearance}-datum`, type: role, role, appearance },
+  };
+  for (const direction of cardinalDirections) {
+    if (characterImageKey(datum, 0, `walking-${direction}`) !== `character-${appearance}-walking-${direction}`) {
+      throw new Error(`${appearance} 必须使用自己的 ${direction} 方向移动图`);
+    }
+    if (characterImageKey(datum, 0, `walking-step-${direction}`) !== `character-${appearance}-walking-${direction}`) {
+      throw new Error(`${appearance} 四方向补帧必须复用自己的 ${direction} 方向移动图`);
+    }
+  }
+  if (characterImageKey(datum, 0, 'walking-step') !== `character-${appearance}-walking-step`) {
+    throw new Error(`${appearance} 必须使用自己的 walking-step 图`);
+  }
+  if (characterImageKey(datum, 0, 'scolded') !== `character-${appearance}-scolded`) {
+    throw new Error(`${appearance} 必须使用自己的 scolded 图`);
+  }
+}
 
 for (const [index, datum] of directionalDatums.entries()) {
   for (const direction of cardinalDirections) {
