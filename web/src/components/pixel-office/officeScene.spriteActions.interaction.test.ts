@@ -166,6 +166,10 @@ const style02DirectionalDatum = {
   agent: { ...loafingDatum.agent, id: 'agent-c', appearance: 'style-02' },
 };
 
+if (characterImageKey(style02DirectionalDatum, 1, 'walking-step') !== 'character-style-02-walking-step') {
+  throw new Error('style-02 应使用自己的 walking-step 补帧图');
+}
+
 const style03DirectionalDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'agent-d', appearance: 'style-03' },

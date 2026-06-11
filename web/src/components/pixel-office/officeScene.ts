@@ -246,6 +246,7 @@ export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap
   )),
   ['style-01-walking-step', '/assets/office-sprites/character-style-01-walking-step.png'],
   ['style-01-scolded', '/assets/office-sprites/character-style-01-scolded.png'],
+  ['style-02-walking-step', '/assets/office-sprites/character-style-02-walking-step.png'],
 ])) as Record<string, string>;
 export const AMENITY_ASSETS = {
   'water-cooler': '/assets/office-amenities-v2/water-cooler.png',
@@ -1217,6 +1218,7 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-02-walking-e': { width: 201, top: 64, height: 382, bottom: 446 },
   'style-02-walking-s': { width: 185, top: 66, height: 365, bottom: 431 },
   'style-02-walking-w': { width: 201, top: 64, height: 382, bottom: 446 },
+  'style-02-walking-step': { width: 162, top: 53, height: 354, bottom: 407 },
   'style-03-walking-n': { width: 133, top: 71, height: 363, bottom: 434 },
   'style-03-walking-e': { width: 183, top: 76, height: 350, bottom: 426 },
   'style-03-walking-s': { width: 180, top: 66, height: 365, bottom: 431 },
