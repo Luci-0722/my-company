@@ -72,3 +72,7 @@ if (updatedAppearanceEmployee.appearance !== 'style-06') {
 if (employeeAppearanceSuccessTitle() !== '整容成功') {
   throw new Error('整容保存成功后应显示中文成功提示');
 }
+
+if (employeeAppearanceSuccessTitle().length !== 4) {
+  throw new Error('整容成功弹窗只保留“整容成功”几个字');
+}

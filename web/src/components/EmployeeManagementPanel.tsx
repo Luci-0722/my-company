@@ -1037,16 +1037,9 @@ export function EmployeeManagementPanel({
                   }}>
                     <section className="employee-model-dialog employee-appearance-success-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-success-title">
                       <header className="dialog-header">
-                        <div>
-                          <h2 id="employee-appearance-success-title">{employeeAppearanceSuccessTitle()}</h2>
-                          <span>{appearanceSuccessEmployeeName} 已换成新形象。</span>
-                        </div>
+                        <h2 id="employee-appearance-success-title">{employeeAppearanceSuccessTitle()}</h2>
                         <button className="ghost-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>关闭</button>
                       </header>
-                      <div className="employee-model-dialog-body employee-appearance-success-body">
-                        <p>员工工卡和办公室形象已更新。</p>
-                        <button className="team-employee-config-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>知道了</button>
-                      </div>
                     </section>
                   </div>
                 )}

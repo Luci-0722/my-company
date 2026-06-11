@@ -833,7 +833,11 @@
 }
 
 .employee-appearance-success-dialog {
-  width: min(420px, 100%);
+  width: min(320px, 100%);
+}
+
+.employee-appearance-success-dialog .dialog-header {
+  align-items: center;
 }
 
 .employee-memory-backdrop {
@@ -867,18 +871,6 @@
 
 .employee-appearance-dialog-body {
   gap: 14px;
-}
-
-.employee-appearance-success-body {
-  gap: 14px;
-  align-items: start;
-}
-
-.employee-appearance-success-body p {
-  margin: 0;
-  color: #5d4e3a;
-  font-size: 13px;
-  font-weight: 850;
 }
 
 .employee-appearance-grid {
