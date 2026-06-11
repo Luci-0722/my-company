@@ -1,0 +1,25 @@
+import { employeeAppearanceOptions, employeeAppearanceUpdateButtonLabel } from './EmployeeManagementPanel';
+
+const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
+
+if (employeeAppearanceUpdateButtonLabel() !== '整容') {
+  throw new Error('员工基本信息中的更换形象按钮应显示为“整容”');
+}
+
+if (normalOptions.length !== 8) {
+  throw new Error('普通员工整容弹窗应提供 8 个员工形象');
+}
+
+if (normalOptions[0]?.value !== 'style-01' || normalOptions[7]?.value !== 'style-08') {
+  throw new Error('普通员工整容弹窗应按 style-01 到 style-08 提供形象');
+}
+
+if (!normalOptions.some((option) => option.value === 'style-02' && option.selected)) {
+  throw new Error('整容弹窗应标记当前员工正在使用的形象');
+}
+
+const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', appearance: 'assistant-03' });
+
+if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-01' || assistantOptions[3]?.value !== 'assistant-04') {
+  throw new Error('董事长助理整容弹窗应只提供助理独立形象');
+}

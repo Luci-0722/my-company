@@ -110,6 +110,14 @@ export async function updateEmployeeModel(employeeId: string, modelName: string)
   return payload.employee;
 }
 
+export async function updateEmployeeAppearance(employeeId: string, appearance: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ appearance }),
+  });
+  return payload.employee;
+}
+
 export async function fireEmployee(employeeId: string): Promise<Employee> {
   const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
     method: 'DELETE',

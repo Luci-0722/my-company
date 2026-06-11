@@ -46,7 +46,8 @@ type compatFetchModelsRequest struct {
 }
 
 type updateEmployeeModelRequest struct {
-	ModelName string `json:"model_name"`
+	ModelName  *string `json:"model_name"`
+	Appearance *string `json:"appearance"`
 }
 
 type compatSaveProxySettingsRequest struct {

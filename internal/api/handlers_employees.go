@@ -389,13 +389,78 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	employee.ModelName = strings.TrimSpace(req.ModelName)
-	employee.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	if req.ModelName != nil {
+		employee.ModelName = strings.TrimSpace(*req.ModelName)
+	}
+	if req.Appearance != nil {
+		appearance := strings.TrimSpace(*req.Appearance)
+		if !employeeAppearanceAllowed(employee.Role, employee.AgentType, appearance) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请选择可用的员工形象"))
+			return
+		}
+		employee.Appearance = appearance
+		if employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+			if err := s.store.UpdateConversationParticipants(r.Context(), employee.ConversationID, func(conversation domain.Conversation) (domain.Conversation, error) {
+				for index := range conversation.Participants {
+					participant := &conversation.Participants[index]
+					if participant.ID == employee.ParticipantID || participant.EmployeeID == string(employee.ID) {
+						participant.Appearance = appearance
+					}
+				}
+				conversation.UpdatedAt = now
+				return conversation, nil
+			}); err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
+	}
+	employee.UpdatedAt = now
 	if err := s.store.UpdateEmployee(r.Context(), employee); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func employeeAppearanceAllowed(role domain.EmployeeRole, agentType string, appearance string) bool {
+	if appearance == "" {
+		return false
+	}
+	if role == domain.EmployeeRoleExecutiveAssistant || agentType == "executive_assistant" {
+		for _, option := range domain.ExecutiveAssistantAppearances {
+			if appearance == option {
+				return true
+			}
+		}
+		return false
+	}
+	if role == domain.EmployeeRoleChairman || agentType == "chairman" {
+		for _, option := range domain.ChairmanAppearances {
+			if appearance == option {
+				return true
+			}
+		}
+		return false
+	}
+	for _, option := range employeeOfficeAppearances {
+		if appearance == option {
+			return true
+		}
+	}
+	return false
+}
+
+var employeeOfficeAppearances = []string{
+	"style-01",
+	"style-02",
+	"style-03",
+	"style-04",
+	"style-05",
+	"style-06",
+	"style-07",
+	"style-08",
 }
 
 func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id domain.ID) {

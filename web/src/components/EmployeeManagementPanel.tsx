@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeModel } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeAppearance, updateEmployeeModel } from '../api/client';
 import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, MessageNoticeSummary, ModelOption } from '../types/events';
-import { agentOfficeAppearance } from '../utils/officeAppearance';
+import { AGENT_APPEARANCES, ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, agentOfficeAppearance } from '../utils/officeAppearance';
 
 const GROUP_CHAT_ID = 'group';
 
@@ -82,6 +82,29 @@ function preferredEmployeeID(employees: Employee[], conversationId: string, agen
     (!agentId || employee.participantId === agentId || employee.id === agentId)
   ));
   return preferred?.id || '';
+}
+
+type AppearanceOptionEmployee = Pick<Employee, 'role' | 'agentType'> & {
+  appearance?: string;
+};
+
+export function employeeAppearanceUpdateButtonLabel() {
+  return '整容';
+}
+
+export function employeeAppearanceOptions(employee: AppearanceOptionEmployee) {
+  const current = employee.appearance?.trim() || '';
+  const values = employee.role === 'executive_assistant' || employee.agentType === 'executive_assistant'
+    ? ASSISTANT_APPEARANCES
+    : employee.role === 'chairman' || employee.agentType === 'chairman'
+      ? CHAIRMAN_APPEARANCES
+      : AGENT_APPEARANCES;
+  return values.map((value, index) => ({
+    value,
+    label: `形象 ${index + 1}`,
+    selected: value === current,
+    previewSrc: `/assets/office-sprites/character-${value}-walking.png`,
+  }));
 }
 
 function memoryCategoryLabel(category?: string) {
@@ -171,6 +194,8 @@ export function EmployeeManagementPanel({
   const [memoryError, setMemoryError] = useState('');
   const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
   const [modelDraft, setModelDraft] = useState('');
+  const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
+  const [appearanceDraft, setAppearanceDraft] = useState('');
   const [rawEvidenceById, setRawEvidenceById] = useState<Record<string, RawEvidenceView>>({});
 
   useEffect(() => {
@@ -224,6 +249,11 @@ export function EmployeeManagementPanel({
   useEffect(() => {
     setModelDraft(selectedEmployee?.modelName || '');
   }, [selectedEmployee?.id, selectedEmployee?.modelName]);
+
+  useEffect(() => {
+    setAppearanceDialogOpen(false);
+    setAppearanceDraft(selectedEmployee ? selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex) : '');
+  }, [selectedEmployee?.id, selectedEmployee?.appearance, selectedEmployeeDirectoryIndex]);
 
   useEffect(() => {
     setEmployeeMemory(null);
@@ -348,6 +378,29 @@ export function EmployeeManagementPanel({
     try {
       const updated = await updateEmployeeModel(employee.id, modelName);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  function openAppearanceDialog(employee: Employee) {
+    setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
+    setAppearanceDialogOpen(true);
+  }
+
+  async function saveEmployeeAppearance(employee: Employee) {
+    if (!appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex)) {
+      setAppearanceDialogOpen(false);
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await updateEmployeeAppearance(employee.id, appearanceDraft);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setAppearanceDialogOpen(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -810,6 +863,14 @@ export function EmployeeManagementPanel({
                         <span>{selectedEmployee.title || selectedEmployee.agentType || '-'}</span>
                         <em>{selectedEmployee.teamName || '未分组团队'} / {employeeStatusLabel(selectedEmployee.status)}</em>
                       </div>
+                      <button
+                        className="team-employee-config-button employee-appearance-button"
+                        type="button"
+                        onClick={() => openAppearanceDialog(selectedEmployee)}
+                        disabled={busyEmployeeId === selectedEmployee.id}
+                      >
+                        {employeeAppearanceUpdateButtonLabel()}
+                      </button>
                     </section>
                     <dl className="employee-basic-grid">
                       <div><dt>工号</dt><dd>{selectedEmployee.id}</dd></div>
@@ -887,6 +948,54 @@ export function EmployeeManagementPanel({
                     {memoryTab === 'graph' && renderMemoryGraph()}
                   </div>
                 )}
+                {appearanceDialogOpen && (
+                  <div className="employee-model-backdrop" role="presentation" onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setAppearanceDialogOpen(false);
+                  }}>
+                    <section className="employee-model-dialog employee-appearance-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-title">
+                      <header className="dialog-header">
+                        <div>
+                          <h2 id="employee-appearance-title">选择员工形象</h2>
+                          <span>{selectedEmployee.name || selectedEmployee.id}</span>
+                        </div>
+                        <button className="ghost-button" type="button" onClick={() => setAppearanceDialogOpen(false)}>关闭</button>
+                      </header>
+                      <div className="employee-model-dialog-body employee-appearance-dialog-body">
+                        <div className="employee-appearance-grid" role="radiogroup" aria-label="可选员工形象">
+                          {employeeAppearanceOptions(selectedEmployee).map((option) => {
+                            const selected = appearanceDraft === option.value;
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                className={selected ? 'employee-appearance-option active' : 'employee-appearance-option'}
+                                onClick={() => setAppearanceDraft(option.value)}
+                                role="radio"
+                                aria-checked={selected}
+                              >
+                                <span className="employee-appearance-preview">
+                                  <img alt="" aria-hidden="true" src={option.previewSrc} />
+                                </span>
+                                <strong>{option.label}</strong>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="employee-appearance-dialog-actions">
+                          <button className="ghost-button" type="button" onClick={() => setAppearanceDialogOpen(false)}>取消</button>
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => saveEmployeeAppearance(selectedEmployee)}
+                            disabled={busyEmployeeId === selectedEmployee.id || !appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex)}
+                          >
+                            {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存形象'}
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
               </>
             )}
           </section>
@@ -894,6 +1003,19 @@ export function EmployeeManagementPanel({
       </section>
     </main>
   );
+}
+
+function selectedEmployeeCurrentAppearance(employee: Employee, index: number) {
+  return agentOfficeAppearance({
+    id: employee.participantId || employee.id,
+    type: employee.agentType || employee.role || 'employee',
+    name: employee.name || employee.id,
+    title: employee.title,
+    role: employee.role,
+    description: employee.description,
+    joinedAt: employee.createdAt,
+    appearance: employee.appearance,
+  }, index);
 }
 
 function parseMemoryHistoryEntries(file: EmployeeMemoryFile): MemoryHistoryEntry[] {

@@ -1828,6 +1828,81 @@ func TestFireEmployeeRejectsTeamLeader(t *testing.T) {
 	}
 }
 
+func TestUpdateEmployeeAppearanceUpdatesEmployeeAndParticipant(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-appearance",
+		Title:    "形象测试团队",
+		ThreadID: "thread-appearance",
+		Team: domain.ConversationTeam{
+			ID:              "team",
+			Name:            "测试团队",
+			LeaderAgentType: "001",
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         "agent-appearance",
+			EmployeeID: "emp-appearance",
+			Type:       "001",
+			Name:       "测试员工",
+			Role:       domain.EmployeeRoleEmployee,
+			Appearance: "style-01",
+			JoinedAt:   now,
+		}},
+		WorkspacePath:   t.TempDir(),
+		ReasoningEffort: "medium",
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	employee := domain.Employee{
+		ID:             "emp-appearance",
+		AgentType:      "001",
+		ParticipantID:  "agent-appearance",
+		ConversationID: "conv-appearance",
+		TeamID:         "team",
+		TeamName:       "测试团队",
+		Name:           "测试员工",
+		Title:          "工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		Appearance:     "style-01",
+		ModelName:      "provider/model-a",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-appearance", map[string]any{
+		"appearance": "style-04",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch employee status = %d body=%s", response.Code, response.Body.String())
+	}
+
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-appearance")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Appearance != "style-04" {
+		t.Fatalf("employee appearance = %q, want style-04", reloaded.Appearance)
+	}
+	if reloaded.ModelName != "provider/model-a" {
+		t.Fatalf("model name = %q, want provider/model-a", reloaded.ModelName)
+	}
+	updatedConversation, err := server.store.GetConversation(context.Background(), "conv-appearance")
+	if err != nil {
+		t.Fatalf("reload conversation: %v", err)
+	}
+	if updatedConversation.Participants[0].Appearance != "style-04" {
+		t.Fatalf("participant appearance = %q, want style-04", updatedConversation.Participants[0].Appearance)
+	}
+}
+
 func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
