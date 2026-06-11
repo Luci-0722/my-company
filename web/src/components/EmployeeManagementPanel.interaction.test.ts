@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems } from './EmployeeManagementPanel';
+import { employeeAppearanceOptions, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeWithAppearance } from './EmployeeManagementPanel';
 
 const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
 
@@ -46,4 +46,29 @@ if (basicItems.map((item) => item.label).join(',') !== '工号,岗位,Role,团�
 
 if (basicItems[3]?.value !== '开发团队' || basicItems[3]?.subValue !== 'T0002') {
   throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
+}
+
+const updatedAppearanceEmployee = employeeWithAppearance({
+  id: '0007',
+  agentType: '001',
+  participantId: 'agent-a',
+  conversationId: 'conv-a',
+  workspacePath: '',
+  teamId: 'T0002',
+  teamName: '开发团队',
+  name: '傅舟',
+  title: '通用工程师',
+  role: 'employee',
+  status: 'active',
+  appearance: 'style-02',
+  createdAt: '',
+  updatedAt: '',
+}, 'style-06');
+
+if (updatedAppearanceEmployee.appearance !== 'style-06') {
+  throw new Error('保存整容后应立即更新本地员工形象，不能等刷新页面');
+}
+
+if (employeeAppearanceSuccessTitle() !== '整容成功') {
+  throw new Error('整容保存成功后应显示中文成功提示');
 }

@@ -798,7 +798,17 @@
 }
 
 .employee-model-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(24 18 12 / 42%);
+  padding: 24px;
   z-index: 90;
+}
+
+.employee-appearance-backdrop {
+  z-index: 96;
 }
 
 .employee-model-dialog,
@@ -820,6 +830,10 @@
 
 .employee-appearance-dialog {
   width: min(640px, 100%);
+}
+
+.employee-appearance-success-dialog {
+  width: min(420px, 100%);
 }
 
 .employee-memory-backdrop {
@@ -853,6 +867,18 @@
 
 .employee-appearance-dialog-body {
   gap: 14px;
+}
+
+.employee-appearance-success-body {
+  gap: 14px;
+  align-items: start;
+}
+
+.employee-appearance-success-body p {
+  margin: 0;
+  color: #5d4e3a;
+  font-size: 13px;
+  font-weight: 850;
 }
 
 .employee-appearance-grid {

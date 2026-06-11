@@ -102,6 +102,17 @@ export function employeeAppearanceUpdateButtonLabel() {
   return '整容';
 }
 
+export function employeeAppearanceSuccessTitle() {
+  return '整容成功';
+}
+
+export function employeeWithAppearance(employee: Employee, appearance: string): Employee {
+  return {
+    ...employee,
+    appearance,
+  };
+}
+
 export function employeeAppearanceOptions(employee: AppearanceOptionEmployee) {
   const current = employee.appearance?.trim() || '';
   const values = employee.role === 'executive_assistant' || employee.agentType === 'executive_assistant'
@@ -206,6 +217,7 @@ export function EmployeeManagementPanel({
   const [modelDraft, setModelDraft] = useState('');
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState('');
+  const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
   const [rawEvidenceById, setRawEvidenceById] = useState<Record<string, RawEvidenceView>>({});
 
   useEffect(() => {
@@ -397,21 +409,26 @@ export function EmployeeManagementPanel({
 
   function openAppearanceDialog(employee: Employee) {
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
+    setAppearanceSuccessEmployeeName('');
     setAppearanceDialogOpen(true);
   }
 
   async function saveEmployeeAppearance(employee: Employee) {
-    if (!appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex)) {
+    const nextAppearance = appearanceDraft.trim();
+    if (!nextAppearance || nextAppearance === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex)) {
       setAppearanceDialogOpen(false);
       return;
     }
     setBusyEmployeeId(employee.id);
     setError('');
+    setEmployees((current) => current.map((item) => (item.id === employee.id ? employeeWithAppearance(item, nextAppearance) : item)));
     try {
-      const updated = await updateEmployeeAppearance(employee.id, appearanceDraft);
+      const updated = await updateEmployeeAppearance(employee.id, nextAppearance);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setAppearanceDialogOpen(false);
+      setAppearanceSuccessEmployeeName(updated.name || updated.id);
     } catch (caught) {
+      setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusyEmployeeId('');
@@ -967,7 +984,7 @@ export function EmployeeManagementPanel({
                   </div>
                 )}
                 {appearanceDialogOpen && (
-                  <div className="employee-model-backdrop" role="presentation" onMouseDown={(event) => {
+                  <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setAppearanceDialogOpen(false);
                   }}>
                     <section className="employee-model-dialog employee-appearance-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-title">
@@ -1010,6 +1027,25 @@ export function EmployeeManagementPanel({
                             {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存形象'}
                           </button>
                         </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
+                {appearanceSuccessEmployeeName && (
+                  <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setAppearanceSuccessEmployeeName('');
+                  }}>
+                    <section className="employee-model-dialog employee-appearance-success-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-success-title">
+                      <header className="dialog-header">
+                        <div>
+                          <h2 id="employee-appearance-success-title">{employeeAppearanceSuccessTitle()}</h2>
+                          <span>{appearanceSuccessEmployeeName} 已换成新形象。</span>
+                        </div>
+                        <button className="ghost-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>关闭</button>
+                      </header>
+                      <div className="employee-model-dialog-body employee-appearance-success-body">
+                        <p>员工工卡和办公室形象已更新。</p>
+                        <button className="team-employee-config-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>知道了</button>
                       </div>
                     </section>
                   </div>
