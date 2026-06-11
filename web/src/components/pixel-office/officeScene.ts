@@ -1051,14 +1051,54 @@ export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
   return `workstation-${workstationAssetKey(appearance, workstationState(datum))}`;
 }
 
+export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: number) {
+  const appearance = agentAppearance(datum.agent, index);
+  const state = workstationState(datum);
+  const primaryKey = workstationAssetKey(appearance, state);
+  const frames = [primaryKey];
+  if (state === 'working') frames.push(workstationAssetKey(appearance, 'thinking'));
+  if (state === 'thinking') frames.push(workstationAssetKey(appearance, 'working'));
+  if (state === 'sleeping') frames.push(workstationAssetKey(appearance, 'idle'));
+  if (state === 'loafing') frames.push(workstationAssetKey(appearance, 'idle'));
+  return uniqueTextureKeys(frames.map((key) => `workstation-${key}`));
+}
+
 export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
   const appearance = agentAppearance(datum.agent, index);
   return `character-${characterAssetKey(appearance, pose)}`;
 }
 
+export function characterAnimationFrameKeys(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  const appearance = agentAppearance(datum.agent, index);
+  const { basePose, direction } = parseDirectionalPose(pose);
+  const frames = [characterAssetKey(appearance, pose)];
+  if (basePose === 'walking') {
+    if (direction) frames.push(characterAssetKey(appearance, directionalPose('walking-step', direction)));
+    frames.push(characterAssetKey(appearance, 'walking-step'));
+  }
+  if (basePose === 'walking-step') {
+    if (direction) frames.push(characterAssetKey(appearance, directionalPose('walking', direction)));
+    frames.push(characterAssetKey(appearance, 'walking'));
+  }
+  if (basePose === 'scolded' && CHARACTER_ASSETS[`${appearance}-scolded`]) {
+    frames.push(characterAssetKey(appearance, 'standing'));
+  }
+  return uniqueTextureKeys(frames.map((key) => `character-${key}`));
+}
+
 export function characterImageFlipX(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
   const appearance = agentAppearance(datum.agent, index);
   return characterAssetFlipX(appearance, pose);
+}
+
+function uniqueTextureKeys(keys: string[]) {
+  return keys.filter((key, index) => keys.indexOf(key) === index);
+}
+
+function animationFrameKey(frames: string[], time: number, phase: number, frameMs: number) {
+  if (frames.length <= 1) return frames[0];
+  const frameIndex = Math.floor(time / frameMs + phase) % frames.length;
+  return frames[frameIndex];
 }
 
 function directionalPose(basePose: CharacterBasePose, direction: OfficeDirection): CharacterPose {
@@ -2607,7 +2647,9 @@ export class OfficeScene extends Phaser.Scene {
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
     const showingReactionCharacter = this.time.now < actor.educateShakeUntil;
     const keepDeskLook = (seated || actor.dragging) && !showingReactionCharacter;
-    const deskKey = keepDeskLook ? workstationImageKey(actor.datum, index) : 'workstation-empty';
+    const deskKey = keepDeskLook
+      ? animationFrameKey(workstationAnimationFrameKeys(actor.datum, index), this.time.now, actor.phase, 460)
+      : 'workstation-empty';
     const deskScale = keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE;
     actor.deskSprite.setTexture(deskKey);
     actor.deskSprite.setOrigin(0.5, 0.68);
@@ -2638,7 +2680,7 @@ export class OfficeScene extends Phaser.Scene {
 
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
     const index = this.actorIndex(actor);
-    actor.sprite.setTexture(characterImageKey(actor.datum, index, pose));
+    actor.sprite.setTexture(animationFrameKey(characterAnimationFrameKeys(actor.datum, index, pose), this.time.now, actor.phase, 150));
     actor.sprite.setFlipX(characterImageFlipX(actor.datum, index, pose));
     this.applyActorSpriteVisual(actor, pose);
   }

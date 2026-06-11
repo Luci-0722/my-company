@@ -1,4 +1,15 @@
-import { CHARACTER_NAME_LABEL_GAP, characterImageFlipX, characterImageKey, characterNameLabelY, characterSpriteVisual, officeDirectionFromVector, workstationImageKey, workstationState } from './officeScene';
+import {
+  CHARACTER_NAME_LABEL_GAP,
+  characterAnimationFrameKeys,
+  characterImageFlipX,
+  characterImageKey,
+  characterNameLabelY,
+  characterSpriteVisual,
+  officeDirectionFromVector,
+  workstationAnimationFrameKeys,
+  workstationImageKey,
+  workstationState,
+} from './officeScene';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -42,6 +53,24 @@ if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-0
 
 if (characterImageKey(loafingDatum, 0, 'walking-step') !== 'character-style-01-walking-step') {
   throw new Error('移动扩展帧应优先使用该角色自己的 walking-step 图');
+}
+
+const style01WalkingFrames = characterAnimationFrameKeys(loafingDatum, 0, 'walking-s');
+if (style01WalkingFrames.length < 2 || !style01WalkingFrames.includes('character-style-01-walking-step')) {
+  throw new Error('行走动画必须能返回该角色自己的多帧序列');
+}
+
+const style04ScoldedFrames = characterAnimationFrameKeys(fallbackLoafingDatum, 0, 'scolded');
+if (style04ScoldedFrames.length !== 1 || style04ScoldedFrames[0] !== 'character-style-04-standing') {
+  throw new Error('缺少被教育多帧图时只能回落到该角色自己的 standing 图');
+}
+
+const style01SleepingFrames = workstationAnimationFrameKeys({
+  ...loafingDatum,
+  mood: '打瞌睡',
+}, 0);
+if (style01SleepingFrames.length < 2 || style01SleepingFrames.some((key) => !key.startsWith('workstation-style-01-'))) {
+  throw new Error('打瞌睡工位动画必须使用该角色自己的多帧状态图');
 }
 
 const assistantDatum = {
