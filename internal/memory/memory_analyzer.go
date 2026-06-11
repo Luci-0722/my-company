@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/go-ego/gse"
@@ -14,8 +15,9 @@ import (
 const memoryAnalyzerMaxTokenFrequency = 20
 
 var (
-	memoryAnalyzerCodeTokenPattern                = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._:/-]*`)
-	memoryAnalyzerHanPattern                      = regexp.MustCompile(`[\p{Han}]+`)
+	memoryAnalyzerCodeTokenPattern = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._:/-]*`)
+	memoryAnalyzerHanPattern       = regexp.MustCompile(`[\p{Han}]+`)
+	memoryAnalyzerCache            sync.Map
 	defaultMemoryAnalyzer          MemoryAnalyzer = NewMemoryAnalyzer(resources.MemoryDomainDictionary())
 )
 
@@ -44,6 +46,9 @@ type GSEMemoryAnalyzer struct {
 
 // NewMemoryAnalyzer 创建用于记忆搜索的分词器。
 func NewMemoryAnalyzer(domainDictionary string) MemoryAnalyzer {
+	if cached, ok := memoryAnalyzerCache.Load(domainDictionary); ok {
+		return cached.(MemoryAnalyzer)
+	}
 	terms := parseMemoryDomainTerms(domainDictionary)
 	segmenter, err := gse.NewEmbed()
 	analyzer := GSEMemoryAnalyzer{
@@ -59,7 +64,8 @@ func NewMemoryAnalyzer(domainDictionary string) MemoryAnalyzer {
 		_ = segmenter.AddTokenForce(term, 100000, "nz")
 	}
 	analyzer.segmenter = segmenter
-	return analyzer
+	cached, _ := memoryAnalyzerCache.LoadOrStore(domainDictionary, analyzer)
+	return cached.(MemoryAnalyzer)
 }
 
 func (a GSEMemoryAnalyzer) Analyze(text string) []string {

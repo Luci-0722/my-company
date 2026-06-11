@@ -146,13 +146,13 @@ func (s runtimeSettingsMemorySearchScorer) ScoreMemory(ctx context.Context, quer
 		if err != nil {
 			return nil, err
 		}
-		scorer := memory.SettingsSearchScorerWithCache(s.cache, string(s.conversationID), s.agentID, s.sourceType, settings.Model.Embedding)
+		scorer := memory.SettingsSearchScorerWithContext(ctx, s.cache, string(s.conversationID), s.agentID, s.sourceType, settings.Model.Embedding)
 		if scorer != nil {
 			return scorer.ScoreMemory(ctx, query, documents)
 		}
 		return nil, nil
 	}
-	scorer := memory.EnvironmentSearchScorerWithCache(s.cache, string(s.conversationID), s.agentID, s.sourceType)
+	scorer := memory.SettingsSearchScorerWithContext(ctx, s.cache, string(s.conversationID), s.agentID, s.sourceType, domain.EmbeddingSettings{})
 	if scorer == nil {
 		return nil, nil
 	}

@@ -269,23 +269,49 @@ func EnvironmentSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID
 }
 
 func SettingsSearchScorerWithCache(cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string, settings domain.EmbeddingSettings) MemorySearchScorer {
+	return SettingsSearchScorerWithContext(context.Background(), cache, conversationID, agentID, sourceType, settings)
+}
+
+func SettingsSearchScorerWithContext(ctx context.Context, cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string, settings domain.EmbeddingSettings) MemorySearchScorer {
+	return SettingsSearchScorerWithOptions(cache, conversationID, agentID, sourceType, settings, SearchScorerOptions{
+		LocalEmbedding: DefaultLocalEmbeddingProvider(),
+	}, ctx)
+}
+
+// SearchScorerOptions 保存记忆搜索 scorer 的可插拔依赖。
+type SearchScorerOptions struct {
+	LocalEmbedding LocalEmbeddingProvider
+}
+
+func SettingsSearchScorerWithOptions(cache MemoryEmbeddingCache, conversationID string, agentID string, sourceType string, settings domain.EmbeddingSettings, options SearchScorerOptions, ctx ...context.Context) MemorySearchScorer {
 	if envScorer := EnvironmentSearchScorerWithCache(cache, conversationID, agentID, sourceType); envScorer != nil {
 		return envScorer
 	}
 	apiKey := strings.TrimSpace(settings.APIKey)
 	model := strings.TrimSpace(settings.Model)
-	if apiKey == "" || model == "" {
+	if apiKey != "" && model != "" {
+		baseURL := strings.TrimSpace(settings.BaseURL)
+		if baseURL == "" {
+			baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+		}
+		return EmbeddingMemorySearchScorer{Client: OpenAICompatibleEmbeddingClient{
+			APIKey:  apiKey,
+			BaseURL: baseURL,
+			Model:   model,
+		}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: embeddingCacheModel(settings.ProviderName, baseURL, model), Dimensions: settings.Dimensions}
+	}
+	if options.LocalEmbedding == nil {
 		return nil
 	}
-	baseURL := strings.TrimSpace(settings.BaseURL)
-	if baseURL == "" {
-		baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	localContext := context.Background()
+	if len(ctx) > 0 && ctx[0] != nil {
+		localContext = ctx[0]
 	}
-	return EmbeddingMemorySearchScorer{Client: OpenAICompatibleEmbeddingClient{
-		APIKey:  apiKey,
-		BaseURL: baseURL,
-		Model:   model,
-	}, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: embeddingCacheModel(settings.ProviderName, baseURL, model), Dimensions: settings.Dimensions}
+	client, metadata, err := options.LocalEmbedding.LocalEmbeddingClient(localContext)
+	if err != nil || client == nil {
+		return nil
+	}
+	return EmbeddingMemorySearchScorer{Client: client, Cache: cache, ConversationID: conversationID, AgentID: agentID, SourceType: firstNonEmpty(sourceType, MemoryEmbeddingSourceMarkdown), Model: "local|" + strings.TrimSpace(metadata.Model), Dimensions: metadata.Dimensions}
 }
 
 func embeddingCacheModel(providerName string, baseURL string, model string) string {

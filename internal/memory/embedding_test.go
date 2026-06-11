@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/memory"
@@ -288,6 +290,92 @@ func TestSettingsMemorySearchScorerKeepsEnvOverride(t *testing.T) {
 	}
 }
 
+func TestSettingsMemorySearchScorerFallsBackToLocalEmbedding(t *testing.T) {
+	local := &recordingEmbeddingClient{}
+	scorer, ok := memory.SettingsSearchScorerWithOptions(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{}, memory.SearchScorerOptions{
+		LocalEmbedding: fixedLocalEmbeddingProvider{
+			client:     local,
+			model:      "local-test-model",
+			dimensions: 384,
+		},
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected local embedding scorer")
+	}
+	if scorer.Client != local {
+		t.Fatalf("client = %#v", scorer.Client)
+	}
+	if scorer.Model != "local|local-test-model" || scorer.Dimensions != 384 {
+		t.Fatalf("scorer = %#v", scorer)
+	}
+}
+
+func TestSettingsMemorySearchScorerPrefersSavedSettingsOverLocalEmbedding(t *testing.T) {
+	local := &recordingEmbeddingClient{}
+	scorer, ok := memory.SettingsSearchScorerWithOptions(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{
+		ProviderName: "dashscope",
+		BaseURL:      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+		APIKey:       "settings-key",
+		Model:        "text-embedding-v4",
+	}, memory.SearchScorerOptions{
+		LocalEmbedding: fixedLocalEmbeddingProvider{
+			client:     local,
+			model:      "local-test-model",
+			dimensions: 384,
+		},
+	}).(memory.EmbeddingMemorySearchScorer)
+	if !ok {
+		t.Fatalf("expected settings embedding scorer")
+	}
+	if _, ok := scorer.Client.(memory.OpenAICompatibleEmbeddingClient); !ok {
+		t.Fatalf("expected OpenAI-compatible client, got %#v", scorer.Client)
+	}
+	if scorer.Model != "dashscope|https://dashscope.aliyuncs.com/compatible-mode/v1|text-embedding-v4" {
+		t.Fatalf("scorer = %#v", scorer)
+	}
+	if len(local.batchSizes) != 0 {
+		t.Fatalf("local client should not be used before scoring: %#v", local.batchSizes)
+	}
+}
+
+func TestSettingsMemorySearchScorerSkipsLocalEmbeddingWhenDisabled(t *testing.T) {
+	t.Setenv("NOCODE_MEMORY_LOCAL_EMBEDDING", "off")
+	if scorer := memory.SettingsSearchScorerWithCache(nil, "conv", "agent", memory.MemoryEmbeddingSourceMarkdown, domain.EmbeddingSettings{}); scorer != nil {
+		t.Fatalf("scorer = %#v, want nil", scorer)
+	}
+}
+
+func TestAsyncLocalEmbeddingProviderTimesOutThenReturnsReadyClient(t *testing.T) {
+	local := &recordingEmbeddingClient{}
+	slow := &blockingLocalEmbeddingProvider{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+		client:  local,
+		metadata: memory.LocalEmbeddingMetadata{
+			Model:      "local-test-model",
+			Dimensions: 384,
+		},
+	}
+	provider := &memory.AsyncLocalEmbeddingProvider{
+		Delegate: slow,
+		Timeout:  10 * time.Millisecond,
+	}
+	if client, _, err := provider.LocalEmbeddingClient(context.Background()); err == nil || client != nil {
+		t.Fatalf("client=%#v err=%v, want initialization timeout", client, err)
+	}
+	<-slow.started
+	close(slow.release)
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		client, metadata, err := provider.LocalEmbeddingClient(context.Background())
+		if err == nil && client == local && metadata.Model == "local-test-model" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("local embedding client did not become ready")
+}
+
 type recordingEmbeddingClient struct {
 	batchSizes []string
 }
@@ -316,4 +404,34 @@ func (s fixedMemorySearchScorer) ScoreMemory(ctx context.Context, query string, 
 		}
 	}
 	return out, nil
+}
+
+type fixedLocalEmbeddingProvider struct {
+	client     memory.MemoryEmbeddingClient
+	model      string
+	dimensions int
+}
+
+func (p fixedLocalEmbeddingProvider) LocalEmbeddingClient(ctx context.Context) (memory.MemoryEmbeddingClient, memory.LocalEmbeddingMetadata, error) {
+	return p.client, memory.LocalEmbeddingMetadata{Model: p.model, Dimensions: p.dimensions}, nil
+}
+
+type blockingLocalEmbeddingProvider struct {
+	started  chan struct{}
+	release  chan struct{}
+	client   memory.MemoryEmbeddingClient
+	metadata memory.LocalEmbeddingMetadata
+	once     atomic.Bool
+}
+
+func (p *blockingLocalEmbeddingProvider) LocalEmbeddingClient(ctx context.Context) (memory.MemoryEmbeddingClient, memory.LocalEmbeddingMetadata, error) {
+	if p.once.CompareAndSwap(false, true) {
+		close(p.started)
+	}
+	select {
+	case <-ctx.Done():
+		return nil, memory.LocalEmbeddingMetadata{}, ctx.Err()
+	case <-p.release:
+		return p.client, p.metadata, nil
+	}
 }
