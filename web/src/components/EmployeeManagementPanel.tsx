@@ -103,7 +103,11 @@ export function employeeAppearanceUpdateButtonLabel() {
 }
 
 export function employeeAppearanceSuccessTitle() {
-  return '整容成功';
+  return '整容成功啦！';
+}
+
+export function employeeAppearanceSuccessConfirmLabel() {
+  return '知道了';
 }
 
 export function employeeWithAppearance(employee: Employee, appearance: string): Employee {
@@ -1041,11 +1045,11 @@ export function EmployeeManagementPanel({
                   <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setAppearanceSuccessEmployeeName('');
                   }}>
-                    <section className="employee-model-dialog employee-appearance-success-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-success-title">
-                      <header className="dialog-header">
+                    <section className="employee-appearance-success-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-appearance-success-title">
+                      <div className="employee-appearance-success-content">
                         <h2 id="employee-appearance-success-title">{employeeAppearanceSuccessTitle()}</h2>
-                        <button className="ghost-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>关闭</button>
-                      </header>
+                        <button className="employee-appearance-success-button" type="button" onClick={() => setAppearanceSuccessEmployeeName('')}>{employeeAppearanceSuccessConfirmLabel()}</button>
+                      </div>
                     </section>
                   </div>
                 )}

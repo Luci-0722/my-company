@@ -833,11 +833,47 @@
 }
 
 .employee-appearance-success-dialog {
-  width: min(320px, 100%);
+  width: min(300px, calc(100vw - 48px));
+  overflow: hidden;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 6px;
+  background: #fff3d4;
+  box-shadow: 5px 5px 0 rgb(111 78 39 / 58%), inset 0 0 0 1px rgb(255 255 255 / 46%);
+  color: var(--pixel-ink);
 }
 
-.employee-appearance-success-dialog .dialog-header {
+.employee-appearance-success-content {
+  display: grid;
+  gap: 16px;
   align-items: center;
+  justify-items: center;
+  padding: 22px 24px 20px;
+  text-align: center;
+}
+
+.employee-appearance-success-content h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 950;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+
+.employee-appearance-success-button {
+  min-width: 104px;
+  min-height: 38px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 5px;
+  background: #f8df9a;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 2px 2px 0 rgb(17 24 39 / 22%);
+}
+
+.employee-appearance-success-button:hover {
+  background: #f4d27a;
 }
 
 .employee-memory-backdrop {

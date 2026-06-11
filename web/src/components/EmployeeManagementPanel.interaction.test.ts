@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeWithAppearance } from './EmployeeManagementPanel';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeWithAppearance } from './EmployeeManagementPanel';
 
 const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
 
@@ -69,10 +69,10 @@ if (updatedAppearanceEmployee.appearance !== 'style-06') {
   throw new Error('保存整容后应立即更新本地员工形象，不能等刷新页面');
 }
 
-if (employeeAppearanceSuccessTitle() !== '整容成功') {
+if (employeeAppearanceSuccessTitle() !== '整容成功啦！') {
   throw new Error('整容保存成功后应显示中文成功提示');
 }
 
-if (employeeAppearanceSuccessTitle().length !== 4) {
-  throw new Error('整容成功弹窗只保留“整容成功”几个字');
+if (employeeAppearanceSuccessConfirmLabel() !== '知道了') {
+  throw new Error('整容成功弹窗关闭按钮应显示为“知道了”');
 }
