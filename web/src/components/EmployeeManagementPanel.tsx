@@ -24,6 +24,16 @@ function employeeStatusLabel(status: string) {
   return status === 'active' ? '在职' : status || '-';
 }
 
+export function employeeBasicInfoItems(employee: Employee) {
+  return [
+    { label: '工号', value: employee.id },
+    { label: '岗位', value: employee.title || employee.agentType || '-' },
+    { label: 'Role', value: employeeRoleLabel(employee.role) },
+    { label: '团队', value: employee.teamName || '-', subValue: employee.teamId || '-' },
+    { label: '状态', value: employeeStatusLabel(employee.status) },
+  ];
+}
+
 function employeeCanBeDismissed(employee: Employee) {
   return employee.role !== 'chairman' && employee.role !== 'executive_assistant' && employee.role !== 'team_leader';
 }
@@ -850,35 +860,43 @@ export function EmployeeManagementPanel({
                 </nav>
                 {activeTab === 'basic' && (
                   <div className="employee-basic-panel">
-                    <section className="employee-id-card" aria-label="员工工卡">
-                      <div className="employee-id-card-photo">
-                        <img
-                          alt=""
-                          aria-hidden="true"
-                          src={employeeDirectoryAvatarSrc(selectedEmployee, selectedEmployeeDirectoryIndex)}
-                        />
-                      </div>
-                      <div className="employee-id-card-copy">
-                        <strong>{selectedEmployee.name || selectedEmployee.id}</strong>
-                        <span>{selectedEmployee.title || selectedEmployee.agentType || '-'}</span>
-                        <em>{selectedEmployee.teamName || '未分组团队'} / {employeeStatusLabel(selectedEmployee.status)}</em>
-                      </div>
-                      <button
-                        className="team-employee-config-button employee-appearance-button"
-                        type="button"
-                        onClick={() => openAppearanceDialog(selectedEmployee)}
-                        disabled={busyEmployeeId === selectedEmployee.id}
-                      >
-                        {employeeAppearanceUpdateButtonLabel()}
-                      </button>
+                    <section className="employee-basic-overview" aria-label="员工基本资料">
+                      <section className="employee-id-card" aria-label="员工照片">
+                        <div className="employee-id-card-photo">
+                          <img
+                            alt=""
+                            aria-hidden="true"
+                            src={employeeDirectoryAvatarSrc(selectedEmployee, selectedEmployeeDirectoryIndex)}
+                          />
+                        </div>
+                        <button
+                          className="team-employee-config-button employee-appearance-button"
+                          type="button"
+                          onClick={() => openAppearanceDialog(selectedEmployee)}
+                          disabled={busyEmployeeId === selectedEmployee.id}
+                        >
+                          {employeeAppearanceUpdateButtonLabel()}
+                        </button>
+                      </section>
+                      <section className="employee-basic-profile" aria-label="员工基本信息">
+                        <div className="employee-id-card-copy">
+                          <strong>{selectedEmployee.name || selectedEmployee.id}</strong>
+                          <span>{selectedEmployee.title || selectedEmployee.agentType || '-'}</span>
+                          <em>{selectedEmployee.teamName || '未分组团队'} / {employeeStatusLabel(selectedEmployee.status)}</em>
+                        </div>
+                        <dl className="employee-basic-grid">
+                          {employeeBasicInfoItems(selectedEmployee).map((item) => (
+                            <div key={item.label}>
+                              <dt>{item.label}</dt>
+                              <dd>
+                                {item.value}
+                                {item.subValue && <span>{item.subValue}</span>}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
                     </section>
-                    <dl className="employee-basic-grid">
-                      <div><dt>工号</dt><dd>{selectedEmployee.id}</dd></div>
-                      <div><dt>岗位</dt><dd>{selectedEmployee.title || selectedEmployee.agentType || '-'}</dd></div>
-                      <div><dt>Role</dt><dd>{employeeRoleLabel(selectedEmployee.role)}</dd></div>
-                      <div><dt>团队</dt><dd>{selectedEmployee.teamName || '-'}<span>{selectedEmployee.teamId || '-'}</span></dd></div>
-                      <div><dt>状态</dt><dd>{employeeStatusLabel(selectedEmployee.status)}</dd></div>
-                    </dl>
                     <section className="employee-model-inline">
                       <div>
                         <strong>模型配置</strong>

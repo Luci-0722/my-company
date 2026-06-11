@@ -535,11 +535,18 @@
   align-content: start;
 }
 
+.employee-basic-overview {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+
 .employee-id-card {
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
+  align-content: start;
+  gap: 10px;
   min-width: 0;
   border: 2px solid #caa96f;
   border-radius: 4px;
@@ -550,8 +557,8 @@
 .employee-id-card-photo {
   display: grid;
   place-items: center;
-  width: 86px;
-  height: 92px;
+  width: 100%;
+  aspect-ratio: 1;
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
   background: #f0dfc1;
@@ -559,16 +566,26 @@
 }
 
 .employee-id-card-photo img {
-  width: 56px;
-  height: 72px;
+  width: 104px;
+  height: 126px;
   object-fit: contain;
   image-rendering: pixelated;
+}
+
+.employee-basic-profile {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
 .employee-id-card-copy {
   display: grid;
   gap: 6px;
   min-width: 0;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  padding: 12px;
 }
 
 .employee-id-card-copy strong,
@@ -594,7 +611,8 @@
 }
 
 .employee-appearance-button {
-  align-self: center;
+  width: 100%;
+  min-width: 0;
 }
 
 .employee-memory-panel {
@@ -1532,13 +1550,16 @@
 }
 
 @media (max-width: 760px) {
+  .employee-basic-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .employee-id-card {
-    grid-template-columns: 86px minmax(0, 1fr);
+    width: min(188px, 100%);
   }
 
   .employee-appearance-button {
-    grid-column: 1 / -1;
-    justify-self: start;
+    justify-self: stretch;
   }
 
   .employee-basic-grid,

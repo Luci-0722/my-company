@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceUpdateButtonLabel } from './EmployeeManagementPanel';
+import { employeeAppearanceOptions, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems } from './EmployeeManagementPanel';
 
 const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
 
@@ -22,4 +22,28 @@ const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant'
 
 if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-01' || assistantOptions[3]?.value !== 'assistant-04') {
   throw new Error('董事长助理整容弹窗应只提供助理独立形象');
+}
+
+const basicItems = employeeBasicInfoItems({
+  id: '0007',
+  agentType: '001',
+  participantId: 'agent-a',
+  conversationId: 'conv-a',
+  workspacePath: '',
+  teamId: 'T0002',
+  teamName: '开发团队',
+  name: '傅舟',
+  title: '通用工程师',
+  role: 'employee',
+  status: 'active',
+  createdAt: '',
+  updatedAt: '',
+});
+
+if (basicItems.map((item) => item.label).join(',') !== '工号,岗位,Role,团队,状态') {
+  throw new Error('基本信息区应集中展示工号、岗位、Role、团队和状态');
+}
+
+if (basicItems[3]?.value !== '开发团队' || basicItems[3]?.subValue !== 'T0002') {
+  throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
 }
