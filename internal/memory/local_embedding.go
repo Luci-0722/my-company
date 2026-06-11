@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nocode_go/internal/domain"
 )
 
 const (
@@ -115,6 +117,48 @@ func DefaultLocalEmbeddingProvider() LocalEmbeddingProvider {
 		return nil
 	}
 	return defaultLocalEmbeddingProvider
+}
+
+// StartLocalEmbeddingWarmup 在后台预热本地向量化模型。
+func StartLocalEmbeddingWarmup(ctx context.Context) bool {
+	return StartLocalEmbeddingWarmupWithProvider(ctx, DefaultLocalEmbeddingProvider())
+}
+
+func StartLocalEmbeddingWarmupForSettings(ctx context.Context, settings domain.EmbeddingSettings) bool {
+	return StartLocalEmbeddingWarmupForSettingsWithProvider(ctx, settings, DefaultLocalEmbeddingProvider())
+}
+
+func StartLocalEmbeddingWarmupForSettingsWithProvider(ctx context.Context, settings domain.EmbeddingSettings, provider LocalEmbeddingProvider) bool {
+	if embeddingSettingsConfigured(settings) || environmentEmbeddingConfigured() {
+		return false
+	}
+	return StartLocalEmbeddingWarmupWithProvider(ctx, provider)
+}
+
+func StartLocalEmbeddingWarmupWithProvider(ctx context.Context, provider LocalEmbeddingProvider) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if provider == nil || ctx.Err() != nil {
+		return false
+	}
+	go func() {
+		_, _, _ = provider.LocalEmbeddingClient(ctx)
+	}()
+	return true
+}
+
+func embeddingSettingsConfigured(settings domain.EmbeddingSettings) bool {
+	return strings.TrimSpace(settings.APIKey) != "" && strings.TrimSpace(settings.Model) != ""
+}
+
+func environmentEmbeddingConfigured() bool {
+	return firstNonEmpty(
+		os.Getenv("NOCODE_MEMORY_EVAL_EMBED_API_KEY"),
+		os.Getenv("NOCODE_MEMORY_EMBEDDING_API_KEY"),
+		os.Getenv("DASHSCOPE_API_KEY"),
+		os.Getenv("BAILIAN_API_KEY"),
+	) != ""
 }
 
 func localEmbeddingDisabled() bool {

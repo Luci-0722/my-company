@@ -49,6 +49,9 @@ func main() {
 	} else {
 		logger.Warn("加载 MCP 工具失败", logging.ErrorAttr(err))
 	}
+	if memory.StartLocalEmbeddingWarmupForSettings(context.Background(), settings.Model.Embedding) {
+		logger.Info("本地向量化模型开始后台预热")
+	}
 	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
 		LLM:                    model,

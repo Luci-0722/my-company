@@ -376,6 +376,47 @@ func TestAsyncLocalEmbeddingProviderTimesOutThenReturnsReadyClient(t *testing.T)
 	t.Fatal("local embedding client did not become ready")
 }
 
+func TestStartLocalEmbeddingWarmupReturnsImmediately(t *testing.T) {
+	slow := &blockingLocalEmbeddingProvider{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+		client:  &recordingEmbeddingClient{},
+		metadata: memory.LocalEmbeddingMetadata{
+			Model:      "local-test-model",
+			Dimensions: 384,
+		},
+	}
+	started := memory.StartLocalEmbeddingWarmupWithProvider(context.Background(), slow)
+	if !started {
+		t.Fatal("warmup should start")
+	}
+	select {
+	case <-slow.started:
+	case <-time.After(time.Second):
+		t.Fatal("warmup did not call provider")
+	}
+	select {
+	case <-slow.release:
+		t.Fatal("warmup should not close provider release channel")
+	default:
+	}
+	close(slow.release)
+}
+
+func TestStartLocalEmbeddingWarmupSkipsConfiguredEmbedding(t *testing.T) {
+	started := memory.StartLocalEmbeddingWarmupForSettingsWithProvider(context.Background(), domain.EmbeddingSettings{
+		APIKey: "settings-key",
+		Model:  "text-embedding-v4",
+	}, fixedLocalEmbeddingProvider{
+		client:     &recordingEmbeddingClient{},
+		model:      "local-test-model",
+		dimensions: 384,
+	})
+	if started {
+		t.Fatal("configured embedding API should skip local warmup")
+	}
+}
+
 type recordingEmbeddingClient struct {
 	batchSizes []string
 }
