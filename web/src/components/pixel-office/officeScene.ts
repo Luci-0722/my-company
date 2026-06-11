@@ -4,6 +4,7 @@ import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSum
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
+import { canStartAutoStroll } from './officeMotionPolicy';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing';
@@ -273,7 +274,6 @@ export const RETURN_SPEED = 420;
 export const USER_CONTROL_SPEED = 240;
 export const STROLL_RETURN_PAUSE_MIN = 1600;
 export const STROLL_RETURN_PAUSE_MAX = 4200;
-export const AUTO_STROLL_MAX_ACTIVE = 1;
 export const AUTO_AMENITY_VISIT_CHANCE = 18;
 export const IDLE_ACTION_MIN_DELAY = 9000;
 export const IDLE_ACTION_MAX_DELAY = 18000;
@@ -2186,7 +2186,7 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     if (actor.motionMode === 'returning' || actor.motionTween || time < actor.nextStrollAt) return;
-    if (this.autoStrollActiveCount() >= AUTO_STROLL_MAX_ACTIVE) {
+    if (!canStartAutoStroll()) {
       actor.nextStrollAt = this.nextStrollTime(Phaser.Math.Between(3000, 9000));
       return;
     }
@@ -2198,13 +2198,6 @@ export class OfficeScene extends Phaser.Scene {
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
     this.sendActorToTarget(actor, target);
-  }
-
-  private autoStrollActiveCount() {
-    return this.actors.filter((actor) => (
-      !actor.datum.isUser
-      && (actor.motionMode === 'strolling' || actor.motionMode === 'returning' || Boolean(actor.motionTween))
-    )).length;
   }
 
   private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget) {
