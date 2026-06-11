@@ -181,6 +181,7 @@ type Props = {
   selectedAgentId?: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
   chatPanel?: ReactNode;
+  onEmployeeUpdated?: (employee: Employee) => void;
   onSelectEmployeeChat?: (employee: Employee) => void;
   onSelectGroupChat?: (conversationId: string) => void;
 };
@@ -197,6 +198,7 @@ export function EmployeeManagementPanel({
   selectedAgentId = '',
   messageNoticeSummary,
   chatPanel,
+  onEmployeeUpdated,
   onSelectEmployeeChat,
   onSelectGroupChat,
 }: Props) {
@@ -421,14 +423,18 @@ export function EmployeeManagementPanel({
     }
     setBusyEmployeeId(employee.id);
     setError('');
+    const optimisticEmployee = employeeWithAppearance(employee, nextAppearance);
     setEmployees((current) => current.map((item) => (item.id === employee.id ? employeeWithAppearance(item, nextAppearance) : item)));
+    onEmployeeUpdated?.(optimisticEmployee);
     try {
       const updated = await updateEmployeeAppearance(employee.id, nextAppearance);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
       setAppearanceDialogOpen(false);
       setAppearanceSuccessEmployeeName(updated.name || updated.id);
     } catch (caught) {
       setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
+      onEmployeeUpdated?.(employee);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusyEmployeeId('');

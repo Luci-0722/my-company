@@ -36,7 +36,7 @@ import type { SettingsTab } from './components/SettingsPanel';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
-import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 
@@ -748,6 +748,30 @@ function workspaceOptionsFromConversations(conversations: Conversation[]): Works
   return options;
 }
 
+export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
+  const appearance = employee.appearance?.trim();
+  if (!appearance) {
+    return conversations;
+  }
+  return conversations.map((conversation) => {
+    if (conversation.id !== employee.conversationId) {
+      return conversation;
+    }
+    let changed = false;
+    const participants = conversation.participants.map((participant) => {
+      if (participant.id !== employee.participantId && participant.employeeId !== employee.id) {
+        return participant;
+      }
+      if (participant.appearance === appearance) {
+        return participant;
+      }
+      changed = true;
+      return { ...participant, appearance };
+    });
+    return changed ? { ...conversation, participants } : conversation;
+  });
+}
+
 function isNotFoundError(caught: unknown) {
   const message = caught instanceof Error ? caught.message : String(caught);
   return message.trim() === 'not found' || message.includes('not found');
@@ -927,6 +951,32 @@ function App() {
     if (workspaces.length > 0) {
       setDefaultWorkspacePath((current) => current || workspaces[0].path);
     }
+  }
+
+  function handleEmployeeUpdated(employee: Employee) {
+    const appearance = employee.appearance?.trim();
+    if (!appearance) {
+      return;
+    }
+    setConversations((current) => conversationsWithEmployeeAppearance(current, employee));
+    setCompanySettings((current) => {
+      if (!current) {
+        return current;
+      }
+      if (employee.role === 'chairman' && current.owner.appearance !== appearance) {
+        return {
+          ...current,
+          owner: { ...current.owner, appearance },
+        };
+      }
+      if (employee.role === 'executive_assistant' && current.assistant.appearance !== appearance) {
+        return {
+          ...current,
+          assistant: { ...current.assistant, appearance },
+        };
+      }
+      return current;
+    });
   }
 
   async function refreshMessageNotices() {
@@ -2153,6 +2203,7 @@ function App() {
       selectedAgentId={agentSelectValue}
       messageNoticeSummary={messageNoticeSummary}
       chatPanel={companyMemberChatPanel}
+      onEmployeeUpdated={handleEmployeeUpdated}
       onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
       onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
     />

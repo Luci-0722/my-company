@@ -1,0 +1,63 @@
+import { conversationsWithEmployeeAppearance } from './App';
+import type { Conversation, Employee } from './types/events';
+
+const conversations: Conversation[] = [
+  {
+    id: 'conv-a',
+    title: '开发团队',
+    threadId: 'thread-a',
+    team: { id: 'T0001', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    participants: [
+      { id: 'agent-a', employeeId: '0007', type: '001', name: '傅舟', joinedAt: '', appearance: 'style-02' },
+      { id: 'agent-b', employeeId: '0008', type: '001', name: '林夕', joinedAt: '', appearance: 'style-03' },
+    ],
+    workspacePath: '',
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'conv-b',
+    title: '运营团队',
+    threadId: 'thread-b',
+    team: { id: 'T0002', name: '运营团队', leaderAgentType: '001', agentTypes: [] },
+    participants: [
+      { id: 'agent-c', employeeId: '0009', type: '001', name: '南星', joinedAt: '', appearance: 'style-04' },
+    ],
+    workspacePath: '',
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  },
+];
+
+const updatedEmployee: Employee = {
+  id: '0007',
+  agentType: '001',
+  participantId: 'agent-a',
+  conversationId: 'conv-a',
+  workspacePath: '',
+  teamId: 'T0001',
+  teamName: '开发团队',
+  name: '傅舟',
+  title: '通用工程师',
+  role: 'employee',
+  status: 'active',
+  appearance: 'style-06',
+  createdAt: '',
+  updatedAt: '',
+};
+
+const updatedConversations = conversationsWithEmployeeAppearance(conversations, updatedEmployee);
+
+if (updatedConversations[0]?.participants[0]?.appearance !== 'style-06') {
+  throw new Error('员工整容成功后应同步更新办公室会话参与者形象，返回办公室不能依赖刷新页面');
+}
+
+if (updatedConversations[0]?.participants[1]?.appearance !== 'style-03') {
+  throw new Error('同步员工整容结果时不应影响同会话里的其他员工形象');
+}
+
+if (updatedConversations[1] !== conversations[1]) {
+  throw new Error('同步员工整容结果时不应改动无关会话对象');
+}
