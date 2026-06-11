@@ -6,9 +6,9 @@ require github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 
 require (
 	github.com/go-ego/gse v1.0.2
+	github.com/shota3506/onnxruntime-purego v0.0.0-20260315223538-8db8bd7424b2
 	github.com/sugarme/tokenizer v0.3.0
 	github.com/wailsapp/wails/v3 v3.0.0-alpha.98
-	github.com/yalue/onnxruntime_go v1.21.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.50.1
 )

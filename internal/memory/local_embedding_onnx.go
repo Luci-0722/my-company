@@ -1,5 +1,3 @@
-//go:build cgo
-
 package memory
 
 import (
@@ -16,9 +14,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shota3506/onnxruntime-purego/onnxruntime"
 	"github.com/sugarme/tokenizer"
 	"github.com/sugarme/tokenizer/pretrained"
-	ort "github.com/yalue/onnxruntime_go"
 )
 
 const (
@@ -60,21 +58,26 @@ func (p *MiniLMLocalEmbeddingProvider) LocalEmbeddingClient(ctx context.Context)
 	if err != nil {
 		return nil, LocalEmbeddingMetadata{}, err
 	}
-	ort.SetSharedLibraryPath(runtimePath)
-	if err := ort.InitializeEnvironment(); err != nil {
-		return nil, LocalEmbeddingMetadata{}, fmt.Errorf("failed to initialize onnx runtime: %w", err)
-	}
 	tokenizer, err := pretrained.FromFile(tokenizerPath)
 	if err != nil {
-		_ = ort.DestroyEnvironment()
 		return nil, LocalEmbeddingMetadata{}, fmt.Errorf("failed to load tokenizer: %w", err)
 	}
-	session, err := ort.NewDynamicAdvancedSession(modelPath, []string{"input_ids", "attention_mask", "token_type_ids"}, []string{"last_hidden_state"}, nil)
+	runtime, err := onnxruntime.NewRuntime(runtimePath, 23)
 	if err != nil {
-		_ = ort.DestroyEnvironment()
+		return nil, LocalEmbeddingMetadata{}, fmt.Errorf("failed to initialize onnx runtime: %w", err)
+	}
+	env, err := runtime.NewEnv("nocode-memory-embedding", onnxruntime.LoggingLevelWarning)
+	if err != nil {
+		_ = runtime.Close()
+		return nil, LocalEmbeddingMetadata{}, fmt.Errorf("failed to initialize onnx environment: %w", err)
+	}
+	session, err := runtime.NewSession(env, modelPath, nil)
+	if err != nil {
+		env.Close()
+		_ = runtime.Close()
 		return nil, LocalEmbeddingMetadata{}, fmt.Errorf("failed to create session: %w", err)
 	}
-	p.client = &miniLMEmbeddingClient{tokenizer: *tokenizer, session: session}
+	p.client = &miniLMEmbeddingClient{runtime: runtime, env: env, tokenizer: *tokenizer, session: session}
 	p.metadata = LocalEmbeddingMetadata{
 		Model:      localEmbeddingRuntimeProviderName + "|" + defaultLocalEmbeddingModel + "|" + defaultONNXRuntimeVersion,
 		Dimensions: defaultLocalEmbeddingDimensions,
@@ -84,8 +87,10 @@ func (p *MiniLMLocalEmbeddingProvider) LocalEmbeddingClient(ctx context.Context)
 
 type miniLMEmbeddingClient struct {
 	mu        sync.Mutex
+	runtime   *onnxruntime.Runtime
+	env       *onnxruntime.Env
 	tokenizer tokenizer.Tokenizer
-	session   *ort.DynamicAdvancedSession
+	session   *onnxruntime.Session
 }
 
 func (c *miniLMEmbeddingClient) Embed(ctx context.Context, input []string) ([][]float64, error) {
@@ -93,7 +98,7 @@ func (c *miniLMEmbeddingClient) Embed(ctx context.Context, input []string) ([][]
 		return nil, err
 	}
 	c.mu.Lock()
-	vectors32, err := c.computeBatch(input)
+	vectors32, err := c.computeBatch(ctx, input)
 	c.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -109,7 +114,7 @@ func (c *miniLMEmbeddingClient) Embed(ctx context.Context, input []string) ([][]
 	return vectors, nil
 }
 
-func (c *miniLMEmbeddingClient) computeBatch(sentences []string) ([][]float32, error) {
+func (c *miniLMEmbeddingClient) computeBatch(ctx context.Context, sentences []string) ([][]float32, error) {
 	if c.session == nil {
 		return nil, fmt.Errorf("local embedding session is nil")
 	}
@@ -124,16 +129,16 @@ func (c *miniLMEmbeddingClient) computeBatch(sentences []string) ([][]float32, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to tokenize sentence: %w", err)
 	}
-	return c.computeBatchFromEncodings(encodings)
+	return c.computeBatchFromEncodings(ctx, encodings)
 }
 
-func (c *miniLMEmbeddingClient) computeBatchFromEncodings(encodings []tokenizer.Encoding) ([][]float32, error) {
+func (c *miniLMEmbeddingClient) computeBatchFromEncodings(ctx context.Context, encodings []tokenizer.Encoding) ([][]float32, error) {
 	batchSize := len(encodings)
 	if batchSize == 0 {
 		return nil, nil
 	}
 	seqLength := len(encodings[0].Ids)
-	inputShape := ort.NewShape(int64(batchSize), int64(seqLength))
+	inputShape := []int64{int64(batchSize), int64(seqLength)}
 	inputIDsData := make([]int64, batchSize*seqLength)
 	attentionMaskData := make([]int64, batchSize*seqLength)
 	tokenTypeIDsData := make([]int64, batchSize*seqLength)
@@ -148,34 +153,52 @@ func (c *miniLMEmbeddingClient) computeBatchFromEncodings(encodings []tokenizer.
 			tokenTypeIDsData[batchIndex*seqLength+tokenIndex] = int64(typeID)
 		}
 	}
-	inputIDsTensor, err := ort.NewTensor(inputShape, inputIDsData)
+	inputIDsTensor, err := onnxruntime.NewTensorValue(c.runtime, inputIDsData, inputShape)
 	if err != nil {
 		return nil, fmt.Errorf("failed creating input_ids tensor: %w", err)
 	}
-	defer inputIDsTensor.Destroy()
-	attentionMaskTensor, err := ort.NewTensor(inputShape, attentionMaskData)
+	defer inputIDsTensor.Close()
+	attentionMaskTensor, err := onnxruntime.NewTensorValue(c.runtime, attentionMaskData, inputShape)
 	if err != nil {
 		return nil, fmt.Errorf("failed creating attention_mask tensor: %w", err)
 	}
-	defer attentionMaskTensor.Destroy()
-	tokenTypeIDsTensor, err := ort.NewTensor(inputShape, tokenTypeIDsData)
+	defer attentionMaskTensor.Close()
+	tokenTypeIDsTensor, err := onnxruntime.NewTensorValue(c.runtime, tokenTypeIDsData, inputShape)
 	if err != nil {
 		return nil, fmt.Errorf("failed creating token_type_ids tensor: %w", err)
 	}
-	defer tokenTypeIDsTensor.Destroy()
-	outputShape := ort.NewShape(int64(batchSize), int64(seqLength), int64(defaultLocalEmbeddingDimensions))
-	outputTensor, err := ort.NewEmptyTensor[float32](outputShape)
+	defer tokenTypeIDsTensor.Close()
+	outputs, err := c.session.Run(ctx, map[string]*onnxruntime.Value{
+		"input_ids":      inputIDsTensor,
+		"attention_mask": attentionMaskTensor,
+		"token_type_ids": tokenTypeIDsTensor,
+	}, onnxruntime.WithOutputNames("last_hidden_state"))
 	if err != nil {
-		return nil, fmt.Errorf("failed creating output tensor: %w", err)
-	}
-	defer outputTensor.Destroy()
-	if err := c.session.Run([]ort.Value{inputIDsTensor, attentionMaskTensor, tokenTypeIDsTensor}, []ort.Value{outputTensor}); err != nil {
 		return nil, fmt.Errorf("failed to run session: %w", err)
 	}
-	flatOutput := outputTensor.GetData()
+	outputTensor := outputs["last_hidden_state"]
+	if outputTensor == nil {
+		for _, output := range outputs {
+			outputTensor = output
+			break
+		}
+	}
+	for _, output := range outputs {
+		defer output.Close()
+	}
+	if outputTensor == nil {
+		return nil, fmt.Errorf("local embedding output tensor is missing")
+	}
+	flatOutput, shape, err := onnxruntime.GetTensorData[float32](outputTensor)
+	if err != nil {
+		return nil, fmt.Errorf("failed reading output tensor: %w", err)
+	}
 	expectedTotalSize := batchSize * seqLength * defaultLocalEmbeddingDimensions
 	if len(flatOutput) != expectedTotalSize {
 		return nil, fmt.Errorf("unexpected output tensor size: got %d want %d", len(flatOutput), expectedTotalSize)
+	}
+	if len(shape) != 3 || shape[0] != int64(batchSize) || shape[1] != int64(seqLength) || shape[2] != int64(defaultLocalEmbeddingDimensions) {
+		return nil, fmt.Errorf("unexpected output tensor shape: got %v", shape)
 	}
 	results := make([][]float32, batchSize)
 	for batchIndex := range batchSize {

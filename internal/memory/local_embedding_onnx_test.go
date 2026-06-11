@@ -1,5 +1,3 @@
-//go:build cgo
-
 package memory_test
 
 import (
