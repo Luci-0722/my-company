@@ -10,7 +10,7 @@ import { mergeCharacterAnimationManifest } from './characterAnimationManifest';
 import { characterActionFromPose, characterAnimationDefinition, frameKeyAtTime } from './officeSpriteAnimations';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
-export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing' | 'coffee';
+export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing' | 'coffee' | 'daze';
 export type OfficeDirection = 'n' | 'e' | 's' | 'w';
 export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'working' | 'drowsy' | 'scolded';
 export type CharacterPose = CharacterBasePose | `${CharacterBasePose}-${OfficeDirection}`;
@@ -203,7 +203,7 @@ export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style
 export const ASSISTANT_APPEARANCE_IDS = ['assistant-01', 'assistant-02', 'assistant-03', 'assistant-04'] as const;
 export const CHAIRMAN_APPEARANCE_IDS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
 export const ASSISTANT_APPEARANCE_ID = ASSISTANT_APPEARANCE_IDS[0];
-export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing', 'coffee'];
+export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing', 'coffee', 'daze'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
@@ -214,6 +214,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-01-coffee-02',
       'style-01-coffee-03',
       'style-01-coffee-04',
+    ],
+    daze: [
+      'style-01-daze-01',
+      'style-01-daze-02',
+      'style-01-daze-03',
+      'style-01-daze-04',
     ],
     sleeping: [
       'style-01-sleeping-01',
@@ -1159,6 +1165,7 @@ export function workstationState(datum: AgentOfficeDatum): WorkstationState {
   if (datum.status === 'working') return 'thinking';
   if (datum.status === 'idle' && datum.mood === '打瞌睡') return 'sleeping';
   if (datum.status === 'idle' && datum.mood === '喝咖啡') return 'coffee';
+  if (datum.status === 'idle' && (datum.mood === '思考中' || datum.mood === '发呆')) return 'daze';
   if (datum.status === 'idle' && datum.mood === '听音乐') return 'loafing';
   return 'idle';
 }
@@ -1182,6 +1189,7 @@ export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: nu
   if (state === 'sleeping') frames.push(workstationAssetKey(appearance, 'idle'));
   if (state === 'loafing') frames.push(workstationAssetKey(appearance, 'idle'));
   if (state === 'coffee') frames.push(workstationAssetKey(appearance, 'idle'));
+  if (state === 'daze') frames.push(workstationAssetKey(appearance, 'idle'));
   return uniqueTextureKeys(frames.map((key) => `workstation-${key}`));
 }
 

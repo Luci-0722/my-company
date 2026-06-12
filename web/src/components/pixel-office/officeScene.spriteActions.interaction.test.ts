@@ -119,6 +119,28 @@ if (style08CoffeeFrames.join(',') !== 'workstation-style-08-coffee-01,workstatio
   throw new Error(`style-08 喝咖啡应播放自己的坐姿多帧: ${style08CoffeeFrames.join(',')}`);
 }
 
+const dazeDatum = {
+  ...loafingDatum,
+  mood: '思考中',
+};
+
+if (workstationState(dazeDatum) !== 'daze') {
+  throw new Error('思考中待命员工应切换到 daze 工位状态');
+}
+
+const style01DazeFrames = workstationAnimationFrameKeys(dazeDatum, 0);
+if (style01DazeFrames.join(',') !== 'workstation-style-01-daze-01,workstation-style-01-daze-02,workstation-style-01-daze-03,workstation-style-01-daze-04') {
+  throw new Error(`style-01 思考中应播放自己的坐姿发呆多帧: ${style01DazeFrames.join(',')}`);
+}
+
+const fallbackDazeFrames = workstationAnimationFrameKeys({
+  ...dazeDatum,
+  agent: { ...dazeDatum.agent, appearance: 'style-02' },
+}, 0);
+if (fallbackDazeFrames.join(',') !== 'workstation-style-02-idle') {
+  throw new Error(`缺少真实发呆状态图时只能回落到该角色自己的 idle 图: ${fallbackDazeFrames.join(',')}`);
+}
+
 if (characterImageKey(loafingDatum, 0, 'walking-s') !== 'character-style-01-standing') {
   throw new Error('场景动作不应再直接引用旧 walking 单图，静态图只作为 standing 兜底');
 }

@@ -303,6 +303,26 @@ if (style08CoffeeFrames.join(',') !== 'workstation-style-08-coffee-01,workstatio
   throw new Error(`style-08 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style08CoffeeFrames.join(',')}`);
 }
 
+const dazeSeatedDatum: AgentOfficeDatum = {
+  ...sleepySeatedDatum,
+  agent: { ...sleepySeatedDatum.agent, appearance: 'style-01' },
+  mood: '思考中',
+};
+if (workstationState(dazeSeatedDatum) !== 'daze') {
+  throw new Error('思考中员工应切换到 daze 工位状态');
+}
+const dazeFrames = workstationAnimationFrameKeys(dazeSeatedDatum, 0);
+if (dazeFrames.join(',') !== 'workstation-style-01-daze-01,workstation-style-01-daze-02,workstation-style-01-daze-03,workstation-style-01-daze-04') {
+  throw new Error(`思考中员工应播放坐姿发呆多帧，而不是保持工作姿态: ${dazeFrames.join(',')}`);
+}
+const fallbackDazeFrames = workstationAnimationFrameKeys({
+  ...dazeSeatedDatum,
+  agent: { ...dazeSeatedDatum.agent, appearance: 'style-02' },
+}, 0);
+if (fallbackDazeFrames.join(',') !== 'workstation-style-02-idle') {
+  throw new Error(`缺少发呆状态图时只能回落到该角色自己的 idle 图: ${fallbackDazeFrames.join(',')}`);
+}
+
 const dataWithUserBubble = buildAgentData(
   [
     { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' },
