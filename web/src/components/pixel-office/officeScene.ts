@@ -232,6 +232,14 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-03-sleeping-04',
     ],
   },
+  'style-04': {
+    sleeping: [
+      'style-04-sleeping-01',
+      'style-04-sleeping-02',
+      'style-04-sleeping-03',
+      'style-04-sleeping-04',
+    ],
+  },
 };
 const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
