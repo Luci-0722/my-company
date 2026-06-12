@@ -1406,6 +1406,11 @@ export function companyDirectoryContactKey(conversationId: string, agentId: stri
   return `${conversationId}:${agentId}`;
 }
 
+function companyDirectoryTeamKey(groupKey: string, conversation: Conversation, teamName: string) {
+  const teamNumber = conversation.teamNumber?.trim() || conversation.team?.id?.trim() || conversation.id;
+  return `${groupKey}:${teamName}:${teamNumber}`;
+}
+
 function teamGroupContact(conversation: Conversation, projectName: string, teamName: string): CompanyDirectoryContact {
   return {
     key: companyDirectoryContactKey(conversation.id, 'group'),
@@ -1458,7 +1463,7 @@ export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
       teams: [],
       teamMap: new Map<string, CompanyDirectoryTeam>(),
     };
-    const teamKey = `${groupKey}:${conversation.id}`;
+    const teamKey = companyDirectoryTeamKey(groupKey, conversation, teamName);
     const team = group.teamMap.get(teamKey) || {
       key: teamKey,
       label: teamName,

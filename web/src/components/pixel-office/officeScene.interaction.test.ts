@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -381,4 +381,56 @@ if (findCompanyDirectoryContactByKey(directoryGroups, companyDirectoryContactKey
 
 if (findCompanyDirectoryContact(directoryGroups, 'team-1', 'leader-1')?.agent.name !== '乔一') {
   throw new Error('公司通讯应能按当前会话和员工选中团队成员');
+}
+
+const sameNameDirectoryGroups = buildCompanyDirectoryGroups([
+  {
+    id: 'conv-alpha-a',
+    teamNumber: 'T0001',
+    title: '开发团队',
+    threadId: 'thread-alpha-a',
+    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    participants: [{ id: 'leader-alpha-a', type: '001', name: '夏予', joinedAt: '', isLeader: true }],
+    workspacePath: '/Users/lucheng/Projects/alpha',
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'conv-alpha-b',
+    teamNumber: 'T0002',
+    title: '开发团队',
+    threadId: 'thread-alpha-b',
+    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    participants: [{ id: 'leader-alpha-b', type: '001', name: '姜澈', joinedAt: '', isLeader: true }],
+    workspacePath: '/Users/lucheng/Projects/alpha',
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'conv-beta-a',
+    teamNumber: 'T0001',
+    title: '开发团队',
+    threadId: 'thread-beta-a',
+    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    participants: [{ id: 'leader-beta-a', type: '001', name: '秦禾', joinedAt: '', isLeader: true }],
+    workspacePath: '/Users/lucheng/Projects/beta',
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  },
+]);
+
+if (sameNameDirectoryGroups.length !== 2) {
+  throw new Error('公司通讯应先按项目路径分组，不同项目不能合在一个项目组里');
+}
+
+const alphaTeams = sameNameDirectoryGroups.find((group) => group.detail === '/Users/lucheng/Projects/alpha')?.teams || [];
+if (alphaTeams.length !== 2) {
+  throw new Error('公司通讯应在同一项目内按团队名称和团队编号拆分同名团队');
+}
+
+if (!alphaTeams.every((team) => team.key.includes('开发团队') && (team.key.includes('T0001') || team.key.includes('T0002')))) {
+  throw new Error('公司通讯团队 key 应包含团队名称和团队编号，不能只依赖会话 ID');
 }

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
-import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { composerDraftKey } from '../utils/composerDrafts';
+import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
@@ -182,7 +182,7 @@ function diffLineClass(line: string) {
 }
 
 function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeIndex: number }) {
-  const src = `/assets/office-sprites/character-${agentOfficeAppearance(agent, officeIndex)}-walking.png`;
+  const src = teamAgentAvatarSrc(agent, officeIndex);
   return <img alt="" className="team-agent-avatar" src={src} />;
 }
 

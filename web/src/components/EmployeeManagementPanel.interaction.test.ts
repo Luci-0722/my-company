@@ -1,4 +1,5 @@
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeWithAppearance } from './EmployeeManagementPanel.helpers';
+import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 
 const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
 
@@ -104,4 +105,42 @@ if (employeeAppearanceSuccessTitle() !== '整容成功啦！') {
 
 if (employeeAppearanceSuccessConfirmLabel() !== '知道了') {
   throw new Error('整容成功弹窗关闭按钮应显示为“知道了”');
+}
+
+const sameNameTeamInProjectA = {
+  id: '0010',
+  agentType: '001',
+  participantId: 'agent-a',
+  conversationId: 'conv-project-a',
+  workspacePath: '/Users/lucheng/Projects/alpha',
+  teamId: 'T0001',
+  teamName: '开发团队',
+  name: '夏予',
+  title: '负责人',
+  role: 'team_leader',
+  status: 'active',
+  createdAt: '',
+  updatedAt: '',
+};
+
+const sameNameTeamInProjectB = {
+  ...sameNameTeamInProjectA,
+  id: '0011',
+  conversationId: 'conv-project-b',
+  workspacePath: '/Users/lucheng/Projects/beta',
+};
+
+if (employeeDirectoryTeamKey(sameNameTeamInProjectA) === employeeDirectoryTeamKey(sameNameTeamInProjectB)) {
+  throw new Error('公司通讯目录应先按项目路径分组，不同项目里的同名团队不能合并');
+}
+
+const sameProjectDifferentTeamId = {
+  ...sameNameTeamInProjectA,
+  id: '0012',
+  conversationId: 'conv-project-a-2',
+  teamId: 'T0002',
+};
+
+if (employeeDirectoryTeamKey(sameNameTeamInProjectA) === employeeDirectoryTeamKey(sameProjectDifferentTeamId)) {
+  throw new Error('公司通讯目录应在项目内按团队名称和团队编号分组，不能只按团队名称合并');
 }

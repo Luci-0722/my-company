@@ -13,6 +13,13 @@ import {
   employeeStatusLabel,
   employeeWithAppearance,
 } from './EmployeeManagementPanel.helpers';
+import {
+  employeeDirectoryProjectKey,
+  employeeDirectoryProjectName,
+  employeeDirectoryProjectPath,
+  employeeDirectoryTeamKey,
+  employeeDirectoryTeamName,
+} from './EmployeeManagementPanel.directory';
 
 export {
   employeeAppearanceOptions,
@@ -23,19 +30,18 @@ export {
   employeeDirectoryAvatarSrc,
   employeeWithAppearance,
 } from './EmployeeManagementPanel.helpers';
+export {
+  employeeDirectoryProjectKey,
+  employeeDirectoryProjectName,
+  employeeDirectoryProjectPath,
+  employeeDirectoryTeamKey,
+  employeeDirectoryTeamName,
+} from './EmployeeManagementPanel.directory';
 
 const GROUP_CHAT_ID = 'group';
 
 function employeeCanBeDismissed(employee: Employee) {
   return employee.role !== 'chairman' && employee.role !== 'executive_assistant' && employee.role !== 'team_leader';
-}
-
-function employeeDirectoryTeamName(employee: Employee) {
-  return employee.teamName?.trim() || employee.teamId?.trim() || '未分组团队';
-}
-
-function employeeDirectoryTeamKey(employee: Employee) {
-  return employeeDirectoryTeamName(employee);
 }
 
 function employeePinnedInDirectory(employee: Employee) {
@@ -242,19 +248,45 @@ export function EmployeeManagementPanel({
   const pinnedDirectoryEmployees = visibleEmployees
     .filter(employeePinnedInDirectory)
     .sort(employeeDirectorySort);
-  const employeeDirectoryGroups = useMemo(() => {
-    const groups = new Map<string, { key: string; label: string; conversationId: string; employees: Employee[] }>();
+  const employeeDirectoryProjects = useMemo(() => {
+    type TeamGroup = { key: string; label: string; conversationId: string; employees: Employee[] };
+    type ProjectGroup = { key: string; label: string; detail: string; teams: TeamGroup[]; teamMap: Map<string, TeamGroup> };
+    const projects = new Map<string, ProjectGroup>();
     visibleEmployees.filter((employee) => !employeePinnedInDirectory(employee)).forEach((employee) => {
-      const key = employeeDirectoryTeamKey(employee);
-      const group = groups.get(key) || { key, label: employeeDirectoryTeamName(employee), conversationId: employee.conversationId, employees: [] };
-      group.employees.push(employee);
-      groups.set(key, group);
+      const projectKey = employeeDirectoryProjectKey(employee);
+      const project = projects.get(projectKey) || {
+        key: projectKey,
+        label: employeeDirectoryProjectName(employee),
+        detail: employeeDirectoryProjectPath(employee),
+        teams: [],
+        teamMap: new Map<string, TeamGroup>(),
+      };
+      const teamKey = employeeDirectoryTeamKey(employee);
+      const team = project.teamMap.get(teamKey) || {
+        key: teamKey,
+        label: employeeDirectoryTeamName(employee),
+        conversationId: employee.conversationId,
+        employees: [],
+      };
+      team.employees.push(employee);
+      if (!project.teamMap.has(teamKey)) {
+        project.teamMap.set(teamKey, team);
+        project.teams.push(team);
+      }
+      projects.set(projectKey, project);
     });
-    return Array.from(groups.values())
-      .map((group) => ({ ...group, employees: group.employees.sort(employeeDirectorySort) }))
-      .sort((left, right) => left.label.localeCompare(right.label, 'zh-Hans-CN'));
+    return Array.from(projects.values())
+      .map(({ teamMap: _teamMap, ...project }) => ({
+        ...project,
+        teams: project.teams
+          .map((team) => ({ ...team, employees: team.employees.sort(employeeDirectorySort) }))
+          .sort((left, right) => left.label.localeCompare(right.label, 'zh-Hans-CN') || left.key.localeCompare(right.key, 'zh-Hans-CN')),
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label, 'zh-Hans-CN') || left.detail.localeCompare(right.detail, 'zh-Hans-CN'));
   }, [visibleEmployees]);
-  const directoryGroupKeys = employeeDirectoryGroups.map((group) => group.key).join('\n');
+  const directoryGroupKeys = employeeDirectoryProjects
+    .flatMap((project) => [project.key, ...project.teams.map((team) => team.key)])
+    .join('\n');
   const activeDirectoryGroupId = activeTab === 'chat'
     ? selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '')
     : '';
@@ -263,9 +295,12 @@ export function EmployeeManagementPanel({
     const targetId = employee.participantId || employee.id;
     return messageNoticeSummary?.conversationAgentTargetUnread?.[employee.conversationId]?.[targetId] || 0;
   };
-  const noticeCountForDirectoryGroup = (group: { conversationId: string; employees: Employee[] }) => (
-    noticeCountForGroup(group.conversationId) +
-    group.employees.reduce((total, employee) => total + noticeCountForEmployee(employee), 0)
+  const noticeCountForDirectoryTeam = (team: { conversationId: string; employees: Employee[] }) => (
+    noticeCountForGroup(team.conversationId) +
+    team.employees.reduce((total, employee) => total + noticeCountForEmployee(employee), 0)
+  );
+  const noticeCountForDirectoryProject = (project: { teams: { conversationId: string; employees: Employee[] }[] }) => (
+    project.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0)
   );
   const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
   const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
@@ -296,7 +331,9 @@ export function EmployeeManagementPanel({
     if (!directoryGroupKeys) return;
     setExpandedDirectoryTeams((current) => {
       const next = new Set(current);
-      employeeDirectoryGroups.forEach((group) => next.add(group.key));
+      employeeDirectoryProjects.forEach((project) => {
+        project.teams.forEach((team) => next.add(team.key));
+      });
       return next;
     });
   }, [directoryGroupKeys]);
@@ -755,58 +792,70 @@ export function EmployeeManagementPanel({
                   ))}
                 </div>
               )}
-              {employeeDirectoryGroups.map((group) => {
-                const expanded = expandedDirectoryTeams.has(group.key);
-                const groupNoticeCount = noticeCountForDirectoryGroup(group);
+              {employeeDirectoryProjects.map((project) => {
+                const projectNoticeCount = noticeCountForDirectoryProject(project);
                 return (
-                  <section className="employee-directory-group" key={group.key}>
-                    <button
-                      type="button"
-                      className="employee-directory-toggle"
-                      onClick={() => toggleDirectoryTeam(group.key)}
-                      aria-expanded={expanded}
-                    >
-                      <strong>{group.label}</strong>
-                      <span>{group.employees.length}</span>
-                      <NoticeBadge count={groupNoticeCount} />
-                    </button>
-                    {expanded && (
-                      <div className="employee-directory-group-members" role="group" aria-label={`${group.label}成员`}>
-                        <button
-                          type="button"
-                          className={activeDirectoryGroupId === group.conversationId ? 'employee-directory-person employee-directory-chat-group active' : 'employee-directory-person employee-directory-chat-group'}
-                          onClick={() => openDirectoryGroupChat(group.conversationId)}
-                        >
-                          <span className="team-group-avatar" aria-hidden="true">
-                            <span className="team-group-avatar-board" />
-                            <span className="team-group-avatar-head one" />
-                            <span className="team-group-avatar-head two" />
-                            <span className="team-group-avatar-head three" />
-                          </span>
-                          <strong>群聊</strong>
-                          <span>{group.employees.length} 位成员</span>
-                          <NoticeBadge count={noticeCountForGroup(group.conversationId)} />
-                        </button>
-                        {group.employees.map((employee) => (
+                  <section className="employee-directory-project" key={project.key} aria-label={`${project.label}项目成员`}>
+                    <div className="employee-directory-project-header">
+                      <strong>{project.label}</strong>
+                      <span>{project.detail}</span>
+                      <NoticeBadge count={projectNoticeCount} />
+                    </div>
+                    {project.teams.map((group) => {
+                      const expanded = expandedDirectoryTeams.has(group.key);
+                      const groupNoticeCount = noticeCountForDirectoryTeam(group);
+                      return (
+                        <section className="employee-directory-group" key={group.key}>
                           <button
-                            key={employee.id}
                             type="button"
-                            className={!activeDirectoryGroupId && employee.id === selectedEmployeeId ? 'employee-directory-person active' : 'employee-directory-person'}
-                            onClick={() => selectDirectoryEmployee(employee)}
+                            className="employee-directory-toggle"
+                            onClick={() => toggleDirectoryTeam(group.key)}
+                            aria-expanded={expanded}
                           >
-                            <img
-                              alt=""
-                              aria-hidden="true"
-                              className="employee-directory-avatar"
-                              src={employeeDirectoryAvatarSrc(employee, Math.max(1, employees.findIndex((item) => item.id === employee.id) + 1))}
-                            />
-                            <strong>{employee.name || employee.id}</strong>
-                            <span>{employeeMeta(employee)}</span>
-                            <NoticeBadge count={noticeCountForEmployee(employee)} />
+                            <strong>{group.label}</strong>
+                            <span>{group.employees.length}</span>
+                            <NoticeBadge count={groupNoticeCount} />
                           </button>
-                        ))}
-                      </div>
-                    )}
+                          {expanded && (
+                            <div className="employee-directory-group-members" role="group" aria-label={`${project.label} ${group.label}成员`}>
+                              <button
+                                type="button"
+                                className={activeDirectoryGroupId === group.conversationId ? 'employee-directory-person employee-directory-chat-group active' : 'employee-directory-person employee-directory-chat-group'}
+                                onClick={() => openDirectoryGroupChat(group.conversationId)}
+                              >
+                                <span className="team-group-avatar" aria-hidden="true">
+                                  <span className="team-group-avatar-board" />
+                                  <span className="team-group-avatar-head one" />
+                                  <span className="team-group-avatar-head two" />
+                                  <span className="team-group-avatar-head three" />
+                                </span>
+                                <strong>群聊</strong>
+                                <span>{group.employees.length} 位成员</span>
+                                <NoticeBadge count={noticeCountForGroup(group.conversationId)} />
+                              </button>
+                              {group.employees.map((employee) => (
+                                <button
+                                  key={employee.id}
+                                  type="button"
+                                  className={!activeDirectoryGroupId && employee.id === selectedEmployeeId ? 'employee-directory-person active' : 'employee-directory-person'}
+                                  onClick={() => selectDirectoryEmployee(employee)}
+                                >
+                                  <img
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="employee-directory-avatar"
+                                    src={employeeDirectoryAvatarSrc(employee, Math.max(1, employees.findIndex((item) => item.id === employee.id) + 1))}
+                                  />
+                                  <strong>{employee.name || employee.id}</strong>
+                                  <span>{employeeMeta(employee)}</span>
+                                  <NoticeBadge count={noticeCountForEmployee(employee)} />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
                   </section>
                 );
               })}
