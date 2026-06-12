@@ -241,6 +241,26 @@ if (sleepyStyle08Frames.join(',') !== 'workstation-style-08-sleeping-01,workstat
   throw new Error(`style-08 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle08Frames.join(',')}`);
 }
 
+const coffeeSeatedDatum: AgentOfficeDatum = {
+  ...sleepySeatedDatum,
+  agent: { ...sleepySeatedDatum.agent, appearance: 'style-01' },
+  mood: '喝咖啡',
+};
+if (workstationState(coffeeSeatedDatum) !== 'coffee') {
+  throw new Error('喝咖啡员工应切换到 coffee 工位状态');
+}
+const coffeeFrames = workstationAnimationFrameKeys(coffeeSeatedDatum, 0);
+if (coffeeFrames.join(',') !== 'workstation-style-01-coffee-01,workstation-style-01-coffee-02,workstation-style-01-coffee-03,workstation-style-01-coffee-04') {
+  throw new Error(`喝咖啡员工应播放坐姿喝咖啡多帧，而不是回落 idle: ${coffeeFrames.join(',')}`);
+}
+const fallbackCoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeSeatedDatum,
+  agent: { ...coffeeSeatedDatum.agent, appearance: 'style-08' },
+}, 0);
+if (fallbackCoffeeFrames.join(',') !== 'workstation-style-08-idle') {
+  throw new Error(`缺少 coffee 真实状态图时应回落自己的 idle 图: ${fallbackCoffeeFrames.join(',')}`);
+}
+
 const dataWithUserBubble = buildAgentData(
   [
     { id: OFFICE_USER_AGENT_ID, type: 'user', name: '路总', joinedAt: '' },

@@ -49,6 +49,28 @@ if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-04-idle'
   throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
 }
 
+const coffeeDatum = {
+  ...loafingDatum,
+  mood: '喝咖啡',
+};
+
+if (workstationState(coffeeDatum) !== 'coffee') {
+  throw new Error('喝咖啡待命员工应切换到 coffee 工位状态');
+}
+
+const style01CoffeeFrames = workstationAnimationFrameKeys(coffeeDatum, 0);
+if (style01CoffeeFrames.join(',') !== 'workstation-style-01-coffee-01,workstation-style-01-coffee-02,workstation-style-01-coffee-03,workstation-style-01-coffee-04') {
+  throw new Error(`style-01 喝咖啡应播放自己的坐姿多帧: ${style01CoffeeFrames.join(',')}`);
+}
+
+const fallbackCoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeDatum,
+  agent: { ...coffeeDatum.agent, appearance: 'style-04' },
+}, 0);
+if (fallbackCoffeeFrames.join(',') !== 'workstation-style-04-idle') {
+  throw new Error(`缺少 coffee 真实状态图时只能回落到该角色自己的 idle 图: ${fallbackCoffeeFrames.join(',')}`);
+}
+
 if (characterImageKey(loafingDatum, 0, 'walking-s') !== 'character-style-01-standing') {
   throw new Error('场景动作不应再直接引用旧 walking 单图，静态图只作为 standing 兜底');
 }
