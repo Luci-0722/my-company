@@ -176,7 +176,7 @@ POST /api/permissions/{permissionId}/reject
 
 事件会写入持久化 store。服务重启后，客户端仍可以通过 `GET /v1/runs/{runId}/events?stream=false` 获取历史事件，也可以重新连接 SSE 获取已有事件回放。
 
-前端创建会话时使用 `teamId` 指定团队。后端根据团队负责人岗位创建第一个会话参与者，并自动创建团队配置中标记为自动招聘的岗位。
+前端创建会话时使用 `teamTemplateId` 指定团队模板。后端会为会话分配公司级 `teamId`，再根据团队负责人岗位创建第一个会话参与者，并自动创建团队配置中标记为自动招聘的岗位。
 
 ## 旧前端兼容层
 

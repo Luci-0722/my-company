@@ -23,29 +23,29 @@ func New(store store.Store) Manager {
 	return Manager{store: store}
 }
 
-// Resolve 返回请求的团队；requestedID 为空时使用用户默认团队。
-func (m Manager) Resolve(ctx context.Context, requestedID string) (domain.TeamConfig, error) {
+// Resolve 返回请求的团队模板；requestedTemplateID 为空时使用用户默认团队模板。
+func (m Manager) Resolve(ctx context.Context, requestedTemplateID string) (domain.TeamConfig, error) {
 	settings, err := m.settings(ctx)
 	if err != nil {
 		return domain.TeamConfig{}, err
 	}
-	teamID := strings.TrimSpace(requestedID)
-	if teamID == "" {
-		teamID = strings.TrimSpace(settings.Teams.DefaultTeamID)
+	teamTemplateID := strings.TrimSpace(requestedTemplateID)
+	if teamTemplateID == "" {
+		teamTemplateID = strings.TrimSpace(settings.Teams.DefaultTeamTemplateID)
 	}
-	return findEnabled(settings.Teams.Items, teamID)
+	return findEnabled(settings.Teams.Items, teamTemplateID)
 }
 
-// ExistsEnabled 判断指定团队是否已启用。
-func (m Manager) ExistsEnabled(ctx context.Context, teamID string) bool {
-	_, err := m.Resolve(ctx, teamID)
+// ExistsEnabled 判断指定团队模板是否已启用。
+func (m Manager) ExistsEnabled(ctx context.Context, teamTemplateID string) bool {
+	_, err := m.Resolve(ctx, teamTemplateID)
 	return err == nil
 }
 
 // ConversationTeamFromConfig 按团队配置创建会话团队快照。
 func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.TeamConfig) (domain.ConversationTeam, error) {
 	if strings.TrimSpace(config.ID) == "" {
-		return domain.ConversationTeam{}, fmt.Errorf("team id is required")
+		return domain.ConversationTeam{}, fmt.Errorf("team template id is required")
 	}
 	agentManager := agentmanager.New(m.store)
 	agentTypes := make([]domain.TeamAgentConfig, 0, len(config.AgentTypes))
@@ -73,7 +73,7 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		return domain.ConversationTeam{}, fmt.Errorf("team leader Agent type is not recruitable: %s", leaderAgentType)
 	}
 	return domain.ConversationTeam{
-		ID:                    config.ID,
+		TemplateID:            config.ID,
 		Name:                  config.Name,
 		Description:           config.Description,
 		CollaborationProtocol: config.CollaborationProtocol,
@@ -86,7 +86,7 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 func (m Manager) InitialParticipants(ctx context.Context, team domain.ConversationTeam, now time.Time) ([]domain.ConversationAgent, error) {
 	orderedTypes := initialAgentTypes(team)
 	if len(orderedTypes) == 0 {
-		return nil, fmt.Errorf("team has no leader Agent: %s", team.ID)
+		return nil, fmt.Errorf("team has no leader Agent: %s", team.TemplateID)
 	}
 	agentManager := agentmanager.New(m.store)
 	participants := make([]domain.ConversationAgent, 0, len(orderedTypes))
@@ -124,10 +124,10 @@ func (m Manager) settings(ctx context.Context) (domain.Settings, error) {
 	return m.store.GetSettings(ctx)
 }
 
-func findEnabled(teams []domain.TeamConfig, teamID string) (domain.TeamConfig, error) {
-	teamID = strings.TrimSpace(teamID)
+func findEnabled(teams []domain.TeamConfig, teamTemplateID string) (domain.TeamConfig, error) {
+	teamTemplateID = strings.TrimSpace(teamTemplateID)
 	for _, team := range teams {
-		if team.ID == teamID && team.Enabled {
+		if team.ID == teamTemplateID && team.Enabled {
 			return team, nil
 		}
 	}

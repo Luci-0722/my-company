@@ -1369,7 +1369,7 @@ export function officeProjectName(workspacePath: string) {
 }
 
 export function officeTeamName(conversation: Conversation) {
-  return conversation.team?.name?.trim() || conversation.team?.id || '未指定团队';
+  return conversation.team?.name?.trim() || conversation.team?.templateId || '未指定团队';
 }
 
 export function officeTeamMeta(conversation: Conversation) {
@@ -1407,8 +1407,8 @@ export function companyDirectoryContactKey(conversationId: string, agentId: stri
 }
 
 function companyDirectoryTeamKey(groupKey: string, conversation: Conversation, teamName: string) {
-  const teamNumber = conversation.teamNumber?.trim() || conversation.team?.id?.trim() || conversation.id;
-  return `${groupKey}:${teamName}:${teamNumber}`;
+  const teamId = conversation.teamId?.trim() || conversation.team?.templateId?.trim() || conversation.id;
+  return `${groupKey}:${teamName}:${teamId}`;
 }
 
 function teamGroupContact(conversation: Conversation, projectName: string, teamName: string): CompanyDirectoryContact {

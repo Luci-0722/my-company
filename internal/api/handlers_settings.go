@@ -246,8 +246,8 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if strings.TrimSpace(req.DefaultTeamID) == "" {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("defaultTeamId is required"))
+	if strings.TrimSpace(req.DefaultTeamTemplateID) == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("default team template id is required"))
 		return
 	}
 	if len(req.Items) == 0 {
@@ -289,9 +289,9 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		seen[item.ID] = true
-		if item.ID == req.DefaultTeamID {
+		if item.ID == req.DefaultTeamTemplateID {
 			if !domain.TeamUserVisible(*item) {
-				writeError(w, http.StatusBadRequest, fmt.Errorf("default Team must be user visible: %s", req.DefaultTeamID))
+				writeError(w, http.StatusBadRequest, fmt.Errorf("default team template must be user visible: %s", req.DefaultTeamTemplateID))
 				return
 			}
 			hasDefault = true
@@ -325,7 +325,7 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if !hasDefault {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("default Team not found: %s", req.DefaultTeamID))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("default team template not found: %s", req.DefaultTeamTemplateID))
 		return
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
@@ -861,7 +861,7 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	if err != nil {
 		return domain.Conversation{}, err
 	}
-	conversation, err = teams.AssignTeamNumber(ctx, s.store, conversation)
+	conversation, err = teams.AssignTeamID(ctx, s.store, conversation)
 	if err != nil {
 		return domain.Conversation{}, err
 	}

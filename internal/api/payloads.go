@@ -41,7 +41,7 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 	return map[string]any{
 		"id":              conversation.ID,
 		"groupId":         conversation.GroupID,
-		"teamNumber":      conversation.TeamNumber,
+		"teamId":          conversation.TeamID,
 		"kind":            conversation.Kind,
 		"title":           conversation.Title,
 		"threadId":        conversation.ThreadID,

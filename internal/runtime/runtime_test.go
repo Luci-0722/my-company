@@ -1844,7 +1844,7 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:              "dev",
+			TemplateID:              "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},

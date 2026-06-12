@@ -79,7 +79,7 @@ func renderTeamCollaborationProtocol(team domain.ConversationTeam) string {
 	}
 	name := strings.TrimSpace(team.Name)
 	if name == "" {
-		name = strings.TrimSpace(team.ID)
+		name = strings.TrimSpace(team.TemplateID)
 	}
 	lines := []string{"# 团队协作协议"}
 	if name != "" {

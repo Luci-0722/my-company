@@ -171,8 +171,8 @@ type AgentToolboxConfig struct {
 
 // TeamSettings 保存全局团队配置；默认团队是用户偏好，内置团队由项目版本维护。
 type TeamSettings struct {
-	DefaultTeamID string       `json:"defaultTeamId" yaml:"defaultTeamId"`
-	Items         []TeamConfig `json:"items" yaml:"items"`
+	DefaultTeamTemplateID string       `json:"defaultTeamTemplateId" yaml:"defaultTeamTemplateId"`
+	Items                 []TeamConfig `json:"items" yaml:"items"`
 }
 
 // TeamConfig 是一个可配置的会话团队，保存可招聘的全局 Agent 类型。

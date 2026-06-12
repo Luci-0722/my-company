@@ -6,8 +6,8 @@ import (
 	"nocode_go/internal/domain"
 )
 
-func TestNextTeamNumberFromUsed(t *testing.T) {
-	id, err := NextTeamNumberFromUsed(map[domain.ID]bool{"T0001": true})
+func TestNextTeamIDFromUsed(t *testing.T) {
+	id, err := NextTeamIDFromUsed(map[domain.ID]bool{"T0001": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,15 +16,15 @@ func TestNextTeamNumberFromUsed(t *testing.T) {
 	}
 }
 
-func TestIsTeamNumber(t *testing.T) {
+func TestIsTeamID(t *testing.T) {
 	for _, value := range []string{"T0001", "t9999"} {
-		if !IsTeamNumber(value) {
-			t.Fatalf("IsTeamNumber(%q) = false, want true", value)
+		if !IsTeamID(value) {
+			t.Fatalf("IsTeamID(%q) = false, want true", value)
 		}
 	}
 	for _, value := range []string{"0001", "T001", "team:T0001", "G0001"} {
-		if IsTeamNumber(value) {
-			t.Fatalf("IsTeamNumber(%q) = true, want false", value)
+		if IsTeamID(value) {
+			t.Fatalf("IsTeamID(%q) = true, want false", value)
 		}
 	}
 }

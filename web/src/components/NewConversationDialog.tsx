@@ -7,9 +7,9 @@ type Props = {
   workspaceOptions: WorkspaceOption[];
   defaultWorkspacePath: string;
   teams: TeamConfig[];
-  defaultTeamId: string;
+  defaultTeamTemplateId: string;
   onCancel: () => void;
-  onCreate: (workspacePath: string, teamId: string, title: string) => void;
+  onCreate: (workspacePath: string, teamTemplateId: string, title: string) => void;
   onPickDirectory: (initialPath: string) => Promise<string | null>;
 };
 
@@ -18,10 +18,10 @@ function pathLabel(path: string): string {
   return parts.at(-1) || path;
 }
 
-export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, teams, defaultTeamId, onCancel, onCreate, onPickDirectory }: Props) {
+export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, teams, defaultTeamTemplateId, onCancel, onCreate, onPickDirectory }: Props) {
   const [teamName, setTeamName] = useState('');
   const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
-  const [teamId, setTeamId] = useState(defaultTeamId);
+  const [teamTemplateId, setTeamTemplateId] = useState(defaultTeamTemplateId);
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
 
@@ -30,12 +30,12 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
       setTeamName('');
       setWorkspacePath(defaultWorkspacePath);
       const availableTeams = teams.filter(teamUserVisible);
-      const initialTeamId = availableTeams.some((team) => team.id === defaultTeamId) ? defaultTeamId : availableTeams[0]?.id || '';
-      setTeamId(initialTeamId);
+      const initialTeamTemplateId = availableTeams.some((team) => team.id === defaultTeamTemplateId) ? defaultTeamTemplateId : availableTeams[0]?.id || '';
+      setTeamTemplateId(initialTeamTemplateId);
       setPickError(null);
       setPicking(false);
     }
-  }, [defaultTeamId, defaultWorkspacePath, open, teams]);
+  }, [defaultTeamTemplateId, defaultWorkspacePath, open, teams]);
 
   const availableTeams = useMemo(() => teams.filter(teamUserVisible), [teams]);
 
@@ -56,9 +56,9 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
 
   const selectedPath = workspacePath.trim();
   const selectedTeamName = teamName.trim();
-  const defaultAvailableTeamId = availableTeams.some((team) => team.id === defaultTeamId) ? defaultTeamId : availableTeams[0]?.id || '';
-  const selectedTeamId = availableTeams.some((team) => team.id === teamId.trim()) ? teamId.trim() : defaultAvailableTeamId;
-  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && selectedTeamId.length > 0;
+  const defaultAvailableTeamTemplateId = availableTeams.some((team) => team.id === defaultTeamTemplateId) ? defaultTeamTemplateId : availableTeams[0]?.id || '';
+  const selectedTeamTemplateId = availableTeams.some((team) => team.id === teamTemplateId.trim()) ? teamTemplateId.trim() : defaultAvailableTeamTemplateId;
+  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && selectedTeamTemplateId.length > 0;
 
   async function chooseDirectory() {
     setPicking(true);
@@ -86,7 +86,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         onSubmit={(event) => {
           event.preventDefault();
           if (canCreate) {
-            onCreate(selectedPath, selectedTeamId, selectedTeamName);
+            onCreate(selectedPath, selectedTeamTemplateId, selectedTeamName);
           }
         }}
       >
@@ -113,8 +113,8 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
             <label htmlFor="conversation-team">团队模版</label>
             <select
               id="conversation-team"
-              value={selectedTeamId}
-              onChange={(event) => setTeamId(event.target.value)}
+              value={selectedTeamTemplateId}
+              onChange={(event) => setTeamTemplateId(event.target.value)}
               disabled={availableTeams.length === 0}
             >
               {availableTeams.map((team) => (

@@ -370,10 +370,10 @@ export async function pickWorkspaceDirectory(initialPath?: string): Promise<stri
   return payload.path;
 }
 
-export async function createConversation(workspacePath?: string, teamId?: string, title?: string): Promise<Conversation> {
+export async function createConversation(workspacePath?: string, teamTemplateId?: string, title?: string): Promise<Conversation> {
   const payload = await request<{ conversation: Conversation }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ team_id: teamId, workspace_path: workspacePath, title }),
+    body: JSON.stringify({ team_template_id: teamTemplateId, workspace_path: workspacePath, title }),
   });
   return payload.conversation;
 }

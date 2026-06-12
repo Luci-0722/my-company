@@ -90,7 +90,7 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 		WorkspacePath:   "/tmp/company",
 		ReasoningEffort: "low",
 		Team: domain.ConversationTeam{
-			ID:              "company",
+			TemplateID:      "company",
 			Name:            "公司",
 			LeaderAgentType: "001",
 		},
@@ -234,7 +234,7 @@ func TestRouterRebindsMissingConversation(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
-	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.DefaultTeamTemplateID = "team"
 	settings.Teams.Items = []domain.TeamConfig{{
 		ID:              "team",
 		Name:            "测试团队",
@@ -296,7 +296,7 @@ func seedChannelTeam(t *testing.T, st store.Store) {
 		t.Fatal(err)
 	}
 	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "负责人", Enabled: true}}
-	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.DefaultTeamTemplateID = "team"
 	settings.Teams.Items = []domain.TeamConfig{{
 		ID:              "team",
 		Name:            "测试团队",

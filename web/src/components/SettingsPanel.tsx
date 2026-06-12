@@ -15,7 +15,7 @@ function editableTeams(settings: TeamSettings) {
 
 function firstEditableTeamId(settings: TeamSettings) {
   const teams = editableTeams(settings);
-  return teams.find((team) => team.id === settings.defaultTeamId)?.id || teams[0]?.id || '';
+  return teams.find((team) => team.id === settings.defaultTeamTemplateId)?.id || teams[0]?.id || '';
 }
 
 const DEFAULT_EMBEDDING_PROVIDER = 'dashscope';
@@ -119,7 +119,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'model' | null>(null);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
-  const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamId: '', items: [] });
+  const [teamSettings, setTeamSettings] = useState<TeamSettings>({ defaultTeamTemplateId: '', items: [] });
   const [activeTeamId, setActiveTeamId] = useState('');
   const [teamSaving, setTeamSaving] = useState(false);
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
@@ -1234,7 +1234,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     const previousID = active.id;
     setTeamSettings((current) => ({
       ...current,
-      defaultTeamId: patch.id !== undefined && current.defaultTeamId === previousID ? patch.id : current.defaultTeamId,
+      defaultTeamTemplateId: patch.id !== undefined && current.defaultTeamTemplateId === previousID ? patch.id : current.defaultTeamTemplateId,
       items: current.items.map((team) => team.id === previousID ? { ...team, ...patch } : team),
     }));
     if (patch.id !== undefined) {
@@ -1277,8 +1277,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       if (activeTeamId === id) {
         setActiveTeamId(firstEditableTeamId({ ...current, items: next }));
       }
-      const defaultTeamId = current.defaultTeamId === id ? firstEditableTeamId({ ...current, items: next }) || next[0].id : current.defaultTeamId;
-      return { ...current, defaultTeamId, items: next };
+      const defaultTeamTemplateId = current.defaultTeamTemplateId === id ? firstEditableTeamId({ ...current, items: next }) || next[0].id : current.defaultTeamTemplateId;
+      return { ...current, defaultTeamTemplateId, items: next };
     });
   }
 
@@ -1305,7 +1305,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     setTeamSettings((current) => ({
       ...current,
-      defaultTeamId: active.id,
+      defaultTeamTemplateId: active.id,
       items: current.items.map((team) => team.id === active.id ? { ...team, enabled: true } : team),
     }));
   }
@@ -2340,7 +2340,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           }}
                         >
                           <span>{team.name}</span>
-                          <em>{team.id === teamSettings.defaultTeamId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
+                          <em>{team.id === teamSettings.defaultTeamTemplateId ? '默认' : team.builtIn ? '内置' : team.enabled ? '启用' : '停用'}</em>
                         </button>
                         <button
                           className="provider-delete-button"
@@ -2370,16 +2370,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         </label>
                         <label className="field mcp-enabled-field">
                           <span>启用</span>
-                          <input type="checkbox" checked={activeTeamConfig.enabled} onChange={(event) => updateActiveTeam({ enabled: event.target.checked })} disabled={activeTeamConfig.id === teamSettings.defaultTeamId} />
+                          <input type="checkbox" checked={activeTeamConfig.enabled} onChange={(event) => updateActiveTeam({ enabled: event.target.checked })} disabled={activeTeamConfig.id === teamSettings.defaultTeamTemplateId} />
                         </label>
                       </div>
 
                       <div className="agent-default-row">
                         <div>
-                          <strong>{activeTeamConfig.id === teamSettings.defaultTeamId ? '当前默认团队' : '可设为默认团队'}</strong>
+                          <strong>{activeTeamConfig.id === teamSettings.defaultTeamTemplateId ? '当前默认团队' : '可设为默认团队'}</strong>
                           <span>新建会话未指定团队时会使用默认团队。</span>
                         </div>
-                        <button className="secondary-button" type="button" onClick={setActiveTeamAsDefault} disabled={activeTeamConfig.id === teamSettings.defaultTeamId}>
+                        <button className="secondary-button" type="button" onClick={setActiveTeamAsDefault} disabled={activeTeamConfig.id === teamSettings.defaultTeamTemplateId}>
                           设为默认
                         </button>
                       </div>

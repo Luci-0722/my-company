@@ -840,8 +840,8 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	}
 	settings.Agents.Items = mergeBuiltInAgents(settings.Agents.Items)
 	settings.Teams.Items = mergeBuiltInTeams(settings.Teams.Items)
-	if settings.Teams.DefaultTeamID == "" || !visibleEnabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamID) {
-		settings.Teams.DefaultTeamID = firstVisibleEnabledTeamID(settings.Teams.Items)
+	if settings.Teams.DefaultTeamTemplateID == "" || !visibleEnabledTeamExists(settings.Teams.Items, settings.Teams.DefaultTeamTemplateID) {
+		settings.Teams.DefaultTeamTemplateID = firstVisibleEnabledTeamID(settings.Teams.Items)
 	}
 	return settings
 }

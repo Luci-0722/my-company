@@ -216,7 +216,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if assistant.Appearance != "assistant-01" {
 		t.Fatalf("assistant participant appearance = %q", assistant.Appearance)
 	}
-	if body.Conversation.Team.ID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
+	if body.Conversation.Team.TemplateID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
 		t.Fatalf("conversation team = %#v", body.Conversation.Team)
 	}
 
@@ -808,9 +808,9 @@ func TestCompatCreateConversationRequiresTeamName(t *testing.T) {
 	handler := server.Routes()
 
 	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "  ",
-		"workspace_path": t.TempDir(),
-		"team_id":        "team",
+		"title":            "  ",
+		"workspace_path":   t.TempDir(),
+		"team_template_id": "team",
 	})
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
@@ -825,9 +825,9 @@ func TestCompatCreateConversationRejectsCompanyOfficeTemplate(t *testing.T) {
 	handler := server.Routes()
 
 	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "新项目团队",
-		"workspace_path": t.TempDir(),
-		"team_id":        "company_office",
+		"title":            "新项目团队",
+		"workspace_path":   t.TempDir(),
+		"team_template_id": "company_office",
 	})
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
@@ -842,7 +842,7 @@ func TestSaveTeamSettingsRejectsHiddenDefaultTeam(t *testing.T) {
 	handler := server.Routes()
 
 	response := performJSON(t, handler, http.MethodPut, "/api/settings/teams", domain.TeamSettings{
-		DefaultTeamID: "company_office",
+		DefaultTeamTemplateID: "company_office",
 		Items: []domain.TeamConfig{
 			{
 				ID:              "team",
@@ -863,8 +863,8 @@ func TestSaveTeamSettingsRejectsHiddenDefaultTeam(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("save status = %d body=%s", response.Code, response.Body.String())
 	}
-	if !strings.Contains(response.Body.String(), "default Team must be user visible") {
-		t.Fatalf("body = %s, want hidden default team rejected message", response.Body.String())
+	if !strings.Contains(response.Body.String(), "default team template must be user visible") {
+		t.Fatalf("body = %s, want hidden default team template rejected message", response.Body.String())
 	}
 }
 
@@ -1497,7 +1497,7 @@ func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 		Title:    "测试会话",
 		ThreadID: "thread-self-review",
 		Team: domain.ConversationTeam{
-			ID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}},
@@ -1705,18 +1705,18 @@ description: 只读探索代码库。
 	}
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "工具测试团队",
-		"team_id":        "team",
-		"workspace_path": workspace,
+		"title":            "工具测试团队",
+		"team_template_id": "team",
+		"workspace_path":   workspace,
 	})
 	if createResponse.Code != http.StatusOK {
 		t.Fatalf("create conversation status = %d body=%s", createResponse.Code, createResponse.Body.String())
 	}
 
 	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "缺失模板团队",
-		"team_id":        "missing",
-		"workspace_path": workspace,
+		"title":            "缺失模板团队",
+		"team_template_id": "missing",
+		"workspace_path":   workspace,
 	})
 	if rejectResponse.Code != http.StatusBadRequest {
 		t.Fatalf("create conversation with missing agent status = %d body=%s", rejectResponse.Code, rejectResponse.Body.String())
@@ -1836,7 +1836,7 @@ func TestUpdateEmployeeAppearanceUpdatesEmployeeAndParticipant(t *testing.T) {
 		Title:    "形象测试团队",
 		ThreadID: "thread-appearance",
 		Team: domain.ConversationTeam{
-			ID:              "team",
+			TemplateID:      "team",
 			Name:            "测试团队",
 			LeaderAgentType: "001",
 		},
@@ -2611,7 +2611,7 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 		{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
 	}
 	hidden := false
-	settings.Teams.DefaultTeamID = "team"
+	settings.Teams.DefaultTeamTemplateID = "team"
 	settings.Teams.Items = []domain.TeamConfig{
 		{
 			ID:              "team",

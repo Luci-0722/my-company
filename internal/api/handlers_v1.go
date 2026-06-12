@@ -13,9 +13,9 @@ import (
 	"nocode_go/internal/employees"
 	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
-	"nocode_go/internal/teams"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
+	"nocode_go/internal/teams"
 )
 
 func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request) {
@@ -30,9 +30,9 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	now := time.Now().UTC()
-	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamID)
+	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamTemplateID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Team: %s", req.TeamID))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown team template: %s", req.TeamTemplateID))
 		return
 	}
 	if err := validateCreateConversationTeamTemplate(teamConfig); err != nil {
@@ -76,7 +76,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	conversation, err = teams.AssignTeamNumber(r.Context(), s.store, conversation)
+	conversation, err = teams.AssignTeamID(r.Context(), s.store, conversation)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

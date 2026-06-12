@@ -30,7 +30,7 @@ export type PendingPermission = {
 export type Conversation = {
   id: string;
   groupId?: string;
-  teamNumber?: string;
+  teamId?: string;
   kind?: 'team' | 'company';
   title: string;
   threadId: string;
@@ -43,7 +43,7 @@ export type Conversation = {
 };
 
 export type ConversationTeam = {
-  id: string;
+  templateId: string;
   name: string;
   description?: string;
   collaborationProtocol?: string;
@@ -392,7 +392,7 @@ export type TeamConfig = {
 };
 
 export type TeamSettings = {
-  defaultTeamId: string;
+  defaultTeamTemplateId: string;
   items: TeamConfig[];
 };
 

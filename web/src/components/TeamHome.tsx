@@ -912,7 +912,7 @@ export function TeamHome({
   const composerContextUsage = selectedAgentId === GROUP_CHAT_ID
     ? null
     : agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
-  const teamName = conversation?.team?.name?.trim() || conversation?.team?.id || '暂无团队';
+  const teamName = conversation?.team?.name?.trim() || conversation?.team?.templateId || '暂无团队';
   const conversationUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`

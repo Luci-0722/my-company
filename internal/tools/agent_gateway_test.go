@@ -34,7 +34,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	exec := Execution{
@@ -77,7 +77,7 @@ func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	exec := Execution{
@@ -108,7 +108,7 @@ func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 	exec := Execution{
@@ -330,7 +330,7 @@ func TestSendMessageRoutesCompanyMessageByEmployeeIDAndName(t *testing.T) {
 	conversation := testConversation(now, []domain.ConversationAgent{
 		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
 	})
-	conversation.Team.ID = "dev-a"
+	conversation.Team.TemplateID = "dev-a"
 	conversation.Team.Name = "开发一组"
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
 		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "general", Name: "一组员工", JoinedAt: now},
 	})
-	conversation.Team.ID = "dev-a"
+	conversation.Team.TemplateID = "dev-a"
 	conversation.Team.Name = "开发一组"
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -454,7 +454,7 @@ func TestListEmployeesEmployeeCannotSeeSameTemplateOtherConversation(t *testing.
 		{ID: "worker-a", EmployeeID: "emp-worker-a", Type: "general", Name: "一组员工", JoinedAt: now},
 	})
 	conversation.ID = "conv-a"
-	conversation.Team.ID = "dev"
+	conversation.Team.TemplateID = "dev"
 	conversation.Team.Name = "开发一组"
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -540,7 +540,7 @@ func TestListPositionsLeaderSeesTeamRecruitablePositions(t *testing.T) {
 	conversation := testConversation(now, []domain.ConversationAgent{
 		{ID: "main-a", EmployeeID: "emp-main-a", Type: "main", Name: "一组负责人", IsLeader: true, JoinedAt: now},
 	})
-	conversation.Team.ID = "dev-a"
+	conversation.Team.TemplateID = "dev-a"
 	conversation.Team.Name = "开发一组"
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
@@ -634,7 +634,7 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:              "dev",
+			TemplateID:              "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "001",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "001"}, {Type: "004"}, {Type: "002"}, {Type: "003"}},
@@ -668,7 +668,7 @@ func TestRecruitEmployeeConcurrentRecruitPreservesAllParticipants(t *testing.T) 
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.ID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
 		t.Fatal(err)
 	}
 

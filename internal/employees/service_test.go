@@ -16,7 +16,7 @@ func TestBindConversationParticipantsAssignsShortEmployeeIDs(t *testing.T) {
 	conversation := domain.Conversation{
 		ID: "conv-dev",
 		Team: domain.ConversationTeam{
-			ID:   "dev",
+			TemplateID:   "dev",
 			Name: "内置团队",
 		},
 		Participants: []domain.ConversationAgent{

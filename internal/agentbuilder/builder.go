@@ -84,7 +84,7 @@ func renderParticipantPrompt(conversation domain.Conversation, participant domai
 	id := strings.TrimSpace(participant.ID)
 	agentType := strings.TrimSpace(participant.Type)
 	description := strings.TrimSpace(participant.Description)
-	teamID := strings.TrimSpace(conversation.Team.ID)
+	teamID := strings.TrimSpace(conversation.Team.TemplateID)
 	teamName := strings.TrimSpace(conversation.Team.Name)
 	employeeID := strings.TrimSpace(participant.EmployeeID)
 	title := ""

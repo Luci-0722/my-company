@@ -440,7 +440,7 @@ func seedEmployeeRoutedConversation(t *testing.T, ctx context.Context, mem *stor
 		Title:    teamName,
 		ThreadID: domain.ID("thread-" + string(conversationID)),
 		Team: domain.ConversationTeam{
-			ID:              teamID,
+			TemplateID:              teamID,
 			Name:            teamName,
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
@@ -489,7 +489,7 @@ func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversat
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			ID:              "dev",
+			TemplateID:              "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}},

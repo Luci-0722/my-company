@@ -79,8 +79,8 @@ type Conversation struct {
 	ID ID `json:"id"`
 	// GroupID 是当前会话群聊使用的短群号。
 	GroupID string `json:"groupId,omitempty"`
-	// TeamNumber 是公司级唯一团队编号。
-	TeamNumber string `json:"teamNumber,omitempty"`
+	// TeamID 是公司级唯一团队编号。
+	TeamID string `json:"teamId,omitempty"`
 	// Kind 表示会话类型；团队工作会话和公司级助理会话使用不同通信边界。
 	Kind ConversationKind `json:"kind,omitempty"`
 	// Title 是 UI 中展示的会话名称。
@@ -103,8 +103,8 @@ type Conversation struct {
 
 // ConversationTeam 是某个会话使用的团队快照。
 type ConversationTeam struct {
-	// ID 是来源团队模板 ID。
-	ID string `json:"teamTemplateId"`
+	// TemplateID 是来源团队模板 ID。
+	TemplateID string `json:"teamTemplateId"`
 	// Name 是团队显示名称。
 	Name string `json:"name"`
 	// Description 是团队能力说明。

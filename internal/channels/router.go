@@ -263,7 +263,7 @@ func (r *Router) cmdNew(ctx context.Context, message ChannelMessage, args, works
 	if err != nil {
 		return "", fmt.Errorf("分配群号失败: %w", err)
 	}
-	conversation, err = teams.AssignTeamNumber(ctx, r.store, conversation)
+	conversation, err = teams.AssignTeamID(ctx, r.store, conversation)
 	if err != nil {
 		return "", fmt.Errorf("分配团队编号失败: %w", err)
 	}
@@ -438,7 +438,7 @@ func (r *Router) newChannelConversation(ctx context.Context, message ChannelMess
 	if err != nil {
 		return conversation, err
 	}
-	return teams.AssignTeamNumber(ctx, r.store, conversation)
+	return teams.AssignTeamID(ctx, r.store, conversation)
 }
 
 func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (domain.ConversationTeam, []domain.ConversationAgent, error) {

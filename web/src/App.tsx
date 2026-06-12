@@ -150,7 +150,7 @@ function hasConfiguredModel(settings: ModelSettings) {
 }
 
 function appTeamName(conversation: Conversation | null | undefined) {
-  return conversation?.team?.name?.trim() || conversation?.team?.id || conversation?.title?.trim() || '这个团队';
+  return conversation?.team?.name?.trim() || conversation?.team?.templateId || conversation?.title?.trim() || '这个团队';
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
@@ -799,7 +799,7 @@ function App() {
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
-  const [defaultTeamId, setDefaultTeamId] = useState('');
+  const [defaultTeamTemplateId, setDefaultTeamTemplateId] = useState('');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
@@ -1047,7 +1047,7 @@ function App() {
       .then((settings) => {
         const visibleTeams = settings.items.filter((team) => team.enabled && teamUserVisible(team));
         setTeamOptions(visibleTeams);
-        setDefaultTeamId(visibleTeams.some((team) => team.id === settings.defaultTeamId) ? settings.defaultTeamId : visibleTeams[0]?.id || '');
+        setDefaultTeamTemplateId(visibleTeams.some((team) => team.id === settings.defaultTeamTemplateId) ? settings.defaultTeamTemplateId : visibleTeams[0]?.id || '');
       })
       .catch((caught) => setError(errorMessage(caught)));
     loadCompanySettings()
@@ -1308,8 +1308,8 @@ function App() {
     };
   }, [activeId, conversations, officeAssistantReloadTick, sessionView]);
 
-  async function startConversation(workspacePath: string, teamId = defaultTeamId, title = '') {
-    const conversation = await createConversation(workspacePath, teamId, title);
+  async function startConversation(workspacePath: string, teamTemplateId = defaultTeamTemplateId, title = '') {
+    const conversation = await createConversation(workspacePath, teamTemplateId, title);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
@@ -1786,7 +1786,7 @@ function App() {
     let conversationId = explicitConversationId || activeId;
     let targetAgentId = requestedAgentId;
     if (!conversationId) {
-      const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamId);
+      const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamTemplateId);
       conversationId = conversation.id;
       await refreshConversations(undefined, { selectFallback: false });
       await refreshWorkspaceOptions();
@@ -1944,7 +1944,7 @@ function App() {
       title: '董事长办公室',
       threadId: '__company_setup_thread__',
       team: {
-        id: '',
+        templateId: '',
         name: '',
         leaderAgentType: '',
         agentTypes: [],
@@ -2181,7 +2181,7 @@ function App() {
       onTeamsSaved={(settings) => {
         const visibleTeams = settings.items.filter((team) => team.enabled && teamUserVisible(team));
         setTeamOptions(visibleTeams);
-        setDefaultTeamId(visibleTeams.some((team) => team.id === settings.defaultTeamId) ? settings.defaultTeamId : visibleTeams[0]?.id || '');
+        setDefaultTeamTemplateId(visibleTeams.some((team) => team.id === settings.defaultTeamTemplateId) ? settings.defaultTeamTemplateId : visibleTeams[0]?.id || '');
       }}
       workspacePath={defaultConversationWorkspacePath}
     />
@@ -2362,9 +2362,9 @@ function App() {
         workspaceOptions={conversationWorkspaceOptions}
         defaultWorkspacePath={defaultConversationWorkspacePath}
         teams={teamOptions}
-        defaultTeamId={defaultTeamId}
+        defaultTeamTemplateId={defaultTeamTemplateId}
         onCancel={() => setNewConversationOpen(false)}
-        onCreate={(workspacePath, teamId, title) => startConversation(workspacePath, teamId, title).catch((caught) => setError(errorMessage(caught)))}
+        onCreate={(workspacePath, teamTemplateId, title) => startConversation(workspacePath, teamTemplateId, title).catch((caught) => setError(errorMessage(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
       <OnboardingModelDialog

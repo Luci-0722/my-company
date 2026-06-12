@@ -30,7 +30,7 @@ func TestConversationTeamFromConfigBuildsTeamSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConversationTeamFromConfig() error = %v", err)
 	}
-	if team.ID != "product" || team.Name != "产品团队" || team.LeaderAgentType != "main" || len(team.AgentTypes) != 1 {
+	if team.TemplateID != "product" || team.Name != "产品团队" || team.LeaderAgentType != "main" || len(team.AgentTypes) != 1 {
 		t.Fatalf("团队快照不正确: %#v", team)
 	}
 }
@@ -47,7 +47,7 @@ func TestInitialParticipantsAssignsRandomOfficeAppearance(t *testing.T) {
 	}
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
-		ID:              "product",
+		TemplateID:      "product",
 		Name:            "产品团队",
 		LeaderAgentType: "main",
 		AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
@@ -86,7 +86,7 @@ func TestInitialParticipantsCreatesOnlyTeamLeader(t *testing.T) {
 	}
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
-		ID:              "dev",
+		TemplateID:      "dev",
 		Name:            "内置团队",
 		LeaderAgentType: "main",
 		AgentTypes: []domain.TeamAgentConfig{
@@ -120,7 +120,7 @@ func TestInitialParticipantsCreatesAutoJoinPositions(t *testing.T) {
 	}
 
 	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
-		ID:              "dev",
+		TemplateID:      "dev",
 		Name:            "内置团队",
 		LeaderAgentType: "main",
 		AgentTypes: []domain.TeamAgentConfig{

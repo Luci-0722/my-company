@@ -47,9 +47,9 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		return
 	}
 	workspacePath := defaultString(req.WorkspacePath, ".")
-	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamID)
+	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamTemplateID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown Team: %s", req.TeamID))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown team template: %s", req.TeamTemplateID))
 		return
 	}
 	if err := validateCreateConversationTeamTemplate(teamConfig); err != nil {
@@ -94,7 +94,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	conversation, err = teams.AssignTeamNumber(r.Context(), s.store, conversation)
+	conversation, err = teams.AssignTeamID(r.Context(), s.store, conversation)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

@@ -386,10 +386,10 @@ if (findCompanyDirectoryContact(directoryGroups, 'team-1', 'leader-1')?.agent.na
 const sameNameDirectoryGroups = buildCompanyDirectoryGroups([
   {
     id: 'conv-alpha-a',
-    teamNumber: 'T0001',
+    teamId: 'T0001',
     title: '开发团队',
     threadId: 'thread-alpha-a',
-    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    team: { templateId: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
     participants: [{ id: 'leader-alpha-a', type: '001', name: '夏予', joinedAt: '', isLeader: true }],
     workspacePath: '/Users/lucheng/Projects/alpha',
     reasoningEffort: '',
@@ -398,10 +398,10 @@ const sameNameDirectoryGroups = buildCompanyDirectoryGroups([
   },
   {
     id: 'conv-alpha-b',
-    teamNumber: 'T0002',
+    teamId: 'T0002',
     title: '开发团队',
     threadId: 'thread-alpha-b',
-    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    team: { templateId: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
     participants: [{ id: 'leader-alpha-b', type: '001', name: '姜澈', joinedAt: '', isLeader: true }],
     workspacePath: '/Users/lucheng/Projects/alpha',
     reasoningEffort: '',
@@ -410,10 +410,10 @@ const sameNameDirectoryGroups = buildCompanyDirectoryGroups([
   },
   {
     id: 'conv-beta-a',
-    teamNumber: 'T0001',
+    teamId: 'T0001',
     title: '开发团队',
     threadId: 'thread-beta-a',
-    team: { id: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    team: { templateId: 'template-dev', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
     participants: [{ id: 'leader-beta-a', type: '001', name: '秦禾', joinedAt: '', isLeader: true }],
     workspacePath: '/Users/lucheng/Projects/beta',
     reasoningEffort: '',

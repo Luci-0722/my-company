@@ -46,7 +46,7 @@ func NewEmployee(conversation domain.Conversation, participant domain.Conversati
 		ParticipantID:  participant.ID,
 		ConversationID: conversation.ID,
 		WorkspacePath:  conversation.WorkspacePath,
-		TeamID:         conversation.TeamNumber,
+		TeamID:         conversation.TeamID,
 		TeamName:       conversation.Team.Name,
 		Name:           participant.Name,
 		Title:          EmployeeTitle(role, participant),

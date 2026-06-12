@@ -318,8 +318,8 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 		companyMetadata = map[string]any{}
 	}
 	companyMetadata["company_channel"] = true
-	if sourceConversation.TeamNumber != "" {
-		companyMetadata["source_team_id"] = sourceConversation.TeamNumber
+	if sourceConversation.TeamID != "" {
+		companyMetadata["source_team_id"] = sourceConversation.TeamID
 	}
 	if sourceConversation.Team.Name != "" {
 		companyMetadata["source_team_name"] = sourceConversation.Team.Name
@@ -566,7 +566,7 @@ func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Con
 		AgentID:        strings.TrimSpace(fromAgent.ID),
 		AgentName:      strings.TrimSpace(fromAgent.Name),
 		ConversationID: string(conversation.ID),
-		TeamID:         strings.TrimSpace(conversation.TeamNumber),
+		TeamID:         strings.TrimSpace(conversation.TeamID),
 		TeamName:       strings.TrimSpace(conversation.Team.Name),
 	}
 	if info.AgentName == "" {
