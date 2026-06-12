@@ -53,10 +53,40 @@ port_pid() {
   lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -n 1 || true
 }
 
+current_pgid() {
+  ps -o pgid= -p "$$" 2>/dev/null | tr -d '[:space:]'
+}
+
+process_pgid() {
+  local pid="$1"
+  ps -o pgid= -p "$pid" 2>/dev/null | tr -d '[:space:]'
+}
+
+process_cwd() {
+  local pid="$1"
+  lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 || true
+}
+
+signal_process() {
+  local pid="$1"
+  local signal="$2"
+  local pgid
+  pgid="$(process_pgid "$pid")"
+  if [[ -n "$pgid" && "$pgid" != "$(current_pgid)" && "$pgid" != "1" ]]; then
+    kill "-$signal" "-$pgid" >/dev/null 2>&1 || true
+    return 0
+  fi
+  kill "-$signal" "$pid" >/dev/null 2>&1 || true
+}
+
+backend_command_pids() {
+  pgrep -f 'go run ./cmd/nocode' 2>/dev/null || true
+}
+
 wait_for_http() {
   local url="$1"
   local label="$2"
-  local attempts=40
+  local attempts="${DEV_HTTP_ATTEMPTS:-360}"
   for _ in $(seq 1 "$attempts"); do
     if curl -fsS "$url" >/dev/null 2>&1; then
       echo "$label 已就绪: $url"
@@ -66,6 +96,72 @@ wait_for_http() {
   done
   echo "$label 启动后暂未响应，请查看日志。" >&2
   return 1
+}
+
+stop_backend_commands() {
+  local pid
+  local found=0
+  for pid in $(backend_command_pids); do
+    if [[ "$pid" == "$$" || "$(process_cwd "$pid")" != "$ROOT_DIR" ]]; then
+      continue
+    fi
+    found=1
+    echo "停止遗留后端启动进程: PID ${pid}"
+    signal_process "$pid" "TERM"
+  done
+  if [[ "$found" == "0" ]]; then
+    return 0
+  fi
+  for _ in $(seq 1 40); do
+    found=0
+    for pid in $(backend_command_pids); do
+      if [[ "$pid" != "$$" && "$(process_cwd "$pid")" == "$ROOT_DIR" ]]; then
+        found=1
+        break
+      fi
+    done
+    if [[ "$found" == "0" ]]; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  for pid in $(backend_command_pids); do
+    if [[ "$pid" == "$$" || "$(process_cwd "$pid")" != "$ROOT_DIR" ]]; then
+      continue
+    fi
+    echo "后端启动进程未正常退出，强制停止: PID ${pid}"
+    signal_process "$pid" "9"
+  done
+}
+
+wait_for_port_free() {
+  local port="$1"
+  local label="$2"
+  local pid
+  for _ in $(seq 1 40); do
+    pid="$(port_pid "$port")"
+    if [[ -z "$pid" ]]; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  pid="$(port_pid "$port")"
+  if [[ -n "$pid" ]]; then
+    echo "${label} 端口 ${port} 仍被 PID ${pid} 占用，强制停止。" >&2
+    signal_process "$pid" "9"
+  fi
+  for _ in $(seq 1 20); do
+    pid="$(port_pid "$port")"
+    if [[ -z "$pid" ]]; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  pid="$(port_pid "$port")"
+  if [[ -n "$pid" ]]; then
+    echo "${label} 端口 ${port} 未能释放，仍被 PID ${pid} 占用。" >&2
+    return 1
+  fi
 }
 
 spawn_detached() {
@@ -141,7 +237,7 @@ stop_by_pid_file() {
     return 0
   fi
   echo "停止 ${label}: PID ${pid}"
-  kill "$pid" >/dev/null 2>&1 || true
+  signal_process "$pid" "TERM"
   for _ in $(seq 1 20); do
     if ! pid_is_running "$pid"; then
       rm -f "$file"
@@ -150,7 +246,7 @@ stop_by_pid_file() {
     sleep 0.1
   done
   echo "${label} 未正常退出，强制停止: PID ${pid}"
-  kill -9 "$pid" >/dev/null 2>&1 || true
+  signal_process "$pid" "9"
   rm -f "$file"
 }
 
@@ -158,12 +254,15 @@ stop_port_process() {
   local port="$1"
   local label="$2"
   local pid
-  pid="$(port_pid "$port")"
-  if [[ -z "$pid" ]]; then
-    return 0
-  fi
-  echo "停止占用 ${label} 端口 ${port} 的进程: PID ${pid}"
-  kill "$pid" >/dev/null 2>&1 || true
+  while true; do
+    pid="$(port_pid "$port")"
+    if [[ -z "$pid" ]]; then
+      return 0
+    fi
+    echo "停止占用 ${label} 端口 ${port} 的进程: PID ${pid}"
+    signal_process "$pid" "TERM"
+    wait_for_port_free "$port" "$label"
+  done
 }
 
 start_all() {
@@ -176,7 +275,10 @@ start_all() {
 stop_all() {
   stop_by_pid_file "$FRONTEND_PID_FILE" "前端"
   stop_by_pid_file "$BACKEND_PID_FILE" "后端"
+  stop_backend_commands
   stop_port_process "$WEB_PORT" "前端"
+  stop_port_process "$BACKEND_PORT" "后端"
+  stop_backend_commands
   stop_port_process "$BACKEND_PORT" "后端"
 }
 
