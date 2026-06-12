@@ -1,0 +1,1247 @@
+{
+  "style-01": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-01-idle-01",
+        "character-style-01-idle-02",
+        "character-style-01-idle-03",
+        "character-style-01-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-01-walk-s-01",
+        "character-style-01-walk-s-02",
+        "character-style-01-walk-s-03",
+        "character-style-01-walk-s-04",
+        "character-style-01-walk-s-05",
+        "character-style-01-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-01-walk-w-01",
+        "character-style-01-walk-w-02",
+        "character-style-01-walk-w-03",
+        "character-style-01-walk-w-04",
+        "character-style-01-walk-w-05",
+        "character-style-01-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-01-walk-n-01",
+        "character-style-01-walk-n-02",
+        "character-style-01-walk-n-03",
+        "character-style-01-walk-n-04",
+        "character-style-01-walk-n-05",
+        "character-style-01-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-01-working-01",
+        "character-style-01-working-02",
+        "character-style-01-working-03",
+        "character-style-01-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-01-drowsy-01",
+        "character-style-01-drowsy-02",
+        "character-style-01-drowsy-03",
+        "character-style-01-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-01-scolded-01",
+        "character-style-01-scolded-02",
+        "character-style-01-scolded-03",
+        "character-style-01-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-01-walk-w-01",
+        "character-style-01-walk-w-02",
+        "character-style-01-walk-w-03",
+        "character-style-01-walk-w-04",
+        "character-style-01-walk-w-05",
+        "character-style-01-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-02": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-02-idle-01",
+        "character-style-02-idle-02",
+        "character-style-02-idle-03",
+        "character-style-02-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-02-walk-s-01",
+        "character-style-02-walk-s-02",
+        "character-style-02-walk-s-03",
+        "character-style-02-walk-s-04",
+        "character-style-02-walk-s-05",
+        "character-style-02-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-02-walk-w-01",
+        "character-style-02-walk-w-02",
+        "character-style-02-walk-w-03",
+        "character-style-02-walk-w-04",
+        "character-style-02-walk-w-05",
+        "character-style-02-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-02-walk-n-01",
+        "character-style-02-walk-n-02",
+        "character-style-02-walk-n-03",
+        "character-style-02-walk-n-04",
+        "character-style-02-walk-n-05",
+        "character-style-02-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-02-working-01",
+        "character-style-02-working-02",
+        "character-style-02-working-03",
+        "character-style-02-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-02-drowsy-01",
+        "character-style-02-drowsy-02",
+        "character-style-02-drowsy-03",
+        "character-style-02-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-02-scolded-01",
+        "character-style-02-scolded-02",
+        "character-style-02-scolded-03",
+        "character-style-02-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-02-walk-w-01",
+        "character-style-02-walk-w-02",
+        "character-style-02-walk-w-03",
+        "character-style-02-walk-w-04",
+        "character-style-02-walk-w-05",
+        "character-style-02-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "assistant-01": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-01-idle-01",
+        "character-assistant-01-idle-02",
+        "character-assistant-01-idle-03",
+        "character-assistant-01-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-01-walk-s-01",
+        "character-assistant-01-walk-s-02",
+        "character-assistant-01-walk-s-03",
+        "character-assistant-01-walk-s-04",
+        "character-assistant-01-walk-s-05",
+        "character-assistant-01-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-01-walk-w-01",
+        "character-assistant-01-walk-w-02",
+        "character-assistant-01-walk-w-03",
+        "character-assistant-01-walk-w-04",
+        "character-assistant-01-walk-w-05",
+        "character-assistant-01-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-01-walk-n-01",
+        "character-assistant-01-walk-n-02",
+        "character-assistant-01-walk-n-03",
+        "character-assistant-01-walk-n-04",
+        "character-assistant-01-walk-n-05",
+        "character-assistant-01-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-01-working-01",
+        "character-assistant-01-working-02",
+        "character-assistant-01-working-03",
+        "character-assistant-01-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-assistant-01-drowsy-01",
+        "character-assistant-01-drowsy-02",
+        "character-assistant-01-drowsy-03",
+        "character-assistant-01-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-assistant-01-scolded-01",
+        "character-assistant-01-scolded-02",
+        "character-assistant-01-scolded-03",
+        "character-assistant-01-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-01-walk-w-01",
+        "character-assistant-01-walk-w-02",
+        "character-assistant-01-walk-w-03",
+        "character-assistant-01-walk-w-04",
+        "character-assistant-01-walk-w-05",
+        "character-assistant-01-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "chairman-01": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-01-idle-01",
+        "character-chairman-01-idle-02",
+        "character-chairman-01-idle-03",
+        "character-chairman-01-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-01-walk-s-01",
+        "character-chairman-01-walk-s-02",
+        "character-chairman-01-walk-s-03",
+        "character-chairman-01-walk-s-04",
+        "character-chairman-01-walk-s-05",
+        "character-chairman-01-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-01-walk-w-01",
+        "character-chairman-01-walk-w-02",
+        "character-chairman-01-walk-w-03",
+        "character-chairman-01-walk-w-04",
+        "character-chairman-01-walk-w-05",
+        "character-chairman-01-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-01-walk-n-01",
+        "character-chairman-01-walk-n-02",
+        "character-chairman-01-walk-n-03",
+        "character-chairman-01-walk-n-04",
+        "character-chairman-01-walk-n-05",
+        "character-chairman-01-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-01-working-01",
+        "character-chairman-01-working-02",
+        "character-chairman-01-working-03",
+        "character-chairman-01-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-chairman-01-drowsy-01",
+        "character-chairman-01-drowsy-02",
+        "character-chairman-01-drowsy-03",
+        "character-chairman-01-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-chairman-01-scolded-01",
+        "character-chairman-01-scolded-02",
+        "character-chairman-01-scolded-03",
+        "character-chairman-01-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-01-walk-w-01",
+        "character-chairman-01-walk-w-02",
+        "character-chairman-01-walk-w-03",
+        "character-chairman-01-walk-w-04",
+        "character-chairman-01-walk-w-05",
+        "character-chairman-01-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "assistant-02": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-02-idle-01",
+        "character-assistant-02-idle-02",
+        "character-assistant-02-idle-03",
+        "character-assistant-02-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-02-walk-s-01",
+        "character-assistant-02-walk-s-02",
+        "character-assistant-02-walk-s-03",
+        "character-assistant-02-walk-s-04",
+        "character-assistant-02-walk-s-05",
+        "character-assistant-02-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-02-walk-w-01",
+        "character-assistant-02-walk-w-02",
+        "character-assistant-02-walk-w-03",
+        "character-assistant-02-walk-w-04",
+        "character-assistant-02-walk-w-05",
+        "character-assistant-02-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-02-walk-n-01",
+        "character-assistant-02-walk-n-02",
+        "character-assistant-02-walk-n-03",
+        "character-assistant-02-walk-n-04",
+        "character-assistant-02-walk-n-05",
+        "character-assistant-02-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-02-working-01",
+        "character-assistant-02-working-02",
+        "character-assistant-02-working-03",
+        "character-assistant-02-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-assistant-02-drowsy-01",
+        "character-assistant-02-drowsy-02",
+        "character-assistant-02-drowsy-03",
+        "character-assistant-02-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-assistant-02-scolded-01",
+        "character-assistant-02-scolded-02",
+        "character-assistant-02-scolded-03",
+        "character-assistant-02-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-02-walk-w-01",
+        "character-assistant-02-walk-w-02",
+        "character-assistant-02-walk-w-03",
+        "character-assistant-02-walk-w-04",
+        "character-assistant-02-walk-w-05",
+        "character-assistant-02-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "assistant-03": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-03-idle-01",
+        "character-assistant-03-idle-02",
+        "character-assistant-03-idle-03",
+        "character-assistant-03-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-03-walk-s-01",
+        "character-assistant-03-walk-s-02",
+        "character-assistant-03-walk-s-03",
+        "character-assistant-03-walk-s-04",
+        "character-assistant-03-walk-s-05",
+        "character-assistant-03-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-03-walk-w-01",
+        "character-assistant-03-walk-w-02",
+        "character-assistant-03-walk-w-03",
+        "character-assistant-03-walk-w-04",
+        "character-assistant-03-walk-w-05",
+        "character-assistant-03-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-03-walk-n-01",
+        "character-assistant-03-walk-n-02",
+        "character-assistant-03-walk-n-03",
+        "character-assistant-03-walk-n-04",
+        "character-assistant-03-walk-n-05",
+        "character-assistant-03-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-03-working-01",
+        "character-assistant-03-working-02",
+        "character-assistant-03-working-03",
+        "character-assistant-03-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-assistant-03-drowsy-01",
+        "character-assistant-03-drowsy-02",
+        "character-assistant-03-drowsy-03",
+        "character-assistant-03-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-assistant-03-scolded-01",
+        "character-assistant-03-scolded-02",
+        "character-assistant-03-scolded-03",
+        "character-assistant-03-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-03-walk-w-01",
+        "character-assistant-03-walk-w-02",
+        "character-assistant-03-walk-w-03",
+        "character-assistant-03-walk-w-04",
+        "character-assistant-03-walk-w-05",
+        "character-assistant-03-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "assistant-04": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-04-idle-01",
+        "character-assistant-04-idle-02",
+        "character-assistant-04-idle-03",
+        "character-assistant-04-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-04-walk-s-01",
+        "character-assistant-04-walk-s-02",
+        "character-assistant-04-walk-s-03",
+        "character-assistant-04-walk-s-04",
+        "character-assistant-04-walk-s-05",
+        "character-assistant-04-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-04-walk-w-01",
+        "character-assistant-04-walk-w-02",
+        "character-assistant-04-walk-w-03",
+        "character-assistant-04-walk-w-04",
+        "character-assistant-04-walk-w-05",
+        "character-assistant-04-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-04-walk-n-01",
+        "character-assistant-04-walk-n-02",
+        "character-assistant-04-walk-n-03",
+        "character-assistant-04-walk-n-04",
+        "character-assistant-04-walk-n-05",
+        "character-assistant-04-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-assistant-04-working-01",
+        "character-assistant-04-working-02",
+        "character-assistant-04-working-03",
+        "character-assistant-04-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-assistant-04-drowsy-01",
+        "character-assistant-04-drowsy-02",
+        "character-assistant-04-drowsy-03",
+        "character-assistant-04-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-assistant-04-scolded-01",
+        "character-assistant-04-scolded-02",
+        "character-assistant-04-scolded-03",
+        "character-assistant-04-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-assistant-04-walk-w-01",
+        "character-assistant-04-walk-w-02",
+        "character-assistant-04-walk-w-03",
+        "character-assistant-04-walk-w-04",
+        "character-assistant-04-walk-w-05",
+        "character-assistant-04-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "chairman-02": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-02-idle-01",
+        "character-chairman-02-idle-02",
+        "character-chairman-02-idle-03",
+        "character-chairman-02-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-02-walk-s-01",
+        "character-chairman-02-walk-s-02",
+        "character-chairman-02-walk-s-03",
+        "character-chairman-02-walk-s-04",
+        "character-chairman-02-walk-s-05",
+        "character-chairman-02-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-02-walk-w-01",
+        "character-chairman-02-walk-w-02",
+        "character-chairman-02-walk-w-03",
+        "character-chairman-02-walk-w-04",
+        "character-chairman-02-walk-w-05",
+        "character-chairman-02-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-02-walk-n-01",
+        "character-chairman-02-walk-n-02",
+        "character-chairman-02-walk-n-03",
+        "character-chairman-02-walk-n-04",
+        "character-chairman-02-walk-n-05",
+        "character-chairman-02-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-02-working-01",
+        "character-chairman-02-working-02",
+        "character-chairman-02-working-03",
+        "character-chairman-02-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-chairman-02-drowsy-01",
+        "character-chairman-02-drowsy-02",
+        "character-chairman-02-drowsy-03",
+        "character-chairman-02-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-chairman-02-scolded-01",
+        "character-chairman-02-scolded-02",
+        "character-chairman-02-scolded-03",
+        "character-chairman-02-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-02-walk-w-01",
+        "character-chairman-02-walk-w-02",
+        "character-chairman-02-walk-w-03",
+        "character-chairman-02-walk-w-04",
+        "character-chairman-02-walk-w-05",
+        "character-chairman-02-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "chairman-03": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-03-idle-01",
+        "character-chairman-03-idle-02",
+        "character-chairman-03-idle-03",
+        "character-chairman-03-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-03-walk-s-01",
+        "character-chairman-03-walk-s-02",
+        "character-chairman-03-walk-s-03",
+        "character-chairman-03-walk-s-04",
+        "character-chairman-03-walk-s-05",
+        "character-chairman-03-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-03-walk-w-01",
+        "character-chairman-03-walk-w-02",
+        "character-chairman-03-walk-w-03",
+        "character-chairman-03-walk-w-04",
+        "character-chairman-03-walk-w-05",
+        "character-chairman-03-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-03-walk-n-01",
+        "character-chairman-03-walk-n-02",
+        "character-chairman-03-walk-n-03",
+        "character-chairman-03-walk-n-04",
+        "character-chairman-03-walk-n-05",
+        "character-chairman-03-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-chairman-03-working-01",
+        "character-chairman-03-working-02",
+        "character-chairman-03-working-03",
+        "character-chairman-03-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-chairman-03-drowsy-01",
+        "character-chairman-03-drowsy-02",
+        "character-chairman-03-drowsy-03",
+        "character-chairman-03-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-chairman-03-scolded-01",
+        "character-chairman-03-scolded-02",
+        "character-chairman-03-scolded-03",
+        "character-chairman-03-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-chairman-03-walk-w-01",
+        "character-chairman-03-walk-w-02",
+        "character-chairman-03-walk-w-03",
+        "character-chairman-03-walk-w-04",
+        "character-chairman-03-walk-w-05",
+        "character-chairman-03-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-03": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-03-idle-01",
+        "character-style-03-idle-02",
+        "character-style-03-idle-03",
+        "character-style-03-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-03-walk-s-01",
+        "character-style-03-walk-s-02",
+        "character-style-03-walk-s-03",
+        "character-style-03-walk-s-04",
+        "character-style-03-walk-s-05",
+        "character-style-03-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-03-walk-w-01",
+        "character-style-03-walk-w-02",
+        "character-style-03-walk-w-03",
+        "character-style-03-walk-w-04",
+        "character-style-03-walk-w-05",
+        "character-style-03-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-03-walk-n-01",
+        "character-style-03-walk-n-02",
+        "character-style-03-walk-n-03",
+        "character-style-03-walk-n-04",
+        "character-style-03-walk-n-05",
+        "character-style-03-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-03-working-01",
+        "character-style-03-working-02",
+        "character-style-03-working-03",
+        "character-style-03-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-03-drowsy-01",
+        "character-style-03-drowsy-02",
+        "character-style-03-drowsy-03",
+        "character-style-03-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-03-scolded-01",
+        "character-style-03-scolded-02",
+        "character-style-03-scolded-03",
+        "character-style-03-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-03-walk-w-01",
+        "character-style-03-walk-w-02",
+        "character-style-03-walk-w-03",
+        "character-style-03-walk-w-04",
+        "character-style-03-walk-w-05",
+        "character-style-03-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-04": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-04-idle-01",
+        "character-style-04-idle-02",
+        "character-style-04-idle-03",
+        "character-style-04-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-04-walk-s-01",
+        "character-style-04-walk-s-02",
+        "character-style-04-walk-s-03",
+        "character-style-04-walk-s-04",
+        "character-style-04-walk-s-05",
+        "character-style-04-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-04-walk-w-01",
+        "character-style-04-walk-w-02",
+        "character-style-04-walk-w-03",
+        "character-style-04-walk-w-04",
+        "character-style-04-walk-w-05",
+        "character-style-04-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-04-walk-n-01",
+        "character-style-04-walk-n-02",
+        "character-style-04-walk-n-03",
+        "character-style-04-walk-n-04",
+        "character-style-04-walk-n-05",
+        "character-style-04-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-04-working-01",
+        "character-style-04-working-02",
+        "character-style-04-working-03",
+        "character-style-04-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-04-drowsy-01",
+        "character-style-04-drowsy-02",
+        "character-style-04-drowsy-03",
+        "character-style-04-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-04-scolded-01",
+        "character-style-04-scolded-02",
+        "character-style-04-scolded-03",
+        "character-style-04-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-04-walk-w-01",
+        "character-style-04-walk-w-02",
+        "character-style-04-walk-w-03",
+        "character-style-04-walk-w-04",
+        "character-style-04-walk-w-05",
+        "character-style-04-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-05": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-05-idle-01",
+        "character-style-05-idle-02",
+        "character-style-05-idle-03",
+        "character-style-05-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-05-walk-s-01",
+        "character-style-05-walk-s-02",
+        "character-style-05-walk-s-03",
+        "character-style-05-walk-s-04",
+        "character-style-05-walk-s-05",
+        "character-style-05-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-05-walk-w-01",
+        "character-style-05-walk-w-02",
+        "character-style-05-walk-w-03",
+        "character-style-05-walk-w-04",
+        "character-style-05-walk-w-05",
+        "character-style-05-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-05-walk-n-01",
+        "character-style-05-walk-n-02",
+        "character-style-05-walk-n-03",
+        "character-style-05-walk-n-04",
+        "character-style-05-walk-n-05",
+        "character-style-05-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-05-working-01",
+        "character-style-05-working-02",
+        "character-style-05-working-03",
+        "character-style-05-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-05-drowsy-01",
+        "character-style-05-drowsy-02",
+        "character-style-05-drowsy-03",
+        "character-style-05-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-05-scolded-01",
+        "character-style-05-scolded-02",
+        "character-style-05-scolded-03",
+        "character-style-05-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-05-walk-w-01",
+        "character-style-05-walk-w-02",
+        "character-style-05-walk-w-03",
+        "character-style-05-walk-w-04",
+        "character-style-05-walk-w-05",
+        "character-style-05-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-06": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-06-idle-01",
+        "character-style-06-idle-02",
+        "character-style-06-idle-03",
+        "character-style-06-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-06-walk-s-01",
+        "character-style-06-walk-s-02",
+        "character-style-06-walk-s-03",
+        "character-style-06-walk-s-04",
+        "character-style-06-walk-s-05",
+        "character-style-06-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-06-walk-w-01",
+        "character-style-06-walk-w-02",
+        "character-style-06-walk-w-03",
+        "character-style-06-walk-w-04",
+        "character-style-06-walk-w-05",
+        "character-style-06-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-06-walk-n-01",
+        "character-style-06-walk-n-02",
+        "character-style-06-walk-n-03",
+        "character-style-06-walk-n-04",
+        "character-style-06-walk-n-05",
+        "character-style-06-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-06-working-01",
+        "character-style-06-working-02",
+        "character-style-06-working-03",
+        "character-style-06-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-06-drowsy-01",
+        "character-style-06-drowsy-02",
+        "character-style-06-drowsy-03",
+        "character-style-06-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-06-scolded-01",
+        "character-style-06-scolded-02",
+        "character-style-06-scolded-03",
+        "character-style-06-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-06-walk-w-01",
+        "character-style-06-walk-w-02",
+        "character-style-06-walk-w-03",
+        "character-style-06-walk-w-04",
+        "character-style-06-walk-w-05",
+        "character-style-06-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-07": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-07-idle-01",
+        "character-style-07-idle-02",
+        "character-style-07-idle-03",
+        "character-style-07-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-07-walk-s-01",
+        "character-style-07-walk-s-02",
+        "character-style-07-walk-s-03",
+        "character-style-07-walk-s-04",
+        "character-style-07-walk-s-05",
+        "character-style-07-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-07-walk-w-01",
+        "character-style-07-walk-w-02",
+        "character-style-07-walk-w-03",
+        "character-style-07-walk-w-04",
+        "character-style-07-walk-w-05",
+        "character-style-07-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-07-walk-n-01",
+        "character-style-07-walk-n-02",
+        "character-style-07-walk-n-03",
+        "character-style-07-walk-n-04",
+        "character-style-07-walk-n-05",
+        "character-style-07-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-07-working-01",
+        "character-style-07-working-02",
+        "character-style-07-working-03",
+        "character-style-07-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-07-drowsy-01",
+        "character-style-07-drowsy-02",
+        "character-style-07-drowsy-03",
+        "character-style-07-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-07-scolded-01",
+        "character-style-07-scolded-02",
+        "character-style-07-scolded-03",
+        "character-style-07-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-07-walk-w-01",
+        "character-style-07-walk-w-02",
+        "character-style-07-walk-w-03",
+        "character-style-07-walk-w-04",
+        "character-style-07-walk-w-05",
+        "character-style-07-walk-w-06"
+      ],
+      "flipX": true
+    }
+  },
+  "style-08": {
+    "idle": {
+      "fps": 6,
+      "keys": [
+        "character-style-08-idle-01",
+        "character-style-08-idle-02",
+        "character-style-08-idle-03",
+        "character-style-08-idle-04"
+      ]
+    },
+    "walk-s": {
+      "fps": 10,
+      "keys": [
+        "character-style-08-walk-s-01",
+        "character-style-08-walk-s-02",
+        "character-style-08-walk-s-03",
+        "character-style-08-walk-s-04",
+        "character-style-08-walk-s-05",
+        "character-style-08-walk-s-06"
+      ]
+    },
+    "walk-w": {
+      "fps": 10,
+      "keys": [
+        "character-style-08-walk-w-01",
+        "character-style-08-walk-w-02",
+        "character-style-08-walk-w-03",
+        "character-style-08-walk-w-04",
+        "character-style-08-walk-w-05",
+        "character-style-08-walk-w-06"
+      ]
+    },
+    "walk-n": {
+      "fps": 10,
+      "keys": [
+        "character-style-08-walk-n-01",
+        "character-style-08-walk-n-02",
+        "character-style-08-walk-n-03",
+        "character-style-08-walk-n-04",
+        "character-style-08-walk-n-05",
+        "character-style-08-walk-n-06"
+      ]
+    },
+    "working": {
+      "fps": 6,
+      "keys": [
+        "character-style-08-working-01",
+        "character-style-08-working-02",
+        "character-style-08-working-03",
+        "character-style-08-working-04"
+      ]
+    },
+    "drowsy": {
+      "fps": 4,
+      "keys": [
+        "character-style-08-drowsy-01",
+        "character-style-08-drowsy-02",
+        "character-style-08-drowsy-03",
+        "character-style-08-drowsy-04"
+      ]
+    },
+    "scolded": {
+      "fps": 8,
+      "keys": [
+        "character-style-08-scolded-01",
+        "character-style-08-scolded-02",
+        "character-style-08-scolded-03",
+        "character-style-08-scolded-04"
+      ]
+    },
+    "walk-e": {
+      "fps": 10,
+      "keys": [
+        "character-style-08-walk-w-01",
+        "character-style-08-walk-w-02",
+        "character-style-08-walk-w-03",
+        "character-style-08-walk-w-04",
+        "character-style-08-walk-w-05",
+        "character-style-08-walk-w-06"
+      ],
+      "flipX": true
+    }
+  }
+}

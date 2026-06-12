@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""校验像素办公室员工四方向移动 PNG 覆盖情况。"""
+"""校验像素办公室角色 Q 版精灵表和四方向移动动画覆盖情况。"""
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+from typing import Any
 
 try:
     from PIL import Image
@@ -14,10 +16,20 @@ except ImportError as exc:  # pragma: no cover - 由命令行环境决定
 
 ROOT = Path(__file__).resolve().parents[1]
 SPRITE_DIR = ROOT / "web" / "public" / "assets" / "office-sprites"
-APPEARANCES = [f"style-{index:02d}" for index in range(1, 9)]
-DIRECTIONS = ["n", "e", "s", "w"]
-EXPECTED_SIZE = (512, 512)
-MIN_PADDING = 30
+SHEET_DIR = SPRITE_DIR / "sheets"
+APPEARANCES = [
+    *[f"style-{index:02d}" for index in range(1, 9)],
+    *[f"assistant-{index:02d}" for index in range(1, 5)],
+    *[f"chairman-{index:02d}" for index in range(1, 4)],
+]
+WALK_ACTIONS = ["walk-s", "walk-w", "walk-n"]
+EXPECTED_SIZE = (256, 256)
+MIN_PADDING = 24
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as file:
+        return json.load(file)
 
 
 def describe_png(path: Path) -> tuple[int, int, int, int, int]:
@@ -45,23 +57,46 @@ def describe_png(path: Path) -> tuple[int, int, int, int, int]:
 
 def main() -> int:
     errors: list[str] = []
+    frontend_manifest = load_json(SPRITE_DIR / "character-animation-manifest.json")
     for appearance in APPEARANCES:
-        present = 0
-        for direction in DIRECTIONS:
-            path = SPRITE_DIR / f"character-{appearance}-walking-{direction}.png"
-            if not path.exists():
-                errors.append(f"{appearance}: 缺少 {direction} 方向 PNG")
+        sheet_manifest_path = SHEET_DIR / f"character-{appearance}-sheet.json"
+        sheet_path = SHEET_DIR / f"character-{appearance}-sheet.png"
+        if not sheet_manifest_path.exists():
+            errors.append(f"{appearance}: 缺少 sheet manifest")
+            continue
+        if not sheet_path.exists():
+            errors.append(f"{appearance}: 缺少 sheet PNG")
+            continue
+        sheet_manifest = load_json(sheet_manifest_path)
+        if sheet_manifest.get("appearance") != appearance:
+            errors.append(f"{appearance}: sheet manifest appearance 不匹配")
+            continue
+        actions = frontend_manifest.get(appearance, {})
+        walk_e = actions.get("walk-e")
+        walk_w = actions.get("walk-w")
+        if not walk_e or not walk_e.get("flipX") or walk_e.get("keys") != walk_w.get("keys"):
+            errors.append(f"{appearance}: walk-e 必须镜像 walk-w")
+        for action in WALK_ACTIONS:
+            config = actions.get(action)
+            if not config:
+                errors.append(f"{appearance}: 缺少 {action} 动画")
                 continue
-            try:
-                left, top, right, bottom, padding = describe_png(path)
-            except ValueError as exc:
-                errors.append(f"{appearance}-{direction}: {exc}")
+            keys = config.get("keys", [])
+            if len(keys) != 6:
+                errors.append(f"{appearance}-{action}: 需要 6 帧，当前 {len(keys)} 帧")
                 continue
-            present += 1
-            print(f"{appearance}-{direction}: bbox=({left},{top},{right},{bottom}), padding={padding}px")
-        print(f"{appearance}: {present}/4")
+            for key in keys:
+                path = SPRITE_DIR / f"{key}.png"
+                if not path.exists():
+                    errors.append(f"{appearance}-{action}: 缺少导出帧 {key}.png")
+                    continue
+                try:
+                    describe_png(path)
+                except ValueError as exc:
+                    errors.append(f"{key}: {exc}")
+        print(f"{appearance}: Q 版移动动画覆盖完成")
     if errors:
-        print("\n缺失或不合格的四方向移动 PNG：", file=sys.stderr)
+        print("\n缺失或不合格的 Q 版移动动画：", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1

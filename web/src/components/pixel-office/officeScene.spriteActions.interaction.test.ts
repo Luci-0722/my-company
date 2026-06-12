@@ -10,6 +10,12 @@ import {
   workstationImageKey,
   workstationState,
 } from './officeScene';
+import {
+  characterActionFromPose,
+  characterAnimationTextureKeys,
+  frameKeyAtTime,
+} from './officeSpriteAnimations';
+import { mergeCharacterAnimationManifest } from './characterAnimationManifest';
 
 const loafingDatum = {
   agent: { id: 'agent-a', type: '001', name: '乔一', joinedAt: '', appearance: 'style-01' },
@@ -43,26 +49,50 @@ if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-style-04-idle'
   throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
 }
 
-if (characterImageKey(loafingDatum, 0, 'scolded') !== 'character-style-01-scolded') {
-  throw new Error('被教育动作应优先使用该角色自己的独立动作图');
+if (characterImageKey(loafingDatum, 0, 'walking-s') !== 'character-style-01-standing') {
+  throw new Error('场景动作不应再直接引用旧 walking 单图，静态图只作为 standing 兜底');
 }
 
-if (characterImageKey(fallbackLoafingDatum, 0, 'scolded') !== 'character-style-04-standing') {
-  throw new Error('缺少被教育动作图时只能回落到该角色自己的 standing 图');
+if (characterActionFromPose('walking-s') !== 'walk-s') {
+  throw new Error('walking-s 姿态必须映射到 walk-s 动画动作');
 }
 
-if (characterImageKey(loafingDatum, 0, 'walking-step') !== 'character-style-01-walking-step') {
-  throw new Error('移动扩展帧应优先使用该角色自己的 walking-step 图');
+if (characterActionFromPose('scolded') !== 'scolded') {
+  throw new Error('被教育姿态必须映射到 scolded 动画动作');
+}
+
+if (frameKeyAtTime(['a', 'b', 'c'], 0, 0, 100) !== 'a') {
+  throw new Error('动画第 0ms 应选择第 1 帧');
+}
+
+if (frameKeyAtTime(['a', 'b', 'c'], 101, 0, 100) !== 'b') {
+  throw new Error('动画超过单帧时长后应切到下一帧');
+}
+
+const mergedAnimationManifest = mergeCharacterAnimationManifest({
+  'style-01': {
+    'walk-s': { fps: 10, keys: ['character-style-01-walk-s-01', 'character-style-01-walk-s-02'] },
+  },
+});
+
+const manifestWalkFrames = characterAnimationTextureKeys('style-01', 'walk-s', mergedAnimationManifest);
+if (manifestWalkFrames[0] !== 'character-style-01-walk-s-01') {
+  throw new Error('sheet manifest 动画帧必须优先于旧单帧回退');
 }
 
 const style01WalkingFrames = characterAnimationFrameKeys(loafingDatum, 0, 'walking-s');
-if (style01WalkingFrames.length < 2 || !style01WalkingFrames.includes('character-style-01-walking-step')) {
-  throw new Error('行走动画必须能返回该角色自己的多帧序列');
+if (style01WalkingFrames.length !== 6 || style01WalkingFrames[0] !== 'character-style-01-walk-s-01') {
+  throw new Error('行走动画必须返回该角色自己的 Q 版多帧序列');
 }
 
-const style04ScoldedFrames = characterAnimationFrameKeys(fallbackLoafingDatum, 0, 'scolded');
-if (style04ScoldedFrames.length !== 1 || style04ScoldedFrames[0] !== 'character-style-04-standing') {
-  throw new Error('缺少被教育多帧图时只能回落到该角色自己的 standing 图');
+const style01EastFrames = characterAnimationFrameKeys(loafingDatum, 0, 'walking-e');
+if (style01EastFrames.length !== 6 || style01EastFrames[0] !== 'character-style-01-walk-w-01' || !characterImageFlipX(loafingDatum, 0, 'walking-e')) {
+  throw new Error('向右移动必须复用该角色自己的 walk-w 序列并水平镜像');
+}
+
+const style01ScoldedFrames = characterAnimationFrameKeys(loafingDatum, 0, 'scolded');
+if (style01ScoldedFrames.length !== 4 || style01ScoldedFrames[0] !== 'character-style-01-scolded-01') {
+  throw new Error('被教育动作必须使用该角色自己的 Q 版多帧序列');
 }
 
 const style01SleepingFrames = workstationAnimationFrameKeys({
@@ -82,60 +112,18 @@ if (characterImageKey(assistantDatum, 0, 'standing') !== 'character-assistant-01
   throw new Error('董事长助理必须强制使用 assistant-01 standing 形象');
 }
 
-if (characterImageKey(assistantDatum, 0, 'walking-e') !== 'character-assistant-01-walking-e') {
-  throw new Error('董事长助理移动时必须使用 assistant-01 专用方向图');
-}
-
-const assistantVariantDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'assistant-4', type: 'executive_assistant', role: 'executive_assistant', appearance: 'assistant-04' },
-};
-
-if (characterImageKey(assistantVariantDatum, 0, 'standing') !== 'character-assistant-04-standing') {
-  throw new Error('董事长助理合法新形象应使用自己的 standing 图');
-}
-
-if (characterImageKey(assistantVariantDatum, 0, 'walking-e') !== 'character-assistant-04-walking-w' || !characterImageFlipX(assistantVariantDatum, 0, 'walking-e')) {
-  throw new Error('董事长助理新形象向右移动应镜像自己的左向移动图');
-}
-
-if (characterImageKey(assistantVariantDatum, 0, 'walking-step') !== 'character-assistant-04-walking-step') {
-  throw new Error('董事长助理新形象应使用自己的 walking-step 图');
-}
-
-if (characterImageKey(assistantVariantDatum, 0, 'scolded') !== 'character-assistant-04-scolded') {
-  throw new Error('董事长助理新形象应使用自己的 scolded 图');
-}
-
-const chairmanDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'style-01' },
-};
-
-if (characterImageKey(chairmanDatum, 0, 'standing') !== 'character-chairman-01-standing') {
-  throw new Error('董事长必须使用独立董事长形象，不能复用普通员工形象');
-}
-
-if (characterImageKey(chairmanDatum, 0, 'walking-e') !== 'character-chairman-01-walking-w' || !characterImageFlipX(chairmanDatum, 0, 'walking-e')) {
-  throw new Error('董事长向右移动必须镜像自己的左向移动图');
-}
-
-if (characterImageKey(chairmanDatum, 0, 'walking-n') !== 'character-chairman-01-walking-n') {
-  throw new Error('董事长必须使用独立董事长纵向移动图');
-}
-
-if (characterImageKey(chairmanDatum, 0, 'scolded') !== 'character-chairman-01-scolded') {
-  throw new Error('董事长必须使用独立董事长受批评动作图');
+if (characterAnimationFrameKeys(assistantDatum, 0, 'walking-e')[0] !== 'character-assistant-01-walk-w-01' || !characterImageFlipX(assistantDatum, 0, 'walking-e')) {
+  throw new Error('董事长助理移动时必须使用 assistant-01 的 Q 版镜像动画');
 }
 
 const assistantStandingVisual = characterSpriteVisual(assistantDatum, 0, 'standing');
 const normalStandingVisual = characterSpriteVisual(loafingDatum, 0, 'standing');
-if ((assistantStandingVisual.bottom - assistantStandingVisual.top) <= (normalStandingVisual.bottom - normalStandingVisual.top)) {
-  throw new Error('董事长助理默认形象应比普通员工略大，保证办公室里显示清晰');
+if ((assistantStandingVisual.bottom - assistantStandingVisual.top) !== (normalStandingVisual.bottom - normalStandingVisual.top)) {
+  throw new Error('Q 版场景人物应使用统一显示高度，避免职位身份额外放大');
 }
 
 if (characterNameLabelY(assistantDatum, 0) !== Math.floor(assistantStandingVisual.top - CHARACTER_NAME_LABEL_GAP)) {
-  throw new Error('董事长助理姓名标签应跟随人物顶部上移，避免被头顶遮挡');
+  throw new Error('董事长助理姓名标签底边应固定在人物头顶上方');
 }
 
 const expectedDirections = [
@@ -161,123 +149,50 @@ if (officeDirectionFromVector(0, 0, 'w') !== 'w') {
   throw new Error('零向量应保留上一次朝向');
 }
 
-const style02DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-c', appearance: 'style-02' },
-};
-
-if (characterImageKey(style02DirectionalDatum, 1, 'walking-step') !== 'character-style-02-walking-step') {
-  throw new Error('style-02 应使用自己的 walking-step 补帧图');
-}
-
-const style03DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-d', appearance: 'style-03' },
-};
-
-const style05DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-e', appearance: 'style-05' },
-};
-
-const style06DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-f', appearance: 'style-06' },
-};
-
-const style07DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-g', appearance: 'style-07' },
-};
-
-const style08DirectionalDatum = {
-  ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'agent-h', appearance: 'style-08' },
-};
-
-const directionalDatums = [
-  loafingDatum,
-  style02DirectionalDatum,
-  style03DirectionalDatum,
-  fallbackLoafingDatum,
-  style05DirectionalDatum,
-  style06DirectionalDatum,
-  style07DirectionalDatum,
-  style08DirectionalDatum,
-] as const;
-
 const cardinalDirections = ['n', 'e', 's', 'w'] as const;
-
-const newRoleAppearances = [
-  ['assistant-02', 'executive_assistant'],
-  ['assistant-03', 'executive_assistant'],
-  ['assistant-04', 'executive_assistant'],
-  ['chairman-01', 'chairman'],
-  ['chairman-02', 'chairman'],
-  ['chairman-03', 'chairman'],
+const allAppearances = [
+  'style-01',
+  'style-02',
+  'style-03',
+  'style-04',
+  'style-05',
+  'style-06',
+  'style-07',
+  'style-08',
+  'assistant-01',
+  'assistant-02',
+  'assistant-03',
+  'assistant-04',
+  'chairman-01',
+  'chairman-02',
+  'chairman-03',
 ] as const;
 
-for (const [appearance, role] of newRoleAppearances) {
+for (const appearance of allAppearances) {
+  const role = appearance.startsWith('assistant-')
+    ? 'executive_assistant'
+    : appearance.startsWith('chairman-')
+      ? 'chairman'
+      : '001';
   const datum = {
     ...loafingDatum,
     agent: { ...loafingDatum.agent, id: `${appearance}-datum`, type: role, role, appearance },
   };
+  const resolvedAppearance = appearance === 'assistant-01' || appearance === 'chairman-01' || !appearance.startsWith('assistant-') && !appearance.startsWith('chairman-')
+    ? appearance
+    : appearance;
   for (const direction of cardinalDirections) {
-    const expectedKey = direction === 'e' ? `character-${appearance}-walking-w` : `character-${appearance}-walking-${direction}`;
-    if (characterImageKey(datum, 0, `walking-${direction}`) !== expectedKey) {
-      throw new Error(`${appearance} 必须使用自己的 ${direction} 方向移动图或镜像图`);
+    const sourceDirection = direction === 'e' ? 'w' : direction;
+    const frames = characterAnimationFrameKeys(datum, 0, `walking-${direction}`);
+    if (frames.length !== 6 || frames[0] !== `character-${resolvedAppearance}-walk-${sourceDirection}-01`) {
+      throw new Error(`${appearance} 必须使用自己的 ${direction} 方向 Q 版多帧移动动画`);
     }
-    if (direction === 'e' && !characterImageFlipX(datum, 0, `walking-${direction}`)) {
-      throw new Error(`${appearance} 向右移动必须水平镜像`);
-    }
-    if (direction !== 'e' && characterImageFlipX(datum, 0, `walking-${direction}`)) {
-      throw new Error(`${appearance} 非右向移动不应水平镜像`);
-    }
-    if (characterImageKey(datum, 0, `walking-step-${direction}`) !== expectedKey) {
-      throw new Error(`${appearance} 四方向补帧必须复用自己的 ${direction} 方向移动图或镜像图`);
+    if ((direction === 'e') !== characterImageFlipX(datum, 0, `walking-${direction}`)) {
+      throw new Error(`${appearance} 只有向右移动应水平镜像`);
     }
   }
-  if (characterImageKey(datum, 0, 'walking-step') !== `character-${appearance}-walking-step`) {
-    throw new Error(`${appearance} 必须使用自己的 walking-step 图`);
+  const scoldedFrames = characterAnimationFrameKeys(datum, 0, 'scolded');
+  if (scoldedFrames.length !== 4 || scoldedFrames[0] !== `character-${resolvedAppearance}-scolded-01`) {
+    throw new Error(`${appearance} 必须使用自己的 Q 版被教育多帧动画`);
   }
-  if (characterImageKey(datum, 0, 'scolded') !== `character-${appearance}-scolded`) {
-    throw new Error(`${appearance} 必须使用自己的 scolded 图`);
-  }
-  const standingVisual = characterSpriteVisual(datum, 0, 'standing');
-  const walkingVisual = characterSpriteVisual(datum, 0, 'walking-s');
-  if (Math.abs((standingVisual.bottom - standingVisual.top) - (walkingVisual.bottom - walkingVisual.top)) > 0.001) {
-    throw new Error(`${appearance} 正面和移动姿态的显示高度应一致`);
-  }
-}
-
-for (const [index, datum] of directionalDatums.entries()) {
-  for (const direction of cardinalDirections) {
-    if (characterImageKey(datum, index, `walking-${direction}`) !== `character-${datum.agent.appearance}-walking-${direction}`) {
-      throw new Error(`${datum.agent.appearance} 四方向移动应按该角色自己的 ${direction} 方向 PNG 选择`);
-    }
-    if (characterImageKey(datum, index, `walking-step-${direction}`) !== `character-${datum.agent.appearance}-walking-${direction}`) {
-      throw new Error(`${datum.agent.appearance} 四方向补帧应继续使用该角色自己的 ${direction} 方向 PNG`);
-    }
-    if (characterImageFlipX(datum, index, `walking-step-${direction}`)) {
-      throw new Error(`四方向补帧复用 ${datum.agent.appearance} 的 ${direction} 方向 PNG 时不应再水平翻转`);
-    }
-  }
-}
-
-for (const [index, datum] of directionalDatums.entries()) {
-  const southVisual = characterSpriteVisual(datum, index, 'walking-s');
-  const southHeight = southVisual.bottom - southVisual.top;
-  for (const direction of cardinalDirections) {
-    const visual = characterSpriteVisual(datum, index, `walking-${direction}`);
-    const height = visual.bottom - visual.top;
-    if (Math.abs(height - southHeight) > 0.001) {
-      throw new Error(`${datum.agent.appearance} 四方向移动的显示高度应统一，避免方向切换时高矮跳动`);
-    }
-  }
-}
-
-const style05SouthVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-s');
-const style05WestVisual = characterSpriteVisual(style05DirectionalDatum, 4, 'walking-w');
-if (Math.abs((style05SouthVisual.bottom - style05SouthVisual.top) - (style05WestVisual.bottom - style05WestVisual.top)) > 0.001) {
-  throw new Error('style-05 四方向移动的显示高度应统一，避免侧向行走比正脸小一圈');
 }

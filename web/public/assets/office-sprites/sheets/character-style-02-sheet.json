@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "appearance": "style-02",
+  "frameSize": 256,
+  "padding": 24,
+  "anchor": {
+    "x": 128,
+    "y": 220
+  },
+  "mirror": {
+    "walk-e": "walk-w"
+  },
+  "actions": {
+    "idle": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6
+    },
+    "walk-s": {
+      "row": 1,
+      "frames": 6,
+      "fps": 10
+    },
+    "walk-w": {
+      "row": 2,
+      "frames": 6,
+      "fps": 10
+    },
+    "walk-n": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10
+    },
+    "working": {
+      "row": 4,
+      "frames": 4,
+      "fps": 6
+    },
+    "drowsy": {
+      "row": 5,
+      "frames": 4,
+      "fps": 4
+    },
+    "scolded": {
+      "row": 6,
+      "frames": 4,
+      "fps": 8
+    }
+  }
+}

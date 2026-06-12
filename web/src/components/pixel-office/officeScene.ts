@@ -4,12 +4,15 @@ import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSum
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
-import { canStartAutoStroll } from './officeMotionPolicy';
+import characterAnimationManifestJson from './characterAnimationManifest.generated.json';
+import type { CharacterAnimationManifest } from './characterAnimationManifest';
+import { mergeCharacterAnimationManifest } from './characterAnimationManifest';
+import { characterActionFromPose, characterAnimationDefinition, frameKeyAtTime } from './officeSpriteAnimations';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing';
 export type OfficeDirection = 'n' | 'e' | 's' | 'w';
-export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'scolded';
+export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'working' | 'drowsy' | 'scolded';
 export type CharacterPose = CharacterBasePose | `${CharacterBasePose}-${OfficeDirection}`;
 
 export type AgentOfficeDatum = {
@@ -204,19 +207,7 @@ export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'work
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
-const BASE_CHARACTER_POSES: CharacterPose[] = ['standing', 'walking'];
-const ROLE_CHARACTER_APPEARANCE_IDS = [...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
-const CHARACTER_DIRECTIONAL_ASSET_GROUPS: Array<{ appearance: string; directions: OfficeDirection[] }> = [
-  ...ROLE_CHARACTER_APPEARANCE_IDS.map((appearance) => ({ appearance, directions: OFFICE_DIRECTIONS })),
-  { appearance: 'style-01', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-02', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-03', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-04', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-05', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-06', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-07', directions: OFFICE_DIRECTIONS },
-  { appearance: 'style-08', directions: OFFICE_DIRECTIONS },
-];
+const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
   ...Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
@@ -227,28 +218,20 @@ export const WORKSTATION_ASSETS = {
   ))),
   'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
 } as Record<string, string>;
-export const CHARACTER_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
-  BASE_CHARACTER_POSES.map((pose) => [
-    `${appearance}-${pose}`,
-    `/assets/office-sprites/character-${appearance}-${pose}.png`,
-  ])
-)).concat([
-  ...ROLE_CHARACTER_APPEARANCE_IDS.flatMap((appearance) => (
-    CHARACTER_POSES.map((pose) => [
-      `${appearance}-${pose}`,
-      `/assets/office-sprites/character-${appearance}-${pose}.png`,
-    ])
-  )),
-  ...CHARACTER_DIRECTIONAL_ASSET_GROUPS.flatMap(({ appearance, directions }) => (
-    directions.map((direction) => [
-      `${appearance}-walking-${direction}`,
-      `/assets/office-sprites/character-${appearance}-walking-${direction}.png`,
-    ])
-  )),
-  ['style-01-walking-step', '/assets/office-sprites/character-style-01-walking-step.png'],
-  ['style-01-scolded', '/assets/office-sprites/character-style-01-scolded.png'],
-  ['style-02-walking-step', '/assets/office-sprites/character-style-02-walking-step.png'],
+export const CHARACTER_ASSETS = Object.fromEntries(SCENE_CHARACTER_APPEARANCE_IDS.map((appearance) => [
+  `${appearance}-standing`,
+  `/assets/office-sprites/character-${appearance}-standing.png`,
 ])) as Record<string, string>;
+const CHARACTER_ANIMATION_MANIFEST = mergeCharacterAnimationManifest(characterAnimationManifestJson as CharacterAnimationManifest);
+const OFFICE_CHARACTER_ASSET_VERSION = '20260611-sheets17';
+const CHARACTER_ANIMATION_ASSETS = Object.fromEntries(Object.values(CHARACTER_ANIMATION_MANIFEST).flatMap((actions) => (
+  Object.values(actions).flatMap((animation) => (
+    animation?.keys.map((key) => [
+      key,
+      `/assets/office-sprites/${key}.png?v=${OFFICE_CHARACTER_ASSET_VERSION}`,
+    ]) ?? []
+  ))
+))) as Record<string, string>;
 export const AMENITY_ASSETS = {
   'water-cooler': '/assets/office-amenities-v2/water-cooler.png',
   'coffee-machine': '/assets/office-amenities-v2/coffee-machine.png',
@@ -262,8 +245,9 @@ export const ASSISTANT_CHARACTER_SCALE_MULTIPLIER = 1.14;
 export const CHAIRMAN_CHARACTER_SCALE_MULTIPLIER = 1.1;
 export const CHARACTER_SPRITE_Y = 6;
 export const CHARACTER_SPRITE_CANVAS_SIZE = 512;
+export const CHARACTER_Q_SPRITE_CANVAS_SIZE = 256;
 export const CHARACTER_SPRITE_ORIGIN_Y = 0.68;
-export const CHARACTER_NAME_LABEL_GAP = 24;
+export const CHARACTER_NAME_LABEL_GAP = 10;
 export const DESK_SLOT_WIDTH = 186;
 export const DESK_SLOT_HEIGHT = 132;
 export const STROLL_MIN_DISTANCE = 58;
@@ -274,6 +258,7 @@ export const RETURN_SPEED = 420;
 export const USER_CONTROL_SPEED = 240;
 export const STROLL_RETURN_PAUSE_MIN = 1600;
 export const STROLL_RETURN_PAUSE_MAX = 4200;
+export const AUTO_STROLL_MAX_ACTIVE = 1;
 export const AUTO_AMENITY_VISIT_CHANCE = 18;
 export const IDLE_ACTION_MIN_DELAY = 9000;
 export const IDLE_ACTION_MAX_DELAY = 18000;
@@ -1071,39 +1056,22 @@ export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: 
 
 export function characterAnimationFrameKeys(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
   const appearance = agentAppearance(datum.agent, index);
-  const { basePose, direction } = parseDirectionalPose(pose);
-  const frames = [characterAssetKey(appearance, pose)];
-  if (basePose === 'walking') {
-    if (direction) frames.push(characterAssetKey(appearance, directionalPose('walking-step', direction)));
-    frames.push(characterAssetKey(appearance, 'walking-step'));
-  }
-  if (basePose === 'walking-step') {
-    if (direction) frames.push(characterAssetKey(appearance, directionalPose('walking', direction)));
-    frames.push(characterAssetKey(appearance, 'walking'));
-  }
-  if (basePose === 'scolded' && CHARACTER_ASSETS[`${appearance}-scolded`]) {
-    frames.push(characterAssetKey(appearance, 'standing'));
-  }
-  return uniqueTextureKeys(frames.map((key) => `character-${key}`));
+  const action = characterActionFromPose(pose);
+  return uniqueTextureKeys(characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST).keys);
 }
 
 export function characterImageFlipX(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
   const appearance = agentAppearance(datum.agent, index);
-  return characterAssetFlipX(appearance, pose);
+  const action = characterActionFromPose(pose);
+  return characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST).flipX ?? characterAssetFlipX(appearance, pose);
 }
 
 function uniqueTextureKeys(keys: string[]) {
   return keys.filter((key, index) => keys.indexOf(key) === index);
 }
 
-function animationFrameKey(frames: string[], time: number, phase: number, frameMs: number) {
-  if (frames.length <= 1) return frames[0];
-  const frameIndex = Math.floor(time / frameMs + phase) % frames.length;
-  return frames[frameIndex];
-}
-
 function directionalPose(basePose: CharacterBasePose, direction: OfficeDirection): CharacterPose {
-  if (basePose === 'scolded') return basePose;
+  if (basePose === 'scolded' || basePose === 'working' || basePose === 'drowsy') return basePose;
   return `${basePose}-${direction}`;
 }
 
@@ -1133,8 +1101,30 @@ const CHARACTER_VISUAL_TARGET: Record<CharacterBasePose, CharacterVisualMetric> 
   standing: { width: 169, top: 43, height: 413, bottom: 456 },
   walking: { width: 182, top: 66, height: 365, bottom: 431 },
   'walking-step': { width: 182, top: 66, height: 365, bottom: 431 },
+  working: { width: 169, top: 43, height: 413, bottom: 456 },
+  drowsy: { width: 169, top: 43, height: 413, bottom: 456 },
   scolded: { width: 169, top: 43, height: 413, bottom: 456 },
 };
+
+const CHARACTER_Q_VISUAL_METRIC: CharacterVisualMetric = { width: 140, top: 40, height: 180, bottom: 220 };
+const CHARACTER_Q_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
+  'assistant-01': { width: 92, top: 28, height: 198, bottom: 226 },
+  'assistant-02': { width: 96, top: 28, height: 198, bottom: 226 },
+  'assistant-03': { width: 90, top: 28, height: 198, bottom: 226 },
+  'assistant-04': { width: 75, top: 28, height: 198, bottom: 226 },
+  'chairman-01': { width: 75, top: 28, height: 198, bottom: 226 },
+  'chairman-02': { width: 90, top: 28, height: 198, bottom: 226 },
+  'chairman-03': { width: 70, top: 28, height: 198, bottom: 226 },
+  'style-01': { width: 84, top: 28, height: 198, bottom: 226 },
+  'style-02': { width: 90, top: 28, height: 198, bottom: 226 },
+  'style-03': { width: 78, top: 28, height: 198, bottom: 226 },
+  'style-04': { width: 73, top: 28, height: 198, bottom: 226 },
+  'style-05': { width: 71, top: 28, height: 198, bottom: 226 },
+  'style-06': { width: 81, top: 28, height: 198, bottom: 226 },
+  'style-07': { width: 81, top: 28, height: 198, bottom: 226 },
+  'style-08': { width: 70, top: 28, height: 198, bottom: 226 },
+};
+const CHARACTER_Q_VISUAL_TARGET: CharacterVisualMetric = { width: 100, top: 88, height: 128, bottom: 220 };
 
 // 这些数值来自各 PNG 的非透明像素边界，用于避免透明画布放大人物点击区。
 const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
@@ -1170,8 +1160,8 @@ const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'assistant-04-walking-w': { width: 158, top: 34, height: 430, bottom: 464 },
   'assistant-04-walking-step': { width: 152, top: 34, height: 430, bottom: 464 },
   'assistant-04-scolded': { width: 141, top: 34, height: 430, bottom: 464 },
-  'chairman-01-standing': { width: 169, top: 34, height: 430, bottom: 464 },
-  'chairman-01-walking': { width: 169, top: 34, height: 430, bottom: 464 },
+  'chairman-01-standing': { width: 142, top: 34, height: 430, bottom: 464 },
+  'chairman-01-walking': { width: 142, top: 34, height: 430, bottom: 464 },
   'chairman-01-walking-e': { width: 193, top: 34, height: 430, bottom: 464 },
   'chairman-01-walking-n': { width: 156, top: 34, height: 430, bottom: 464 },
   'chairman-01-walking-s': { width: 160, top: 34, height: 430, bottom: 464 },
@@ -1259,6 +1249,7 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
 };
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
+  if (CHARACTER_ANIMATION_MANIFEST[appearance]) return CHARACTER_Q_VISUAL_METRICS[appearance] || CHARACTER_Q_VISUAL_METRIC;
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
 }
 
@@ -1274,51 +1265,41 @@ function workstationAssetKey(appearance: string, state: WorkstationState) {
 }
 
 function characterAssetKey(appearance: string, pose: CharacterPose) {
-  const { basePose, direction } = parseDirectionalPose(pose);
-  if (direction === 'e' && (basePose === 'walking' || basePose === 'walking-step') && roleAppearanceUsesMirroredEastWalking(appearance)) {
-    const westKey = `${appearance}-walking-w`;
-    if (CHARACTER_ASSETS[westKey]) return westKey;
-  }
-  const exactKey = `${appearance}-${pose}`;
-  if (CHARACTER_ASSETS[exactKey]) return exactKey;
-  if (direction && basePose === 'walking-step') {
-    const walkingDirectionKey = `${appearance}-walking-${direction}`;
-    if (CHARACTER_ASSETS[walkingDirectionKey]) return walkingDirectionKey;
-  }
-  if (direction) {
-    const baseKey = `${appearance}-${basePose}`;
-    if (CHARACTER_ASSETS[baseKey]) return baseKey;
-  }
-  if (pose === 'walking-step' && CHARACTER_ASSETS[`${appearance}-walking`]) return `${appearance}-walking`;
+  void pose;
   if (CHARACTER_ASSETS[`${appearance}-standing`]) return `${appearance}-standing`;
   return 'style-01-standing';
 }
 
 function characterAssetFlipX(appearance: string, pose: CharacterPose) {
   const { direction } = parseDirectionalPose(pose);
+  void appearance;
   if (!direction) return false;
-  const resolvedKey = characterAssetKey(appearance, pose);
-  if (direction === 'e' && roleAppearanceUsesMirroredEastWalking(appearance) && resolvedKey === `${appearance}-walking-w`) return true;
-  if (CHARACTER_ASSETS[`${appearance}-${pose}`]) return false;
-  if (resolvedKey === `${appearance}-walking-${direction}`) return false;
   return direction === 'e';
 }
 
 export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
   const basePose = parseDirectionalPose(pose).basePose;
-  const target = roleAppearanceUsesMirroredEastWalking(appearance) && (basePose === 'walking' || basePose === 'walking-step')
-    ? CHARACTER_VISUAL_TARGET.standing
-    : CHARACTER_VISUAL_TARGET[basePose];
+  const usesQSprite = Boolean(CHARACTER_ANIMATION_MANIFEST[appearance]);
+  const target = usesQSprite
+    ? CHARACTER_Q_VISUAL_TARGET
+    : roleAppearanceUsesMirroredEastWalking(appearance) && (basePose === 'walking' || basePose === 'walking-step')
+      ? CHARACTER_VISUAL_TARGET.standing
+      : CHARACTER_VISUAL_TARGET[basePose];
   const metric = characterVisualMetric(appearance, pose);
-  const appearanceScale = appearance.startsWith('assistant-')
-    ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER
-    : appearance.startsWith('chairman-')
-      ? CHAIRMAN_CHARACTER_SCALE_MULTIPLIER
-      : 1;
-  const scale = CHARACTER_SPRITE_SCALE * (target.height / metric.height) * appearanceScale;
-  const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
-  const targetBottomY = CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
+  const appearanceScale = usesQSprite
+    ? 1
+    : appearance.startsWith('assistant-')
+      ? ASSISTANT_CHARACTER_SCALE_MULTIPLIER
+      : appearance.startsWith('chairman-')
+        ? CHAIRMAN_CHARACTER_SCALE_MULTIPLIER
+        : 1;
+  const scale = (usesQSprite ? 1 : CHARACTER_SPRITE_SCALE) * (target.height / metric.height) * appearanceScale;
+  const originOffset = CHARACTER_SPRITE_ORIGIN_Y * (usesQSprite ? CHARACTER_Q_SPRITE_CANVAS_SIZE : CHARACTER_SPRITE_CANVAS_SIZE);
+  const sceneFootY = CHARACTER_SPRITE_Y + (
+    CHARACTER_VISUAL_TARGET.standing.bottom - CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE
+  ) * CHARACTER_SPRITE_SCALE;
+  const targetBottomY = usesQSprite ? sceneFootY : CHARACTER_SPRITE_Y + (target.bottom - originOffset) * CHARACTER_SPRITE_SCALE;
   const y = targetBottomY - (metric.bottom - originOffset) * scale;
   const top = y + (metric.top - originOffset) * scale;
   const bottom = y + (metric.bottom - originOffset) * scale;
@@ -1363,7 +1344,7 @@ export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
     datum.officeKind,
     datum.isUser ? 'user' : 'agent',
-    characterImageKey(datum, index, 'standing'),
+    characterAnimationFrameKeys(datum, index, 'standing')[0],
     agentName(datum.agent),
     agentRole(datum.agent),
   ].join('|');
@@ -1747,6 +1728,9 @@ export class OfficeScene extends Phaser.Scene {
     });
     Object.entries(CHARACTER_ASSETS).forEach(([key, path]) => {
       this.load.image(`character-${key}`, path);
+    });
+    Object.entries(CHARACTER_ANIMATION_ASSETS).forEach(([key, path]) => {
+      this.load.image(key, path);
     });
     Object.entries(AMENITY_ASSETS).forEach(([key, path]) => {
       this.load.image(`amenity-${key}`, path);
@@ -2186,7 +2170,7 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     if (actor.motionMode === 'returning' || actor.motionTween || time < actor.nextStrollAt) return;
-    if (!canStartAutoStroll()) {
+    if (this.autoStrollActiveCount() >= AUTO_STROLL_MAX_ACTIVE) {
       actor.nextStrollAt = this.nextStrollTime(Phaser.Math.Between(3000, 9000));
       return;
     }
@@ -2198,6 +2182,13 @@ export class OfficeScene extends Phaser.Scene {
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
     this.sendActorToTarget(actor, target);
+  }
+
+  private autoStrollActiveCount() {
+    return this.actors.filter((actor) => (
+      !actor.datum.isUser
+      && (actor.motionMode === 'strolling' || actor.motionMode === 'returning' || Boolean(actor.motionTween))
+    )).length;
   }
 
   private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget) {
@@ -2643,7 +2634,7 @@ export class OfficeScene extends Phaser.Scene {
     const showingReactionCharacter = this.time.now < actor.educateShakeUntil;
     const keepDeskLook = (seated || actor.dragging) && !showingReactionCharacter;
     const deskKey = keepDeskLook
-      ? animationFrameKey(workstationAnimationFrameKeys(actor.datum, index), this.time.now, actor.phase, 460)
+      ? frameKeyAtTime(workstationAnimationFrameKeys(actor.datum, index), this.time.now, actor.phase, 460)
       : 'workstation-empty';
     const deskScale = keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE;
     actor.deskSprite.setTexture(deskKey);
@@ -2670,13 +2661,18 @@ export class OfficeScene extends Phaser.Scene {
       const basePose = Math.floor(time / 170 + actor.phase) % 2 === 0 ? 'walking' : 'walking-step';
       return directionalPose(basePose, actor.facingDirection);
     }
+    if (actor.datum.status === 'running' || actor.datum.status === 'working') return 'working';
+    if (actor.datum.status === 'idle' && actor.datum.mood === '打瞌睡') return 'drowsy';
     return 'standing';
   }
 
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
     const index = this.actorIndex(actor);
-    actor.sprite.setTexture(animationFrameKey(characterAnimationFrameKeys(actor.datum, index, pose), this.time.now, actor.phase, 150));
-    actor.sprite.setFlipX(characterImageFlipX(actor.datum, index, pose));
+    const appearance = agentAppearance(actor.datum.agent, index);
+    const action = characterActionFromPose(pose);
+    const animation = characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST);
+    actor.sprite.setTexture(frameKeyAtTime(animation.keys, this.time.now, actor.phase, 1000 / animation.fps));
+    actor.sprite.setFlipX(animation.flipX ?? characterImageFlipX(actor.datum, index, pose));
     this.applyActorSpriteVisual(actor, pose);
   }
 
@@ -3361,7 +3357,7 @@ export class OfficeScene extends Phaser.Scene {
     });
 
     this.drawNameLabel(root, datum, index);
-    const sprite = this.add.image(0, CHARACTER_SPRITE_Y, characterImageKey(datum, index));
+    const sprite = this.add.image(0, CHARACTER_SPRITE_Y, characterAnimationFrameKeys(datum, index, 'standing')[0]);
     sprite.setOrigin(0.5, CHARACTER_SPRITE_ORIGIN_Y);
     const visual = characterSpriteVisual(datum, index, 'standing');
     sprite.setScale(visual.scale);
@@ -3501,7 +3497,7 @@ export class OfficeScene extends Phaser.Scene {
       stroke: '#fff8e8',
       strokeThickness: 4,
     });
-    label.setOrigin(0.5, 0);
+    label.setOrigin(0.5, 1);
     root.add(label);
   }
 }
