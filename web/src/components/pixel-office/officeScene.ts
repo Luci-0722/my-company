@@ -1124,7 +1124,7 @@ const CHARACTER_Q_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
   'style-07': { width: 81, top: 28, height: 198, bottom: 226 },
   'style-08': { width: 70, top: 28, height: 198, bottom: 226 },
 };
-const CHARACTER_Q_VISUAL_TARGET: CharacterVisualMetric = { width: 100, top: 88, height: 128, bottom: 220 };
+const CHARACTER_Q_VISUAL_TARGET: CharacterVisualMetric = { width: 100, top: 88, height: 140, bottom: 220 };
 
 // 这些数值来自各 PNG 的非透明像素边界，用于避免透明画布放大人物点击区。
 const CHARACTER_VISUAL_METRICS: Record<string, CharacterVisualMetric> = {
