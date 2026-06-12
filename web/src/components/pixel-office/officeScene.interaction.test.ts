@@ -253,6 +253,13 @@ const coffeeFrames = workstationAnimationFrameKeys(coffeeSeatedDatum, 0);
 if (coffeeFrames.join(',') !== 'workstation-style-01-coffee-01,workstation-style-01-coffee-02,workstation-style-01-coffee-03,workstation-style-01-coffee-04') {
   throw new Error(`喝咖啡员工应播放坐姿喝咖啡多帧，而不是回落 idle: ${coffeeFrames.join(',')}`);
 }
+const style02CoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeSeatedDatum,
+  agent: { ...coffeeSeatedDatum.agent, appearance: 'style-02' },
+}, 0);
+if (style02CoffeeFrames.join(',') !== 'workstation-style-02-coffee-01,workstation-style-02-coffee-02,workstation-style-02-coffee-03,workstation-style-02-coffee-04') {
+  throw new Error(`style-02 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style02CoffeeFrames.join(',')}`);
+}
 const fallbackCoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-08' },

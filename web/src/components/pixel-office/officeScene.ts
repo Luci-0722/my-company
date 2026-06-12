@@ -223,6 +223,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
     ],
   },
   'style-02': {
+    coffee: [
+      'style-02-coffee-01',
+      'style-02-coffee-02',
+      'style-02-coffee-03',
+      'style-02-coffee-04',
+    ],
     sleeping: [
       'style-02-sleeping-01',
       'style-02-sleeping-02',

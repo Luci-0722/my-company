@@ -63,6 +63,14 @@ if (style01CoffeeFrames.join(',') !== 'workstation-style-01-coffee-01,workstatio
   throw new Error(`style-01 喝咖啡应播放自己的坐姿多帧: ${style01CoffeeFrames.join(',')}`);
 }
 
+const style02CoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeDatum,
+  agent: { ...coffeeDatum.agent, appearance: 'style-02' },
+}, 0);
+if (style02CoffeeFrames.join(',') !== 'workstation-style-02-coffee-01,workstation-style-02-coffee-02,workstation-style-02-coffee-03,workstation-style-02-coffee-04') {
+  throw new Error(`style-02 喝咖啡应播放自己的坐姿多帧: ${style02CoffeeFrames.join(',')}`);
+}
+
 const fallbackCoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeDatum,
   agent: { ...coffeeDatum.agent, appearance: 'style-04' },
