@@ -112,6 +112,15 @@ if (style05SleepingFrames.length < 2 || style05SleepingFrames.some((key) => !key
   throw new Error('style-05 打瞌睡工位动画必须使用该角色自己的多帧状态图');
 }
 
+const style06SleepingFrames = workstationAnimationFrameKeys({
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, appearance: 'style-06' },
+  mood: '打瞌睡',
+}, 0);
+if (style06SleepingFrames.length < 2 || style06SleepingFrames.some((key) => !key.startsWith('workstation-style-06-'))) {
+  throw new Error('style-06 打瞌睡工位动画必须使用该角色自己的多帧状态图');
+}
+
 const assistantDatum = {
   ...loafingDatum,
   agent: { ...loafingDatum.agent, id: 'assistant-1', type: 'executive_assistant', role: 'executive_assistant', appearance: 'style-04' },
