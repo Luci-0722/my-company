@@ -277,6 +277,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-05-coffee-03',
       'style-05-coffee-04',
     ],
+    daze: [
+      'style-05-daze-01',
+      'style-05-daze-02',
+      'style-05-daze-03',
+      'style-05-daze-04',
+    ],
     sleeping: [
       'style-05-sleeping-01',
       'style-05-sleeping-02',
@@ -290,6 +296,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-06-coffee-02',
       'style-06-coffee-03',
       'style-06-coffee-04',
+    ],
+    daze: [
+      'style-06-daze-01',
+      'style-06-daze-02',
+      'style-06-daze-03',
+      'style-06-daze-04',
     ],
     sleeping: [
       'style-06-sleeping-01',
@@ -305,6 +317,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-07-coffee-03',
       'style-07-coffee-04',
     ],
+    daze: [
+      'style-07-daze-01',
+      'style-07-daze-02',
+      'style-07-daze-03',
+      'style-07-daze-04',
+    ],
     sleeping: [
       'style-07-sleeping-01',
       'style-07-sleeping-02',
@@ -318,6 +336,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-08-coffee-02',
       'style-08-coffee-03',
       'style-08-coffee-04',
+    ],
+    daze: [
+      'style-08-daze-01',
+      'style-08-daze-02',
+      'style-08-daze-03',
+      'style-08-daze-04',
     ],
     sleeping: [
       'style-08-sleeping-01',

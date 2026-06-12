@@ -322,6 +322,34 @@ const fallbackDazeFrames = workstationAnimationFrameKeys({
 if (fallbackDazeFrames.join(',') !== 'workstation-style-02-idle') {
   throw new Error(`缺少发呆状态图时只能回落到该角色自己的 idle 图: ${fallbackDazeFrames.join(',')}`);
 }
+const style05DazeFrames = workstationAnimationFrameKeys({
+  ...dazeSeatedDatum,
+  agent: { ...dazeSeatedDatum.agent, appearance: 'style-05' },
+}, 0);
+if (style05DazeFrames.join(',') !== 'workstation-style-05-daze-01,workstation-style-05-daze-02,workstation-style-05-daze-03,workstation-style-05-daze-04') {
+  throw new Error(`style-05 思考中员工应播放自己的坐姿发呆多帧: ${style05DazeFrames.join(',')}`);
+}
+const style06DazeFrames = workstationAnimationFrameKeys({
+  ...dazeSeatedDatum,
+  agent: { ...dazeSeatedDatum.agent, appearance: 'style-06' },
+}, 0);
+if (style06DazeFrames.join(',') !== 'workstation-style-06-daze-01,workstation-style-06-daze-02,workstation-style-06-daze-03,workstation-style-06-daze-04') {
+  throw new Error(`style-06 思考中员工应播放自己的坐姿发呆多帧: ${style06DazeFrames.join(',')}`);
+}
+const style07DazeFrames = workstationAnimationFrameKeys({
+  ...dazeSeatedDatum,
+  agent: { ...dazeSeatedDatum.agent, appearance: 'style-07' },
+}, 0);
+if (style07DazeFrames.join(',') !== 'workstation-style-07-daze-01,workstation-style-07-daze-02,workstation-style-07-daze-03,workstation-style-07-daze-04') {
+  throw new Error(`style-07 思考中员工应播放自己的坐姿发呆多帧: ${style07DazeFrames.join(',')}`);
+}
+const style08DazeFrames = workstationAnimationFrameKeys({
+  ...dazeSeatedDatum,
+  agent: { ...dazeSeatedDatum.agent, appearance: 'style-08' },
+}, 0);
+if (style08DazeFrames.join(',') !== 'workstation-style-08-daze-01,workstation-style-08-daze-02,workstation-style-08-daze-03,workstation-style-08-daze-04') {
+  throw new Error(`style-08 思考中员工应播放自己的坐姿发呆多帧: ${style08DazeFrames.join(',')}`);
+}
 
 const dataWithUserBubble = buildAgentData(
   [
