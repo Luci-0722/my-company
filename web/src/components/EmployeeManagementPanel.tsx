@@ -159,6 +159,7 @@ export function EmployeeManagementPanel({
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedDirectoryGroupId, setSelectedDirectoryGroupId] = useState('');
+  const [expandedDirectoryProjects, setExpandedDirectoryProjects] = useState<Set<string>>(() => new Set());
   const [expandedDirectoryTeams, setExpandedDirectoryTeams] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
@@ -329,6 +330,11 @@ export function EmployeeManagementPanel({
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
+    setExpandedDirectoryProjects((current) => {
+      const next = new Set(current);
+      employeeDirectoryProjects.forEach((project) => next.add(project.key));
+      return next;
+    });
     setExpandedDirectoryTeams((current) => {
       const next = new Set(current);
       employeeDirectoryProjects.forEach((project) => {
@@ -341,7 +347,14 @@ export function EmployeeManagementPanel({
   useEffect(() => {
     const selected = employees.find((employee) => employee.id === selectedEmployeeId);
     if (!selected || employeePinnedInDirectory(selected)) return;
+    const projectKey = employeeDirectoryProjectKey(selected);
     const key = employeeDirectoryTeamKey(selected);
+    setExpandedDirectoryProjects((current) => {
+      if (current.has(projectKey)) return current;
+      const next = new Set(current);
+      next.add(projectKey);
+      return next;
+    });
     setExpandedDirectoryTeams((current) => {
       if (current.has(key)) return current;
       const next = new Set(current);
@@ -349,6 +362,18 @@ export function EmployeeManagementPanel({
       return next;
     });
   }, [employees, selectedEmployeeId]);
+
+  function toggleDirectoryProject(projectKey: string) {
+    setExpandedDirectoryProjects((current) => {
+      const next = new Set(current);
+      if (next.has(projectKey)) {
+        next.delete(projectKey);
+      } else {
+        next.add(projectKey);
+      }
+      return next;
+    });
+  }
 
   function toggleDirectoryTeam(teamKey: string) {
     setExpandedDirectoryTeams((current) => {
@@ -794,14 +819,24 @@ export function EmployeeManagementPanel({
               )}
               {employeeDirectoryProjects.map((project) => {
                 const projectNoticeCount = noticeCountForDirectoryProject(project);
+                const projectExpanded = expandedDirectoryProjects.has(project.key);
+                const projectEmployeeCount = project.teams.reduce((total, team) => total + team.employees.length, 0);
                 return (
                   <section className="employee-directory-project" key={project.key} aria-label={`${project.label}项目成员`}>
-                    <div className="employee-directory-project-header">
-                      <strong>{project.label}</strong>
-                      <span>{project.detail}</span>
+                    <div className="employee-directory-project-row">
+                      <button
+                        type="button"
+                        className="employee-directory-project-toggle"
+                        onClick={() => toggleDirectoryProject(project.key)}
+                        aria-expanded={projectExpanded}
+                      >
+                        <span className="employee-directory-project-icon" aria-hidden="true" />
+                        <strong>{project.label}</strong>
+                        <span>{project.teams.length} 个团队 · {projectEmployeeCount} 人</span>
+                      </button>
                       <NoticeBadge count={projectNoticeCount} />
                     </div>
-                    {project.teams.map((group) => {
+                    {projectExpanded && project.teams.map((group) => {
                       const expanded = expandedDirectoryTeams.has(group.key);
                       const groupNoticeCount = noticeCountForDirectoryTeam(group);
                       return (

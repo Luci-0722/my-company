@@ -191,10 +191,10 @@
 .employee-directory-list {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: 4px;
   min-height: 0;
   overflow: auto;
-  padding: 10px;
+  padding: 8px;
 }
 
 .employee-directory-pinned,
@@ -208,36 +208,90 @@
 
 .employee-directory-pinned {
   border-bottom: 3px solid #caa96f;
-  padding-bottom: 9px;
+  gap: 4px;
+  padding-bottom: 8px;
 }
 
 .employee-directory-project {
-  border-top: 2px solid #d5b786;
-  padding-top: 8px;
+  gap: 3px;
+  padding-top: 4px;
 }
 
-.employee-directory-project-header {
+.employee-directory-project-row {
+  position: relative;
+  min-width: 0;
+}
+
+.employee-directory-project-toggle {
   position: relative;
   display: grid;
-  gap: 2px;
-  min-width: 0;
-  color: var(--pixel-ink);
-  padding: 0 28px 2px 0;
+  grid-template-columns: 14px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: #5d4e3a;
+  cursor: pointer;
+  padding: 4px 3px;
+  text-align: left;
 }
 
-.employee-directory-project-header strong,
-.employee-directory-project-header span {
+.employee-directory-project-toggle::before {
+  content: "▸";
+  justify-self: center;
+  color: #7e6549;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.employee-directory-project-toggle[aria-expanded="true"]::before {
+  content: "▾";
+}
+
+.employee-directory-project-toggle:hover,
+.employee-directory-project-toggle:focus-visible {
+  color: var(--pixel-ink);
+  outline: 0;
+}
+
+.employee-directory-project-icon {
+  position: relative;
+  width: 17px;
+  height: 13px;
+  border: 2px solid #8d7c98;
+  border-radius: 3px;
+  background: #fff7df;
+}
+
+.employee-directory-project-icon::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 1px;
+  width: 8px;
+  height: 5px;
+  border: 2px solid #8d7c98;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: #fff7df;
+}
+
+.employee-directory-project-toggle strong,
+.employee-directory-project-toggle span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.employee-directory-project-header strong {
+.employee-directory-project-toggle strong {
   font-size: 13px;
   font-weight: 950;
 }
 
-.employee-directory-project-header span {
+.employee-directory-project-toggle span {
+  justify-self: end;
   color: #7e6549;
   font-size: 10px;
   font-weight: 800;
@@ -246,21 +300,22 @@
 .employee-directory-toggle {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 30px;
+  min-height: 32px;
   border: 0;
   background: transparent;
   color: #5d4e3a;
   cursor: pointer;
-  padding: 2px 0;
+  padding: 3px 3px 3px 24px;
   text-align: left;
 }
 
 .employee-directory-toggle::before {
   content: "▸";
+  justify-self: center;
   color: #7e6549;
   font-size: 12px;
   font-weight: 950;
@@ -277,15 +332,21 @@
 }
 
 .employee-directory-toggle strong {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 950;
 }
 
 .employee-directory-toggle span {
   justify-self: end;
   color: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 900;
+}
+
+.employee-directory-group-members {
+  border-left: 2px solid #d5b786;
+  margin-left: 30px;
+  padding-left: 8px;
 }
 
 .employee-directory-person {
@@ -304,6 +365,31 @@
   cursor: pointer;
   padding: 6px;
   text-align: left;
+}
+
+.employee-directory-group-members .employee-directory-person {
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 2px 7px;
+  min-height: 42px;
+  padding: 4px;
+}
+
+.employee-directory-group-members .employee-directory-avatar {
+  width: 26px;
+  height: 34px;
+}
+
+.employee-directory-group-members .team-group-avatar {
+  transform: scale(0.72);
+  transform-origin: center;
+}
+
+.employee-directory-group-members .employee-directory-person strong {
+  font-size: 12px;
+}
+
+.employee-directory-group-members .employee-directory-person span {
+  font-size: 10px;
 }
 
 .employee-directory-person:hover,
@@ -353,7 +439,7 @@
 }
 
 .employee-directory-toggle .notice-badge,
-.employee-directory-project-header .notice-badge,
+.employee-directory-project-row .notice-badge,
 .employee-directory-person .notice-badge {
   position: absolute;
   top: -7px;
