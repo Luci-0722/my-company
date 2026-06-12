@@ -208,6 +208,14 @@ export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<WorkstationState, string[]>>>> = {
+  'style-01': {
+    sleeping: [
+      'style-01-sleeping-01',
+      'style-01-sleeping-02',
+      'style-01-sleeping-03',
+      'style-01-sleeping-04',
+    ],
+  },
   'style-02': {
     sleeping: [
       'style-02-sleeping-01',
