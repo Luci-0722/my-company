@@ -212,6 +212,13 @@ const sleepyStyle04Frames = workstationAnimationFrameKeys({
 if (sleepyStyle04Frames.join(',') !== 'workstation-style-04-sleeping-01,workstation-style-04-sleeping-02,workstation-style-04-sleeping-03,workstation-style-04-sleeping-04') {
   throw new Error(`style-04 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle04Frames.join(',')}`);
 }
+const sleepyStyle05Frames = workstationAnimationFrameKeys({
+  ...sleepySeatedDatum,
+  agent: { ...sleepySeatedDatum.agent, appearance: 'style-05' },
+}, 0);
+if (sleepyStyle05Frames.join(',') !== 'workstation-style-05-sleeping-01,workstation-style-05-sleeping-02,workstation-style-05-sleeping-03,workstation-style-05-sleeping-04') {
+  throw new Error(`style-05 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle05Frames.join(',')}`);
+}
 
 const dataWithUserBubble = buildAgentData(
   [
