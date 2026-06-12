@@ -493,6 +493,14 @@ export function markOfficeBubbleShown(cache: Set<string>, order: string[], agent
   return true;
 }
 
+export function markExistingOfficeBubblesShown(cache: Set<string>, order: string[], data: AgentOfficeDatum[], limit = OFFICE_BUBBLE_CACHE_LIMIT) {
+  data.forEach((datum) => {
+    const bubbleKey = datum.speechKey || bubbleTextKey(datum.speech);
+    if (!bubbleKey) return;
+    markOfficeBubbleShown(cache, order, datum.agent.id, bubbleKey, limit);
+  });
+}
+
 function recentUserMessageKeys(items: TimelineItem[], agentId: string) {
   return new Set([...items]
     .reverse()
@@ -1762,6 +1770,7 @@ export class OfficeScene extends Phaser.Scene {
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
+    markExistingOfficeBubblesShown(shownOfficeBubbleKeySet, shownOfficeBubbleKeys, this.agentData);
     this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
     this.reservedDeskSlots.clear();

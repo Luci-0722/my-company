@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -142,6 +142,31 @@ markOfficeBubbleShown(officeBubbleCache, officeBubbleOrder, 'agent-a', 'message-
 markOfficeBubbleShown(officeBubbleCache, officeBubbleOrder, 'agent-a', 'message-3:12:第三条', 2);
 if (officeBubbleCache.has(officeBubbleCacheKey('agent-a', 'message-1:12:已经说过')) || !officeBubbleCache.has(officeBubbleCacheKey('agent-a', 'message-3:12:第三条'))) {
   throw new Error('办公室气泡缓存应按上限淘汰旧 key，避免无限增长');
+}
+
+const restartedOfficeBubbleCache = new Set<string>();
+const restartedOfficeBubbleOrder: string[] = [];
+markExistingOfficeBubblesShown(restartedOfficeBubbleCache, restartedOfficeBubbleOrder, [
+  {
+    agent: { id: 'agent-a', type: '001', name: '苏晚', joinedAt: '' },
+    officeKind: 'team',
+    isUser: false,
+    status: 'idle',
+    work: '整理回复',
+    thinking: '',
+    thinkingKey: '',
+    speech: '重启前已经显示过',
+    speechKey: 'assistant-old:8:重启前已经显示过',
+    activityCount: 1,
+    tokenText: '',
+    mood: '整理桌面',
+  },
+]);
+if (shouldShowOfficeBubble(restartedOfficeBubbleCache, 'agent-a', 'assistant-old:8:重启前已经显示过')) {
+  throw new Error('前端进程重启后，历史消息初始化进场景时不应再次弹出气泡');
+}
+if (!shouldShowOfficeBubble(restartedOfficeBubbleCache, 'agent-a', 'assistant-new:5:新的回复')) {
+  throw new Error('前端进程重启后，新消息仍应允许弹出气泡');
 }
 
 const dataWithUserBubble = buildAgentData(
