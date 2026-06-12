@@ -207,6 +207,16 @@ export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'work
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
+const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<WorkstationState, string[]>>>> = {
+  'style-02': {
+    sleeping: [
+      'style-02-sleeping-01',
+      'style-02-sleeping-02',
+      'style-02-sleeping-03',
+      'style-02-sleeping-04',
+    ],
+  },
+};
 const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -215,6 +225,14 @@ export const WORKSTATION_ASSETS = {
       `${appearance}-${state}`,
       `/assets/office-sprites/workstation-${appearance}-${state}.png`,
     ])
+  ))),
+  ...Object.fromEntries(Object.values(WORKSTATION_ANIMATION_FRAMES).flatMap((states) => (
+    Object.values(states ?? {}).flatMap((frames) => (
+      frames.map((key) => [
+        key,
+        `/assets/office-sprites/workstation-${key}.png`,
+      ])
+    ))
   ))),
   'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
 } as Record<string, string>;
@@ -1048,6 +1066,10 @@ export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
 export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: number) {
   const appearance = agentAppearance(datum.agent, index);
   const state = workstationState(datum);
+  const animatedFrames = WORKSTATION_ANIMATION_FRAMES[appearance]?.[state];
+  if (animatedFrames?.length) {
+    return uniqueTextureKeys(animatedFrames.map((key) => `workstation-${key}`));
+  }
   const primaryKey = workstationAssetKey(appearance, state);
   const frames = [primaryKey];
   if (state === 'working') frames.push(workstationAssetKey(appearance, 'thinking'));

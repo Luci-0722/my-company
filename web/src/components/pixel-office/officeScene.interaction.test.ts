@@ -1,4 +1,5 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, workstationAnimationFrameKeys, workstationState } from './officeScene';
+import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
 const user = { id: 'user', x: 100, y: 100, isUser: true };
@@ -167,6 +168,28 @@ if (shouldShowOfficeBubble(restartedOfficeBubbleCache, 'agent-a', 'assistant-old
 }
 if (!shouldShowOfficeBubble(restartedOfficeBubbleCache, 'agent-a', 'assistant-new:5:新的回复')) {
   throw new Error('前端进程重启后，新消息仍应允许弹出气泡');
+}
+
+const sleepySeatedDatum: AgentOfficeDatum = {
+  agent: { id: 'agent-a', type: '001', name: '苏晚', joinedAt: '', appearance: 'style-02' },
+  officeKind: 'team',
+  isUser: false,
+  status: 'idle',
+  work: '休息一下',
+  thinking: '',
+  thinkingKey: '',
+  speech: '',
+  speechKey: '',
+  activityCount: 0,
+  tokenText: '',
+  mood: '打瞌睡',
+};
+if (workstationState(sleepySeatedDatum) !== 'sleeping') {
+  throw new Error('打瞌睡员工应切换到 sleeping 工位状态');
+}
+const sleepyFrames = workstationAnimationFrameKeys(sleepySeatedDatum, 0);
+if (sleepyFrames.join(',') !== 'workstation-style-02-sleeping-01,workstation-style-02-sleeping-02,workstation-style-02-sleeping-03,workstation-style-02-sleeping-04') {
+  throw new Error(`打瞌睡员工应播放坐姿睡觉多帧，而不是回落 idle: ${sleepyFrames.join(',')}`);
 }
 
 const dataWithUserBubble = buildAgentData(
