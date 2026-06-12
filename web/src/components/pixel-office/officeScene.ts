@@ -251,6 +251,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
     ],
   },
   'style-04': {
+    coffee: [
+      'style-04-coffee-01',
+      'style-04-coffee-02',
+      'style-04-coffee-03',
+      'style-04-coffee-04',
+    ],
     sleeping: [
       'style-04-sleeping-01',
       'style-04-sleeping-02',
@@ -259,6 +265,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
     ],
   },
   'style-05': {
+    coffee: [
+      'style-05-coffee-01',
+      'style-05-coffee-02',
+      'style-05-coffee-03',
+      'style-05-coffee-04',
+    ],
     sleeping: [
       'style-05-sleeping-01',
       'style-05-sleeping-02',
@@ -267,6 +279,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
     ],
   },
   'style-06': {
+    coffee: [
+      'style-06-coffee-01',
+      'style-06-coffee-02',
+      'style-06-coffee-03',
+      'style-06-coffee-04',
+    ],
     sleeping: [
       'style-06-sleeping-01',
       'style-06-sleeping-02',

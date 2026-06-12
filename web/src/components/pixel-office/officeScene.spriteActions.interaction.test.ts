@@ -79,11 +79,35 @@ if (style03CoffeeFrames.join(',') !== 'workstation-style-03-coffee-01,workstatio
   throw new Error(`style-03 喝咖啡应播放自己的坐姿多帧: ${style03CoffeeFrames.join(',')}`);
 }
 
-const fallbackCoffeeFrames = workstationAnimationFrameKeys({
+const style04CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeDatum,
   agent: { ...coffeeDatum.agent, appearance: 'style-04' },
 }, 0);
-if (fallbackCoffeeFrames.join(',') !== 'workstation-style-04-idle') {
+if (style04CoffeeFrames.join(',') !== 'workstation-style-04-coffee-01,workstation-style-04-coffee-02,workstation-style-04-coffee-03,workstation-style-04-coffee-04') {
+  throw new Error(`style-04 喝咖啡应播放自己的坐姿多帧: ${style04CoffeeFrames.join(',')}`);
+}
+
+const style05CoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeDatum,
+  agent: { ...coffeeDatum.agent, appearance: 'style-05' },
+}, 0);
+if (style05CoffeeFrames.join(',') !== 'workstation-style-05-coffee-01,workstation-style-05-coffee-02,workstation-style-05-coffee-03,workstation-style-05-coffee-04') {
+  throw new Error(`style-05 喝咖啡应播放自己的坐姿多帧: ${style05CoffeeFrames.join(',')}`);
+}
+
+const style06CoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeDatum,
+  agent: { ...coffeeDatum.agent, appearance: 'style-06' },
+}, 0);
+if (style06CoffeeFrames.join(',') !== 'workstation-style-06-coffee-01,workstation-style-06-coffee-02,workstation-style-06-coffee-03,workstation-style-06-coffee-04') {
+  throw new Error(`style-06 喝咖啡应播放自己的坐姿多帧: ${style06CoffeeFrames.join(',')}`);
+}
+
+const fallbackCoffeeFrames = workstationAnimationFrameKeys({
+  ...coffeeDatum,
+  agent: { ...coffeeDatum.agent, appearance: 'style-07' },
+}, 0);
+if (fallbackCoffeeFrames.join(',') !== 'workstation-style-07-idle') {
   throw new Error(`缺少 coffee 真实状态图时只能回落到该角色自己的 idle 图: ${fallbackCoffeeFrames.join(',')}`);
 }
 
