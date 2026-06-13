@@ -395,6 +395,7 @@ export const WORKSTATION_DESK_FRONT_ASSETS = Object.fromEntries(OFFICE_APPEARANC
 ])) as Record<string, string>;
 const WORKSTATION_PERSON_ASSET_KEYS = [
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-idle`),
+  ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-thinking`),
   'style-01-working',
   'style-01-sleeping',
   'style-01-sleeping-01',
