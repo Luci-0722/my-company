@@ -228,12 +228,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-01-sleeping-03',
       'style-01-sleeping-04',
     ],
-    tidying: [
-      'style-01-tidying-01',
-      'style-01-tidying-02',
-      'style-01-tidying-03',
-      'style-01-tidying-04',
-    ],
   },
   'style-02': {
     coffee: [
@@ -253,12 +247,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-02-sleeping-02',
       'style-02-sleeping-03',
       'style-02-sleeping-04',
-    ],
-    tidying: [
-      'style-02-tidying-01',
-      'style-02-tidying-02',
-      'style-02-tidying-03',
-      'style-02-tidying-04',
     ],
   },
   'style-03': {
@@ -280,12 +268,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-03-sleeping-03',
       'style-03-sleeping-04',
     ],
-    tidying: [
-      'style-03-tidying-01',
-      'style-03-tidying-02',
-      'style-03-tidying-03',
-      'style-03-tidying-04',
-    ],
   },
   'style-04': {
     coffee: [
@@ -305,12 +287,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-04-sleeping-02',
       'style-04-sleeping-03',
       'style-04-sleeping-04',
-    ],
-    tidying: [
-      'style-04-tidying-01',
-      'style-04-tidying-02',
-      'style-04-tidying-03',
-      'style-04-tidying-04',
     ],
   },
   'style-05': {
@@ -332,12 +308,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-05-sleeping-03',
       'style-05-sleeping-04',
     ],
-    tidying: [
-      'style-05-tidying-01',
-      'style-05-tidying-02',
-      'style-05-tidying-03',
-      'style-05-tidying-04',
-    ],
   },
   'style-06': {
     coffee: [
@@ -357,12 +327,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-06-sleeping-02',
       'style-06-sleeping-03',
       'style-06-sleeping-04',
-    ],
-    tidying: [
-      'style-06-tidying-01',
-      'style-06-tidying-02',
-      'style-06-tidying-03',
-      'style-06-tidying-04',
     ],
   },
   'style-07': {
@@ -384,12 +348,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-07-sleeping-03',
       'style-07-sleeping-04',
     ],
-    tidying: [
-      'style-07-tidying-01',
-      'style-07-tidying-02',
-      'style-07-tidying-03',
-      'style-07-tidying-04',
-    ],
   },
   'style-08': {
     coffee: [
@@ -409,12 +367,6 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-08-sleeping-02',
       'style-08-sleeping-03',
       'style-08-sleeping-04',
-    ],
-    tidying: [
-      'style-08-tidying-01',
-      'style-08-tidying-02',
-      'style-08-tidying-03',
-      'style-08-tidying-04',
     ],
   },
 };
