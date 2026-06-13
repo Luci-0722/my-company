@@ -24,7 +24,8 @@ func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	for _, want := range []string{
 		"只把和 query 直接相关、能回答问题的记忆写入 ## 回忆结果 和 ## 证据",
 		"相邻主题、同词不同义、同名实体的候选不能混入结论",
-		"不回答当前问题的候选可以放入 ## 不确定",
+		"无关候选不要出现在最终输出的任何部分",
+		"不要在 ## 不确定 中复述无关候选的内容、raw id 或排除理由",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing direct relevance constraint %q:\n%s", want, prompt)
