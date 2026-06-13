@@ -61,6 +61,21 @@ if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-person-style-0
   throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
 }
 
+const runningDatum = {
+  ...loafingDatum,
+  status: 'running',
+  mood: '',
+} as const;
+
+if (workstationState(runningDatum) !== 'working') {
+  throw new Error('运行中的员工应切换到 working 工位状态');
+}
+
+const style01WorkingFrames = workstationAnimationFrameKeys(runningDatum, 0);
+if (style01WorkingFrames.join(',') !== 'workstation-person-style-01-working-01,workstation-person-style-01-working-02,workstation-person-style-01-working-03,workstation-person-style-01-working-04') {
+  throw new Error(`style-01 工作中应播放自己的坐姿工作多帧: ${style01WorkingFrames.join(',')}`);
+}
+
 const coffeeDatum = {
   ...loafingDatum,
   mood: '喝咖啡',

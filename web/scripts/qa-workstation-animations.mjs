@@ -27,7 +27,7 @@ const minLaptopRimCoverage = Number.parseFloat(process.env.WORKSTATION_MIN_LAPTO
 const minLaptopRimRows = Number.parseInt(process.env.WORKSTATION_MIN_LAPTOP_RIM_ROWS || '3', 10);
 const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
 const staticPersonStates = ['idle', 'working', 'thinking', 'sleeping', 'loafing'];
-const animatedPersonStates = ['coffee', 'daze', 'sleeping', 'tidying'];
+const animatedPersonStates = ['working', 'coffee', 'daze', 'sleeping', 'tidying'];
 
 function parsePng(path) {
   const data = readFileSync(path);
@@ -346,7 +346,7 @@ function laptopTopRimCoverage(image) {
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
-    const match = file.match(/^workstation-person-(style-\d+)-(coffee|daze|sleeping|tidying)-(\d+)\.png$/);
+    const match = file.match(/^workstation-person-(style-\d+)-(working|coffee|daze|sleeping|tidying)-(\d+)\.png$/);
     if (!match) return;
     const [, style, state, frame] = match;
     const key = `${style}:${state}`;

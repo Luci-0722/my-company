@@ -191,6 +191,21 @@ const sleepyFrames = workstationAnimationFrameKeys(sleepySeatedDatum, 0);
 if (sleepyFrames.join(',') !== 'workstation-person-style-02-sleeping-01,workstation-person-style-02-sleeping-02,workstation-person-style-02-sleeping-03,workstation-person-style-02-sleeping-04') {
   throw new Error(`打瞌睡员工应播放坐姿睡觉多帧，而不是回落 idle: ${sleepyFrames.join(',')}`);
 }
+
+const runningSeatedDatum: AgentOfficeDatum = {
+  ...sleepySeatedDatum,
+  agent: { ...sleepySeatedDatum.agent, appearance: 'style-01' },
+  status: 'running',
+  mood: '',
+};
+if (workstationState(runningSeatedDatum) !== 'working') {
+  throw new Error('运行中员工应切换到 working 工位状态');
+}
+const workingFrames = workstationAnimationFrameKeys(runningSeatedDatum, 0);
+if (workingFrames.join(',') !== 'workstation-person-style-01-working-01,workstation-person-style-01-working-02,workstation-person-style-01-working-03,workstation-person-style-01-working-04') {
+  throw new Error(`运行中员工应播放坐姿工作多帧，而不是混用 thinking 静态图: ${workingFrames.join(',')}`);
+}
+
 const sleepyStyle03Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-03' },
