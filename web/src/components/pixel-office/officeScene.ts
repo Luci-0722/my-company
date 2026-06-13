@@ -485,8 +485,16 @@ const WORKSTATION_PERSON_ASSET_KEYS = [
   'style-06-daze-04',
   'style-07-working',
   'style-07-sleeping',
+  'style-07-daze-01',
+  'style-07-daze-02',
+  'style-07-daze-03',
+  'style-07-daze-04',
   'style-08-working',
   'style-08-sleeping',
+  'style-08-daze-01',
+  'style-08-daze-02',
+  'style-08-daze-03',
+  'style-08-daze-04',
 ] as const;
 export const WORKSTATION_PERSON_ASSETS = {
   empty: WORKSTATION_ASSETS.empty,
