@@ -1,0 +1,196 @@
+import { inflateSync } from 'node:zlib';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const assetDir = new URL('../public/assets/office-sprites/', import.meta.url);
+const enforce = process.argv.includes('--enforce');
+const deskStartY = Number.parseInt(process.env.WORKSTATION_DESK_START_Y || '240', 10);
+const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10);
+const maxFootprintDrift = Number.parseInt(process.env.WORKSTATION_MAX_FOOTPRINT_DRIFT || '6', 10);
+const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SIZE_DRIFT || '8', 10);
+
+function parsePng(path) {
+  const data = readFileSync(path);
+  const signature = data.subarray(0, 8).toString('hex');
+  if (signature !== '89504e470d0a1a0a') {
+    throw new Error(`${path} 不是 PNG 文件`);
+  }
+
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idat = [];
+
+  while (offset < data.length) {
+    const length = data.readUInt32BE(offset);
+    const type = data.subarray(offset + 4, offset + 8).toString('ascii');
+    const chunk = data.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === 'IHDR') {
+      width = chunk.readUInt32BE(0);
+      height = chunk.readUInt32BE(4);
+      bitDepth = chunk[8];
+      colorType = chunk[9];
+    } else if (type === 'IDAT') {
+      idat.push(chunk);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+
+  if (bitDepth !== 8 || ![2, 6].includes(colorType)) {
+    throw new Error(`${path} 使用了未支持的 PNG 格式 bitDepth=${bitDepth} colorType=${colorType}`);
+  }
+
+  const channels = colorType === 6 ? 4 : 3;
+  const bytesPerPixel = channels;
+  const stride = width * channels;
+  const raw = inflateSync(Buffer.concat(idat));
+  const pixels = new Uint8Array(width * height * 4);
+  let rawOffset = 0;
+  let previous = new Uint8Array(stride);
+
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[rawOffset];
+    rawOffset += 1;
+    const scanline = new Uint8Array(raw.subarray(rawOffset, rawOffset + stride));
+    rawOffset += stride;
+    const recon = new Uint8Array(stride);
+
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= bytesPerPixel ? recon[x - bytesPerPixel] : 0;
+      const up = previous[x] || 0;
+      const upLeft = x >= bytesPerPixel ? previous[x - bytesPerPixel] || 0 : 0;
+      let predict = 0;
+      if (filter === 1) {
+        predict = left;
+      } else if (filter === 2) {
+        predict = up;
+      } else if (filter === 3) {
+        predict = Math.floor((left + up) / 2);
+      } else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        predict = pa <= pb && pa <= pc ? left : (pb <= pc ? up : upLeft);
+      } else if (filter !== 0) {
+        throw new Error(`${path} 使用了未支持的 PNG filter=${filter}`);
+      }
+      recon[x] = (scanline[x] + predict) & 255;
+    }
+
+    for (let x = 0; x < width; x += 1) {
+      const src = x * channels;
+      const dst = (y * width + x) * 4;
+      pixels[dst] = recon[src];
+      pixels[dst + 1] = recon[src + 1];
+      pixels[dst + 2] = recon[src + 2];
+      pixels[dst + 3] = channels === 4 ? recon[src + 3] : 255;
+    }
+    previous = recon;
+  }
+
+  return { width, height, pixels };
+}
+
+function alphaBBox(image, startY = 0) {
+  let left = image.width;
+  let top = image.height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = startY; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const alpha = image.pixels[(y * image.width + x) * 4 + 3];
+      if (alpha === 0) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x + 1);
+      bottom = Math.max(bottom, y + 1);
+    }
+  }
+  if (right < 0) return null;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function bboxDrift(a, b) {
+  if (!a || !b) return Number.POSITIVE_INFINITY;
+  return Math.max(
+    Math.abs(a.left - b.left),
+    Math.abs(a.top - b.top),
+    Math.abs(a.right - b.right),
+    Math.abs(a.bottom - b.bottom),
+  );
+}
+
+function margin(image, bbox) {
+  if (!bbox) return 0;
+  return Math.min(bbox.left, bbox.top, image.width - bbox.right, image.height - bbox.bottom);
+}
+
+function groupFrames(files) {
+  const groups = new Map();
+  files.forEach((file) => {
+    const match = file.match(/^workstation-(style-\d+)-(coffee|daze|sleeping)-(\d+)\.png$/);
+    if (!match) return;
+    const [, style, state, frame] = match;
+    const key = `${style}:${state}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ file, frame: Number.parseInt(frame, 10) });
+  });
+  return [...groups.entries()].map(([key, value]) => [key, value.sort((a, b) => a.frame - b.frame)]);
+}
+
+const files = readdirSync(assetDir).sort();
+const groups = groupFrames(files);
+const failures = [];
+
+groups.forEach(([key, frameFiles]) => {
+  const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir.pathname, file)) }));
+  const sizes = new Set(frames.map(({ image }) => `${image.width}x${image.height}`));
+  const bboxes = frames.map(({ image }) => alphaBBox(image));
+  const footprints = frames.map(({ image }) => alphaBBox(image, deskStartY));
+  const baseBBox = bboxes[0];
+  const baseFootprint = footprints[0];
+  const minMargin = Math.min(...frames.map(({ image }, index) => margin(image, bboxes[index])));
+  const visualSizeDrift = Math.max(...bboxes.map((bbox) => (
+    !bbox || !baseBBox
+      ? Number.POSITIVE_INFINITY
+      : Math.max(Math.abs(bbox.width - baseBBox.width), Math.abs(bbox.height - baseBBox.height))
+  )));
+  const footprintDrift = Math.max(...footprints.map((bbox) => bboxDrift(baseFootprint, bbox)));
+  const problems = [];
+
+  if (frames.length !== 4) problems.push(`帧数=${frames.length}`);
+  if (sizes.size !== 1) problems.push(`画布尺寸不一致=${[...sizes].join(',')}`);
+  if (minMargin < marginMin) problems.push(`透明安全边距 ${minMargin}px < ${marginMin}px`);
+  if (visualSizeDrift > maxVisualSizeDrift) problems.push(`主体尺寸漂移 ${visualSizeDrift}px > ${maxVisualSizeDrift}px`);
+  if (footprintDrift > maxFootprintDrift) problems.push(`桌体/下半区边界漂移 ${footprintDrift}px > ${maxFootprintDrift}px`);
+
+  const status = problems.length ? 'FAIL' : 'OK';
+  console.log([
+    status.padEnd(4),
+    key.padEnd(18),
+    `frames=${frames.length}`,
+    `size=${[...sizes].join(',')}`,
+    `margin=${minMargin}px`,
+    `visualDrift=${visualSizeDrift}px`,
+    `deskFootprintDrift=${footprintDrift}px`,
+  ].join('  '));
+
+  if (problems.length) {
+    failures.push(`${key}: ${problems.join('；')}`);
+  }
+});
+
+console.log(`\n检查 ${groups.length} 组工位动画。`);
+if (failures.length) {
+  console.log(`发现 ${failures.length} 组需要治理：`);
+  failures.forEach((item) => console.log(`- ${item}`));
+}
+
+if (enforce && failures.length) {
+  process.exitCode = 1;
+}
