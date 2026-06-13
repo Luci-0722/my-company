@@ -100,7 +100,7 @@ func (a RuntimeBackedMemoryAgent) RecallMemory(ctx context.Context, request memo
 func memoryRecallToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
 	store, _ := rawStore.(rawMemoryMessageStore)
 	return tools.NewStaticRegistry(
-		tools.ReadTool{},
+		memoryReadTool{},
 		tools.GrepTool{},
 		memory.MemorySearchTool{Scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceMarkdown)},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
@@ -131,6 +131,10 @@ func markdownMemoryRecallPrompt() string {
 		"search_memory 返回的是候选线索，不能直接当结论；你必须区分 category、status、raw_refs，涉及事实时 read 关键页面并核查 raw evidence。",
 		"只把和 query 直接相关、能回答问题的记忆写入 ## 回忆结果 和 ## 证据。",
 		"相邻主题、同词不同义、同名实体的候选不能混入结论；例如问水果偏好时，橙色界面偏好不是答案。",
+		"说明不相关或不要混淆的 raw 证据不是答案证据，只能用于内部排除。",
+		"跨类别澄清只用于内部判断，不进入最终 Markdown。",
+		"即使这类 raw 同时提到答案词，也不能列入 ## 证据。",
+		"例如问水果偏好时，说明界面按钮颜色与水果无关的 raw 不能作为水果偏好的证据。",
 		"无关候选不要出现在最终输出的任何部分，即使它们被 search_memory 命中也要直接忽略。",
 		"不要在 ## 不确定 中复述无关候选的内容、raw id 或排除理由。",
 		"## 不确定 只用于说明回答当前 query 所必需但缺失或无法核验的证据。",
@@ -139,6 +143,8 @@ func markdownMemoryRecallPrompt() string {
 		"message_id 必须逐字复制，不能把连字符改成下划线，不能改大小写，不能省略前缀。",
 		"## 证据 必须逐条列出 `[[raw:<message_id原文>]]`，不能只写 message_id 普通文本。",
 		"## 证据 只列能正向支持答案的 raw 证据。",
+		"如果相关页面已经包含能正向支持答案的 `[[raw:<message_id原文>]]`，最终 ## 证据 必须保留这些 wiki raw 链接。",
+		"不能改写成没有 `[[raw:...]]` 的自然语言证据。",
 		"不要列出用于排除、反驳或声明无关的 raw 证据。",
 		"如果无法核验证据，必须写入 ## 不确定，并说明缺少哪类证据。",
 		"返回必须是简短 Markdown，并包含以下小标题：",

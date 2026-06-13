@@ -24,9 +24,16 @@ func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	for _, want := range []string{
 		"只把和 query 直接相关、能回答问题的记忆写入 ## 回忆结果 和 ## 证据",
 		"相邻主题、同词不同义、同名实体的候选不能混入结论",
+		"说明不相关或不要混淆的 raw 证据不是答案证据",
+		"跨类别澄清只用于内部判断，不进入最终 Markdown",
+		"即使这类 raw 同时提到答案词，也不能列入 ## 证据",
+		"例如问水果偏好时，说明界面按钮颜色与水果无关的 raw 不能作为水果偏好的证据",
 		"无关候选不要出现在最终输出的任何部分",
 		"不要在 ## 不确定 中复述无关候选的内容、raw id 或排除理由",
 		"## 证据 只列能正向支持答案的 raw 证据",
+		"如果相关页面已经包含能正向支持答案的 `[[raw:",
+		"最终 ## 证据 必须保留这些 wiki raw 链接",
+		"不能改写成没有 `[[raw:...]]` 的自然语言证据",
 		"不要列出用于排除、反驳或声明无关的 raw 证据",
 	} {
 		if !strings.Contains(prompt, want) {

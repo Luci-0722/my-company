@@ -87,6 +87,33 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 	}
 }
 
+func TestMemoryReadToolTreatsMissingMemoryFileAsRecoverable(t *testing.T) {
+	registry := memoryAgentToolRegistry(nil, "conv-read", "agent-read")
+	tool, ok := registry.Get("read")
+	if !ok {
+		t.Fatal("memory agent registry missing read tool")
+	}
+	result, err := tool.Execute(context.Background(), tools.Execution{
+		WorkspacePath: t.TempDir(),
+		Call: domain.ToolCall{
+			ID:        "call-read-missing",
+			Name:      "read",
+			Arguments: map[string]any{"file_path": "memory/facts/user-preferences.md"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("missing memory file should be recoverable, got error result: %s", result.Content)
+	}
+	for _, want := range []string{"文件不存在", "可以直接 write 新建", "memory/facts/user-preferences.md"} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("recoverable read output missing %q:\n%s", want, result.Content)
+		}
+	}
+}
+
 func TestSearchRawMessagesToolSearchesEmployeeScope(t *testing.T) {
 	ctx := context.Background()
 	rawStore := store.NewMemoryStore()

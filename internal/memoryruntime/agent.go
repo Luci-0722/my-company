@@ -3,7 +3,10 @@ package memoryruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -115,12 +118,34 @@ type rawMemoryMessageStore interface {
 func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
 	store, _ := rawStore.(rawMemoryMessageStore)
 	return tools.NewStaticRegistry(
-		tools.ReadTool{},
+		memoryReadTool{},
 		tools.WriteTool{},
 		tools.EditTool{},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
 		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
+}
+
+type memoryReadTool struct{}
+
+func (memoryReadTool) Spec() tools.Spec {
+	return tools.ReadTool{}.Spec()
+}
+
+func (memoryReadTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	result, err := tools.ReadTool{}.Execute(ctx, exec)
+	if err == nil {
+		return result, nil
+	}
+	filePath := strings.TrimSpace(fmt.Sprint(exec.Call.Arguments["file_path"]))
+	if strings.HasPrefix(filepath.ToSlash(filePath), "memory/") && errors.Is(err, os.ErrNotExist) {
+		return domain.ToolResult{
+			ToolCallID: exec.Call.ID,
+			Name:       exec.Call.Name,
+			Content:    fmt.Sprintf("文件不存在：%s\n如果这是要新建的记忆页，可以直接 write 新建；如果只是想找已有页面，请先 read memory/index.md 或相关具体页面。", filePath),
+		}, nil
+	}
+	return domain.ToolResult{}, err
 }
 
 func memoryRuntimeSearchScorer(rawStore any, conversationID domain.ID, agentID string, sourceType string) memory.MemorySearchScorer {
@@ -520,13 +545,19 @@ func markdownMemoryAgentPrompt() string {
 		"- 下层证据不能被上层总结替代。",
 		"- 如果新信息反驳旧记忆，不要直接删除旧记忆；先标记 superseded/conflicted，并写明新证据。",
 		"- 如果多条记忆属于同一范围，创建或更新更高层 topic。",
+		"- 如果输入明确说明两条记忆互相无关或不能混淆，必须拆到不同事实页或不同语义小节，不要为了共享词面把它们合并。",
+		"- 回答类别页面的 raw 证据只能放正向支持该类别事实的 message_id；不要把无关类别的 raw 证据写进回答类别的证据块。",
+		"- 跨类别澄清可以写成 topic 弱链接或不确定线索，但不能污染任一事实页的正向证据链。",
 		"- 如果记忆长期无用或低重要性，先标记 dormant/archive，不要物理删除。",
 		"- active fact 必须写 raw 证据链接；没有 raw 证据只能保持 candidate 或写成不确定线索。",
+		"- active fact 或 active skill 的页面正文必须直接包含对应 raw 证据链接；不能只把 raw 证据写在 memory/current.md、index、topic 或最终返回摘要里。",
 		"- raw 证据链接格式是 `[[raw:<message_id原文>]]`。message_id 必须逐字复制，来源只能是输入或 read_raw_messages 结果，例如 `message_id=msg-real-pref` 只能写成 `[[raw:msg-real-pref]]`。",
 		"- 禁止改写 message_id：不能把连字符改成下划线，不能改大小写，不能省略前缀，不能自造新的 raw id。",
 		"- active skill 必须链接来源 fact 或 episode，并且 `## 操作规则` 必须是可执行步骤。",
 		"- conflicted 记忆必须写 `## 冲突` 说明；superseded 记忆必须写 `## 取代` 说明。",
 		"- current.md 必须保留 `## 当前任务`、`## 已确定`、`## 待确认`、`## 短期工作痕迹`、`## 回忆线索`。",
+		"- 当输入直接产生新的 active fact 或 active skill 后，必须同步更新 memory/current.md，把最新事实的短摘要放进 `## 已确定` 或 `## 回忆线索`。",
+		"- current.md 不必展开完整证据，但必须保留足够短线索，让主 Agent 能从当前头脑继续回忆到对应记忆页。",
 		"- 每次修改必须保持 Markdown 可读、结构清晰、标题稳定。",
 		"- 不要为了整洁而丢失重要证据链。",
 		"",

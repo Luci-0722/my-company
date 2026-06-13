@@ -50,6 +50,44 @@ func TestMarkdownMemoryAgentPromptHasShortInputQuickPath(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryAgentPromptSeparatesExplicitlyUnrelatedCategories(t *testing.T) {
+	prompt := markdownMemoryAgentPrompt()
+	for _, want := range []string{
+		"如果输入明确说明两条记忆互相无关或不能混淆",
+		"必须拆到不同事实页或不同语义小节",
+		"不要把无关类别的 raw 证据写进回答类别的证据块",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Agent prompt 缺少跨类别隔离约束 %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryAgentPromptKeepsCurrentMindSynced(t *testing.T) {
+	prompt := markdownMemoryAgentPrompt()
+	for _, want := range []string{
+		"当输入直接产生新的 active fact 或 active skill 后，必须同步更新 memory/current.md",
+		"把最新事实的短摘要放进 `## 已确定` 或 `## 回忆线索`",
+		"current.md 不必展开完整证据",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Agent prompt 缺少 current 同步约束 %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryAgentPromptRequiresRawRefsOnActivePages(t *testing.T) {
+	prompt := markdownMemoryAgentPrompt()
+	for _, want := range []string{
+		"active fact 或 active skill 的页面正文必须直接包含对应 raw 证据链接",
+		"不能只把 raw 证据写在 memory/current.md、index、topic 或最终返回摘要里",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Agent prompt 缺少 active 页面 raw 证据约束 %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestRenderMemoryAgentInputIncludesMessageCount(t *testing.T) {
 	got := renderMemoryAgentInput(memory.OrganizeRequest{
 		Conversation: domain.Conversation{ID: "conv-test"},
