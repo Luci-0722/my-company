@@ -208,7 +208,7 @@ export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'work
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
-const WORKSTATION_ANIMATED_PERSON_STATES: WorkstationState[] = ['working', 'coffee', 'daze', 'sleeping', 'tidying'];
+const WORKSTATION_ANIMATED_PERSON_STATES: WorkstationState[] = ['working', 'loafing', 'coffee', 'daze', 'sleeping', 'tidying'];
 const WORKSTATION_PERSON_ANIMATION_FRAMES = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
   appearance,
   Object.fromEntries(WORKSTATION_ANIMATED_PERSON_STATES.map((state) => [

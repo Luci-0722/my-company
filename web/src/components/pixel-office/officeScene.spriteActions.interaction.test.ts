@@ -41,6 +41,11 @@ if (workstationImageKey(loafingDatum, 0) !== 'workstation-person-style-01-loafin
   throw new Error('已入库的摸鱼状态图应按 appearance + state 精确选择');
 }
 
+const style01LoafingFrames = workstationAnimationFrameKeys(loafingDatum, 0);
+if (style01LoafingFrames.join(',') !== 'workstation-person-style-01-loafing-01,workstation-person-style-01-loafing-02,workstation-person-style-01-loafing-03,workstation-person-style-01-loafing-04') {
+  throw new Error(`style-01 听音乐应播放自己的坐姿摸鱼多帧: ${style01LoafingFrames.join(',')}`);
+}
+
 if (workstationDeskFrontImageKey(loafingDatum, 0) !== 'workstation-desk-front-style-01') {
   throw new Error(`普通员工坐姿应使用固定桌子前景层: ${workstationDeskFrontImageKey(loafingDatum, 0)}`);
 }
@@ -57,8 +62,9 @@ const fallbackLoafingDatum = {
   agent: { ...loafingDatum.agent, id: 'agent-b', appearance: 'style-04' },
 };
 
-if (workstationImageKey(fallbackLoafingDatum, 0) !== 'workstation-person-style-04-idle') {
-  throw new Error('缺少真实摸鱼状态图时只能回落到该角色自己的 idle 图');
+const style04LoafingFrames = workstationAnimationFrameKeys(fallbackLoafingDatum, 0);
+if (style04LoafingFrames.join(',') !== 'workstation-person-style-04-loafing-01,workstation-person-style-04-loafing-02,workstation-person-style-04-loafing-03,workstation-person-style-04-loafing-04') {
+  throw new Error(`style-04 听音乐应播放自己的坐姿摸鱼多帧: ${style04LoafingFrames.join(',')}`);
 }
 
 const runningDatum = {

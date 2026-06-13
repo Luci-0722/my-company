@@ -192,6 +192,19 @@ if (sleepyFrames.join(',') !== 'workstation-person-style-02-sleeping-01,workstat
   throw new Error(`打瞌睡员工应播放坐姿睡觉多帧，而不是回落 idle: ${sleepyFrames.join(',')}`);
 }
 
+const loafingSeatedDatum: AgentOfficeDatum = {
+  ...sleepySeatedDatum,
+  agent: { ...sleepySeatedDatum.agent, appearance: 'style-02' },
+  mood: '听音乐',
+};
+if (workstationState(loafingSeatedDatum) !== 'loafing') {
+  throw new Error('听音乐员工应切换到 loafing 工位状态');
+}
+const loafingFrames = workstationAnimationFrameKeys(loafingSeatedDatum, 0);
+if (loafingFrames.join(',') !== 'workstation-person-style-02-loafing-01,workstation-person-style-02-loafing-02,workstation-person-style-02-loafing-03,workstation-person-style-02-loafing-04') {
+  throw new Error(`听音乐员工应播放坐姿摸鱼多帧，而不是静态 idle: ${loafingFrames.join(',')}`);
+}
+
 const runningSeatedDatum: AgentOfficeDatum = {
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-01' },

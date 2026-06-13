@@ -25,9 +25,10 @@ const maxChairBackLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_CHAIR
 const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
 const minLaptopRimCoverage = Number.parseFloat(process.env.WORKSTATION_MIN_LAPTOP_RIM_COVERAGE || '0.995');
 const minLaptopRimRows = Number.parseInt(process.env.WORKSTATION_MIN_LAPTOP_RIM_ROWS || '3', 10);
+const minLaptopRimRunWidth = Number.parseInt(process.env.WORKSTATION_MIN_LAPTOP_RIM_RUN_WIDTH || '95', 10);
 const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
 const staticPersonStates = ['idle', 'working', 'thinking', 'sleeping', 'loafing'];
-const animatedPersonStates = ['working', 'coffee', 'daze', 'sleeping', 'tidying'];
+const animatedPersonStates = ['working', 'loafing', 'coffee', 'daze', 'sleeping', 'tidying'];
 
 function parsePng(path) {
   const data = readFileSync(path);
@@ -320,33 +321,30 @@ function laptopTopRimCoverage(image) {
   const candidates = [];
   for (let y = 245; y < 315; y += 1) {
     const pixels = [];
-    for (let x = 145; x < 330; x += 1) {
-      if (isLaptopBodyPixel(image, x, y)) pixels.push(x);
+    for (let x = 110; x < 390; x += 1) {
+      if (isDarkRimPixel(image, x, y)) pixels.push(x);
     }
     const run = longestRun(pixels);
-    if (run && run.length >= 85) candidates.push({ y, run });
+    if (run && run.length >= minLaptopRimRunWidth) candidates.push({ y, run });
   }
   if (!candidates.length) return null;
 
-  const { y, run } = candidates[0];
-  let bestCoverage = 0;
+  const best = candidates.reduce((winner, item) => (item.run.length > winner.run.length ? item : winner), candidates[0]);
+  const { y, run } = best;
+  const covered = new Set(candidates
+    .filter((item) => item.run.length >= minLaptopRimRunWidth)
+    .map((item) => item.y));
   let coveredRows = 0;
-  for (let rimY = y - 3; rimY <= y + 1; rimY += 1) {
-    let darkPixels = 0;
-    for (let x = run.start; x <= run.end; x += 1) {
-      if (isDarkRimPixel(image, x, rimY)) darkPixels += 1;
-    }
-    const coverage = darkPixels / run.length;
-    bestCoverage = Math.max(bestCoverage, coverage);
-    if (coverage >= 0.95) coveredRows += 1;
+  for (let rimY = y - 2; rimY <= y + 2; rimY += 1) {
+    if (covered.has(rimY)) coveredRows += 1;
   }
-  return { coverage: bestCoverage, rows: coveredRows, width: run.length, y };
+  return { coverage: Math.min(1, run.length / minLaptopRimRunWidth), rows: coveredRows, width: run.length, y };
 }
 
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
-    const match = file.match(/^workstation-person-(style-\d+)-(working|coffee|daze|sleeping|tidying)-(\d+)\.png$/);
+    const match = file.match(/^workstation-person-(style-\d+)-(working|loafing|coffee|daze|sleeping|tidying)-(\d+)\.png$/);
     if (!match) return;
     const [, style, state, frame] = match;
     const key = `${style}:${state}`;
