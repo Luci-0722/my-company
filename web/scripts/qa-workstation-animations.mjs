@@ -1,5 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 function argValue(name) {
@@ -11,9 +11,11 @@ function argValue(name) {
 const assetDir = argValue('--dir') || new URL('../public/assets/office-sprites/', import.meta.url).pathname;
 const enforce = process.argv.includes('--enforce');
 const deskStartY = Number.parseInt(process.env.WORKSTATION_DESK_START_Y || '240', 10);
+const stableDeskStartY = Number.parseInt(process.env.WORKSTATION_STABLE_DESK_START_Y || '220', 10);
 const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10);
 const maxFootprintDrift = Number.parseInt(process.env.WORKSTATION_MAX_FOOTPRINT_DRIFT || '6', 10);
 const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SIZE_DRIFT || '8', 10);
+const maxDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_CHANGED_PIXELS || '480', 10);
 
 function parsePng(path) {
   const data = readFileSync(path);
@@ -136,6 +138,22 @@ function margin(image, bbox) {
   return Math.min(bbox.left, bbox.top, image.width - bbox.right, image.height - bbox.bottom);
 }
 
+function changedPixels(a, b, startY) {
+  if (a.width !== b.width || a.height !== b.height) return Number.POSITIVE_INFINITY;
+  let changed = 0;
+  for (let y = startY; y < a.height; y += 1) {
+    for (let x = 0; x < a.width; x += 1) {
+      const offset = (y * a.width + x) * 4;
+      const delta = Math.abs(a.pixels[offset] - b.pixels[offset])
+        + Math.abs(a.pixels[offset + 1] - b.pixels[offset + 1])
+        + Math.abs(a.pixels[offset + 2] - b.pixels[offset + 2])
+        + Math.abs(a.pixels[offset + 3] - b.pixels[offset + 3]);
+      if (delta > 40) changed += 1;
+    }
+  }
+  return changed;
+}
+
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
@@ -154,12 +172,17 @@ const groups = groupFrames(files);
 const failures = [];
 
 groups.forEach(([key, frameFiles]) => {
+  const [style] = key.split(':');
   const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, file)) }));
+  const deskFrontPath = join(assetDir, `workstation-${style}-desk-front.png`);
+  const deskFront = existsSync(deskFrontPath) ? parsePng(deskFrontPath) : null;
   const sizes = new Set(frames.map(({ image }) => `${image.width}x${image.height}`));
   const bboxes = frames.map(({ image }) => alphaBBox(image));
   const footprints = frames.map(({ image }) => alphaBBox(image, deskStartY));
+  const deskFrontBBox = deskFront ? alphaBBox(deskFront) : null;
   const baseBBox = bboxes[0];
   const baseFootprint = footprints[0];
+  const baseImage = frames[0]?.image;
   const minMargin = Math.min(...frames.map(({ image }, index) => margin(image, bboxes[index])));
   const visualSizeDrift = Math.max(...bboxes.map((bbox) => (
     !bbox || !baseBBox
@@ -167,13 +190,24 @@ groups.forEach(([key, frameFiles]) => {
       : Math.max(Math.abs(bbox.width - baseBBox.width), Math.abs(bbox.height - baseBBox.height))
   )));
   const footprintDrift = Math.max(...footprints.map((bbox) => bboxDrift(baseFootprint, bbox)));
+  const deskChangedPixels = deskFront
+    ? 0
+    : Math.max(...frames.map(({ image }) => (
+      baseImage ? changedPixels(baseImage, image, stableDeskStartY) : Number.POSITIVE_INFINITY
+    )));
+  const deskFrontMargin = deskFront && deskFrontBBox ? margin(deskFront, deskFrontBBox) : 0;
   const problems = [];
 
   if (frames.length !== 4) problems.push(`帧数=${frames.length}`);
   if (sizes.size !== 1) problems.push(`画布尺寸不一致=${[...sizes].join(',')}`);
   if (minMargin < marginMin) problems.push(`透明安全边距 ${minMargin}px < ${marginMin}px`);
+  if (deskFront) {
+    if (!deskFrontBBox) problems.push('桌子前景层为空');
+    if (deskFrontMargin < marginMin) problems.push(`桌子前景层透明安全边距 ${deskFrontMargin}px < ${marginMin}px`);
+  }
   if (visualSizeDrift > maxVisualSizeDrift) problems.push(`主体尺寸漂移 ${visualSizeDrift}px > ${maxVisualSizeDrift}px`);
   if (footprintDrift > maxFootprintDrift) problems.push(`桌体/下半区边界漂移 ${footprintDrift}px > ${maxFootprintDrift}px`);
+  if (!deskFront && deskChangedPixels > maxDeskChangedPixels) problems.push(`固定桌子带变化像素 ${deskChangedPixels}px > ${maxDeskChangedPixels}px`);
 
   const status = problems.length ? 'FAIL' : 'OK';
   console.log([
@@ -184,6 +218,7 @@ groups.forEach(([key, frameFiles]) => {
     `margin=${minMargin}px`,
     `visualDrift=${visualSizeDrift}px`,
     `deskFootprintDrift=${footprintDrift}px`,
+    deskFront ? `deskLayer=front:${deskFrontMargin}px` : `deskPixels=${deskChangedPixels}px`,
   ].join('  '));
 
   if (problems.length) {

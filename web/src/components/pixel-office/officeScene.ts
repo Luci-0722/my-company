@@ -62,6 +62,7 @@ export type AgentActor = {
   datum: AgentOfficeDatum;
   deskRoot: Phaser.GameObjects.Container;
   deskSprite: Phaser.GameObjects.Image;
+  deskFrontSprite: Phaser.GameObjects.Image;
   root: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
   effectMarks: Phaser.GameObjects.Text[];
@@ -388,6 +389,10 @@ export const WORKSTATION_ASSETS = {
   ))),
   'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
 } as Record<string, string>;
+export const WORKSTATION_DESK_FRONT_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
+  appearance,
+  `/assets/office-sprites/workstation-${appearance}-desk-front.png`,
+])) as Record<string, string>;
 export const CHARACTER_ASSETS = Object.fromEntries(SCENE_CHARACTER_APPEARANCE_IDS.map((appearance) => [
   `${appearance}-standing`,
   `/assets/office-sprites/character-${appearance}-standing.png`,
@@ -1217,6 +1222,12 @@ export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
   return `workstation-${workstationAssetKey(appearance, workstationState(datum))}`;
 }
 
+export function workstationDeskFrontImageKey(datum: AgentOfficeDatum, index: number) {
+  const appearance = agentAppearance(datum.agent, index);
+  const key = workstationDeskFrontAssetKey(appearance);
+  return key ? `workstation-desk-front-${key}` : '';
+}
+
 export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: number) {
   const appearance = agentAppearance(datum.agent, index);
   const state = workstationState(datum);
@@ -1448,6 +1459,10 @@ function workstationAssetKey(appearance: string, state: WorkstationState) {
   if (WORKSTATION_ASSETS[exactKey]) return exactKey;
   const ownIdleKey = `${appearance}-idle`;
   return WORKSTATION_ASSETS[ownIdleKey] ? ownIdleKey : 'empty';
+}
+
+function workstationDeskFrontAssetKey(appearance: string) {
+  return WORKSTATION_DESK_FRONT_ASSETS[appearance] ? appearance : '';
 }
 
 function characterAssetKey(appearance: string, pose: CharacterPose) {
@@ -1916,6 +1931,9 @@ export class OfficeScene extends Phaser.Scene {
     this.load.image('office-task-board', TASK_BOARD_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-${key}`, path);
+    });
+    Object.entries(WORKSTATION_DESK_FRONT_ASSETS).forEach(([key, path]) => {
+      this.load.image(`workstation-desk-front-${key}`, path);
     });
     Object.entries(CHARACTER_ASSETS).forEach(([key, path]) => {
       this.load.image(`character-${key}`, path);
@@ -2816,6 +2834,7 @@ export class OfficeScene extends Phaser.Scene {
   private applyDeskPosture(actor: AgentActor, index: number) {
     if (actor.datum.isUser || actor.datum.officeKind === 'company') {
       actor.deskSprite.setVisible(false);
+      actor.deskFrontSprite.setVisible(false);
       actor.sprite.setVisible(true);
       const pose = this.actorCharacterPose(actor);
       this.applyActorCharacterPose(actor, pose);
@@ -2834,6 +2853,16 @@ export class OfficeScene extends Phaser.Scene {
     actor.deskSprite.setScale(deskScale);
     actor.deskSprite.y = keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
+    const deskFrontKey = keepDeskLook ? workstationDeskFrontImageKey(actor.datum, index) : '';
+    if (deskFrontKey) {
+      actor.deskFrontSprite.setTexture(deskFrontKey);
+      actor.deskFrontSprite.setOrigin(0.5, 0.68);
+      actor.deskFrontSprite.setScale(deskScale);
+      actor.deskFrontSprite.y = actor.deskSprite.y;
+      actor.deskFrontSprite.setVisible(true);
+    } else {
+      actor.deskFrontSprite.setVisible(false);
+    }
     actor.sprite.setVisible(!keepDeskLook);
     if (keepDeskLook) {
       actor.root.x = actor.deskRoot.x;
@@ -3429,6 +3458,11 @@ export class OfficeScene extends Phaser.Scene {
     deskSprite.setOrigin(0.5, 0.68);
     deskSprite.setScale(DESK_SPRITE_SCALE);
     deskRoot.add(deskSprite);
+    const deskFrontSprite = this.add.image(0, 10, 'workstation-empty');
+    deskFrontSprite.setOrigin(0.5, 0.68);
+    deskFrontSprite.setScale(DESK_SPRITE_SCALE);
+    deskFrontSprite.setVisible(false);
+    deskRoot.add(deskFrontSprite);
     this.worldRoot?.add(deskRoot);
 
     const root = this.add.container(x, y);
@@ -3578,6 +3612,7 @@ export class OfficeScene extends Phaser.Scene {
       datum,
       deskRoot,
       deskSprite,
+      deskFrontSprite,
       root,
       sprite,
       effectMarks,

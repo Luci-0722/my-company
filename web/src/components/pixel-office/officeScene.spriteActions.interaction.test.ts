@@ -7,6 +7,7 @@ import {
   characterSpriteVisual,
   officeDirectionFromVector,
   workstationAnimationFrameKeys,
+  workstationDeskFrontImageKey,
   workstationImageKey,
   workstationState,
 } from './officeScene';
@@ -38,6 +39,17 @@ if (workstationState(loafingDatum) !== 'loafing') {
 
 if (workstationImageKey(loafingDatum, 0) !== 'workstation-style-01-loafing') {
   throw new Error('已入库的摸鱼状态图应按 appearance + state 精确选择');
+}
+
+if (workstationDeskFrontImageKey(loafingDatum, 0) !== 'workstation-desk-front-style-01') {
+  throw new Error(`普通员工坐姿应使用固定桌子前景层: ${workstationDeskFrontImageKey(loafingDatum, 0)}`);
+}
+
+if (workstationDeskFrontImageKey({
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, appearance: 'style-missing' },
+}, 0) !== '') {
+  throw new Error('未知形象不应回落使用其他角色的桌子前景层');
 }
 
 const fallbackLoafingDatum = {
