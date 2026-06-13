@@ -61,6 +61,7 @@ type memoryRuntimeLiveEvalCaseResult struct {
 	Skill            memoryRuntimeRatioCounter
 	SearchMetadata   memoryRuntimeRatioCounter
 	ToolUsage        memoryRuntimeRatioCounter
+	RecallOutputs    []string
 	Notes            []string
 }
 
@@ -405,6 +406,7 @@ func runMemoryRuntimeLiveEvalCase(t *testing.T, ctx context.Context, client llm.
 			result.RecallPrecision.add(false)
 			continue
 		}
+		result.RecallOutputs = append(result.RecallOutputs, recallResult.Content)
 		for _, want := range recall.Expected {
 			result.RecallHit.add(strings.Contains(recallResult.Content, want))
 		}
@@ -548,9 +550,27 @@ func renderMemoryRuntimeLiveEvalReport(summary memoryRuntimeLiveEvalSummary) str
 		if len(result.Notes) > 0 {
 			builder.WriteString("- 备注：" + strings.Join(result.Notes, "；") + "\n")
 		}
+		for index, output := range result.RecallOutputs {
+			builder.WriteString("\n#### Recall 输出 " + fmt.Sprint(index+1) + "\n\n")
+			builder.WriteString("```markdown\n")
+			builder.WriteString(memoryRuntimeLiveEvalReportSnippet(output, 2400))
+			builder.WriteString("\n```\n")
+		}
 		builder.WriteString("\n")
 	}
 	return builder.String()
+}
+
+func memoryRuntimeLiveEvalReportSnippet(content string, maxRunes int) string {
+	content = strings.TrimSpace(content)
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(content)
+	if len(runes) <= maxRunes {
+		return content
+	}
+	return string(runes[:maxRunes]) + "\n\n...（已截断）"
 }
 
 func formatDurationPercentiles(values []time.Duration) string {

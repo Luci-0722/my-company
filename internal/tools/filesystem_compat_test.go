@@ -128,6 +128,35 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 }
 
+func TestReadToolDirectoryReturnsRecoverableListing(t *testing.T) {
+	workspace := t.TempDir()
+	writeTestFile(t, workspace, "memory/index.md", "# 索引\n")
+	writeTestFile(t, workspace, "memory/current.md", "# 当前\n")
+	writeTestFile(t, workspace, "memory/facts/user.md", "# 用户\n")
+
+	result, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath: workspace,
+		Call: domain.ToolCall{
+			ID:        "call-read-dir",
+			Name:      "read",
+			Arguments: map[string]any{"file_path": "memory"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"这是目录，不是文件",
+		"memory/current.md",
+		"memory/index.md",
+		"memory/facts/user.md",
+	} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("directory listing missing %q:\n%s", want, result.Content)
+		}
+	}
+}
+
 func TestReadToolNewEditBasicExactMatch(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "app.txt", "hello world\nhello codex\n")
@@ -138,9 +167,9 @@ func TestReadToolNewEditBasicExactMatch(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "app.txt",
-				"old_string":  "hello world",
-				"new_string":  "hi world",
+				"file_path":  "app.txt",
+				"old_string": "hello world",
+				"new_string": "hi world",
 			},
 		},
 	})
@@ -169,9 +198,9 @@ func TestEditToolTrailingWhitespaceMatch(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "test.txt",
-				"old_string":  "hello world ",
-				"new_string":  "hi world",
+				"file_path":  "test.txt",
+				"old_string": "hello world ",
+				"new_string": "hi world",
 			},
 		},
 	})
@@ -196,9 +225,9 @@ func TestEditToolIndentInsensitiveMatch(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "indent.txt",
-				"old_string":  "    print(1)",
-				"new_string":  "    print(99)",
+				"file_path":  "indent.txt",
+				"old_string": "    print(1)",
+				"new_string": "    print(99)",
 			},
 		},
 	})
@@ -262,10 +291,10 @@ func TestEditToolLineNumberExactMatch(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":    "multi.txt",
-				"old_string":   "x = 1",
-				"new_string":   "x = 99",
-				"line_number":  float64(3),
+				"file_path":   "multi.txt",
+				"old_string":  "x = 1",
+				"new_string":  "x = 99",
+				"line_number": float64(3),
 			},
 		},
 	})
@@ -294,10 +323,10 @@ func TestEditToolLineNumberMismatchError(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":    "multi.txt",
-				"old_string":   "x = 1",
-				"new_string":   "x = 99",
-				"line_number":  float64(5),
+				"file_path":   "multi.txt",
+				"old_string":  "x = 1",
+				"new_string":  "x = 99",
+				"line_number": float64(5),
 			},
 		},
 	})
@@ -322,10 +351,10 @@ func TestEditToolReplaceAll(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":    "rep.txt",
-				"old_string":   "x = 1",
-				"new_string":   "x = 99",
-				"replace_all":  true,
+				"file_path":   "rep.txt",
+				"old_string":  "x = 1",
+				"new_string":  "x = 99",
+				"replace_all": true,
 			},
 		},
 	})
@@ -354,9 +383,9 @@ func TestEditToolMultipleMatchesNoLineNumberError(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "multi.txt",
-				"old_string":  "x = 1",
-				"new_string":  "x = 99",
+				"file_path":  "multi.txt",
+				"old_string": "x = 1",
+				"new_string": "x = 99",
 			},
 		},
 	})
@@ -384,9 +413,9 @@ func TestEditToolBinaryFileRejected(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "binary.bin",
-				"old_string":  "abc",
-				"new_string":  "xyz",
+				"file_path":  "binary.bin",
+				"old_string": "abc",
+				"new_string": "xyz",
 			},
 		},
 	})
@@ -409,9 +438,9 @@ func TestEditToolFileNotFound(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "nonexist.txt",
-				"old_string":  "abc",
-				"new_string":  "xyz",
+				"file_path":  "nonexist.txt",
+				"old_string": "abc",
+				"new_string": "xyz",
 			},
 		},
 	})
@@ -432,9 +461,9 @@ func TestEditToolEmptyOldStringError(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "test.txt",
-				"old_string":  "",
-				"new_string":  "new",
+				"file_path":  "test.txt",
+				"old_string": "",
+				"new_string": "new",
 			},
 		},
 	})
@@ -458,10 +487,10 @@ func TestEditToolReplaceAllDisabledOnL3Plus(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":    "test.txt",
-				"old_string":   oldStr,
-				"new_string":   "print(99)",
-				"replace_all":  true,
+				"file_path":   "test.txt",
+				"old_string":  oldStr,
+				"new_string":  "print(99)",
+				"replace_all": true,
 			},
 		},
 	})
@@ -483,9 +512,9 @@ func TestEditToolDeleteByEmptyNewString(t *testing.T) {
 			ID:   "call-edit-delete",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "del.txt",
-				"old_string":  "b",
-				"new_string":  "",
+				"file_path":  "del.txt",
+				"old_string": "b",
+				"new_string": "",
 			},
 		},
 	})
@@ -514,9 +543,9 @@ func TestEditToolMultiLineEdit(t *testing.T) {
 			ID:   "call-edit-multi",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "multi.txt",
-				"old_string":  "b\nc\nd",
-				"new_string":  "x\ny\nz",
+				"file_path":  "multi.txt",
+				"old_string": "b\nc\nd",
+				"new_string": "x\ny\nz",
 			},
 		},
 	})
@@ -545,10 +574,10 @@ func TestEditToolExactModeNoDowngradeOnWhitespace(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "test.txt",
-				"old_string":  "hello world ",
-				"new_string":  "hi world",
-				"match_mode":  "exact",
+				"file_path":  "test.txt",
+				"old_string": "hello world ",
+				"new_string": "hi world",
+				"match_mode": "exact",
 			},
 		},
 	})
@@ -570,11 +599,11 @@ func TestEditToolLineNumberReplaceAllConflict(t *testing.T) {
 			ID:   "call-edit",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":    "test.txt",
-				"old_string":   "x = 1",
-				"new_string":   "x = 99",
-				"line_number":  float64(1),
-				"replace_all":  true,
+				"file_path":   "test.txt",
+				"old_string":  "x = 1",
+				"new_string":  "x = 99",
+				"line_number": float64(1),
+				"replace_all": true,
 			},
 		},
 	})

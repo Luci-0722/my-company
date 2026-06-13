@@ -38,10 +38,10 @@ func (ReadTool) Spec() Spec {
 		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-				"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
-				"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
-				"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
-			}, []string{"file_path"}),
+			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
+			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
+		}, []string{"file_path"}),
 	}
 }
 
@@ -96,9 +96,9 @@ func (EditTool) Spec() Spec {
 		Description:    "在文件中查找 old_string 并替换为 new_string。支持精确/自动降级匹配和行号定位。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path":  map[string]any{"type": "string", "description": "工作区内的文件路径。"},
-			"old_string": map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
-			"new_string": map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
+			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
+			"new_string":  map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
 			"line_number": map[string]any{"type": "integer", "description": "（可选，从1开始）目标行号。匹配到多处时用此精确定位。多行 old_string 指第一行。传了则必须校验，不符则报错。"},
 			"replace_all": map[string]any{"type": "boolean", "description": "替换所有匹配。L3/L4降级匹配时禁用。", "default": false},
 			"match_mode":  map[string]any{"type": "string", "enum": []any{"auto", "exact"}, "description": "'auto'=先精确后自动降级（默认）；'exact'=只精确匹配。", "default": "auto"},
@@ -302,7 +302,6 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 		return domain.ToolResult{}, err
 	}
 
-
 	lineDesc := fmt.Sprintf("第%d行", m.startLine)
 	if m.endLine > m.startLine {
 		lineDesc = fmt.Sprintf("第%d-%d行", m.startLine, m.endLine)
@@ -389,7 +388,7 @@ func findIndentMatches(content, oldString string) []matchPosition {
 		}
 		if match {
 			results = append(results, matchPosition{
-				startLine:   i + 1, endLine: i + len(oldLines),
+				startLine: i + 1, endLine: i + len(oldLines),
 				level:       matchLevelIndent,
 				matchedText: strings.Join(matchedLines, "\n"),
 				startPos:    lineStartPos,
@@ -767,6 +766,11 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	if err != nil {
 		return "", err
 	}
+	if info, err := os.Stat(target); err != nil {
+		return "", err
+	} else if info.IsDir() {
+		return renderWorkspaceDirectoryListing(workspace, target)
+	}
 	file, err := os.Open(target)
 	if err != nil {
 		return "", err
@@ -835,6 +839,47 @@ func readWorkspaceFileRange(workspace string, requested string, offset int, limi
 	return rendered.String(), nil
 }
 
+func renderWorkspaceDirectoryListing(workspace string, target string) (string, error) {
+	const maxEntries = 200
+	entries := make([]string, 0)
+	err := filepath.WalkDir(target, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil || path == target {
+			return nil
+		}
+		relative, err := filepath.Rel(workspace, path)
+		if err != nil {
+			return nil
+		}
+		relative = filepath.ToSlash(relative)
+		if entry.IsDir() {
+			relative += "/"
+		}
+		entries = append(entries, relative)
+		if len(entries) >= maxEntries {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(entries)
+	var builder strings.Builder
+	builder.WriteString("这是目录，不是文件。请继续 read 下面的具体文件路径；目录本身不会返回文件内容。\n")
+	if len(entries) == 0 {
+		builder.WriteString("目录为空。")
+		return builder.String(), nil
+	}
+	for _, entry := range entries {
+		builder.WriteString("- ")
+		builder.WriteString(entry)
+		builder.WriteByte('\n')
+	}
+	if len(entries) >= maxEntries {
+		builder.WriteString(fmt.Sprintf("仅显示前 %d 项。", maxEntries))
+	}
+	return strings.TrimRight(builder.String(), "\n"), nil
+}
 
 func renderNumberedLine(lineNo int, raw []byte) string {
 	raw = bytes.TrimRight(raw, "\r")

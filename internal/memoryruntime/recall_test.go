@@ -19,6 +19,19 @@ func TestMarkdownMemoryRecallPromptTreatsSearchAsClues(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"只把和 query 直接相关、能回答问题的记忆写入 ## 回忆结果 和 ## 证据",
+		"相邻主题、同词不同义、同名实体的候选不能混入结论",
+		"不回答当前问题的候选可以放入 ## 不确定",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing direct relevance constraint %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMemoryPromptsRequireExactRawMessageIDs(t *testing.T) {
 	prompts := map[string]string{
 		"organize": markdownMemoryAgentPrompt(),
