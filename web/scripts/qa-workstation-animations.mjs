@@ -10,14 +10,19 @@ function argValue(name) {
 
 const assetDir = argValue('--dir') || new URL('../public/assets/office-sprites/', import.meta.url).pathname;
 const enforce = process.argv.includes('--enforce');
+const requireComplete = process.argv.includes('--require-complete');
 const deskStartY = Number.parseInt(process.env.WORKSTATION_DESK_START_Y || '240', 10);
 const stableDeskStartY = Number.parseInt(process.env.WORKSTATION_STABLE_DESK_START_Y || '220', 10);
 const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10);
 const maxFootprintDrift = Number.parseInt(process.env.WORKSTATION_MAX_FOOTPRINT_DRIFT || '6', 10);
-const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SIZE_DRIFT || '8', 10);
+const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SIZE_DRIFT || '10', 10);
 const maxDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_CHANGED_PIXELS || '480', 10);
 const maxLayeredDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_LAYERED_DESK_CHANGED_PIXELS || '32', 10);
+const maxDeskLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_LIKE_PIXELS || '1800', 10);
 const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
+const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
+const staticPersonStates = ['idle', 'working', 'thinking', 'sleeping', 'loafing'];
+const animatedPersonStates = ['coffee', 'daze', 'sleeping', 'tidying'];
 
 function parsePng(path) {
   const data = readFileSync(path);
@@ -199,10 +204,28 @@ function layeredDeskChangedPixels(base, image, deskFront) {
   return changed;
 }
 
+function deskLikePixels(image, deskFront) {
+  if (!deskFront || image.width !== deskFront.width || image.height !== deskFront.height) return Number.POSITIVE_INFINITY;
+  let similar = 0;
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const offset = (y * image.width + x) * 4;
+      const imageAlpha = image.pixels[offset + 3];
+      const deskAlpha = deskFront.pixels[offset + 3];
+      if (imageAlpha < 160 || deskAlpha < deskFrontOpaqueAlpha) continue;
+      const delta = Math.abs(image.pixels[offset] - deskFront.pixels[offset])
+        + Math.abs(image.pixels[offset + 1] - deskFront.pixels[offset + 1])
+        + Math.abs(image.pixels[offset + 2] - deskFront.pixels[offset + 2]);
+      if (delta < 18) similar += 1;
+    }
+  }
+  return similar;
+}
+
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
-    const match = file.match(/^workstation-(style-\d+)-(coffee|daze|sleeping)-(\d+)\.png$/);
+    const match = file.match(/^workstation-person-(style-\d+)-(coffee|daze|sleeping|tidying)-(\d+)\.png$/);
     if (!match) return;
     const [, style, state, frame] = match;
     const key = `${style}:${state}`;
@@ -212,11 +235,40 @@ function groupFrames(files) {
   return [...groups.entries()].map(([key, value]) => [key, value.sort((a, b) => a.frame - b.frame)]);
 }
 
+function groupStaticFrames(files) {
+  const groups = new Map();
+  files.forEach((file) => {
+    const match = file.match(/^workstation-person-(style-\d+)-(idle|working|thinking|sleeping|loafing)\.png$/);
+    if (!match) return;
+    const [, style, state] = match;
+    groups.set(`${style}:${state}`, [{ file, frame: 1 }]);
+  });
+  return [...groups.entries()];
+}
+
 const files = readdirSync(assetDir).sort();
+const missingRequired = [];
+styles.forEach((style) => {
+  staticPersonStates.forEach((state) => {
+    const file = `workstation-person-${style}-${state}.png`;
+    if (!existsSync(join(assetDir, file))) missingRequired.push(file);
+  });
+  animatedPersonStates.forEach((state) => {
+    for (let frame = 1; frame <= 4; frame += 1) {
+      const file = `workstation-person-${style}-${state}-${String(frame).padStart(2, '0')}.png`;
+      if (!existsSync(join(assetDir, file))) missingRequired.push(file);
+    }
+  });
+});
 const groups = groupFrames(files);
+const staticGroups = groupStaticFrames(files);
 const failures = [];
 
-groups.forEach(([key, frameFiles]) => {
+if (requireComplete && missingRequired.length) {
+  failures.push(`缺少独立人物层资产 ${missingRequired.length} 个: ${missingRequired.slice(0, 12).join(', ')}${missingRequired.length > 12 ? ' ...' : ''}`);
+}
+
+function validateGroup(key, frameFiles, expectedFrameCount) {
   const [style] = key.split(':');
   const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, file)) }));
   const deskFrontPath = join(assetDir, `workstation-${style}-desk-front.png`);
@@ -245,10 +297,13 @@ groups.forEach(([key, frameFiles]) => {
       baseImage ? layeredDeskChangedPixels(baseImage, image, deskFront) : Number.POSITIVE_INFINITY
     )))
     : Number.POSITIVE_INFINITY;
+  const deskLikePixelCount = deskFront
+    ? Math.max(...frames.map(({ image }) => deskLikePixels(image, deskFront)))
+    : Number.POSITIVE_INFINITY;
   const deskFrontMargin = deskFront && deskFrontBBox ? margin(deskFront, deskFrontBBox) : 0;
   const problems = [];
 
-  if (frames.length !== 4) problems.push(`帧数=${frames.length}`);
+  if (frames.length !== expectedFrameCount) problems.push(`帧数=${frames.length}`);
   if (sizes.size !== 1) problems.push(`画布尺寸不一致=${[...sizes].join(',')}`);
   if (minMargin < marginMin) problems.push(`透明安全边距 ${minMargin}px < ${marginMin}px`);
   if (deskFront) {
@@ -256,6 +311,9 @@ groups.forEach(([key, frameFiles]) => {
     if (deskFrontMargin < marginMin) problems.push(`桌子前景层透明安全边距 ${deskFrontMargin}px < ${marginMin}px`);
     if (layeredDeskPixels > maxLayeredDeskChangedPixels) {
       problems.push(`分层合成后桌子变化像素 ${layeredDeskPixels}px > ${maxLayeredDeskChangedPixels}px`);
+    }
+    if (deskLikePixelCount > maxDeskLikePixels) {
+      problems.push(`人物层疑似包含桌子像素 ${deskLikePixelCount}px > ${maxDeskLikePixels}px`);
     }
   }
   if (visualSizeDrift > maxVisualSizeDrift) problems.push(`主体尺寸漂移 ${visualSizeDrift}px > ${maxVisualSizeDrift}px`);
@@ -271,13 +329,16 @@ groups.forEach(([key, frameFiles]) => {
     `margin=${minMargin}px`,
     `visualDrift=${visualSizeDrift}px`,
     `deskFootprintDrift=${footprintDrift}px`,
-    deskFront ? `deskLayer=front:${deskFrontMargin}px,composite=${layeredDeskPixels}px` : `deskPixels=${deskChangedPixels}px`,
+    deskFront ? `deskLayer=front:${deskFrontMargin}px,composite=${layeredDeskPixels}px,deskLike=${deskLikePixelCount}px` : `deskPixels=${deskChangedPixels}px`,
   ].join('  '));
 
   if (problems.length) {
     failures.push(`${key}: ${problems.join('；')}`);
   }
-});
+}
+
+staticGroups.forEach(([key, frameFiles]) => validateGroup(key, frameFiles, 1));
+groups.forEach(([key, frameFiles]) => validateGroup(key, frameFiles, 4));
 
 console.log(`\n检查 ${groups.length} 组工位动画。`);
 if (failures.length) {

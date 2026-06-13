@@ -10,7 +10,7 @@ import { mergeCharacterAnimationManifest } from './characterAnimationManifest';
 import { characterActionFromPose, characterAnimationDefinition, frameKeyAtTime } from './officeSpriteAnimations';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
-export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing' | 'coffee' | 'daze';
+export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing' | 'coffee' | 'daze' | 'tidying';
 export type OfficeDirection = 'n' | 'e' | 's' | 'w';
 export type CharacterBasePose = 'standing' | 'walking' | 'walking-step' | 'working' | 'drowsy' | 'scolded';
 export type CharacterPose = CharacterBasePose | `${CharacterBasePose}-${OfficeDirection}`;
@@ -204,7 +204,7 @@ export const OFFICE_APPEARANCE_IDS = ['style-01', 'style-02', 'style-03', 'style
 export const ASSISTANT_APPEARANCE_IDS = ['assistant-01', 'assistant-02', 'assistant-03', 'assistant-04'] as const;
 export const CHAIRMAN_APPEARANCE_IDS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
 export const ASSISTANT_APPEARANCE_ID = ASSISTANT_APPEARANCE_IDS[0];
-export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing', 'coffee', 'daze'];
+export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping', 'loafing', 'coffee', 'daze', 'tidying'];
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
@@ -228,6 +228,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-01-sleeping-03',
       'style-01-sleeping-04',
     ],
+    tidying: [
+      'style-01-tidying-01',
+      'style-01-tidying-02',
+      'style-01-tidying-03',
+      'style-01-tidying-04',
+    ],
   },
   'style-02': {
     coffee: [
@@ -247,6 +253,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-02-sleeping-02',
       'style-02-sleeping-03',
       'style-02-sleeping-04',
+    ],
+    tidying: [
+      'style-02-tidying-01',
+      'style-02-tidying-02',
+      'style-02-tidying-03',
+      'style-02-tidying-04',
     ],
   },
   'style-03': {
@@ -268,6 +280,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-03-sleeping-03',
       'style-03-sleeping-04',
     ],
+    tidying: [
+      'style-03-tidying-01',
+      'style-03-tidying-02',
+      'style-03-tidying-03',
+      'style-03-tidying-04',
+    ],
   },
   'style-04': {
     coffee: [
@@ -287,6 +305,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-04-sleeping-02',
       'style-04-sleeping-03',
       'style-04-sleeping-04',
+    ],
+    tidying: [
+      'style-04-tidying-01',
+      'style-04-tidying-02',
+      'style-04-tidying-03',
+      'style-04-tidying-04',
     ],
   },
   'style-05': {
@@ -308,6 +332,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-05-sleeping-03',
       'style-05-sleeping-04',
     ],
+    tidying: [
+      'style-05-tidying-01',
+      'style-05-tidying-02',
+      'style-05-tidying-03',
+      'style-05-tidying-04',
+    ],
   },
   'style-06': {
     coffee: [
@@ -327,6 +357,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-06-sleeping-02',
       'style-06-sleeping-03',
       'style-06-sleeping-04',
+    ],
+    tidying: [
+      'style-06-tidying-01',
+      'style-06-tidying-02',
+      'style-06-tidying-03',
+      'style-06-tidying-04',
     ],
   },
   'style-07': {
@@ -348,6 +384,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-07-sleeping-03',
       'style-07-sleeping-04',
     ],
+    tidying: [
+      'style-07-tidying-01',
+      'style-07-tidying-02',
+      'style-07-tidying-03',
+      'style-07-tidying-04',
+    ],
   },
   'style-08': {
     coffee: [
@@ -367,6 +409,12 @@ const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<Workst
       'style-08-sleeping-02',
       'style-08-sleeping-03',
       'style-08-sleeping-04',
+    ],
+    tidying: [
+      'style-08-tidying-01',
+      'style-08-tidying-02',
+      'style-08-tidying-03',
+      'style-08-tidying-04',
     ],
   },
 };
@@ -393,6 +441,32 @@ export const WORKSTATION_DESK_FRONT_ASSETS = Object.fromEntries(OFFICE_APPEARANC
   appearance,
   `/assets/office-sprites/workstation-${appearance}-desk-front.png`,
 ])) as Record<string, string>;
+const WORKSTATION_PERSON_ASSET_KEYS = [
+  ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-idle`),
+  'style-01-working',
+  'style-01-sleeping',
+  'style-01-coffee-01',
+  'style-01-coffee-02',
+  'style-01-coffee-03',
+  'style-01-coffee-04',
+  'style-02-working',
+  'style-02-sleeping',
+  'style-02-coffee-01',
+  'style-02-coffee-02',
+  'style-02-coffee-03',
+  'style-02-coffee-04',
+  'style-07-working',
+  'style-07-sleeping',
+  'style-08-working',
+  'style-08-sleeping',
+] as const;
+export const WORKSTATION_PERSON_ASSETS = {
+  empty: WORKSTATION_ASSETS.empty,
+  ...Object.fromEntries(WORKSTATION_PERSON_ASSET_KEYS.map((key) => [
+    key,
+    `/assets/office-sprites/workstation-person-${key}.png`,
+  ])),
+} as Record<string, string>;
 export const CHARACTER_ASSETS = Object.fromEntries(SCENE_CHARACTER_APPEARANCE_IDS.map((appearance) => [
   `${appearance}-standing`,
   `/assets/office-sprites/character-${appearance}-standing.png`,
@@ -1214,12 +1288,13 @@ export function workstationState(datum: AgentOfficeDatum): WorkstationState {
   if (datum.status === 'idle' && datum.mood === '喝咖啡') return 'coffee';
   if (datum.status === 'idle' && (datum.mood === '思考中' || datum.mood === '发呆')) return 'daze';
   if (datum.status === 'idle' && datum.mood === '听音乐') return 'loafing';
+  if (datum.status === 'idle' && datum.mood === '整理桌面') return 'tidying';
   return 'idle';
 }
 
 export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
   const appearance = agentAppearance(datum.agent, index);
-  return `workstation-${workstationAssetKey(appearance, workstationState(datum))}`;
+  return `workstation-person-${workstationPersonAssetKey(appearance, workstationState(datum))}`;
 }
 
 export function workstationDeskFrontImageKey(datum: AgentOfficeDatum, index: number) {
@@ -1232,18 +1307,20 @@ export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: nu
   const appearance = agentAppearance(datum.agent, index);
   const state = workstationState(datum);
   const animatedFrames = WORKSTATION_ANIMATION_FRAMES[appearance]?.[state];
-  if (animatedFrames?.length) {
-    return uniqueTextureKeys(animatedFrames.map((key) => `workstation-${key}`));
+  const availableAnimatedFrames = animatedFrames?.filter((key) => WORKSTATION_PERSON_ASSETS[key]);
+  if (availableAnimatedFrames?.length) {
+    return uniqueTextureKeys(availableAnimatedFrames.map((key) => `workstation-person-${key}`));
   }
-  const primaryKey = workstationAssetKey(appearance, state);
+  const primaryKey = workstationPersonAssetKey(appearance, state);
   const frames = [primaryKey];
-  if (state === 'working') frames.push(workstationAssetKey(appearance, 'thinking'));
-  if (state === 'thinking') frames.push(workstationAssetKey(appearance, 'working'));
-  if (state === 'sleeping') frames.push(workstationAssetKey(appearance, 'idle'));
-  if (state === 'loafing') frames.push(workstationAssetKey(appearance, 'idle'));
-  if (state === 'coffee') frames.push(workstationAssetKey(appearance, 'idle'));
-  if (state === 'daze') frames.push(workstationAssetKey(appearance, 'idle'));
-  return uniqueTextureKeys(frames.map((key) => `workstation-${key}`));
+  if (state === 'working') frames.push(workstationPersonAssetKey(appearance, 'thinking'));
+  if (state === 'thinking') frames.push(workstationPersonAssetKey(appearance, 'working'));
+  if (state === 'sleeping') frames.push(workstationPersonAssetKey(appearance, 'idle'));
+  if (state === 'loafing') frames.push(workstationPersonAssetKey(appearance, 'idle'));
+  if (state === 'coffee') frames.push(workstationPersonAssetKey(appearance, 'idle'));
+  if (state === 'daze') frames.push(workstationPersonAssetKey(appearance, 'idle'));
+  if (state === 'tidying') frames.push(workstationPersonAssetKey(appearance, 'working'), workstationPersonAssetKey(appearance, 'thinking'), workstationPersonAssetKey(appearance, 'idle'));
+  return uniqueTextureKeys(frames.map((key) => `workstation-person-${key}`));
 }
 
 export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
@@ -1459,6 +1536,13 @@ function workstationAssetKey(appearance: string, state: WorkstationState) {
   if (WORKSTATION_ASSETS[exactKey]) return exactKey;
   const ownIdleKey = `${appearance}-idle`;
   return WORKSTATION_ASSETS[ownIdleKey] ? ownIdleKey : 'empty';
+}
+
+function workstationPersonAssetKey(appearance: string, state: WorkstationState) {
+  const exactKey = `${appearance}-${state}`;
+  if (WORKSTATION_PERSON_ASSETS[exactKey]) return exactKey;
+  const ownIdleKey = `${appearance}-idle`;
+  return WORKSTATION_PERSON_ASSETS[ownIdleKey] ? ownIdleKey : 'empty';
 }
 
 function workstationDeskFrontAssetKey(appearance: string) {
@@ -1931,6 +2015,9 @@ export class OfficeScene extends Phaser.Scene {
     this.load.image('office-task-board', TASK_BOARD_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-${key}`, path);
+    });
+    Object.entries(WORKSTATION_PERSON_ASSETS).forEach(([key, path]) => {
+      this.load.image(`workstation-person-${key}`, path);
     });
     Object.entries(WORKSTATION_DESK_FRONT_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-desk-front-${key}`, path);

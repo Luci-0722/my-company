@@ -7,6 +7,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "qa:workstation": "node scripts/qa-workstation-animations.mjs --enforce",
+    "qa:workstation:complete": "node scripts/qa-workstation-animations.mjs --enforce --require-complete",
     "qa:workstation:report": "node scripts/qa-workstation-animations.mjs"
   },
   "dependencies": {
