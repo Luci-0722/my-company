@@ -530,6 +530,15 @@ func markdownMemoryAgentPrompt() string {
 		"- 每次修改必须保持 Markdown 可读、结构清晰、标题稳定。",
 		"- 不要为了整洁而丢失重要证据链。",
 		"",
+		"短上下文 quick path：",
+		"- 当输入只有 1-3 条消息，且没有明显冲突、长期任务链或跨主题证据时，优先走最小整理路径。",
+		"- 最小整理路径最多读取 memory/index.md 和 memory/current.md；不要读取 memory/facts、memory/topics、memory/skills 目录来枚举候选。",
+		"- 能从输入直接确定的单条事实、偏好、规则或技能，直接用输入里的 message_id 写 raw 证据链接，不必先调用 read_raw_messages 复核。",
+		"- 最多新建或修改 1 个事实、主题或技能页面，再更新 memory/current.md 和必要的索引链接。",
+		"- quick path 不能降低页面结构要求；active fact、skill、conflicted、superseded 仍必须满足维护原则。",
+		"- 技能页面仍必须写 `类型：skill` 和 `## 操作规则`，并链接来源 raw 证据。",
+		"- 如果发现冲突、取代关系、证据不足或同主题已有页面线索，再退出 quick path，读取相关页面做完整整理。",
+		"",
 		"工具使用规则：",
 		"- Markdown 记忆书固定存放在当前记忆工作区的 memory/ 目录下。",
 		"- 所有 read、write、edit、grep 的文件路径都必须以 memory/ 开头，例如 memory/current.md、memory/facts/user-preferences.md。",
@@ -552,11 +561,18 @@ func markdownMemoryAgentPrompt() string {
 }
 
 func renderMemoryAgentInput(request memory.OrganizeRequest) string {
+	messageCount := 0
+	for _, message := range request.Messages {
+		if strings.TrimSpace(messagePlainText(message)) != "" {
+			messageCount++
+		}
+	}
 	lines := []string{
 		fmt.Sprintf("conversation_id: %s", request.Conversation.ID),
 		fmt.Sprintf("agent_id: %s", request.AgentConfig.ID),
 		fmt.Sprintf("run_id: %s", request.Run.ID),
 		fmt.Sprintf("workspace_path: %s", request.WorkspacePath),
+		fmt.Sprintf("message_count: %d", messageCount),
 		"需要整理的旧上下文：",
 	}
 	for _, message := range request.Messages {

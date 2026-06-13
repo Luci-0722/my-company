@@ -138,6 +138,8 @@ func markdownMemoryRecallPrompt() string {
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:<message_id原文>]] 对应 message_ids。",
 		"message_id 必须逐字复制，不能把连字符改成下划线，不能改大小写，不能省略前缀。",
 		"## 证据 必须逐条列出 `[[raw:<message_id原文>]]`，不能只写 message_id 普通文本。",
+		"## 证据 只列能正向支持答案的 raw 证据。",
+		"不要列出用于排除、反驳或声明无关的 raw 证据。",
 		"如果无法核验证据，必须写入 ## 不确定，并说明缺少哪类证据。",
 		"返回必须是简短 Markdown，并包含以下小标题：",
 		"## 回忆结果",
