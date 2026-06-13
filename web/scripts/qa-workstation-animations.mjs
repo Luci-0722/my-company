@@ -24,6 +24,7 @@ const maxDeskLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_LIKE_
 const maxChairBackLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_CHAIR_BACK_LIKE_PIXELS || '1800', 10);
 const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
 const minLaptopRimCoverage = Number.parseFloat(process.env.WORKSTATION_MIN_LAPTOP_RIM_COVERAGE || '0.995');
+const minLaptopRimRows = Number.parseInt(process.env.WORKSTATION_MIN_LAPTOP_RIM_ROWS || '3', 10);
 const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
 const staticPersonStates = ['idle', 'working', 'thinking', 'sleeping', 'loafing'];
 const animatedPersonStates = ['coffee', 'daze', 'sleeping', 'tidying'];
@@ -329,14 +330,17 @@ function laptopTopRimCoverage(image) {
 
   const { y, run } = candidates[0];
   let bestCoverage = 0;
+  let coveredRows = 0;
   for (let rimY = y - 3; rimY <= y + 1; rimY += 1) {
     let darkPixels = 0;
     for (let x = run.start; x <= run.end; x += 1) {
       if (isDarkRimPixel(image, x, rimY)) darkPixels += 1;
     }
-    bestCoverage = Math.max(bestCoverage, darkPixels / run.length);
+    const coverage = darkPixels / run.length;
+    bestCoverage = Math.max(bestCoverage, coverage);
+    if (coverage >= 0.95) coveredRows += 1;
   }
-  return { coverage: bestCoverage, width: run.length, y };
+  return { coverage: bestCoverage, rows: coveredRows, width: run.length, y };
 }
 
 function groupFrames(files) {
@@ -453,6 +457,8 @@ function validateGroup(key, frameFiles, expectedFrameCount) {
       problems.push('桌子前景层笔记本顶边无法定位');
     } else if (laptopRim.coverage < minLaptopRimCoverage) {
       problems.push(`桌子前景层笔记本顶边不连续 ${(laptopRim.coverage * 100).toFixed(1)}% < ${(minLaptopRimCoverage * 100).toFixed(1)}%`);
+    } else if (laptopRim.rows < minLaptopRimRows) {
+      problems.push(`桌子前景层笔记本顶边厚度 ${laptopRim.rows}px < ${minLaptopRimRows}px`);
     }
     if (layeredDeskPixels > maxLayeredDeskChangedPixels) {
       problems.push(`分层合成后桌子变化像素 ${layeredDeskPixels}px > ${maxLayeredDeskChangedPixels}px`);
