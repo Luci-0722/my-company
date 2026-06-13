@@ -16,6 +16,8 @@ const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10
 const maxFootprintDrift = Number.parseInt(process.env.WORKSTATION_MAX_FOOTPRINT_DRIFT || '6', 10);
 const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SIZE_DRIFT || '8', 10);
 const maxDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_CHANGED_PIXELS || '480', 10);
+const maxLayeredDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_LAYERED_DESK_CHANGED_PIXELS || '32', 10);
+const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
 
 function parsePng(path) {
   const data = readFileSync(path);
@@ -154,6 +156,49 @@ function changedPixels(a, b, startY) {
   return changed;
 }
 
+function alphaComposite(back, front) {
+  if (back.width !== front.width || back.height !== front.height) return null;
+  const pixels = new Uint8Array(back.pixels.length);
+  for (let offset = 0; offset < back.pixels.length; offset += 4) {
+    const frontAlpha = front.pixels[offset + 3] / 255;
+    const backAlpha = back.pixels[offset + 3] / 255;
+    const outAlpha = frontAlpha + backAlpha * (1 - frontAlpha);
+    if (outAlpha <= 0) {
+      pixels[offset] = 0;
+      pixels[offset + 1] = 0;
+      pixels[offset + 2] = 0;
+      pixels[offset + 3] = 0;
+      continue;
+    }
+    for (let channel = 0; channel < 3; channel += 1) {
+      const frontValue = front.pixels[offset + channel] * frontAlpha;
+      const backValue = back.pixels[offset + channel] * backAlpha * (1 - frontAlpha);
+      pixels[offset + channel] = Math.round((frontValue + backValue) / outAlpha);
+    }
+    pixels[offset + 3] = Math.round(outAlpha * 255);
+  }
+  return { width: back.width, height: back.height, pixels };
+}
+
+function layeredDeskChangedPixels(base, image, deskFront) {
+  const baseComposited = alphaComposite(base, deskFront);
+  const imageComposited = alphaComposite(image, deskFront);
+  if (!baseComposited || !imageComposited) return Number.POSITIVE_INFINITY;
+  let changed = 0;
+  for (let y = 0; y < base.height; y += 1) {
+    for (let x = 0; x < base.width; x += 1) {
+      const offset = (y * base.width + x) * 4;
+      if (deskFront.pixels[offset + 3] < deskFrontOpaqueAlpha) continue;
+      const delta = Math.abs(baseComposited.pixels[offset] - imageComposited.pixels[offset])
+        + Math.abs(baseComposited.pixels[offset + 1] - imageComposited.pixels[offset + 1])
+        + Math.abs(baseComposited.pixels[offset + 2] - imageComposited.pixels[offset + 2])
+        + Math.abs(baseComposited.pixels[offset + 3] - imageComposited.pixels[offset + 3]);
+      if (delta > 8) changed += 1;
+    }
+  }
+  return changed;
+}
+
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
@@ -195,6 +240,11 @@ groups.forEach(([key, frameFiles]) => {
     : Math.max(...frames.map(({ image }) => (
       baseImage ? changedPixels(baseImage, image, stableDeskStartY) : Number.POSITIVE_INFINITY
     )));
+  const layeredDeskPixels = deskFront
+    ? Math.max(...frames.map(({ image }) => (
+      baseImage ? layeredDeskChangedPixels(baseImage, image, deskFront) : Number.POSITIVE_INFINITY
+    )))
+    : Number.POSITIVE_INFINITY;
   const deskFrontMargin = deskFront && deskFrontBBox ? margin(deskFront, deskFrontBBox) : 0;
   const problems = [];
 
@@ -204,6 +254,9 @@ groups.forEach(([key, frameFiles]) => {
   if (deskFront) {
     if (!deskFrontBBox) problems.push('桌子前景层为空');
     if (deskFrontMargin < marginMin) problems.push(`桌子前景层透明安全边距 ${deskFrontMargin}px < ${marginMin}px`);
+    if (layeredDeskPixels > maxLayeredDeskChangedPixels) {
+      problems.push(`分层合成后桌子变化像素 ${layeredDeskPixels}px > ${maxLayeredDeskChangedPixels}px`);
+    }
   }
   if (visualSizeDrift > maxVisualSizeDrift) problems.push(`主体尺寸漂移 ${visualSizeDrift}px > ${maxVisualSizeDrift}px`);
   if (footprintDrift > maxFootprintDrift) problems.push(`桌体/下半区边界漂移 ${footprintDrift}px > ${maxFootprintDrift}px`);
@@ -218,7 +271,7 @@ groups.forEach(([key, frameFiles]) => {
     `margin=${minMargin}px`,
     `visualDrift=${visualSizeDrift}px`,
     `deskFootprintDrift=${footprintDrift}px`,
-    deskFront ? `deskLayer=front:${deskFrontMargin}px` : `deskPixels=${deskChangedPixels}px`,
+    deskFront ? `deskLayer=front:${deskFrontMargin}px,composite=${layeredDeskPixels}px` : `deskPixels=${deskChangedPixels}px`,
   ].join('  '));
 
   if (problems.length) {
