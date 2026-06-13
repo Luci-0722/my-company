@@ -73,15 +73,10 @@ func memoryGraphInitialFiles(now time.Time) map[string]string {
 - [[topics/memory-architecture.md]]
 
 ## 事实
-- [[facts/user-preferences.md]]
-- [[facts/project-rules.md]]
-- [[facts/collaboration-rules.md]]
-- [[facts/memory-current-head.md]]
+- 新事实应按具体语义自然新增到 facts/，不要预设空白事实页。
 
 ## 技能
-- [[skills/chinese-comments-and-docs.md]]
-- [[skills/frontend-qa-workflow.md]]
-- [[skills/memory-graph-maintenance.md]]
+- 可复用流程应先有事实或事件证据，再自然沉淀到 skills/。
 
 ## 历程
 - [[history/` + month + `.md]]
@@ -110,28 +105,9 @@ func memoryGraphInitialFiles(now time.Time) map[string]string {
 		"topics/relationships.md":       memoryTopicTemplate("关系"),
 		"topics/project-rules.md":       memoryTopicTemplate("项目规则"),
 		"topics/memory-architecture.md": memoryTopicTemplate("记忆系统结构"),
-		"facts/user-preferences.md":     memoryFactTemplate("用户偏好"),
-		"facts/project-rules.md":        memoryFactTemplate("项目规则"),
-		"facts/collaboration-rules.md":  memoryFactTemplate("协作规则"),
-		"facts/memory-current-head.md":  memoryFactTemplate("当前头脑规则"),
-		"skills/chinese-comments-and-docs.md": `# 中文注释和文档规范
-
-类型：skill
-状态：candidate
-
-## 适用场景
-
-## 操作规则
-
-## 来源记忆
-
-## 证据
-`,
-		"skills/frontend-qa-workflow.md":     memorySkillTemplate("前端验证流程"),
-		"skills/memory-graph-maintenance.md": memorySkillTemplate("记忆图维护"),
-		"history/" + month + ".md":           "# " + month + " 记忆历程\n\n",
-		"archive/dormant.md":                 "# 休眠记忆索引\n\n",
-		"archive/superseded.md":              "# 已取代记忆索引\n\n",
+		"history/" + month + ".md":      "# " + month + " 记忆历程\n\n",
+		"archive/dormant.md":            "# 休眠记忆索引\n\n",
+		"archive/superseded.md":         "# 已取代记忆索引\n\n",
 	}
 }
 
