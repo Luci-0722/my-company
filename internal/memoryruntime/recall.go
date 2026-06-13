@@ -132,6 +132,8 @@ func markdownMemoryRecallPrompt() string {
 		"如果 Markdown 记忆图缺少线索，可以用 search_raw_messages 搜索当前员工的原始消息归档，再用 read_raw_messages 精读命中的 message_id。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:<message_id原文>]] 对应 message_ids。",
 		"message_id 必须逐字复制，不能把连字符改成下划线，不能改大小写，不能省略前缀。",
+		"## 证据 必须逐条列出 `[[raw:<message_id原文>]]`，不能只写 message_id 普通文本。",
+		"如果无法核验证据，必须写入 ## 不确定，并说明缺少哪类证据。",
 		"返回必须是简短 Markdown，并包含以下小标题：",
 		"## 回忆结果",
 		"## 相关节点",

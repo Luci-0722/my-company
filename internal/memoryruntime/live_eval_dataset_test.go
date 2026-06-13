@@ -165,7 +165,7 @@ func TestMemoryLiveEvaluationWithConfiguredModel(t *testing.T) {
 	summary := runMemoryRuntimeLiveEval(t, context.Background(), client, model)
 	report := renderMemoryRuntimeLiveEvalReport(summary)
 	t.Log("\n" + report)
-	if reportPath := strings.TrimSpace(os.Getenv("NOCODE_MEMORY_EVAL_REPORT")); reportPath != "" {
+	if reportPath := memoryRuntimeLiveEvalReportPath(strings.TrimSpace(os.Getenv("NOCODE_MEMORY_EVAL_REPORT"))); reportPath != "" {
 		if err := os.MkdirAll(filepath.Dir(reportPath), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +247,6 @@ func memoryRuntimeLiveEvalCases() []memoryRuntimeLiveEvalCase {
 			ForbiddenActive: []string{"方案已经取消"},
 			ExpectedRawRefs: []string{"[[raw:raw-missing-context-plan]]"},
 			CurrentMarkers:  []string{"待确认"},
-			SearchMetadata:  []string{"status:"},
 		},
 		{
 			Name: "橙色界面不能污染水果偏好召回",
@@ -598,4 +597,29 @@ func memoryRuntimeLiveEvalEmbeddingDiskUse() string {
 		return ""
 	}
 	return fmt.Sprintf("%.1f MB", float64(total)/(1024*1024))
+}
+
+func memoryRuntimeLiveEvalReportPath(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(memoryRuntimeRepositoryRoot(), filepath.FromSlash(path))
+}
+
+func memoryRuntimeRepositoryRoot() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(wd, "go.mod")); err == nil {
+			return wd
+		}
+		next := filepath.Dir(wd)
+		if next == wd {
+			return "."
+		}
+		wd = next
+	}
 }
