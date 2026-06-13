@@ -226,6 +226,14 @@ function deskLikePixels(image, deskFront) {
   return similar;
 }
 
+function samePixels(a, b) {
+  if (!a || !b || a.width !== b.width || a.height !== b.height || a.pixels.length !== b.pixels.length) return false;
+  for (let index = 0; index < a.pixels.length; index += 1) {
+    if (a.pixels[index] !== b.pixels[index]) return false;
+  }
+  return true;
+}
+
 function isChairBackLikePixel(image, x, y) {
   const offset = (y * image.width + x) * 4;
   const red = image.pixels[offset];
@@ -375,6 +383,22 @@ const failures = [];
 
 if (requireComplete && missingRequired.length) {
   failures.push(`缺少独立人物层资产 ${missingRequired.length} 个: ${missingRequired.slice(0, 12).join(', ')}${missingRequired.length > 12 ? ' ...' : ''}`);
+}
+
+if (requireComplete) {
+  styles.forEach((style) => {
+    for (let frame = 1; frame <= 4; frame += 1) {
+      const frameText = String(frame).padStart(2, '0');
+      const dazeFile = `workstation-person-${style}-daze-${frameText}.png`;
+      const tidyingFile = `workstation-person-${style}-tidying-${frameText}.png`;
+      const dazePath = join(assetDir, dazeFile);
+      const tidyingPath = join(assetDir, tidyingFile);
+      if (!existsSync(dazePath) || !existsSync(tidyingPath)) continue;
+      if (samePixels(parsePng(dazePath), parsePng(tidyingPath))) {
+        failures.push(`${style}:tidying-${frameText}: tidying 帧不能复用 daze-${frameText}`);
+      }
+    }
+  });
 }
 
 function validateGroup(key, frameFiles, expectedFrameCount) {
