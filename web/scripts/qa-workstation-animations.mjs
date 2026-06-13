@@ -2,7 +2,13 @@ import { inflateSync } from 'node:zlib';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const assetDir = new URL('../public/assets/office-sprites/', import.meta.url);
+function argValue(name) {
+  const index = process.argv.indexOf(name);
+  if (index < 0) return '';
+  return process.argv[index + 1] || '';
+}
+
+const assetDir = argValue('--dir') || new URL('../public/assets/office-sprites/', import.meta.url).pathname;
 const enforce = process.argv.includes('--enforce');
 const deskStartY = Number.parseInt(process.env.WORKSTATION_DESK_START_Y || '240', 10);
 const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10);
@@ -148,7 +154,7 @@ const groups = groupFrames(files);
 const failures = [];
 
 groups.forEach(([key, frameFiles]) => {
-  const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir.pathname, file)) }));
+  const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, file)) }));
   const sizes = new Set(frames.map(({ image }) => `${image.width}x${image.height}`));
   const bboxes = frames.map(({ image }) => alphaBBox(image));
   const footprints = frames.map(({ image }) => alphaBBox(image, deskStartY));
