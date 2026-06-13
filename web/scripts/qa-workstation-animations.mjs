@@ -11,6 +11,8 @@ function argValue(name) {
 const assetDir = argValue('--dir') || new URL('../public/assets/office-sprites/', import.meta.url).pathname;
 const enforce = process.argv.includes('--enforce');
 const requireComplete = process.argv.includes('--require-complete');
+const auditChairBacks = process.argv.includes('--audit-chair-backs') || process.argv.includes('--enforce-chair-backs');
+const enforceChairBacks = process.argv.includes('--enforce-chair-backs');
 const deskStartY = Number.parseInt(process.env.WORKSTATION_DESK_START_Y || '240', 10);
 const stableDeskStartY = Number.parseInt(process.env.WORKSTATION_STABLE_DESK_START_Y || '220', 10);
 const marginMin = Number.parseInt(process.env.WORKSTATION_MARGIN_MIN || '30', 10);
@@ -19,6 +21,7 @@ const maxVisualSizeDrift = Number.parseInt(process.env.WORKSTATION_MAX_VISUAL_SI
 const maxDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_CHANGED_PIXELS || '480', 10);
 const maxLayeredDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_LAYERED_DESK_CHANGED_PIXELS || '32', 10);
 const maxDeskLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_LIKE_PIXELS || '1800', 10);
+const maxChairBackLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_CHAIR_BACK_LIKE_PIXELS || '1800', 10);
 const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
 const minLaptopRimCoverage = Number.parseFloat(process.env.WORKSTATION_MIN_LAPTOP_RIM_COVERAGE || '0.995');
 const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
@@ -223,6 +226,40 @@ function deskLikePixels(image, deskFront) {
   return similar;
 }
 
+function isChairBackLikePixel(image, x, y) {
+  const offset = (y * image.width + x) * 4;
+  const red = image.pixels[offset];
+  const green = image.pixels[offset + 1];
+  const blue = image.pixels[offset + 2];
+  const alpha = image.pixels[offset + 3];
+  const maxChannel = Math.max(red, green, blue);
+  const minChannel = Math.min(red, green, blue);
+  return alpha > 160 && maxChannel < 112 && maxChannel - minChannel < 58;
+}
+
+function chairBackLikePixels(image) {
+  const sideBands = [
+    [Math.round(image.width * 0.32), Math.round(image.width * 0.45)],
+    [Math.round(image.width * 0.55), Math.round(image.width * 0.68)],
+  ];
+  const top = Math.round(image.height * 0.29);
+  const bottom = Math.round(image.height * 0.61);
+  let left = 0;
+  let right = 0;
+
+  sideBands.forEach(([startX, endX], bandIndex) => {
+    for (let y = top; y < bottom; y += 1) {
+      for (let x = startX; x < endX; x += 1) {
+        if (!isChairBackLikePixel(image, x, y)) continue;
+        if (bandIndex === 0) left += 1;
+        else right += 1;
+      }
+    }
+  });
+
+  return { left, right, total: left + right };
+}
+
 function longestRun(values) {
   if (!values.length) return null;
   let start = values[0];
@@ -372,6 +409,12 @@ function validateGroup(key, frameFiles, expectedFrameCount) {
   const deskLikePixelCount = deskFront
     ? Math.max(...frames.map(({ image }) => deskLikePixels(image, deskFront)))
     : Number.POSITIVE_INFINITY;
+  const chairBackPixelCounts = auditChairBacks
+    ? frames.map(({ image }) => chairBackLikePixels(image))
+    : [];
+  const maxChairBackPixels = chairBackPixelCounts.length
+    ? Math.max(...chairBackPixelCounts.map((count) => count.total))
+    : 0;
   const deskFrontMargin = deskFront && deskFrontBBox ? margin(deskFront, deskFrontBBox) : 0;
   const problems = [];
 
@@ -394,6 +437,9 @@ function validateGroup(key, frameFiles, expectedFrameCount) {
       problems.push(`人物层疑似包含桌子像素 ${deskLikePixelCount}px > ${maxDeskLikePixels}px`);
     }
   }
+  if (enforceChairBacks && maxChairBackPixels > maxChairBackLikePixels) {
+    problems.push(`人物层疑似包含椅背/靠背像素 ${maxChairBackPixels}px > ${maxChairBackLikePixels}px`);
+  }
   if (visualSizeDrift > maxVisualSizeDrift) problems.push(`主体尺寸漂移 ${visualSizeDrift}px > ${maxVisualSizeDrift}px`);
   if (footprintDrift > maxFootprintDrift) problems.push(`桌体/下半区边界漂移 ${footprintDrift}px > ${maxFootprintDrift}px`);
   if (!deskFront && deskChangedPixels > maxDeskChangedPixels) problems.push(`固定桌子带变化像素 ${deskChangedPixels}px > ${maxDeskChangedPixels}px`);
@@ -408,7 +454,8 @@ function validateGroup(key, frameFiles, expectedFrameCount) {
     `visualDrift=${visualSizeDrift}px`,
     `deskFootprintDrift=${footprintDrift}px`,
     deskFront ? `deskLayer=front:${deskFrontMargin}px,composite=${layeredDeskPixels}px,deskLike=${deskLikePixelCount}px` : `deskPixels=${deskChangedPixels}px`,
-  ].join('  '));
+    auditChairBacks ? `chairBackLike=${maxChairBackPixels}px` : '',
+  ].filter(Boolean).join('  '));
 
   if (problems.length) {
     failures.push(`${key}: ${problems.join('；')}`);
@@ -424,6 +471,6 @@ if (failures.length) {
   failures.forEach((item) => console.log(`- ${item}`));
 }
 
-if (enforce && failures.length) {
+if ((enforce || enforceChairBacks) && failures.length) {
   process.exitCode = 1;
 }
