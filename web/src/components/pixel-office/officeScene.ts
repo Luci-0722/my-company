@@ -1582,6 +1582,10 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
   'style-08': { width: 334, top: 65, bottom: 435 },
 };
 
+const WORKSTATION_PERSON_SCALE_MULTIPLIERS: Record<string, number> = {
+  'style-06': 0.9,
+};
+
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
   if (CHARACTER_ANIMATION_MANIFEST[appearance]) return CHARACTER_Q_VISUAL_METRICS[appearance] || CHARACTER_Q_VISUAL_METRIC;
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
@@ -1659,15 +1663,20 @@ function workstationVisualBounds(appearance: string) {
   return WORKSTATION_VISUAL_BOUNDS[appearance] || WORKSTATION_VISUAL_BOUNDS['style-01'];
 }
 
+function workstationPersonScale(appearance: string) {
+  return CHARACTER_SPRITE_SCALE * (WORKSTATION_PERSON_SCALE_MULTIPLIERS[appearance] || 1);
+}
+
 function workstationHitBounds(datum: AgentOfficeDatum, index: number) {
   const appearance = agentAppearance(datum.agent, index);
   const metric = workstationVisualBounds(appearance);
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE;
   const y = 6;
+  const scale = workstationPersonScale(appearance);
   return {
-    width: metric.width * CHARACTER_SPRITE_SCALE,
-    top: y + (metric.top - originOffset) * CHARACTER_SPRITE_SCALE,
-    bottom: y + (metric.bottom - originOffset) * CHARACTER_SPRITE_SCALE,
+    width: metric.width * scale,
+    top: y + (metric.top - originOffset) * scale,
+    bottom: y + (metric.bottom - originOffset) * scale,
   };
 }
 
@@ -2995,9 +3004,11 @@ export class OfficeScene extends Phaser.Scene {
       ? frameKeyAtTime(workstationAnimationFrameKeys(actor.datum, index), this.time.now, actor.phase, 460)
       : 'workstation-empty';
     const deskScale = keepDeskLook ? CHARACTER_SPRITE_SCALE : DESK_SPRITE_SCALE;
+    const appearance = agentAppearance(actor.datum.agent, index);
+    const personScale = keepDeskLook ? workstationPersonScale(appearance) : deskScale;
     actor.deskSprite.setTexture(deskKey);
     actor.deskSprite.setOrigin(0.5, 0.68);
-    actor.deskSprite.setScale(deskScale);
+    actor.deskSprite.setScale(personScale);
     actor.deskSprite.y = keepDeskLook ? 6 : 10;
     actor.deskSprite.setVisible(true);
     const deskFrontKey = keepDeskLook ? workstationDeskFrontImageKey(actor.datum, index) : '';
