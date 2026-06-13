@@ -188,56 +188,56 @@ if (workstationState(sleepySeatedDatum) !== 'sleeping') {
   throw new Error('打瞌睡员工应切换到 sleeping 工位状态');
 }
 const sleepyFrames = workstationAnimationFrameKeys(sleepySeatedDatum, 0);
-if (sleepyFrames.join(',') !== 'workstation-style-02-sleeping-01,workstation-style-02-sleeping-02,workstation-style-02-sleeping-03,workstation-style-02-sleeping-04') {
+if (sleepyFrames.join(',') !== 'workstation-person-style-02-sleeping-01,workstation-person-style-02-sleeping-02,workstation-person-style-02-sleeping-03,workstation-person-style-02-sleeping-04') {
   throw new Error(`打瞌睡员工应播放坐姿睡觉多帧，而不是回落 idle: ${sleepyFrames.join(',')}`);
 }
 const sleepyStyle03Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-03' },
 }, 0);
-if (sleepyStyle03Frames.join(',') !== 'workstation-style-03-sleeping-01,workstation-style-03-sleeping-02,workstation-style-03-sleeping-03,workstation-style-03-sleeping-04') {
+if (sleepyStyle03Frames.join(',') !== 'workstation-person-style-03-sleeping-01,workstation-person-style-03-sleeping-02,workstation-person-style-03-sleeping-03,workstation-person-style-03-sleeping-04') {
   throw new Error(`style-03 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle03Frames.join(',')}`);
 }
 const sleepyStyle01Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-01' },
 }, 0);
-if (sleepyStyle01Frames.join(',') !== 'workstation-style-01-sleeping-01,workstation-style-01-sleeping-02,workstation-style-01-sleeping-03,workstation-style-01-sleeping-04') {
+if (sleepyStyle01Frames.join(',') !== 'workstation-person-style-01-sleeping-01,workstation-person-style-01-sleeping-02,workstation-person-style-01-sleeping-03,workstation-person-style-01-sleeping-04') {
   throw new Error(`style-01 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle01Frames.join(',')}`);
 }
 const sleepyStyle04Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-04' },
 }, 0);
-if (sleepyStyle04Frames.join(',') !== 'workstation-style-04-sleeping-01,workstation-style-04-sleeping-02,workstation-style-04-sleeping-03,workstation-style-04-sleeping-04') {
+if (sleepyStyle04Frames.join(',') !== 'workstation-person-style-04-sleeping-01,workstation-person-style-04-sleeping-02,workstation-person-style-04-sleeping-03,workstation-person-style-04-sleeping-04') {
   throw new Error(`style-04 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle04Frames.join(',')}`);
 }
 const sleepyStyle05Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-05' },
 }, 0);
-if (sleepyStyle05Frames.join(',') !== 'workstation-style-05-sleeping-01,workstation-style-05-sleeping-02,workstation-style-05-sleeping-03,workstation-style-05-sleeping-04') {
+if (sleepyStyle05Frames.join(',') !== 'workstation-person-style-05-sleeping-01,workstation-person-style-05-sleeping-02,workstation-person-style-05-sleeping-03,workstation-person-style-05-sleeping-04') {
   throw new Error(`style-05 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle05Frames.join(',')}`);
 }
 const sleepyStyle06Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-06' },
 }, 0);
-if (sleepyStyle06Frames.join(',') !== 'workstation-style-06-sleeping-01,workstation-style-06-sleeping-02,workstation-style-06-sleeping-03,workstation-style-06-sleeping-04') {
+if (sleepyStyle06Frames.join(',') !== 'workstation-person-style-06-sleeping-01,workstation-person-style-06-sleeping-02,workstation-person-style-06-sleeping-03,workstation-person-style-06-sleeping-04') {
   throw new Error(`style-06 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle06Frames.join(',')}`);
 }
 const sleepyStyle07Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-07' },
 }, 0);
-if (sleepyStyle07Frames.join(',') !== 'workstation-style-07-sleeping-01,workstation-style-07-sleeping-02,workstation-style-07-sleeping-03,workstation-style-07-sleeping-04') {
+if (sleepyStyle07Frames.join(',') !== 'workstation-person-style-07-sleeping-01,workstation-person-style-07-sleeping-02,workstation-person-style-07-sleeping-03,workstation-person-style-07-sleeping-04') {
   throw new Error(`style-07 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle07Frames.join(',')}`);
 }
 const sleepyStyle08Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-08' },
 }, 0);
-if (sleepyStyle08Frames.join(',') !== 'workstation-style-08-sleeping-01,workstation-style-08-sleeping-02,workstation-style-08-sleeping-03,workstation-style-08-sleeping-04') {
+if (sleepyStyle08Frames.join(',') !== 'workstation-person-style-08-sleeping-01,workstation-person-style-08-sleeping-02,workstation-person-style-08-sleeping-03,workstation-person-style-08-sleeping-04') {
   throw new Error(`style-08 打瞌睡员工应播放自己的坐姿睡觉多帧: ${sleepyStyle08Frames.join(',')}`);
 }
 
@@ -250,56 +250,56 @@ if (workstationState(coffeeSeatedDatum) !== 'coffee') {
   throw new Error('喝咖啡员工应切换到 coffee 工位状态');
 }
 const coffeeFrames = workstationAnimationFrameKeys(coffeeSeatedDatum, 0);
-if (coffeeFrames.join(',') !== 'workstation-style-01-coffee-01,workstation-style-01-coffee-02,workstation-style-01-coffee-03,workstation-style-01-coffee-04') {
+if (coffeeFrames.join(',') !== 'workstation-person-style-01-coffee-01,workstation-person-style-01-coffee-02,workstation-person-style-01-coffee-03,workstation-person-style-01-coffee-04') {
   throw new Error(`喝咖啡员工应播放坐姿喝咖啡多帧，而不是回落 idle: ${coffeeFrames.join(',')}`);
 }
 const style02CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-02' },
 }, 0);
-if (style02CoffeeFrames.join(',') !== 'workstation-style-02-coffee-01,workstation-style-02-coffee-02,workstation-style-02-coffee-03,workstation-style-02-coffee-04') {
+if (style02CoffeeFrames.join(',') !== 'workstation-person-style-02-coffee-01,workstation-person-style-02-coffee-02,workstation-person-style-02-coffee-03,workstation-person-style-02-coffee-04') {
   throw new Error(`style-02 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style02CoffeeFrames.join(',')}`);
 }
 const style03CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-03' },
 }, 0);
-if (style03CoffeeFrames.join(',') !== 'workstation-style-03-coffee-01,workstation-style-03-coffee-02,workstation-style-03-coffee-03,workstation-style-03-coffee-04') {
+if (style03CoffeeFrames.join(',') !== 'workstation-person-style-03-coffee-01,workstation-person-style-03-coffee-02,workstation-person-style-03-coffee-03,workstation-person-style-03-coffee-04') {
   throw new Error(`style-03 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style03CoffeeFrames.join(',')}`);
 }
 const style04CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-04' },
 }, 0);
-if (style04CoffeeFrames.join(',') !== 'workstation-style-04-coffee-01,workstation-style-04-coffee-02,workstation-style-04-coffee-03,workstation-style-04-coffee-04') {
+if (style04CoffeeFrames.join(',') !== 'workstation-person-style-04-coffee-01,workstation-person-style-04-coffee-02,workstation-person-style-04-coffee-03,workstation-person-style-04-coffee-04') {
   throw new Error(`style-04 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style04CoffeeFrames.join(',')}`);
 }
 const style05CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-05' },
 }, 0);
-if (style05CoffeeFrames.join(',') !== 'workstation-style-05-coffee-01,workstation-style-05-coffee-02,workstation-style-05-coffee-03,workstation-style-05-coffee-04') {
+if (style05CoffeeFrames.join(',') !== 'workstation-person-style-05-coffee-01,workstation-person-style-05-coffee-02,workstation-person-style-05-coffee-03,workstation-person-style-05-coffee-04') {
   throw new Error(`style-05 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style05CoffeeFrames.join(',')}`);
 }
 const style06CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-06' },
 }, 0);
-if (style06CoffeeFrames.join(',') !== 'workstation-style-06-coffee-01,workstation-style-06-coffee-02,workstation-style-06-coffee-03,workstation-style-06-coffee-04') {
+if (style06CoffeeFrames.join(',') !== 'workstation-person-style-06-coffee-01,workstation-person-style-06-coffee-02,workstation-person-style-06-coffee-03,workstation-person-style-06-coffee-04') {
   throw new Error(`style-06 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style06CoffeeFrames.join(',')}`);
 }
 const style07CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-07' },
 }, 0);
-if (style07CoffeeFrames.join(',') !== 'workstation-style-07-coffee-01,workstation-style-07-coffee-02,workstation-style-07-coffee-03,workstation-style-07-coffee-04') {
+if (style07CoffeeFrames.join(',') !== 'workstation-person-style-07-coffee-01,workstation-person-style-07-coffee-02,workstation-person-style-07-coffee-03,workstation-person-style-07-coffee-04') {
   throw new Error(`style-07 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style07CoffeeFrames.join(',')}`);
 }
 const style08CoffeeFrames = workstationAnimationFrameKeys({
   ...coffeeSeatedDatum,
   agent: { ...coffeeSeatedDatum.agent, appearance: 'style-08' },
 }, 0);
-if (style08CoffeeFrames.join(',') !== 'workstation-style-08-coffee-01,workstation-style-08-coffee-02,workstation-style-08-coffee-03,workstation-style-08-coffee-04') {
+if (style08CoffeeFrames.join(',') !== 'workstation-person-style-08-coffee-01,workstation-person-style-08-coffee-02,workstation-person-style-08-coffee-03,workstation-person-style-08-coffee-04') {
   throw new Error(`style-08 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style08CoffeeFrames.join(',')}`);
 }
 
@@ -312,7 +312,7 @@ if (workstationState(dazeSeatedDatum) !== 'daze') {
   throw new Error('思考中员工应切换到 daze 工位状态');
 }
 const dazeFrames = workstationAnimationFrameKeys(dazeSeatedDatum, 0);
-if (dazeFrames.join(',') !== 'workstation-style-01-daze-01,workstation-style-01-daze-02,workstation-style-01-daze-03,workstation-style-01-daze-04') {
+if (dazeFrames.join(',') !== 'workstation-person-style-01-daze-01,workstation-person-style-01-daze-02,workstation-person-style-01-daze-03,workstation-person-style-01-daze-04') {
   throw new Error(`思考中员工应播放坐姿发呆多帧，而不是保持工作姿态: ${dazeFrames.join(',')}`);
 }
 const fallbackDazeFrames = workstationAnimationFrameKeys({
@@ -326,49 +326,49 @@ const style02DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-02' },
 }, 0);
-if (style02DazeFrames.join(',') !== 'workstation-style-02-daze-01,workstation-style-02-daze-02,workstation-style-02-daze-03,workstation-style-02-daze-04') {
+if (style02DazeFrames.join(',') !== 'workstation-person-style-02-daze-01,workstation-person-style-02-daze-02,workstation-person-style-02-daze-03,workstation-person-style-02-daze-04') {
   throw new Error(`style-02 思考中员工应播放自己的坐姿发呆多帧: ${style02DazeFrames.join(',')}`);
 }
 const style03DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-03' },
 }, 0);
-if (style03DazeFrames.join(',') !== 'workstation-style-03-daze-01,workstation-style-03-daze-02,workstation-style-03-daze-03,workstation-style-03-daze-04') {
+if (style03DazeFrames.join(',') !== 'workstation-person-style-03-daze-01,workstation-person-style-03-daze-02,workstation-person-style-03-daze-03,workstation-person-style-03-daze-04') {
   throw new Error(`style-03 思考中员工应播放自己的坐姿发呆多帧: ${style03DazeFrames.join(',')}`);
 }
 const style04DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-04' },
 }, 0);
-if (style04DazeFrames.join(',') !== 'workstation-style-04-daze-01,workstation-style-04-daze-02,workstation-style-04-daze-03,workstation-style-04-daze-04') {
+if (style04DazeFrames.join(',') !== 'workstation-person-style-04-daze-01,workstation-person-style-04-daze-02,workstation-person-style-04-daze-03,workstation-person-style-04-daze-04') {
   throw new Error(`style-04 思考中员工应播放自己的坐姿发呆多帧: ${style04DazeFrames.join(',')}`);
 }
 const style05DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-05' },
 }, 0);
-if (style05DazeFrames.join(',') !== 'workstation-style-05-daze-01,workstation-style-05-daze-02,workstation-style-05-daze-03,workstation-style-05-daze-04') {
+if (style05DazeFrames.join(',') !== 'workstation-person-style-05-daze-01,workstation-person-style-05-daze-02,workstation-person-style-05-daze-03,workstation-person-style-05-daze-04') {
   throw new Error(`style-05 思考中员工应播放自己的坐姿发呆多帧: ${style05DazeFrames.join(',')}`);
 }
 const style06DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-06' },
 }, 0);
-if (style06DazeFrames.join(',') !== 'workstation-style-06-daze-01,workstation-style-06-daze-02,workstation-style-06-daze-03,workstation-style-06-daze-04') {
+if (style06DazeFrames.join(',') !== 'workstation-person-style-06-daze-01,workstation-person-style-06-daze-02,workstation-person-style-06-daze-03,workstation-person-style-06-daze-04') {
   throw new Error(`style-06 思考中员工应播放自己的坐姿发呆多帧: ${style06DazeFrames.join(',')}`);
 }
 const style07DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-07' },
 }, 0);
-if (style07DazeFrames.join(',') !== 'workstation-style-07-daze-01,workstation-style-07-daze-02,workstation-style-07-daze-03,workstation-style-07-daze-04') {
+if (style07DazeFrames.join(',') !== 'workstation-person-style-07-daze-01,workstation-person-style-07-daze-02,workstation-person-style-07-daze-03,workstation-person-style-07-daze-04') {
   throw new Error(`style-07 思考中员工应播放自己的坐姿发呆多帧: ${style07DazeFrames.join(',')}`);
 }
 const style08DazeFrames = workstationAnimationFrameKeys({
   ...dazeSeatedDatum,
   agent: { ...dazeSeatedDatum.agent, appearance: 'style-08' },
 }, 0);
-if (style08DazeFrames.join(',') !== 'workstation-style-08-daze-01,workstation-style-08-daze-02,workstation-style-08-daze-03,workstation-style-08-daze-04') {
+if (style08DazeFrames.join(',') !== 'workstation-person-style-08-daze-01,workstation-person-style-08-daze-02,workstation-person-style-08-daze-03,workstation-person-style-08-daze-04') {
   throw new Error(`style-08 思考中员工应播放自己的坐姿发呆多帧: ${style08DazeFrames.join(',')}`);
 }
 

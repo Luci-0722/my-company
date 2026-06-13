@@ -208,168 +208,17 @@ export const WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'work
 export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking-step', 'scolded'];
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
-const WORKSTATION_ANIMATION_FRAMES: Partial<Record<string, Partial<Record<WorkstationState, string[]>>>> = {
-  'style-01': {
-    coffee: [
-      'style-01-coffee-01',
-      'style-01-coffee-02',
-      'style-01-coffee-03',
-      'style-01-coffee-04',
-    ],
-    daze: [
-      'style-01-daze-01',
-      'style-01-daze-02',
-      'style-01-daze-03',
-      'style-01-daze-04',
-    ],
-    sleeping: [
-      'style-01-sleeping-01',
-      'style-01-sleeping-02',
-      'style-01-sleeping-03',
-      'style-01-sleeping-04',
-    ],
-  },
-  'style-02': {
-    coffee: [
-      'style-02-coffee-01',
-      'style-02-coffee-02',
-      'style-02-coffee-03',
-      'style-02-coffee-04',
-    ],
-    daze: [
-      'style-02-daze-01',
-      'style-02-daze-02',
-      'style-02-daze-03',
-      'style-02-daze-04',
-    ],
-    sleeping: [
-      'style-02-sleeping-01',
-      'style-02-sleeping-02',
-      'style-02-sleeping-03',
-      'style-02-sleeping-04',
-    ],
-  },
-  'style-03': {
-    coffee: [
-      'style-03-coffee-01',
-      'style-03-coffee-02',
-      'style-03-coffee-03',
-      'style-03-coffee-04',
-    ],
-    daze: [
-      'style-03-daze-01',
-      'style-03-daze-02',
-      'style-03-daze-03',
-      'style-03-daze-04',
-    ],
-    sleeping: [
-      'style-03-sleeping-01',
-      'style-03-sleeping-02',
-      'style-03-sleeping-03',
-      'style-03-sleeping-04',
-    ],
-  },
-  'style-04': {
-    coffee: [
-      'style-04-coffee-01',
-      'style-04-coffee-02',
-      'style-04-coffee-03',
-      'style-04-coffee-04',
-    ],
-    daze: [
-      'style-04-daze-01',
-      'style-04-daze-02',
-      'style-04-daze-03',
-      'style-04-daze-04',
-    ],
-    sleeping: [
-      'style-04-sleeping-01',
-      'style-04-sleeping-02',
-      'style-04-sleeping-03',
-      'style-04-sleeping-04',
-    ],
-  },
-  'style-05': {
-    coffee: [
-      'style-05-coffee-01',
-      'style-05-coffee-02',
-      'style-05-coffee-03',
-      'style-05-coffee-04',
-    ],
-    daze: [
-      'style-05-daze-01',
-      'style-05-daze-02',
-      'style-05-daze-03',
-      'style-05-daze-04',
-    ],
-    sleeping: [
-      'style-05-sleeping-01',
-      'style-05-sleeping-02',
-      'style-05-sleeping-03',
-      'style-05-sleeping-04',
-    ],
-  },
-  'style-06': {
-    coffee: [
-      'style-06-coffee-01',
-      'style-06-coffee-02',
-      'style-06-coffee-03',
-      'style-06-coffee-04',
-    ],
-    daze: [
-      'style-06-daze-01',
-      'style-06-daze-02',
-      'style-06-daze-03',
-      'style-06-daze-04',
-    ],
-    sleeping: [
-      'style-06-sleeping-01',
-      'style-06-sleeping-02',
-      'style-06-sleeping-03',
-      'style-06-sleeping-04',
-    ],
-  },
-  'style-07': {
-    coffee: [
-      'style-07-coffee-01',
-      'style-07-coffee-02',
-      'style-07-coffee-03',
-      'style-07-coffee-04',
-    ],
-    daze: [
-      'style-07-daze-01',
-      'style-07-daze-02',
-      'style-07-daze-03',
-      'style-07-daze-04',
-    ],
-    sleeping: [
-      'style-07-sleeping-01',
-      'style-07-sleeping-02',
-      'style-07-sleeping-03',
-      'style-07-sleeping-04',
-    ],
-  },
-  'style-08': {
-    coffee: [
-      'style-08-coffee-01',
-      'style-08-coffee-02',
-      'style-08-coffee-03',
-      'style-08-coffee-04',
-    ],
-    daze: [
-      'style-08-daze-01',
-      'style-08-daze-02',
-      'style-08-daze-03',
-      'style-08-daze-04',
-    ],
-    sleeping: [
-      'style-08-sleeping-01',
-      'style-08-sleeping-02',
-      'style-08-sleeping-03',
-      'style-08-sleeping-04',
-    ],
-  },
-};
+const WORKSTATION_ANIMATED_PERSON_STATES: WorkstationState[] = ['coffee', 'daze', 'sleeping', 'tidying'];
+const WORKSTATION_PERSON_ANIMATION_FRAMES = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
+  appearance,
+  Object.fromEntries(WORKSTATION_ANIMATED_PERSON_STATES.map((state) => [
+    state,
+    Array.from({ length: 4 }, (_, index) => `${appearance}-${state}-${String(index + 1).padStart(2, '0')}`),
+  ])),
+])) as Partial<Record<string, Partial<Record<WorkstationState, string[]>>>>;
+const WORKSTATION_PERSON_ANIMATION_ASSET_KEYS = Object.values(WORKSTATION_PERSON_ANIMATION_FRAMES).flatMap((states) => (
+  Object.values(states ?? {}).flat()
+));
 const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
   empty: '/assets/office-sprites/workstation-empty.png',
@@ -378,14 +227,6 @@ export const WORKSTATION_ASSETS = {
       `${appearance}-${state}`,
       `/assets/office-sprites/workstation-${appearance}-${state}.png`,
     ])
-  ))),
-  ...Object.fromEntries(Object.values(WORKSTATION_ANIMATION_FRAMES).flatMap((states) => (
-    Object.values(states ?? {}).flatMap((frames) => (
-      frames.map((key) => [
-        key,
-        `/assets/office-sprites/workstation-${key}.png`,
-      ])
-    ))
   ))),
   'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
 } as Record<string, string>;
@@ -398,110 +239,8 @@ const WORKSTATION_PERSON_ASSET_KEYS = [
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-thinking`),
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-working`),
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-loafing`),
-  'style-01-sleeping',
-  'style-01-sleeping-01',
-  'style-01-sleeping-02',
-  'style-01-sleeping-03',
-  'style-01-sleeping-04',
-  'style-01-coffee-01',
-  'style-01-coffee-02',
-  'style-01-coffee-03',
-  'style-01-coffee-04',
-  'style-01-daze-01',
-  'style-01-daze-02',
-  'style-01-daze-03',
-  'style-01-daze-04',
-  'style-02-sleeping',
-  'style-02-sleeping-01',
-  'style-02-sleeping-02',
-  'style-02-sleeping-03',
-  'style-02-sleeping-04',
-  'style-02-coffee-01',
-  'style-02-coffee-02',
-  'style-02-coffee-03',
-  'style-02-coffee-04',
-  'style-02-daze-01',
-  'style-02-daze-02',
-  'style-02-daze-03',
-  'style-02-daze-04',
-  'style-03-sleeping',
-  'style-03-sleeping-01',
-  'style-03-sleeping-02',
-  'style-03-sleeping-03',
-  'style-03-sleeping-04',
-  'style-03-coffee-01',
-  'style-03-coffee-02',
-  'style-03-coffee-03',
-  'style-03-coffee-04',
-  'style-03-daze-01',
-  'style-03-daze-02',
-  'style-03-daze-03',
-  'style-03-daze-04',
-  'style-04-sleeping',
-  'style-04-sleeping-01',
-  'style-04-sleeping-02',
-  'style-04-sleeping-03',
-  'style-04-sleeping-04',
-  'style-04-coffee-01',
-  'style-04-coffee-02',
-  'style-04-coffee-03',
-  'style-04-coffee-04',
-  'style-04-daze-01',
-  'style-04-daze-02',
-  'style-04-daze-03',
-  'style-04-daze-04',
-  'style-05-sleeping',
-  'style-05-sleeping-01',
-  'style-05-sleeping-02',
-  'style-05-sleeping-03',
-  'style-05-sleeping-04',
-  'style-05-coffee-01',
-  'style-05-coffee-02',
-  'style-05-coffee-03',
-  'style-05-coffee-04',
-  'style-05-daze-01',
-  'style-05-daze-02',
-  'style-05-daze-03',
-  'style-05-daze-04',
-  'style-06-sleeping',
-  'style-06-sleeping-01',
-  'style-06-sleeping-02',
-  'style-06-sleeping-03',
-  'style-06-sleeping-04',
-  'style-06-coffee-01',
-  'style-06-coffee-02',
-  'style-06-coffee-03',
-  'style-06-coffee-04',
-  'style-06-daze-01',
-  'style-06-daze-02',
-  'style-06-daze-03',
-  'style-06-daze-04',
-  'style-07-sleeping',
-  'style-07-sleeping-01',
-  'style-07-sleeping-02',
-  'style-07-sleeping-03',
-  'style-07-sleeping-04',
-  'style-07-coffee-01',
-  'style-07-coffee-02',
-  'style-07-coffee-03',
-  'style-07-coffee-04',
-  'style-07-daze-01',
-  'style-07-daze-02',
-  'style-07-daze-03',
-  'style-07-daze-04',
-  'style-08-sleeping',
-  'style-08-sleeping-01',
-  'style-08-sleeping-02',
-  'style-08-sleeping-03',
-  'style-08-sleeping-04',
-  'style-08-coffee-01',
-  'style-08-coffee-02',
-  'style-08-coffee-03',
-  'style-08-coffee-04',
-  'style-08-daze-01',
-  'style-08-daze-02',
-  'style-08-daze-03',
-  'style-08-daze-04',
+  ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-sleeping`),
+  ...WORKSTATION_PERSON_ANIMATION_ASSET_KEYS,
 ] as const;
 export const WORKSTATION_PERSON_ASSETS = {
   empty: WORKSTATION_ASSETS.empty,
@@ -1349,7 +1088,7 @@ export function workstationDeskFrontImageKey(datum: AgentOfficeDatum, index: num
 export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: number) {
   const appearance = agentAppearance(datum.agent, index);
   const state = workstationState(datum);
-  const animatedFrames = WORKSTATION_ANIMATION_FRAMES[appearance]?.[state];
+  const animatedFrames = WORKSTATION_PERSON_ANIMATION_FRAMES[appearance]?.[state];
   const availableAnimatedFrames = animatedFrames?.filter((key) => WORKSTATION_PERSON_ASSETS[key]);
   if (availableAnimatedFrames?.length) {
     return uniqueTextureKeys(availableAnimatedFrames.map((key) => `workstation-person-${key}`));
