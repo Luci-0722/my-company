@@ -397,6 +397,7 @@ const WORKSTATION_PERSON_ASSET_KEYS = [
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-idle`),
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-thinking`),
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-working`),
+  ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-loafing`),
   'style-01-sleeping',
   'style-01-sleeping-01',
   'style-01-sleeping-02',
