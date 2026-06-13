@@ -20,6 +20,7 @@ const maxDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_CH
 const maxLayeredDeskChangedPixels = Number.parseInt(process.env.WORKSTATION_MAX_LAYERED_DESK_CHANGED_PIXELS || '32', 10);
 const maxDeskLikePixels = Number.parseInt(process.env.WORKSTATION_MAX_DESK_LIKE_PIXELS || '1800', 10);
 const deskFrontOpaqueAlpha = Number.parseInt(process.env.WORKSTATION_DESK_FRONT_OPAQUE_ALPHA || '220', 10);
+const minLaptopRimCoverage = Number.parseFloat(process.env.WORKSTATION_MIN_LAPTOP_RIM_COVERAGE || '0.995');
 const styles = Array.from({ length: 8 }, (_, index) => `style-${String(index + 1).padStart(2, '0')}`);
 const staticPersonStates = ['idle', 'working', 'thinking', 'sleeping', 'loafing'];
 const animatedPersonStates = ['coffee', 'daze', 'sleeping', 'tidying'];
@@ -222,6 +223,77 @@ function deskLikePixels(image, deskFront) {
   return similar;
 }
 
+function longestRun(values) {
+  if (!values.length) return null;
+  let start = values[0];
+  let previous = values[0];
+  let best = { start, end: previous, length: 1 };
+  for (let index = 1; index < values.length; index += 1) {
+    const value = values[index];
+    if (value === previous + 1) {
+      previous = value;
+      continue;
+    }
+    const length = previous - start + 1;
+    if (length > best.length) best = { start, end: previous, length };
+    start = value;
+    previous = value;
+  }
+  const length = previous - start + 1;
+  if (length > best.length) best = { start, end: previous, length };
+  return best;
+}
+
+function isLaptopBodyPixel(image, x, y) {
+  const offset = (y * image.width + x) * 4;
+  const red = image.pixels[offset];
+  const green = image.pixels[offset + 1];
+  const blue = image.pixels[offset + 2];
+  const alpha = image.pixels[offset + 3];
+  const maxChannel = Math.max(red, green, blue);
+  const minChannel = Math.min(red, green, blue);
+  return alpha > 180
+    && red >= 90 && red <= 225
+    && green >= 85 && green <= 225
+    && blue >= 80 && blue <= 220
+    && maxChannel - minChannel <= 45
+    && Math.abs(red - green) <= 35
+    && Math.abs(green - blue) <= 40;
+}
+
+function isDarkRimPixel(image, x, y) {
+  if (y < 0 || y >= image.height) return false;
+  const offset = (y * image.width + x) * 4;
+  return image.pixels[offset + 3] > 180
+    && image.pixels[offset] < 90
+    && image.pixels[offset + 1] < 90
+    && image.pixels[offset + 2] < 90;
+}
+
+function laptopTopRimCoverage(image) {
+  const candidates = [];
+  for (let y = 245; y < 315; y += 1) {
+    const pixels = [];
+    for (let x = 145; x < 330; x += 1) {
+      if (isLaptopBodyPixel(image, x, y)) pixels.push(x);
+    }
+    const run = longestRun(pixels);
+    if (run && run.length >= 85) candidates.push({ y, run });
+  }
+  if (!candidates.length) return null;
+
+  const { y, run } = candidates[0];
+  let bestCoverage = 0;
+  for (let rimY = y - 3; rimY <= y + 1; rimY += 1) {
+    let darkPixels = 0;
+    for (let x = run.start; x <= run.end; x += 1) {
+      if (isDarkRimPixel(image, x, rimY)) darkPixels += 1;
+    }
+    bestCoverage = Math.max(bestCoverage, darkPixels / run.length);
+  }
+  return { coverage: bestCoverage, width: run.length, y };
+}
+
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
@@ -309,6 +381,12 @@ function validateGroup(key, frameFiles, expectedFrameCount) {
   if (deskFront) {
     if (!deskFrontBBox) problems.push('桌子前景层为空');
     if (deskFrontMargin < marginMin) problems.push(`桌子前景层透明安全边距 ${deskFrontMargin}px < ${marginMin}px`);
+    const laptopRim = laptopTopRimCoverage(deskFront);
+    if (!laptopRim) {
+      problems.push('桌子前景层笔记本顶边无法定位');
+    } else if (laptopRim.coverage < minLaptopRimCoverage) {
+      problems.push(`桌子前景层笔记本顶边不连续 ${(laptopRim.coverage * 100).toFixed(1)}% < ${(minLaptopRimCoverage * 100).toFixed(1)}%`);
+    }
     if (layeredDeskPixels > maxLayeredDeskChangedPixels) {
       problems.push(`分层合成后桌子变化像素 ${layeredDeskPixels}px > ${maxLayeredDeskChangedPixels}px`);
     }
