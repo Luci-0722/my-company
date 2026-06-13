@@ -16,8 +16,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="整理工位独立人物层资产")
     parser.add_argument("--input", required=True, help="生图输出的绿色背景 PNG")
     parser.add_argument("--out", required=True, help="输出的透明 PNG")
-    parser.add_argument("--target-height", type=int, default=340, help="人物主体归一化高度")
-    parser.add_argument("--top", type=int, default=70, help="人物主体放入 512 画布后的顶部位置")
+    parser.add_argument("--target-height", type=int, default=245, help="人物主体归一化高度")
+    parser.add_argument("--top", type=int, default=86, help="人物主体放入 512 画布后的顶部位置")
     parser.add_argument("--key-threshold", type=int, default=70, help="绿幕颜色距离阈值")
     return parser.parse_args()
 
