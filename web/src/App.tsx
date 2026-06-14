@@ -39,6 +39,7 @@ import type { TeamHomeTab } from './components/TeamHome';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
+import { officeCharacterStandingPath } from './utils/officeSpritePaths';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -168,12 +169,12 @@ const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: `董事长 ${index + 1}`,
-  src: `/assets/office-sprites/character-${appearance}-standing.png`,
+  src: officeCharacterStandingPath(appearance),
 }));
 const ASSISTANT_APPEARANCE_OPTIONS = ASSISTANT_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: `秘书 ${index + 1}`,
-  src: `/assets/office-sprites/character-${appearance}-standing.png`,
+  src: officeCharacterStandingPath(appearance),
 }));
 
 function normalizeOwnerAppearance(value: string | undefined) {

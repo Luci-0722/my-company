@@ -136,7 +136,7 @@ def rebuild_sheet(assets_dir: Path, sheet_path: Path, manifest: dict[str, Any]) 
     sheet = Image.new("RGBA", (columns * frame_size, rows * frame_size), (0, 0, 0, 0))
     for action, config in manifest["actions"].items():
         for index in range(config["frames"]):
-            frame_path = assets_dir / f"character-{appearance}-{action}-{index + 1:02d}.png"
+            frame_path = assets_dir / "characters" / appearance / action / f"character-{appearance}-{action}-{index + 1:02d}.png"
             frame = Image.open(frame_path).convert("RGBA")
             sheet.alpha_composite(frame, (index * frame_size, config["row"] * frame_size))
     sheet_path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +204,9 @@ def main() -> int:
                 target_bottom=args.target_bottom,
                 min_padding=manifest["padding"],
             )
-            frame.save(assets_dir / f"character-{args.appearance}-{action}-{index + 1:02d}.png")
+            frame_path = assets_dir / "characters" / args.appearance / action / f"character-{args.appearance}-{action}-{index + 1:02d}.png"
+            frame_path.parent.mkdir(parents=True, exist_ok=True)
+            frame.save(frame_path)
 
     rebuild_sheet(assets_dir, Path(args.sheet), manifest)
     print(f"已裁切完整角色精灵图: {args.appearance}")

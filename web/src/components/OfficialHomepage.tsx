@@ -181,8 +181,8 @@ export function OfficialHomepage() {
         <div className="official-hero-stage" aria-label="nocode 公司工作流动画">
           <FluidCanvas />
           <img className="official-hero-shot" src="/assets/official-home/opc-office.png" alt="nocode 像素办公室游戏内截图" />
-          <img className="official-boss" src="/assets/office-sprites/character-chairman-01-standing.png" alt="像素风董事长角色" />
-          <img className="official-assistant" src="/assets/office-sprites/character-assistant-01-standing.png" alt="像素风董事长助理角色" />
+          <img className="official-boss" src="/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png" alt="像素风董事长角色" />
+          <img className="official-assistant" src="/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png" alt="像素风董事长助理角色" />
           <div className="official-orbit-label first">需求</div>
           <div className="official-orbit-label second">执行</div>
           <div className="official-orbit-label third">复盘</div>

@@ -236,6 +236,24 @@ function samePixels(a, b) {
   return true;
 }
 
+function listPngFiles(dir, prefix = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) return listPngFiles(fullPath, relativePath);
+    return entry.isFile() && entry.name.endsWith('.png') ? [relativePath] : [];
+  });
+}
+
+function workstationPersonFile(style, state, frame = '') {
+  const suffix = frame ? `-${frame}` : '';
+  return `workstations/${style}/person/${state}/workstation-person-${style}-${state}${suffix}.png`;
+}
+
+function workstationDeskFrontFile(style) {
+  return `workstations/${style}/desk/workstation-${style}-desk-front.png`;
+}
+
 function isChairBackLikePixel(image, x, y) {
   const offset = (y * image.width + x) * 4;
   const red = image.pixels[offset];
@@ -344,7 +362,8 @@ function laptopTopRimCoverage(image) {
 function groupFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
-    const match = file.match(/^workstation-person-(style-\d+)-(working|loafing|coffee|daze|sleeping|tidying)-(\d+)\.png$/);
+    const name = file.split('/').pop() || file;
+    const match = name.match(/^workstation-person-(style-\d+)-(working|loafing|coffee|daze|sleeping|tidying)-(\d+)\.png$/);
     if (!match) return;
     const [, style, state, frame] = match;
     const key = `${style}:${state}`;
@@ -357,7 +376,8 @@ function groupFrames(files) {
 function groupStaticFrames(files) {
   const groups = new Map();
   files.forEach((file) => {
-    const match = file.match(/^workstation-person-(style-\d+)-(idle|working|thinking|sleeping|loafing)\.png$/);
+    const name = file.split('/').pop() || file;
+    const match = name.match(/^workstation-person-(style-\d+)-(idle|working|thinking|sleeping|loafing)\.png$/);
     if (!match) return;
     const [, style, state] = match;
     groups.set(`${style}:${state}`, [{ file, frame: 1 }]);
@@ -365,16 +385,16 @@ function groupStaticFrames(files) {
   return [...groups.entries()];
 }
 
-const files = readdirSync(assetDir).sort();
+const files = listPngFiles(assetDir).sort();
 const missingRequired = [];
 styles.forEach((style) => {
   staticPersonStates.forEach((state) => {
-    const file = `workstation-person-${style}-${state}.png`;
+    const file = workstationPersonFile(style, state);
     if (!existsSync(join(assetDir, file))) missingRequired.push(file);
   });
   animatedPersonStates.forEach((state) => {
     for (let frame = 1; frame <= 4; frame += 1) {
-      const file = `workstation-person-${style}-${state}-${String(frame).padStart(2, '0')}.png`;
+      const file = workstationPersonFile(style, state, String(frame).padStart(2, '0'));
       if (!existsSync(join(assetDir, file))) missingRequired.push(file);
     }
   });
@@ -391,8 +411,8 @@ if (requireComplete) {
   styles.forEach((style) => {
     for (let frame = 1; frame <= 4; frame += 1) {
       const frameText = String(frame).padStart(2, '0');
-      const dazeFile = `workstation-person-${style}-daze-${frameText}.png`;
-      const tidyingFile = `workstation-person-${style}-tidying-${frameText}.png`;
+      const dazeFile = workstationPersonFile(style, 'daze', frameText);
+      const tidyingFile = workstationPersonFile(style, 'tidying', frameText);
       const dazePath = join(assetDir, dazeFile);
       const tidyingPath = join(assetDir, tidyingFile);
       if (!existsSync(dazePath) || !existsSync(tidyingPath)) continue;
@@ -406,7 +426,7 @@ if (requireComplete) {
 function validateGroup(key, frameFiles, expectedFrameCount) {
   const [style] = key.split(':');
   const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, file)) }));
-  const deskFrontPath = join(assetDir, `workstation-${style}-desk-front.png`);
+  const deskFrontPath = join(assetDir, workstationDeskFrontFile(style));
   const deskFront = existsSync(deskFrontPath) ? parsePng(deskFrontPath) : null;
   const sizes = new Set(frames.map(({ image }) => `${image.width}x${image.height}`));
   const bboxes = frames.map(({ image }) => alphaBBox(image));

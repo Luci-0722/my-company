@@ -29,7 +29,7 @@ if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-0
   throw new Error('董事长助理整容弹窗应只提供助理独立形象');
 }
 
-if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/character-assistant-03-standing.png') {
+if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/characters/assistant-03/standing/character-assistant-03-standing.png') {
   throw new Error('董事长助理整容预览应保留助理精致 standing 工卡照');
 }
 
@@ -74,7 +74,7 @@ const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
   updatedAt: '',
 }, 1);
 
-if (employeeDirectoryPhoto !== '/assets/office-sprites/character-assistant-01-standing.png') {
+if (employeeDirectoryPhoto !== '/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png') {
   throw new Error('员工列表和工卡照片应使用精致 standing 图，不能使用场景动作精灵图');
 }
 

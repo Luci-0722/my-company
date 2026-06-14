@@ -55,6 +55,17 @@ def describe_png(path: Path) -> tuple[int, int, int, int, int]:
     return left, top, right, bottom, padding
 
 
+def character_state_from_key(key: str) -> str:
+    rest = key.split("-", 3)[3]
+    if rest.startswith("walk-"):
+        return "-".join(rest.split("-")[:2])
+    return rest.split("-")[0]
+
+
+def character_frame_path(appearance: str, key: str) -> Path:
+    return SPRITE_DIR / "characters" / appearance / character_state_from_key(key) / f"{key}.png"
+
+
 def main() -> int:
     errors: list[str] = []
     frontend_manifest = load_json(SPRITE_DIR / "character-animation-manifest.json")
@@ -86,7 +97,7 @@ def main() -> int:
                 errors.append(f"{appearance}-{action}: 需要 6 帧，当前 {len(keys)} 帧")
                 continue
             for key in keys:
-                path = SPRITE_DIR / f"{key}.png"
+                path = character_frame_path(appearance, key)
                 if not path.exists():
                     errors.append(f"{appearance}-{action}: 缺少导出帧 {key}.png")
                     continue

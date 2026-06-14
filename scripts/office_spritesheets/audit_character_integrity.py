@@ -31,6 +31,11 @@ def character_order(appearances: list[str]) -> list[str]:
     return sorted(appearances, key=lambda appearance: (rank.get(appearance, 999), appearance))
 
 
+def character_frame_path(assets_dir: Path, appearance: str, action: str, frame_index: int) -> Path:
+    key = f"character-{appearance}-{action}-{frame_index:02d}"
+    return assets_dir / "characters" / appearance / action / f"{key}.png"
+
+
 def frame_issues(
     bbox: tuple[int, int, int, int] | None,
     *,
@@ -71,7 +76,7 @@ def audit_frames(
             frame_count = len(actions[action].get("keys") or [])
             for frame_index in range(1, frame_count + 1):
                 key = f"character-{appearance}-{action}-{frame_index:02d}"
-                path = assets_dir / f"{key}.png"
+                path = character_frame_path(assets_dir, appearance, action, frame_index)
                 if not path.exists():
                     results.append({
                         "appearance": appearance,

@@ -2,6 +2,15 @@ import type { ReactNode } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
+import {
+  officeCharacterFramePath,
+  officeCharacterStandingPath,
+  officeSpriteRootPath,
+  versionedOfficeSpritePath,
+  workstationCompositePath,
+  workstationDeskFrontPath,
+  workstationPersonPath,
+} from '../../utils/officeSpritePaths';
 import type { ContextUsage } from '../Composer';
 import type { TeamHomeTab } from '../TeamHome';
 import characterAnimationManifestJson from './characterAnimationManifest.generated.json';
@@ -209,10 +218,6 @@ export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const WORKSTATION_ANIMATED_PERSON_STATES: WorkstationState[] = ['working', 'loafing', 'coffee', 'daze', 'sleeping', 'tidying'];
-const OFFICE_CHARACTER_ASSET_VERSION = '20260614-style07-brown';
-function officeSpriteAsset(path: string) {
-  return `${path}?v=${OFFICE_CHARACTER_ASSET_VERSION}`;
-}
 const WORKSTATION_PERSON_ANIMATION_FRAMES = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
   appearance,
   Object.fromEntries(WORKSTATION_ANIMATED_PERSON_STATES.map((state) => [
@@ -225,18 +230,18 @@ const WORKSTATION_PERSON_ANIMATION_ASSET_KEYS = Object.values(WORKSTATION_PERSON
 ));
 const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
-  empty: officeSpriteAsset('/assets/office-sprites/workstation-empty.png'),
+  empty: versionedOfficeSpritePath(officeSpriteRootPath('workstation-empty.png')),
   ...Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
     BASE_WORKSTATION_STATES.map((state) => [
       `${appearance}-${state}`,
-      officeSpriteAsset(`/assets/office-sprites/workstation-${appearance}-${state}.png`),
+      versionedOfficeSpritePath(workstationCompositePath(appearance, state)),
     ])
   ))),
-  'style-01-loafing': officeSpriteAsset('/assets/office-sprites/workstation-style-01-loafing.png'),
+  'style-01-loafing': versionedOfficeSpritePath(workstationCompositePath('style-01', 'loafing')),
 } as Record<string, string>;
 export const WORKSTATION_DESK_FRONT_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
   appearance,
-  officeSpriteAsset(`/assets/office-sprites/workstation-${appearance}-desk-front.png`),
+  versionedOfficeSpritePath(workstationDeskFrontPath(appearance)),
 ])) as Record<string, string>;
 const WORKSTATION_PERSON_ASSET_KEYS = [
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-idle`),
@@ -250,19 +255,19 @@ export const WORKSTATION_PERSON_ASSETS = {
   empty: WORKSTATION_ASSETS.empty,
   ...Object.fromEntries(WORKSTATION_PERSON_ASSET_KEYS.map((key) => [
     key,
-    officeSpriteAsset(`/assets/office-sprites/workstation-person-${key}.png`),
+    versionedOfficeSpritePath(workstationPersonPath(key)),
   ])),
 } as Record<string, string>;
 export const CHARACTER_ASSETS = Object.fromEntries(SCENE_CHARACTER_APPEARANCE_IDS.map((appearance) => [
   `${appearance}-standing`,
-  officeSpriteAsset(`/assets/office-sprites/character-${appearance}-standing.png`),
+  versionedOfficeSpritePath(officeCharacterStandingPath(appearance)),
 ])) as Record<string, string>;
 const CHARACTER_ANIMATION_MANIFEST = mergeCharacterAnimationManifest(characterAnimationManifestJson as CharacterAnimationManifest);
 const CHARACTER_ANIMATION_ASSETS = Object.fromEntries(Object.values(CHARACTER_ANIMATION_MANIFEST).flatMap((actions) => (
   Object.values(actions).flatMap((animation) => (
     animation?.keys.map((key) => [
       key,
-      officeSpriteAsset(`/assets/office-sprites/${key}.png`),
+      versionedOfficeSpritePath(officeCharacterFramePath(key)),
     ]) ?? []
   ))
 ))) as Record<string, string>;

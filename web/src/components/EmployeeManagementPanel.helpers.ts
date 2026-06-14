@@ -1,5 +1,6 @@
 import type { Employee } from '../types/events';
 import { AGENT_APPEARANCES, ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, agentOfficeAppearance } from '../utils/officeAppearance';
+import { officeCharacterStandingPath } from '../utils/officeSpritePaths';
 
 export function employeeRoleLabel(role: string) {
   switch (role) {
@@ -41,7 +42,7 @@ export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
     joinedAt: employee.createdAt,
     appearance: employee.appearance,
   }, index);
-  return `/assets/office-sprites/character-${appearance}-standing.png`;
+  return officeCharacterStandingPath(appearance);
 }
 
 type AppearanceOptionEmployee = Pick<Employee, 'role' | 'agentType'> & {
@@ -78,6 +79,6 @@ export function employeeAppearanceOptions(employee: AppearanceOptionEmployee) {
     value,
     label: `形象 ${index + 1}`,
     selected: value === current,
-    previewSrc: `/assets/office-sprites/character-${value}-standing.png`,
+    previewSrc: officeCharacterStandingPath(value),
   }));
 }

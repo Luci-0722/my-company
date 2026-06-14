@@ -29,6 +29,10 @@ def shifted_frame(base: Image.Image, offset_x: int, offset_y: int) -> Image.Imag
     return output
 
 
+def character_frame_path(assets_dir: Path, appearance: str, action: str, index: int) -> Path:
+    return assets_dir / "characters" / appearance / action / f"character-{appearance}-{action}-{index + 1:02d}.png"
+
+
 def rebuild_sheet(assets_dir: Path, sheet_path: Path, manifest: dict[str, Any]) -> None:
     frame_size = manifest["frameSize"]
     rows = max(action["row"] for action in manifest["actions"].values()) + 1
@@ -37,7 +41,7 @@ def rebuild_sheet(assets_dir: Path, sheet_path: Path, manifest: dict[str, Any]) 
     sheet = Image.new("RGBA", (columns * frame_size, rows * frame_size), (0, 0, 0, 0))
     for action, config in manifest["actions"].items():
         for index in range(config["frames"]):
-            frame_path = assets_dir / f"character-{appearance}-{action}-{index + 1:02d}.png"
+            frame_path = character_frame_path(assets_dir, appearance, action, index)
             frame = Image.open(frame_path).convert("RGBA")
             sheet.alpha_composite(frame, (index * frame_size, config["row"] * frame_size))
     sheet.save(sheet_path)
@@ -53,6 +57,7 @@ def main() -> int:
     args = parser.parse_args()
 
     assets_dir = Path(args.assets_dir)
+    assets_dir.mkdir(parents=True, exist_ok=True)
     manifest = load_json(Path(args.sheet_manifest))
     if manifest["appearance"] != args.appearance:
         raise ValueError(f"manifest appearance 不匹配: {manifest['appearance']} != {args.appearance}")
@@ -68,7 +73,9 @@ def main() -> int:
         for index in range(config["frames"]):
             offset_x, offset_y = variants[index % len(variants)]
             frame = shifted_frame(base, offset_x, offset_y)
-            frame.save(assets_dir / f"character-{args.appearance}-{action}-{index + 1:02d}.png")
+            frame_path = character_frame_path(assets_dir, args.appearance, action, index)
+            frame_path.parent.mkdir(parents=True, exist_ok=True)
+            frame.save(frame_path)
 
     rebuild_sheet(assets_dir, Path(args.sheet), manifest)
     print(f"已从完整 base 生成角色动作帧: {args.appearance}")
