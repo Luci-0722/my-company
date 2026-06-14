@@ -95,7 +95,7 @@ export type AgentActor = {
   nextThinkingFallbackAt: number;
   educatePresses: number[];
   educateCooldownUntil: number;
-  educateShakeUntil: number;
+  educateReactionUntil: number;
   nextEducateCooldownPromptAt: number;
 };
 
@@ -301,7 +301,7 @@ export const EDUCATE_PRESS_WINDOW_MS = 1400;
 export const EDUCATE_PRESS_LIMIT = 3;
 export const EDUCATE_COOLDOWN_MS = 4200;
 export const EDUCATE_COOLDOWN_PROMPT_MS = 1200;
-export const EDUCATE_SHAKE_LOCK_MS = 380;
+export const EDUCATE_REACTION_LOCK_MS = 380;
 export const EDUCATE_COOLDOWN_TEXT = '我知道错了，别教育了，休息一会吧';
 export const IDLE_ACTION_TEXT_CHANCE = 18;
 export const ACTOR_DEPTH_BASE = 100;
@@ -715,7 +715,7 @@ export function ambientBubbleMetrics(value: string) {
 
 export function educateReactionForPress(pressTimes: number[], now: number) {
   const recentCount = pressTimes.filter((time) => now - time <= EDUCATE_PRESS_WINDOW_MS).length;
-  return recentCount >= EDUCATE_PRESS_LIMIT ? 'cooldown' : 'shake';
+  return recentCount >= EDUCATE_PRESS_LIMIT ? 'cooldown' : 'posture';
 }
 
 export function currentTask(conversation: Conversation | null, items: TimelineItem[]) {
@@ -2467,7 +2467,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.dialogueTargetAgentId) return;
     const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
     if (!actor || actor.datum.isUser || actor.dragging) return;
-    if (this.time.now < actor.educateShakeUntil) return;
+    if (this.time.now < actor.educateReactionUntil) return;
     if (this.time.now < actor.educateCooldownUntil) {
       if (this.time.now >= actor.nextEducateCooldownPromptAt) {
         actor.nextEducateCooldownPromptAt = this.time.now + EDUCATE_COOLDOWN_PROMPT_MS;
@@ -2494,36 +2494,15 @@ export class OfficeScene extends Phaser.Scene {
     this.stopActorMotion(actor);
     this.clearActorIdleAction(actor);
     this.tweens.killTweensOf(actor.root);
-    actor.educateShakeUntil = this.time.now + EDUCATE_SHAKE_LOCK_MS;
+    actor.educateReactionUntil = this.time.now + EDUCATE_REACTION_LOCK_MS;
     this.applyDeskPosture(actor, this.actorIndex(actor));
     this.showActorSelfTalk(actor, '收到，我马上改');
-    const startX = actor.root.x;
-    const startY = actor.root.y;
-    this.tweens.add({
-      targets: actor.root,
-      x: startX + 24,
-      scaleX: 1.08,
-      scaleY: 0.94,
-      duration: 34,
-      repeat: 7,
-      yoyo: true,
-      ease: 'Stepped',
-      onUpdate: () => {
-        actor.baseY = actor.root.y;
-        actor.deskRoot.x = actor.root.x;
-        actor.deskRoot.y = actor.root.y;
-      },
-      onComplete: () => {
-        actor.root.x = startX;
-        actor.root.y = startY;
-        actor.root.setScale(1);
-        actor.baseY = startY;
-        actor.deskRoot.x = actor.homePosition.x;
-        actor.deskRoot.y = actor.homePosition.y;
-        this.applyDeskPosture(actor, this.actorIndex(actor));
-        this.applyActorDepth(actor);
-        actor.educateShakeUntil = 0;
-      },
+    this.time.delayedCall(EDUCATE_REACTION_LOCK_MS, () => {
+      if (!this.actors.includes(actor)) return;
+      actor.root.setScale(1);
+      actor.educateReactionUntil = 0;
+      this.applyDeskPosture(actor, this.actorIndex(actor));
+      this.applyActorDepth(actor);
     });
   }
 
@@ -2720,7 +2699,7 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     const seated = !actor.dragging && (actor.motionMode === 'at-desk' || (actor.motionMode !== 'strolling' && actorUsesSeatedWorkstation(actor.datum)));
-    const showingReactionCharacter = this.time.now < actor.educateShakeUntil;
+    const showingReactionCharacter = this.time.now < actor.educateReactionUntil;
     const keepDeskLook = (seated || actor.dragging) && !showingReactionCharacter;
     const deskKey = keepDeskLook
       ? frameKeyAtTime(workstationAnimationFrameKeys(actor.datum, index), this.time.now, actor.phase, 460)
@@ -2757,7 +2736,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private actorCharacterPose(actor: AgentActor, time = this.time.now): CharacterPose {
-    if (time < actor.educateShakeUntil) return 'scolded';
+    if (time < actor.educateReactionUntil) return 'scolded';
     if (actor.motionTween || (actor.datum.isUser && this.userKeyboardMoving)) {
       const basePose = Math.floor(time / 170 + actor.phase) % 2 === 0 ? 'walking' : 'walking-step';
       return directionalPose(basePose, actor.facingDirection);
@@ -3519,7 +3498,7 @@ export class OfficeScene extends Phaser.Scene {
       nextThinkingFallbackAt: this.time.now + IDLE_ACTION_DURATION,
       educatePresses: [],
       educateCooldownUntil: 0,
-      educateShakeUntil: 0,
+      educateReactionUntil: 0,
       nextEducateCooldownPromptAt: 0,
     };
     this.applyDeskPosture(actor, index);

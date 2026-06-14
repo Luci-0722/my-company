@@ -576,8 +576,8 @@ if (educateReactionForPress([0, 400, 800], 1000) !== 'cooldown') {
   throw new Error('短时间教育太多次应进入冷却提示');
 }
 
-if (educateReactionForPress([0, 1800], 2400) !== 'shake') {
-  throw new Error('正常间隔教育应允许抖动反馈');
+if (educateReactionForPress([0, 1800], 2400) !== 'posture') {
+  throw new Error('正常间隔教育应只进入被教育姿态，不应触发人物抖动');
 }
 
 if (officeSubmitConversationId('team-1', 'company-1', 'assistant-1', 'assistant-1') !== 'company-1') {
