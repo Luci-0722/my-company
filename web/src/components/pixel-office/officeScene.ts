@@ -290,14 +290,14 @@ export const CHARACTER_NAME_LABEL_GAP = 10;
 export const DESK_SLOT_WIDTH = 186;
 export const DESK_SLOT_HEIGHT = 132;
 export const STROLL_MIN_DISTANCE = 58;
-export const STROLL_MIN_DELAY = 22000;
-export const STROLL_MAX_DELAY = 42000;
+export const STROLL_MIN_DELAY = 9000;
+export const STROLL_MAX_DELAY = 18000;
 export const STROLL_SPEED = 92;
 export const RETURN_SPEED = 420;
 export const USER_CONTROL_SPEED = 240;
 export const STROLL_RETURN_PAUSE_MIN = 1600;
 export const STROLL_RETURN_PAUSE_MAX = 4200;
-export const AUTO_STROLL_MAX_ACTIVE = 1;
+export const AUTO_STROLL_MAX_ACTIVE = 3;
 export const AUTO_AMENITY_VISIT_CHANCE = 18;
 export const IDLE_ACTION_MIN_DELAY = 9000;
 export const IDLE_ACTION_MAX_DELAY = 18000;
@@ -2011,7 +2011,7 @@ export class OfficeScene extends Phaser.Scene {
       this.showActorSelfTalk(actor, '还没有休息设备');
       return;
     }
-    this.sendActorToAmenity(actor, target);
+    this.sendActorToAmenity(actor, target, { ignoreDialogueLock: true });
   }
 
   private scaleWorld = () => {
@@ -2241,7 +2241,9 @@ export class OfficeScene extends Phaser.Scene {
     if (actor.motionMode === 'returning' || actor.motionTween) return;
     if (isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition)) {
       actor.motionMode = 'at-desk';
-      actor.nextStrollAt = this.nextStrollTime(this.actorIndex(actor) * 4200);
+      if (!Number.isFinite(actor.nextStrollAt) || actor.nextStrollAt <= this.time.now) {
+        actor.nextStrollAt = this.nextStrollTime(this.actorIndex(actor) * 4200);
+      }
       return;
     }
     this.returnActorToDesk(actor, false);
@@ -2282,8 +2284,8 @@ export class OfficeScene extends Phaser.Scene {
     )).length;
   }
 
-  private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget) {
-    this.sendActorToTarget(actor, { position: target.position, amenity: target });
+  private sendActorToAmenity(actor: AgentActor, target: OfficeAmenityVisitTarget, options: { ignoreDialogueLock?: boolean } = {}) {
+    this.sendActorToTarget(actor, { position: target.position, amenity: target }, options);
   }
 
   private setActorFacingFromVector(actor: AgentActor, dx: number, dy: number) {
@@ -2294,8 +2296,8 @@ export class OfficeScene extends Phaser.Scene {
     this.setActorFacingFromVector(actor, targetX - currentX, 0);
   }
 
-  private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }) {
-    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
+  private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }, options: { ignoreDialogueLock?: boolean } = {}) {
+    if (!options.ignoreDialogueLock && isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
     if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
     const distance = officeDistance(current, target.position);

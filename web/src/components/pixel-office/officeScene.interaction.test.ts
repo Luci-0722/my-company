@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -194,6 +194,14 @@ if (sleepyFrames.join(',') !== 'workstation-person-style-02-sleeping-01,workstat
 
 if (!canAgentStroll(sleepySeatedDatum)) {
   throw new Error('空闲员工即使正在休息也应具备随机离开工位的资格');
+}
+
+if (AUTO_STROLL_MAX_ACTIVE < 3) {
+  throw new Error('自动漫步不能限制成同时只有一个员工移动，否则办公室会显得全员坐着不动');
+}
+
+if (STROLL_MAX_DELAY > 18000) {
+  throw new Error('空闲员工随机移动等待时间不能过长，否则短时间观察会看起来没人移动');
 }
 
 const loafingSeatedDatum: AgentOfficeDatum = {
