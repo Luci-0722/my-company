@@ -209,6 +209,10 @@ export const CHARACTER_POSES: CharacterPose[] = ['standing', 'walking', 'walking
 export const OFFICE_DIRECTIONS: OfficeDirection[] = ['e', 's', 'w', 'n'];
 const BASE_WORKSTATION_STATES: WorkstationState[] = ['idle', 'selected', 'working', 'thinking', 'sleeping'];
 const WORKSTATION_ANIMATED_PERSON_STATES: WorkstationState[] = ['working', 'loafing', 'coffee', 'daze', 'sleeping', 'tidying'];
+const OFFICE_CHARACTER_ASSET_VERSION = '20260614-style07-brown';
+function officeSpriteAsset(path: string) {
+  return `${path}?v=${OFFICE_CHARACTER_ASSET_VERSION}`;
+}
 const WORKSTATION_PERSON_ANIMATION_FRAMES = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
   appearance,
   Object.fromEntries(WORKSTATION_ANIMATED_PERSON_STATES.map((state) => [
@@ -221,18 +225,18 @@ const WORKSTATION_PERSON_ANIMATION_ASSET_KEYS = Object.values(WORKSTATION_PERSON
 ));
 const SCENE_CHARACTER_APPEARANCE_IDS = [...OFFICE_APPEARANCE_IDS, ...ASSISTANT_APPEARANCE_IDS, ...CHAIRMAN_APPEARANCE_IDS] as const;
 export const WORKSTATION_ASSETS = {
-  empty: '/assets/office-sprites/workstation-empty.png',
+  empty: officeSpriteAsset('/assets/office-sprites/workstation-empty.png'),
   ...Object.fromEntries(OFFICE_APPEARANCE_IDS.flatMap((appearance) => (
     BASE_WORKSTATION_STATES.map((state) => [
       `${appearance}-${state}`,
-      `/assets/office-sprites/workstation-${appearance}-${state}.png`,
+      officeSpriteAsset(`/assets/office-sprites/workstation-${appearance}-${state}.png`),
     ])
   ))),
-  'style-01-loafing': '/assets/office-sprites/workstation-style-01-loafing.png',
+  'style-01-loafing': officeSpriteAsset('/assets/office-sprites/workstation-style-01-loafing.png'),
 } as Record<string, string>;
 export const WORKSTATION_DESK_FRONT_ASSETS = Object.fromEntries(OFFICE_APPEARANCE_IDS.map((appearance) => [
   appearance,
-  `/assets/office-sprites/workstation-${appearance}-desk-front.png`,
+  officeSpriteAsset(`/assets/office-sprites/workstation-${appearance}-desk-front.png`),
 ])) as Record<string, string>;
 const WORKSTATION_PERSON_ASSET_KEYS = [
   ...OFFICE_APPEARANCE_IDS.map((appearance) => `${appearance}-idle`),
@@ -246,20 +250,19 @@ export const WORKSTATION_PERSON_ASSETS = {
   empty: WORKSTATION_ASSETS.empty,
   ...Object.fromEntries(WORKSTATION_PERSON_ASSET_KEYS.map((key) => [
     key,
-    `/assets/office-sprites/workstation-person-${key}.png`,
+    officeSpriteAsset(`/assets/office-sprites/workstation-person-${key}.png`),
   ])),
 } as Record<string, string>;
 export const CHARACTER_ASSETS = Object.fromEntries(SCENE_CHARACTER_APPEARANCE_IDS.map((appearance) => [
   `${appearance}-standing`,
-  `/assets/office-sprites/character-${appearance}-standing.png`,
+  officeSpriteAsset(`/assets/office-sprites/character-${appearance}-standing.png`),
 ])) as Record<string, string>;
 const CHARACTER_ANIMATION_MANIFEST = mergeCharacterAnimationManifest(characterAnimationManifestJson as CharacterAnimationManifest);
-const OFFICE_CHARACTER_ASSET_VERSION = '20260611-sheets17';
 const CHARACTER_ANIMATION_ASSETS = Object.fromEntries(Object.values(CHARACTER_ANIMATION_MANIFEST).flatMap((actions) => (
   Object.values(actions).flatMap((animation) => (
     animation?.keys.map((key) => [
       key,
-      `/assets/office-sprites/${key}.png?v=${OFFICE_CHARACTER_ASSET_VERSION}`,
+      officeSpriteAsset(`/assets/office-sprites/${key}.png`),
     ]) ?? []
   ))
 ))) as Record<string, string>;
