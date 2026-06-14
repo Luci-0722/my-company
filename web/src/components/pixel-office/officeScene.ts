@@ -401,7 +401,6 @@ export const EXECUTIVE_ASSISTANT_GUIDE_LINES = [
   '文件改动看项目台',
   '终端面板能开跑',
 ] as const;
-export const STROLLING_MOODS = ['喝咖啡', '听音乐', '思考中', '整理桌面'] as const;
 export const DESK_SLOTS: OfficePosition[] = [
   { x: 300, y: 423 }, { x: 560, y: 423 }, { x: 820, y: 423 }, { x: 1080, y: 423 }, { x: 1340, y: 423 },
   { x: 300, y: 618 }, { x: 560, y: 618 }, { x: 820, y: 618 }, { x: 1080, y: 618 }, { x: 1340, y: 618 },
@@ -846,7 +845,7 @@ export function isSameOfficePosition(from: OfficePosition, to: OfficePosition, t
 }
 
 export function canAgentStroll(datum: AgentOfficeDatum) {
-  return !datum.isUser && datum.status === 'idle' && (STROLLING_MOODS as readonly string[]).includes(datum.mood);
+  return !datum.isUser && datum.status === 'idle';
 }
 
 export function shouldReturnForStatus(datum: AgentOfficeDatum) {
