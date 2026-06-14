@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, workstationAnimationFrameKeys, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -329,6 +329,13 @@ const style08CoffeeFrames = workstationAnimationFrameKeys({
 }, 0);
 if (style08CoffeeFrames.join(',') !== 'workstation-person-style-08-coffee-01,workstation-person-style-08-coffee-02,workstation-person-style-08-coffee-03,workstation-person-style-08-coffee-04') {
   throw new Error(`style-08 喝咖啡员工应播放自己的坐姿喝咖啡多帧: ${style08CoffeeFrames.join(',')}`);
+}
+
+const baseWorkstationPersonScale = workstationPersonScale(OFFICE_APPEARANCE_IDS[0]);
+const mismatchedWorkstationScales = OFFICE_APPEARANCE_IDS
+  .filter((appearance) => workstationPersonScale(appearance) !== baseWorkstationPersonScale);
+if (mismatchedWorkstationScales.length > 0) {
+  throw new Error(`所有桌上人物应使用统一缩放，避免同桌人物大小不一: ${mismatchedWorkstationScales.join(',')}`);
 }
 
 const dazeSeatedDatum: AgentOfficeDatum = {

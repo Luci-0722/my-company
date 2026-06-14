@@ -1312,10 +1312,6 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
   'style-08': { width: 334, top: 65, bottom: 435 },
 };
 
-const WORKSTATION_PERSON_SCALE_MULTIPLIERS: Record<string, number> = {
-  'style-06': 0.9,
-};
-
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
   if (CHARACTER_ANIMATION_MANIFEST[appearance]) return CHARACTER_Q_VISUAL_METRICS[appearance] || CHARACTER_Q_VISUAL_METRIC;
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
@@ -1393,8 +1389,8 @@ function workstationVisualBounds(appearance: string) {
   return WORKSTATION_VISUAL_BOUNDS[appearance] || WORKSTATION_VISUAL_BOUNDS['style-01'];
 }
 
-function workstationPersonScale(appearance: string) {
-  return CHARACTER_SPRITE_SCALE * (WORKSTATION_PERSON_SCALE_MULTIPLIERS[appearance] || 1);
+export function workstationPersonScale(_appearance: string) {
+  return CHARACTER_SPRITE_SCALE;
 }
 
 function workstationHitBounds(datum: AgentOfficeDatum, index: number) {
