@@ -913,6 +913,11 @@ export function EmployeeManagementPanel({
 
   function renderCapabilityDialog() {
     if (!selectedEmployee || !capabilityDialogOpen) return null;
+    const dialogCopy: Record<CapabilityTab, { title: string; ariaLabel: string; emptyText: string }> = {
+      tools: { title: '配置工具', ariaLabel: '工具选项', emptyText: '还没有可配置工具。' },
+      skills: { title: '配置 Skill', ariaLabel: 'Skill 选项', emptyText: '还没有可配置 Skill。' },
+      mcp: { title: '配置 MCP', ariaLabel: 'MCP 选项', emptyText: '还没有可配置 MCP 服务。' },
+    };
     const visibleTools = toolOptions.length > 0
       ? toolOptions.map((tool) => renderCapabilityOption('tools', tool.name, tool.name, tool.description, tool.permissionMode))
       : toolboxDraft.tools.map((tool) => renderCapabilityOption('tools', tool, tool, '当前员工已启用的工具'));
@@ -922,6 +927,12 @@ export function EmployeeManagementPanel({
     const visibleMcpServers = mcpServers.length > 0
       ? mcpServers.map((server) => renderCapabilityOption('mcp', server.name, server.name, server.type, server.enabled ? '已连接' : '未启用'))
       : toolboxDraft.mcpServers.map((server) => renderCapabilityOption('mcp', server, server, '当前员工已启用的 MCP'));
+    const visibleOptions = capabilityTab === 'tools'
+      ? visibleTools
+      : capabilityTab === 'skills'
+        ? visibleSkills
+        : visibleMcpServers;
+    const currentDialogCopy = dialogCopy[capabilityTab];
     return (
       <div className="employee-model-backdrop employee-capability-backdrop" role="presentation" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setCapabilityDialogOpen(false);
@@ -929,7 +940,7 @@ export function EmployeeManagementPanel({
         <section className="employee-model-dialog employee-capability-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-capability-title">
           <header className="dialog-header">
             <div>
-              <h2 id="employee-capability-title">配置员工能力</h2>
+              <h2 id="employee-capability-title">{currentDialogCopy.title}</h2>
               <span>{selectedEmployee.name || selectedEmployee.id}</span>
             </div>
             <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>关闭</button>
@@ -939,15 +950,8 @@ export function EmployeeManagementPanel({
               <button type="button" className={toolboxUseDefault ? 'active' : ''} onClick={restoreToolboxDefault}>继承岗位</button>
               <button type="button" className={!toolboxUseDefault ? 'active' : ''} onClick={() => setToolboxUseDefault(false)}>自定义</button>
             </section>
-            <nav className="employee-capability-dialog-tabs" aria-label="能力类型">
-              <button type="button" className={capabilityTab === 'tools' ? 'active' : ''} onClick={() => setCapabilityTab('tools')}>工具</button>
-              <button type="button" className={capabilityTab === 'skills' ? 'active' : ''} onClick={() => setCapabilityTab('skills')}>Skill</button>
-              <button type="button" className={capabilityTab === 'mcp' ? 'active' : ''} onClick={() => setCapabilityTab('mcp')}>MCP</button>
-            </nav>
-            <div className="employee-capability-options" aria-label="能力选项">
-              {capabilityTab === 'tools' && (visibleTools.length > 0 ? visibleTools : <div className="team-empty-state">还没有可配置工具。</div>)}
-              {capabilityTab === 'skills' && (visibleSkills.length > 0 ? visibleSkills : <div className="team-empty-state">还没有可配置 Skill。</div>)}
-              {capabilityTab === 'mcp' && (visibleMcpServers.length > 0 ? visibleMcpServers : <div className="team-empty-state">还没有可配置 MCP 服务。</div>)}
+            <div className="employee-capability-options" aria-label={currentDialogCopy.ariaLabel}>
+              {visibleOptions.length > 0 ? visibleOptions : <div className="team-empty-state">{currentDialogCopy.emptyText}</div>}
             </div>
             <div className="employee-capability-dialog-actions">
               <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>取消</button>
