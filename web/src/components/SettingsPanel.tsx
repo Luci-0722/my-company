@@ -172,6 +172,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
   const [desktopPetOpening, setDesktopPetOpening] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
+  const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedModelRef = useRef('');
@@ -187,7 +188,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
-  const companyDirty = savedCompanyRef.current !== '' && savedCompanyRef.current !== companyDecorationTheme;
+  const companyDirty = companySettings
+    ? savedCompanyRef.current !== '' && savedCompanyRef.current !== companySnapshot({ ...companySettings, decorationTheme: companyDecorationTheme })
+    : false;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
   const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
@@ -261,6 +264,25 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       defaultConversationId: channelDefaultConversationId,
       defaultAgentId: channelDefaultAgentId,
     });
+  }
+
+  function companySnapshot(settings: CompanySettings) {
+    return JSON.stringify({
+      ...settings,
+      decorationTheme: normalizeCompanyDecorationTheme(settings.decorationTheme),
+    });
+  }
+
+  function userFacingError(caught: unknown, fallback: string) {
+    const raw = caught instanceof Error ? caught.message : String(caught || '');
+    const message = raw.replace(/^Error:\s*/i, '').trim();
+    if (!message || message.includes('<!doctype') || message.includes('<html')) {
+      return fallback;
+    }
+    if (message === 'Failed to fetch') {
+      return '无法连接到本地服务，请确认应用后端正在运行。';
+    }
+    return message;
   }
 
   function selectProvider(provider: ProviderSettings, selectedModel = '') {
@@ -759,11 +781,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     loadCompanySettings()
       .then((settings) => {
         const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
-        setCompanySettings(settings);
+        const normalized = { ...settings, decorationTheme: theme };
+        setCompanySettings(normalized);
         setCompanyDecorationTheme(theme);
-        savedCompanyRef.current = theme;
+        savedCompanyRef.current = companySnapshot(normalized);
       })
-      .catch((caught) => setError(String(caught)));
+      .catch((caught) => setError(`加载公司设置失败：${userFacingError(caught, '公司设置暂时无法加载。')}`));
     listToolOptions().then(setToolOptions).catch(() => {});
     listSkills().then(setSkillOptions).catch(() => {});
     listWorkspaceOptions()
@@ -1489,18 +1512,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setError('');
     setMessage('');
     try {
+      const latest = await loadCompanySettings();
       const settings = await saveCompanySettings({
-        ...companySettings,
+        ...latest,
         decorationTheme: normalizeCompanyDecorationTheme(companyDecorationTheme),
       });
       const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
-      setCompanySettings(settings);
+      const normalized = { ...settings, decorationTheme: theme };
+      setCompanySettings(normalized);
       setCompanyDecorationTheme(theme);
-      savedCompanyRef.current = theme;
-      onCompanySaved(settings);
+      savedCompanyRef.current = companySnapshot(normalized);
+      onCompanySaved(normalized);
       setMessage('公司装修已保存');
     } catch (caught) {
-      setError(String(caught));
+      setError(`保存公司形象失败：${userFacingError(caught, '公司形象暂时保存失败，请稍后再试。')}`);
     } finally {
       setCompanySaving(false);
     }
@@ -1566,13 +1591,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function requestCloseSettingsPanel() {
-    const canClose = shouldCloseSettings(
-      settingsDirty,
-      () => window.confirm('设置里有未保存内容，退出后这些修改会丢失。要继续退出吗？'),
-    );
-    if (canClose) {
+    if (shouldCloseSettings(settingsDirty, () => false)) {
       onClose();
+      return;
     }
+    setCloseConfirmationOpen(true);
   }
 
   function closeTopSettingsLayer() {
@@ -1590,6 +1613,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     if (deleteConfirmation) {
       setDeleteConfirmation(null);
+      return true;
+    }
+    if (closeConfirmationOpen) {
+      setCloseConfirmationOpen(false);
       return true;
     }
     if (agentConfigDialog) {
@@ -1742,7 +1769,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     switch (tab) {
       case 'appearance':
         return (
-          <button className={'primary-button' + (companyDirty ? ' dirty' : '')} type="submit" disabled={companySaving || !companySettings}>
+          <button className={'primary-button company-appearance-save-button' + (companyDirty ? ' dirty' : '')} type="submit" disabled={companySaving || !companySettings}>
             {companySaving ? '保存中...' : '保存公司形象'}
           </button>
         );
@@ -1802,7 +1829,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   return (
-    <div className="settings-page">
+    <div className="settings-page" data-decoration-theme={companyDecorationTheme}>
       <form className="settings-panel" onSubmit={submitSettingsForm}>
         <div className="settings-header">
           <div className="settings-header-left">
@@ -3155,6 +3182,60 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 </button>
                 <button className="danger-button" type="button" onClick={confirmDeleteSelection}>
                   删除
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {closeConfirmationOpen && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog settings-confirm-dialog" aria-label="确认退出设置">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>退出设置</h3>
+                  <span>未保存内容</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setCloseConfirmationOpen(false)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body settings-confirm-body">
+                <strong>设置里还有未保存内容。</strong>
+                <p>退出后这些修改会丢失，确认要离开公司管理吗？</p>
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="secondary-button" type="button" onClick={() => setCloseConfirmationOpen(false)}>
+                  留在这里
+                </button>
+                <button className="danger-button" type="button" onClick={onClose}>
+                  直接退出
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {error && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog settings-notice-dialog" aria-label="设置错误">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>操作失败</h3>
+                  <span>公司管理</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setError('')}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body settings-confirm-body">
+                <strong>{error}</strong>
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setError('')}>
+                  知道了
                 </button>
               </div>
             </section>
