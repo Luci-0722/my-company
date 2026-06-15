@@ -365,6 +365,9 @@
 }
 
 .pixel-office-quick-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 42px;
   border: 0;
   border-right: 2px solid #0b1119;
@@ -375,6 +378,13 @@
   font-size: 14px;
   font-weight: 900;
   padding: 0 14px;
+}
+
+.pixel-office-quick-actions button img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .pixel-office-quick-actions button:last-child {
@@ -897,9 +907,15 @@
 .pixel-office-control-dock button {
   position: relative;
   display: grid;
-  gap: 3px;
-  min-width: 138px;
-  min-height: 74px;
+  grid-template-columns: 58px minmax(0, 1fr);
+  grid-template-areas:
+    "icon title"
+    "icon description"
+    "icon status";
+  column-gap: 10px;
+  row-gap: 3px;
+  min-width: 214px;
+  min-height: 82px;
   border: 0;
   border-right: 2px solid #0b1119;
   background: linear-gradient(180deg, #2b3547, #1d2634);
@@ -908,6 +924,15 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   padding: 10px 14px 9px;
   text-align: left;
+}
+
+.pixel-office-control-dock button img {
+  grid-area: icon;
+  align-self: center;
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .pixel-office-control-dock button:last-child {
@@ -922,12 +947,14 @@
 }
 
 .pixel-office-control-dock span {
+  grid-area: title;
   font-size: 15px;
   font-weight: 900;
   line-height: 1.2;
 }
 
 .pixel-office-control-dock em {
+  grid-area: description;
   overflow: hidden;
   color: #d9c8a7;
   font-size: 11px;
@@ -939,6 +966,7 @@
 }
 
 .pixel-office-control-dock strong {
+  grid-area: status;
   overflow: hidden;
   color: #f0b446;
   font-size: 11px;
@@ -997,9 +1025,15 @@
   }
 
   .pixel-office-control-dock button {
-    min-width: 126px;
-    min-height: 68px;
+    grid-template-columns: 48px minmax(0, 1fr);
+    min-width: 184px;
+    min-height: 72px;
     padding: 8px 10px;
+  }
+
+  .pixel-office-control-dock button img {
+    width: 44px;
+    height: 44px;
   }
 
   .pixel-office-detail {
