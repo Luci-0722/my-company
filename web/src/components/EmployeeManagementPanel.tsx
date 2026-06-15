@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -134,6 +134,45 @@ export type EmployeeDetailTab = 'basic' | 'capability' | 'chat' | 'memory';
 
 type CapabilityTab = 'tools' | 'skills' | 'mcp';
 
+const CUSTOM_APPEARANCE_CANVAS_SIZE = 512;
+
+type CustomAppearanceCrop = {
+  zoom: number;
+  x: number;
+  y: number;
+};
+
+function loadImageElement(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('图片加载失败'));
+    image.src = src;
+  });
+}
+
+async function cropCustomAppearanceImage(src: string, crop: CustomAppearanceCrop) {
+  const image = await loadImageElement(src);
+  const canvas = document.createElement('canvas');
+  canvas.width = CUSTOM_APPEARANCE_CANVAS_SIZE;
+  canvas.height = CUSTOM_APPEARANCE_CANVAS_SIZE;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('当前浏览器不支持图片裁剪');
+  }
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const baseScale = Math.max(canvas.width / image.width, canvas.height / image.height);
+  const scale = baseScale * crop.zoom;
+  const drawWidth = image.width * scale;
+  const drawHeight = image.height * scale;
+  const drawX = (canvas.width - drawWidth) / 2 + (crop.x / 100) * (canvas.width / 2);
+  const drawY = (canvas.height - drawHeight) / 2 + (crop.y / 100) * (canvas.height / 2);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+  return canvas.toDataURL('image/png');
+}
+
 type Props = {
   onClose: () => void;
   initialTab?: EmployeeDetailTab;
@@ -188,6 +227,9 @@ export function EmployeeManagementPanel({
   const [appearanceDraft, setAppearanceDraft] = useState('');
   const [customAppearanceDraft, setCustomAppearanceDraft] = useState('');
   const [customAppearanceFileName, setCustomAppearanceFileName] = useState('');
+  const [customAppearanceSource, setCustomAppearanceSource] = useState('');
+  const [customAppearanceCrop, setCustomAppearanceCrop] = useState<CustomAppearanceCrop>({ zoom: 1, x: 0, y: 0 });
+  const [customAppearanceCropBusy, setCustomAppearanceCropBusy] = useState(false);
   const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
   const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
@@ -273,6 +315,11 @@ export function EmployeeManagementPanel({
 
   const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
   const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
+  const customAppearanceCropStyle = {
+    '--crop-zoom': customAppearanceCrop.zoom,
+    '--crop-x': `${customAppearanceCrop.x}%`,
+    '--crop-y': `${customAppearanceCrop.y}%`,
+  } as CSSProperties;
   const selectedAgentConfig = selectedEmployee ? agentConfigs.find((config) => config.id === selectedEmployee.agentType) || null : null;
   const effectiveToolbox = selectedEmployee ? employeeEffectiveToolbox(selectedEmployee, selectedAgentConfig) : emptyToolbox();
   const toolboxOverridden = Boolean(selectedEmployee?.toolboxOverride);
@@ -543,6 +590,9 @@ export function EmployeeManagementPanel({
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
     setCustomAppearanceDraft(employee.customAppearanceImage || '');
     setCustomAppearanceFileName(employee.customAppearanceImage ? '当前自定义图片' : '');
+    setCustomAppearanceSource('');
+    setCustomAppearanceCrop({ zoom: 1, x: 0, y: 0 });
+    setCustomAppearanceCropBusy(false);
     setAppearanceSuccessEmployeeName('');
     setAppearanceDialogOpen(true);
   }
@@ -609,8 +659,8 @@ export function EmployeeManagementPanel({
       setError('请选择有效的图片文件');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setError('自定义形象图片不能超过 2MB');
+    if (file.size > 8 * 1024 * 1024) {
+      setError('自定义形象原图不能超过 8MB');
       return;
     }
     const reader = new FileReader();
@@ -621,11 +671,32 @@ export function EmployeeManagementPanel({
         return;
       }
       setError('');
-      setCustomAppearanceDraft(value);
+      setCustomAppearanceSource(value);
+      setCustomAppearanceDraft('');
       setCustomAppearanceFileName(file.name || '已选择图片');
+      setCustomAppearanceCrop({ zoom: 1, x: 0, y: 0 });
     };
     reader.onerror = () => setError('读取图片失败');
     reader.readAsDataURL(file);
+  }
+
+  function updateCustomAppearanceCrop(patch: Partial<CustomAppearanceCrop>) {
+    setCustomAppearanceCrop((current) => ({ ...current, ...patch }));
+    setCustomAppearanceDraft('');
+  }
+
+  async function applyCustomAppearanceCrop() {
+    if (!customAppearanceSource) return;
+    setCustomAppearanceCropBusy(true);
+    setError('');
+    try {
+      const cropped = await cropCustomAppearanceImage(customAppearanceSource, customAppearanceCrop);
+      setCustomAppearanceDraft(cropped);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setCustomAppearanceCropBusy(false);
+    }
   }
 
   async function saveEmployeeCustomAppearance(employee: Employee) {
@@ -1405,7 +1476,7 @@ export function EmployeeManagementPanel({
                           </span>
                           <div className="employee-custom-appearance-copy">
                             <strong>自定义图片</strong>
-                            <span>{customAppearanceFileName || '支持 PNG / JPG，最大 2MB'}</span>
+                            <span>{customAppearanceFileName || '支持 PNG / JPG，上传后先裁剪'}</span>
                           </div>
                           <div className="employee-custom-appearance-actions">
                             <label className="employee-custom-upload-button">
@@ -1425,6 +1496,51 @@ export function EmployeeManagementPanel({
                               {busyEmployeeId === selectedEmployee.id ? '保存中' : '使用图片'}
                             </button>
                           </div>
+                          {customAppearanceSource && (
+                            <div className="employee-custom-cropper" aria-label="裁剪自定义员工形象">
+                              <div className="employee-custom-crop-frame">
+                                <img alt="待裁剪的自定义形象" src={customAppearanceSource} style={customAppearanceCropStyle} />
+                              </div>
+                              <div className="employee-custom-crop-controls">
+                                <label>
+                                  <span>缩放</span>
+                                  <input
+                                    type="range"
+                                    min="1"
+                                    max="3"
+                                    step="0.05"
+                                    value={customAppearanceCrop.zoom}
+                                    onChange={(event) => updateCustomAppearanceCrop({ zoom: Number(event.target.value) })}
+                                  />
+                                </label>
+                                <label>
+                                  <span>左右</span>
+                                  <input
+                                    type="range"
+                                    min="-100"
+                                    max="100"
+                                    step="1"
+                                    value={customAppearanceCrop.x}
+                                    onChange={(event) => updateCustomAppearanceCrop({ x: Number(event.target.value) })}
+                                  />
+                                </label>
+                                <label>
+                                  <span>上下</span>
+                                  <input
+                                    type="range"
+                                    min="-100"
+                                    max="100"
+                                    step="1"
+                                    value={customAppearanceCrop.y}
+                                    onChange={(event) => updateCustomAppearanceCrop({ y: Number(event.target.value) })}
+                                  />
+                                </label>
+                                <button className="team-employee-config-button" type="button" onClick={applyCustomAppearanceCrop} disabled={customAppearanceCropBusy}>
+                                  {customAppearanceCropBusy ? '裁剪中' : '应用裁剪'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </section>
                         <div className="employee-appearance-grid" role="radiogroup" aria-label="可选员工形象">
                           {employeeAppearanceOptions(selectedEmployee).map((option) => {
