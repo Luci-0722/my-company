@@ -1,34 +1,48 @@
 import type { ConversationAgent } from '../types/events';
+import appearanceGenderManifest from './officeAppearance.generated.json';
 
-export const AGENT_APPEARANCES = [
-  'style-01',
-  'style-02',
-  'style-03',
-  'style-04',
-  'style-05',
-  'style-06',
-  'style-07',
-  'style-08',
-] as const;
+type AppearanceGender = 'male' | 'female';
+type AppearanceGenderManifest = {
+  source: string;
+  roles: Record<string, Partial<Record<AppearanceGender, string[]>>>;
+};
 
-export const ASSISTANT_APPEARANCES = ['assistant-01', 'assistant-02', 'assistant-03', 'assistant-04'] as const;
-export const CHAIRMAN_APPEARANCES = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
-export const AGENT_MALE_APPEARANCES = ['style-01', 'style-04', 'style-05', 'style-06', 'style-08'] as const;
-export const AGENT_FEMALE_APPEARANCES = ['style-02', 'style-03', 'style-07'] as const;
-export const CHAIRMAN_MALE_APPEARANCES = ['chairman-01', 'chairman-03'] as const;
-export const CHAIRMAN_FEMALE_APPEARANCES = ['chairman-02'] as const;
+const genderManifest = appearanceGenderManifest as AppearanceGenderManifest;
+
+export const APPEARANCE_GENDER_MANIFEST_SOURCE = genderManifest.source;
+
+function sortedUnique(values: string[]) {
+  return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean))).sort((left, right) => left.localeCompare(right));
+}
+
+function roleAppearances(role: string) {
+  const genderGroups = genderManifest.roles[role] || {};
+  return sortedUnique(Object.values(genderGroups).flatMap((values) => values || []));
+}
+
+export const AGENT_APPEARANCES = roleAppearances('employee');
+export const ASSISTANT_APPEARANCES = roleAppearances('executive_assistant');
+export const CHAIRMAN_APPEARANCES = roleAppearances('chairman');
 
 export const EXECUTIVE_ASSISTANT_APPEARANCE = ASSISTANT_APPEARANCES[0];
 export const DEFAULT_CHAIRMAN_APPEARANCE = CHAIRMAN_APPEARANCES[0];
 
-function includesAppearance<const T extends readonly string[]>(items: T, value: string) {
-  return (items as readonly string[]).includes(value);
+function includesAppearance(items: readonly string[], value: string) {
+  return items.includes(value);
+}
+
+function roleGenderAppearances(role: string, gender: string | undefined) {
+  if (gender !== 'male' && gender !== 'female') return [];
+  return genderManifest.roles[role]?.[gender] || [];
 }
 
 export function genderFromAppearance(appearance: string | undefined) {
   const value = appearance?.trim() || '';
-  if (includesAppearance(AGENT_MALE_APPEARANCES, value) || includesAppearance(CHAIRMAN_MALE_APPEARANCES, value)) return 'male';
-  if (includesAppearance(AGENT_FEMALE_APPEARANCES, value) || includesAppearance(ASSISTANT_APPEARANCES, value) || includesAppearance(CHAIRMAN_FEMALE_APPEARANCES, value)) return 'female';
+  for (const gender of ['male', 'female'] as const) {
+    if (Object.keys(genderManifest.roles).some((role) => includesAppearance(roleGenderAppearances(role, gender), value))) {
+      return gender;
+    }
+  }
   return '';
 }
 
@@ -38,12 +52,9 @@ export function employeeAppearanceValuesForGender(role: string, agentType: strin
     return normalizedGender === 'female' ? ASSISTANT_APPEARANCES : [];
   }
   if (role === 'chairman' || agentType === 'chairman') {
-    if (normalizedGender === 'female') return CHAIRMAN_FEMALE_APPEARANCES;
-    if (normalizedGender === 'male') return CHAIRMAN_MALE_APPEARANCES;
-    return [];
+    return roleGenderAppearances('chairman', normalizedGender);
   }
-  if (normalizedGender === 'female') return AGENT_FEMALE_APPEARANCES;
-  if (normalizedGender === 'male') return AGENT_MALE_APPEARANCES;
+  if (normalizedGender) return roleGenderAppearances('employee', normalizedGender);
   return AGENT_APPEARANCES;
 }
 

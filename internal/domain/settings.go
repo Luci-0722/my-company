@@ -1,7 +1,10 @@
 package domain
 
 import (
+	_ "embed"
+	"encoding/json"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -54,13 +57,75 @@ const (
 )
 
 var (
-	ExecutiveAssistantAppearances = []string{"assistant-01", "assistant-02", "assistant-03", "assistant-04"}
-	ChairmanAppearances           = []string{"chairman-01", "chairman-02", "chairman-03"}
-	EmployeeMaleAppearances       = []string{"style-01", "style-04", "style-05", "style-06", "style-08"}
-	EmployeeFemaleAppearances     = []string{"style-02", "style-03", "style-07"}
-	ChairmanMaleAppearances       = []string{"chairman-01", "chairman-03"}
-	ChairmanFemaleAppearances     = []string{"chairman-02"}
+	ExecutiveAssistantAppearances = appearanceOptionsForRole("executive_assistant")
+	ChairmanAppearances           = appearanceOptionsForRole("chairman")
 )
+
+//go:embed appearance_genders.generated.json
+var appearanceGenderManifestData []byte
+
+type appearanceGenderManifest struct {
+	Source string                         `json:"source"`
+	Roles  map[string]map[string][]string `json:"roles"`
+}
+
+var loadedAppearanceGenderManifest = loadAppearanceGenderManifest()
+
+func AppearanceGenderManifestSource() string {
+	return loadedAppearanceGenderManifest.Source
+}
+
+func loadAppearanceGenderManifest() appearanceGenderManifest {
+	var manifest appearanceGenderManifest
+	if err := json.Unmarshal(appearanceGenderManifestData, &manifest); err != nil {
+		return appearanceGenderManifest{Roles: map[string]map[string][]string{}}
+	}
+	if manifest.Roles == nil {
+		manifest.Roles = map[string]map[string][]string{}
+	}
+	return manifest
+}
+
+func appearanceOptionsForRole(role string) []string {
+	genders := loadedAppearanceGenderManifest.Roles[role]
+	if len(genders) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, options := range genders {
+		for _, option := range options {
+			option = strings.TrimSpace(option)
+			if option != "" {
+				seen[option] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for option := range seen {
+		out = append(out, option)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func appearanceOptionsForRoleGender(role string, gender EmployeeGender) []string {
+	gender = NormalizeEmployeeGender(gender)
+	if gender == "" {
+		return nil
+	}
+	options := loadedAppearanceGenderManifest.Roles[role][string(gender)]
+	return append([]string(nil), options...)
+}
+
+func employeeAppearanceRoleKey(role EmployeeRole, agentType string) string {
+	if role == EmployeeRoleExecutiveAssistant || agentType == "executive_assistant" {
+		return "executive_assistant"
+	}
+	if role == EmployeeRoleChairman || agentType == "chairman" {
+		return "chairman"
+	}
+	return "employee"
+}
 
 func NormalizeEmployeeGender(value EmployeeGender) EmployeeGender {
 	switch EmployeeGender(strings.TrimSpace(string(value))) {
@@ -86,29 +151,13 @@ func EmployeeGenderLabel(gender EmployeeGender) string {
 
 func EmployeeGenderFromAppearance(appearance string) EmployeeGender {
 	appearance = strings.TrimSpace(appearance)
-	for _, option := range EmployeeMaleAppearances {
-		if appearance == option {
-			return EmployeeGenderMale
-		}
-	}
-	for _, option := range EmployeeFemaleAppearances {
-		if appearance == option {
-			return EmployeeGenderFemale
-		}
-	}
-	for _, option := range ExecutiveAssistantAppearances {
-		if appearance == option {
-			return EmployeeGenderFemale
-		}
-	}
-	for _, option := range ChairmanMaleAppearances {
-		if appearance == option {
-			return EmployeeGenderMale
-		}
-	}
-	for _, option := range ChairmanFemaleAppearances {
-		if appearance == option {
-			return EmployeeGenderFemale
+	for _, genders := range loadedAppearanceGenderManifest.Roles {
+		for gender, options := range genders {
+			for _, option := range options {
+				if appearance == option {
+					return NormalizeEmployeeGender(EmployeeGender(gender))
+				}
+			}
 		}
 	}
 	return ""
@@ -116,28 +165,7 @@ func EmployeeGenderFromAppearance(appearance string) EmployeeGender {
 
 func EmployeeAppearanceOptionsForGender(role EmployeeRole, agentType string, gender EmployeeGender) []string {
 	gender = NormalizeEmployeeGender(gender)
-	if role == EmployeeRoleExecutiveAssistant || agentType == "executive_assistant" {
-		if gender == EmployeeGenderFemale {
-			return ExecutiveAssistantAppearances
-		}
-		return nil
-	}
-	if role == EmployeeRoleChairman || agentType == "chairman" {
-		if gender == EmployeeGenderFemale {
-			return ChairmanFemaleAppearances
-		}
-		if gender == EmployeeGenderMale {
-			return ChairmanMaleAppearances
-		}
-		return nil
-	}
-	if gender == EmployeeGenderFemale {
-		return EmployeeFemaleAppearances
-	}
-	if gender == EmployeeGenderMale {
-		return EmployeeMaleAppearances
-	}
-	return nil
+	return appearanceOptionsForRoleGender(employeeAppearanceRoleKey(role, agentType), gender)
 }
 
 func NormalizeExecutiveAssistantAppearance(value string) string {

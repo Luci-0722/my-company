@@ -1,0 +1,36 @@
+{
+  "source": "web/public/assets/office-sprites/appearance-genders",
+  "roles": {
+    "chairman": {
+      "female": [
+        "chairman-02"
+      ],
+      "male": [
+        "chairman-01",
+        "chairman-03"
+      ]
+    },
+    "employee": {
+      "female": [
+        "style-02",
+        "style-03",
+        "style-07"
+      ],
+      "male": [
+        "style-01",
+        "style-04",
+        "style-05",
+        "style-06",
+        "style-08"
+      ]
+    },
+    "executive_assistant": {
+      "female": [
+        "assistant-01",
+        "assistant-02",
+        "assistant-03",
+        "assistant-04"
+      ]
+    }
+  }
+}

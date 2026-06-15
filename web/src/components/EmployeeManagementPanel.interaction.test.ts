@@ -1,5 +1,11 @@
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
+import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
+import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
+
+if (APPEARANCE_GENDER_MANIFEST_SOURCE !== 'web/public/assets/office-sprites/appearance-genders') {
+  throw new Error('员工形象性别分类必须来自目录 manifest，不能在前端代码里硬编码');
+}
 
 const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'female', appearance: 'style-02' });
 
@@ -15,7 +21,7 @@ if (normalOptions.length !== 3) {
   throw new Error('女性普通员工整容弹窗应只提供 3 个女性员工形象');
 }
 
-if (normalOptions.map((option) => option.value).join(',') !== 'style-02,style-03,style-07') {
+if (normalOptions.map((option) => option.value).join(',') !== appearanceGenderManifest.roles.employee.female.join(',')) {
   throw new Error('女性普通员工整容弹窗应按性别只列出女性形象');
 }
 
@@ -29,7 +35,7 @@ if (!normalOptions.every((option) => option.previewSrc.endsWith('-standing.png')
 
 const maleOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'male', appearance: 'style-04' });
 
-if (maleOptions.map((option) => option.value).join(',') !== 'style-01,style-04,style-05,style-06,style-08') {
+if (maleOptions.map((option) => option.value).join(',') !== appearanceGenderManifest.roles.employee.male.join(',')) {
   throw new Error('男性普通员工整容弹窗应按性别只列出男性形象');
 }
 
