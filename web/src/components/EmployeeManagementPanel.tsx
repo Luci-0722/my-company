@@ -1142,15 +1142,6 @@ export function EmployeeManagementPanel({
                         >
                           {employeeAppearanceUpdateButtonLabel()}
                         </button>
-                        <button
-                          className="team-employee-config-button employee-appearance-button"
-                          type="button"
-                          onClick={() => changeEmployeeGender(selectedEmployee)}
-                          disabled={busyEmployeeId === selectedEmployee.id || !employeeCanChangeGender(selectedEmployee)}
-                          title={employeeCanChangeGender(selectedEmployee) ? '变更员工性别' : '当前岗位没有对应性别形象'}
-                        >
-                          {employeeGenderChangeButtonLabel(employeeCurrentGender(selectedEmployee))}
-                        </button>
                       </section>
                       <section className="employee-basic-profile" aria-label="员工基本信息">
                         <div className="employee-id-card-copy">
@@ -1163,7 +1154,20 @@ export function EmployeeManagementPanel({
                             <div key={item.label}>
                               <dt>{item.label}</dt>
                               <dd>
-                                {item.value}
+                                {item.action === 'change_gender' ? (
+                                  <span className="employee-basic-value-row">
+                                    <span>{item.value}</span>
+                                    <button
+                                      className="employee-gender-change-button"
+                                      type="button"
+                                      onClick={() => changeEmployeeGender(selectedEmployee)}
+                                      disabled={busyEmployeeId === selectedEmployee.id || !employeeCanChangeGender(selectedEmployee)}
+                                      title={employeeCanChangeGender(selectedEmployee) ? '变更员工性别' : '当前岗位没有对应性别形象'}
+                                    >
+                                      {employeeGenderChangeButtonLabel(employeeCurrentGender(selectedEmployee))}
+                                    </button>
+                                  </span>
+                                ) : item.value}
                                 {item.subValue && <span>{item.subValue}</span>}
                               </dd>
                             </div>

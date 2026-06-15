@@ -74,6 +74,10 @@ if (basicItems[1]?.value !== '女') {
   throw new Error('基本信息区应展示员工性别');
 }
 
+if (basicItems[1]?.action !== 'change_gender') {
+  throw new Error('变性按钮应跟随基本信息里的性别字段展示');
+}
+
 if (basicItems[4]?.value !== '开发团队' || basicItems[4]?.subValue !== 'T0002') {
   throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
 }

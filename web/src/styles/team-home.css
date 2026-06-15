@@ -881,6 +881,37 @@
   font-size: 11px;
 }
 
+.employee-basic-value-row {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.employee-basic-value-row > span {
+  margin-top: 0;
+  color: var(--pixel-ink);
+  font-size: 13px;
+}
+
+.employee-gender-change-button {
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fffaf0;
+  color: var(--pixel-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.employee-gender-change-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
 .employee-model-inline {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(180px, 280px) auto;

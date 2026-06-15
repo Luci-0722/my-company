@@ -34,7 +34,7 @@ export function employeeCurrentGender(employee: Pick<Employee, 'gender' | 'appea
 export function employeeBasicInfoItems(employee: Employee) {
   return [
     { label: '工号', value: employee.id },
-    { label: '性别', value: employeeGenderLabel(employeeCurrentGender(employee)) },
+    { label: '性别', value: employeeGenderLabel(employeeCurrentGender(employee)), action: 'change_gender' },
     { label: '岗位', value: employee.title || employee.agentType || '-' },
     { label: 'Role', value: employeeRoleLabel(employee.role) },
     { label: '团队', value: employee.teamName || '-', subValue: employee.teamId || '-' },
