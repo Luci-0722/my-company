@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>员工能力配置原型</title>
+  <style>
+    :root {
+      --ink: #1d2430;
+      --ink-soft: #514638;
+      --paper: #fff1d1;
+      --paper-2: #fff7df;
+      --paper-3: #f4dfba;
+      --line: #caa96f;
+      --line-dark: #1d2430;
+      --green: #5c8a4c;
+      --green-bg: #dff0c6;
+      --red: #9d4d37;
+      --red-bg: #f2d0bd;
+      --blue: #5577a6;
+      --blue-bg: #dce8f7;
+      --shadow: #b8945e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(#dec397 0 0) top / 100% 38px no-repeat,
+        repeating-linear-gradient(90deg, rgba(255, 247, 223, .32) 0 1px, transparent 1px 58px),
+        #ead2a8;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .app {
+      width: min(1680px, calc(100vw - 32px));
+      min-height: calc(100vh - 56px);
+      margin: 48px auto 24px;
+      border: 4px solid var(--ink);
+      background: var(--paper);
+      box-shadow: 6px 6px 0 var(--shadow);
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+    }
+
+    .directory {
+      border-right: 3px solid var(--ink);
+      background: #f7e5c1;
+      padding: 18px;
+    }
+
+    .directory-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .directory-title strong {
+      font-size: 20px;
+    }
+
+    .count {
+      color: var(--ink-soft);
+      font-weight: 700;
+    }
+
+    .employee-row {
+      width: 100%;
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      color: var(--ink);
+      text-align: left;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: grid;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .employee-row.active {
+      border-color: var(--ink);
+      background: #f4d27a;
+      box-shadow: 3px 3px 0 var(--shadow);
+    }
+
+    .employee-row strong {
+      font-size: 17px;
+    }
+
+    .employee-row span {
+      color: var(--ink-soft);
+      font-weight: 700;
+    }
+
+    .main {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 3px solid var(--line);
+      background: var(--paper-3);
+    }
+
+    .tabs button {
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      color: var(--ink);
+      padding: 10px 18px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .tabs button.active {
+      background: var(--ink);
+      color: var(--paper-2);
+    }
+
+    .content {
+      padding: 18px 20px 28px;
+      overflow: auto;
+    }
+
+    .profile-grid {
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .portrait-card,
+    .info-card,
+    .capability-card,
+    .summary-card {
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+    }
+
+    .portrait-card {
+      padding: 16px;
+    }
+
+    .portrait-frame {
+      height: 360px;
+      border: 3px solid var(--ink);
+      background: #eadfc3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .portrait-frame img {
+      width: 190px;
+      image-rendering: pixelated;
+    }
+
+    .portrait-action {
+      width: 100%;
+      margin-top: 12px;
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      padding: 10px;
+      font-weight: 800;
+    }
+
+    .info-stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .hero-card {
+      border: 2px solid var(--line);
+      background: rgba(255, 247, 223, .72);
+      padding: 20px;
+    }
+
+    .hero-card h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+
+    .hero-card p {
+      margin: 4px 0;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .info-card {
+      padding: 16px;
+      min-height: 92px;
+    }
+
+    .label {
+      color: var(--ink-soft);
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .value {
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    .model-strip {
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr 380px 90px;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .model-strip p {
+      margin: 4px 0 0;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    select {
+      width: 100%;
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      color: var(--ink);
+      padding: 10px 12px;
+      font-weight: 800;
+    }
+
+    .save-btn,
+    .primary-btn,
+    .plain-btn {
+      border: 2px solid var(--ink);
+      padding: 10px 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .save-btn {
+      background: #ead8b8;
+      color: #786a5a;
+    }
+
+    .primary-btn {
+      background: #f4d27a;
+      color: var(--ink);
+    }
+
+    .plain-btn {
+      background: var(--paper-2);
+      color: var(--ink);
+    }
+
+    .disabled-btn {
+      border-color: #a88c6b;
+      background: #ead8b8;
+      color: #8b7560;
+      cursor: not-allowed;
+    }
+
+    .capability-page {
+      display: grid;
+      gap: 16px;
+    }
+
+    .capability-header {
+      border: 2px solid var(--line);
+      background: rgba(255, 247, 223, .72);
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .capability-header h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+
+    .capability-header p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    .mode-switch {
+      display: inline-grid;
+      grid-template-columns: repeat(2, 128px);
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+    }
+
+    .mode-switch button {
+      border: 0;
+      border-right: 2px solid var(--ink);
+      background: transparent;
+      padding: 10px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .mode-switch button:last-child {
+      border-right: 0;
+    }
+
+    .mode-switch button.active {
+      background: var(--ink);
+      color: var(--paper-2);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .summary-card {
+      padding: 14px;
+    }
+
+    .summary-card strong {
+      display: block;
+      font-size: 24px;
+      margin-top: 4px;
+    }
+
+    .capability-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .capability-card {
+      min-width: 0;
+    }
+
+    .card-head {
+      border-bottom: 2px solid var(--line);
+      background: var(--paper-3);
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .card-head strong {
+      font-size: 18px;
+    }
+
+    .source {
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    .option-list {
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .capability-option {
+      border: 2px solid var(--line);
+      background: #fff9e8;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .capability-option.off {
+      background: #f1dfbd;
+      color: #77654f;
+    }
+
+    .check {
+      width: 24px;
+      height: 24px;
+      border: 2px solid var(--ink);
+      display: grid;
+      place-items: center;
+      background: var(--paper-2);
+      font-weight: 900;
+    }
+
+    .capability-option.off .check {
+      color: transparent;
+      border-color: #927a58;
+      background: #ead8b8;
+    }
+
+    .option-main strong {
+      display: block;
+      font-size: 16px;
+      margin-bottom: 3px;
+    }
+
+    .option-main span {
+      color: var(--ink-soft);
+      font-weight: 700;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      background: var(--paper-2);
+      padding: 4px 8px;
+      font-size: 13px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .pill.green {
+      border-color: var(--green);
+      background: var(--green-bg);
+      color: #315c2f;
+    }
+
+    .pill.red {
+      border-color: var(--red);
+      background: var(--red-bg);
+      color: #723322;
+    }
+
+    .pill.blue {
+      border-color: var(--blue);
+      background: var(--blue-bg);
+      color: #304f7b;
+    }
+
+    .side-panel {
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+    }
+
+    .side-panel h3 {
+      margin: 0;
+      padding: 12px 14px;
+      border-bottom: 2px solid var(--line);
+      background: var(--paper-3);
+      font-size: 18px;
+    }
+
+    .side-panel-body {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .effective-row {
+      border-left: 4px solid var(--green);
+      background: #fff9e8;
+      padding: 10px 12px;
+    }
+
+    .effective-row.warning {
+      border-left-color: var(--red);
+    }
+
+    .effective-row strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .effective-row span {
+      color: var(--ink-soft);
+      font-weight: 700;
+    }
+
+    .footer-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      padding: 14px;
+    }
+
+    .basic-panel,
+    .memory-panel,
+    .chat-panel {
+      display: none;
+    }
+
+    body[data-tab="basic"] .basic-panel,
+    body[data-tab="capability"] .capability-panel,
+    body[data-tab="chat"] .chat-panel,
+    body[data-tab="memory"] .memory-panel {
+      display: block;
+    }
+
+    body[data-tab="basic"] .tab-basic,
+    body[data-tab="capability"] .tab-capability,
+    body[data-tab="chat"] .tab-chat,
+    body[data-tab="memory"] .tab-memory {
+      background: var(--ink);
+      color: var(--paper-2);
+    }
+
+    body[data-mode="inherit"] .custom-only {
+      opacity: .5;
+    }
+
+    body[data-mode="inherit"] .capability-option {
+      pointer-events: none;
+    }
+
+    body[data-mode="inherit"] .source-text::after {
+      content: "岗位默认：董事长助理";
+    }
+
+    body[data-mode="custom"] .source-text::after {
+      content: "员工覆盖：苏晚";
+    }
+
+    body[data-mode="inherit"] .mode-inherit,
+    body[data-mode="custom"] .mode-custom {
+      background: var(--ink);
+      color: var(--paper-2);
+    }
+
+    @media (max-width: 1100px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .directory {
+        border-right: 0;
+        border-bottom: 3px solid var(--ink);
+      }
+
+      .profile-grid,
+      .capability-layout,
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .model-strip,
+      .capability-header {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body data-tab="capability" data-mode="custom">
+  <main class="app">
+    <aside class="directory" aria-label="员工目录">
+      <div class="directory-title">
+        <strong>员工管理</strong>
+        <span class="count">8 人</span>
+      </div>
+      <button class="employee-row active" type="button">
+        <strong>苏晚</strong>
+        <span>0001 / 董事长助理 / 董事长办公室</span>
+      </button>
+      <button class="employee-row" type="button">
+        <strong>林舟</strong>
+        <span>0002 / 产品负责人 / 增长项目组</span>
+      </button>
+      <button class="employee-row" type="button">
+        <strong>陈砚</strong>
+        <span>0003 / 前端工程师 / 增长项目组</span>
+      </button>
+      <button class="employee-row" type="button">
+        <strong>周宁</strong>
+        <span>0004 / 测试工程师 / 增长项目组</span>
+      </button>
+    </aside>
+
+    <section class="main">
+      <nav class="tabs" aria-label="员工详情页签">
+        <button class="tab-basic" type="button" data-tab-target="basic">基本信息</button>
+        <button class="tab-capability" type="button" data-tab-target="capability">能力配置</button>
+        <button class="tab-chat" type="button" data-tab-target="chat">聊天</button>
+        <button class="tab-memory" type="button" data-tab-target="memory">记忆信息</button>
+      </nav>
+
+      <div class="content">
+        <section class="basic-panel">
+          <div class="profile-grid">
+            <div class="portrait-card">
+              <div class="portrait-frame">
+                <img src="../../web/public/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png" alt="苏晚形象">
+              </div>
+              <button class="portrait-action" type="button">整容</button>
+            </div>
+            <div class="info-stack">
+              <div class="hero-card">
+                <h1>苏晚</h1>
+                <p>董事长助理</p>
+                <p>董事长办公室 / 在职</p>
+              </div>
+              <div class="fields">
+                <div class="info-card"><div class="label">工号</div><div class="value">0001</div></div>
+                <div class="info-card"><div class="label">岗位</div><div class="value">董事长助理</div></div>
+                <div class="info-card"><div class="label">Role</div><div class="value">董事长助理</div></div>
+                <div class="info-card"><div class="label">团队</div><div class="value">董事长办公室<br>T0001</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="model-strip">
+            <div>
+              <strong>模型配置</strong>
+              <p>使用岗位或全局默认模型</p>
+            </div>
+            <select aria-label="模型配置">
+              <option>使用岗位或全局默认模型</option>
+              <option>openai/gpt-5</option>
+              <option>deepseek/deepseek-v4-flash</option>
+            </select>
+            <button class="save-btn" type="button">保存</button>
+          </div>
+        </section>
+
+        <section class="capability-panel">
+          <div class="capability-page">
+            <div class="capability-header">
+              <div>
+                <h2>苏晚的能力配置</h2>
+                <p>默认继承“董事长助理”岗位能力；切换为自定义后，只影响这名员工下一次运行时可见的工具、Skill 和 MCP。</p>
+              </div>
+              <div class="mode-switch" aria-label="能力继承方式">
+                <button class="mode-inherit" type="button" data-mode-target="inherit">继承岗位</button>
+                <button class="mode-custom" type="button" data-mode-target="custom">自定义</button>
+              </div>
+            </div>
+
+            <div class="summary-grid">
+              <div class="summary-card"><div class="label">能力来源</div><strong class="source-text"></strong></div>
+              <div class="summary-card"><div class="label">工具</div><strong>7 / 12</strong></div>
+              <div class="summary-card"><div class="label">Skill</div><strong>4 / 9</strong></div>
+              <div class="summary-card"><div class="label">MCP</div><strong>2 / 3</strong></div>
+            </div>
+
+            <div class="capability-layout">
+              <div class="info-stack">
+                <article class="capability-card">
+                  <header class="card-head">
+                    <strong>工具</strong>
+                    <span class="source">运行时工具白名单</span>
+                  </header>
+                  <div class="option-list custom-only">
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>read</strong>
+                        <span>读取工作区文件，用于理解上下文。</span>
+                      </div>
+                      <span class="pill green">已启用</span>
+                    </div>
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>write</strong>
+                        <span>写入文件，适合需要直接交付代码或文档的员工。</span>
+                      </div>
+                      <span class="pill green">需审批</span>
+                    </div>
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>send_message</strong>
+                        <span>向员工或群聊发送消息，支持跨团队权限裁剪。</span>
+                      </div>
+                      <span class="pill blue">协作</span>
+                    </div>
+                    <div class="capability-option off">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>shell</strong>
+                        <span>运行命令。助理默认关闭，避免误操作项目环境。</span>
+                      </div>
+                      <span class="pill red">未启用</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="capability-card">
+                  <header class="card-head">
+                    <strong>Skill</strong>
+                    <span class="source">模型可主动加载的工作流</span>
+                  </header>
+                  <div class="option-list custom-only">
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>find-skills</strong>
+                        <span>查找可安装技能，适合助理帮董事长采购能力。</span>
+                      </div>
+                      <span class="pill green">内置</span>
+                    </div>
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>frontend-qa</strong>
+                        <span>前端修改后执行构建和浏览器检查。</span>
+                      </div>
+                      <span class="pill blue">项目</span>
+                    </div>
+                    <div class="capability-option off">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>release-build</strong>
+                        <span>版本发布流程。普通助理暂不直接启用。</span>
+                      </div>
+                      <span class="pill red">未启用</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="capability-card">
+                  <header class="card-head">
+                    <strong>MCP</strong>
+                    <span class="source">允许使用的外部服务</span>
+                  </header>
+                  <div class="option-list custom-only">
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>github</strong>
+                        <span>读取仓库、Issue、PR 与 CI 状态。</span>
+                      </div>
+                      <span class="pill green">已连接</span>
+                    </div>
+                    <div class="capability-option">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>gmail</strong>
+                        <span>处理董事长邮箱摘要、回复草稿和跟进事项。</span>
+                      </div>
+                      <span class="pill green">已连接</span>
+                    </div>
+                    <div class="capability-option off">
+                      <div class="check">✓</div>
+                      <div class="option-main">
+                        <strong>browser-lab</strong>
+                        <span>浏览器自动化服务。仅给需要网页验证的员工开放。</span>
+                      </div>
+                      <span class="pill red">未启用</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <aside class="side-panel">
+                <h3>生效预览</h3>
+                <div class="side-panel-body">
+                  <div class="effective-row">
+                    <strong>下一次运行生效</strong>
+                    <span>保存后不会打断正在执行的任务；新的 run 会读取员工能力快照。</span>
+                  </div>
+                  <div class="effective-row">
+                    <strong>可见工具</strong>
+                    <span>read、write、send_message、read_message、list_employees、list_positions、invoke_skill</span>
+                  </div>
+                  <div class="effective-row">
+                    <strong>可见 Skill</strong>
+                    <span>find-skills、frontend-qa、memory-review、document-polish</span>
+                  </div>
+                  <div class="effective-row warning">
+                    <strong>未授权能力</strong>
+                    <span>shell、release-build、browser-lab 不会进入模型工具列表。</span>
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            <div class="footer-actions">
+              <button class="plain-btn" type="button">恢复岗位默认</button>
+              <button class="primary-btn" type="button">保存能力配置</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="chat-panel">
+          <div class="hero-card">
+            <h1>聊天</h1>
+            <p>这里保持现有聊天面板，只在页签结构里展示位置。</p>
+          </div>
+        </section>
+
+        <section class="memory-panel">
+          <div class="hero-card">
+            <h1>记忆信息</h1>
+            <p>这里保持现有记忆历程、文件和图谱视图。</p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll('[data-tab-target]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.body.dataset.tab = button.dataset.tabTarget;
+      });
+    });
+
+    document.querySelectorAll('[data-mode-target]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.body.dataset.mode = button.dataset.modeTarget;
+      });
+    });
+
+    document.querySelectorAll('.capability-option').forEach((item) => {
+      item.addEventListener('click', () => {
+        if (document.body.dataset.mode === 'inherit') return;
+        item.classList.toggle('off');
+        const pill = item.querySelector('.pill');
+        if (!pill) return;
+        if (item.classList.contains('off')) {
+          pill.textContent = '未启用';
+          pill.className = 'pill red';
+        } else {
+          pill.textContent = '已启用';
+          pill.className = 'pill green';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
