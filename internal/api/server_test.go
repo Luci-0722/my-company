@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
@@ -2944,6 +2945,73 @@ func TestCompatWeixinQRCodeLogin(t *testing.T) {
 	if strings.Contains(body, "confirmed-token") || strings.Contains(body, "session") {
 		t.Fatalf("poll response leaked session secret: %s", body)
 	}
+}
+
+func TestRestoreWeixinConnectionCompletesPendingQRCodeLogin(t *testing.T) {
+	var sawPoll bool
+	ilink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ilink/bot/get_qrcode_status":
+			sawPoll = true
+			if r.URL.Query().Get("qrcode") != "qr-payload" {
+				t.Fatalf("qrcode = %q", r.URL.Query().Get("qrcode"))
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"errcode":   0,
+				"status":    2,
+				"bot_token": "restored-token",
+			})
+		case "/ilink/bot/getupdates":
+			writeJSON(w, http.StatusOK, map[string]any{"errcode": 0, "get_updates_buf": ""})
+		default:
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+	}))
+	defer ilink.Close()
+	t.Setenv("ILINK_BASE_URL", ilink.URL)
+
+	server := newTestServer()
+	settings, err := server.store.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Channels.Connections = []domain.ChannelConnection{{
+		ID:      "weixin",
+		Label:   "微信机器人",
+		Status:  "pending",
+		Detail:  "请使用微信扫码确认登录。",
+		Session: map[string]any{"qr_payload": "qr-payload"},
+	}}
+	if err := server.store.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	poller := channels.NewWeixinPoller(server.store, channels.NewRouter(server.store, server.runtime), channels.WeixinClient{
+		BaseURL:    ilink.URL,
+		HTTPClient: http.DefaultClient,
+	})
+	server.SetWeixinPoller(poller)
+
+	if !server.RestoreWeixinConnection(t.Context()) {
+		t.Fatal("restore did not connect pending weixin login")
+	}
+	if !sawPoll {
+		t.Fatal("restore did not poll existing qrcode")
+	}
+	settings, err = server.store.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection := channels.PublicConnections(settings.Channels)[0]
+	if connection.Status != "connected" {
+		t.Fatalf("connection = %#v", connection)
+	}
+	if token := channels.WeixinBotToken(settings.Channels); token != "restored-token" {
+		t.Fatalf("token = %q", token)
+	}
+	if !poller.Running() {
+		t.Fatal("poller should start after restoring token")
+	}
+	poller.Stop()
 }
 
 func newTestServer() *Server {

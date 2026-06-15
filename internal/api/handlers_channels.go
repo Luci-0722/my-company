@@ -74,6 +74,30 @@ func (s *Server) startWeixinPollerIfConnected() {
 	_ = s.weixinPoller.Start(context.Background())
 }
 
+// RestoreWeixinConnection 在进程启动时恢复已经保存的微信远程连接。
+func (s *Server) RestoreWeixinConnection(ctx context.Context) bool {
+	if s == nil || s.store == nil {
+		return false
+	}
+	connected := false
+	_, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		if channels.WeixinBotToken(settings.Channels) != "" {
+			connected = true
+			return settings, nil
+		}
+		var next domain.ChannelSettings
+		next, _ = channels.PollWeixinLogin(ctx, settings.Channels)
+		settings.Channels = next
+		connected = channels.WeixinBotToken(next) != ""
+		return settings, nil
+	})
+	if err != nil || !connected {
+		return false
+	}
+	s.startWeixinPollerIfConnected()
+	return true
+}
+
 type compatChannelSettingsRequest struct {
 	DefaultWorkspacePath  string    `json:"defaultWorkspacePath"`
 	DefaultConversationID domain.ID `json:"defaultConversationId"`
