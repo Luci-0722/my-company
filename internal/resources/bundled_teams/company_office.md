@@ -5,7 +5,7 @@ description: 公司级董事长办公室团队。
 userVisible: false
 leaderAgentType: 005
 agentTypes:
-  - type:005;maxCount:1;autoJoin:true
+  - type:005;maxCount:1;initialCount:1;autoJoin:true
 ---
 
 你属于董事长办公室，直接服务公司董事长。

@@ -85,7 +85,7 @@ func boolPtr(value bool) *bool {
 }
 
 // parseTeamAgentConfigs 将 getList 返回的字符串列表解析为 TeamAgentConfig 列表。
-// 支持 "001"（纯岗位编号）和 "type:001;maxCount:1;autoJoin:true"（属性格式）两种写法。
+// 支持 "001"（纯岗位编号）和 "type:001;maxCount:1;initialCount:1;autoJoin:true"（属性格式）两种写法。
 func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
 	members := make([]domain.TeamAgentConfig, 0, len(entries))
 	seen := map[string]bool{}
@@ -111,6 +111,11 @@ func parseTeamAgentConfigs(entries []string) []domain.TeamAgentConfig {
 					maxCount, err := strconv.Atoi(val)
 					if err == nil && maxCount > 0 {
 						cfg.MaxCount = maxCount
+					}
+				case "initialCount":
+					initialCount, err := strconv.Atoi(val)
+					if err == nil && initialCount > 0 {
+						cfg.InitialCount = initialCount
 					}
 				case "autoJoin":
 					cfg.AutoJoin = val == "true"

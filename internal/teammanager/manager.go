@@ -60,7 +60,7 @@ func (m Manager) ConversationTeamFromConfig(ctx context.Context, config domain.T
 		if err != nil {
 			return domain.ConversationTeam{}, fmt.Errorf("unknown Agent type in team %s: %s", config.ID, agentType)
 		}
-		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID, MaxCount: member.MaxCount, AutoJoin: member.AutoJoin})
+		agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentConfig.ID, MaxCount: member.MaxCount, InitialCount: member.InitialCount, AutoJoin: member.AutoJoin})
 	}
 	if len(agentTypes) == 0 {
 		return domain.ConversationTeam{}, fmt.Errorf("team has no enabled Agent: %s", config.ID)
@@ -90,14 +90,16 @@ func (m Manager) InitialParticipants(ctx context.Context, team domain.Conversati
 	}
 	agentManager := agentmanager.New(m.store)
 	participants := make([]domain.ConversationAgent, 0, len(orderedTypes))
+	leaderAssigned := false
 	for _, agentType := range orderedTypes {
 		config, err := agentManager.FindEnabled(ctx, agentType)
 		if err != nil {
 			return nil, err
 		}
 		participant := NewParticipant(config, participants, now)
-		if agentType == team.LeaderAgentType {
+		if agentType == team.LeaderAgentType && !leaderAssigned {
 			participant.IsLeader = true
+			leaderAssigned = true
 		}
 		participants = append(participants, participant)
 	}
@@ -145,20 +147,26 @@ func hasAgentType(agentTypes []domain.TeamAgentConfig, agentType string) bool {
 }
 
 func initialAgentTypes(team domain.ConversationTeam) []string {
-	seen := map[string]bool{}
 	ordered := make([]string, 0, len(team.AgentTypes))
 	leaderAgentType := strings.TrimSpace(team.LeaderAgentType)
 	if leaderAgentType != "" {
 		ordered = append(ordered, leaderAgentType)
-		seen[leaderAgentType] = true
 	}
 	for _, item := range team.AgentTypes {
 		agentType := strings.TrimSpace(item.Type)
-		if agentType == "" || seen[agentType] || !item.AutoJoin {
+		if agentType == "" || !item.AutoJoin {
 			continue
 		}
-		ordered = append(ordered, agentType)
-		seen[agentType] = true
+		count := item.InitialCount
+		if count <= 0 {
+			count = 1
+		}
+		if agentType == leaderAgentType {
+			count--
+		}
+		for index := 0; index < count; index++ {
+			ordered = append(ordered, agentType)
+		}
 	}
 	return ordered
 }

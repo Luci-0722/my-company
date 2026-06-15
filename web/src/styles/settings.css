@@ -1411,7 +1411,7 @@
 }
 
 .agent-toolbox-row-member {
-  grid-template-columns: minmax(0, 1fr) 110px 90px auto;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 90px auto;
 }
 
 .agent-toolbox-row span {

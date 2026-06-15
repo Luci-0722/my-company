@@ -4,10 +4,10 @@ name: 内置团队
 description: 默认内置协作团队。
 leaderAgentType: 001
 agentTypes:
-  - type:001;maxCount:1;autoJoin:true
-  - type:002;autoJoin:true
-  - type:003;autoJoin:true
-  - type:004;autoJoin:true
+  - type:001;maxCount:1;initialCount:1;autoJoin:true
+  - type:002;initialCount:1;autoJoin:true
+  - type:003;initialCount:2;autoJoin:true
+  - type:004;initialCount:1;autoJoin:true
 ---
 
 你属于内置团队，团队成员围绕当前项目任务分工协作。

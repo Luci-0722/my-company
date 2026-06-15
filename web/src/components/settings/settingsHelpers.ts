@@ -47,6 +47,7 @@ export function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
 export function normalizeTeamAgentTypes(team: TeamConfig) {
   return (team.agentTypes || []).map((member) => ({
     ...member,
+    initialCount: Math.max(1, Math.floor(member.initialCount || 1)),
     autoJoin: member.type === team.leaderAgentType ? true : member.autoJoin,
   }));
 }

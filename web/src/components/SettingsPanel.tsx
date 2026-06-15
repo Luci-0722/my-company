@@ -1257,7 +1257,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       builtIn: false,
       enabled: true,
       leaderAgentType: firstAgent,
-      agentTypes: [{ type: firstAgent, autoJoin: true }],
+      agentTypes: [{ type: firstAgent, initialCount: 1, autoJoin: true }],
     };
     setTeamSettings((current) => ({ ...current, items: [...current.items, next] }));
     setActiveTeamId(id);
@@ -1315,7 +1315,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!active || active.agentTypes.some((agent) => agent.type === agentType)) {
       return;
     }
-    updateActiveTeam({ agentTypes: [...active.agentTypes, { type: agentType, autoJoin: false }] });
+    updateActiveTeam({ agentTypes: [...active.agentTypes, { type: agentType, initialCount: 1, autoJoin: false }] });
   }
 
   function removeAgentFromActiveTeam(agentType: string) {
@@ -3186,7 +3186,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         const nextLeaderType = event.target.value;
                         updateActiveTeam({
                           leaderAgentType: nextLeaderType,
-                          agentTypes: activeTeamConfig.agentTypes.map((member) => member.type === nextLeaderType ? { ...member, autoJoin: true } : member),
+                          agentTypes: activeTeamConfig.agentTypes.map((member) => member.type === nextLeaderType ? { ...member, initialCount: Math.max(1, member.initialCount || 1), autoJoin: true } : member),
                         });
                       }}>
                         {activeTeamConfig.agentTypes.map((member) => {
@@ -3210,6 +3210,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <input type="number" min="0" step="1" value={member.maxCount || 0} onChange={(event) => {
                                 const maxCount = Math.max(0, Number.parseInt(event.target.value, 10) || 0);
                                 updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, maxCount } : m) });
+                              }} />
+                            </label>
+                            <label className="field position-limit-field">
+                              <span>初始数量</span>
+                              <input type="number" min="1" step="1" value={member.initialCount || 1} onChange={(event) => {
+                                const initialCount = Math.max(1, Number.parseInt(event.target.value, 10) || 1);
+                                updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, initialCount } : m) });
                               }} />
                             </label>
                             <label className="field mcp-enabled-field">

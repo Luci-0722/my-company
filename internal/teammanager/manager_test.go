@@ -140,6 +140,44 @@ func TestInitialParticipantsCreatesAutoJoinPositions(t *testing.T) {
 	}
 }
 
+func TestInitialParticipantsCreatesConfiguredInitialCount(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "主 Agent", Enabled: true},
+		{ID: "verify", Name: "验证 Agent", Enabled: true},
+	}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+
+	participants, err := New(mem).InitialParticipants(ctx, domain.ConversationTeam{
+		TemplateID:      "dev",
+		Name:            "内置团队",
+		LeaderAgentType: "main",
+		AgentTypes: []domain.TeamAgentConfig{
+			{Type: "main", AutoJoin: true, InitialCount: 1},
+			{Type: "verify", AutoJoin: true, InitialCount: 2},
+		},
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("InitialParticipants() error = %v", err)
+	}
+	if len(participants) != 3 {
+		t.Fatalf("参与者数量 = %d, want 3: %#v", len(participants), participants)
+	}
+	verifyCount := 0
+	for _, participant := range participants {
+		if participant.Type == "verify" {
+			verifyCount++
+		}
+	}
+	if verifyCount != 2 {
+		t.Fatalf("验证 Agent 数量 = %d, want 2: %#v", verifyCount, participants)
+	}
+}
+
 func TestParticipantNamesAreLargeAndUnique(t *testing.T) {
 	if len(participantNames) < 120 {
 		t.Fatalf("员工姓名池数量 = %d, want at least 120", len(participantNames))

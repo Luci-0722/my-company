@@ -136,6 +136,13 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 		if !dev.AgentTypes[index].AutoJoin {
 			t.Fatalf("dev AgentTypes[%d].AutoJoin = false", index)
 		}
+		wantInitialCount := 1
+		if expected == "003" {
+			wantInitialCount = 2
+		}
+		if dev.AgentTypes[index].InitialCount != wantInitialCount {
+			t.Fatalf("dev AgentTypes[%d].InitialCount = %d, want %d", index, dev.AgentTypes[index].InitialCount, wantInitialCount)
+		}
 	}
 	office := teams["company_office"]
 	if office.ID == "" {
@@ -147,7 +154,7 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	if domain.TeamUserVisible(office) {
 		t.Fatalf("company_office team should be hidden from user-visible templates")
 	}
-	if len(office.AgentTypes) != 1 || office.AgentTypes[0].Type != "005" || !office.AgentTypes[0].AutoJoin {
+	if len(office.AgentTypes) != 1 || office.AgentTypes[0].Type != "005" || !office.AgentTypes[0].AutoJoin || office.AgentTypes[0].InitialCount != 1 {
 		t.Fatalf("office AgentTypes = %#v", office.AgentTypes)
 	}
 }

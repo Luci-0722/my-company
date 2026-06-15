@@ -202,6 +202,8 @@ type TeamAgentConfig struct {
 	Type string `json:"type" yaml:"type"`
 	// MaxCount 是当前团队内该岗位允许招聘的最大人数，0 表示不限制。
 	MaxCount int `json:"maxCount,omitempty" yaml:"maxCount,omitempty"`
+	// InitialCount 是新建团队会话时该岗位自动创建的初始人数。
+	InitialCount int `json:"initialCount,omitempty" yaml:"initialCount,omitempty"`
 	// AutoJoin 表示新建团队会话时是否自动招聘该岗位。
 	AutoJoin bool `json:"autoJoin,omitempty" yaml:"autoJoin,omitempty"`
 }
