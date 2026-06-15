@@ -951,7 +951,6 @@ export function EmployeeManagementPanel({
             </div>
             <div className="employee-capability-dialog-actions">
               <button className="ghost-button" type="button" onClick={restoreToolboxDefault} disabled={toolboxUseDefault}>恢复到岗位配置</button>
-              <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>取消</button>
               <button
                 className="team-employee-config-button"
                 type="button"
