@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeGender, updateEmployeeModel, updateEmployeeToolbox } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
@@ -182,6 +182,8 @@ export function EmployeeManagementPanel({
   const [memoryError, setMemoryError] = useState('');
   const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
   const [modelDraft, setModelDraft] = useState('');
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState('');
   const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
@@ -539,6 +541,36 @@ export function EmployeeManagementPanel({
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
     setAppearanceSuccessEmployeeName('');
     setAppearanceDialogOpen(true);
+  }
+
+  function openRenameDialog(employee: Employee) {
+    setNameDraft(employee.name || '');
+    setRenameDialogOpen(true);
+  }
+
+  async function saveEmployeeName(employee: Employee) {
+    const nextName = nameDraft.trim();
+    if (!nextName || nextName === (employee.name || '').trim()) {
+      setRenameDialogOpen(false);
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    const optimisticEmployee = { ...employee, name: nextName };
+    setEmployees((current) => current.map((item) => (item.id === employee.id ? { ...item, name: nextName } : item)));
+    onEmployeeUpdated?.(optimisticEmployee);
+    try {
+      const updated = await updateEmployeeName(employee.id, nextName);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+      setRenameDialogOpen(false);
+    } catch (caught) {
+      setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
+      onEmployeeUpdated?.(employee);
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
   }
 
   async function saveEmployeeAppearance(employee: Employee) {
@@ -1154,7 +1186,20 @@ export function EmployeeManagementPanel({
                             <div key={item.label}>
                               <dt>{item.label}</dt>
                               <dd>
-                                {item.action === 'change_gender' ? (
+                                {item.action === 'rename' ? (
+                                  <span className="employee-basic-value-row">
+                                    <span>{item.value}</span>
+                                    <button
+                                      className="employee-gender-change-button"
+                                      type="button"
+                                      onClick={() => openRenameDialog(selectedEmployee)}
+                                      disabled={busyEmployeeId === selectedEmployee.id}
+                                      title="修改员工姓名"
+                                    >
+                                      改名
+                                    </button>
+                                  </span>
+                                ) : item.action === 'change_gender' ? (
                                   <span className="employee-basic-value-row">
                                     <span>{item.value}</span>
                                     <button
@@ -1330,6 +1375,48 @@ export function EmployeeManagementPanel({
                             disabled={busyEmployeeId === selectedEmployee.id || !appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex)}
                           >
                             {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存形象'}
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
+                {renameDialogOpen && (
+                  <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setRenameDialogOpen(false);
+                  }}>
+                    <section className="employee-model-dialog employee-rename-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-rename-title">
+                      <header className="dialog-header">
+                        <div>
+                          <h2 id="employee-rename-title">修改员工姓名</h2>
+                          <span>{selectedEmployee.id}</span>
+                        </div>
+                        <button className="ghost-button" type="button" onClick={() => setRenameDialogOpen(false)}>关闭</button>
+                      </header>
+                      <div className="employee-model-dialog-body">
+                        <label>
+                          <span>姓名</span>
+                          <input
+                            autoFocus
+                            value={nameDraft}
+                            onChange={(event) => setNameDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                saveEmployeeName(selectedEmployee);
+                              }
+                            }}
+                          />
+                        </label>
+                        <div className="employee-appearance-dialog-actions">
+                          <button className="ghost-button" type="button" onClick={() => setRenameDialogOpen(false)}>取消</button>
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => saveEmployeeName(selectedEmployee)}
+                            disabled={busyEmployeeId === selectedEmployee.id || !nameDraft.trim() || nameDraft.trim() === (selectedEmployee.name || '').trim()}
+                          >
+                            {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存姓名'}
                           </button>
                         </div>
                       </div>

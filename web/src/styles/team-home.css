@@ -1144,6 +1144,10 @@
   width: min(640px, 100%);
 }
 
+.employee-rename-dialog {
+  width: min(420px, 100%);
+}
+
 .employee-appearance-success-dialog {
   width: min(300px, calc(100vw - 48px));
   overflow: hidden;
@@ -1312,7 +1316,8 @@
   font-weight: 950;
 }
 
-.employee-model-dialog-body select {
+.employee-model-dialog-body select,
+.employee-model-dialog-body input {
   width: min(260px, 100%);
   min-height: 34px;
   border: 2px solid var(--pixel-ink);
@@ -1324,7 +1329,8 @@
   padding: 0 8px;
 }
 
-.employee-model-dialog-body select:disabled {
+.employee-model-dialog-body select:disabled,
+.employee-model-dialog-body input:disabled {
   cursor: not-allowed;
   opacity: 0.62;
 }

@@ -33,6 +33,7 @@ export function employeeCurrentGender(employee: Pick<Employee, 'gender' | 'appea
 
 export function employeeBasicInfoItems(employee: Employee) {
   return [
+    { label: '姓名', value: employee.name || employee.id, action: 'rename' },
     { label: '工号', value: employee.id },
     { label: '性别', value: employeeGenderLabel(employeeCurrentGender(employee)), action: 'change_gender' },
     { label: '岗位', value: employee.title || employee.agentType || '-' },
