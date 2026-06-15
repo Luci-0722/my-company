@@ -915,7 +915,7 @@ export function EmployeeManagementPanel({
     if (!selectedEmployee || !capabilityDialogOpen) return null;
     const dialogCopy: Record<CapabilityTab, { title: string; ariaLabel: string; emptyText: string }> = {
       tools: { title: '配置工具', ariaLabel: '工具选项', emptyText: '还没有可配置工具。' },
-      skills: { title: '配置 Skill', ariaLabel: 'Skill 选项', emptyText: '还没有可配置 Skill。' },
+      skills: { title: '配置技能', ariaLabel: '技能选项', emptyText: '还没有可配置技能。' },
       mcp: { title: '配置 MCP', ariaLabel: 'MCP 选项', emptyText: '还没有可配置 MCP 服务。' },
     };
     const visibleTools = toolOptions.length > 0
@@ -923,7 +923,7 @@ export function EmployeeManagementPanel({
       : toolboxDraft.tools.map((tool) => renderCapabilityOption('tools', tool, tool, '当前员工已启用的工具'));
     const visibleSkills = skillOptions.length > 0
       ? skillOptions.map((skill) => renderCapabilityOption('skills', skill.name, skill.label || skill.name, skill.description, skill.sourceLabel))
-      : toolboxDraft.skills.map((skill) => renderCapabilityOption('skills', skill, skill, '当前员工已启用的 Skill'));
+      : toolboxDraft.skills.map((skill) => renderCapabilityOption('skills', skill, skill, '当前员工已启用的技能'));
     const visibleMcpServers = mcpServers.length > 0
       ? mcpServers.map((server) => renderCapabilityOption('mcp', server.name, server.name, server.type, server.enabled ? '已连接' : '未启用'))
       : toolboxDraft.mcpServers.map((server) => renderCapabilityOption('mcp', server, server, '当前员工已启用的 MCP'));
@@ -946,14 +946,11 @@ export function EmployeeManagementPanel({
             <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>关闭</button>
           </header>
           <div className="employee-capability-dialog-body">
-            <section className="employee-capability-mode" aria-label="能力来源">
-              <button type="button" className={toolboxUseDefault ? 'active' : ''} onClick={restoreToolboxDefault}>继承岗位</button>
-              <button type="button" className={!toolboxUseDefault ? 'active' : ''} onClick={() => setToolboxUseDefault(false)}>自定义</button>
-            </section>
             <div className="employee-capability-options" aria-label={currentDialogCopy.ariaLabel}>
               {visibleOptions.length > 0 ? visibleOptions : <div className="team-empty-state">{currentDialogCopy.emptyText}</div>}
             </div>
             <div className="employee-capability-dialog-actions">
+              <button className="ghost-button" type="button" onClick={restoreToolboxDefault} disabled={toolboxUseDefault}>恢复到岗位配置</button>
               <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>取消</button>
               <button
                 className="team-employee-config-button"
@@ -1218,7 +1215,7 @@ export function EmployeeManagementPanel({
                       </article>
                       <article>
                         <div>
-                          <span>Skill</span>
+                          <span>技能</span>
                           <strong>{capabilityCounts.skills} / {capabilityTotals.skills}</strong>
                         </div>
                         <button type="button" onClick={() => openCapabilityDialog('skills')}>配置</button>

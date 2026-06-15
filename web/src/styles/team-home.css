@@ -970,33 +970,10 @@
 
 .employee-capability-dialog-body {
   display: grid;
-  grid-template-rows: auto minmax(220px, 1fr) auto;
+  grid-template-rows: minmax(220px, 1fr) auto;
   gap: 10px;
   min-height: 0;
   padding: 12px;
-}
-
-.employee-capability-mode {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.employee-capability-mode button {
-  min-height: 34px;
-  border: 2px solid var(--pixel-ink);
-  border-radius: 4px;
-  background: #fff7df;
-  color: var(--pixel-ink);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 950;
-  padding: 0 12px;
-}
-
-.employee-capability-mode button.active {
-  background: var(--pixel-ink);
-  color: #fff7df;
 }
 
 .employee-capability-options {
@@ -1077,6 +1054,7 @@
 
 .employee-capability-dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
