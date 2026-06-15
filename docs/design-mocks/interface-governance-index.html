@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>界面治理总览</title>
+  <style>
+    :root {
+      --ink: #1d2430;
+      --paper: #fff1d1;
+      --paper-2: #fff7df;
+      --paper-3: #f4dfba;
+      --line: #caa96f;
+      --shadow: #b8945e;
+      --blue: #315f87;
+      --green: #526f3b;
+      --red: #914833;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        repeating-linear-gradient(90deg, rgba(255,255,255,.2) 0 1px, transparent 1px 56px),
+        repeating-linear-gradient(0deg, rgba(120,90,50,.16) 0 1px, transparent 1px 56px),
+        #ead2a8;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+      line-height: 1.45;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .page {
+      width: min(1440px, calc(100vw - 40px));
+      margin: 32px auto;
+      border: 4px solid var(--ink);
+      background: var(--paper);
+      box-shadow: 8px 8px 0 var(--shadow);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: end;
+      padding: 22px 26px;
+      border-bottom: 4px solid var(--ink);
+      background: #d3ad76;
+    }
+
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    header p { margin: 0; color: #4f412f; font-weight: 800; }
+
+    .badge {
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      box-shadow: 3px 3px 0 rgba(74,50,30,.35);
+      padding: 10px 14px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .content {
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: 18px;
+      padding: 22px;
+    }
+
+    .card {
+      border: 3px solid var(--line);
+      background: var(--paper-2);
+      padding: 18px;
+    }
+
+    .card h2 { margin: 0 0 14px; font-size: 20px; }
+
+    .route-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .route {
+      min-height: 180px;
+      border: 3px solid var(--ink);
+      background: #f7e5c1;
+      box-shadow: 4px 4px 0 rgba(74,50,30,.3);
+      padding: 14px;
+    }
+
+    .route strong {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 18px;
+    }
+
+    .route em {
+      display: inline-block;
+      margin-bottom: 12px;
+      color: #6d5d49;
+      font-style: normal;
+      font-weight: 850;
+    }
+
+    .route ul,
+    .rules {
+      margin: 0;
+      padding-left: 18px;
+      color: #4f412f;
+      font-weight: 800;
+    }
+
+    .rules li { margin: 9px 0; }
+
+    .links {
+      display: grid;
+      gap: 10px;
+    }
+
+    .link-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      border: 3px solid var(--ink);
+      background: #fff7df;
+      padding: 14px;
+      box-shadow: 3px 3px 0 rgba(74,50,30,.3);
+    }
+
+    .link-card:hover { background: #f9dc84; }
+    .link-card strong { font-size: 17px; }
+    .link-card span { color: #6d5d49; font-weight: 800; }
+    .link-card i { font-style: normal; font-weight: 950; }
+
+    .matrix {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      border: 3px solid var(--ink);
+      background: var(--paper-2);
+    }
+
+    .matrix th,
+    .matrix td {
+      border: 2px solid var(--line);
+      padding: 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .matrix th {
+      background: var(--paper-3);
+      font-size: 14px;
+    }
+
+    .ok { color: var(--green); font-weight: 950; }
+    .stop { color: var(--red); font-weight: 950; }
+    .blue { color: var(--blue); font-weight: 950; }
+
+    @media (max-width: 980px) {
+      .content,
+      .route-grid { grid-template-columns: 1fr; }
+      header { display: block; }
+      .badge { display: inline-block; margin-top: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div>
+        <h1>界面治理总览</h1>
+        <p>把“公司级管理”“项目级管理”“员工当前上下文”拆成三个清晰场域，按钮只在所属场域内跳转。</p>
+      </div>
+      <div class="badge">原则：入口少、归属清楚、跳转可预期</div>
+    </header>
+
+    <section class="content">
+      <article class="card">
+        <h2>三个页面场域</h2>
+        <div class="route-grid">
+          <section class="route">
+            <strong>项目办公室</strong>
+            <em>当前项目的实时工作台</em>
+            <ul>
+              <li>底部只放“项目管理”和“聊天”。</li>
+              <li>不暴露文件、终端、修改等二级入口。</li>
+              <li>二级能力统一进入项目管理后再切。</li>
+            </ul>
+          </section>
+          <section class="route">
+            <strong>项目成员详情</strong>
+            <em>当前项目里的某个员工</em>
+            <ul>
+              <li>基本信息、聊天、能力配置、记忆信息都留在项目语境。</li>
+              <li>不能跳到董事长办公室员工管理。</li>
+              <li>群聊不显示员工详情动作。</li>
+            </ul>
+          </section>
+          <section class="route">
+            <strong>公司员工管理</strong>
+            <em>公司级组织后台</em>
+            <ul>
+              <li>只从公司办公室或公司管理入口进入。</li>
+              <li>负责跨项目名册、岗位、模型和治理配置。</li>
+              <li>不作为项目聊天页签的默认落点。</li>
+            </ul>
+          </section>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>原型页面</h2>
+        <div class="links">
+          <a class="link-card" href="./project-office-hub.html">
+            <span><strong>项目办公室入口</strong><br>底部只保留项目管理和聊天</span>
+            <i>打开</i>
+          </a>
+          <a class="link-card" href="./project-member-detail.html">
+            <span><strong>项目成员详情</strong><br>项目内基本信息、聊天、能力配置、记忆信息</span>
+            <i>打开</i>
+          </a>
+          <a class="link-card" href="./company-employee-admin.html">
+            <span><strong>公司员工管理</strong><br>公司级名册和治理后台</span>
+            <i>打开</i>
+          </a>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>按钮路由矩阵</h2>
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th>按钮</th>
+              <th>出现位置</th>
+              <th>允许跳转</th>
+              <th>禁止行为</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="blue">项目管理</td>
+              <td>项目办公室底部</td>
+              <td>项目管理页：概览、文件、终端、修改</td>
+              <td class="stop">不跳公司员工管理</td>
+            </tr>
+            <tr>
+              <td class="blue">聊天</td>
+              <td>项目办公室底部</td>
+              <td>项目聊天页，保留当前团队和选中员工</td>
+              <td class="stop">不切换公司通讯录</td>
+            </tr>
+            <tr>
+              <td class="blue">基本信息</td>
+              <td>项目聊天员工页签</td>
+              <td>项目成员详情的基本信息面板</td>
+              <td class="stop">不跳董事长办公室员工管理</td>
+            </tr>
+            <tr>
+              <td class="blue">记忆信息</td>
+              <td>项目聊天员工页签</td>
+              <td>项目成员详情的记忆面板</td>
+              <td class="stop">不和公司级记忆治理混用</td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+
+      <article class="card">
+        <h2>实现规则</h2>
+        <ul class="rules">
+          <li><span class="ok">页面归属优先：</span>项目页面内的员工详情必须以内嵌面板或项目级路由承载。</li>
+          <li><span class="ok">入口数量受控：</span>办公室底部只保留一级入口，复杂操作进入二级面板。</li>
+          <li><span class="ok">公司级入口隔离：</span>公司员工管理只服务组织治理，不承担项目内详情跳转。</li>
+          <li><span class="ok">信息展示一致：</span>同一个员工的基本信息、能力、记忆在项目和公司后台使用同一数据，但页面外壳不同。</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

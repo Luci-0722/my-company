@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>公司员工管理原型</title>
+  <style>
+    :root {
+      --ink: #1d2430;
+      --paper: #fff1d1;
+      --paper-2: #fff7df;
+      --paper-3: #f4dfba;
+      --line: #caa96f;
+      --shadow: #b8945e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(#d3ad76 0 0) top / 100% 46px no-repeat,
+        repeating-linear-gradient(90deg, rgba(255,255,255,.24) 0 1px, transparent 1px 62px),
+        #ead2a8;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+    }
+
+    .admin {
+      width: min(1600px, calc(100vw - 32px));
+      min-height: calc(100vh - 56px);
+      margin: 28px auto;
+      border: 4px solid var(--ink);
+      background: var(--paper);
+      box-shadow: 7px 7px 0 var(--shadow);
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+    }
+
+    .directory {
+      border-right: 4px solid var(--ink);
+      background: #f7e5c1;
+      padding: 18px;
+    }
+
+    .directory h1 { margin: 0 0 4px; font-size: 22px; }
+    .directory p { margin: 0 0 18px; color: #6d5d49; font-weight: 850; }
+
+    .project {
+      margin-bottom: 18px;
+      border-top: 3px solid var(--line);
+      padding-top: 14px;
+    }
+
+    .project strong { display: block; margin-bottom: 8px; }
+
+    .person {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      gap: 10px;
+      width: 100%;
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      margin-bottom: 8px;
+      padding: 9px;
+      text-align: left;
+    }
+
+    .person.active { border-color: var(--ink); background: #f4d27a; }
+    .dot { width: 30px; height: 30px; border: 2px solid var(--ink); background: #ead6aa; }
+    .person b { display: block; }
+    .person span { color: #6d5d49; font-size: 12px; font-weight: 850; }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-width: 0;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 22px;
+      border-bottom: 4px solid var(--ink);
+      background: var(--paper-3);
+    }
+
+    .header h2 { margin: 0; font-size: 24px; }
+    .header span { color: #6d5d49; font-weight: 850; }
+
+    .return {
+      min-height: 42px;
+      border: 3px solid var(--ink);
+      background: var(--paper-2);
+      box-shadow: 3px 3px 0 rgba(74,50,30,.32);
+      font-weight: 950;
+      padding: 0 16px;
+    }
+
+    .body {
+      overflow: auto;
+      padding: 20px 22px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .notice {
+      border: 3px solid #9b4a32;
+      background: #f3d4c3;
+      padding: 14px;
+      color: #63311f;
+      font-weight: 900;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .tabs button {
+      min-height: 38px;
+      border: 3px solid var(--ink);
+      background: var(--paper-2);
+      font-weight: 950;
+      padding: 0 14px;
+    }
+
+    .tabs button.active { background: var(--ink); color: #fff7df; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      border: 3px solid var(--line);
+      background: var(--paper-2);
+      padding: 16px;
+    }
+
+    .card h3 { margin: 0 0 12px; font-size: 18px; }
+
+    .field {
+      display: grid;
+      grid-template-columns: 88px minmax(0, 1fr);
+      gap: 8px;
+      border-bottom: 1px solid #e0c48f;
+      padding: 10px 0;
+      font-weight: 850;
+    }
+
+    .field span { color: #6d5d49; }
+
+    .governance {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .governance article {
+      border: 2px solid var(--line);
+      background: #fffaf0;
+      padding: 14px;
+      min-height: 120px;
+    }
+
+    .governance strong { display: block; margin-bottom: 8px; font-size: 17px; }
+    .governance p { margin: 0; color: #5e4a32; font-weight: 850; }
+
+    @media (max-width: 1000px) {
+      .admin,
+      .grid,
+      .governance { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="admin">
+    <aside class="directory">
+      <h1>公司员工管理</h1>
+      <p>公司级后台，只从董事长办公室进入</p>
+      <section class="project">
+        <strong>董事长办公室</strong>
+        <button class="person active" type="button"><i class="dot"></i><span><b>苏晚</b>0001 / 董事长助理</span></button>
+      </section>
+      <section class="project">
+        <strong>nocode_go / 开发团队</strong>
+        <button class="person" type="button"><i class="dot"></i><span><b>叶鑫</b>0002 / 负责人</span></button>
+        <button class="person" type="button"><i class="dot"></i><span><b>苏眠</b>0003 / 设计师</span></button>
+      </section>
+    </aside>
+    <section class="main">
+      <header class="header">
+        <div>
+          <h2>苏晚</h2>
+          <span>董事长办公室 / 公司级组织治理</span>
+        </div>
+        <button class="return" type="button">返回董事长办公室</button>
+      </header>
+      <div class="body">
+        <div class="notice">这个页面是公司级管理后台，不作为项目聊天里“基本信息”的跳转目标。</div>
+        <nav class="tabs" aria-label="公司员工管理页签">
+          <button class="active" type="button">基本信息</button>
+          <button type="button">聊天</button>
+          <button type="button">能力配置</button>
+          <button type="button">记忆治理</button>
+          <button type="button">组织权限</button>
+        </nav>
+        <div class="grid">
+          <article class="card">
+            <h3>身份资料</h3>
+            <div class="field"><span>姓名</span><strong>苏晚</strong></div>
+            <div class="field"><span>工号</span><strong>0001</strong></div>
+            <div class="field"><span>岗位</span><strong>董事长助理</strong></div>
+            <div class="field"><span>团队</span><strong>董事长办公室</strong></div>
+          </article>
+          <article class="card">
+            <h3>公司级治理能力</h3>
+            <div class="governance">
+              <article><strong>组织名册</strong><p>跨项目查看员工、团队、岗位和状态。</p></article>
+              <article><strong>能力模板</strong><p>管理岗位默认模型、工具、技能和 MCP。</p></article>
+              <article><strong>记忆治理</strong><p>处理公司级长期记忆、注入消息和审计。</p></article>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

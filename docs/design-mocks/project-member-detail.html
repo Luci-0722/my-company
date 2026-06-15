@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>项目成员详情原型</title>
+  <style>
+    :root {
+      --ink: #1d2430;
+      --paper: #fff1d1;
+      --paper-2: #fff7df;
+      --paper-3: #f4dfba;
+      --line: #caa96f;
+      --shadow: #b8945e;
+      --green: #557a3e;
+      --blue: #456f9c;
+      --red: #9b4a32;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(#d3ad76 0 0) top / 100% 44px no-repeat,
+        repeating-linear-gradient(90deg, rgba(255,255,255,.24) 0 1px, transparent 1px 64px),
+        #ead2a8;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+      line-height: 1.45;
+    }
+
+    .shell {
+      width: min(1560px, calc(100vw - 32px));
+      height: min(900px, calc(100vh - 42px));
+      margin: 22px auto;
+      border: 4px solid var(--ink);
+      background: var(--paper);
+      box-shadow: 7px 7px 0 var(--shadow);
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      overflow: hidden;
+    }
+
+    .side {
+      border-right: 4px solid var(--ink);
+      background: #f7e5c1;
+      padding: 18px;
+      overflow: auto;
+    }
+
+    .side h1 { margin: 0 0 4px; font-size: 22px; }
+    .side p { margin: 0 0 18px; color: #6d5d49; font-weight: 850; }
+
+    .member {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      margin-bottom: 10px;
+      padding: 10px;
+      text-align: left;
+    }
+
+    .member.active {
+      border-color: var(--ink);
+      background: #f4d27a;
+      box-shadow: 3px 3px 0 rgba(74,50,30,.3);
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border: 2px solid var(--ink);
+      background: #e8d4aa;
+    }
+
+    .member strong { display: block; font-size: 16px; }
+    .member span { color: #6d5d49; font-size: 12px; font-weight: 850; }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-width: 0;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 10px;
+      padding: 14px 18px;
+      border-bottom: 4px solid var(--ink);
+      background: var(--paper-3);
+    }
+
+    .tabs button {
+      min-height: 38px;
+      border: 2px solid var(--ink);
+      border-radius: 4px;
+      background: var(--paper-2);
+      color: var(--ink);
+      font-weight: 950;
+      padding: 0 14px;
+    }
+
+    .tabs button.active {
+      background: var(--ink);
+      color: #fff7df;
+    }
+
+    .workspace {
+      min-height: 0;
+      overflow: auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .panel,
+    .chat,
+    .memory-card {
+      border: 3px solid var(--line);
+      background: var(--paper-2);
+      box-shadow: 3px 3px 0 rgba(74,50,30,.18);
+    }
+
+    .profile {
+      padding: 18px;
+    }
+
+    .portrait {
+      height: 260px;
+      border: 3px solid var(--ink);
+      background: #eadfc3;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+
+    .portrait::before {
+      content: "叶鑫";
+      display: grid;
+      width: 92px;
+      height: 156px;
+      place-items: center;
+      border: 3px solid #8b6a42;
+      background: #f4d27a;
+      font-weight: 950;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: 82px minmax(0, 1fr);
+      gap: 8px;
+      padding: 9px 0;
+      border-bottom: 1px solid #e0c48f;
+      font-weight: 850;
+    }
+
+    .field span { color: #6d5d49; }
+
+    .content {
+      display: grid;
+      gap: 16px;
+    }
+
+    .warning {
+      border: 3px solid var(--red);
+      background: #f3d4c3;
+      padding: 14px;
+      color: #63311f;
+      font-weight: 900;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      border: 2px solid var(--line);
+      background: #fffaf0;
+      padding: 14px;
+      min-height: 104px;
+    }
+
+    .metric span { color: #6d5d49; font-weight: 850; }
+    .metric strong { display: block; margin-top: 10px; font-size: 22px; }
+
+    .chat {
+      min-height: 250px;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      overflow: hidden;
+    }
+
+    .bubble-list { padding: 16px; display: grid; gap: 12px; }
+    .bubble {
+      max-width: 78%;
+      border: 2px solid var(--ink);
+      background: #f0dfb9;
+      box-shadow: 4px 4px 0 rgba(74,50,30,.32);
+      padding: 12px;
+      font-weight: 850;
+    }
+
+    .bubble.me { margin-left: auto; background: #e4c47d; }
+
+    .composer {
+      min-height: 72px;
+      border-top: 3px solid var(--ink);
+      background: #d3ad76;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    .composer input {
+      flex: 1;
+      min-height: 42px;
+      border: 3px solid var(--ink);
+      background: var(--paper-2);
+      padding: 0 12px;
+      font: inherit;
+      font-weight: 850;
+    }
+
+    .composer button,
+    .memory-card button {
+      min-height: 42px;
+      border: 3px solid var(--ink);
+      background: var(--paper-2);
+      box-shadow: 3px 3px 0 rgba(74,50,30,.32);
+      font-weight: 950;
+      padding: 0 14px;
+    }
+
+    .memory-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .memory-card { padding: 14px; }
+    .memory-card h3 { margin: 0 0 10px; }
+    .memory-card p { margin: 8px 0; color: #5e4a32; font-weight: 850; }
+    .tag { display: inline-block; margin: 4px 5px 0 0; border: 2px solid var(--line); background: #fffaf0; padding: 4px 8px; font-weight: 900; }
+
+    @media (max-width: 1000px) {
+      .shell,
+      .workspace,
+      .cards,
+      .memory-grid { grid-template-columns: 1fr; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <aside class="side">
+      <h1>项目成员</h1>
+      <p>nocode_go / 开发团队</p>
+      <button class="member active" type="button"><i class="avatar"></i><span><strong>叶鑫</strong>负责人 / 当前项目</span></button>
+      <button class="member" type="button"><i class="avatar"></i><span><strong>苏眠</strong>设计师 / 当前项目</span></button>
+      <button class="member" type="button"><i class="avatar"></i><span><strong>钟予</strong>工程师 / 当前项目</span></button>
+    </aside>
+    <section class="main">
+      <nav class="tabs" aria-label="项目成员详情页签">
+        <button type="button">基本信息</button>
+        <button class="active" type="button">聊天</button>
+        <button type="button">能力配置</button>
+        <button type="button">记忆信息</button>
+      </nav>
+      <div class="workspace">
+        <aside class="panel profile">
+          <div class="portrait"></div>
+          <div class="field"><span>姓名</span><strong>叶鑫</strong></div>
+          <div class="field"><span>工号</span><strong>0002</strong></div>
+          <div class="field"><span>性别</span><strong>女</strong></div>
+          <div class="field"><span>项目角色</span><strong>负责人</strong></div>
+          <div class="field"><span>项目</span><strong>nocode_go</strong></div>
+        </aside>
+        <section class="content">
+          <div class="warning">这个详情页属于当前项目上下文。点击“基本信息 / 能力配置 / 记忆信息”只切换本页内容，不跳到董事长办公室。</div>
+          <div class="cards">
+            <article class="metric"><span>模型</span><strong>岗位默认</strong></article>
+            <article class="metric"><span>能力快照</span><strong>12 / 15</strong></article>
+            <article class="metric"><span>记忆文件</span><strong>34</strong></article>
+          </div>
+          <section class="chat">
+            <div class="bubble-list">
+              <div class="bubble me">要求后续变更</div>
+              <div class="bubble">收到，我会在当前项目语境里处理。</div>
+            </div>
+            <div class="composer">
+              <input value="继续整理项目管理入口" aria-label="聊天输入">
+              <button type="button">发送</button>
+            </div>
+          </section>
+          <div class="memory-grid">
+            <article class="memory-card">
+              <h3>记忆摘要</h3>
+              <p>近期偏好：项目内入口需要少而清晰；员工详情不跨场域跳转。</p>
+              <span class="tag">界面治理</span><span class="tag">项目上下文</span>
+            </article>
+            <article class="memory-card">
+              <h3>原始记忆</h3>
+              <p>展示 history、files、graph 三类记忆入口，保留刷新动作。</p>
+              <button type="button">刷新记忆</button>
+            </article>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
