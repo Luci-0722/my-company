@@ -8,6 +8,7 @@ tools:
   - list_employees
   - send_message
   - read_message
+  - recall
   - read
   - glob
   - grep

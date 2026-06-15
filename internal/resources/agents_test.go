@@ -101,6 +101,9 @@ func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 		if config.BuiltInKey != config.ID {
 			t.Fatalf("config %q BuiltInKey = %q", config.ID, config.BuiltInKey)
 		}
+		if !containsString(config.Toolbox.Tools, "recall") {
+			t.Fatalf("config %q tools should include recall: %#v", config.ID, config.Toolbox.Tools)
+		}
 	}
 }
 
@@ -147,4 +150,13 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	if len(office.AgentTypes) != 1 || office.AgentTypes[0].Type != "005" || !office.AgentTypes[0].AutoJoin {
 		t.Fatalf("office AgentTypes = %#v", office.AgentTypes)
 	}
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
