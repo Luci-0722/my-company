@@ -187,6 +187,7 @@ export function EmployeeManagementPanel({
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState('');
   const [customAppearanceDraft, setCustomAppearanceDraft] = useState('');
+  const [customAppearanceFileName, setCustomAppearanceFileName] = useState('');
   const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
   const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
@@ -541,6 +542,7 @@ export function EmployeeManagementPanel({
   function openAppearanceDialog(employee: Employee) {
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
     setCustomAppearanceDraft(employee.customAppearanceImage || '');
+    setCustomAppearanceFileName(employee.customAppearanceImage ? '当前自定义图片' : '');
     setAppearanceSuccessEmployeeName('');
     setAppearanceDialogOpen(true);
   }
@@ -620,6 +622,7 @@ export function EmployeeManagementPanel({
       }
       setError('');
       setCustomAppearanceDraft(value);
+      setCustomAppearanceFileName(file.name || '已选择图片');
     };
     reader.onerror = () => setError('读取图片失败');
     reader.readAsDataURL(file);
@@ -1398,24 +1401,30 @@ export function EmployeeManagementPanel({
                       <div className="employee-model-dialog-body employee-appearance-dialog-body">
                         <section className="employee-custom-appearance-panel" aria-label="上传自定义员工形象">
                           <span className="employee-custom-appearance-preview">
-                            {customAppearanceDraft ? <img alt="" aria-hidden="true" src={customAppearanceDraft} /> : <span>自定义</span>}
+                            {customAppearanceDraft ? <img alt="" aria-hidden="true" src={customAppearanceDraft} /> : <span className="employee-custom-appearance-placeholder" aria-hidden="true" />}
                           </span>
-                          <div>
+                          <div className="employee-custom-appearance-copy">
                             <strong>自定义图片</strong>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(event) => selectCustomAppearanceFile(event.target.files?.[0] || null)}
-                            />
+                            <span>{customAppearanceFileName || '支持 PNG / JPG，最大 2MB'}</span>
                           </div>
-                          <button
-                            className="team-employee-config-button"
-                            type="button"
-                            onClick={() => saveEmployeeCustomAppearance(selectedEmployee)}
-                            disabled={busyEmployeeId === selectedEmployee.id || !customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage}
-                          >
-                            {busyEmployeeId === selectedEmployee.id ? '保存中' : '使用自定义图片'}
-                          </button>
+                          <div className="employee-custom-appearance-actions">
+                            <label className="employee-custom-upload-button">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => selectCustomAppearanceFile(event.target.files?.[0] || null)}
+                              />
+                              选择图片
+                            </label>
+                            <button
+                              className="team-employee-config-button"
+                              type="button"
+                              onClick={() => saveEmployeeCustomAppearance(selectedEmployee)}
+                              disabled={busyEmployeeId === selectedEmployee.id || !customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage}
+                            >
+                              {busyEmployeeId === selectedEmployee.id ? '保存中' : '使用图片'}
+                            </button>
+                          </div>
                         </section>
                         <div className="employee-appearance-grid" role="radiogroup" aria-label="可选员工形象">
                           {employeeAppearanceOptions(selectedEmployee).map((option) => {
