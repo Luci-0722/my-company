@@ -392,8 +392,19 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	now := time.Now().UTC()
+	previousName := strings.TrimSpace(employee.Name)
+	nameChanged := false
 	previousGender := domain.NormalizeEmployeeGender(employee.Gender)
 	genderChanged := false
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请输入有效的员工姓名"))
+			return
+		}
+		nameChanged = previousName != name
+		employee.Name = name
+	}
 	if req.ModelName != nil {
 		employee.ModelName = strings.TrimSpace(*req.ModelName)
 	}
@@ -427,11 +438,12 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		employee.Gender = gender
 		employee.Appearance = appearance
 	}
-	if (req.Appearance != nil || req.Gender != nil) && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+	if (req.Name != nil || req.Appearance != nil || req.Gender != nil) && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
 		if err := s.store.UpdateConversationParticipants(r.Context(), employee.ConversationID, func(conversation domain.Conversation) (domain.Conversation, error) {
 			for index := range conversation.Participants {
 				participant := &conversation.Participants[index]
 				if participant.ID == employee.ParticipantID || participant.EmployeeID == string(employee.ID) {
+					participant.Name = employee.Name
 					participant.Appearance = employee.Appearance
 					participant.Gender = employee.Gender
 				}
@@ -454,6 +466,12 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	if nameChanged && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+		if err := s.enqueueEmployeeNameChangeMemory(r.Context(), employee, now); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
 	if genderChanged && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
 		if err := s.enqueueEmployeeGenderChangeMemory(r.Context(), employee, now); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
@@ -461,6 +479,29 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func (s *Server) enqueueEmployeeNameChangeMemory(ctx context.Context, employee domain.Employee, now time.Time) error {
+	name := strings.TrimSpace(employee.Name)
+	if name == "" {
+		return nil
+	}
+	return s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ConversationID: employee.ConversationID,
+		AgentID:        employee.ParticipantID,
+		EmployeeID:     employee.ID,
+		Role:           domain.RoleSystem,
+		Content:        fmt.Sprintf("<system message> 你的姓名已经更改为“%s”。", name),
+		Source:         domain.AgentInboxSourceProfileChange,
+		Mode:           domain.AgentInboxModeInjectOnly,
+		AvailableAt:    now,
+		CreatedAt:      now,
+		Metadata: map[string]any{
+			"field":      "name",
+			"employeeId": string(employee.ID),
+			"name":       name,
+		},
+	})
 }
 
 func (s *Server) enqueueEmployeeGenderChangeMemory(ctx context.Context, employee domain.Employee, now time.Time) error {

@@ -2035,6 +2035,77 @@ func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *t
 	}
 }
 
+func TestUpdateEmployeeNameUpdatesParticipantAndEnqueuesMemory(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-rename",
+		Title:    "改名测试团队",
+		ThreadID: "thread-rename",
+		Participants: []domain.ConversationAgent{{
+			ID:         "agent-rename",
+			EmployeeID: "emp-rename",
+			Type:       "001",
+			Name:       "旧名字",
+			JoinedAt:   now,
+		}},
+		WorkspacePath: t.TempDir(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	if err := server.store.CreateEmployee(context.Background(), domain.Employee{
+		ID:             "emp-rename",
+		AgentType:      "001",
+		ParticipantID:  "agent-rename",
+		ConversationID: "conv-rename",
+		Name:           "旧名字",
+		Title:          "工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-rename", map[string]any{
+		"name": "新名字",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch employee status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-rename")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Name != "新名字" {
+		t.Fatalf("employee name = %q, want 新名字", reloaded.Name)
+	}
+	updatedConversation, err := server.store.GetConversation(context.Background(), "conv-rename")
+	if err != nil {
+		t.Fatalf("reload conversation: %v", err)
+	}
+	if updatedConversation.Participants[0].Name != "新名字" {
+		t.Fatalf("participant name = %q, want 新名字", updatedConversation.Participants[0].Name)
+	}
+	drained, err := server.store.DrainAgentInboxMessages(context.Background(), "conv-rename", "agent-rename", time.Now().UTC())
+	if err != nil {
+		t.Fatalf("drain name inbox: %v", err)
+	}
+	if len(drained) != 1 {
+		t.Fatalf("name change inbox = %#v", drained)
+	}
+	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeInjectOnly {
+		t.Fatalf("name change inbox metadata = %#v", drained[0])
+	}
+	if !strings.Contains(drained[0].Content, "你的姓名已经更改为“新名字”") {
+		t.Fatalf("name change inbox content = %q", drained[0].Content)
+	}
+}
+
 func TestUpdateEmployeeAppearanceRejectsDifferentGenderAppearance(t *testing.T) {
 	server := newTestServer()
 	now := time.Now().UTC()

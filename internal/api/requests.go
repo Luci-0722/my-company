@@ -46,6 +46,7 @@ type compatFetchModelsRequest struct {
 }
 
 type updateEmployeeModelRequest struct {
+	Name              *string                    `json:"name"`
 	ModelName         *string                    `json:"model_name"`
 	Appearance        *string                    `json:"appearance"`
 	Gender            *domain.EmployeeGender     `json:"gender"`
