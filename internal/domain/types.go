@@ -193,6 +193,8 @@ type Employee struct {
 	Appearance string `json:"appearance,omitempty"`
 	// ModelName 是该员工运行时优先使用的模型，空值表示使用岗位或全局默认模型。
 	ModelName string `json:"modelName,omitempty"`
+	// ToolboxOverride 是该员工运行时能力覆盖；空值表示继承岗位工具箱。
+	ToolboxOverride *AgentToolboxConfig `json:"toolboxOverride,omitempty"`
 	// Description 是员工能力说明。
 	Description string `json:"description,omitempty"`
 	// CreatedAt 记录员工档案创建时间。

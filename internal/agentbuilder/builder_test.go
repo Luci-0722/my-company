@@ -88,3 +88,74 @@ func TestResolveKeepsBaseConfigWhenNoParticipantMatches(t *testing.T) {
 		t.Fatalf("未匹配会话实例时不应注入身份: %#v", config)
 	}
 }
+
+func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{{
+		ID:      "general",
+		Name:    "通用工程师",
+		Enabled: true,
+		Toolbox: domain.AgentToolboxConfig{
+			Tools:      []string{"read", "write", "shell"},
+			Skills:     []string{"frontend-qa", "release-build"},
+			MCPServers: []string{"github", "gmail"},
+		},
+	}}
+	if err := memory.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:            "conv-agent-builder-toolbox",
+		WorkspacePath: t.TempDir(),
+		Team: domain.ConversationTeam{
+			LeaderAgentType: "general",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "general"}},
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         "general-a1b2c3",
+			Type:       "general",
+			Name:       "林舟",
+			EmployeeID: "emp-toolbox",
+			JoinedAt:   now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID:             "emp-toolbox",
+		AgentType:      "general",
+		ParticipantID:  "general-a1b2c3",
+		ConversationID: conversation.ID,
+		Name:           "林舟",
+		Title:          "通用工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		ToolboxOverride: &domain.AgentToolboxConfig{
+			Tools:      []string{"read", "send_message"},
+			Skills:     []string{"find-skills"},
+			MCPServers: []string{"github"},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("CreateEmployee() error = %v", err)
+	}
+
+	config, err := New(memory).Resolve(ctx, conversation, "general-a1b2c3")
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	if got := strings.Join(config.Toolbox.Tools, ","); got != "read,send_message" {
+		t.Fatalf("tools = %q, want employee override", got)
+	}
+	if got := strings.Join(config.Toolbox.Skills, ","); got != "find-skills" {
+		t.Fatalf("skills = %q, want employee override", got)
+	}
+	if got := strings.Join(config.Toolbox.MCPServers, ","); got != "github" {
+		t.Fatalf("mcp servers = %q, want employee override", got)
+	}
+}

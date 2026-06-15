@@ -61,6 +61,9 @@ func (b Builder) applyParticipant(ctx context.Context, config domain.AgentConfig
 			if strings.TrimSpace(loaded.ModelName) != "" {
 				config.ModelName = strings.TrimSpace(loaded.ModelName)
 			}
+			if loaded.ToolboxOverride != nil {
+				config.Toolbox = *loaded.ToolboxOverride
+			}
 		}
 	}
 	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)

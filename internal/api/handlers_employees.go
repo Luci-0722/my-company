@@ -40,22 +40,23 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 
 func employeePayload(employee domain.Employee) map[string]any {
 	return map[string]any{
-		"id":             employee.ID,
-		"agentType":      employee.AgentType,
-		"participantId":  employee.ParticipantID,
-		"conversationId": employee.ConversationID,
-		"workspacePath":  employee.WorkspacePath,
-		"teamId":         employee.TeamID,
-		"teamName":       employee.TeamName,
-		"name":           employee.Name,
-		"title":          employee.Title,
-		"role":           employee.Role,
-		"status":         employee.Status,
-		"appearance":     employee.Appearance,
-		"modelName":      employee.ModelName,
-		"description":    employee.Description,
-		"createdAt":      employee.CreatedAt,
-		"updatedAt":      employee.UpdatedAt,
+		"id":              employee.ID,
+		"agentType":       employee.AgentType,
+		"participantId":   employee.ParticipantID,
+		"conversationId":  employee.ConversationID,
+		"workspacePath":   employee.WorkspacePath,
+		"teamId":          employee.TeamID,
+		"teamName":        employee.TeamName,
+		"name":            employee.Name,
+		"title":           employee.Title,
+		"role":            employee.Role,
+		"status":          employee.Status,
+		"appearance":      employee.Appearance,
+		"modelName":       employee.ModelName,
+		"toolboxOverride": employee.ToolboxOverride,
+		"description":     employee.Description,
+		"createdAt":       employee.CreatedAt,
+		"updatedAt":       employee.UpdatedAt,
 	}
 }
 
@@ -416,12 +417,46 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
+	if req.UseDefaultToolbox != nil && *req.UseDefaultToolbox {
+		employee.ToolboxOverride = nil
+	} else if req.ToolboxOverride != nil {
+		toolbox := normalizeEmployeeToolboxOverride(*req.ToolboxOverride)
+		employee.ToolboxOverride = &toolbox
+	}
 	employee.UpdatedAt = now
 	if err := s.store.UpdateEmployee(r.Context(), employee); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func normalizeEmployeeToolboxOverride(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {
+	return domain.AgentToolboxConfig{
+		Tools:      uniqueTrimmedStrings(toolbox.Tools),
+		Skills:     uniqueTrimmedStrings(toolbox.Skills),
+		MCPServers: uniqueTrimmedStrings(toolbox.MCPServers),
+	}
+}
+
+func uniqueTrimmedStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func employeeAppearanceAllowed(role domain.EmployeeRole, agentType string, appearance string) bool {

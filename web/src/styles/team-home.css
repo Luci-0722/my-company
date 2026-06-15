@@ -628,6 +628,7 @@
 
 .employee-basic-panel,
 .employee-chat-panel,
+.employee-capability-panel,
 .employee-memory-panel {
   box-sizing: border-box;
   display: grid;
@@ -654,6 +655,11 @@
 .employee-basic-panel {
   align-content: start;
   gap: 10px;
+}
+
+.employee-capability-panel {
+  align-content: start;
+  gap: 12px;
 }
 
 .employee-basic-overview {
@@ -842,6 +848,9 @@
 
 .employee-basic-grid > div,
 .employee-model-inline,
+.employee-capability-header,
+.employee-capability-summary > article,
+.employee-capability-note,
 .employee-description-panel {
   min-width: 0;
   border: 2px solid #caa96f;
@@ -879,13 +888,25 @@
   align-items: center;
 }
 
+.employee-capability-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
 .employee-model-inline > div,
+.employee-capability-header > div,
+.employee-capability-summary > article > div,
+.employee-capability-note,
 .employee-description-panel {
   display: grid;
   gap: 4px;
 }
 
 .employee-model-inline strong,
+.employee-capability-header strong,
+.employee-capability-note strong,
 .employee-description-panel strong {
   color: var(--pixel-ink);
   font-size: 13px;
@@ -893,11 +914,174 @@
 }
 
 .employee-model-inline span,
+.employee-capability-header span,
+.employee-capability-note p,
 .employee-description-panel p {
   margin: 0;
   color: #6d5d49;
   font-size: 12px;
   font-weight: 850;
+}
+
+.employee-capability-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.employee-capability-summary > article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.employee-capability-summary span {
+  color: #6d5d49;
+  font-size: 11px;
+  font-weight: 950;
+}
+
+.employee-capability-summary strong {
+  color: var(--pixel-ink);
+  font-size: 22px;
+  font-weight: 950;
+}
+
+.employee-capability-summary button {
+  min-height: 34px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 950;
+  padding: 0 12px;
+}
+
+.employee-capability-backdrop {
+  z-index: 92;
+}
+
+.employee-capability-dialog {
+  width: min(860px, calc(100vw - 48px));
+}
+
+.employee-capability-dialog-body {
+  display: grid;
+  grid-template-rows: auto auto minmax(220px, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+}
+
+.employee-capability-mode,
+.employee-capability-dialog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.employee-capability-mode button,
+.employee-capability-dialog-tabs button {
+  min-height: 34px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 950;
+  padding: 0 12px;
+}
+
+.employee-capability-mode button.active,
+.employee-capability-dialog-tabs button.active {
+  background: var(--pixel-ink);
+  color: #fff7df;
+}
+
+.employee-capability-options {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #f2ddb5;
+  padding: 8px;
+}
+
+.employee-capability-option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.employee-capability-option.active {
+  border-color: #5c8a4c;
+  background: #dff0c6;
+}
+
+.employee-capability-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 3px;
+  background: #fff7df;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.employee-capability-option-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.employee-capability-option-copy strong,
+.employee-capability-option-copy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-capability-option-copy strong {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 950;
+}
+
+.employee-capability-option-copy em,
+.employee-capability-meta {
+  color: #6d5d49;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.employee-capability-meta {
+  min-width: 58px;
+  text-align: right;
+}
+
+.employee-capability-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .employee-model-inline select {
@@ -1744,7 +1928,9 @@
   }
 
   .employee-basic-grid,
-  .employee-model-inline {
+  .employee-model-inline,
+  .employee-capability-header,
+  .employee-capability-summary {
     grid-template-columns: minmax(0, 1fr);
   }
 

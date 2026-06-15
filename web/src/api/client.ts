@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -114,6 +114,17 @@ export async function updateEmployeeAppearance(employeeId: string, appearance: s
   const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ appearance }),
+  });
+  return payload.employee;
+}
+
+export async function updateEmployeeToolbox(employeeId: string, toolboxOverride: AgentToolboxConfig | null): Promise<Employee> {
+  const body = toolboxOverride
+    ? { toolbox_override: toolboxOverride }
+    : { use_default_toolbox: true };
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
   });
   return payload.employee;
 }

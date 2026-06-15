@@ -1903,6 +1903,66 @@ func TestUpdateEmployeeAppearanceUpdatesEmployeeAndParticipant(t *testing.T) {
 	}
 }
 
+func TestUpdateEmployeeToolboxOverride(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	employee := domain.Employee{
+		ID:        "emp-toolbox",
+		AgentType: "001",
+		Name:      "测试员工",
+		Title:     "工程师",
+		Role:      domain.EmployeeRoleEmployee,
+		Status:    domain.EmployeeStatusActive,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
+		"toolbox_override": map[string]any{
+			"tools":      []string{"read", "send_message", "read"},
+			"skills":     []string{"find-skills", ""},
+			"mcpServers": []string{"github", "gmail"},
+		},
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch employee status = %d body=%s", response.Code, response.Body.String())
+	}
+
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-toolbox")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.ToolboxOverride == nil {
+		t.Fatalf("toolbox override should be saved")
+	}
+	if got := strings.Join(reloaded.ToolboxOverride.Tools, ","); got != "read,send_message" {
+		t.Fatalf("tools = %q", got)
+	}
+	if got := strings.Join(reloaded.ToolboxOverride.Skills, ","); got != "find-skills" {
+		t.Fatalf("skills = %q", got)
+	}
+	if got := strings.Join(reloaded.ToolboxOverride.MCPServers, ","); got != "github,gmail" {
+		t.Fatalf("mcp servers = %q", got)
+	}
+
+	response = performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
+		"use_default_toolbox": true,
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("reset employee status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err = server.store.GetEmployee(context.Background(), "emp-toolbox")
+	if err != nil {
+		t.Fatalf("reload reset employee: %v", err)
+	}
+	if reloaded.ToolboxOverride != nil {
+		t.Fatalf("toolbox override should be cleared: %#v", reloaded.ToolboxOverride)
+	}
+}
+
 func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

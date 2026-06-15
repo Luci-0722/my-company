@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, loadEmployeeMemory, loadEmployeeRawMemory, updateEmployeeAppearance, updateEmployeeModel } from '../api/client';
-import type { Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, Message, MessageNoticeSummary, ModelOption } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeModel, updateEmployeeToolbox } from '../api/client';
+import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
   employeeAppearanceOptions,
@@ -122,7 +122,9 @@ type RawEvidenceView = {
 
 type MemoryTab = 'history' | 'files' | 'graph';
 
-export type EmployeeDetailTab = 'basic' | 'chat' | 'memory';
+export type EmployeeDetailTab = 'basic' | 'capability' | 'chat' | 'memory';
+
+type CapabilityTab = 'tools' | 'skills' | 'mcp';
 
 type Props = {
   onClose: () => void;
@@ -156,6 +158,10 @@ export function EmployeeManagementPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [agentConfigs, setAgentConfigs] = useState<AgentConfig[]>([]);
+  const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
+  const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedDirectoryGroupId, setSelectedDirectoryGroupId] = useState('');
@@ -171,6 +177,10 @@ export function EmployeeManagementPanel({
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState('');
   const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
+  const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
+  const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
+  const [toolboxDraft, setToolboxDraft] = useState<AgentToolboxConfig>(() => emptyToolbox());
+  const [toolboxUseDefault, setToolboxUseDefault] = useState(true);
   const [rawEvidenceById, setRawEvidenceById] = useState<Record<string, RawEvidenceView>>({});
 
   useEffect(() => {
@@ -214,8 +224,56 @@ export function EmployeeManagementPanel({
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadAgentSettings()
+      .then((settings) => {
+        if (!cancelled) setAgentConfigs(settings.items || []);
+      })
+      .catch(() => {
+        if (!cancelled) setAgentConfigs([]);
+      });
+    listToolOptions()
+      .then((items) => {
+        if (!cancelled) setToolOptions(items || []);
+      })
+      .catch(() => {
+        if (!cancelled) setToolOptions([]);
+      });
+    listSkills()
+      .then((items) => {
+        if (!cancelled) setSkillOptions((items || []).filter((item) => !item.disableModelInvocation));
+      })
+      .catch(() => {
+        if (!cancelled) setSkillOptions([]);
+      });
+    loadMcpSettings()
+      .then((settings) => {
+        if (!cancelled) setMcpServers(settings.servers || []);
+      })
+      .catch(() => {
+        if (!cancelled) setMcpServers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
   const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
+  const selectedAgentConfig = selectedEmployee ? agentConfigs.find((config) => config.id === selectedEmployee.agentType) || null : null;
+  const effectiveToolbox = selectedEmployee ? employeeEffectiveToolbox(selectedEmployee, selectedAgentConfig) : emptyToolbox();
+  const toolboxOverridden = Boolean(selectedEmployee?.toolboxOverride);
+  const capabilityTotals = {
+    tools: Math.max(toolOptions.length, effectiveToolbox.tools.length),
+    skills: Math.max(skillOptions.length, effectiveToolbox.skills.length),
+    mcp: Math.max(mcpServers.length, effectiveToolbox.mcpServers.length),
+  };
+  const capabilityCounts = {
+    tools: capabilityCount(effectiveToolbox.tools, capabilityTotals.tools),
+    skills: capabilityCount(effectiveToolbox.skills, capabilityTotals.skills),
+    mcp: capabilityCount(effectiveToolbox.mcpServers, capabilityTotals.mcp),
+  };
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -229,6 +287,13 @@ export function EmployeeManagementPanel({
     setAppearanceDialogOpen(false);
     setAppearanceDraft(selectedEmployee ? selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex) : '');
   }, [selectedEmployee?.id, selectedEmployee?.appearance, selectedEmployeeDirectoryIndex]);
+
+  useEffect(() => {
+    setCapabilityDialogOpen(false);
+    setCapabilityTab('tools');
+    setToolboxUseDefault(!selectedEmployee?.toolboxOverride);
+    setToolboxDraft(cloneToolbox(effectiveToolbox));
+  }, [selectedEmployee?.id, selectedEmployee?.toolboxOverride, selectedAgentConfig?.id, agentConfigs.length]);
 
   useEffect(() => {
     setEmployeeMemory(null);
@@ -408,6 +473,53 @@ export function EmployeeManagementPanel({
     try {
       const updated = await updateEmployeeModel(employee.id, modelName);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  function openCapabilityDialog(tab: CapabilityTab) {
+    if (!selectedEmployee) return;
+    setCapabilityTab(tab);
+    setToolboxUseDefault(!selectedEmployee.toolboxOverride);
+    setToolboxDraft(cloneToolbox(employeeEffectiveToolbox(selectedEmployee, selectedAgentConfig)));
+    setCapabilityDialogOpen(true);
+  }
+
+  function toggleToolboxItem(kind: CapabilityTab, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setToolboxUseDefault(false);
+    setToolboxDraft((current) => {
+      const next = cloneToolbox(current);
+      const key = capabilityToolboxKey(kind);
+      const list = next[key].includes('*') ? capabilityCandidateNames(kind) : next[key];
+      next[key] = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+      return next;
+    });
+  }
+
+  function capabilityCandidateNames(kind: CapabilityTab) {
+    if (kind === 'tools') return toolOptions.map((tool) => tool.name).filter(Boolean);
+    if (kind === 'skills') return skillOptions.map((skill) => skill.name).filter(Boolean);
+    return mcpServers.map((server) => server.name).filter(Boolean);
+  }
+
+  function restoreToolboxDefault() {
+    setToolboxUseDefault(true);
+    setToolboxDraft(cloneToolbox(selectedAgentConfig?.toolbox || emptyToolbox()));
+  }
+
+  async function saveEmployeeToolboxConfig(employee: Employee) {
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await updateEmployeeToolbox(employee.id, toolboxUseDefault ? null : normalizeToolbox(toolboxDraft));
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+      setCapabilityDialogOpen(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -778,6 +890,82 @@ export function EmployeeManagementPanel({
     );
   }
 
+  function renderCapabilityOption(kind: CapabilityTab, name: string, label: string, description: string, meta?: string) {
+    const key = capabilityToolboxKey(kind);
+    const selected = toolboxDraft[key].includes('*') || toolboxDraft[key].includes(name);
+    return (
+      <button
+        key={name}
+        type="button"
+        className={selected ? 'employee-capability-option active' : 'employee-capability-option'}
+        onClick={() => toggleToolboxItem(kind, name)}
+        aria-pressed={selected}
+      >
+        <span className="employee-capability-check" aria-hidden="true">{selected ? '✓' : ''}</span>
+        <span className="employee-capability-option-copy">
+          <strong>{label || name}</strong>
+          <em>{description || name}</em>
+        </span>
+        {meta && <span className="employee-capability-meta">{meta}</span>}
+      </button>
+    );
+  }
+
+  function renderCapabilityDialog() {
+    if (!selectedEmployee || !capabilityDialogOpen) return null;
+    const visibleTools = toolOptions.length > 0
+      ? toolOptions.map((tool) => renderCapabilityOption('tools', tool.name, tool.name, tool.description, tool.permissionMode))
+      : toolboxDraft.tools.map((tool) => renderCapabilityOption('tools', tool, tool, '当前员工已启用的工具'));
+    const visibleSkills = skillOptions.length > 0
+      ? skillOptions.map((skill) => renderCapabilityOption('skills', skill.name, skill.label || skill.name, skill.description, skill.sourceLabel))
+      : toolboxDraft.skills.map((skill) => renderCapabilityOption('skills', skill, skill, '当前员工已启用的 Skill'));
+    const visibleMcpServers = mcpServers.length > 0
+      ? mcpServers.map((server) => renderCapabilityOption('mcp', server.name, server.name, server.type, server.enabled ? '已连接' : '未启用'))
+      : toolboxDraft.mcpServers.map((server) => renderCapabilityOption('mcp', server, server, '当前员工已启用的 MCP'));
+    return (
+      <div className="employee-model-backdrop employee-capability-backdrop" role="presentation" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setCapabilityDialogOpen(false);
+      }}>
+        <section className="employee-model-dialog employee-capability-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-capability-title">
+          <header className="dialog-header">
+            <div>
+              <h2 id="employee-capability-title">配置员工能力</h2>
+              <span>{selectedEmployee.name || selectedEmployee.id}</span>
+            </div>
+            <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>关闭</button>
+          </header>
+          <div className="employee-capability-dialog-body">
+            <section className="employee-capability-mode" aria-label="能力来源">
+              <button type="button" className={toolboxUseDefault ? 'active' : ''} onClick={restoreToolboxDefault}>继承岗位</button>
+              <button type="button" className={!toolboxUseDefault ? 'active' : ''} onClick={() => setToolboxUseDefault(false)}>自定义</button>
+            </section>
+            <nav className="employee-capability-dialog-tabs" aria-label="能力类型">
+              <button type="button" className={capabilityTab === 'tools' ? 'active' : ''} onClick={() => setCapabilityTab('tools')}>工具</button>
+              <button type="button" className={capabilityTab === 'skills' ? 'active' : ''} onClick={() => setCapabilityTab('skills')}>Skill</button>
+              <button type="button" className={capabilityTab === 'mcp' ? 'active' : ''} onClick={() => setCapabilityTab('mcp')}>MCP</button>
+            </nav>
+            <div className="employee-capability-options" aria-label="能力选项">
+              {capabilityTab === 'tools' && (visibleTools.length > 0 ? visibleTools : <div className="team-empty-state">还没有可配置工具。</div>)}
+              {capabilityTab === 'skills' && (visibleSkills.length > 0 ? visibleSkills : <div className="team-empty-state">还没有可配置 Skill。</div>)}
+              {capabilityTab === 'mcp' && (visibleMcpServers.length > 0 ? visibleMcpServers : <div className="team-empty-state">还没有可配置 MCP 服务。</div>)}
+            </div>
+            <div className="employee-capability-dialog-actions">
+              <button className="ghost-button" type="button" onClick={() => setCapabilityDialogOpen(false)}>取消</button>
+              <button
+                className="team-employee-config-button"
+                type="button"
+                onClick={() => saveEmployeeToolboxConfig(selectedEmployee)}
+                disabled={busyEmployeeId === selectedEmployee.id}
+              >
+                {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存能力配置'}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <main className="settings-page employee-management-page">
       <section className="settings-panel employee-management-shell">
@@ -906,6 +1094,7 @@ export function EmployeeManagementPanel({
               <>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
+                  <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
                   <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
                 </nav>
@@ -993,6 +1182,57 @@ export function EmployeeManagementPanel({
                     </div>
                   </div>
                 )}
+                {activeTab === 'capability' && (
+                  <div className="employee-capability-panel" aria-label="员工能力配置">
+                    <section className="employee-capability-header">
+                      <div>
+                        <strong>{selectedEmployee.name || selectedEmployee.id}的能力配置</strong>
+                        <span>{toolboxOverridden ? '使用员工单独配置' : `继承岗位默认能力：${selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.agentType}`}</span>
+                      </div>
+                      <button
+                        className="team-employee-config-button"
+                        type="button"
+                        onClick={() => openCapabilityDialog('tools')}
+                        disabled={busyEmployeeId === selectedEmployee.id}
+                      >
+                        配置能力
+                      </button>
+                    </section>
+                    <section className="employee-capability-summary" aria-label="能力统计">
+                      <article>
+                        <div>
+                          <span>能力来源</span>
+                          <strong>{toolboxOverridden ? '员工覆盖' : '岗位默认'}</strong>
+                        </div>
+                      </article>
+                      <article>
+                        <div>
+                          <span>工具</span>
+                          <strong>{capabilityCounts.tools} / {capabilityTotals.tools}</strong>
+                        </div>
+                        <button type="button" onClick={() => openCapabilityDialog('tools')}>配置</button>
+                      </article>
+                      <article>
+                        <div>
+                          <span>Skill</span>
+                          <strong>{capabilityCounts.skills} / {capabilityTotals.skills}</strong>
+                        </div>
+                        <button type="button" onClick={() => openCapabilityDialog('skills')}>配置</button>
+                      </article>
+                      <article>
+                        <div>
+                          <span>MCP</span>
+                          <strong>{capabilityCounts.mcp} / {capabilityTotals.mcp}</strong>
+                        </div>
+                        <button type="button" onClick={() => openCapabilityDialog('mcp')}>配置</button>
+                      </article>
+                    </section>
+                    <section className="employee-capability-note">
+                      <strong>生效规则</strong>
+                      <p>保存后不会打断正在执行的任务；下一次运行会读取员工能力快照。</p>
+                    </section>
+                  </div>
+                )}
                 {activeTab === 'chat' && (
                   <div className="employee-chat-panel" aria-label="成员聊天">
                     {chatPanel || <div className="team-empty-state">聊天视图尚未就绪。</div>}
@@ -1017,6 +1257,7 @@ export function EmployeeManagementPanel({
                     {memoryTab === 'graph' && renderMemoryGraph()}
                   </div>
                 )}
+                {renderCapabilityDialog()}
                 {appearanceDialogOpen && (
                   <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setAppearanceDialogOpen(false);
@@ -1097,6 +1338,48 @@ function selectedEmployeeCurrentAppearance(employee: Employee, index: number) {
     joinedAt: employee.createdAt,
     appearance: employee.appearance,
   }, index);
+}
+
+function emptyToolbox(): AgentToolboxConfig {
+  return { tools: [], skills: [], mcpServers: [] };
+}
+
+function cloneToolbox(toolbox?: AgentToolboxConfig | null): AgentToolboxConfig {
+  return normalizeToolbox(toolbox || emptyToolbox());
+}
+
+function normalizeToolbox(toolbox: AgentToolboxConfig): AgentToolboxConfig {
+  return {
+    tools: uniqueStrings(toolbox.tools || []),
+    skills: uniqueStrings(toolbox.skills || []),
+    mcpServers: uniqueStrings(toolbox.mcpServers || []),
+  };
+}
+
+function employeeEffectiveToolbox(employee: Employee, agentConfig: AgentConfig | null): AgentToolboxConfig {
+  return cloneToolbox(employee.toolboxOverride || agentConfig?.toolbox || emptyToolbox());
+}
+
+function capabilityToolboxKey(kind: CapabilityTab): keyof AgentToolboxConfig {
+  if (kind === 'skills') return 'skills';
+  if (kind === 'mcp') return 'mcpServers';
+  return 'tools';
+}
+
+function capabilityCount(values: string[], total: number) {
+  return values.includes('*') ? total : values.filter(Boolean).length;
+}
+
+function uniqueStrings(values: string[]) {
+  const seen = new Set<string>();
+  const next: string[] = [];
+  values.forEach((value) => {
+    const trimmed = value.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    next.push(trimmed);
+  });
+  return next;
 }
 
 function parseMemoryHistoryEntries(file: EmployeeMemoryFile): MemoryHistoryEntry[] {

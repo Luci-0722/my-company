@@ -78,6 +78,7 @@ export type Employee = {
   status: string;
   appearance?: string;
   modelName?: string;
+  toolboxOverride?: AgentToolboxConfig | null;
   description?: string;
   createdAt: string;
   updatedAt: string;

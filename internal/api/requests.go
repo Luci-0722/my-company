@@ -46,8 +46,10 @@ type compatFetchModelsRequest struct {
 }
 
 type updateEmployeeModelRequest struct {
-	ModelName  *string `json:"model_name"`
-	Appearance *string `json:"appearance"`
+	ModelName         *string                    `json:"model_name"`
+	Appearance        *string                    `json:"appearance"`
+	ToolboxOverride   *domain.AgentToolboxConfig `json:"toolbox_override"`
+	UseDefaultToolbox *bool                      `json:"use_default_toolbox"`
 }
 
 type compatSaveProxySettingsRequest struct {
