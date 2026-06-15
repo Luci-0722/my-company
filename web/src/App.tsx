@@ -751,7 +751,8 @@ function workspaceOptionsFromConversations(conversations: Conversation[]): Works
 
 export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
   const appearance = employee.appearance?.trim();
-  if (!appearance) {
+  const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
+  if (!appearance && !customAppearanceImage) {
     return conversations;
   }
   return conversations.map((conversation) => {
@@ -763,11 +764,11 @@ export function conversationsWithEmployeeAppearance(conversations: Conversation[
       if (participant.id !== employee.participantId && participant.employeeId !== employee.id) {
         return participant;
       }
-      if (participant.appearance === appearance) {
+      if (participant.appearance === appearance && (participant.customAppearanceImage || '') === customAppearanceImage) {
         return participant;
       }
       changed = true;
-      return { ...participant, appearance };
+      return { ...participant, appearance, customAppearanceImage };
     });
     return changed ? { ...conversation, participants } : conversation;
   });
@@ -956,7 +957,8 @@ function App() {
 
   function handleEmployeeUpdated(employee: Employee) {
     const appearance = employee.appearance?.trim();
-    if (!appearance) {
+    const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
+    if (!appearance && !customAppearanceImage) {
       return;
     }
     setConversations((current) => conversationsWithEmployeeAppearance(current, employee));
@@ -964,13 +966,13 @@ function App() {
       if (!current) {
         return current;
       }
-      if (employee.role === 'chairman' && current.owner.appearance !== appearance) {
+      if (appearance && employee.role === 'chairman' && current.owner.appearance !== appearance) {
         return {
           ...current,
           owner: { ...current.owner, appearance },
         };
       }
-      if (employee.role === 'executive_assistant' && current.assistant.appearance !== appearance) {
+      if (appearance && employee.role === 'executive_assistant' && current.assistant.appearance !== appearance) {
         return {
           ...current,
           assistant: { ...current.assistant, appearance },

@@ -131,7 +131,15 @@ export async function updateEmployeeName(employeeId: string, name: string): Prom
 export async function updateEmployeeAppearance(employeeId: string, appearance: string): Promise<Employee> {
   const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ appearance }),
+    body: JSON.stringify({ appearance, custom_appearance_image: '' }),
+  });
+  return payload.employee;
+}
+
+export async function updateEmployeeCustomAppearanceImage(employeeId: string, customAppearanceImage: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ custom_appearance_image: customAppearanceImage }),
   });
   return payload.employee;
 }

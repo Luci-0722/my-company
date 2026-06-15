@@ -44,6 +44,7 @@ export function employeeBasicInfoItems(employee: Employee) {
 }
 
 export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
+  if (employee.customAppearanceImage?.trim()) return employee.customAppearanceImage;
   const appearance = agentOfficeAppearance({
     id: employee.participantId || employee.id,
     type: employee.agentType || employee.role || 'employee',
@@ -53,6 +54,7 @@ export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
     description: employee.description,
     joinedAt: employee.createdAt,
     appearance: employee.appearance,
+    customAppearanceImage: employee.customAppearanceImage,
     gender: employee.gender,
   }, index);
   return officeCharacterStandingPath(appearance);
@@ -89,6 +91,7 @@ export function employeeWithAppearance(employee: Employee, appearance: string): 
   return {
     ...employee,
     appearance,
+    customAppearanceImage: '',
   };
 }
 
@@ -97,6 +100,7 @@ export function employeeWithGender(employee: Employee, gender: string, appearanc
     ...employee,
     gender,
     appearance,
+    customAppearanceImage: '',
   };
 }
 

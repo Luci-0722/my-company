@@ -1082,6 +1082,8 @@ export function workstationState(datum: AgentOfficeDatum): WorkstationState {
 }
 
 export function workstationImageKey(datum: AgentOfficeDatum, index: number) {
+  const customKey = customAppearanceTextureKey(datum.agent);
+  if (customKey) return customKey;
   const appearance = agentAppearance(datum.agent, index);
   return `workstation-person-${workstationPersonAssetKey(appearance, workstationState(datum))}`;
 }
@@ -1093,6 +1095,8 @@ export function workstationDeskFrontImageKey(datum: AgentOfficeDatum, index: num
 }
 
 export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: number) {
+  const customKey = customAppearanceTextureKey(datum.agent);
+  if (customKey) return [customKey];
   const appearance = agentAppearance(datum.agent, index);
   const state = workstationState(datum);
   const animatedFrames = WORKSTATION_PERSON_ANIMATION_FRAMES[appearance]?.[state];
@@ -1113,17 +1117,22 @@ export function workstationAnimationFrameKeys(datum: AgentOfficeDatum, index: nu
 }
 
 export function characterImageKey(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  const customKey = customAppearanceTextureKey(datum.agent);
+  if (customKey) return customKey;
   const appearance = agentAppearance(datum.agent, index);
   return `character-${characterAssetKey(appearance, pose)}`;
 }
 
 export function characterAnimationFrameKeys(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  const customKey = customAppearanceTextureKey(datum.agent);
+  if (customKey) return [customKey];
   const appearance = agentAppearance(datum.agent, index);
   const action = characterActionFromPose(pose);
   return uniqueTextureKeys(characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST).keys);
 }
 
 export function characterImageFlipX(datum: AgentOfficeDatum, index: number, pose: CharacterPose = 'standing') {
+  if (customAppearanceTextureKey(datum.agent)) return false;
   const appearance = agentAppearance(datum.agent, index);
   const action = characterActionFromPose(pose);
   return characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST).flipX ?? characterAssetFlipX(appearance, pose);
@@ -1131,6 +1140,35 @@ export function characterImageFlipX(datum: AgentOfficeDatum, index: number, pose
 
 function uniqueTextureKeys(keys: string[]) {
   return keys.filter((key, index) => keys.indexOf(key) === index);
+}
+
+function customAppearanceImage(agent: ConversationAgent) {
+  return agent.customAppearanceImage?.trim() || '';
+}
+
+function customAppearanceTextureKey(agent: ConversationAgent) {
+  const image = customAppearanceImage(agent);
+  if (!image) return '';
+  return `custom-appearance-${hashString(`${agent.id}|${image}`)}`;
+}
+
+function customAppearanceTextureEntries(data: AgentOfficeDatum[]) {
+  const entries = new Map<string, string>();
+  data.forEach((datum) => {
+    const key = customAppearanceTextureKey(datum.agent);
+    const image = customAppearanceImage(datum.agent);
+    if (key && image) entries.set(key, image);
+  });
+  return Array.from(entries.entries());
+}
+
+function hashString(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
 }
 
 function directionalPose(basePose: CharacterBasePose, direction: OfficeDirection): CharacterPose {
@@ -1433,6 +1471,7 @@ export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
     datum.officeKind,
     datum.isUser ? 'user' : 'agent',
     characterAnimationFrameKeys(datum, index, 'standing')[0],
+    customAppearanceTextureKey(datum.agent),
     agentName(datum.agent),
     agentRole(datum.agent),
   ].join('|');
@@ -1650,6 +1689,7 @@ export function companyDirectoryTotal(groups: CompanyDirectoryGroup[]) {
 export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null) {
   if (!contact) return WORKSTATION_ASSETS.empty;
   if (contact.isGroup) return WORKSTATION_ASSETS.empty;
+  if (contact.agent.customAppearanceImage?.trim()) return contact.agent.customAppearanceImage;
   const appearance = contact.appearance;
   if (contact.isAssistant) {
     return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'];
@@ -1659,6 +1699,7 @@ export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null)
 
 export function agentChatSpriteSrc(datum: AgentOfficeDatum | null, index: number) {
   if (!datum) return WORKSTATION_ASSETS.empty;
+  if (datum.agent.customAppearanceImage?.trim()) return datum.agent.customAppearanceImage;
   const appearance = agentAppearance(datum.agent, index);
   if (!actorUsesSeatedWorkstation(datum)) {
     return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'] || WORKSTATION_ASSETS.empty;
@@ -1788,6 +1829,7 @@ export class OfficeScene extends Phaser.Scene {
   private doorNavigatorOpen = false;
   private employeeInteractionCooldown = new Map<string, number>();
   private dialogueTargetAgentId: string | null = null;
+  private customAppearanceTexturesLoading = false;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -1839,6 +1881,9 @@ export class OfficeScene extends Phaser.Scene {
     });
     Object.entries(CHARACTER_ANIMATION_ASSETS).forEach(([key, path]) => {
       this.load.image(key, path);
+    });
+    customAppearanceTextureEntries(this.agentData).forEach(([key, image]) => {
+      this.load.image(key, image);
     });
     Object.entries(AMENITY_ASSETS).forEach(([key, path]) => {
       this.load.image(`amenity-${key}`, path);
@@ -1923,8 +1968,32 @@ export class OfficeScene extends Phaser.Scene {
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
+    if (this.queueCustomAppearanceTextureLoads()) {
+      return;
+    }
     this.syncActors();
     this.playNewMailEvents();
+  }
+
+  private queueCustomAppearanceTextureLoads() {
+    if (this.customAppearanceTexturesLoading) {
+      return true;
+    }
+    const entries = customAppearanceTextureEntries(this.agentData).filter(([key]) => !this.textures.exists(key));
+    if (entries.length === 0) {
+      return false;
+    }
+    this.customAppearanceTexturesLoading = true;
+    entries.forEach(([key, image]) => {
+      this.load.image(key, image);
+    });
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      this.customAppearanceTexturesLoading = false;
+      this.syncActors();
+      this.playNewMailEvents();
+    });
+    this.load.start();
+    return true;
   }
 
   private backgroundKey() {
@@ -2771,6 +2840,13 @@ export class OfficeScene extends Phaser.Scene {
 
   private applyActorCharacterPose(actor: AgentActor, pose: CharacterPose) {
     const index = this.actorIndex(actor);
+    const customKey = customAppearanceTextureKey(actor.datum.agent);
+    if (customKey) {
+      actor.sprite.setTexture(customKey);
+      actor.sprite.setFlipX(false);
+      this.applyActorSpriteVisual(actor, pose);
+      return;
+    }
     const appearance = agentAppearance(actor.datum.agent, index);
     const action = characterActionFromPose(pose);
     const animation = characterAnimationDefinition(appearance, action, CHARACTER_ANIMATION_MANIFEST);

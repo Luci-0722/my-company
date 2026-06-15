@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
@@ -186,6 +186,7 @@ export function EmployeeManagementPanel({
   const [nameDraft, setNameDraft] = useState('');
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState('');
+  const [customAppearanceDraft, setCustomAppearanceDraft] = useState('');
   const [appearanceSuccessEmployeeName, setAppearanceSuccessEmployeeName] = useState('');
   const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
@@ -539,6 +540,7 @@ export function EmployeeManagementPanel({
 
   function openAppearanceDialog(employee: Employee) {
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
+    setCustomAppearanceDraft(employee.customAppearanceImage || '');
     setAppearanceSuccessEmployeeName('');
     setAppearanceDialogOpen(true);
   }
@@ -586,6 +588,54 @@ export function EmployeeManagementPanel({
     onEmployeeUpdated?.(optimisticEmployee);
     try {
       const updated = await updateEmployeeAppearance(employee.id, nextAppearance);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+      setAppearanceDialogOpen(false);
+      setAppearanceSuccessEmployeeName(updated.name || updated.id);
+    } catch (caught) {
+      setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
+      onEmployeeUpdated?.(employee);
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  function selectCustomAppearanceFile(file: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('请选择有效的图片文件');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('自定义形象图片不能超过 2MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = typeof reader.result === 'string' ? reader.result : '';
+      if (!value.startsWith('data:image/')) {
+        setError('请选择有效的图片文件');
+        return;
+      }
+      setError('');
+      setCustomAppearanceDraft(value);
+    };
+    reader.onerror = () => setError('读取图片失败');
+    reader.readAsDataURL(file);
+  }
+
+  async function saveEmployeeCustomAppearance(employee: Employee) {
+    if (!customAppearanceDraft.trim()) {
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    const optimisticEmployee = { ...employee, customAppearanceImage: customAppearanceDraft };
+    setEmployees((current) => current.map((item) => (item.id === employee.id ? { ...item, customAppearanceImage: customAppearanceDraft } : item)));
+    onEmployeeUpdated?.(optimisticEmployee);
+    try {
+      const updated = await updateEmployeeCustomAppearanceImage(employee.id, customAppearanceDraft);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       onEmployeeUpdated?.(updated);
       setAppearanceDialogOpen(false);
@@ -1346,6 +1396,27 @@ export function EmployeeManagementPanel({
                         <button className="ghost-button" type="button" onClick={() => setAppearanceDialogOpen(false)}>关闭</button>
                       </header>
                       <div className="employee-model-dialog-body employee-appearance-dialog-body">
+                        <section className="employee-custom-appearance-panel" aria-label="上传自定义员工形象">
+                          <span className="employee-custom-appearance-preview">
+                            {customAppearanceDraft ? <img alt="" aria-hidden="true" src={customAppearanceDraft} /> : <span>自定义</span>}
+                          </span>
+                          <div>
+                            <strong>自定义图片</strong>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(event) => selectCustomAppearanceFile(event.target.files?.[0] || null)}
+                            />
+                          </div>
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => saveEmployeeCustomAppearance(selectedEmployee)}
+                            disabled={busyEmployeeId === selectedEmployee.id || !customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage}
+                          >
+                            {busyEmployeeId === selectedEmployee.id ? '保存中' : '使用自定义图片'}
+                          </button>
+                        </section>
                         <div className="employee-appearance-grid" role="radiogroup" aria-label="可选员工形象">
                           {employeeAppearanceOptions(selectedEmployee).map((option) => {
                             const selected = appearanceDraft === option.value;

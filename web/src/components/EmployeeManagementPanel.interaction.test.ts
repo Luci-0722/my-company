@@ -66,19 +66,19 @@ const basicItems = employeeBasicInfoItems({
   updatedAt: '',
 });
 
-if (basicItems.map((item) => item.label).join(',') !== '工号,性别,岗位,Role,团队,状态') {
-  throw new Error('基本信息区应集中展示工号、性别、岗位、Role、团队和状态');
+if (basicItems.map((item) => item.label).join(',') !== '姓名,工号,性别,岗位,Role,团队,状态') {
+  throw new Error('基本信息区应集中展示姓名、工号、性别、岗位、Role、团队和状态');
 }
 
-if (basicItems[1]?.value !== '女') {
+if (basicItems[2]?.value !== '女') {
   throw new Error('基本信息区应展示员工性别');
 }
 
-if (basicItems[1]?.action !== 'change_gender') {
+if (basicItems[2]?.action !== 'change_gender') {
   throw new Error('变性按钮应跟随基本信息里的性别字段展示');
 }
 
-if (basicItems[4]?.value !== '开发团队' || basicItems[4]?.subValue !== 'T0002') {
+if (basicItems[5]?.value !== '开发团队' || basicItems[5]?.subValue !== 'T0002') {
   throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
 }
 
@@ -104,6 +104,29 @@ if (employeeDirectoryPhoto !== '/assets/office-sprites/characters/assistant-01/s
   throw new Error('员工列表和工卡照片应使用精致 standing 图，不能使用场景动作精灵图');
 }
 
+const customEmployeePhoto = employeeDirectoryAvatarSrc({
+  id: '0008',
+  agentType: '001',
+  participantId: 'agent-b',
+  conversationId: 'conv-b',
+  workspacePath: '',
+  teamId: 'T0002',
+  teamName: '开发团队',
+  name: '叶鑫',
+  title: '通用工程师',
+  role: 'employee',
+  status: 'active',
+  gender: 'male',
+  appearance: 'style-04',
+  customAppearanceImage: 'data:image/png;base64,custom-avatar',
+  createdAt: '',
+  updatedAt: '',
+}, 2);
+
+if (customEmployeePhoto !== 'data:image/png;base64,custom-avatar') {
+  throw new Error('员工上传自定义形象后，员工列表和工卡照片应优先使用自定义图片');
+}
+
 const updatedAppearanceEmployee = employeeWithAppearance({
   id: '0007',
   agentType: '001',
@@ -118,12 +141,17 @@ const updatedAppearanceEmployee = employeeWithAppearance({
   status: 'active',
   gender: 'female',
   appearance: 'style-02',
+  customAppearanceImage: 'data:image/png;base64,old-custom',
   createdAt: '',
   updatedAt: '',
 }, 'style-06');
 
 if (updatedAppearanceEmployee.appearance !== 'style-06') {
   throw new Error('保存整容后应立即更新本地员工形象，不能等刷新页面');
+}
+
+if (updatedAppearanceEmployee.customAppearanceImage) {
+  throw new Error('保存预设整容后应清空员工自定义形象，避免预设和自定义图片同时生效');
 }
 
 const updatedGenderEmployee = employeeWithGender(updatedAppearanceEmployee, 'male', 'style-01');
