@@ -1344,6 +1344,31 @@ export function EmployeeManagementPanel({
                         </dl>
                       </section>
                     </section>
+                    <section className="employee-description-panel">
+                      <strong>岗位说明</strong>
+                      <p>{selectedEmployee.description || '暂无岗位说明。'}</p>
+                    </section>
+                    <div className="employee-basic-actions">
+                      <button
+                        className="team-employee-danger-button"
+                        type="button"
+                        onClick={() => dismissEmployee(selectedEmployee)}
+                        disabled={busyEmployeeId === selectedEmployee.id || selectedEmployee.status !== 'active' || !employeeCanBeDismissed(selectedEmployee)}
+                        title={employeeCanBeDismissed(selectedEmployee) ? '开除员工' : `${employeeRoleLabel(selectedEmployee.role)}不能被开除`}
+                      >
+                        {busyEmployeeId === selectedEmployee.id ? '处理中' : '开除员工'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {activeTab === 'capability' && (
+                  <div className="employee-capability-panel" aria-label="员工能力配置">
+                    <section className="employee-capability-header">
+                      <div>
+                        <strong>{selectedEmployee.name || selectedEmployee.id}的能力配置</strong>
+                        <span>{toolboxOverridden ? '使用员工单独配置' : `继承岗位默认能力：${selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.agentType}`}</span>
+                      </div>
+                    </section>
                     <section className="employee-model-inline">
                       <div>
                         <strong>模型配置</strong>
@@ -1371,31 +1396,6 @@ export function EmployeeManagementPanel({
                       >
                         {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存'}
                       </button>
-                    </section>
-                    <section className="employee-description-panel">
-                      <strong>岗位说明</strong>
-                      <p>{selectedEmployee.description || '暂无岗位说明。'}</p>
-                    </section>
-                    <div className="employee-basic-actions">
-                      <button
-                        className="team-employee-danger-button"
-                        type="button"
-                        onClick={() => dismissEmployee(selectedEmployee)}
-                        disabled={busyEmployeeId === selectedEmployee.id || selectedEmployee.status !== 'active' || !employeeCanBeDismissed(selectedEmployee)}
-                        title={employeeCanBeDismissed(selectedEmployee) ? '开除员工' : `${employeeRoleLabel(selectedEmployee.role)}不能被开除`}
-                      >
-                        {busyEmployeeId === selectedEmployee.id ? '处理中' : '开除员工'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {activeTab === 'capability' && (
-                  <div className="employee-capability-panel" aria-label="员工能力配置">
-                    <section className="employee-capability-header">
-                      <div>
-                        <strong>{selectedEmployee.name || selectedEmployee.id}的能力配置</strong>
-                        <span>{toolboxOverridden ? '使用员工单独配置' : `继承岗位默认能力：${selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.agentType}`}</span>
-                      </div>
                     </section>
                     <section className="employee-capability-summary" aria-label="能力统计">
                       <article>
