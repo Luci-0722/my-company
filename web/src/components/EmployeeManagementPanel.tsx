@@ -375,7 +375,7 @@ export function EmployeeManagementPanel({
     .filter(employeePinnedInDirectory)
     .sort(employeeDirectorySort);
   const employeeDirectoryProjects = useMemo(() => {
-    type TeamGroup = { key: string; label: string; conversationId: string; employees: Employee[] };
+    type TeamGroup = { key: string; label: string; teamId: string; conversationId: string; employees: Employee[] };
     type ProjectGroup = { key: string; label: string; detail: string; teams: TeamGroup[]; teamMap: Map<string, TeamGroup> };
     const projects = new Map<string, ProjectGroup>();
     visibleEmployees.filter((employee) => !employeePinnedInDirectory(employee)).forEach((employee) => {
@@ -391,6 +391,7 @@ export function EmployeeManagementPanel({
       const team = project.teamMap.get(teamKey) || {
         key: teamKey,
         label: employeeDirectoryTeamName(employee),
+        teamId: employee.teamId?.trim() || '',
         conversationId: employee.conversationId,
         employees: [],
       };
@@ -1348,7 +1349,7 @@ export function EmployeeManagementPanel({
                         </div>
                         <div>
                           <dt>频道 ID</dt>
-                          <dd>{activeDirectoryGroupId || '-'}</dd>
+                          <dd>{activeDirectoryTeam?.teamId || activeDirectoryTeam?.key || '-'}</dd>
                         </div>
                       </dl>
                     </section>
