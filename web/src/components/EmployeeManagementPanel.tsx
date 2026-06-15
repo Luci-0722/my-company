@@ -416,6 +416,7 @@ export function EmployeeManagementPanel({
   const activeDirectoryGroupId = activeTab === 'chat'
     ? selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '')
     : '';
+  const groupChatSelected = Boolean(activeDirectoryGroupId);
   const noticeCountForGroup = (conversationId: string) => messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0;
   const noticeCountForEmployee = (employee: Employee) => {
     const targetId = employee.participantId || employee.id;
@@ -452,6 +453,12 @@ export function EmployeeManagementPanel({
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
   }, [activeTab, employees, selectedAgentId, selectedConversationId]);
+
+  useEffect(() => {
+    if (selectedDirectoryGroupId || selectedAgentId === GROUP_CHAT_ID) {
+      setActiveTab('chat');
+    }
+  }, [selectedDirectoryGroupId, selectedAgentId]);
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
@@ -1312,12 +1319,12 @@ export function EmployeeManagementPanel({
             {selectedEmployee && (
               <>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
-                  <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
+                  {!groupChatSelected && <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>}
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
-                  <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
-                  <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
+                  {!groupChatSelected && <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>}
+                  {!groupChatSelected && <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>}
                 </nav>
-                {activeTab === 'basic' && (
+                {!groupChatSelected && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
                     <section className="employee-basic-overview" aria-label="员工基本资料">
                       <section className="employee-id-card" aria-label="员工照片">
@@ -1399,7 +1406,7 @@ export function EmployeeManagementPanel({
                     </div>
                   </div>
                 )}
-                {activeTab === 'capability' && (
+                {!groupChatSelected && activeTab === 'capability' && (
                   <div className="employee-capability-panel" aria-label="员工能力配置">
                     <section className="employee-capability-header">
                       <div>
@@ -1475,7 +1482,7 @@ export function EmployeeManagementPanel({
                     {chatPanel || <div className="team-empty-state">聊天视图尚未就绪。</div>}
                   </div>
                 )}
-                {activeTab === 'memory' && (
+                {!groupChatSelected && activeTab === 'memory' && (
                   <div className="employee-memory-panel">
                     <div className="employee-memory-meta">
                       <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
