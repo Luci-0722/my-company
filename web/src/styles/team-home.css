@@ -670,6 +670,15 @@
   min-width: 0;
 }
 
+.group-chat-profile {
+  display: grid;
+  gap: 12px;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  padding: 12px;
+}
+
 .employee-id-card {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -759,6 +768,17 @@
   border: 2px solid #caa96f;
   border-radius: 4px;
   background: #fff7df;
+}
+
+.group-memory-meta,
+.group-memory-grid {
+  min-height: 0;
+}
+
+.group-memory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .employee-chat-panel .timeline {

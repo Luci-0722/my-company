@@ -413,10 +413,11 @@ export function EmployeeManagementPanel({
   const directoryGroupKeys = employeeDirectoryProjects
     .flatMap((project) => [project.key, ...project.teams.map((team) => team.key)])
     .join('\n');
-  const activeDirectoryGroupId = activeTab === 'chat'
-    ? selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '')
-    : '';
+  const activeDirectoryGroupId = selectedDirectoryGroupId || (selectedAgentId === GROUP_CHAT_ID ? selectedConversationId : '');
   const groupChatSelected = Boolean(activeDirectoryGroupId);
+  const activeDirectoryTeam = employeeDirectoryProjects
+    .flatMap((project) => project.teams.map((team) => ({ ...team, project })))
+    .find((team) => team.conversationId === activeDirectoryGroupId) || null;
   const noticeCountForGroup = (conversationId: string) => messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0;
   const noticeCountForEmployee = (employee: Employee) => {
     const targetId = employee.participantId || employee.id;
@@ -453,12 +454,6 @@ export function EmployeeManagementPanel({
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
   }, [activeTab, employees, selectedAgentId, selectedConversationId]);
-
-  useEffect(() => {
-    if (selectedDirectoryGroupId || selectedAgentId === GROUP_CHAT_ID) {
-      setActiveTab('chat');
-    }
-  }, [selectedDirectoryGroupId, selectedAgentId]);
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
@@ -529,9 +524,7 @@ export function EmployeeManagementPanel({
   function selectDirectoryEmployee(employee: Employee) {
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(employee.id);
-    if (activeTab === 'chat') {
-      onSelectEmployeeChat?.(employee);
-    }
+    onSelectEmployeeChat?.(employee);
   }
 
   async function saveEmployeeModel(employee: Employee, modelName: string) {
@@ -823,15 +816,15 @@ export function EmployeeManagementPanel({
 
   function openMemoryTab() {
     setActiveTab('memory');
-    if (selectedEmployee) {
+    if (!groupChatSelected && selectedEmployee) {
       void loadSelectedEmployeeMemory(selectedEmployee);
     }
   }
 
   function openChatTab() {
     setActiveTab('chat');
-    if (selectedDirectoryGroupId) {
-      onSelectGroupChat?.(selectedDirectoryGroupId);
+    if (groupChatSelected) {
+      onSelectGroupChat?.(activeDirectoryGroupId);
       return;
     }
     if (selectedEmployee) {
@@ -1315,16 +1308,57 @@ export function EmployeeManagementPanel({
             </div>
           </aside>
           <section className="employee-detail-pane" aria-label="员工详情">
-            {!selectedEmployee && <div className="team-empty-state">请选择一个员工。</div>}
-            {selectedEmployee && (
+            {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}
+            {(selectedEmployee || groupChatSelected) && (
               <>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
-                  {!groupChatSelected && <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>}
+                  <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
-                  {!groupChatSelected && <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>}
-                  {!groupChatSelected && <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>}
+                  <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
+                  <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
                 </nav>
-                {!groupChatSelected && activeTab === 'basic' && (
+                {groupChatSelected && activeTab === 'basic' && (
+                  <div className="employee-basic-panel">
+                    <section className="employee-basic-profile group-chat-profile" aria-label="群聊基本信息">
+                      <div className="employee-id-card-copy">
+                        <strong>群聊</strong>
+                        <span>{activeDirectoryTeam?.label || '团队群聊'}</span>
+                        <em>{activeDirectoryTeam?.project.label || '当前项目'} / {activeDirectoryTeam?.employees.length || 0} 位成员</em>
+                      </div>
+                      <dl className="employee-basic-grid">
+                        <div>
+                          <dt>频道</dt>
+                          <dd>群聊</dd>
+                        </div>
+                        <div>
+                          <dt>性别</dt>
+                          <dd>未知</dd>
+                        </div>
+                        <div>
+                          <dt>成员数</dt>
+                          <dd>{activeDirectoryTeam?.employees.length || 0}</dd>
+                        </div>
+                        <div>
+                          <dt>项目</dt>
+                          <dd>{activeDirectoryTeam?.project.label || '当前项目'}{activeDirectoryTeam?.project.detail && <span>{activeDirectoryTeam.project.detail}</span>}</dd>
+                        </div>
+                        <div>
+                          <dt>团队</dt>
+                          <dd>{activeDirectoryTeam?.label || '团队'}</dd>
+                        </div>
+                        <div>
+                          <dt>频道 ID</dt>
+                          <dd>{activeDirectoryGroupId || '-'}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                    <section className="employee-description-panel">
+                      <strong>群聊说明</strong>
+                      <p>群聊是当前团队的公共上下文，用来沉淀项目共识、同步决策和分发协作消息。</p>
+                    </section>
+                  </div>
+                )}
+                {!groupChatSelected && selectedEmployee && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
                     <section className="employee-basic-overview" aria-label="员工基本资料">
                       <section className="employee-id-card" aria-label="员工照片">
@@ -1406,7 +1440,47 @@ export function EmployeeManagementPanel({
                     </div>
                   </div>
                 )}
-                {!groupChatSelected && activeTab === 'capability' && (
+                {groupChatSelected && activeTab === 'capability' && (
+                  <div className="employee-capability-panel" aria-label="群聊能力配置">
+                    <section className="employee-capability-header">
+                      <div>
+                        <strong>群聊的能力配置</strong>
+                        <span>群聊本身不持有模型和工具，它负责把消息路由给团队成员。</span>
+                      </div>
+                    </section>
+                    <section className="employee-capability-summary" aria-label="群聊能力统计">
+                      <article>
+                        <div>
+                          <span>能力来源</span>
+                          <strong>成员聚合</strong>
+                        </div>
+                      </article>
+                      <article>
+                        <div>
+                          <span>可响应成员</span>
+                          <strong>{activeDirectoryTeam?.employees.length || 0}</strong>
+                        </div>
+                      </article>
+                      <article>
+                        <div>
+                          <span>模型配置</span>
+                          <strong>未知</strong>
+                        </div>
+                      </article>
+                      <article>
+                        <div>
+                          <span>执行权限</span>
+                          <strong>按成员</strong>
+                        </div>
+                      </article>
+                    </section>
+                    <section className="employee-capability-note">
+                      <strong>生效规则</strong>
+                      <p>群聊只保存讨论上下文；具体执行能力取决于被点名或被调度的员工。</p>
+                    </section>
+                  </div>
+                )}
+                {!groupChatSelected && selectedEmployee && activeTab === 'capability' && (
                   <div className="employee-capability-panel" aria-label="员工能力配置">
                     <section className="employee-capability-header">
                       <div>
@@ -1482,7 +1556,25 @@ export function EmployeeManagementPanel({
                     {chatPanel || <div className="team-empty-state">聊天视图尚未就绪。</div>}
                   </div>
                 )}
-                {!groupChatSelected && activeTab === 'memory' && (
+                {groupChatSelected && activeTab === 'memory' && (
+                  <div className="employee-memory-panel">
+                    <section className="employee-memory-meta group-memory-meta">
+                      <strong>目录：group-chat/</strong>
+                      <span>群聊共识 / 项目纪要 / 决策记录</span>
+                    </section>
+                    <div className="group-memory-grid">
+                      <article className="employee-description-panel">
+                        <strong>群聊记忆</strong>
+                        <p>这里应该展示团队公共讨论沉淀下来的共识，而不是某个员工的私人记忆。</p>
+                      </article>
+                      <article className="employee-description-panel">
+                        <strong>近期共识</strong>
+                        <p>未知。后续可以接入群聊消息摘要，把任务结论、风险和决策写入团队级记忆。</p>
+                      </article>
+                    </div>
+                  </div>
+                )}
+                {!groupChatSelected && selectedEmployee && activeTab === 'memory' && (
                   <div className="employee-memory-panel">
                     <div className="employee-memory-meta">
                       <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
@@ -1502,7 +1594,7 @@ export function EmployeeManagementPanel({
                   </div>
                 )}
                 {renderCapabilityDialog()}
-                {appearanceDialogOpen && (
+                {selectedEmployee && appearanceDialogOpen && (
                   <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setAppearanceDialogOpen(false);
                   }}>
@@ -1652,7 +1744,7 @@ export function EmployeeManagementPanel({
                     </section>
                   </div>
                 )}
-                {renameDialogOpen && (
+                {selectedEmployee && renameDialogOpen && (
                   <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setRenameDialogOpen(false);
                   }}>
