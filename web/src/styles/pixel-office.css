@@ -1095,6 +1095,9 @@
   width: min(380px, calc(100vw - 48px));
   max-height: min(620px, calc(100vh - 124px));
   overflow: hidden;
+  border: 4px solid #4a321e;
+  background: #7c522b;
+  box-shadow: 7px 7px 0 rgb(74 50 30 / 42%);
 }
 
 .pixel-office-team-panel header {
@@ -1102,9 +1105,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 3px solid #0b1119;
-  background: linear-gradient(180deg, #2b3547, #1d2634);
-  padding: 10px 12px;
+  border-bottom: 3px solid #4a321e;
+  background: linear-gradient(180deg, #e1bd80, #c79655);
+  color: #17202c;
+  padding: 11px 13px;
 }
 
 .pixel-office-team-panel header strong {
@@ -1115,37 +1119,44 @@
 .pixel-office-team-panel header button {
   width: 30px;
   min-height: 30px;
-  border: 2px solid #0b1119;
-  background: #ead6b4;
-  color: #0b1119;
+  border: 2px solid #4a321e;
+  background: #f6e7c4;
+  color: #17202c;
   cursor: pointer;
   font-family: inherit;
   font-size: 18px;
   font-weight: 900;
 }
 
+.pixel-office-team-panel header button:hover,
+.pixel-office-team-panel header button:focus-visible {
+  background: #ffe18a;
+  outline: 0;
+}
+
 .pixel-office-team-list {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: 10px;
   min-height: 0;
   overflow: auto;
+  background: #f4e6c6;
   padding: 12px;
-  scrollbar-color: #7e6549 #202938;
+  scrollbar-color: #b5894f #ead4a9;
 }
 
 .pixel-office-team-list p {
   margin: 0;
-  color: #d9c8a7;
+  color: #6e5738;
   font-size: 13px;
   font-weight: 800;
 }
 
 .pixel-office-create-team-button {
   min-height: 42px;
-  border: 2px solid #0b1119;
-  background: linear-gradient(180deg, #f0b446, #ca8d27);
-  color: #0b1119;
+  border: 2px solid #4a321e;
+  background: linear-gradient(180deg, #f0bf4c, #d19029);
+  color: #17202c;
   cursor: pointer;
   font-family: inherit;
   font-size: 14px;
@@ -1156,7 +1167,7 @@
 
 .pixel-office-create-team-button:hover,
 .pixel-office-create-team-button:focus-visible {
-  background: linear-gradient(180deg, #ffe08a, #d7972c);
+  background: linear-gradient(180deg, #ffe18a, #d49a38);
   outline: 0;
 }
 
@@ -1173,8 +1184,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 2px solid #40506a;
-  background: #202938;
+  border-bottom: 2px solid #c39c62;
+  background: #f4e6c6;
   padding: 10px 0 7px;
 }
 
@@ -1187,14 +1198,14 @@
 
 .pixel-office-team-group-title strong {
   min-width: 0;
-  color: #ffffff;
+  color: #17202c;
   font-size: 13px;
   font-weight: 900;
 }
 
 .pixel-office-team-group-title span {
   flex: none;
-  color: #d9c8a7;
+  color: #6e5738;
   font-size: 11px;
   font-weight: 800;
 }
@@ -1207,13 +1218,13 @@
 .pixel-office-team-list article {
   position: relative;
   display: grid;
-  border: 2px solid #40506a;
-  background: #283449;
+  border: 2px solid #c39c62;
+  background: #fff3d4;
 }
 
 .pixel-office-team-list article.active {
-  border-color: #f0b446;
-  background: #34425a;
+  border-color: #4a321e;
+  background: #f7d97b;
 }
 
 .pixel-office-team-list article > button:first-child {
@@ -1222,7 +1233,7 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: #17202c;
   cursor: pointer;
   font-family: inherit;
   padding: 10px 42px 10px 10px;
@@ -1231,7 +1242,7 @@
 
 .pixel-office-team-list article > button:first-child:hover,
 .pixel-office-team-list article > button:first-child:focus-visible {
-  background: rgb(240 180 70 / 16%);
+  background: rgb(179 111 17 / 10%);
   outline: 0;
 }
 
@@ -1250,7 +1261,7 @@
 
 .pixel-office-team-list article span,
 .pixel-office-team-list article em {
-  color: #d9c8a7;
+  color: #6e5738;
   font-size: 11px;
   font-style: normal;
   font-weight: 800;
@@ -1262,13 +1273,19 @@
   right: 8px;
   width: 26px;
   min-height: 26px;
-  border: 2px solid #0b1119;
-  background: #ead6b4;
-  color: #0b1119;
+  border: 2px solid #4a321e;
+  background: #f6e7c4;
+  color: #17202c;
   cursor: pointer;
   font-family: inherit;
   font-size: 16px;
   font-weight: 900;
+}
+
+.pixel-office-team-delete:hover,
+.pixel-office-team-delete:focus-visible {
+  background: #ffe18a;
+  outline: 0;
 }
 
 .pixel-office-navigator-modal {
