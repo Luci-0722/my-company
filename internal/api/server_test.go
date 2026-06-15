@@ -1941,6 +1941,82 @@ func TestUpdateEmployeeAppearanceUpdatesEmployeeAndParticipant(t *testing.T) {
 	}
 }
 
+func TestUpdateEmployeeCustomAppearanceImageOverridesAndClearsWithPreset(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-custom-appearance",
+		Title:    "自定义形象测试团队",
+		ThreadID: "thread-custom-appearance",
+		Participants: []domain.ConversationAgent{{
+			ID:         "agent-custom-appearance",
+			EmployeeID: "emp-custom-appearance",
+			Type:       "001",
+			Name:       "测试员工",
+			Role:       domain.EmployeeRoleEmployee,
+			Appearance: "style-01",
+			JoinedAt:   now,
+		}},
+		WorkspacePath: t.TempDir(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	if err := server.store.CreateEmployee(context.Background(), domain.Employee{
+		ID:             "emp-custom-appearance",
+		AgentType:      "001",
+		ParticipantID:  "agent-custom-appearance",
+		ConversationID: "conv-custom-appearance",
+		Name:           "测试员工",
+		Title:          "工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		Appearance:     "style-01",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+	image := "data:image/png;base64,iVBORw0KGgo="
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-custom-appearance", map[string]any{
+		"custom_appearance_image": image,
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch custom appearance status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-custom-appearance")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.CustomAppearanceImage != image {
+		t.Fatalf("employee custom image = %q", reloaded.CustomAppearanceImage)
+	}
+	updatedConversation, err := server.store.GetConversation(context.Background(), "conv-custom-appearance")
+	if err != nil {
+		t.Fatalf("reload conversation: %v", err)
+	}
+	if updatedConversation.Participants[0].CustomAppearanceImage != image {
+		t.Fatalf("participant custom image = %q", updatedConversation.Participants[0].CustomAppearanceImage)
+	}
+
+	response = performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-custom-appearance", map[string]any{
+		"appearance": "style-04",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch preset appearance status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err = server.store.GetEmployee(context.Background(), "emp-custom-appearance")
+	if err != nil {
+		t.Fatalf("reload employee after preset: %v", err)
+	}
+	if reloaded.Appearance != "style-04" || reloaded.CustomAppearanceImage != "" {
+		t.Fatalf("employee appearance/custom = %q/%q", reloaded.Appearance, reloaded.CustomAppearanceImage)
+	}
+}
+
 func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *testing.T) {
 	server := newTestServer()
 	now := time.Now().UTC()

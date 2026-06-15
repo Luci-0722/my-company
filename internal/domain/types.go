@@ -200,6 +200,8 @@ type ConversationAgent struct {
 	Description string `json:"description,omitempty"`
 	// Appearance 是该实例在像素办公室里使用的形象。
 	Appearance string `json:"appearance,omitempty"`
+	// CustomAppearanceImage 是该实例自定义形象图片 data URL；存在时前端优先使用它渲染所有形象。
+	CustomAppearanceImage string `json:"customAppearanceImage,omitempty"`
 	// Gender 是该实例绑定员工的性别快照。
 	Gender EmployeeGender `json:"gender,omitempty"`
 	// IsLeader 标记该实例是否是团队 leader，用于管理通道权限判断。
@@ -268,6 +270,8 @@ type Employee struct {
 	Status EmployeeStatus `json:"status"`
 	// Appearance 是员工像素办公室形象。
 	Appearance string `json:"appearance,omitempty"`
+	// CustomAppearanceImage 是员工自定义形象图片 data URL；存在时前端优先使用它渲染所有形象。
+	CustomAppearanceImage string `json:"customAppearanceImage,omitempty"`
 	// Gender 是员工性别，会写入运行时系统提示词。
 	Gender EmployeeGender `json:"gender,omitempty"`
 	// ModelName 是该员工运行时优先使用的模型，空值表示使用岗位或全局默认模型。

@@ -18,6 +18,7 @@ import (
 )
 
 const maxEmployeeMemoryFileSize = 1024 * 1024
+const maxCustomAppearanceImageSize = 2 * 1024 * 1024
 
 func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 	employees, err := s.store.ListEmployees(r.Context())
@@ -40,24 +41,25 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 
 func employeePayload(employee domain.Employee) map[string]any {
 	return map[string]any{
-		"id":              employee.ID,
-		"agentType":       employee.AgentType,
-		"participantId":   employee.ParticipantID,
-		"conversationId":  employee.ConversationID,
-		"workspacePath":   employee.WorkspacePath,
-		"teamId":          employee.TeamID,
-		"teamName":        employee.TeamName,
-		"name":            employee.Name,
-		"title":           employee.Title,
-		"role":            employee.Role,
-		"status":          employee.Status,
-		"appearance":      employee.Appearance,
-		"gender":          employee.Gender,
-		"modelName":       employee.ModelName,
-		"toolboxOverride": employee.ToolboxOverride,
-		"description":     employee.Description,
-		"createdAt":       employee.CreatedAt,
-		"updatedAt":       employee.UpdatedAt,
+		"id":                    employee.ID,
+		"agentType":             employee.AgentType,
+		"participantId":         employee.ParticipantID,
+		"conversationId":        employee.ConversationID,
+		"workspacePath":         employee.WorkspacePath,
+		"teamId":                employee.TeamID,
+		"teamName":              employee.TeamName,
+		"name":                  employee.Name,
+		"title":                 employee.Title,
+		"role":                  employee.Role,
+		"status":                employee.Status,
+		"appearance":            employee.Appearance,
+		"customAppearanceImage": employee.CustomAppearanceImage,
+		"gender":                employee.Gender,
+		"modelName":             employee.ModelName,
+		"toolboxOverride":       employee.ToolboxOverride,
+		"description":           employee.Description,
+		"createdAt":             employee.CreatedAt,
+		"updatedAt":             employee.UpdatedAt,
 	}
 }
 
@@ -437,14 +439,26 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		}
 		employee.Gender = gender
 		employee.Appearance = appearance
+		employee.CustomAppearanceImage = ""
 	}
-	if (req.Name != nil || req.Appearance != nil || req.Gender != nil) && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+	if req.CustomAppearanceImage != nil {
+		image := strings.TrimSpace(*req.CustomAppearanceImage)
+		if image != "" {
+			if err := validateCustomAppearanceImage(image); err != nil {
+				writeError(w, http.StatusBadRequest, err)
+				return
+			}
+		}
+		employee.CustomAppearanceImage = image
+	}
+	if (req.Name != nil || req.Appearance != nil || req.CustomAppearanceImage != nil || req.Gender != nil) && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
 		if err := s.store.UpdateConversationParticipants(r.Context(), employee.ConversationID, func(conversation domain.Conversation) (domain.Conversation, error) {
 			for index := range conversation.Participants {
 				participant := &conversation.Participants[index]
 				if participant.ID == employee.ParticipantID || participant.EmployeeID == string(employee.ID) {
 					participant.Name = employee.Name
 					participant.Appearance = employee.Appearance
+					participant.CustomAppearanceImage = employee.CustomAppearanceImage
 					participant.Gender = employee.Gender
 				}
 			}
@@ -565,6 +579,16 @@ func employeeAppearanceAllowed(role domain.EmployeeRole, agentType string, gende
 		}
 	}
 	return false
+}
+
+func validateCustomAppearanceImage(value string) error {
+	if len(value) > maxCustomAppearanceImageSize {
+		return fmt.Errorf("自定义形象图片不能超过 2MB")
+	}
+	if !strings.HasPrefix(value, "data:image/") || !strings.Contains(value, ";base64,") {
+		return fmt.Errorf("请选择有效的图片文件")
+	}
+	return nil
 }
 
 func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id domain.ID) {
