@@ -1409,7 +1409,6 @@ export function EmployeeManagementPanel({
                           />
                         </label>
                         <div className="employee-appearance-dialog-actions">
-                          <button className="ghost-button" type="button" onClick={() => setRenameDialogOpen(false)}>取消</button>
                           <button
                             className="team-employee-config-button"
                             type="button"
