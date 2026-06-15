@@ -170,7 +170,6 @@ export type Props = {
   onOpenCompanyDirectory: () => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
-  onOpenEmployeeManagement: () => void;
   onOpenCompanyManagement: () => void;
   onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
 };

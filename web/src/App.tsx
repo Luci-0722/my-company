@@ -2545,7 +2545,6 @@ function App() {
           onOpenCompanyDirectory={openCompanyMembersChat}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
-          onOpenEmployeeManagement={openEmployeeManagement}
           onOpenCompanyManagement={() => openSettings('model')}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />

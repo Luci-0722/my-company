@@ -72,7 +72,6 @@ export function PixelOfficeScene({
   onOpenCompanyDirectory,
   onDeleteConversation,
   onOpenConsoleTab,
-  onOpenEmployeeManagement,
   onOpenCompanyManagement,
   onSubmitToAgent,
 }: Props) {
@@ -559,7 +558,6 @@ export function PixelOfficeScene({
         {officeKind === 'company' && (
           <>
             {renderDockButton(onOpenCompanyDirectory, '公司通讯', '助理 / 项目组 / 员工', `${companyDirectoryTotal(companyDirectoryGroups)} 个联系人`, companyCommunicationUnread)}
-            {renderDockButton(onOpenEmployeeManagement, '员工管理', '姓名 / 工号 / 权限', '组织名册')}
             {renderDockButton(onOpenCompanyManagement, '公司管理', '模型 / 岗位 / 模版', '配置中心')}
           </>
         )}
