@@ -7,6 +7,7 @@ import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
+type TeamEmployeeDetailTab = 'basic' | 'capability' | 'memory';
 
 type TerminalEntry = {
   id: string;
@@ -38,6 +39,7 @@ type Props = {
   activeTab: TeamHomeTab;
   onActiveTabChange: (tab: TeamHomeTab) => void;
   onSelectAgent: (agentId: string) => void;
+  onOpenEmployeeDetailTab: (tab: TeamEmployeeDetailTab) => void;
   onEnterOffice: () => void;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onApprovePermission: (permissionId: string) => void;
@@ -278,15 +280,17 @@ function ChatTab({
   messageNoticeSummary,
   contextUsage,
   onSelectAgent,
+  onOpenEmployeeDetailTab,
   onToolPermissionModeChange,
   onApprovePermission,
   onRejectPermission,
   onCancel,
   onSubmit,
-}: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'messageNoticeSummary' | 'contextUsage' | 'onSelectAgent' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
+}: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'messageNoticeSummary' | 'contextUsage' | 'onSelectAgent' | 'onOpenEmployeeDetailTab' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
   const agents = conversation?.participants || [];
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId) || agents[0];
+  const canOpenEmployeeDetail = Boolean(activeAgent && !groupSelected);
   const conversationId = conversation?.id || '';
   const groupUnread = conversationId ? messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0 : 0;
   return (
@@ -326,9 +330,10 @@ function ChatTab({
       <section className="team-chat-main">
         <header className="team-chat-header" aria-label="成员聊天页签">
           <nav className="employee-detail-tabs team-chat-detail-tabs" aria-label="成员详情页签">
-            <button type="button">基本信息</button>
+            <button type="button" onClick={() => onOpenEmployeeDetailTab('basic')} disabled={!canOpenEmployeeDetail}>基本信息</button>
             <button className="active" type="button">聊天</button>
-            <button type="button">能力配置</button>
+            <button type="button" onClick={() => onOpenEmployeeDetailTab('capability')} disabled={!canOpenEmployeeDetail}>能力配置</button>
+            <button type="button" onClick={() => onOpenEmployeeDetailTab('memory')} disabled={!canOpenEmployeeDetail}>记忆信息</button>
           </nav>
         </header>
         <ChatTimeline
@@ -894,6 +899,7 @@ export function TeamHome({
   activeTab,
   onActiveTabChange,
   onSelectAgent,
+  onOpenEmployeeDetailTab,
   onEnterOffice,
   onToolPermissionModeChange,
   onApprovePermission,
@@ -989,6 +995,7 @@ export function TeamHome({
             messageNoticeSummary={messageNoticeSummary}
             contextUsage={composerContextUsage}
             onSelectAgent={onSelectAgent}
+            onOpenEmployeeDetailTab={onOpenEmployeeDetailTab}
             onToolPermissionModeChange={onToolPermissionModeChange}
             onApprovePermission={onApprovePermission}
             onRejectPermission={onRejectPermission}

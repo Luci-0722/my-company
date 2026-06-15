@@ -168,9 +168,6 @@ export function PixelOfficeScene({
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
-  const fileChanges = items.filter((item): item is Extract<typeof item, { kind: 'file' }> => item.kind === 'file');
-  const latestFileChange = [...fileChanges].reverse()[0];
-  const runningToolCount = items.filter((item) => item.kind === 'tool' && item.status === 'running').length;
   const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
 
   function openTeamChat() {
@@ -555,11 +552,8 @@ export function PixelOfficeScene({
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
-            {renderDockButton('overview', '概览', '项目状态 / 员工', `${activeAgentCount} 人活跃`, teamManagementUnread)}
+            {renderDockButton('overview', '项目管理', '状态 / 文件 / 终端', `${activeAgentCount} 人活跃`, teamManagementUnread)}
             {renderDockButton('chat', '聊天', '群聊 / 私聊', activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : '同步讨论')}
-            {renderDockButton('changes', '修改', '文件改动', fileChanges.length > 0 ? `${fileChanges.length} 个改动` : '等待提交')}
-            {renderDockButton('terminal', '终端', '命令输出', runningToolCount > 0 ? `${runningToolCount} 个运行中` : '可打开')}
-            {renderDockButton('files', '文件', '项目目录', latestFileChange ? latestFileChange.path.split('/').pop() || '最近文件' : '浏览工作区')}
           </>
         )}
         {officeKind === 'company' && (

@@ -2096,6 +2096,17 @@ function App() {
     }).catch(() => undefined);
   }
 
+  function openEmployeeManagementTab(tab: EmployeeDetailTab) {
+    setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+    setOfficeChatTarget(null);
+    setEmployeePanelInitialTab(tab);
+    setPage('employees');
+    markNoticeTargetRead({
+      targetType: 'team_management',
+      targetId: TEAM_MANAGEMENT_NOTICE_TARGET_ID,
+    }).catch(() => undefined);
+  }
+
   function openCompanyMembersChat() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setOfficeChatTarget(null);
@@ -2566,6 +2577,7 @@ function App() {
             markConversationTargetRead(activeId, agentId);
           }
         }}
+        onOpenEmployeeDetailTab={openEmployeeManagementTab}
         onEnterOffice={() => setSessionView('office')}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}
