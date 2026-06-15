@@ -31,7 +31,7 @@ import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
-import { SettingsPanel } from './components/SettingsPanel';
+import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
@@ -2189,6 +2189,7 @@ function App() {
         setModelConfigured(hasConfiguredModel(settings));
         loadCompanySettings().then(setCompanySettings).catch(() => undefined);
       }}
+      onCompanySaved={setCompanySettings}
       onAgentsSaved={(settings) => {
         setActiveAgentId((current) => conversationAgents.some((agent) => agent.id === current) ? current : conversationAgents[0]?.id || settings.items[0]?.id || '');
       }}
@@ -2535,6 +2536,7 @@ function App() {
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
           ownerProfile={companySettings?.owner}
+          decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           chatPanel={companyMemberChatPanel}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
@@ -2545,7 +2547,7 @@ function App() {
           onOpenCompanyDirectory={openCompanyMembersChat}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
-          onOpenCompanyManagement={() => openSettings('model')}
+          onOpenCompanyManagement={() => openSettings('appearance')}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}

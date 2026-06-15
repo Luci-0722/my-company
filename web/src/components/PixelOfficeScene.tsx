@@ -62,6 +62,7 @@ export function PixelOfficeScene({
   contextUsage,
   agentContextUsage,
   ownerProfile,
+  decorationTheme,
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -526,7 +527,7 @@ export function PixelOfficeScene({
   }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeKind, officeLayout, onSelectAgent, openAgentChat, selectedAgentId, task]);
 
   return (
-    <main className="pixel-office-page" aria-label="像素办公室团队场景">
+    <main className="pixel-office-page" data-decoration-theme={decorationTheme} aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
       <div className={sceneReady ? 'pixel-office-loading ready' : 'pixel-office-loading'} aria-hidden={sceneReady}>
         <div className="pixel-office-loading-window">

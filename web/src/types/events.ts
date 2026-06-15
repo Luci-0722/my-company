@@ -313,6 +313,7 @@ export type AssistantProfile = {
 
 export type CompanySettings = {
   name: string;
+  decorationTheme?: string;
   owner: OwnerProfile;
   assistant: AssistantProfile;
 };

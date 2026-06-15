@@ -21,9 +21,10 @@ type Settings struct {
 
 // CompanySettings 保存公司级游戏状态。
 type CompanySettings struct {
-	Name      string           `json:"name" yaml:"name"`
-	Owner     OwnerProfile     `json:"owner" yaml:"owner"`
-	Assistant AssistantProfile `json:"assistant" yaml:"assistant"`
+	Name            string           `json:"name" yaml:"name"`
+	DecorationTheme string           `json:"decorationTheme" yaml:"decorationTheme"`
+	Owner           OwnerProfile     `json:"owner" yaml:"owner"`
+	Assistant       AssistantProfile `json:"assistant" yaml:"assistant"`
 }
 
 // OwnerProfile 保存董事长档案；首次确认后由后端锁定。
@@ -390,6 +391,7 @@ func DefaultSettings() Settings {
 			Providers:       []ProviderSettings{},
 		},
 		Company: CompanySettings{
+			DecorationTheme: "classic",
 			Owner: OwnerProfile{
 				Title:      "董事长",
 				Appearance: DefaultChairmanAppearance,

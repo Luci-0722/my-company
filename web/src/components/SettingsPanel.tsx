@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
 import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
@@ -21,6 +21,19 @@ function firstEditableTeamId(settings: TeamSettings) {
 const DEFAULT_EMBEDDING_PROVIDER = 'dashscope';
 const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v4';
+export const COMPANY_DECORATION_THEMES = [
+  { id: 'classic', name: '经典红白', detail: '像素 RPG 菜单感，清爽米白底和红色强调。', swatches: ['#f7f1df', '#c9483b', '#2f3a4c'] },
+  { id: 'forest', name: '森林绿', detail: '草系小镇风格，低饱和绿和暖纸面。', swatches: ['#f4efd8', '#5e8f4d', '#31452f'] },
+  { id: 'seaside', name: '海滨蓝', detail: '水系港口风格，柔和蓝绿和浅沙色。', swatches: ['#eff3df', '#4f91a2', '#2f4c64'] },
+  { id: 'sunset', name: '黄昏金', detail: '道馆大厅风格，暖橙金但不过曝。', swatches: ['#f5ead0', '#c07a33', '#5a3b2a'] },
+  { id: 'nocturne', name: '夜色紫', detail: '夜间城市风格，深紫外框和浅薰衣草面板。', swatches: ['#eee7f6', '#6f5a99', '#312743'] },
+] as const;
+
+export type CompanyDecorationTheme = typeof COMPANY_DECORATION_THEMES[number]['id'];
+
+export function normalizeCompanyDecorationTheme(value: string | null | undefined): CompanyDecorationTheme {
+  return COMPANY_DECORATION_THEMES.some((theme) => theme.id === value) ? value as CompanyDecorationTheme : 'classic';
+}
 
 function embeddingDraftFromSettings(settings?: Partial<EmbeddingSettings>): EmbeddingSettings {
   const providers = embeddingProvidersFromSettings(settings);
@@ -65,12 +78,13 @@ type Props = {
   onClose: () => void;
   initialTab: SettingsTab;
   onSaved: (settings: ModelSettings) => void;
+  onCompanySaved: (settings: CompanySettings) => void;
   onAgentsSaved: (settings: AgentSettings) => void;
   onTeamsSaved: (settings: TeamSettings) => void;
   workspacePath: string;
 };
 
-export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onAgentsSaved, onTeamsSaved, workspacePath }: Props) {
+export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onCompanySaved, onAgentsSaved, onTeamsSaved, workspacePath }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -125,6 +139,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamSaving, setTeamSaving] = useState(false);
   const [teamRestoring, setTeamRestoring] = useState(false);
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [companyDecorationTheme, setCompanyDecorationTheme] = useState<CompanyDecorationTheme>('classic');
+  const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
   const [skillMarketItems, setSkillMarketItems] = useState<SkillMarketItem[]>([]);
@@ -162,6 +179,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
   const savedTeamRef = useRef('');
+  const savedCompanyRef = useRef('');
   const savedChannelRef = useRef('');
   const skillImportFileRef = useRef<HTMLInputElement>(null);
   const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
@@ -169,8 +187,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
+  const companyDirty = savedCompanyRef.current !== '' && savedCompanyRef.current !== companyDecorationTheme;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
-  const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || channelDirty;
+  const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
 
@@ -735,6 +754,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setTeamSettings(normalized);
         savedTeamRef.current = JSON.stringify(normalized);
         setActiveTeamId(firstEditableTeamId(normalized));
+      })
+      .catch((caught) => setError(String(caught)));
+    loadCompanySettings()
+      .then((settings) => {
+        const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
+        setCompanySettings(settings);
+        setCompanyDecorationTheme(theme);
+        savedCompanyRef.current = theme;
       })
       .catch((caught) => setError(String(caught)));
     listToolOptions().then(setToolOptions).catch(() => {});
@@ -1452,6 +1479,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function submitCompanyAppearance(event: FormEvent) {
+    event.preventDefault();
+    if (!companySettings) {
+      setError('公司设置还没有加载完成。');
+      return;
+    }
+    setCompanySaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await saveCompanySettings({
+        ...companySettings,
+        decorationTheme: normalizeCompanyDecorationTheme(companyDecorationTheme),
+      });
+      const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
+      setCompanySettings(settings);
+      setCompanyDecorationTheme(theme);
+      savedCompanyRef.current = theme;
+      onCompanySaved(settings);
+      setMessage('公司装修已保存');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setCompanySaving(false);
+    }
+  }
+
   async function submitChannel(event: FormEvent) {
     event.preventDefault();
     setChannelSaving(true);
@@ -1480,6 +1534,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function submitSettingsForm(event: FormEvent<HTMLFormElement>) {
+    if (tab === 'appearance') {
+      submitCompanyAppearance(event);
+      return;
+    }
     if (tab === 'channels') {
       submitChannel(event);
       return;
@@ -1682,6 +1740,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function headerSaveControl() {
     switch (tab) {
+      case 'appearance':
+        return (
+          <button className={'primary-button' + (companyDirty ? ' dirty' : '')} type="submit" disabled={companySaving || !companySettings}>
+            {companySaving ? '保存中...' : '保存公司形象'}
+          </button>
+        );
       case 'model':
         return (
           <button className="primary-button" type="submit" disabled={saving || !providerName.trim() || !baseUrl.trim()}>
@@ -1763,8 +1827,34 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'appearance' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司形象</h3>
-                <p className="settings-section-desc">调整会话阅读设置。</p>
+                <p className="settings-section-desc">切换办公室装修和会话阅读设置。</p>
                 <div className="appearance-settings">
+                  <section className="company-decoration-section" aria-label="公司装修">
+                    <div>
+                      <span className="appearance-label">公司装修</span>
+                      <p className="appearance-hint">选择办公室 UI 的像素游戏风格配色，保存后办公室立即切换。</p>
+                    </div>
+                    <div className="company-decoration-grid">
+                      {COMPANY_DECORATION_THEMES.map((theme) => {
+                        const active = companyDecorationTheme === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            className={active ? 'company-decoration-option active' : 'company-decoration-option'}
+                            type="button"
+                            onClick={() => setCompanyDecorationTheme(theme.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="company-decoration-swatches" aria-hidden="true">
+                              {theme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
+                            </span>
+                            <strong>{theme.name}</strong>
+                            <em>{theme.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
                   <div className="appearance-row">
                     <div>
                       <span className="appearance-label">会话字体大小</span>

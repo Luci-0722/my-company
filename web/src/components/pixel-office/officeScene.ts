@@ -160,6 +160,7 @@ export type Props = {
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
   ownerProfile?: OwnerProfile;
+  decorationTheme: string;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
