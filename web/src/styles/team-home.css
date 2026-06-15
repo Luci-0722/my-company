@@ -2599,6 +2599,17 @@
   min-height: 0;
 }
 
+.team-chat-detail-panel {
+  grid-row: timeline / span 2;
+  grid-column: 1;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
 .team-changes-panel {
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr);

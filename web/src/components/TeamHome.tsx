@@ -8,6 +8,7 @@ import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSum
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
 type TeamEmployeeDetailTab = 'basic' | 'capability' | 'memory';
+type TeamChatDetailTab = 'basic' | 'chat' | 'capability' | 'memory';
 
 type TerminalEntry = {
   id: string;
@@ -287,12 +288,31 @@ function ChatTab({
   onCancel,
   onSubmit,
 }: Pick<Props, 'conversation' | 'selectedAgentId' | 'scrollToBottomKey' | 'activeAgentRunning' | 'workspacePath' | 'toolPermissionMode' | 'pendingPermissions' | 'messageNoticeSummary' | 'contextUsage' | 'onSelectAgent' | 'onOpenEmployeeDetailTab' | 'onToolPermissionModeChange' | 'onApprovePermission' | 'onRejectPermission' | 'onCancel' | 'onSubmit'> & { visibleItems: TimelineItem[] }) {
+  const [detailTab, setDetailTab] = useState<TeamChatDetailTab>('chat');
   const agents = conversation?.participants || [];
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId) || agents[0];
   const canOpenEmployeeDetail = Boolean(activeAgent && !groupSelected);
   const conversationId = conversation?.id || '';
+  const groupId = conversation?.groupId || conversation?.teamId || conversation?.team?.templateId || conversationId || '-';
+  const teamName = conversation?.team?.name?.trim() || conversation?.team?.templateId || '团队';
   const groupUnread = conversationId ? messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0 : 0;
+  useEffect(() => {
+    setDetailTab('chat');
+  }, [conversationId, selectedAgentId]);
+
+  function openTeamChatDetail(tab: TeamChatDetailTab) {
+    if (groupSelected) {
+      setDetailTab(tab);
+      return;
+    }
+    if (tab === 'chat') {
+      setDetailTab('chat');
+      return;
+    }
+    onOpenEmployeeDetailTab(tab);
+  }
+
   return (
     <div className="team-chat-layout">
       <aside className="team-chat-agents" aria-label="员工列表">
@@ -330,32 +350,85 @@ function ChatTab({
       <section className="team-chat-main">
         <header className="team-chat-header" aria-label="成员聊天页签">
           <nav className="employee-detail-tabs team-chat-detail-tabs" aria-label="成员详情页签">
-            <button type="button" onClick={() => onOpenEmployeeDetailTab('basic')} disabled={!canOpenEmployeeDetail}>基本信息</button>
-            <button className="active" type="button">聊天</button>
-            <button type="button" onClick={() => onOpenEmployeeDetailTab('capability')} disabled={!canOpenEmployeeDetail}>能力配置</button>
-            <button type="button" onClick={() => onOpenEmployeeDetailTab('memory')} disabled={!canOpenEmployeeDetail}>记忆信息</button>
+            <button type="button" className={groupSelected && detailTab === 'basic' ? 'active' : ''} onClick={() => openTeamChatDetail('basic')} disabled={!groupSelected && !canOpenEmployeeDetail}>基本信息</button>
+            <button className={detailTab === 'chat' ? 'active' : ''} type="button" onClick={() => openTeamChatDetail('chat')}>聊天</button>
+            <button type="button" className={groupSelected && detailTab === 'capability' ? 'active' : ''} onClick={() => openTeamChatDetail('capability')} disabled={!groupSelected && !canOpenEmployeeDetail}>能力配置</button>
+            <button type="button" className={groupSelected && detailTab === 'memory' ? 'active' : ''} onClick={() => openTeamChatDetail('memory')} disabled={!groupSelected && !canOpenEmployeeDetail}>记忆信息</button>
           </nav>
         </header>
-        <ChatTimeline
-          agents={agents}
-          items={visibleItems}
-          selectedAgentId={selectedAgentId}
-          scrollToBottomKey={scrollToBottomKey}
-        />
-        <Composer
-          disabled={!conversation}
-          running={!groupSelected && activeAgentRunning}
-          draftKey={composerDraftKey(conversation?.id, selectedAgentId)}
-          workspacePath={workspacePath}
-          toolPermissionMode={toolPermissionMode}
-          pendingPermissions={pendingPermissions}
-          contextUsage={contextUsage}
-          onToolPermissionModeChange={onToolPermissionModeChange}
-          onApprovePermission={onApprovePermission}
-          onRejectPermission={onRejectPermission}
-          onCancel={onCancel}
-          onSubmit={onSubmit}
-        />
+        {groupSelected && detailTab === 'basic' && (
+          <section className="team-chat-detail-panel" aria-label="群聊基本信息">
+            <div className="employee-id-card-copy">
+              <strong>群聊</strong>
+              <span>{teamName}</span>
+              <em>{agents.length} 位成员 / 当前项目</em>
+            </div>
+            <dl className="employee-basic-grid">
+              <div><dt>频道</dt><dd>群聊</dd></div>
+              <div><dt>性别</dt><dd>未知</dd></div>
+              <div><dt>成员数</dt><dd>{agents.length}</dd></div>
+              <div><dt>群ID</dt><dd>{groupId}</dd></div>
+              <div><dt>团队</dt><dd>{teamName}</dd></div>
+              <div><dt>会话</dt><dd>{conversationId || '-'}</dd></div>
+            </dl>
+          </section>
+        )}
+        {groupSelected && detailTab === 'capability' && (
+          <section className="team-chat-detail-panel" aria-label="群聊能力配置">
+            <section className="employee-capability-summary">
+              <article><div><span>能力来源</span><strong>成员聚合</strong></div></article>
+              <article><div><span>可响应成员</span><strong>{agents.length}</strong></div></article>
+              <article><div><span>模型配置</span><strong>未知</strong></div></article>
+              <article><div><span>执行权限</span><strong>按成员</strong></div></article>
+            </section>
+            <section className="employee-capability-note">
+              <strong>群聊能力说明</strong>
+              <p>群聊本身不持有模型和工具，具体执行能力取决于被点名或被调度的员工。</p>
+            </section>
+          </section>
+        )}
+        {groupSelected && detailTab === 'memory' && (
+          <section className="team-chat-detail-panel" aria-label="群聊记忆信息">
+            <section className="employee-memory-meta group-memory-meta">
+              <strong>目录：group-chat/</strong>
+              <span>群聊共识 / 项目纪要 / 决策记录</span>
+            </section>
+            <div className="group-memory-grid">
+              <article className="employee-description-panel">
+                <strong>群聊记忆</strong>
+                <p>这里展示团队公共讨论沉淀下来的共识，不混用某个员工的私人记忆。</p>
+              </article>
+              <article className="employee-description-panel">
+                <strong>近期共识</strong>
+                <p>未知。后续可接入群聊摘要，把任务结论、风险和决策写入团队级记忆。</p>
+              </article>
+            </div>
+          </section>
+        )}
+        {detailTab === 'chat' && (
+          <>
+            <ChatTimeline
+              agents={agents}
+              items={visibleItems}
+              selectedAgentId={selectedAgentId}
+              scrollToBottomKey={scrollToBottomKey}
+            />
+            <Composer
+              disabled={!conversation}
+              running={!groupSelected && activeAgentRunning}
+              draftKey={composerDraftKey(conversation?.id, selectedAgentId)}
+              workspacePath={workspacePath}
+              toolPermissionMode={toolPermissionMode}
+              pendingPermissions={pendingPermissions}
+              contextUsage={contextUsage}
+              onToolPermissionModeChange={onToolPermissionModeChange}
+              onApprovePermission={onApprovePermission}
+              onRejectPermission={onRejectPermission}
+              onCancel={onCancel}
+              onSubmit={onSubmit}
+            />
+          </>
+        )}
       </section>
     </div>
   );

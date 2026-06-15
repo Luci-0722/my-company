@@ -1348,7 +1348,7 @@ export function EmployeeManagementPanel({
                           <dd>{activeDirectoryTeam?.label || '团队'}</dd>
                         </div>
                         <div>
-                          <dt>频道 ID</dt>
+                          <dt>群ID</dt>
                           <dd>{activeDirectoryTeam?.teamId || activeDirectoryTeam?.key || '-'}</dd>
                         </div>
                       </dl>
