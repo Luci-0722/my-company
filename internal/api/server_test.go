@@ -2020,6 +2020,19 @@ func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *t
 	if !strings.Contains(response.Body.String(), `"gender":"female"`) {
 		t.Fatalf("response should include gender: %s", response.Body.String())
 	}
+	drained, err := server.store.DrainAgentInboxMessages(context.Background(), "conv-gender", "agent-gender", time.Now().UTC())
+	if err != nil {
+		t.Fatalf("drain gender inbox: %v", err)
+	}
+	if len(drained) != 1 {
+		t.Fatalf("gender change inbox = %#v", drained)
+	}
+	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeInjectOnly {
+		t.Fatalf("gender change inbox metadata = %#v", drained[0])
+	}
+	if !strings.Contains(drained[0].Content, "你的性别已经更改为“女”") {
+		t.Fatalf("gender change inbox content = %q", drained[0].Content)
+	}
 }
 
 func TestUpdateEmployeeAppearanceRejectsDifferentGenderAppearance(t *testing.T) {

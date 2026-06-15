@@ -392,6 +392,8 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	now := time.Now().UTC()
+	previousGender := domain.NormalizeEmployeeGender(employee.Gender)
+	genderChanged := false
 	if req.ModelName != nil {
 		employee.ModelName = strings.TrimSpace(*req.ModelName)
 	}
@@ -406,6 +408,7 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusBadRequest, fmt.Errorf("当前岗位没有可用的对应性别形象"))
 			return
 		}
+		genderChanged = previousGender != gender
 		employee.Gender = gender
 		if !employeeAppearanceAllowed(employee.Role, employee.AgentType, employee.Gender, employee.Appearance) {
 			employee.Appearance = options[0]
@@ -451,7 +454,36 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	if genderChanged && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+		if err := s.enqueueEmployeeGenderChangeMemory(r.Context(), employee, now); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func (s *Server) enqueueEmployeeGenderChangeMemory(ctx context.Context, employee domain.Employee, now time.Time) error {
+	label := domain.EmployeeGenderLabel(employee.Gender)
+	if label == "" {
+		return nil
+	}
+	return s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ConversationID: employee.ConversationID,
+		AgentID:        employee.ParticipantID,
+		EmployeeID:     employee.ID,
+		Role:           domain.RoleSystem,
+		Content:        fmt.Sprintf("<system message> 你的性别已经更改为“%s”。", label),
+		Source:         domain.AgentInboxSourceProfileChange,
+		Mode:           domain.AgentInboxModeInjectOnly,
+		AvailableAt:    now,
+		CreatedAt:      now,
+		Metadata: map[string]any{
+			"field":      "gender",
+			"employeeId": string(employee.ID),
+			"gender":     string(employee.Gender),
+		},
+	})
 }
 
 func normalizeEmployeeToolboxOverride(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {
