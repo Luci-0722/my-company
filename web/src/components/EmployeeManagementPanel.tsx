@@ -635,7 +635,7 @@ export function EmployeeManagementPanel({
       return;
     }
     const nextAppearance = appearanceDraft.trim();
-    if (!nextAppearance || nextAppearance === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex)) {
+    if (!nextAppearance || (nextAppearance === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex) && !employee.customAppearanceImage)) {
       setAppearanceDialogOpen(false);
       return;
     }
@@ -724,6 +724,35 @@ export function EmployeeManagementPanel({
       setAppearanceDialogOpen(false);
       setAppearanceSuccessEmployeeName(updated.name || updated.id);
     } catch (caught) {
+      setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
+      onEmployeeUpdated?.(employee);
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  async function deleteEmployeeCustomAppearance(employee: Employee) {
+    if (!customAppearanceDraft.trim() && !employee.customAppearanceImage) {
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setError('');
+    const optimisticEmployee = { ...employee, customAppearanceImage: '' };
+    setCustomAppearanceDraft('');
+    setCustomAppearanceSource('');
+    setCustomAppearanceFileName('');
+    setAppearanceSelectionKind('preset');
+    setEmployees((current) => current.map((item) => (item.id === employee.id ? { ...item, customAppearanceImage: '' } : item)));
+    onEmployeeUpdated?.(optimisticEmployee);
+    try {
+      const updated = await updateEmployeeCustomAppearanceImage(employee.id, '');
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+    } catch (caught) {
+      setCustomAppearanceDraft(employee.customAppearanceImage || '');
+      setCustomAppearanceFileName(employee.customAppearanceImage ? '当前自定义图片' : '');
+      setAppearanceSelectionKind(employee.customAppearanceImage ? 'custom' : 'preset');
       setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
       onEmployeeUpdated?.(employee);
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -1556,6 +1585,23 @@ export function EmployeeManagementPanel({
                                 <img alt="" aria-hidden="true" src={customAppearanceDraft} />
                               </span>
                               <strong>新增形象</strong>
+                              <span
+                                className="employee-appearance-delete"
+                                role="button"
+                                tabIndex={0}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void deleteEmployeeCustomAppearance(selectedEmployee);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  void deleteEmployeeCustomAppearance(selectedEmployee);
+                                }}
+                              >
+                                删除
+                              </span>
                             </button>
                           )}
                           {employeeAppearanceOptions(selectedEmployee).map((option) => {
@@ -1588,7 +1634,7 @@ export function EmployeeManagementPanel({
                             onClick={() => saveEmployeeAppearance(selectedEmployee)}
                             disabled={
                               busyEmployeeId === selectedEmployee.id
-                              || (appearanceSelectionKind === 'preset' && (!appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex)))
+                              || (appearanceSelectionKind === 'preset' && (!appearanceDraft || (appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex) && !selectedEmployee.customAppearanceImage)))
                               || (appearanceSelectionKind === 'custom' && (!customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage))
                             }
                           >

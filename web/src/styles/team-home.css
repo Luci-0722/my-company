@@ -1426,6 +1426,7 @@
 
 .employee-appearance-option {
   display: grid;
+  position: relative;
   gap: 7px;
   justify-items: center;
   border: 2px solid #caa96f;
@@ -1463,6 +1464,25 @@
   color: var(--pixel-ink);
   font-size: 12px;
   font-weight: 950;
+}
+
+.employee-appearance-delete {
+  min-height: 24px;
+  border: 2px solid #9d4d37;
+  border-radius: 4px;
+  background: #f2d0bd;
+  color: #713520;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 20px;
+  padding: 0 8px;
+}
+
+.employee-appearance-delete:hover,
+.employee-appearance-delete:focus-visible {
+  background: #e7ad91;
+  outline: 0;
 }
 
 .employee-appearance-dialog-actions {
