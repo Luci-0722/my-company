@@ -53,6 +53,11 @@ export async function loadTeamSettings(): Promise<TeamSettings> {
   return payload.settings;
 }
 
+export async function loadDefaultTeamSettings(): Promise<TeamSettings> {
+  const payload = await request<{ settings: TeamSettings }>('/api/settings/teams/defaults');
+  return payload.settings;
+}
+
 export async function saveTeamSettings(settings: TeamSettings): Promise<TeamSettings> {
   const payload = await request<{ settings: TeamSettings }>('/api/settings/teams', {
     method: 'PUT',

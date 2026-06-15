@@ -78,6 +78,25 @@ func TestAgentDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	}
 }
 
+func TestTeamDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/settings/teams/defaults", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, `"settings"`) || !strings.Contains(body, `"id":"dev"`) || !strings.Contains(body, `"name":"内置团队"`) {
+		t.Fatalf("defaults response missing bundled team: %s", body)
+	}
+	if !strings.Contains(body, `"leaderAgentType":"001"`) {
+		t.Fatalf("defaults response should include current bundled team members: %s", body)
+	}
+}
+
 func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
 	payload := messagePayload(domain.Message{
 		ID:               "msg-1",

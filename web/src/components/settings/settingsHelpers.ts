@@ -49,6 +49,21 @@ export function resetBuiltInAgentToDefault(agent: AgentConfig, defaults: AgentCo
   };
 }
 
+export function resetBuiltInTeamToDefault(team: TeamConfig, defaults: TeamConfig[]): TeamConfig | null {
+  if (!team.builtIn) {
+    return null;
+  }
+  const defaultKey = team.builtInKey || team.id;
+  const defaultTeam = defaults.find((item) => item.id === defaultKey || item.builtInKey === defaultKey);
+  if (!defaultTeam) {
+    return null;
+  }
+  return {
+    ...defaultTeam,
+    enabled: team.enabled,
+  };
+}
+
 export function normalizeTeamSettings(settings: TeamSettings): TeamSettings {
   return {
     ...settings,

@@ -57,6 +57,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/agents/defaults", s.handleDefaultAgentSettings)
 	mux.HandleFunc("PUT /api/settings/agents", s.handleSaveAgentSettings)
 	mux.HandleFunc("GET /api/settings/teams", s.handleTeamSettings)
+	mux.HandleFunc("GET /api/settings/teams/defaults", s.handleDefaultTeamSettings)
 	mux.HandleFunc("PUT /api/settings/teams", s.handleSaveTeamSettings)
 	mux.HandleFunc("GET /api/tools", s.handleToolOptions)
 	mux.HandleFunc("GET /api/employees", s.handleListEmployees)

@@ -245,6 +245,10 @@ func (s *Server) handleTeamSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Teams})
 }
 
+func (s *Server) handleDefaultTeamSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": domain.TeamSettings{Items: resources.BuiltInTeamConfigs()}})
+}
+
 func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) {
 	var req domain.TeamSettings
 	if err := readJSON(r, &req); err != nil {
