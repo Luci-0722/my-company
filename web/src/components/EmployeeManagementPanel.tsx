@@ -1227,14 +1227,6 @@ export function EmployeeManagementPanel({
                         <strong>{selectedEmployee.name || selectedEmployee.id}的能力配置</strong>
                         <span>{toolboxOverridden ? '使用员工单独配置' : `继承岗位默认能力：${selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.agentType}`}</span>
                       </div>
-                      <button
-                        className="team-employee-config-button"
-                        type="button"
-                        onClick={() => openCapabilityDialog('tools')}
-                        disabled={busyEmployeeId === selectedEmployee.id}
-                      >
-                        配置能力
-                      </button>
                     </section>
                     <section className="employee-capability-summary" aria-label="能力统计">
                       <article>
