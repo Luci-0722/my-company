@@ -2388,25 +2388,17 @@
 
 .team-chat-header {
   grid-area: chat-header;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   border-bottom: 3px solid var(--pixel-ink);
   background: #edd5ae;
   color: var(--pixel-ink);
-  padding: 0 14px;
+  padding: 0;
 }
 
-.team-chat-header strong {
-  font-size: 15px;
-  font-weight: 900;
-}
-
-.team-chat-header span {
-  color: #6d5d49;
-  font-size: 12px;
-  font-weight: 850;
+.team-chat-detail-tabs {
+  height: 100%;
+  border-bottom: 0;
+  background: transparent;
+  align-items: center;
 }
 
 .team-chat-main .timeline {

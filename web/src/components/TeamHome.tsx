@@ -324,9 +324,12 @@ function ChatTab({
         })}
       </aside>
       <section className="team-chat-main">
-        <header className="team-chat-header">
-          <strong>{groupSelected ? '团队群聊' : activeAgent ? `与 ${agentLabel(activeAgent)} 沟通` : '团队聊天'}</strong>
-          <span>{groupSelected ? `${agents.length} 位成员` : activeAgent ? agentMeta(activeAgent) : '未选择员工'}</span>
+        <header className="team-chat-header" aria-label="成员聊天页签">
+          <nav className="employee-detail-tabs team-chat-detail-tabs" aria-label="成员详情页签">
+            <button type="button">基本信息</button>
+            <button className="active" type="button">聊天</button>
+            <button type="button">能力配置</button>
+          </nav>
         </header>
         <ChatTimeline
           agents={agents}
