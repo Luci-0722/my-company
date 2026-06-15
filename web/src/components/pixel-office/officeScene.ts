@@ -1351,6 +1351,14 @@ function characterAssetFlipX(appearance: string, pose: CharacterPose) {
   return direction === 'e';
 }
 
+function characterQSpriteScaleMultiplier(appearance: string, pose: CharacterPose) {
+  const { basePose, direction } = parseDirectionalPose(pose);
+  if (appearance === 'style-02' && (basePose === 'walking' || basePose === 'walking-step') && (direction === 'e' || direction === 'w')) {
+    return 0.92;
+  }
+  return 1;
+}
+
 export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
   const basePose = parseDirectionalPose(pose).basePose;
@@ -1368,7 +1376,8 @@ export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, po
       : appearance.startsWith('chairman-')
         ? CHAIRMAN_CHARACTER_SCALE_MULTIPLIER
         : 1;
-  const scale = (usesQSprite ? 1 : CHARACTER_SPRITE_SCALE) * (target.height / metric.height) * appearanceScale;
+  const qSpriteScale = usesQSprite ? characterQSpriteScaleMultiplier(appearance, pose) : 1;
+  const scale = (usesQSprite ? 1 : CHARACTER_SPRITE_SCALE) * (target.height / metric.height) * appearanceScale * qSpriteScale;
   const originOffset = CHARACTER_SPRITE_ORIGIN_Y * (usesQSprite ? CHARACTER_Q_SPRITE_CANVAS_SIZE : CHARACTER_SPRITE_CANVAS_SIZE);
   const sceneFootY = CHARACTER_SPRITE_Y + (
     CHARACTER_VISUAL_TARGET.standing.bottom - CHARACTER_SPRITE_ORIGIN_Y * CHARACTER_SPRITE_CANVAS_SIZE

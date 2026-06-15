@@ -378,8 +378,8 @@ if (mismatchedWorkstationScales.length > 0) {
 
 const style02WalkSouthVisual = characterSpriteVisual(sleepySeatedDatum, 0, 'walking-s');
 const style02WalkWestVisual = characterSpriteVisual(sleepySeatedDatum, 0, 'walking-w');
-if (style02WalkWestVisual.width > style02WalkSouthVisual.width * 1.01) {
-  throw new Error(`style-02 侧面移动不应比正面明显更宽: west=${style02WalkWestVisual.width.toFixed(2)}, south=${style02WalkSouthVisual.width.toFixed(2)}`);
+if (style02WalkWestVisual.scale >= style02WalkSouthVisual.scale) {
+  throw new Error(`style-02 侧面移动应比正面略微缩小，避免显得偏宽偏胖: west=${style02WalkWestVisual.scale.toFixed(3)}, south=${style02WalkSouthVisual.scale.toFixed(3)}`);
 }
 
 const dazeSeatedDatum: AgentOfficeDatum = {
