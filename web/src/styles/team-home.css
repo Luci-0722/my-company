@@ -884,7 +884,9 @@
 .employee-basic-value-row {
   display: flex !important;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  width: 100%;
 }
 
 .employee-basic-value-row > span {
