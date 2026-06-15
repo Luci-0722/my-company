@@ -128,6 +128,14 @@ export async function updateEmployeeAppearance(employeeId: string, appearance: s
   return payload.employee;
 }
 
+export async function updateEmployeeGender(employeeId: string, gender: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ gender }),
+  });
+  return payload.employee;
+}
+
 export async function updateEmployeeToolbox(employeeId: string, toolboxOverride: AgentToolboxConfig | null): Promise<Employee> {
   const body = toolboxOverride
     ? { toolbox_override: toolboxOverride }

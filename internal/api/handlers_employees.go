@@ -52,6 +52,7 @@ func employeePayload(employee domain.Employee) map[string]any {
 		"role":            employee.Role,
 		"status":          employee.Status,
 		"appearance":      employee.Appearance,
+		"gender":          employee.Gender,
 		"modelName":       employee.ModelName,
 		"toolboxOverride": employee.ToolboxOverride,
 		"description":     employee.Description,
@@ -394,27 +395,49 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 	if req.ModelName != nil {
 		employee.ModelName = strings.TrimSpace(*req.ModelName)
 	}
-	if req.Appearance != nil {
-		appearance := strings.TrimSpace(*req.Appearance)
-		if !employeeAppearanceAllowed(employee.Role, employee.AgentType, appearance) {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("请选择可用的员工形象"))
+	if req.Gender != nil {
+		gender := domain.NormalizeEmployeeGender(*req.Gender)
+		if gender == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请选择有效的员工性别"))
 			return
 		}
+		options := domain.EmployeeAppearanceOptionsForGender(employee.Role, employee.AgentType, gender)
+		if len(options) == 0 {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("当前岗位没有可用的对应性别形象"))
+			return
+		}
+		employee.Gender = gender
+		if !employeeAppearanceAllowed(employee.Role, employee.AgentType, employee.Gender, employee.Appearance) {
+			employee.Appearance = options[0]
+		}
+	}
+	if req.Appearance != nil {
+		appearance := strings.TrimSpace(*req.Appearance)
+		gender := domain.NormalizeEmployeeGender(employee.Gender)
+		if gender == "" {
+			gender = domain.EmployeeGenderFromAppearance(appearance)
+		}
+		if !employeeAppearanceAllowed(employee.Role, employee.AgentType, gender, appearance) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请选择同性别的员工形象"))
+			return
+		}
+		employee.Gender = gender
 		employee.Appearance = appearance
-		if employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
-			if err := s.store.UpdateConversationParticipants(r.Context(), employee.ConversationID, func(conversation domain.Conversation) (domain.Conversation, error) {
-				for index := range conversation.Participants {
-					participant := &conversation.Participants[index]
-					if participant.ID == employee.ParticipantID || participant.EmployeeID == string(employee.ID) {
-						participant.Appearance = appearance
-					}
+	}
+	if (req.Appearance != nil || req.Gender != nil) && employee.ConversationID != "" && strings.TrimSpace(employee.ParticipantID) != "" {
+		if err := s.store.UpdateConversationParticipants(r.Context(), employee.ConversationID, func(conversation domain.Conversation) (domain.Conversation, error) {
+			for index := range conversation.Participants {
+				participant := &conversation.Participants[index]
+				if participant.ID == employee.ParticipantID || participant.EmployeeID == string(employee.ID) {
+					participant.Appearance = employee.Appearance
+					participant.Gender = employee.Gender
 				}
-				conversation.UpdatedAt = now
-				return conversation, nil
-			}); err != nil {
-				writeError(w, http.StatusInternalServerError, err)
-				return
 			}
+			conversation.UpdatedAt = now
+			return conversation, nil
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
 		}
 	}
 	if req.UseDefaultToolbox != nil && *req.UseDefaultToolbox {
@@ -459,43 +482,16 @@ func uniqueTrimmedStrings(values []string) []string {
 	return out
 }
 
-func employeeAppearanceAllowed(role domain.EmployeeRole, agentType string, appearance string) bool {
+func employeeAppearanceAllowed(role domain.EmployeeRole, agentType string, gender domain.EmployeeGender, appearance string) bool {
 	if appearance == "" {
 		return false
 	}
-	if role == domain.EmployeeRoleExecutiveAssistant || agentType == "executive_assistant" {
-		for _, option := range domain.ExecutiveAssistantAppearances {
-			if appearance == option {
-				return true
-			}
-		}
-		return false
-	}
-	if role == domain.EmployeeRoleChairman || agentType == "chairman" {
-		for _, option := range domain.ChairmanAppearances {
-			if appearance == option {
-				return true
-			}
-		}
-		return false
-	}
-	for _, option := range employeeOfficeAppearances {
+	for _, option := range domain.EmployeeAppearanceOptionsForGender(role, agentType, gender) {
 		if appearance == option {
 			return true
 		}
 	}
 	return false
-}
-
-var employeeOfficeAppearances = []string{
-	"style-01",
-	"style-02",
-	"style-03",
-	"style-04",
-	"style-05",
-	"style-06",
-	"style-07",
-	"style-08",
 }
 
 func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id domain.ID) {

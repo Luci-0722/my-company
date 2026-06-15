@@ -61,6 +61,7 @@ export type ConversationAgent = {
   description?: string;
   joinedAt: string;
   appearance?: string;
+  gender?: string;
   isLeader?: boolean;
 };
 
@@ -77,6 +78,7 @@ export type Employee = {
   role: string;
   status: string;
   appearance?: string;
+  gender?: string;
   modelName?: string;
   toolboxOverride?: AgentToolboxConfig | null;
   description?: string;

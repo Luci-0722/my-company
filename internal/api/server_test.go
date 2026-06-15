@@ -1941,6 +1941,116 @@ func TestUpdateEmployeeAppearanceUpdatesEmployeeAndParticipant(t *testing.T) {
 	}
 }
 
+func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-gender",
+		Title:    "性别测试团队",
+		ThreadID: "thread-gender",
+		Team: domain.ConversationTeam{
+			TemplateID:      "team",
+			Name:            "测试团队",
+			LeaderAgentType: "001",
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         "agent-gender",
+			EmployeeID: "emp-gender",
+			Type:       "001",
+			Name:       "测试员工",
+			Role:       domain.EmployeeRoleEmployee,
+			Gender:     domain.EmployeeGenderMale,
+			Appearance: "style-01",
+			JoinedAt:   now,
+		}},
+		WorkspacePath:   t.TempDir(),
+		ReasoningEffort: "medium",
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	if err := server.store.CreateEmployee(context.Background(), domain.Employee{
+		ID:             "emp-gender",
+		AgentType:      "001",
+		ParticipantID:  "agent-gender",
+		ConversationID: "conv-gender",
+		TeamID:         "team",
+		TeamName:       "测试团队",
+		Name:           "测试员工",
+		Title:          "工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		Gender:         domain.EmployeeGenderMale,
+		Appearance:     "style-01",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-gender", map[string]any{
+		"gender": "female",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch employee status = %d body=%s", response.Code, response.Body.String())
+	}
+
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-gender")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Gender != domain.EmployeeGenderFemale {
+		t.Fatalf("employee gender = %q, want female", reloaded.Gender)
+	}
+	if reloaded.Appearance != "style-02" {
+		t.Fatalf("employee appearance = %q, want first female appearance", reloaded.Appearance)
+	}
+	updatedConversation, err := server.store.GetConversation(context.Background(), "conv-gender")
+	if err != nil {
+		t.Fatalf("reload conversation: %v", err)
+	}
+	if updatedConversation.Participants[0].Gender != domain.EmployeeGenderFemale {
+		t.Fatalf("participant gender = %q, want female", updatedConversation.Participants[0].Gender)
+	}
+	if updatedConversation.Participants[0].Appearance != "style-02" {
+		t.Fatalf("participant appearance = %q, want style-02", updatedConversation.Participants[0].Appearance)
+	}
+	if !strings.Contains(response.Body.String(), `"gender":"female"`) {
+		t.Fatalf("response should include gender: %s", response.Body.String())
+	}
+}
+
+func TestUpdateEmployeeAppearanceRejectsDifferentGenderAppearance(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	if err := server.store.CreateEmployee(context.Background(), domain.Employee{
+		ID:         "emp-gender-appearance",
+		AgentType:  "001",
+		Name:       "测试员工",
+		Title:      "工程师",
+		Role:       domain.EmployeeRoleEmployee,
+		Status:     domain.EmployeeStatusActive,
+		Gender:     domain.EmployeeGenderFemale,
+		Appearance: "style-02",
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-gender-appearance", map[string]any{
+		"appearance": "style-01",
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("patch employee status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "请选择同性别的员工形象") {
+		t.Fatalf("response body = %s", response.Body.String())
+	}
+}
+
 func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	server := newTestServer()
 	now := time.Now().UTC()

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeModel, updateEmployeeToolbox } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeGender, updateEmployeeModel, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
@@ -8,10 +8,14 @@ import {
   employeeAppearanceSuccessTitle,
   employeeAppearanceUpdateButtonLabel,
   employeeBasicInfoItems,
+  employeeCanChangeGender,
+  employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeGenderChangeButtonLabel,
   employeeRoleLabel,
   employeeStatusLabel,
   employeeWithAppearance,
+  employeeWithGender,
 } from './EmployeeManagementPanel.helpers';
 import {
   employeeDirectoryProjectKey,
@@ -27,8 +31,12 @@ export {
   employeeAppearanceSuccessTitle,
   employeeAppearanceUpdateButtonLabel,
   employeeBasicInfoItems,
+  employeeCanChangeGender,
+  employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeGenderChangeButtonLabel,
   employeeWithAppearance,
+  employeeWithGender,
 } from './EmployeeManagementPanel.helpers';
 export {
   employeeDirectoryProjectKey,
@@ -553,6 +561,23 @@ export function EmployeeManagementPanel({
     } catch (caught) {
       setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
       onEmployeeUpdated?.(employee);
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  async function changeEmployeeGender(employee: Employee) {
+    const currentGender = employeeCurrentGender(employee) === 'female' ? 'female' : 'male';
+    const nextGender = currentGender === 'female' ? 'male' : 'female';
+    setBusyEmployeeId(employee.id);
+    setError('');
+    try {
+      const updated = await updateEmployeeGender(employee.id, nextGender);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+      setAppearanceDraft(selectedEmployeeCurrentAppearance(updated, selectedEmployeeDirectoryIndex));
+    } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusyEmployeeId('');
@@ -1116,6 +1141,15 @@ export function EmployeeManagementPanel({
                           disabled={busyEmployeeId === selectedEmployee.id}
                         >
                           {employeeAppearanceUpdateButtonLabel()}
+                        </button>
+                        <button
+                          className="team-employee-config-button employee-appearance-button"
+                          type="button"
+                          onClick={() => changeEmployeeGender(selectedEmployee)}
+                          disabled={busyEmployeeId === selectedEmployee.id || !employeeCanChangeGender(selectedEmployee)}
+                          title={employeeCanChangeGender(selectedEmployee) ? '变更员工性别' : '当前岗位没有对应性别形象'}
+                        >
+                          {employeeGenderChangeButtonLabel(employeeCurrentGender(selectedEmployee))}
                         </button>
                       </section>
                       <section className="employee-basic-profile" aria-label="员工基本信息">

@@ -92,12 +92,14 @@ func renderParticipantPrompt(conversation domain.Conversation, participant domai
 	employeeID := strings.TrimSpace(participant.EmployeeID)
 	title := ""
 	role := ""
+	gender := ""
 	if employee != nil {
 		employeeID = strings.TrimSpace(string(employee.ID))
 		title = strings.TrimSpace(employee.Title)
 		role = strings.TrimSpace(string(employee.Role))
+		gender = domain.EmployeeGenderLabel(employee.Gender)
 	}
-	if name == "" && id == "" && agentType == "" && description == "" && teamID == "" && teamName == "" && employeeID == "" && title == "" && role == "" {
+	if name == "" && id == "" && agentType == "" && description == "" && teamID == "" && teamName == "" && employeeID == "" && title == "" && role == "" && gender == "" {
 		return ""
 	}
 	lines := []string{
@@ -118,6 +120,9 @@ func renderParticipantPrompt(conversation domain.Conversation, participant domai
 	}
 	if title != "" {
 		lines = append(lines, fmt.Sprintf("- 岗位：%s", title))
+	}
+	if gender != "" {
+		lines = append(lines, fmt.Sprintf("- 性别：%s", gender))
 	}
 	if role != "" {
 		lines = append(lines, fmt.Sprintf("- 权限角色：%s", role))

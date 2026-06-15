@@ -1,18 +1,22 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeWithAppearance } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 
-const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', appearance: 'style-02' });
+const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'female', appearance: 'style-02' });
 
 if (employeeAppearanceUpdateButtonLabel() !== '整容') {
   throw new Error('员工基本信息中的更换形象按钮应显示为“整容”');
 }
 
-if (normalOptions.length !== 8) {
-  throw new Error('普通员工整容弹窗应提供 8 个员工形象');
+if (employeeGenderChangeButtonLabel('female') !== '变性为男') {
+  throw new Error('女性员工基本信息中的变性按钮应显示为“变性为男”');
 }
 
-if (normalOptions[0]?.value !== 'style-01' || normalOptions[7]?.value !== 'style-08') {
-  throw new Error('普通员工整容弹窗应按 style-01 到 style-08 提供形象');
+if (normalOptions.length !== 3) {
+  throw new Error('女性普通员工整容弹窗应只提供 3 个女性员工形象');
+}
+
+if (normalOptions.map((option) => option.value).join(',') !== 'style-02,style-03,style-07') {
+  throw new Error('女性普通员工整容弹窗应按性别只列出女性形象');
 }
 
 if (!normalOptions.some((option) => option.value === 'style-02' && option.selected)) {
@@ -23,7 +27,13 @@ if (!normalOptions.every((option) => option.previewSrc.endsWith('-standing.png')
   throw new Error('员工整容预览应使用精致 standing 工卡照，不能引用已删除的旧 walking 动作图');
 }
 
-const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', appearance: 'assistant-03' });
+const maleOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'male', appearance: 'style-04' });
+
+if (maleOptions.map((option) => option.value).join(',') !== 'style-01,style-04,style-05,style-06,style-08') {
+  throw new Error('男性普通员工整容弹窗应按性别只列出男性形象');
+}
+
+const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', gender: 'female', appearance: 'assistant-03' });
 
 if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-01' || assistantOptions[3]?.value !== 'assistant-04') {
   throw new Error('董事长助理整容弹窗应只提供助理独立形象');
@@ -45,15 +55,20 @@ const basicItems = employeeBasicInfoItems({
   title: '通用工程师',
   role: 'employee',
   status: 'active',
+  gender: 'female',
   createdAt: '',
   updatedAt: '',
 });
 
-if (basicItems.map((item) => item.label).join(',') !== '工号,岗位,Role,团队,状态') {
-  throw new Error('基本信息区应集中展示工号、岗位、Role、团队和状态');
+if (basicItems.map((item) => item.label).join(',') !== '工号,性别,岗位,Role,团队,状态') {
+  throw new Error('基本信息区应集中展示工号、性别、岗位、Role、团队和状态');
 }
 
-if (basicItems[3]?.value !== '开发团队' || basicItems[3]?.subValue !== 'T0002') {
+if (basicItems[1]?.value !== '女') {
+  throw new Error('基本信息区应展示员工性别');
+}
+
+if (basicItems[4]?.value !== '开发团队' || basicItems[4]?.subValue !== 'T0002') {
   throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
 }
 
@@ -69,6 +84,7 @@ const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
   title: '董事长助理',
   role: 'executive_assistant',
   status: 'active',
+  gender: 'female',
   appearance: 'assistant-01',
   createdAt: '',
   updatedAt: '',
@@ -90,6 +106,7 @@ const updatedAppearanceEmployee = employeeWithAppearance({
   title: '通用工程师',
   role: 'employee',
   status: 'active',
+  gender: 'female',
   appearance: 'style-02',
   createdAt: '',
   updatedAt: '',
@@ -97,6 +114,12 @@ const updatedAppearanceEmployee = employeeWithAppearance({
 
 if (updatedAppearanceEmployee.appearance !== 'style-06') {
   throw new Error('保存整容后应立即更新本地员工形象，不能等刷新页面');
+}
+
+const updatedGenderEmployee = employeeWithGender(updatedAppearanceEmployee, 'male', 'style-01');
+
+if (updatedGenderEmployee.gender !== 'male' || updatedGenderEmployee.appearance !== 'style-01') {
+  throw new Error('保存变性后应立即更新本地员工性别和对应默认形象');
 }
 
 if (employeeAppearanceSuccessTitle() !== '整容成功啦！') {

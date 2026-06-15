@@ -854,6 +854,7 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	participants[0].Title = assistant.Title
 	participants[0].Description = assistant.Title
 	participants[0].Appearance = domain.NormalizeExecutiveAssistantAppearance(assistant.Appearance)
+	participants[0].Gender = domain.EmployeeGenderFromAppearance(participants[0].Appearance)
 	participants[0].JoinedAt = now
 	conversation := domain.Conversation{
 		ID:            domain.NewID("conv"),

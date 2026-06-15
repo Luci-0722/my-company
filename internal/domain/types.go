@@ -135,11 +135,23 @@ type ConversationAgent struct {
 	Description string `json:"description,omitempty"`
 	// Appearance 是该实例在像素办公室里使用的形象。
 	Appearance string `json:"appearance,omitempty"`
+	// Gender 是该实例绑定员工的性别快照。
+	Gender EmployeeGender `json:"gender,omitempty"`
 	// IsLeader 标记该实例是否是团队 leader，用于管理通道权限判断。
 	IsLeader bool `json:"isLeader,omitempty"`
 	// JoinedAt 记录该 Agent 加入会话的时间。
 	JoinedAt time.Time `json:"joinedAt"`
 }
+
+// EmployeeGender 表示员工性别，用于提示词身份和形象分类。
+type EmployeeGender string
+
+const (
+	// EmployeeGenderMale 表示男性员工。
+	EmployeeGenderMale EmployeeGender = "male"
+	// EmployeeGenderFemale 表示女性员工。
+	EmployeeGenderFemale EmployeeGender = "female"
+)
 
 // EmployeeRole 表示员工在公司消息网络里的权限身份。
 type EmployeeRole string
@@ -191,6 +203,8 @@ type Employee struct {
 	Status EmployeeStatus `json:"status"`
 	// Appearance 是员工像素办公室形象。
 	Appearance string `json:"appearance,omitempty"`
+	// Gender 是员工性别，会写入运行时系统提示词。
+	Gender EmployeeGender `json:"gender,omitempty"`
 	// ModelName 是该员工运行时优先使用的模型，空值表示使用岗位或全局默认模型。
 	ModelName string `json:"modelName,omitempty"`
 	// ToolboxOverride 是该员工运行时能力覆盖；空值表示继承岗位工具箱。

@@ -1,5 +1,5 @@
 import type { Employee } from '../types/events';
-import { AGENT_APPEARANCES, ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, agentOfficeAppearance } from '../utils/officeAppearance';
+import { agentOfficeAppearance, employeeAppearanceValuesForGender, genderFromAppearance } from '../utils/officeAppearance';
 import { officeCharacterStandingPath } from '../utils/officeSpritePaths';
 
 export function employeeRoleLabel(role: string) {
@@ -21,9 +21,20 @@ export function employeeStatusLabel(status: string) {
   return status === 'active' ? '在职' : status || '-';
 }
 
+export function employeeGenderLabel(gender: string | undefined) {
+  if (gender === 'male') return '男';
+  if (gender === 'female') return '女';
+  return '-';
+}
+
+export function employeeCurrentGender(employee: Pick<Employee, 'gender' | 'appearance'>) {
+  return employee.gender || genderFromAppearance(employee.appearance);
+}
+
 export function employeeBasicInfoItems(employee: Employee) {
   return [
     { label: '工号', value: employee.id },
+    { label: '性别', value: employeeGenderLabel(employeeCurrentGender(employee)) },
     { label: '岗位', value: employee.title || employee.agentType || '-' },
     { label: 'Role', value: employeeRoleLabel(employee.role) },
     { label: '团队', value: employee.teamName || '-', subValue: employee.teamId || '-' },
@@ -41,12 +52,14 @@ export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
     description: employee.description,
     joinedAt: employee.createdAt,
     appearance: employee.appearance,
+    gender: employee.gender,
   }, index);
   return officeCharacterStandingPath(appearance);
 }
 
 type AppearanceOptionEmployee = Pick<Employee, 'role' | 'agentType'> & {
   appearance?: string;
+  gender?: string;
 };
 
 export function employeeAppearanceUpdateButtonLabel() {
@@ -61,6 +74,16 @@ export function employeeAppearanceSuccessConfirmLabel() {
   return '知道了';
 }
 
+export function employeeGenderChangeButtonLabel(gender: string | undefined) {
+  return gender === 'female' ? '变性为男' : '变性为女';
+}
+
+export function employeeCanChangeGender(employee: AppearanceOptionEmployee) {
+  const currentGender = employee.gender || genderFromAppearance(employee.appearance) || 'male';
+  const nextGender = currentGender === 'female' ? 'male' : 'female';
+  return employeeAppearanceValuesForGender(employee.role, employee.agentType, nextGender).length > 0;
+}
+
 export function employeeWithAppearance(employee: Employee, appearance: string): Employee {
   return {
     ...employee,
@@ -68,13 +91,18 @@ export function employeeWithAppearance(employee: Employee, appearance: string): 
   };
 }
 
+export function employeeWithGender(employee: Employee, gender: string, appearance: string): Employee {
+  return {
+    ...employee,
+    gender,
+    appearance,
+  };
+}
+
 export function employeeAppearanceOptions(employee: AppearanceOptionEmployee) {
   const current = employee.appearance?.trim() || '';
-  const values = employee.role === 'executive_assistant' || employee.agentType === 'executive_assistant'
-    ? ASSISTANT_APPEARANCES
-    : employee.role === 'chairman' || employee.agentType === 'chairman'
-      ? CHAIRMAN_APPEARANCES
-      : AGENT_APPEARANCES;
+  const gender = employee.gender || genderFromAppearance(current);
+  const values = employeeAppearanceValuesForGender(employee.role, employee.agentType, gender);
   return values.map((value, index) => ({
     value,
     label: `形象 ${index + 1}`,

@@ -108,13 +108,15 @@ func (m Manager) InitialParticipants(ctx context.Context, team domain.Conversati
 
 // NewParticipant 从 Agent 类型配置招聘一个新的会话参与者。
 func NewParticipant(config domain.AgentConfig, existing []domain.ConversationAgent, now time.Time) domain.ConversationAgent {
+	appearance := randomOfficeAppearance()
 	return domain.ConversationAgent{
 		ID:          shortParticipantID(config.ID),
 		Type:        config.ID,
 		Name:        uniqueParticipantName(existing),
 		Title:       config.Name,
 		Description: config.Description,
-		Appearance:  randomOfficeAppearance(),
+		Appearance:  appearance,
+		Gender:      domain.EmployeeGenderFromAppearance(appearance),
 		JoinedAt:    now,
 	}
 }

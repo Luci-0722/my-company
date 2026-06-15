@@ -53,10 +53,18 @@ func NewEmployee(conversation domain.Conversation, participant domain.Conversati
 		Role:           role,
 		Status:         domain.EmployeeStatusActive,
 		Appearance:     participant.Appearance,
+		Gender:         employeeGender(participant),
 		Description:    participant.Description,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+}
+
+func employeeGender(participant domain.ConversationAgent) domain.EmployeeGender {
+	if gender := domain.NormalizeEmployeeGender(participant.Gender); gender != "" {
+		return gender
+	}
+	return domain.EmployeeGenderFromAppearance(participant.Appearance)
 }
 
 // AssignEmployeeID 为员工档案分配公司内短工号。

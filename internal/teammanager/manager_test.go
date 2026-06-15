@@ -61,6 +61,9 @@ func TestInitialParticipantsAssignsRandomOfficeAppearance(t *testing.T) {
 	if !containsOfficeAppearance(participants[0].Appearance) {
 		t.Fatalf("参与者没有随机分配有效员工形象: %#v", participants[0])
 	}
+	if participants[0].Gender != domain.EmployeeGenderFromAppearance(participants[0].Appearance) {
+		t.Fatalf("参与者性别没有按形象写入: %#v", participants[0])
+	}
 }
 
 func containsOfficeAppearance(value string) bool {

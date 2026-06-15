@@ -56,7 +56,89 @@ const (
 var (
 	ExecutiveAssistantAppearances = []string{"assistant-01", "assistant-02", "assistant-03", "assistant-04"}
 	ChairmanAppearances           = []string{"chairman-01", "chairman-02", "chairman-03"}
+	EmployeeMaleAppearances       = []string{"style-01", "style-04", "style-05", "style-06", "style-08"}
+	EmployeeFemaleAppearances     = []string{"style-02", "style-03", "style-07"}
+	ChairmanMaleAppearances       = []string{"chairman-01", "chairman-03"}
+	ChairmanFemaleAppearances     = []string{"chairman-02"}
 )
+
+func NormalizeEmployeeGender(value EmployeeGender) EmployeeGender {
+	switch EmployeeGender(strings.TrimSpace(string(value))) {
+	case EmployeeGenderMale:
+		return EmployeeGenderMale
+	case EmployeeGenderFemale:
+		return EmployeeGenderFemale
+	default:
+		return ""
+	}
+}
+
+func EmployeeGenderLabel(gender EmployeeGender) string {
+	switch NormalizeEmployeeGender(gender) {
+	case EmployeeGenderMale:
+		return "男"
+	case EmployeeGenderFemale:
+		return "女"
+	default:
+		return ""
+	}
+}
+
+func EmployeeGenderFromAppearance(appearance string) EmployeeGender {
+	appearance = strings.TrimSpace(appearance)
+	for _, option := range EmployeeMaleAppearances {
+		if appearance == option {
+			return EmployeeGenderMale
+		}
+	}
+	for _, option := range EmployeeFemaleAppearances {
+		if appearance == option {
+			return EmployeeGenderFemale
+		}
+	}
+	for _, option := range ExecutiveAssistantAppearances {
+		if appearance == option {
+			return EmployeeGenderFemale
+		}
+	}
+	for _, option := range ChairmanMaleAppearances {
+		if appearance == option {
+			return EmployeeGenderMale
+		}
+	}
+	for _, option := range ChairmanFemaleAppearances {
+		if appearance == option {
+			return EmployeeGenderFemale
+		}
+	}
+	return ""
+}
+
+func EmployeeAppearanceOptionsForGender(role EmployeeRole, agentType string, gender EmployeeGender) []string {
+	gender = NormalizeEmployeeGender(gender)
+	if role == EmployeeRoleExecutiveAssistant || agentType == "executive_assistant" {
+		if gender == EmployeeGenderFemale {
+			return ExecutiveAssistantAppearances
+		}
+		return nil
+	}
+	if role == EmployeeRoleChairman || agentType == "chairman" {
+		if gender == EmployeeGenderFemale {
+			return ChairmanFemaleAppearances
+		}
+		if gender == EmployeeGenderMale {
+			return ChairmanMaleAppearances
+		}
+		return nil
+	}
+	if gender == EmployeeGenderFemale {
+		return EmployeeFemaleAppearances
+	}
+	if gender == EmployeeGenderMale {
+		return EmployeeMaleAppearances
+	}
+	return nil
+}
 
 func NormalizeExecutiveAssistantAppearance(value string) string {
 	value = strings.TrimSpace(value)

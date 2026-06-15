@@ -48,6 +48,7 @@ type compatFetchModelsRequest struct {
 type updateEmployeeModelRequest struct {
 	ModelName         *string                    `json:"model_name"`
 	Appearance        *string                    `json:"appearance"`
+	Gender            *domain.EmployeeGender     `json:"gender"`
 	ToolboxOverride   *domain.AgentToolboxConfig `json:"toolbox_override"`
 	UseDefaultToolbox *bool                      `json:"use_default_toolbox"`
 }
