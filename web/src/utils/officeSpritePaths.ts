@@ -1,4 +1,4 @@
-export const OFFICE_SPRITE_ASSET_VERSION = '20260614-office-sprite-folders';
+export const OFFICE_SPRITE_ASSET_VERSION = '20260615-style02-clothes';
 
 export function versionedOfficeSpritePath(path: string) {
   return `${path}?v=${OFFICE_SPRITE_ASSET_VERSION}`;
