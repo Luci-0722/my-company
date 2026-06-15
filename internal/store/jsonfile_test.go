@@ -116,6 +116,71 @@ func TestJSONFileStoreReplaceMessagesFrom(t *testing.T) {
 	}
 }
 
+func TestJSONFileStorePersistsAndDrainsAgentInbox(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	stateRoot := filepath.Join(dir, "workspaces")
+	configPath := filepath.Join(dir, "config.yaml")
+	store, err := NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatalf("NewJSONFileStoreWithConfig() error = %v", err)
+	}
+	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-inbox", Title: "inbox 测试", WorkspacePath: dir, CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	first := domain.AgentInboxMessage{
+		ID:             "inbox-1",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-1",
+		EmployeeID:     "0001",
+		Role:           domain.RoleUser,
+		Content:        "第一条",
+		Source:         domain.AgentInboxSourceEmployeeMessage,
+		Mode:           domain.AgentInboxModeTrigger,
+		AvailableAt:    now.Add(-time.Minute),
+		CreatedAt:      now.Add(-2 * time.Minute),
+		Metadata:       map[string]any{"scope": "team"},
+	}
+	second := first
+	second.ID = "inbox-2"
+	second.Content = "第二条"
+	second.CreatedAt = now.Add(-time.Minute)
+	if err := store.EnqueueAgentInboxMessage(ctx, second); err != nil {
+		t.Fatalf("EnqueueAgentInboxMessage(second) error = %v", err)
+	}
+	if err := store.EnqueueAgentInboxMessage(ctx, first); err != nil {
+		t.Fatalf("EnqueueAgentInboxMessage(first) error = %v", err)
+	}
+
+	reloaded, err := NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatalf("reload store error = %v", err)
+	}
+	drained, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
+	if err != nil {
+		t.Fatalf("DrainAgentInboxMessages() error = %v", err)
+	}
+	if len(drained) != 2 || drained[0].ID != "inbox-1" || drained[1].ID != "inbox-2" {
+		t.Fatalf("drained = %#v", drained)
+	}
+	if got := drained[0].Metadata["scope"]; got != "team" {
+		t.Fatalf("metadata scope = %#v", got)
+	}
+	again, err := NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatalf("reload after drain error = %v", err)
+	}
+	remaining, err := again.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
+	if err != nil {
+		t.Fatalf("DrainAgentInboxMessages(again) error = %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("inbox should be deleted after drain, got %#v", remaining)
+	}
+}
+
 func TestJSONFileStorePreservesConfiguredBuiltinAgents(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

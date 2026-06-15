@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -316,15 +315,7 @@ func (s *MemoryStore) EnqueueAgentInboxMessage(ctx context.Context, message doma
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if message.ID == "" {
-		message.ID = domain.NewID("inbox")
-	}
-	if message.CreatedAt.IsZero() {
-		message.CreatedAt = time.Now().UTC()
-	}
-	if message.AvailableAt.IsZero() {
-		message.AvailableAt = message.CreatedAt
-	}
+	message = normalizeAgentInboxMessage(message)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.agentInbox[message.ID]; ok {
@@ -349,12 +340,7 @@ func (s *MemoryStore) DrainAgentInboxMessages(ctx context.Context, conversationI
 		messages = append(messages, message)
 		delete(s.agentInbox, id)
 	}
-	sort.SliceStable(messages, func(i, j int) bool {
-		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
-			return messages[i].ID < messages[j].ID
-		}
-		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
-	})
+	sortAgentInboxMessages(messages)
 	return messages, nil
 }
 

@@ -182,7 +182,7 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			TemplateID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
@@ -245,6 +245,88 @@ func TestSQLiteStorePersistsConversationState(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].ID != event.ID || events[0].ConversationID != conversation.ID {
 		t.Fatalf("events = %#v", events)
+	}
+}
+
+func TestSQLiteStorePersistsAndDrainsAgentInbox(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{
+		ID:            "conv-inbox",
+		Title:         "inbox 测试",
+		ThreadID:      "thread-inbox",
+		WorkspacePath: dir,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if err := store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatalf("CreateConversation() error = %v", err)
+	}
+	ready := domain.AgentInboxMessage{
+		ID:             "ready",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-1",
+		EmployeeID:     "0001",
+		Role:           domain.RoleUser,
+		Content:        "立即可用",
+		Source:         domain.AgentInboxSourceCompanyMessage,
+		Mode:           domain.AgentInboxModeTrigger,
+		AvailableAt:    now,
+		CreatedAt:      now.Add(-time.Minute),
+		Metadata:       map[string]any{"scope": "company"},
+	}
+	future := ready
+	future.ID = "future"
+	future.Content = "未来可用"
+	future.AvailableAt = now.Add(time.Hour)
+	future.CreatedAt = now
+	other := ready
+	other.ID = "other"
+	other.AgentID = "agent-2"
+	other.Content = "其他员工"
+	for _, message := range []domain.AgentInboxMessage{future, other, ready} {
+		if err := store.EnqueueAgentInboxMessage(ctx, message); err != nil {
+			t.Fatalf("EnqueueAgentInboxMessage(%s) error = %v", message.ID, err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	reloaded, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reloaded.Close()
+	drained, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
+	if err != nil {
+		t.Fatalf("DrainAgentInboxMessages() error = %v", err)
+	}
+	if len(drained) != 1 || drained[0].ID != "ready" {
+		t.Fatalf("drained = %#v, want only ready", drained)
+	}
+	if got := drained[0].Metadata["scope"]; got != "company" {
+		t.Fatalf("metadata scope = %#v", got)
+	}
+	again, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
+	if err != nil {
+		t.Fatalf("DrainAgentInboxMessages(again) error = %v", err)
+	}
+	if len(again) != 0 {
+		t.Fatalf("ready message should be deleted, got %#v", again)
+	}
+	later, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now.Add(2*time.Hour))
+	if err != nil {
+		t.Fatalf("DrainAgentInboxMessages(later) error = %v", err)
+	}
+	if len(later) != 1 || later[0].ID != "future" {
+		t.Fatalf("later = %#v, want future", later)
 	}
 }
 
@@ -410,7 +492,7 @@ func TestSQLiteStoreUpdateConversationParticipants(t *testing.T) {
 		Title:    "内置团队",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			TemplateID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "verification"}},

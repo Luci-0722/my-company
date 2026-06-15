@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ const (
 	employeesFile    = "employees.json"
 	noticesFile      = "message_notices.json"
 	messagesFile     = "messages.json"
+	agentInboxFile   = "agent_inbox.json"
 	runsFile         = "runs.json"
 	eventsFile       = "events.json"
 	selfReviewFile   = "self-review.md"
@@ -43,6 +45,7 @@ type jsonState struct {
 	MessageNotices map[domain.ID]domain.MessageNotice
 	Conversations  map[domain.ID]domain.Conversation
 	Messages       map[domain.ID][]domain.Message
+	AgentInbox     map[domain.ID]domain.AgentInboxMessage
 	Runs           map[domain.ID]domain.Run
 	Events         map[domain.ID][]domain.Event
 }
@@ -224,6 +227,11 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 	}
 	delete(s.state.Conversations, id)
 	delete(s.state.Messages, id)
+	for inboxID, message := range s.state.AgentInbox {
+		if message.ConversationID == id {
+			delete(s.state.AgentInbox, inboxID)
+		}
+	}
 	for runID, run := range s.state.Runs {
 		if run.ConversationID == id {
 			delete(s.state.Runs, runID)
@@ -292,6 +300,49 @@ func (s *JSONFileStore) ListMessages(ctx context.Context, conversationID domain.
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]domain.Message(nil), s.state.Messages[conversationID]...), nil
+}
+
+// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
+func (s *JSONFileStore) EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	message = normalizeAgentInboxMessage(message)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[message.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	if _, ok := s.state.AgentInbox[message.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.AgentInbox[message.ID] = message
+	return s.saveConversationLocked(message.ConversationID)
+}
+
+// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
+func (s *JSONFileStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[conversationID]; !ok {
+		return nil, ErrNotFound
+	}
+	messages := make([]domain.AgentInboxMessage, 0)
+	for id, message := range s.state.AgentInbox {
+		if message.ConversationID != conversationID || message.AgentID != agentID || message.AvailableAt.After(now) {
+			continue
+		}
+		messages = append(messages, message)
+		delete(s.state.AgentInbox, id)
+	}
+	if len(messages) == 0 {
+		return nil, nil
+	}
+	sortAgentInboxMessages(messages)
+	return messages, s.saveConversationLocked(conversationID)
 }
 
 // CreateRun 持久化一个新 run。
@@ -626,6 +677,16 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 	}
 	s.state.Messages[conversation.ID] = messages
 
+	var inboxMessages []domain.AgentInboxMessage
+	if err := readOptionalJSON(filepath.Join(dir, agentInboxFile), &inboxMessages); err != nil {
+		return err
+	}
+	for _, message := range inboxMessages {
+		if message.ID != "" {
+			s.state.AgentInbox[message.ID] = message
+		}
+	}
+
 	var runs []domain.Run
 	if err := readOptionalJSON(filepath.Join(dir, runsFile), &runs); err != nil {
 		return err
@@ -689,6 +750,16 @@ func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
 		return err
 	}
 	if err := writeJSON(filepath.Join(dir, messagesFile), s.state.Messages[conversationID]); err != nil {
+		return err
+	}
+	inboxMessages := make([]domain.AgentInboxMessage, 0)
+	for _, message := range s.state.AgentInbox {
+		if message.ConversationID == conversationID {
+			inboxMessages = append(inboxMessages, message)
+		}
+	}
+	sortAgentInboxMessages(inboxMessages)
+	if err := writeJSON(filepath.Join(dir, agentInboxFile), inboxMessages); err != nil {
 		return err
 	}
 	runs := make([]domain.Run, 0)
@@ -790,9 +861,32 @@ func newJSONState() jsonState {
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
 		Conversations:  make(map[domain.ID]domain.Conversation),
 		Messages:       make(map[domain.ID][]domain.Message),
+		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),
 		Runs:           make(map[domain.ID]domain.Run),
 		Events:         make(map[domain.ID][]domain.Event),
 	}
+}
+
+func normalizeAgentInboxMessage(message domain.AgentInboxMessage) domain.AgentInboxMessage {
+	if message.ID == "" {
+		message.ID = domain.NewID("inbox")
+	}
+	if message.CreatedAt.IsZero() {
+		message.CreatedAt = time.Now().UTC()
+	}
+	if message.AvailableAt.IsZero() {
+		message.AvailableAt = message.CreatedAt
+	}
+	return message
+}
+
+func sortAgentInboxMessages(messages []domain.AgentInboxMessage) {
+	sort.SliceStable(messages, func(i, j int) bool {
+		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
+			return messages[i].ID < messages[j].ID
+		}
+		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
+	})
 }
 
 func normalizeSettings(settings domain.Settings) domain.Settings {

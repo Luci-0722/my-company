@@ -138,6 +138,18 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS agent_inbox_messages (
+			id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			employee_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			source TEXT NOT NULL,
+			mode TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			available_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS raw_memory_messages (
 			id TEXT PRIMARY KEY,
 			conversation_id TEXT NOT NULL,
@@ -188,6 +200,7 @@ func (s *SQLiteStore) init() error {
 			PRIMARY KEY (conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_conversation_created ON raw_memory_messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_agent_created ON raw_memory_messages(agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
@@ -389,6 +402,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
@@ -500,6 +516,76 @@ func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID
 		messages = append(messages, message)
 	}
 	return messages, rows.Err()
+}
+
+// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
+func (s *SQLiteStore) EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	message = normalizeAgentInboxMessage(message)
+	if _, err := s.GetConversation(ctx, message.ConversationID); err != nil {
+		return err
+	}
+	value, err := marshalJSON(message)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_inbox_messages(id, conversation_id, agent_id, employee_id, role, source, mode, value_json, available_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.AgentID, message.EmployeeID, message.Role, message.Source, message.Mode, value, timeString(message.AvailableAt), timeString(message.CreatedAt))
+	return err
+}
+
+// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
+func (s *SQLiteStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return nil, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id, value_json FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND available_at <= ? ORDER BY created_at, id`, conversationID, agentID, timeString(now))
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]domain.AgentInboxMessage, 0)
+	ids := make([]domain.ID, 0)
+	for rows.Next() {
+		var id domain.ID
+		var value string
+		if err := rows.Scan(&id, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		var message domain.AgentInboxMessage
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		messages = append(messages, message)
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // ListRawMemoryMessages 返回 SQLite 中不可覆盖的原始消息归档。
