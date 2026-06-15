@@ -1094,8 +1094,8 @@ export function EmployeeManagementPanel({
               <>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
-                  <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
+                  <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
                   <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
                 </nav>
                 {activeTab === 'basic' && (
