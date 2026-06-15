@@ -536,6 +536,25 @@ func (s *SQLiteStore) EnqueueAgentInboxMessage(ctx context.Context, message doma
 	return err
 }
 
+// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
+func (s *SQLiteStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return false, err
+	}
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND available_at <= ? ORDER BY created_at, id LIMIT 1`, conversationID, agentID, timeString(now)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
 func (s *SQLiteStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
 	if err := ctx.Err(); err != nil {

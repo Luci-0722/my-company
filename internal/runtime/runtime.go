@@ -250,6 +250,12 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if err := r.startRun(durableContext(ctx), state); err != nil {
 		return state.Run, err
 	}
+	if input.UserMessageID == "" {
+		if _, err := r.drainInboxMessages(ctx, state); err != nil {
+			messages = state.Messages
+			return state.Run, r.failRun(ctx, state, err)
+		}
+	}
 
 	for state.Iteration = 0; limits.MaxIterations <= 0 || state.Iteration < limits.MaxIterations; state.Iteration++ {
 		turn, err := r.runModelTurn(ctx, state)
@@ -790,7 +796,10 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 	if r.Inbox == nil {
 		return 0, nil
 	}
-	messages := r.Inbox.Drain(state.Conversation.ID, state.AgentConfig.ID)
+	messages, err := r.Inbox.Drain(ctx, state.Conversation.ID, state.AgentConfig.ID)
+	if err != nil {
+		return 0, err
+	}
 	for _, message := range messages {
 		if err := r.Store.AddMessage(ctx, message); err != nil {
 			return 0, err

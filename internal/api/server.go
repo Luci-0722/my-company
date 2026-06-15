@@ -23,7 +23,7 @@ type Server struct {
 	events       *events.MemoryBus
 	permissions  *permissions.InteractiveService
 	runtime      *runtime.Runtime
-	inbox        *runtime.MemoryAgentInbox
+	inbox        runtime.AgentInbox
 	gateway      *gateway.Service
 	notices      notices.Service
 	staticFiles  fs.FS
@@ -36,7 +36,7 @@ type Server struct {
 
 // NewServer 创建 HTTP API server。
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
-	inbox := newAgentInbox(rt)
+	inbox := newAgentInbox(store, rt)
 	noticeService := notices.Service{Store: store}
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt, Notices: noticeService}
 	server := &Server{
@@ -67,8 +67,8 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	return server
 }
 
-func newAgentInbox(rt *runtime.Runtime) *runtime.MemoryAgentInbox {
-	inbox := runtime.NewMemoryAgentInbox()
+func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
+	inbox := runtime.NewStoreAgentInbox(store)
 	if rt != nil {
 		rt.Inbox = inbox
 	}

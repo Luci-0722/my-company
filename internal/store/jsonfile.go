@@ -320,6 +320,24 @@ func (s *JSONFileStore) EnqueueAgentInboxMessage(ctx context.Context, message do
 	return s.saveConversationLocked(message.ConversationID)
 }
 
+// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
+func (s *JSONFileStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, ok := s.state.Conversations[conversationID]; !ok {
+		return false, ErrNotFound
+	}
+	for _, message := range s.state.AgentInbox {
+		if message.ConversationID == conversationID && message.AgentID == agentID && !message.AvailableAt.After(now) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
 func (s *JSONFileStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
 	if err := ctx.Err(); err != nil {

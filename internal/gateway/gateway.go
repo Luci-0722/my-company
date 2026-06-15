@@ -426,7 +426,9 @@ func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation doma
 		if s.Inbox == nil {
 			return "", fmt.Errorf("missing agent inbox")
 		}
-		s.Inbox.Add(message)
+		if err := s.Inbox.Add(ctx, message); err != nil {
+			return "", err
+		}
 		s.scheduleIdleInboxWake(conversation, agentID, toolPermissionMode)
 		return "", nil
 	}
@@ -476,24 +478,15 @@ func (s *Service) scheduleIdleInboxWake(conversation domain.Conversation, agentI
 		if s.agentIsRunning(ctx, conversation.ID, agentID) {
 			return
 		}
-		messages := s.Inbox.Drain(conversation.ID, agentID)
-		if len(messages) == 0 {
+		hasPending, err := s.Inbox.HasPending(ctx, conversation.ID, agentID)
+		if err != nil || !hasPending {
 			return
 		}
 		runID := domain.NewID("run")
-		for _, queued := range messages {
-			if err := s.Store.AddMessage(ctx, queued); err != nil {
-				return
-			}
-			if isAgentMessageNotice(queued) {
-				_ = s.publishMessageAdded(ctx, conversation.ID, runID, queued)
-			}
-		}
 		input := runtime.RunInput{
 			RunID:              runID,
 			ConversationID:     conversation.ID,
 			AgentID:            domain.ID(agentID),
-			MessageID:          messages[0].ID,
 			ToolPermissionMode: toolPermissionMode,
 		}
 		if s.StartRun != nil {

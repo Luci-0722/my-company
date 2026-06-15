@@ -325,6 +325,21 @@ func (s *MemoryStore) EnqueueAgentInboxMessage(ctx context.Context, message doma
 	return nil
 }
 
+// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
+func (s *MemoryStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, message := range s.agentInbox {
+		if message.ConversationID == conversationID && message.AgentID == agentID && !message.AvailableAt.After(now) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
 func (s *MemoryStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
 	if err := ctx.Err(); err != nil {

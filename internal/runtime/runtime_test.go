@@ -1087,14 +1087,16 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
 	inbox := NewMemoryAgentInbox()
-	inbox.Add(domain.Message{
+	if err := inbox.Add(ctx, domain.Message{
 		ID:             "msg-pending",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
 		Role:           domain.RoleUser,
 		Content:        textContent("顺便更新标题"),
 		CreatedAt:      time.Now().UTC(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	client := &scriptedClient{
 		streams: [][]llm.Chunk{
 			{
@@ -1163,14 +1165,16 @@ func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
 	inbox := NewMemoryAgentInbox()
-	inbox.Add(domain.Message{
+	if err := inbox.Add(ctx, domain.Message{
 		ID:             "msg-other-agent",
 		ConversationID: conversation.ID,
 		AgentID:        "general-1",
 		Role:           domain.RoleUser,
 		Content:        textContent("给 general 的消息"),
 		CreatedAt:      time.Now().UTC(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	client := &scriptedClient{
 		streams: [][]llm.Chunk{
 			{
@@ -1214,6 +1218,64 @@ func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 		if message.ID == "msg-other-agent" {
 			t.Fatalf("other agent pending input was appended to main run")
 		}
+	}
+}
+
+func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, _ := seedConversation(t, ctx, store)
+	now := time.Now().UTC()
+	if err := store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID:             "inbox-wake",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        "公司通知：今天 18:00 前同步进展",
+		Source:         domain.AgentInboxSourceCompanyMessage,
+		Mode:           domain.AgentInboxModeTrigger,
+		AvailableAt:    now,
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "已收到通知"},
+		{Type: llm.ChunkDone},
+	}}}
+	runtime := Runtime{
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(),
+		Store:  store,
+		Events: bus,
+		Inbox:  NewStoreAgentInbox(store),
+		Limits: Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s, want %s", run.Status, domain.RunCompleted)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("model calls = %d, want 1", len(client.requests))
+	}
+	requestMessages := client.requests[0].Messages
+	if len(requestMessages) == 0 || requestMessages[len(requestMessages)-1].Content[0].Text != "公司通知：今天 18:00 前同步进展" {
+		t.Fatalf("request messages = %#v", requestMessages)
+	}
+	hasPending, err := store.HasAgentInboxMessages(ctx, conversation.ID, "main", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasPending {
+		t.Fatal("store inbox should be drained")
 	}
 }
 

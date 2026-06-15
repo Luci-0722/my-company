@@ -79,7 +79,10 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	if len(messages) != 0 {
 		t.Fatalf("running agent message should wait in inbox, messages=%#v", messages)
 	}
-	queued := inbox.Drain(conversation.ID, "general-1")
+	queued, err := inbox.Drain(ctx, conversation.ID, "general-1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
 		t.Fatalf("queued = %#v", queued)
 	}
@@ -112,7 +115,7 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 
 	select {
 	case input := <-started:
-		if input.AgentID != "general-1" || input.MessageID == "" {
+		if input.AgentID != "general-1" || input.MessageID != "" {
 			t.Fatalf("started input = %#v", input)
 		}
 	case <-time.After(time.Second):
@@ -122,8 +125,15 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "general-1" {
+	if len(messages) != 0 {
 		t.Fatalf("messages = %#v", messages)
+	}
+	hasPending, err := inbox.HasPending(ctx, conversation.ID, "general-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasPending {
+		t.Fatal("queued message should stay in inbox for runtime drain")
 	}
 }
 
@@ -440,7 +450,7 @@ func seedEmployeeRoutedConversation(t *testing.T, ctx context.Context, mem *stor
 		Title:    teamName,
 		ThreadID: domain.ID("thread-" + string(conversationID)),
 		Team: domain.ConversationTeam{
-			TemplateID:              teamID,
+			TemplateID:      teamID,
 			Name:            teamName,
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
@@ -489,7 +499,7 @@ func seedGatewayConversationInStore(t *testing.T, ctx context.Context, conversat
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			TemplateID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}, {Type: "general"}},

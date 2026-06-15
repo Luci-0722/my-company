@@ -299,7 +299,10 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	s.inbox.Add(message)
+	if err := s.inbox.Add(r.Context(), message); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
 }
 

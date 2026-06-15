@@ -40,6 +40,8 @@ type Store interface {
 
 	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
+	// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
+	HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error)
 	// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
 	DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error)
 

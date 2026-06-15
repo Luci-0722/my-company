@@ -1,15 +1,20 @@
 package runtime
 
 import (
+	"context"
+	"strings"
 	"sync"
+	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 // AgentInbox 暂存投递给运行中 Agent 的消息，runtime 会在安全点消费。
 type AgentInbox interface {
-	Add(message domain.Message)
-	Drain(conversationID domain.ID, agentID string) []domain.Message
+	Add(ctx context.Context, message domain.Message) error
+	HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error)
+	Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error)
 }
 
 // MemoryAgentInbox 按会话和 Agent 保存运行中的追加消息。
@@ -26,22 +31,105 @@ func NewMemoryAgentInbox() *MemoryAgentInbox {
 }
 
 // Add 把一条消息追加到对应 Agent 的缓冲区。
-func (p *MemoryAgentInbox) Add(message domain.Message) {
+func (p *MemoryAgentInbox) Add(ctx context.Context, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.messages[p.key(message.ConversationID, message.AgentID)] = append(p.messages[p.key(message.ConversationID, message.AgentID)], message)
+	return nil
+}
+
+// HasPending 判断某个 Agent 当前是否有待处理消息。
+func (p *MemoryAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.messages[p.key(conversationID, agentID)]) > 0, nil
 }
 
 // Drain 取出并清空某个 Agent 的全部待处理消息。
-func (p *MemoryAgentInbox) Drain(conversationID domain.ID, agentID string) []domain.Message {
+func (p *MemoryAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := p.key(conversationID, agentID)
 	messages := append([]domain.Message(nil), p.messages[key]...)
 	delete(p.messages, key)
-	return messages
+	return messages, nil
 }
 
 func (p *MemoryAgentInbox) key(conversationID domain.ID, agentID string) domain.ID {
 	return domain.ID(string(conversationID) + ":" + agentID)
+}
+
+// StoreAgentInbox 使用持久化 store 保存员工 inbox。
+type StoreAgentInbox struct {
+	store store.Store
+}
+
+// NewStoreAgentInbox 创建持久化员工 inbox。
+func NewStoreAgentInbox(store store.Store) *StoreAgentInbox {
+	return &StoreAgentInbox{store: store}
+}
+
+// Add 把普通上下文消息写入持久化 inbox。
+func (p *StoreAgentInbox) Add(ctx context.Context, message domain.Message) error {
+	if p == nil || p.store == nil {
+		return ErrMissingDependency
+	}
+	return p.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID:             message.ID,
+		ConversationID: message.ConversationID,
+		AgentID:        message.AgentID,
+		Role:           message.Role,
+		Content:        messageText(message),
+		Source:         domain.AgentInboxSourceEmployeeMessage,
+		Mode:           domain.AgentInboxModeTrigger,
+		AvailableAt:    message.CreatedAt,
+		CreatedAt:      message.CreatedAt,
+	})
+}
+
+// HasPending 判断某个 Agent 当前是否有待处理消息。
+func (p *StoreAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error) {
+	if p == nil || p.store == nil {
+		return false, ErrMissingDependency
+	}
+	return p.store.HasAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
+}
+
+// Drain 从持久化 inbox 取出并删除某个 Agent 的待处理消息。
+func (p *StoreAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+	if p == nil || p.store == nil {
+		return nil, ErrMissingDependency
+	}
+	inboxMessages, err := p.store.DrainAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]domain.Message, 0, len(inboxMessages))
+	for _, message := range inboxMessages {
+		messages = append(messages, message.ToMessage())
+	}
+	return messages, nil
+}
+
+func messageText(message domain.Message) string {
+	var builder strings.Builder
+	for _, block := range message.Content {
+		if block.Type != domain.ContentText || block.Text == "" {
+			continue
+		}
+		if builder.Len() > 0 {
+			builder.WriteByte('\n')
+		}
+		builder.WriteString(block.Text)
+	}
+	return builder.String()
 }
