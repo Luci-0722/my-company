@@ -224,6 +224,7 @@ export function EmployeeManagementPanel({
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
+  const [appearanceSelectionKind, setAppearanceSelectionKind] = useState<'preset' | 'custom'>('preset');
   const [appearanceDraft, setAppearanceDraft] = useState('');
   const [customAppearanceDraft, setCustomAppearanceDraft] = useState('');
   const [customAppearanceFileName, setCustomAppearanceFileName] = useState('');
@@ -588,6 +589,7 @@ export function EmployeeManagementPanel({
 
   function openAppearanceDialog(employee: Employee) {
     setAppearanceDraft(selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex));
+    setAppearanceSelectionKind(employee.customAppearanceImage ? 'custom' : 'preset');
     setCustomAppearanceDraft(employee.customAppearanceImage || '');
     setCustomAppearanceFileName(employee.customAppearanceImage ? '当前自定义图片' : '');
     setCustomAppearanceSource('');
@@ -628,6 +630,10 @@ export function EmployeeManagementPanel({
   }
 
   async function saveEmployeeAppearance(employee: Employee) {
+    if (appearanceSelectionKind === 'custom') {
+      await saveEmployeeCustomAppearance(employee);
+      return;
+    }
     const nextAppearance = appearanceDraft.trim();
     if (!nextAppearance || nextAppearance === selectedEmployeeCurrentAppearance(employee, selectedEmployeeDirectoryIndex)) {
       setAppearanceDialogOpen(false);
@@ -675,6 +681,7 @@ export function EmployeeManagementPanel({
       setCustomAppearanceDraft('');
       setCustomAppearanceFileName(file.name || '已选择图片');
       setCustomAppearanceCrop({ zoom: 1, x: 0, y: 0 });
+      setAppearanceSelectionKind('preset');
     };
     reader.onerror = () => setError('读取图片失败');
     reader.readAsDataURL(file);
@@ -683,6 +690,7 @@ export function EmployeeManagementPanel({
   function updateCustomAppearanceCrop(patch: Partial<CustomAppearanceCrop>) {
     setCustomAppearanceCrop((current) => ({ ...current, ...patch }));
     setCustomAppearanceDraft('');
+    setAppearanceSelectionKind('preset');
   }
 
   async function applyCustomAppearanceCrop() {
@@ -692,6 +700,7 @@ export function EmployeeManagementPanel({
     try {
       const cropped = await cropCustomAppearanceImage(customAppearanceSource, customAppearanceCrop);
       setCustomAppearanceDraft(cropped);
+      setAppearanceSelectionKind('custom');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -1475,8 +1484,8 @@ export function EmployeeManagementPanel({
                             {customAppearanceDraft ? <img alt="" aria-hidden="true" src={customAppearanceDraft} /> : <span className="employee-custom-appearance-placeholder" aria-hidden="true" />}
                           </span>
                           <div className="employee-custom-appearance-copy">
-                            <strong>自定义图片</strong>
-                            <span>{customAppearanceFileName || '支持 PNG / JPG，上传后先裁剪'}</span>
+                            <strong>添加形象</strong>
+                            <span>{customAppearanceFileName || '上传图片并调整尺寸后，会加入下方形象'}</span>
                           </div>
                           <div className="employee-custom-appearance-actions">
                             <label className="employee-custom-upload-button">
@@ -1487,14 +1496,6 @@ export function EmployeeManagementPanel({
                               />
                               选择图片
                             </label>
-                            <button
-                              className="team-employee-config-button"
-                              type="button"
-                              onClick={() => saveEmployeeCustomAppearance(selectedEmployee)}
-                              disabled={busyEmployeeId === selectedEmployee.id || !customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage}
-                            >
-                              {busyEmployeeId === selectedEmployee.id ? '保存中' : '使用图片'}
-                            </button>
                           </div>
                           {customAppearanceSource && (
                             <div className="employee-custom-cropper" aria-label="裁剪自定义员工形象">
@@ -1543,14 +1544,31 @@ export function EmployeeManagementPanel({
                           )}
                         </section>
                         <div className="employee-appearance-grid" role="radiogroup" aria-label="可选员工形象">
+                          {customAppearanceDraft && (
+                            <button
+                              type="button"
+                              className={appearanceSelectionKind === 'custom' ? 'employee-appearance-option active' : 'employee-appearance-option'}
+                              onClick={() => setAppearanceSelectionKind('custom')}
+                              role="radio"
+                              aria-checked={appearanceSelectionKind === 'custom'}
+                            >
+                              <span className="employee-appearance-preview">
+                                <img alt="" aria-hidden="true" src={customAppearanceDraft} />
+                              </span>
+                              <strong>新增形象</strong>
+                            </button>
+                          )}
                           {employeeAppearanceOptions(selectedEmployee).map((option) => {
-                            const selected = appearanceDraft === option.value;
+                            const selected = appearanceSelectionKind === 'preset' && appearanceDraft === option.value;
                             return (
                               <button
                                 key={option.value}
                                 type="button"
                                 className={selected ? 'employee-appearance-option active' : 'employee-appearance-option'}
-                                onClick={() => setAppearanceDraft(option.value)}
+                                onClick={() => {
+                                  setAppearanceSelectionKind('preset');
+                                  setAppearanceDraft(option.value);
+                                }}
                                 role="radio"
                                 aria-checked={selected}
                               >
@@ -1568,7 +1586,11 @@ export function EmployeeManagementPanel({
                             className="team-employee-config-button"
                             type="button"
                             onClick={() => saveEmployeeAppearance(selectedEmployee)}
-                            disabled={busyEmployeeId === selectedEmployee.id || !appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex)}
+                            disabled={
+                              busyEmployeeId === selectedEmployee.id
+                              || (appearanceSelectionKind === 'preset' && (!appearanceDraft || appearanceDraft === selectedEmployeeCurrentAppearance(selectedEmployee, selectedEmployeeDirectoryIndex)))
+                              || (appearanceSelectionKind === 'custom' && (!customAppearanceDraft.trim() || customAppearanceDraft === selectedEmployee.customAppearanceImage))
+                            }
                           >
                             {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存形象'}
                           </button>
