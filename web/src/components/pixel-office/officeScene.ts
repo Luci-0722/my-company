@@ -1648,6 +1648,15 @@ export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null)
   return WORKSTATION_ASSETS[`${appearance}-idle`] || WORKSTATION_ASSETS.empty;
 }
 
+export function agentChatSpriteSrc(datum: AgentOfficeDatum | null, index: number) {
+  if (!datum) return WORKSTATION_ASSETS.empty;
+  const appearance = agentAppearance(datum.agent, index);
+  if (!actorUsesSeatedWorkstation(datum)) {
+    return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'] || WORKSTATION_ASSETS.empty;
+  }
+  return WORKSTATION_ASSETS[`${appearance}-${workstationState(datum)}`] || WORKSTATION_ASSETS[`${appearance}-idle`] || WORKSTATION_ASSETS.empty;
+}
+
 export function contactTokenText(agent: ConversationAgent, contextUsage: ContextUsage | null, agentContextUsage: Record<string, ContextUsage>) {
   const usage = agentContextUsage[agent.id];
   if (usage) {

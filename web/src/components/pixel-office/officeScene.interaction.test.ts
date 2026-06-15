@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildCompanyDirectoryGroups, companyDirectoryContactKey, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, findCompanyDirectoryContact, findCompanyDirectoryContactByKey, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeSubmitConversationId, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -239,6 +239,24 @@ if (!actorUsesSeatedWorkstation(runningSeatedDatum)) {
   throw new Error('运行中的员工仍应使用坐姿工位层');
 }
 
+const assistantChatSprite = agentChatSpriteSrc({
+  agent: { id: 'assistant-1', type: 'executive_assistant', role: 'executive_assistant', name: '苏晚', joinedAt: '', appearance: 'assistant-03' },
+  officeKind: 'company',
+  isUser: false,
+  status: 'selected',
+  work: '等待指令',
+  thinking: '',
+  thinkingKey: '',
+  speech: '',
+  speechKey: '',
+  activityCount: 0,
+  tokenText: '暂无 token',
+  mood: '等待指令',
+}, 1);
+if (assistantChatSprite !== '/assets/office-sprites/characters/assistant-03/standing/character-assistant-03-standing.png?v=20260615-style02-clothes') {
+  throw new Error('秘书聊天会话卡片应使用秘书自己的 standing 像素角色图，不能返回空 src 或工位合图路径');
+}
+
 const sleepyStyle03Frames = workstationAnimationFrameKeys({
   ...sleepySeatedDatum,
   agent: { ...sleepySeatedDatum.agent, appearance: 'style-03' },
@@ -356,6 +374,12 @@ const mismatchedWorkstationScales = OFFICE_APPEARANCE_IDS
   .filter((appearance) => workstationPersonScale(appearance) !== baseWorkstationPersonScale);
 if (mismatchedWorkstationScales.length > 0) {
   throw new Error(`所有桌上人物应使用统一缩放，避免同桌人物大小不一: ${mismatchedWorkstationScales.join(',')}`);
+}
+
+const style02WalkSouthVisual = characterSpriteVisual(sleepySeatedDatum, 0, 'walking-s');
+const style02WalkWestVisual = characterSpriteVisual(sleepySeatedDatum, 0, 'walking-w');
+if (style02WalkWestVisual.width > style02WalkSouthVisual.width * 1.01) {
+  throw new Error(`style-02 侧面移动不应比正面明显更宽: west=${style02WalkWestVisual.width.toFixed(2)}, south=${style02WalkSouthVisual.width.toFixed(2)}`);
 }
 
 const dazeSeatedDatum: AgentOfficeDatum = {

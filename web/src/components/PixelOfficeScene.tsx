@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { agentOfficeAppearance as agentAppearance } from '../utils/officeAppearance';
 import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
 import type { TeamHomeTab } from './TeamHome';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
   OfficeScene,
-  WORKSTATION_ASSETS,
   actorUsesSeatedWorkstation,
+  agentChatSpriteSrc,
   agentName,
   agentRole,
   buildAgentData,
@@ -115,11 +114,7 @@ export function PixelOfficeScene({
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
-  const chatAppearance = chatDatum ? agentAppearance(chatDatum.agent, chatDatumIndex) : '';
-  const chatWorkstationKey = chatDatum ? `${chatAppearance}-${workstationState(chatDatum)}` : '';
-  const chatWorkstationSrc = chatDatum
-    ? WORKSTATION_ASSETS[chatWorkstationKey] || WORKSTATION_ASSETS[`${chatAppearance}-idle`]
-    : WORKSTATION_ASSETS.empty;
+  const chatAgentSpriteSrc = agentChatSpriteSrc(chatDatum, chatDatumIndex);
   const detailDatum = dialogueTargetDatum || inspectedDatum;
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
@@ -136,7 +131,7 @@ export function PixelOfficeScene({
   const chatTitle = activeChatContact
     ? `${agentName(activeChatContact.agent)} - ${activeChatContact.isGroup ? activeChatContact.teamName : activeChatContact.isAssistant ? '董事长助理' : agentRole(activeChatContact.agent)}`
     : chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天';
-  const chatSpriteSrc = activeChatContact ? companyContactSpriteSrc(activeChatContact) : chatWorkstationSrc;
+  const chatSpriteSrc = activeChatContact ? companyContactSpriteSrc(activeChatContact) : chatAgentSpriteSrc;
   const chatName = activeChatContact ? agentName(activeChatContact.agent) : chatDatum ? agentName(chatDatum.agent) : 'Agent';
   const chatRole = activeChatContact
     ? activeChatContact.isGroup ? `${activeChatContact.projectName} · ${activeChatContact.teamName}` : activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.teamName} · ${agentRole(activeChatContact.agent)}`
