@@ -372,7 +372,7 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 			return turn, err
 		}
 		lastErr = err
-		delay := time.Duration(attempt) * 250 * time.Millisecond
+		delay := modelRetryDelay(attempt)
 		logger.Warn("模型轮次失败，准备重试",
 			logging.DurationMS(start),
 			logging.ErrorAttr(err),
@@ -400,8 +400,24 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 
 var streamChunkIdleTimeout = 45 * time.Second
 var finalUsageWait = 500 * time.Millisecond
+var modelRetryBaseDelay = time.Second
+var modelRetryMaxDelay = 30 * time.Second
 
 var errModelStreamIdleTimeout = errors.New("模型流式响应超时，请稍后重试或检查模型服务")
+
+func modelRetryDelay(attempt int) time.Duration {
+	if attempt <= 1 {
+		return modelRetryBaseDelay
+	}
+	delay := modelRetryBaseDelay
+	for i := 1; i < attempt; i++ {
+		delay *= 2
+		if delay >= modelRetryMaxDelay {
+			return modelRetryMaxDelay
+		}
+	}
+	return delay
+}
 
 func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
 	messages, err := r.modelMessages(ctx, state)

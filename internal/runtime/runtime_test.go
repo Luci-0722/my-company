@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1742,6 +1743,29 @@ func TestRunRetriesModelTurn(t *testing.T) {
 	assertEventTypes(t, bus.Events(), want)
 }
 
+func TestRunRetryDelayUsesExponentialBackoff(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	runtime := Runtime{
+		LLM:    streamErrorClient{err: errors.New("temporary overload")},
+		Store:  store,
+		Events: bus,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4, MaxModelRetries: 2},
+	}
+
+	_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err == nil {
+		t.Fatalf("Run() error = nil, want retry exhaustion")
+	}
+	got := retryDelays(t, bus.Events())
+	want := []int64{1000, 2000}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("retry delays = %#v, want %#v", got, want)
+	}
+}
+
 func TestRunMarksWaitingPermission(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -1844,7 +1868,7 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			TemplateID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "main",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "main"}},
@@ -1971,6 +1995,26 @@ func findEvent(t *testing.T, events []domain.Event, eventType domain.EventType) 
 	}
 	t.Fatalf("event %s not found in %#v", eventType, events)
 	return domain.Event{}
+}
+
+func retryDelays(t *testing.T, events []domain.Event) []int64 {
+	t.Helper()
+	var delays []int64
+	for _, event := range events {
+		if event.Type != domain.EventRunRetrying {
+			continue
+		}
+		payload, ok := event.Payload.(map[string]any)
+		if !ok {
+			t.Fatalf("retry payload type = %T, want map[string]any", event.Payload)
+		}
+		delay, ok := payload["delay"].(int64)
+		if !ok {
+			t.Fatalf("retry delay type = %T, want int64", payload["delay"])
+		}
+		delays = append(delays, delay)
+	}
+	return delays
 }
 
 func firstNonSystemMessage(t *testing.T, messages []domain.Message) domain.Message {
