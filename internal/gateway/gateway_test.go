@@ -18,7 +18,8 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	bus := events.NewMemoryBus()
 	conversation := seedGatewayConversation(t, ctx, mem)
 	rt := &runtime.Runtime{Store: mem}
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: rt}
 
 	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "探索目录", map[string]any{"need_reply": true}, "")
 	if err != nil {
@@ -31,11 +32,15 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "general-1" || messages[0].Role != domain.RoleUser {
+	if len(messages) != 0 {
 		t.Fatalf("messages = %#v", messages)
 	}
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")
+	if len(queued) != 1 || queued[0].AgentID != "general-1" || queued[0].Role != domain.RoleUser {
+		t.Fatalf("queued = %#v", queued)
+	}
 	var notice map[string]any
-	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
+	if got := queued[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
 		t.Fatalf("message content = %q", got)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
@@ -141,7 +146,8 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
-	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
 		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
 			t.Fatal(err)
@@ -162,12 +168,16 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "main" {
+	if len(messages) != 0 {
 		t.Fatalf("messages = %#v", messages)
 	}
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
+	if len(queued) != 1 || queued[0].AgentID != "main" {
+		t.Fatalf("queued = %#v", queued)
+	}
 	var notice map[string]any
-	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
-		t.Fatalf("message content is not json: %q", messages[0].Content[0].Text)
+	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("message content is not json: %q", queued[0].Content[0].Text)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
@@ -186,7 +196,8 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversation := seedGatewayConversation(t, ctx, mem)
-	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
 		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
 			t.Fatal(err)
@@ -204,20 +215,21 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 3 {
+	if len(messages) != 1 {
 		t.Fatalf("messages = %#v", messages)
 	}
 	seen := map[string]int{}
 	for _, message := range messages {
 		seen[message.AgentID]++
 	}
+	queuedMessages := append(drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"), drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")...)
+	for _, message := range queuedMessages {
+		seen[message.AgentID]++
+	}
 	if seen["group"] != 1 || seen["main"] != 1 || seen["general-1"] != 1 {
 		t.Fatalf("seen messages = %#v", seen)
 	}
-	for _, message := range messages {
-		if message.AgentID == "group" {
-			continue
-		}
+	for _, message := range queuedMessages {
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
@@ -261,7 +273,8 @@ func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversation := seedAssistantConversation(t, ctx, mem)
-	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
 		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
 			t.Fatal(err)
@@ -276,13 +289,11 @@ func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 2 {
+	if len(messages) != 1 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	for _, message := range messages {
-		if message.AgentID != "assistant-1" {
-			continue
-		}
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "assistant-1")
+	for _, message := range queued {
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
@@ -305,7 +316,8 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &runtime.Runtime{Store: mem}
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: rt}
 
 	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "大家看一下方案", map[string]any{"need_reply": true}, "")
 	if err != nil {
@@ -318,12 +330,16 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 2 {
+	if len(messages) != 0 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	for _, message := range messages {
+	queuedMessages := append(drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1"), drainGatewayInbox(t, ctx, inbox, conversation.ID, "plan-1")...)
+	if len(queuedMessages) != 2 {
+		t.Fatalf("queued messages = %#v", queuedMessages)
+	}
+	for _, message := range queuedMessages {
 		if message.AgentID == "main" {
-			t.Fatalf("sender should not receive group notice: %#v", messages)
+			t.Fatalf("sender should not receive group notice: %#v", queuedMessages)
 		}
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
@@ -354,7 +370,8 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	bus := events.NewMemoryBus()
 	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-a", "dev-a", "开发一组", "main-a", "emp-leader-a", true)
 	target := seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
-	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 
 	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
 	if err != nil {
@@ -367,12 +384,16 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "main-b" {
+	if len(messages) != 0 {
 		t.Fatalf("messages = %#v", messages)
 	}
+	queued := drainGatewayInbox(t, ctx, inbox, target.ID, "main-b")
+	if len(queued) != 1 || queued[0].AgentID != "main-b" {
+		t.Fatalf("queued = %#v", queued)
+	}
 	var notice map[string]any
-	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
-		t.Fatalf("notice is not json: %q", messages[0].Content[0].Text)
+	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("notice is not json: %q", queued[0].Content[0].Text)
 	}
 	if notice["from_employee_id"] != "emp-leader-a" || notice["from_agent_title"] != "团队负责人" || notice["from_agent_role"] != string(domain.EmployeeRoleTeamLeader) || notice["from_team_name"] != "开发一组" {
 		t.Fatalf("notice sender info = %#v", notice)
@@ -536,4 +557,13 @@ func seedAssistantConversation(t *testing.T, ctx context.Context, mem *store.Mem
 		t.Fatal(err)
 	}
 	return conversation
+}
+
+func drainGatewayInbox(t *testing.T, ctx context.Context, inbox *runtime.MemoryAgentInbox, conversationID domain.ID, agentID string) []domain.Message {
+	t.Helper()
+	messages, err := inbox.Drain(ctx, conversationID, agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return messages
 }

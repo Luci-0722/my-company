@@ -422,10 +422,10 @@ func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conver
 }
 
 func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool) (domain.ID, error) {
+	if s.Inbox == nil {
+		return "", fmt.Errorf("missing agent inbox")
+	}
 	if activeRunID, ok := s.activeRunID(ctx, conversation.ID, agentID); ok && (!runAlreadyCreated || activeRunID != preferredRunID) {
-		if s.Inbox == nil {
-			return "", fmt.Errorf("missing agent inbox")
-		}
 		if err := s.Inbox.Add(ctx, message); err != nil {
 			return "", err
 		}
@@ -436,16 +436,8 @@ func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation doma
 	if runID == "" {
 		runID = domain.NewID("run")
 	}
-	if runAlreadyCreated {
-		message.RunID = runID
-	}
-	if err := s.Store.AddMessage(ctx, message); err != nil {
+	if err := s.Inbox.Add(ctx, message); err != nil {
 		return "", err
-	}
-	if isAgentMessageNotice(message) {
-		if err := s.publishMessageAdded(ctx, conversation.ID, runID, message); err != nil {
-			return "", err
-		}
 	}
 	if s.Runtime == nil {
 		return "", nil
@@ -454,7 +446,6 @@ func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation doma
 		RunID:              runID,
 		ConversationID:     conversation.ID,
 		AgentID:            domain.ID(agentID),
-		MessageID:          message.ID,
 		ReasoningEffort:    reasoningEffort,
 		ToolPermissionMode: toolPermissionMode,
 	}
