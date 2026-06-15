@@ -18,6 +18,7 @@ import (
 	"nocode_go/internal/groups"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/teammanager"
 	"nocode_go/internal/teams"
 	"nocode_go/internal/tools"
@@ -173,6 +174,10 @@ func (s *Server) handleAgentSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Agents})
+}
+
+func (s *Server) handleDefaultAgentSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": domain.AgentSettings{Items: resources.BuiltInAgentConfigs()}})
 }
 
 func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request) {

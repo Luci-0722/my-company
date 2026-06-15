@@ -1,4 +1,4 @@
-import type { AgentSettings, ChannelConnection, ProviderSettings, TeamConfig, TeamSettings } from '../../types/events';
+import type { AgentConfig, AgentSettings, ChannelConnection, ProviderSettings, TeamConfig, TeamSettings } from '../../types/events';
 
 export const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
 
@@ -31,6 +31,21 @@ export function withDefaultAgentPromptSource(settings: AgentSettings): AgentSett
       ...agent,
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
     })),
+  };
+}
+
+export function resetBuiltInAgentToDefault(agent: AgentConfig, defaults: AgentConfig[]): AgentConfig | null {
+  if (!agent.builtIn) {
+    return null;
+  }
+  const defaultKey = agent.builtInKey || agent.id;
+  const defaultAgent = defaults.find((item) => item.id === defaultKey || item.builtInKey === defaultKey);
+  if (!defaultAgent) {
+    return null;
+  }
+  return {
+    ...defaultAgent,
+    enabled: agent.enabled,
   };
 }
 

@@ -1,10 +1,10 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadDefaultAgentSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
 import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
-import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
+import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
 export type { SettingsTab } from './settings/types';
@@ -116,6 +116,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [agentSettings, setAgentSettings] = useState<AgentSettings>({ items: [] });
   const [activeAgentId, setActiveAgentId] = useState('');
   const [agentSaving, setAgentSaving] = useState(false);
+  const [agentRestoring, setAgentRestoring] = useState(false);
   const [agentConfigDialog, setAgentConfigDialog] = useState<'basic' | 'model' | null>(null);
   const [agentToolboxDialog, setAgentToolboxDialog] = useState<AgentToolboxTab | null>(null);
   const [agentPromptOpen, setAgentPromptOpen] = useState(false);
@@ -1207,6 +1208,36 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function restoreActiveBuiltInAgentDefault() {
+    const active = activeAgent();
+    if (!active?.builtIn) {
+      return;
+    }
+    setAgentRestoring(true);
+    setError('');
+    setMessage('');
+    try {
+      const defaults = normalizeAgentSettings(await loadDefaultAgentSettings());
+      const restored = resetBuiltInAgentToDefault(active, defaults.items);
+      if (!restored) {
+        setError('没有找到这个内置岗位的默认配置。');
+        return;
+      }
+      setAgentSettings((current) => ({
+        ...current,
+        items: current.items.map((agent) => agent.id === active.id ? restored : agent),
+      }));
+      setAgentConfigDialog(null);
+      setAgentPromptOpen(false);
+      setAgentToolboxDialog(null);
+      setMessage('已恢复到内置默认配置，保存后生效');
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setAgentRestoring(false);
+    }
+  }
+
   function activeTeam() {
     const teams = editableTeams(teamSettings);
     return teams.find((team) => team.id === activeTeamId) ?? teams[0];
@@ -1630,9 +1661,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         );
       case 'agents':
         return (
-          <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving}>
-            {agentSaving ? '保存中...' : '保存岗位配置'}
-          </button>
+          <div className="settings-header-actions">
+            {activeAgentConfig?.builtIn && (
+              <button className="secondary-button" type="button" onClick={restoreActiveBuiltInAgentDefault} disabled={agentRestoring || agentSaving}>
+                {agentRestoring ? '恢复中...' : '恢复到默认'}
+              </button>
+            )}
+            <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving || agentRestoring}>
+              {agentSaving ? '保存中...' : '保存岗位配置'}
+            </button>
+          </div>
         );
       case 'teams':
         return (

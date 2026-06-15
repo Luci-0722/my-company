@@ -671,6 +671,13 @@
   line-height: 1.2;
 }
 
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .field {
   display: grid;
   gap: 6px;

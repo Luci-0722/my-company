@@ -59,6 +59,25 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	}
 }
 
+func TestAgentDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/settings/agents/defaults", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, `"settings"`) || !strings.Contains(body, `"id":"001"`) || !strings.Contains(body, `"name":"负责人"`) {
+		t.Fatalf("defaults response missing bundled agent: %s", body)
+	}
+	if !strings.Contains(body, `"recall"`) {
+		t.Fatalf("defaults response should include current bundled toolbox: %s", body)
+	}
+}
+
 func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
 	payload := messagePayload(domain.Message{
 		ID:               "msg-1",

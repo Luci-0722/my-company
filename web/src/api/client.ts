@@ -35,6 +35,11 @@ export async function loadAgentSettings(): Promise<AgentSettings> {
   return payload.settings;
 }
 
+export async function loadDefaultAgentSettings(): Promise<AgentSettings> {
+  const payload = await request<{ settings: AgentSettings }>('/api/settings/agents/defaults');
+  return payload.settings;
+}
+
 export async function saveAgentSettings(settings: AgentSettings): Promise<AgentSettings> {
   const payload = await request<{ settings: AgentSettings }>('/api/settings/agents', {
     method: 'PUT',
