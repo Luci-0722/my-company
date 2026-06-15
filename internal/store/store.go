@@ -38,6 +38,11 @@ type Store interface {
 	// ListMessages 按对话顺序返回某个会话的消息。
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
 
+	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
+	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
+	// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
+	DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error)
+
 	// CreateRun 持久化一个新 run。
 	CreateRun(ctx context.Context, run domain.Run) error
 	// GetRun 根据 ID 加载一个 run。

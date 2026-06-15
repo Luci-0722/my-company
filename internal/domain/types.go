@@ -73,6 +73,71 @@ type Message struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// AgentInboxMode 表示 inbox 消息被取出后的执行方式。
+type AgentInboxMode string
+
+const (
+	// AgentInboxModeInjectOnly 表示只注入当前上下文，不主动唤醒运行时。
+	AgentInboxModeInjectOnly AgentInboxMode = "inject_only"
+	// AgentInboxModeTrigger 表示消息入队后需要触发目标员工运行时。
+	AgentInboxModeTrigger AgentInboxMode = "trigger"
+)
+
+// AgentInboxSource 标识 inbox 消息来源，便于后续做公司通知、记忆变更和定时任务治理。
+type AgentInboxSource string
+
+const (
+	// AgentInboxSourceEmployeeMessage 表示员工之间发送的普通消息。
+	AgentInboxSourceEmployeeMessage AgentInboxSource = "employee_message"
+	// AgentInboxSourceCompanyMessage 表示公司级消息或公告。
+	AgentInboxSourceCompanyMessage AgentInboxSource = "company_message"
+	// AgentInboxSourceProfileChange 表示员工档案变更产生的记忆注入。
+	AgentInboxSourceProfileChange AgentInboxSource = "profile_change"
+	// AgentInboxSourceSchedule 表示定时任务产生的消息。
+	AgentInboxSourceSchedule AgentInboxSource = "schedule"
+)
+
+// AgentInboxMessage 是员工运行时启动或安全点 drain 的待注入消息。
+type AgentInboxMessage struct {
+	// ID 唯一标识这条 inbox 消息。
+	ID ID `json:"id"`
+	// ConversationID 指向目标员工所在会话。
+	ConversationID ID `json:"conversationId"`
+	// AgentID 指向会话内目标 Agent 实例。
+	AgentID string `json:"agentId"`
+	// EmployeeID 指向公司员工工号。
+	EmployeeID ID `json:"employeeId,omitempty"`
+	// Role 表示注入到上下文时使用的消息角色。
+	Role Role `json:"role"`
+	// Content 是注入上下文的文本内容。
+	Content string `json:"content"`
+	// Source 标识消息来源。
+	Source AgentInboxSource `json:"source"`
+	// Mode 表示消息是否需要触发运行时。
+	Mode AgentInboxMode `json:"mode"`
+	// AvailableAt 控制这条消息最早可被 drain 的时间。
+	AvailableAt time.Time `json:"availableAt"`
+	// CreatedAt 记录消息创建时间。
+	CreatedAt time.Time `json:"createdAt"`
+	// Metadata 保存来源链路的结构化扩展信息。
+	Metadata map[string]any `json:"metadata,omitempty"`
+}
+
+// ToMessage 将 inbox 消息转换为运行时上下文可消费的普通消息。
+func (m AgentInboxMessage) ToMessage() Message {
+	return Message{
+		ID:             m.ID,
+		ConversationID: m.ConversationID,
+		AgentID:        m.AgentID,
+		Role:           m.Role,
+		Content: []ContentBlock{{
+			Type: ContentText,
+			Text: m.Content,
+		}},
+		CreatedAt: m.CreatedAt,
+	}
+}
+
 // Conversation 是面向用户的长期会话线程。
 type Conversation struct {
 	// ID 唯一标识这个会话。

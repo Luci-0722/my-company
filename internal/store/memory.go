@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ type MemoryStore struct {
 	employees     map[domain.ID]domain.Employee
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
+	agentInbox    map[domain.ID]domain.AgentInboxMessage
 	runs          map[domain.ID]domain.Run
 	notices       map[domain.ID]domain.MessageNotice
 	events        map[domain.ID][]domain.Event
@@ -36,6 +38,7 @@ func NewMemoryStore() *MemoryStore {
 		employees:     make(map[domain.ID]domain.Employee),
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
+		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
 		runs:          make(map[domain.ID]domain.Run),
 		notices:       make(map[domain.ID]domain.MessageNotice),
 		events:        make(map[domain.ID][]domain.Event),
@@ -238,6 +241,11 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	}
 	delete(s.conversations, id)
 	delete(s.messages, id)
+	for inboxID, message := range s.agentInbox {
+		if message.ConversationID == id {
+			delete(s.agentInbox, inboxID)
+		}
+	}
 	for runID, run := range s.runs {
 		if run.ConversationID == id {
 			delete(s.runs, runID)
@@ -300,6 +308,53 @@ func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	messages := append([]domain.Message(nil), s.messages[conversationID]...)
+	return messages, nil
+}
+
+// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
+func (s *MemoryStore) EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if message.ID == "" {
+		message.ID = domain.NewID("inbox")
+	}
+	if message.CreatedAt.IsZero() {
+		message.CreatedAt = time.Now().UTC()
+	}
+	if message.AvailableAt.IsZero() {
+		message.AvailableAt = message.CreatedAt
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.agentInbox[message.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.agentInbox[message.ID] = message
+	return nil
+}
+
+// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
+func (s *MemoryStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	messages := make([]domain.AgentInboxMessage, 0)
+	for id, message := range s.agentInbox {
+		if message.ConversationID != conversationID || message.AgentID != agentID || message.AvailableAt.After(now) {
+			continue
+		}
+		messages = append(messages, message)
+		delete(s.agentInbox, id)
+	}
+	sort.SliceStable(messages, func(i, j int) bool {
+		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
+			return messages[i].ID < messages[j].ID
+		}
+		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
+	})
 	return messages, nil
 }
 
