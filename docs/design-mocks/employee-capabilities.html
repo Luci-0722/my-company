@@ -351,15 +351,49 @@
       margin-top: 4px;
     }
 
-    .capability-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 330px;
-      gap: 16px;
-      align-items: start;
-    }
-
     .capability-card {
       min-width: 0;
+    }
+
+    .capability-compact-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .capability-compact-card {
+      border: 2px solid var(--line);
+      background: var(--paper-2);
+      min-width: 0;
+    }
+
+    .capability-compact-body {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .capability-compact-body p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    .capability-mini-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .capability-mini-list div {
+      border-left: 4px solid var(--green);
+      background: #fff9e8;
+      padding: 8px 10px;
+      font-weight: 800;
+    }
+
+    .capability-mini-list div.warning {
+      border-left-color: var(--red);
+      color: #723322;
     }
 
     .card-head {
@@ -385,6 +419,8 @@
       padding: 14px;
       display: grid;
       gap: 10px;
+      max-height: min(56vh, 560px);
+      overflow: auto;
     }
 
     .capability-option {
@@ -504,6 +540,101 @@
       padding: 14px;
     }
 
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(29, 36, 48, .42);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .capability-modal {
+      width: min(860px, 100%);
+      max-height: min(760px, calc(100vh - 40px));
+      border: 4px solid var(--ink);
+      background: var(--paper);
+      box-shadow: 6px 6px 0 var(--shadow);
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+
+    .modal-head {
+      border-bottom: 3px solid var(--ink);
+      background: var(--paper-3);
+      padding: 14px 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .modal-head h3 {
+      margin: 0 0 4px;
+      font-size: 22px;
+    }
+
+    .modal-head p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+
+    .modal-close {
+      width: 40px;
+      height: 40px;
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      color: var(--ink);
+      font-size: 22px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .modal-tabs {
+      display: flex;
+      gap: 10px;
+      border-bottom: 2px solid var(--line);
+      background: #f7e5c1;
+      padding: 12px 14px;
+    }
+
+    .modal-tabs button {
+      border: 2px solid var(--ink);
+      background: var(--paper-2);
+      padding: 8px 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .modal-tabs button.active {
+      background: var(--ink);
+      color: var(--paper-2);
+    }
+
+    .modal-section {
+      display: none;
+      min-height: 0;
+    }
+
+    .modal-section.active {
+      display: block;
+    }
+
+    .modal-actions {
+      border-top: 2px solid var(--line);
+      background: var(--paper-2);
+      padding: 14px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
     .basic-panel,
     .memory-panel,
     .chat-panel {
@@ -558,7 +689,7 @@
       }
 
       .profile-grid,
-      .capability-layout,
+      .capability-compact-grid,
       .summary-grid {
         grid-template-columns: 1fr;
       }
@@ -660,138 +791,70 @@
               <div class="summary-card"><div class="label">MCP</div><strong>2 / 3</strong></div>
             </div>
 
-            <div class="capability-layout">
-              <div class="info-stack">
-                <article class="capability-card">
-                  <header class="card-head">
-                    <strong>工具</strong>
-                    <span class="source">运行时工具白名单</span>
-                  </header>
-                  <div class="option-list custom-only">
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>read</strong>
-                        <span>读取工作区文件，用于理解上下文。</span>
-                      </div>
-                      <span class="pill green">已启用</span>
-                    </div>
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>write</strong>
-                        <span>写入文件，适合需要直接交付代码或文档的员工。</span>
-                      </div>
-                      <span class="pill green">需审批</span>
-                    </div>
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>send_message</strong>
-                        <span>向员工或群聊发送消息，支持跨团队权限裁剪。</span>
-                      </div>
-                      <span class="pill blue">协作</span>
-                    </div>
-                    <div class="capability-option off">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>shell</strong>
-                        <span>运行命令。助理默认关闭，避免误操作项目环境。</span>
-                      </div>
-                      <span class="pill red">未启用</span>
-                    </div>
+            <div class="capability-compact-grid">
+              <article class="capability-compact-card">
+                <header class="card-head">
+                  <strong>工具</strong>
+                  <span class="source">7 / 12</span>
+                </header>
+                <div class="capability-compact-body">
+                  <p>运行时工具白名单，只在模型工具列表和调用校验中生效。</p>
+                  <div class="capability-mini-list">
+                    <div>已启用：read、write、send_message 等</div>
+                    <div class="warning">未启用：shell</div>
                   </div>
-                </article>
-
-                <article class="capability-card">
-                  <header class="card-head">
-                    <strong>Skill</strong>
-                    <span class="source">模型可主动加载的工作流</span>
-                  </header>
-                  <div class="option-list custom-only">
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>find-skills</strong>
-                        <span>查找可安装技能，适合助理帮董事长采购能力。</span>
-                      </div>
-                      <span class="pill green">内置</span>
-                    </div>
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>frontend-qa</strong>
-                        <span>前端修改后执行构建和浏览器检查。</span>
-                      </div>
-                      <span class="pill blue">项目</span>
-                    </div>
-                    <div class="capability-option off">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>release-build</strong>
-                        <span>版本发布流程。普通助理暂不直接启用。</span>
-                      </div>
-                      <span class="pill red">未启用</span>
-                    </div>
-                  </div>
-                </article>
-
-                <article class="capability-card">
-                  <header class="card-head">
-                    <strong>MCP</strong>
-                    <span class="source">允许使用的外部服务</span>
-                  </header>
-                  <div class="option-list custom-only">
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>github</strong>
-                        <span>读取仓库、Issue、PR 与 CI 状态。</span>
-                      </div>
-                      <span class="pill green">已连接</span>
-                    </div>
-                    <div class="capability-option">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>gmail</strong>
-                        <span>处理董事长邮箱摘要、回复草稿和跟进事项。</span>
-                      </div>
-                      <span class="pill green">已连接</span>
-                    </div>
-                    <div class="capability-option off">
-                      <div class="check">✓</div>
-                      <div class="option-main">
-                        <strong>browser-lab</strong>
-                        <span>浏览器自动化服务。仅给需要网页验证的员工开放。</span>
-                      </div>
-                      <span class="pill red">未启用</span>
-                    </div>
-                  </div>
-                </article>
-              </div>
-
-              <aside class="side-panel">
-                <h3>生效预览</h3>
-                <div class="side-panel-body">
-                  <div class="effective-row">
-                    <strong>下一次运行生效</strong>
-                    <span>保存后不会打断正在执行的任务；新的 run 会读取员工能力快照。</span>
-                  </div>
-                  <div class="effective-row">
-                    <strong>可见工具</strong>
-                    <span>read、write、send_message、read_message、list_employees、list_positions、invoke_skill</span>
-                  </div>
-                  <div class="effective-row">
-                    <strong>可见 Skill</strong>
-                    <span>find-skills、frontend-qa、memory-review、document-polish</span>
-                  </div>
-                  <div class="effective-row warning">
-                    <strong>未授权能力</strong>
-                    <span>shell、release-build、browser-lab 不会进入模型工具列表。</span>
-                  </div>
+                  <button class="primary-btn" type="button" data-config-target="tools">配置工具</button>
                 </div>
-              </aside>
+              </article>
+
+              <article class="capability-compact-card">
+                <header class="card-head">
+                  <strong>Skill</strong>
+                  <span class="source">4 / 9</span>
+                </header>
+                <div class="capability-compact-body">
+                  <p>控制模型可见的可调用工作流，不影响技能市场里的安装状态。</p>
+                  <div class="capability-mini-list">
+                    <div>已启用：find-skills、frontend-qa</div>
+                    <div class="warning">未启用：release-build</div>
+                  </div>
+                  <button class="primary-btn" type="button" data-config-target="skills">配置 Skill</button>
+                </div>
+              </article>
+
+              <article class="capability-compact-card">
+                <header class="card-head">
+                  <strong>MCP</strong>
+                  <span class="source">2 / 3</span>
+                </header>
+                <div class="capability-compact-body">
+                  <p>全局 MCP 负责连接，这里只决定这名员工允许使用哪些服务。</p>
+                  <div class="capability-mini-list">
+                    <div>已启用：github、gmail</div>
+                    <div class="warning">未启用：browser-lab</div>
+                  </div>
+                  <button class="primary-btn" type="button" data-config-target="mcp">配置 MCP</button>
+                </div>
+              </article>
             </div>
+
+            <aside class="side-panel">
+              <h3>生效预览</h3>
+              <div class="side-panel-body">
+                <div class="effective-row">
+                  <strong>下一次运行生效</strong>
+                  <span>保存后不会打断正在执行的任务；新的 run 会读取员工能力快照。</span>
+                </div>
+                <div class="effective-row">
+                  <strong>可见能力</strong>
+                  <span>工具 7 个、Skill 4 个、MCP 服务 2 个。</span>
+                </div>
+                <div class="effective-row warning">
+                  <strong>未授权能力</strong>
+                  <span>shell、release-build、browser-lab 不会进入模型可见能力列表。</span>
+                </div>
+              </div>
+            </aside>
 
             <div class="footer-actions">
               <button class="plain-btn" type="button">恢复岗位默认</button>
@@ -817,6 +880,124 @@
     </section>
   </main>
 
+  <div class="modal-backdrop" data-capability-modal hidden>
+    <section class="capability-modal" role="dialog" aria-modal="true" aria-labelledby="capability-modal-title">
+      <header class="modal-head">
+        <div>
+          <h3 id="capability-modal-title">配置工具</h3>
+          <p>在弹窗里启用或关闭能力；保存后下一次运行生效。</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="关闭能力配置">×</button>
+      </header>
+
+      <nav class="modal-tabs" aria-label="能力类型">
+        <button class="active" type="button" data-modal-tab="tools">工具</button>
+        <button type="button" data-modal-tab="skills">Skill</button>
+        <button type="button" data-modal-tab="mcp">MCP</button>
+      </nav>
+
+      <div class="modal-section active" data-modal-section="tools">
+        <div class="option-list custom-only">
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>read</strong>
+              <span>读取工作区文件，用于理解上下文。</span>
+            </div>
+            <span class="pill green">已启用</span>
+          </div>
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>write</strong>
+              <span>写入文件，适合需要直接交付代码或文档的员工。</span>
+            </div>
+            <span class="pill green">需审批</span>
+          </div>
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>send_message</strong>
+              <span>向员工或群聊发送消息，支持跨团队权限裁剪。</span>
+            </div>
+            <span class="pill blue">协作</span>
+          </div>
+          <div class="capability-option off">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>shell</strong>
+              <span>运行命令。助理默认关闭，避免误操作项目环境。</span>
+            </div>
+            <span class="pill red">未启用</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-section" data-modal-section="skills">
+        <div class="option-list custom-only">
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>find-skills</strong>
+              <span>查找可安装技能，适合助理帮董事长采购能力。</span>
+            </div>
+            <span class="pill green">已启用</span>
+          </div>
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>frontend-qa</strong>
+              <span>前端修改后执行构建和浏览器检查。</span>
+            </div>
+            <span class="pill green">已启用</span>
+          </div>
+          <div class="capability-option off">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>release-build</strong>
+              <span>版本发布流程。普通助理暂不直接启用。</span>
+            </div>
+            <span class="pill red">未启用</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-section" data-modal-section="mcp">
+        <div class="option-list custom-only">
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>github</strong>
+              <span>读取仓库、Issue、PR 与 CI 状态。</span>
+            </div>
+            <span class="pill green">已连接</span>
+          </div>
+          <div class="capability-option">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>gmail</strong>
+              <span>处理董事长邮箱摘要、回复草稿和跟进事项。</span>
+            </div>
+            <span class="pill green">已连接</span>
+          </div>
+          <div class="capability-option off">
+            <div class="check">✓</div>
+            <div class="option-main">
+              <strong>browser-lab</strong>
+              <span>浏览器自动化服务。仅给需要网页验证的员工开放。</span>
+            </div>
+            <span class="pill red">未启用</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="modal-actions">
+        <button class="plain-btn" type="button" data-close-modal>取消</button>
+        <button class="primary-btn" type="button" data-close-modal>保存弹窗配置</button>
+      </footer>
+    </section>
+  </div>
+
   <script>
     document.querySelectorAll('[data-tab-target]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -828,6 +1009,61 @@
       button.addEventListener('click', () => {
         document.body.dataset.mode = button.dataset.modeTarget;
       });
+    });
+
+    const modal = document.querySelector('[data-capability-modal]');
+    const modalTitle = document.querySelector('#capability-modal-title');
+    const modalLabels = {
+      tools: '配置工具',
+      skills: '配置 Skill',
+      mcp: '配置 MCP',
+    };
+
+    function showModalTab(target) {
+      document.querySelectorAll('[data-modal-tab]').forEach((button) => {
+        button.classList.toggle('active', button.dataset.modalTab === target);
+      });
+      document.querySelectorAll('[data-modal-section]').forEach((section) => {
+        section.classList.toggle('active', section.dataset.modalSection === target);
+      });
+      modalTitle.textContent = modalLabels[target] || '配置能力';
+    }
+
+    function openCapabilityModal(target) {
+      showModalTab(target);
+      modal.hidden = false;
+    }
+
+    function closeCapabilityModal() {
+      modal.hidden = true;
+    }
+
+    document.querySelectorAll('[data-config-target]').forEach((button) => {
+      button.addEventListener('click', () => {
+        openCapabilityModal(button.dataset.configTarget);
+      });
+    });
+
+    document.querySelectorAll('[data-modal-tab]').forEach((button) => {
+      button.addEventListener('click', () => {
+        showModalTab(button.dataset.modalTab);
+      });
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach((button) => {
+      button.addEventListener('click', closeCapabilityModal);
+    });
+
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) {
+        closeCapabilityModal();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !modal.hidden) {
+        closeCapabilityModal();
+      }
     });
 
     document.querySelectorAll('.capability-option').forEach((item) => {
