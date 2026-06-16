@@ -1,11 +1,16 @@
 {
   "source": "web/scripts/qa-character-assets.mjs",
-  "generatedAt": "2026-06-16T13:24:41.875Z",
+  "generatedAt": "2026-06-16T13:56:11.906Z",
   "appearances": [
     {
       "appearance": "assistant-01",
-      "portrait": "/assets/office-sprites/character-bases/assistant-01.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-01.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png"
         ],
@@ -58,15 +63,21 @@
           "/assets/office-sprites/characters/assistant-01/walk-n/character-assistant-01-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-02",
-      "portrait": "/assets/office-sprites/character-bases/assistant-02.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-02.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-02/standing/character-assistant-02-standing.png"
         ],
@@ -119,15 +130,21 @@
           "/assets/office-sprites/characters/assistant-02/walk-n/character-assistant-02-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-03",
-      "portrait": "/assets/office-sprites/character-bases/assistant-03.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-03.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-03/standing/character-assistant-03-standing.png"
         ],
@@ -180,15 +197,21 @@
           "/assets/office-sprites/characters/assistant-03/walk-n/character-assistant-03-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-04",
-      "portrait": "/assets/office-sprites/character-bases/assistant-04.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-04.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-04/standing/character-assistant-04-standing.png"
         ],
@@ -241,15 +264,21 @@
           "/assets/office-sprites/characters/assistant-04/walk-n/character-assistant-04-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-05",
-      "portrait": "/assets/office-sprites/character-bases/assistant-05.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-05.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-05/standing/character-assistant-05-standing.png"
         ],
@@ -302,15 +331,21 @@
           "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-06",
-      "portrait": "/assets/office-sprites/character-bases/assistant-06.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-06.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-06/standing/character-assistant-06-standing.png"
         ],
@@ -363,15 +398,21 @@
           "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "assistant-07",
-      "portrait": "/assets/office-sprites/character-bases/assistant-07.png",
-      "actions": {
+      "role": "executive_assistant",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/assistant-07.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/assistant-07/standing/character-assistant-07-standing.png"
         ],
@@ -424,15 +465,21 @@
           "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-01",
-      "portrait": "/assets/office-sprites/character-bases/chairman-01.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-01.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png"
         ],
@@ -485,15 +532,21 @@
           "/assets/office-sprites/characters/chairman-01/walk-n/character-chairman-01-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-02",
-      "portrait": "/assets/office-sprites/character-bases/chairman-02.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-02.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-02/standing/character-chairman-02-standing.png"
         ],
@@ -546,15 +599,21 @@
           "/assets/office-sprites/characters/chairman-02/walk-n/character-chairman-02-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-03",
-      "portrait": "/assets/office-sprites/character-bases/chairman-03.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-03.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-03/standing/character-chairman-03-standing.png"
         ],
@@ -607,15 +666,21 @@
           "/assets/office-sprites/characters/chairman-03/walk-n/character-chairman-03-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-04",
-      "portrait": "/assets/office-sprites/character-bases/chairman-04.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-04.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-04/standing/character-chairman-04-standing.png"
         ],
@@ -668,15 +733,21 @@
           "/assets/office-sprites/characters/chairman-04/walk-n/character-chairman-04-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-05",
-      "portrait": "/assets/office-sprites/character-bases/chairman-05.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-05.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-05/standing/character-chairman-05-standing.png"
         ],
@@ -729,15 +800,21 @@
           "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "chairman-06",
-      "portrait": "/assets/office-sprites/character-bases/chairman-06.png",
-      "actions": {
+      "role": "chairman",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/chairman-06.png",
+        "status": "independent",
+        "sameAsStanding": false
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/chairman-06/standing/character-chairman-06-standing.png"
         ],
@@ -790,15 +867,21 @@
           "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
       },
+      "workstationActions": {},
       "missing": []
     },
     {
       "appearance": "style-01",
-      "portrait": "/assets/office-sprites/character-bases/style-01.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-01.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-01/standing/character-style-01-standing.png"
         ],
@@ -851,15 +934,67 @@
           "/assets/office-sprites/characters/style-01/walk-n/character-style-01-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-01/person/idle/workstation-person-style-01-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-01/person/working/workstation-person-style-01-working-01.png",
+          "/assets/office-sprites/workstations/style-01/person/working/workstation-person-style-01-working-02.png",
+          "/assets/office-sprites/workstations/style-01/person/working/workstation-person-style-01-working-03.png",
+          "/assets/office-sprites/workstations/style-01/person/working/workstation-person-style-01-working-04.png",
+          "/assets/office-sprites/workstations/style-01/person/working/workstation-person-style-01-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-01/person/thinking/workstation-person-style-01-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-01/person/sleeping/workstation-person-style-01-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-01/person/sleeping/workstation-person-style-01-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-01/person/sleeping/workstation-person-style-01-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-01/person/sleeping/workstation-person-style-01-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-01/person/sleeping/workstation-person-style-01-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-01/person/loafing/workstation-person-style-01-loafing-01.png",
+          "/assets/office-sprites/workstations/style-01/person/loafing/workstation-person-style-01-loafing-02.png",
+          "/assets/office-sprites/workstations/style-01/person/loafing/workstation-person-style-01-loafing-03.png",
+          "/assets/office-sprites/workstations/style-01/person/loafing/workstation-person-style-01-loafing-04.png",
+          "/assets/office-sprites/workstations/style-01/person/loafing/workstation-person-style-01-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-01/person/coffee/workstation-person-style-01-coffee-01.png",
+          "/assets/office-sprites/workstations/style-01/person/coffee/workstation-person-style-01-coffee-02.png",
+          "/assets/office-sprites/workstations/style-01/person/coffee/workstation-person-style-01-coffee-03.png",
+          "/assets/office-sprites/workstations/style-01/person/coffee/workstation-person-style-01-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-01/person/daze/workstation-person-style-01-daze-01.png",
+          "/assets/office-sprites/workstations/style-01/person/daze/workstation-person-style-01-daze-02.png",
+          "/assets/office-sprites/workstations/style-01/person/daze/workstation-person-style-01-daze-03.png",
+          "/assets/office-sprites/workstations/style-01/person/daze/workstation-person-style-01-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-01/person/tidying/workstation-person-style-01-tidying-01.png",
+          "/assets/office-sprites/workstations/style-01/person/tidying/workstation-person-style-01-tidying-02.png",
+          "/assets/office-sprites/workstations/style-01/person/tidying/workstation-person-style-01-tidying-03.png",
+          "/assets/office-sprites/workstations/style-01/person/tidying/workstation-person-style-01-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-02",
-      "portrait": "/assets/office-sprites/character-bases/style-02.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-02.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png"
         ],
@@ -912,15 +1047,67 @@
           "/assets/office-sprites/characters/style-02/walk-n/character-style-02-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-02/person/idle/workstation-person-style-02-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-02/person/working/workstation-person-style-02-working-01.png",
+          "/assets/office-sprites/workstations/style-02/person/working/workstation-person-style-02-working-02.png",
+          "/assets/office-sprites/workstations/style-02/person/working/workstation-person-style-02-working-03.png",
+          "/assets/office-sprites/workstations/style-02/person/working/workstation-person-style-02-working-04.png",
+          "/assets/office-sprites/workstations/style-02/person/working/workstation-person-style-02-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-02/person/thinking/workstation-person-style-02-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-02/person/sleeping/workstation-person-style-02-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-02/person/sleeping/workstation-person-style-02-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-02/person/sleeping/workstation-person-style-02-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-02/person/sleeping/workstation-person-style-02-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-02/person/sleeping/workstation-person-style-02-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-02/person/loafing/workstation-person-style-02-loafing-01.png",
+          "/assets/office-sprites/workstations/style-02/person/loafing/workstation-person-style-02-loafing-02.png",
+          "/assets/office-sprites/workstations/style-02/person/loafing/workstation-person-style-02-loafing-03.png",
+          "/assets/office-sprites/workstations/style-02/person/loafing/workstation-person-style-02-loafing-04.png",
+          "/assets/office-sprites/workstations/style-02/person/loafing/workstation-person-style-02-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-02/person/coffee/workstation-person-style-02-coffee-01.png",
+          "/assets/office-sprites/workstations/style-02/person/coffee/workstation-person-style-02-coffee-02.png",
+          "/assets/office-sprites/workstations/style-02/person/coffee/workstation-person-style-02-coffee-03.png",
+          "/assets/office-sprites/workstations/style-02/person/coffee/workstation-person-style-02-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-02/person/daze/workstation-person-style-02-daze-01.png",
+          "/assets/office-sprites/workstations/style-02/person/daze/workstation-person-style-02-daze-02.png",
+          "/assets/office-sprites/workstations/style-02/person/daze/workstation-person-style-02-daze-03.png",
+          "/assets/office-sprites/workstations/style-02/person/daze/workstation-person-style-02-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-02/person/tidying/workstation-person-style-02-tidying-01.png",
+          "/assets/office-sprites/workstations/style-02/person/tidying/workstation-person-style-02-tidying-02.png",
+          "/assets/office-sprites/workstations/style-02/person/tidying/workstation-person-style-02-tidying-03.png",
+          "/assets/office-sprites/workstations/style-02/person/tidying/workstation-person-style-02-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-03",
-      "portrait": "/assets/office-sprites/character-bases/style-03.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-03.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-03/standing/character-style-03-standing.png"
         ],
@@ -973,15 +1160,67 @@
           "/assets/office-sprites/characters/style-03/walk-n/character-style-03-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-03/person/idle/workstation-person-style-03-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-03/person/working/workstation-person-style-03-working-01.png",
+          "/assets/office-sprites/workstations/style-03/person/working/workstation-person-style-03-working-02.png",
+          "/assets/office-sprites/workstations/style-03/person/working/workstation-person-style-03-working-03.png",
+          "/assets/office-sprites/workstations/style-03/person/working/workstation-person-style-03-working-04.png",
+          "/assets/office-sprites/workstations/style-03/person/working/workstation-person-style-03-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-03/person/thinking/workstation-person-style-03-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-03/person/sleeping/workstation-person-style-03-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-03/person/sleeping/workstation-person-style-03-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-03/person/sleeping/workstation-person-style-03-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-03/person/sleeping/workstation-person-style-03-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-03/person/sleeping/workstation-person-style-03-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-03/person/loafing/workstation-person-style-03-loafing-01.png",
+          "/assets/office-sprites/workstations/style-03/person/loafing/workstation-person-style-03-loafing-02.png",
+          "/assets/office-sprites/workstations/style-03/person/loafing/workstation-person-style-03-loafing-03.png",
+          "/assets/office-sprites/workstations/style-03/person/loafing/workstation-person-style-03-loafing-04.png",
+          "/assets/office-sprites/workstations/style-03/person/loafing/workstation-person-style-03-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-03/person/coffee/workstation-person-style-03-coffee-01.png",
+          "/assets/office-sprites/workstations/style-03/person/coffee/workstation-person-style-03-coffee-02.png",
+          "/assets/office-sprites/workstations/style-03/person/coffee/workstation-person-style-03-coffee-03.png",
+          "/assets/office-sprites/workstations/style-03/person/coffee/workstation-person-style-03-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-03/person/daze/workstation-person-style-03-daze-01.png",
+          "/assets/office-sprites/workstations/style-03/person/daze/workstation-person-style-03-daze-02.png",
+          "/assets/office-sprites/workstations/style-03/person/daze/workstation-person-style-03-daze-03.png",
+          "/assets/office-sprites/workstations/style-03/person/daze/workstation-person-style-03-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-03/person/tidying/workstation-person-style-03-tidying-01.png",
+          "/assets/office-sprites/workstations/style-03/person/tidying/workstation-person-style-03-tidying-02.png",
+          "/assets/office-sprites/workstations/style-03/person/tidying/workstation-person-style-03-tidying-03.png",
+          "/assets/office-sprites/workstations/style-03/person/tidying/workstation-person-style-03-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-04",
-      "portrait": "/assets/office-sprites/character-bases/style-04.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-04.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png"
         ],
@@ -1034,15 +1273,67 @@
           "/assets/office-sprites/characters/style-04/walk-n/character-style-04-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-04/person/idle/workstation-person-style-04-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-04/person/working/workstation-person-style-04-working-01.png",
+          "/assets/office-sprites/workstations/style-04/person/working/workstation-person-style-04-working-02.png",
+          "/assets/office-sprites/workstations/style-04/person/working/workstation-person-style-04-working-03.png",
+          "/assets/office-sprites/workstations/style-04/person/working/workstation-person-style-04-working-04.png",
+          "/assets/office-sprites/workstations/style-04/person/working/workstation-person-style-04-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-04/person/thinking/workstation-person-style-04-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-04/person/sleeping/workstation-person-style-04-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-04/person/sleeping/workstation-person-style-04-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-04/person/sleeping/workstation-person-style-04-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-04/person/sleeping/workstation-person-style-04-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-04/person/sleeping/workstation-person-style-04-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-04/person/loafing/workstation-person-style-04-loafing-01.png",
+          "/assets/office-sprites/workstations/style-04/person/loafing/workstation-person-style-04-loafing-02.png",
+          "/assets/office-sprites/workstations/style-04/person/loafing/workstation-person-style-04-loafing-03.png",
+          "/assets/office-sprites/workstations/style-04/person/loafing/workstation-person-style-04-loafing-04.png",
+          "/assets/office-sprites/workstations/style-04/person/loafing/workstation-person-style-04-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-04/person/coffee/workstation-person-style-04-coffee-01.png",
+          "/assets/office-sprites/workstations/style-04/person/coffee/workstation-person-style-04-coffee-02.png",
+          "/assets/office-sprites/workstations/style-04/person/coffee/workstation-person-style-04-coffee-03.png",
+          "/assets/office-sprites/workstations/style-04/person/coffee/workstation-person-style-04-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-04/person/daze/workstation-person-style-04-daze-01.png",
+          "/assets/office-sprites/workstations/style-04/person/daze/workstation-person-style-04-daze-02.png",
+          "/assets/office-sprites/workstations/style-04/person/daze/workstation-person-style-04-daze-03.png",
+          "/assets/office-sprites/workstations/style-04/person/daze/workstation-person-style-04-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-04/person/tidying/workstation-person-style-04-tidying-01.png",
+          "/assets/office-sprites/workstations/style-04/person/tidying/workstation-person-style-04-tidying-02.png",
+          "/assets/office-sprites/workstations/style-04/person/tidying/workstation-person-style-04-tidying-03.png",
+          "/assets/office-sprites/workstations/style-04/person/tidying/workstation-person-style-04-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-05",
-      "portrait": "/assets/office-sprites/character-bases/style-05.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-05.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-05/standing/character-style-05-standing.png"
         ],
@@ -1095,15 +1386,67 @@
           "/assets/office-sprites/characters/style-05/walk-n/character-style-05-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-05/person/idle/workstation-person-style-05-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-05/person/working/workstation-person-style-05-working-01.png",
+          "/assets/office-sprites/workstations/style-05/person/working/workstation-person-style-05-working-02.png",
+          "/assets/office-sprites/workstations/style-05/person/working/workstation-person-style-05-working-03.png",
+          "/assets/office-sprites/workstations/style-05/person/working/workstation-person-style-05-working-04.png",
+          "/assets/office-sprites/workstations/style-05/person/working/workstation-person-style-05-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-05/person/thinking/workstation-person-style-05-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-05/person/sleeping/workstation-person-style-05-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-05/person/sleeping/workstation-person-style-05-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-05/person/sleeping/workstation-person-style-05-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-05/person/sleeping/workstation-person-style-05-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-05/person/sleeping/workstation-person-style-05-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-05/person/loafing/workstation-person-style-05-loafing-01.png",
+          "/assets/office-sprites/workstations/style-05/person/loafing/workstation-person-style-05-loafing-02.png",
+          "/assets/office-sprites/workstations/style-05/person/loafing/workstation-person-style-05-loafing-03.png",
+          "/assets/office-sprites/workstations/style-05/person/loafing/workstation-person-style-05-loafing-04.png",
+          "/assets/office-sprites/workstations/style-05/person/loafing/workstation-person-style-05-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-05/person/coffee/workstation-person-style-05-coffee-01.png",
+          "/assets/office-sprites/workstations/style-05/person/coffee/workstation-person-style-05-coffee-02.png",
+          "/assets/office-sprites/workstations/style-05/person/coffee/workstation-person-style-05-coffee-03.png",
+          "/assets/office-sprites/workstations/style-05/person/coffee/workstation-person-style-05-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-05/person/daze/workstation-person-style-05-daze-01.png",
+          "/assets/office-sprites/workstations/style-05/person/daze/workstation-person-style-05-daze-02.png",
+          "/assets/office-sprites/workstations/style-05/person/daze/workstation-person-style-05-daze-03.png",
+          "/assets/office-sprites/workstations/style-05/person/daze/workstation-person-style-05-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-05/person/tidying/workstation-person-style-05-tidying-01.png",
+          "/assets/office-sprites/workstations/style-05/person/tidying/workstation-person-style-05-tidying-02.png",
+          "/assets/office-sprites/workstations/style-05/person/tidying/workstation-person-style-05-tidying-03.png",
+          "/assets/office-sprites/workstations/style-05/person/tidying/workstation-person-style-05-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-06",
-      "portrait": "/assets/office-sprites/character-bases/style-06.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-06.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-06/standing/character-style-06-standing.png"
         ],
@@ -1156,15 +1499,67 @@
           "/assets/office-sprites/characters/style-06/walk-n/character-style-06-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-06/person/idle/workstation-person-style-06-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-06/person/working/workstation-person-style-06-working-01.png",
+          "/assets/office-sprites/workstations/style-06/person/working/workstation-person-style-06-working-02.png",
+          "/assets/office-sprites/workstations/style-06/person/working/workstation-person-style-06-working-03.png",
+          "/assets/office-sprites/workstations/style-06/person/working/workstation-person-style-06-working-04.png",
+          "/assets/office-sprites/workstations/style-06/person/working/workstation-person-style-06-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-06/person/thinking/workstation-person-style-06-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-06/person/sleeping/workstation-person-style-06-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-06/person/sleeping/workstation-person-style-06-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-06/person/sleeping/workstation-person-style-06-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-06/person/sleeping/workstation-person-style-06-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-06/person/sleeping/workstation-person-style-06-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-06/person/loafing/workstation-person-style-06-loafing-01.png",
+          "/assets/office-sprites/workstations/style-06/person/loafing/workstation-person-style-06-loafing-02.png",
+          "/assets/office-sprites/workstations/style-06/person/loafing/workstation-person-style-06-loafing-03.png",
+          "/assets/office-sprites/workstations/style-06/person/loafing/workstation-person-style-06-loafing-04.png",
+          "/assets/office-sprites/workstations/style-06/person/loafing/workstation-person-style-06-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-06/person/coffee/workstation-person-style-06-coffee-01.png",
+          "/assets/office-sprites/workstations/style-06/person/coffee/workstation-person-style-06-coffee-02.png",
+          "/assets/office-sprites/workstations/style-06/person/coffee/workstation-person-style-06-coffee-03.png",
+          "/assets/office-sprites/workstations/style-06/person/coffee/workstation-person-style-06-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-06/person/daze/workstation-person-style-06-daze-01.png",
+          "/assets/office-sprites/workstations/style-06/person/daze/workstation-person-style-06-daze-02.png",
+          "/assets/office-sprites/workstations/style-06/person/daze/workstation-person-style-06-daze-03.png",
+          "/assets/office-sprites/workstations/style-06/person/daze/workstation-person-style-06-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-06/person/tidying/workstation-person-style-06-tidying-01.png",
+          "/assets/office-sprites/workstations/style-06/person/tidying/workstation-person-style-06-tidying-02.png",
+          "/assets/office-sprites/workstations/style-06/person/tidying/workstation-person-style-06-tidying-03.png",
+          "/assets/office-sprites/workstations/style-06/person/tidying/workstation-person-style-06-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-07",
-      "portrait": "/assets/office-sprites/character-bases/style-07.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-07.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-07/standing/character-style-07-standing.png"
         ],
@@ -1217,15 +1612,67 @@
           "/assets/office-sprites/characters/style-07/walk-n/character-style-07-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-07/person/idle/workstation-person-style-07-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-07/person/working/workstation-person-style-07-working-01.png",
+          "/assets/office-sprites/workstations/style-07/person/working/workstation-person-style-07-working-02.png",
+          "/assets/office-sprites/workstations/style-07/person/working/workstation-person-style-07-working-03.png",
+          "/assets/office-sprites/workstations/style-07/person/working/workstation-person-style-07-working-04.png",
+          "/assets/office-sprites/workstations/style-07/person/working/workstation-person-style-07-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-07/person/thinking/workstation-person-style-07-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-07/person/sleeping/workstation-person-style-07-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-07/person/sleeping/workstation-person-style-07-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-07/person/sleeping/workstation-person-style-07-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-07/person/sleeping/workstation-person-style-07-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-07/person/sleeping/workstation-person-style-07-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-07/person/loafing/workstation-person-style-07-loafing-01.png",
+          "/assets/office-sprites/workstations/style-07/person/loafing/workstation-person-style-07-loafing-02.png",
+          "/assets/office-sprites/workstations/style-07/person/loafing/workstation-person-style-07-loafing-03.png",
+          "/assets/office-sprites/workstations/style-07/person/loafing/workstation-person-style-07-loafing-04.png",
+          "/assets/office-sprites/workstations/style-07/person/loafing/workstation-person-style-07-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-07/person/coffee/workstation-person-style-07-coffee-01.png",
+          "/assets/office-sprites/workstations/style-07/person/coffee/workstation-person-style-07-coffee-02.png",
+          "/assets/office-sprites/workstations/style-07/person/coffee/workstation-person-style-07-coffee-03.png",
+          "/assets/office-sprites/workstations/style-07/person/coffee/workstation-person-style-07-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-07/person/daze/workstation-person-style-07-daze-01.png",
+          "/assets/office-sprites/workstations/style-07/person/daze/workstation-person-style-07-daze-02.png",
+          "/assets/office-sprites/workstations/style-07/person/daze/workstation-person-style-07-daze-03.png",
+          "/assets/office-sprites/workstations/style-07/person/daze/workstation-person-style-07-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-07/person/tidying/workstation-person-style-07-tidying-01.png",
+          "/assets/office-sprites/workstations/style-07/person/tidying/workstation-person-style-07-tidying-02.png",
+          "/assets/office-sprites/workstations/style-07/person/tidying/workstation-person-style-07-tidying-03.png",
+          "/assets/office-sprites/workstations/style-07/person/tidying/workstation-person-style-07-tidying-04.png"
+        ]
       },
       "missing": []
     },
     {
       "appearance": "style-08",
-      "portrait": "/assets/office-sprites/character-bases/style-08.png",
-      "actions": {
+      "role": "employee",
+      "portrait": {
+        "path": "/assets/office-sprites/character-bases/style-08.png",
+        "status": "copied-standing",
+        "sameAsStanding": true
+      },
+      "characterActions": {
         "standing": [
           "/assets/office-sprites/characters/style-08/standing/character-style-08-standing.png"
         ],
@@ -1278,8 +1725,55 @@
           "/assets/office-sprites/characters/style-08/walk-n/character-style-08-walk-n-06.png"
         ]
       },
-      "derivedActions": {
+      "derivedCharacterActions": {
         "walk-e": "walk-w"
+      },
+      "workstationActions": {
+        "idle": [
+          "/assets/office-sprites/workstations/style-08/person/idle/workstation-person-style-08-idle.png"
+        ],
+        "working": [
+          "/assets/office-sprites/workstations/style-08/person/working/workstation-person-style-08-working-01.png",
+          "/assets/office-sprites/workstations/style-08/person/working/workstation-person-style-08-working-02.png",
+          "/assets/office-sprites/workstations/style-08/person/working/workstation-person-style-08-working-03.png",
+          "/assets/office-sprites/workstations/style-08/person/working/workstation-person-style-08-working-04.png",
+          "/assets/office-sprites/workstations/style-08/person/working/workstation-person-style-08-working.png"
+        ],
+        "thinking": [
+          "/assets/office-sprites/workstations/style-08/person/thinking/workstation-person-style-08-thinking.png"
+        ],
+        "sleeping": [
+          "/assets/office-sprites/workstations/style-08/person/sleeping/workstation-person-style-08-sleeping-01.png",
+          "/assets/office-sprites/workstations/style-08/person/sleeping/workstation-person-style-08-sleeping-02.png",
+          "/assets/office-sprites/workstations/style-08/person/sleeping/workstation-person-style-08-sleeping-03.png",
+          "/assets/office-sprites/workstations/style-08/person/sleeping/workstation-person-style-08-sleeping-04.png",
+          "/assets/office-sprites/workstations/style-08/person/sleeping/workstation-person-style-08-sleeping.png"
+        ],
+        "loafing": [
+          "/assets/office-sprites/workstations/style-08/person/loafing/workstation-person-style-08-loafing-01.png",
+          "/assets/office-sprites/workstations/style-08/person/loafing/workstation-person-style-08-loafing-02.png",
+          "/assets/office-sprites/workstations/style-08/person/loafing/workstation-person-style-08-loafing-03.png",
+          "/assets/office-sprites/workstations/style-08/person/loafing/workstation-person-style-08-loafing-04.png",
+          "/assets/office-sprites/workstations/style-08/person/loafing/workstation-person-style-08-loafing.png"
+        ],
+        "coffee": [
+          "/assets/office-sprites/workstations/style-08/person/coffee/workstation-person-style-08-coffee-01.png",
+          "/assets/office-sprites/workstations/style-08/person/coffee/workstation-person-style-08-coffee-02.png",
+          "/assets/office-sprites/workstations/style-08/person/coffee/workstation-person-style-08-coffee-03.png",
+          "/assets/office-sprites/workstations/style-08/person/coffee/workstation-person-style-08-coffee-04.png"
+        ],
+        "daze": [
+          "/assets/office-sprites/workstations/style-08/person/daze/workstation-person-style-08-daze-01.png",
+          "/assets/office-sprites/workstations/style-08/person/daze/workstation-person-style-08-daze-02.png",
+          "/assets/office-sprites/workstations/style-08/person/daze/workstation-person-style-08-daze-03.png",
+          "/assets/office-sprites/workstations/style-08/person/daze/workstation-person-style-08-daze-04.png"
+        ],
+        "tidying": [
+          "/assets/office-sprites/workstations/style-08/person/tidying/workstation-person-style-08-tidying-01.png",
+          "/assets/office-sprites/workstations/style-08/person/tidying/workstation-person-style-08-tidying-02.png",
+          "/assets/office-sprites/workstations/style-08/person/tidying/workstation-person-style-08-tidying-03.png",
+          "/assets/office-sprites/workstations/style-08/person/tidying/workstation-person-style-08-tidying-04.png"
+        ]
       },
       "missing": []
     }
