@@ -1765,6 +1765,10 @@ export function companyDirectoryTotal(groups: CompanyDirectoryGroup[]) {
   return groups.reduce((total, group) => total + companyDirectoryGroupCount(group), 0);
 }
 
+export function officeShouldShowTeamListEntry(officeKind: 'team' | 'company') {
+  return officeKind !== 'company';
+}
+
 export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null) {
   if (!contact) return WORKSTATION_ASSETS.empty;
   if (contact.isGroup) return WORKSTATION_ASSETS.empty;

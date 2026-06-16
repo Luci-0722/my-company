@@ -33,7 +33,6 @@ import {
   officeLayoutStorageKey,
   officeProjectName,
   officeRelativeTime,
-  officeShouldShowTeamListEntry,
   officeTeamMeta,
   officeTeamName,
   readOfficeLayout,
@@ -220,7 +219,6 @@ export function PixelOfficeScene({
   const companyCommunicationUnread = companyDirectoryUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
   const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
-  const showTeamListEntry = officeShouldShowTeamListEntry(officeKind);
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
     return baseLayout.map((amenity) => ({
@@ -630,19 +628,15 @@ export function PixelOfficeScene({
           <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
         </div>
       </div>
-      {(showReturnToOffice && companyOfficeConversation) || showTeamListEntry ? (
-        <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
-          {showReturnToOffice && companyOfficeConversation && (
-            <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
-          )}
-          {showTeamListEntry && (
-            <button type="button" onClick={() => setTeamListOpen(true)}>
-              <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
-              <span>团队列表</span>
-            </button>
-          )}
-        </nav>
-      ) : null}
+      <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
+        {showReturnToOffice && companyOfficeConversation && (
+          <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
+        )}
+        <button type="button" onClick={() => setTeamListOpen(true)}>
+          <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
+          <span>团队列表</span>
+        </button>
+      </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
