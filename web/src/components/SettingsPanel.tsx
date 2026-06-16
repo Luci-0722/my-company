@@ -151,6 +151,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [companyOfficeWorkspaceDraft, setCompanyOfficeWorkspaceDraft] = useState('');
   const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
   const [companyOwnerAppearanceSaving, setCompanyOwnerAppearanceSaving] = useState(false);
+  const [companyOwnerAppearanceDialogOpen, setCompanyOwnerAppearanceDialogOpen] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -629,6 +630,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return;
     }
     if (appearance === companySettings.owner?.appearance) {
+      setCompanyOwnerAppearanceDialogOpen(false);
       return;
     }
     setCompanyOwnerAppearanceSaving(true);
@@ -643,6 +645,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       savedCompanyRef.current = companySnapshot(normalized);
       onCompanySaved(normalized);
       setMessage('董事长形象已保存');
+      setCompanyOwnerAppearanceDialogOpen(false);
     } catch (caught) {
       setError(`保存董事长形象失败：${userFacingError(caught, '董事长形象暂时保存失败，请稍后再试。')}`);
     } finally {
@@ -1986,31 +1989,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <div className="company-owner-portrait">
                       <img src={companyInfo.ownerAppearanceSrc} alt={`${companyInfo.ownerTitle}形象`} />
                     </div>
-                    <div className="company-owner-appearance-actions" role="radiogroup" aria-label="更改董事长形象">
-                      {CHAIRMAN_APPEARANCE_OPTIONS.map((appearance) => {
-                        const selected = companyInfo.ownerAppearance === appearance;
-                        return (
-                          <button
-                            key={appearance}
-                            className={selected ? 'company-owner-appearance-option active' : 'company-owner-appearance-option'}
-                            type="button"
-                            aria-checked={selected}
-                            role="radio"
-                            onClick={() => saveCompanyOwnerAppearance(appearance)}
-                            disabled={companyOwnerAppearanceSaving}
-                          >
-                            <img src={chairmanAppearanceSrc(appearance)} alt="" aria-hidden="true" />
-                            <span>{appearance}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      className="secondary-button company-owner-appearance-button"
+                      type="button"
+                      onClick={() => setCompanyOwnerAppearanceDialogOpen(true)}
+                      disabled={companyOwnerAppearanceSaving}
+                    >
+                      整容
+                    </button>
                   </aside>
                   <div className="company-info-details">
                     <div className="company-info-heading">
                       <div>
+                        <strong>{companyInfo.ownerName}</strong>
                         <span className="appearance-label">基础资料</span>
-                        <p className="appearance-hint">公司名、公司人数和董事长身份来自当前公司档案。</p>
+                        <p className="appearance-hint">{companyInfo.ownerTitle} / {companyInfo.companyName}</p>
                       </div>
                     </div>
                     <dl className="company-info-grid">
@@ -3291,6 +3284,45 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             )}
           </div>
         </div>
+        {companyOwnerAppearanceDialogOpen && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog company-owner-appearance-dialog" aria-label="选择董事长形象">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>选择董事长形象</h3>
+                  <span>{companyInfo.ownerName}</span>
+                </div>
+                <button className="ghost-button" type="button" disabled={companyOwnerAppearanceSaving} onClick={() => setCompanyOwnerAppearanceDialogOpen(false)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body company-owner-appearance-dialog-body">
+                <div className="company-owner-appearance-actions" role="radiogroup" aria-label="可选董事长形象">
+                  {CHAIRMAN_APPEARANCE_OPTIONS.map((appearance) => {
+                    const selected = companyInfo.ownerAppearance === appearance;
+                    return (
+                      <button
+                        key={appearance}
+                        className={selected ? 'company-owner-appearance-option active' : 'company-owner-appearance-option'}
+                        type="button"
+                        aria-checked={selected}
+                        role="radio"
+                        onClick={() => saveCompanyOwnerAppearance(appearance)}
+                        disabled={companyOwnerAppearanceSaving}
+                      >
+                        <span className="company-owner-appearance-preview">
+                          <img src={chairmanAppearanceSrc(appearance)} alt="" aria-hidden="true" />
+                        </span>
+                        <strong>{appearance}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
         {skillPurchaseTarget && (
           <div className="prompt-editor-backdrop">
             <section className="config-editor-dialog skill-purchase-dialog" aria-label="采购技能">

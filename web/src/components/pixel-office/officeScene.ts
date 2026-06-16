@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Phaser from 'phaser';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
+import { OFFICE_BACKGROUND_STYLES, type OfficeBackgroundStyle } from '../../utils/officeBackgroundStyles';
 import {
   officeCharacterFramePath,
   officeCharacterStandingPath,
@@ -148,7 +149,6 @@ export type CompanyDirectoryGroup = {
 };
 
 export type OfficeTimePeriod = 'morning' | 'noon' | 'evening' | 'night';
-export type OfficeBackgroundStyle = 'style-01' | 'style-02' | 'style-03';
 
 export type Props = {
   conversation: Conversation | null;
@@ -165,6 +165,8 @@ export type Props = {
   companyName?: string;
   ownerProfile?: OwnerProfile;
   decorationTheme: string;
+  chairmanOfficeStyle: OfficeBackgroundStyle;
+  projectOfficeStyle: OfficeBackgroundStyle;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
@@ -212,7 +214,6 @@ export const OFFICE_TIME_PERIOD_LABELS: Record<OfficeTimePeriod, string> = {
   evening: '傍晚',
   night: '夜晚',
 };
-export const OFFICE_BACKGROUND_STYLES: OfficeBackgroundStyle[] = ['style-01', 'style-02', 'style-03'];
 export const OFFICE_TIME_PERIODS: OfficeTimePeriod[] = ['morning', 'noon', 'evening', 'night'];
 export const OFFICE_BACKGROUND_SOURCES: Record<'team' | 'company', Record<OfficeBackgroundStyle, Record<OfficeTimePeriod, string>>> = {
   company: {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
+import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import type { TeamHomeTab } from './TeamHome';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
@@ -38,7 +39,6 @@ import {
   workstationState,
   writeOfficeLayout,
   type CompanyDirectoryContact,
-  type OfficeBackgroundStyle,
   type OfficeLayout,
   type OfficePosition,
   type OfficeTimePeriod,
@@ -59,12 +59,6 @@ function officeClockText(date: Date) {
     minute: '2-digit',
     hour12: false,
   }).format(date);
-}
-
-function officeBackgroundStyleForDecoration(theme: string): OfficeBackgroundStyle {
-  if (theme === 'forest' || theme === 'seaside') return 'style-02';
-  if (theme === 'nocturne') return 'style-03';
-  return 'style-01';
 }
 
 function NoticeBadge({ count }: { count: number }) {
@@ -89,6 +83,8 @@ export function PixelOfficeScene({
   companyName,
   ownerProfile,
   decorationTheme,
+  chairmanOfficeStyle,
+  projectOfficeStyle,
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -125,7 +121,9 @@ export function PixelOfficeScene({
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
   const officeTimePeriod = officeTimePeriodForDate(sceneEnteredAt);
   const officeTimeText = officeClockText(sceneEnteredAt);
-  const officeBackgroundStyle = officeBackgroundStyleForDecoration(decorationTheme);
+  const officeBackgroundStyle = officeKind === 'company'
+    ? normalizeOfficeBackgroundStyle(chairmanOfficeStyle)
+    : normalizeOfficeBackgroundStyle(projectOfficeStyle);
   const companyOfficeConversation = conversations.find((item) => item.kind === 'company') || null;
   const assistantFollower = companyOfficeConversation?.participants?.[0] || null;
   const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company'), [conversations]);

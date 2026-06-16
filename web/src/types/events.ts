@@ -314,6 +314,8 @@ export type AssistantProfile = {
 export type CompanySettings = {
   name: string;
   decorationTheme?: string;
+  chairmanOfficeStyle?: string;
+  projectOfficeStyle?: string;
   owner: OwnerProfile;
   assistant: AssistantProfile;
 };
