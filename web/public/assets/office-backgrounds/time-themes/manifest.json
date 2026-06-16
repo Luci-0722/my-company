@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "size": {
+    "width": 1536,
+    "height": 960
+  },
+  "periods": [
+    {
+      "id": "morning",
+      "name": "上午"
+    },
+    {
+      "id": "noon",
+      "name": "中午"
+    },
+    {
+      "id": "evening",
+      "name": "傍晚"
+    },
+    {
+      "id": "night",
+      "name": "夜晚"
+    }
+  ],
+  "styles": [
+    {
+      "id": "style-01",
+      "name": "经典胡桃木",
+      "themeIds": [
+        "classic",
+        "sunset"
+      ]
+    },
+    {
+      "id": "style-02",
+      "name": "森林浅绿",
+      "themeIds": [
+        "forest",
+        "seaside"
+      ]
+    },
+    {
+      "id": "style-03",
+      "name": "夜色紫灰",
+      "themeIds": [
+        "nocturne"
+      ]
+    }
+  ],
+  "items": [
+    {
+      "kind": "company",
+      "style": "style-01",
+      "baseName": "chairman-style-01"
+    },
+    {
+      "kind": "company",
+      "style": "style-02",
+      "baseName": "chairman-style-02"
+    },
+    {
+      "kind": "company",
+      "style": "style-03",
+      "baseName": "chairman-style-03"
+    },
+    {
+      "kind": "team",
+      "style": "style-01",
+      "baseName": "project-style-01"
+    },
+    {
+      "kind": "team",
+      "style": "style-02",
+      "baseName": "project-style-02"
+    },
+    {
+      "kind": "team",
+      "style": "style-03",
+      "baseName": "project-style-03"
+    }
+  ]
+}

@@ -147,6 +147,9 @@ export type CompanyDirectoryGroup = {
   teams: CompanyDirectoryTeam[];
 };
 
+export type OfficeTimePeriod = 'morning' | 'noon' | 'evening' | 'night';
+export type OfficeBackgroundStyle = 'style-01' | 'style-02' | 'style-03';
+
 export type Props = {
   conversation: Conversation | null;
   conversations: Conversation[];
@@ -179,6 +182,8 @@ export type Props = {
 export type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   officeKind: 'team' | 'company';
+  backgroundStyle: OfficeBackgroundStyle;
+  timePeriod: OfficeTimePeriod;
   selectedAgentId: string;
   taskText: string;
   layout: OfficeLayout;
@@ -199,8 +204,58 @@ export type OfficeScenePayload = {
 
 export const SCENE_WIDTH = 1536;
 export const SCENE_HEIGHT = 960;
-export const OFFICE_BACKGROUND_SRC = '/assets/pixel-office-bg-no-board.png';
-export const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/pixel-chairman-office-bg.png';
+export const OFFICE_BACKGROUND_SRC = '/assets/office-backgrounds/time-themes/project-style-01-morning.png';
+export const CHAIRMAN_OFFICE_BACKGROUND_SRC = '/assets/office-backgrounds/time-themes/chairman-style-01-morning.png';
+export const OFFICE_TIME_PERIOD_LABELS: Record<OfficeTimePeriod, string> = {
+  morning: '上午',
+  noon: '中午',
+  evening: '傍晚',
+  night: '夜晚',
+};
+export const OFFICE_BACKGROUND_STYLES: OfficeBackgroundStyle[] = ['style-01', 'style-02', 'style-03'];
+export const OFFICE_TIME_PERIODS: OfficeTimePeriod[] = ['morning', 'noon', 'evening', 'night'];
+export const OFFICE_BACKGROUND_SOURCES: Record<'team' | 'company', Record<OfficeBackgroundStyle, Record<OfficeTimePeriod, string>>> = {
+  company: {
+    'style-01': {
+      morning: '/assets/office-backgrounds/time-themes/chairman-style-01-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/chairman-style-01-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/chairman-style-01-evening.png',
+      night: '/assets/office-backgrounds/time-themes/chairman-style-01-night.png',
+    },
+    'style-02': {
+      morning: '/assets/office-backgrounds/time-themes/chairman-style-02-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/chairman-style-02-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/chairman-style-02-evening.png',
+      night: '/assets/office-backgrounds/time-themes/chairman-style-02-night.png',
+    },
+    'style-03': {
+      morning: '/assets/office-backgrounds/time-themes/chairman-style-03-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/chairman-style-03-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/chairman-style-03-evening.png',
+      night: '/assets/office-backgrounds/time-themes/chairman-style-03-night.png',
+    },
+  },
+  team: {
+    'style-01': {
+      morning: '/assets/office-backgrounds/time-themes/project-style-01-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/project-style-01-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/project-style-01-evening.png',
+      night: '/assets/office-backgrounds/time-themes/project-style-01-night.png',
+    },
+    'style-02': {
+      morning: '/assets/office-backgrounds/time-themes/project-style-02-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/project-style-02-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/project-style-02-evening.png',
+      night: '/assets/office-backgrounds/time-themes/project-style-02-night.png',
+    },
+    'style-03': {
+      morning: '/assets/office-backgrounds/time-themes/project-style-03-morning.png',
+      noon: '/assets/office-backgrounds/time-themes/project-style-03-noon.png',
+      evening: '/assets/office-backgrounds/time-themes/project-style-03-evening.png',
+      night: '/assets/office-backgrounds/time-themes/project-style-03-night.png',
+    },
+  },
+};
 export const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 export const TASK_BOARD_SRC = '/assets/office-sprites/office-task-board.png';
 export const OFFICE_USER_AGENT_ID = '__office_user__';
@@ -1793,6 +1848,8 @@ export class OfficeScene extends Phaser.Scene {
   private actors: AgentActor[] = [];
   private agentData: AgentOfficeDatum[] = [];
   private officeKind: 'team' | 'company' = 'team';
+  private backgroundStyle: OfficeBackgroundStyle = 'style-01';
+  private timePeriod: OfficeTimePeriod = 'morning';
   private background?: Phaser.GameObjects.Image;
   private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
@@ -1845,6 +1902,8 @@ export class OfficeScene extends Phaser.Scene {
     if (!payload) return;
     this.agentData = payload.data ?? this.agentData;
     this.officeKind = payload.officeKind ?? this.officeKind;
+    this.backgroundStyle = payload.backgroundStyle ?? this.backgroundStyle;
+    this.timePeriod = payload.timePeriod ?? this.timePeriod;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
     this.taskText = compactText(payload.taskText ?? this.taskText, 44);
     this.layout = payload.layout ?? this.layout;
@@ -1864,8 +1923,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image('office-background', OFFICE_BACKGROUND_SRC);
-    this.load.image('chairman-office-background', CHAIRMAN_OFFICE_BACKGROUND_SRC);
+    this.loadOfficeBackgrounds();
     this.load.image('chairman-boss-desk', CHAIRMAN_BOSS_DESK_SRC);
     this.load.image('office-task-board', TASK_BOARD_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
@@ -1998,7 +2056,17 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private backgroundKey() {
-    return this.officeKind === 'company' ? 'chairman-office-background' : 'office-background';
+    return `${this.officeKind}-background-${this.backgroundStyle}-${this.timePeriod}`;
+  }
+
+  private loadOfficeBackgrounds() {
+    (['team', 'company'] as const).forEach((kind) => {
+      OFFICE_BACKGROUND_STYLES.forEach((style) => {
+        OFFICE_TIME_PERIODS.forEach((period) => {
+          this.load.image(`${kind}-background-${style}-${period}`, OFFICE_BACKGROUND_SOURCES[kind][style][period]);
+        });
+      });
+    });
   }
 
   private syncChairmanFurniture() {

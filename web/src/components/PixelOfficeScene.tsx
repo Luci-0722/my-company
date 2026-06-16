@@ -5,6 +5,7 @@ import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
   OfficeScene,
+  OFFICE_TIME_PERIOD_LABELS,
   actorUsesSeatedWorkstation,
   agentChatSpriteSrc,
   agentName,
@@ -37,10 +38,34 @@ import {
   workstationState,
   writeOfficeLayout,
   type CompanyDirectoryContact,
+  type OfficeBackgroundStyle,
   type OfficeLayout,
   type OfficePosition,
+  type OfficeTimePeriod,
   type Props,
 } from './pixel-office/officeScene';
+
+function officeTimePeriodForDate(date: Date): OfficeTimePeriod {
+  const hour = date.getHours();
+  if (hour >= 6 && hour < 11) return 'morning';
+  if (hour >= 11 && hour < 16) return 'noon';
+  if (hour >= 16 && hour < 19) return 'evening';
+  return 'night';
+}
+
+function officeClockText(date: Date) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+function officeBackgroundStyleForDecoration(theme: string): OfficeBackgroundStyle {
+  if (theme === 'forest' || theme === 'seaside') return 'style-02';
+  if (theme === 'nocturne') return 'style-03';
+  return 'style-01';
+}
 
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) {
@@ -96,7 +121,11 @@ export function PixelOfficeScene({
   const [selectedCompanyContactKey, setSelectedCompanyContactKey] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
+  const [sceneEnteredAt, setSceneEnteredAt] = useState(() => new Date());
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
+  const officeTimePeriod = officeTimePeriodForDate(sceneEnteredAt);
+  const officeTimeText = officeClockText(sceneEnteredAt);
+  const officeBackgroundStyle = officeBackgroundStyleForDecoration(decorationTheme);
   const companyOfficeConversation = conversations.find((item) => item.kind === 'company') || null;
   const assistantFollower = companyOfficeConversation?.participants?.[0] || null;
   const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company'), [conversations]);
@@ -149,7 +178,16 @@ export function PixelOfficeScene({
   const chatActivityText = activeChatContact
     ? String(contactActivityCount(activeChatContact.agent, items))
     : String(chatDatum?.activityCount ?? 0);
+  const displayCompanyName = companyName?.trim() || '';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
+  const currentProjectName = conversation ? officeProjectName(conversation.workspacePath || '') : '暂无项目';
+  const officeNameplateTitle = officeKind === 'company' ? displayCompanyName : currentTeamName;
+  const officeNameplateSubtitle = officeKind === 'company' ? '董事长办公室' : currentProjectName;
+
+  useEffect(() => {
+    setSceneEnteredAt(new Date());
+  }, [activeConversationId, officeKind]);
+  const officeNameplateSrc = officeKind === 'company' ? '/assets/ui/company-nameplate.png' : '/assets/ui/team-nameplate.png';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
   const companyDirectoryUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
     target.targetType === 'agent' || target.targetType === 'group' || target.targetType === 'company_communication'
@@ -170,7 +208,6 @@ export function PixelOfficeScene({
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
   const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
-  const displayCompanyName = companyName?.trim() || '';
 
   function openTeamChat() {
     onOpenConsoleTab('chat');
@@ -456,6 +493,8 @@ export function PixelOfficeScene({
     const scene = new OfficeScene({
       data,
       officeKind,
+      backgroundStyle: officeBackgroundStyle,
+      timePeriod: officeTimePeriod,
       selectedAgentId,
       taskText: task,
       layout: officeLayout,
@@ -509,6 +548,8 @@ export function PixelOfficeScene({
     sceneRef.current?.refresh({
       data,
       officeKind,
+      backgroundStyle: officeBackgroundStyle,
+      timePeriod: officeTimePeriod,
       selectedAgentId,
       taskText: task,
       layout: officeLayout,
@@ -526,17 +567,24 @@ export function PixelOfficeScene({
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeKind, officeLayout, onSelectAgent, openAgentChat, selectedAgentId, task]);
+  }, [activeAmenityLayout, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeBackgroundStyle, officeKind, officeLayout, officeTimePeriod, onSelectAgent, openAgentChat, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" data-decoration-theme={decorationTheme} aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
-      {displayCompanyName && (
-        <section className="pixel-office-company-card company" aria-label="公司名称">
-          <img className="pixel-office-company-nameplate" src="/assets/ui/company-nameplate.png" alt="" aria-hidden="true" />
+      <section className="pixel-office-time-card" aria-label={`当前时间 ${officeTimeText} ${OFFICE_TIME_PERIOD_LABELS[officeTimePeriod]}`}>
+        <img className="pixel-office-time-icon" src="/assets/ui/time-clock-icon.png" alt="" aria-hidden="true" />
+        <span className="pixel-office-time-copy">
+          <strong>{officeTimeText}</strong>
+          <span>{OFFICE_TIME_PERIOD_LABELS[officeTimePeriod]}</span>
+        </span>
+      </section>
+      {officeNameplateTitle && (
+        <section className={`pixel-office-company-card company ${officeKind === 'company' ? 'company-mode' : 'team-mode'}`} aria-label={officeKind === 'company' ? '公司名称' : '项目团队'}>
+          <img className="pixel-office-company-nameplate" src={officeNameplateSrc} alt="" aria-hidden="true" />
           <span className="pixel-office-company-copy">
-            <strong>{displayCompanyName}</strong>
-            <span>{officeKind === 'company' ? '董事长办公室' : currentTeamName}</span>
+            <strong>{officeNameplateTitle}</strong>
+            <span>{officeNameplateSubtitle}</span>
           </span>
         </section>
       )}
