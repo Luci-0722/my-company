@@ -793,7 +793,7 @@ function App() {
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings' | 'employees'>('chat');
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('companyInfo');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
@@ -2019,7 +2019,7 @@ function App() {
     selectConversation(conversationId, agentId);
   }
 
-  function openSettings(tab: SettingsTab = 'appearance') {
+  function openSettings(tab: SettingsTab = 'companyInfo') {
     setSettingsTab(tab);
     setPage('settings');
   }
@@ -2548,7 +2548,7 @@ function App() {
           onOpenCompanyDirectory={openCompanyMembersChat}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
-          onOpenCompanyManagement={() => openSettings('appearance')}
+          onOpenCompanyManagement={() => openSettings('companyInfo')}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}

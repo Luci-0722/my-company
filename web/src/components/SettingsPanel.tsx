@@ -1917,72 +1917,79 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           />
 
           <div className="settings-content">
+            {tab === 'companyInfo' && (
+              <div className="settings-section">
+                <h3 className="settings-section-title">公司信息</h3>
+                <p className="settings-section-desc">查看公司基础资料、董事长档案和当前秘书办公室路径。</p>
+                <section className="company-info-section" aria-label="公司信息">
+                  <div className="company-info-main">
+                    <div className="company-info-avatar" aria-label="董事长形象">
+                      <img src={companyInfo.ownerAppearanceSrc} alt={`${companyInfo.ownerTitle}形象`} />
+                    </div>
+                    <div>
+                      <span className="appearance-label">基础资料</span>
+                      <p className="appearance-hint">公司名、公司人数和董事长身份来自当前公司档案。</p>
+                    </div>
+                  </div>
+                  <dl className="company-info-grid">
+                    <div>
+                      <dt>公司名</dt>
+                      <dd>{companyInfo.companyName}</dd>
+                    </div>
+                    <div>
+                      <dt>公司人数</dt>
+                      <dd>{companyInfo.employeeCountText}</dd>
+                    </div>
+                    <div>
+                      <dt>董事长名</dt>
+                      <dd>{companyInfo.ownerName}</dd>
+                    </div>
+                    <div>
+                      <dt>董事长称呼</dt>
+                      <dd>{companyInfo.ownerTitle}</dd>
+                    </div>
+                    <div>
+                      <dt>董事长形象</dt>
+                      <dd>{companyInfo.ownerAppearance}</dd>
+                    </div>
+                  </dl>
+                  <div className="company-office-workspace-row">
+                    <label>
+                      <span>办公室路径</span>
+                      <input
+                        value={companyOfficeWorkspaceDraft}
+                        onChange={(event) => setCompanyOfficeWorkspaceDraft(event.target.value)}
+                        placeholder={companyInfo.officeWorkspacePath}
+                        autoComplete="off"
+                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                      />
+                    </label>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={chooseCompanyOfficeWorkspace}
+                      disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                    >
+                      选择
+                    </button>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={saveCompanyOfficeWorkspace}
+                      disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
+                    >
+                      {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
+
             {tab === 'appearance' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司形象</h3>
                 <p className="settings-section-desc">切换办公室装修和会话阅读设置。</p>
                 <div className="appearance-settings">
-                  <section className="company-info-section" aria-label="公司信息">
-                    <div className="company-info-main">
-                      <div className="company-info-avatar" aria-label="董事长形象">
-                        <img src={companyInfo.ownerAppearanceSrc} alt={`${companyInfo.ownerTitle}形象`} />
-                      </div>
-                      <div>
-                        <span className="appearance-label">公司信息</span>
-                        <p className="appearance-hint">查看公司基础资料和董事长档案。</p>
-                      </div>
-                    </div>
-                    <dl className="company-info-grid">
-                      <div>
-                        <dt>公司名</dt>
-                        <dd>{companyInfo.companyName}</dd>
-                      </div>
-                      <div>
-                        <dt>公司人数</dt>
-                        <dd>{companyInfo.employeeCountText}</dd>
-                      </div>
-                      <div>
-                        <dt>董事长名</dt>
-                        <dd>{companyInfo.ownerName}</dd>
-                      </div>
-                      <div>
-                        <dt>董事长称呼</dt>
-                        <dd>{companyInfo.ownerTitle}</dd>
-                      </div>
-                      <div>
-                        <dt>董事长形象</dt>
-                        <dd>{companyInfo.ownerAppearance}</dd>
-                      </div>
-                    </dl>
-                    <div className="company-office-workspace-row">
-                      <label>
-                        <span>办公室路径</span>
-                        <input
-                          value={companyOfficeWorkspaceDraft}
-                          onChange={(event) => setCompanyOfficeWorkspaceDraft(event.target.value)}
-                          placeholder={companyInfo.officeWorkspacePath}
-                          autoComplete="off"
-                          disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
-                        />
-                      </label>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={chooseCompanyOfficeWorkspace}
-                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
-                      >
-                        选择
-                      </button>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={saveCompanyOfficeWorkspace}
-                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
-                      >
-                        {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
-                      </button>
-                    </div>
-                  </section>
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">公司装修</span>

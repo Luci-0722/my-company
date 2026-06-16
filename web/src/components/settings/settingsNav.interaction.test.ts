@@ -1,7 +1,15 @@
 import { SETTINGS_NAV_ITEMS } from './SettingsNav';
 
-if (SETTINGS_NAV_ITEMS.length !== 8) {
-  throw new Error('设置侧栏必须包含 8 个导航选项');
+if (SETTINGS_NAV_ITEMS.length !== 9) {
+  throw new Error('设置侧栏必须包含 9 个导航选项');
+}
+
+if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label !== '公司信息') {
+  throw new Error('公司信息必须作为独立设置栏目放在公司形象之前');
+}
+
+if (SETTINGS_NAV_ITEMS[1]?.tab !== 'appearance' || SETTINGS_NAV_ITEMS[1]?.label !== '公司形象') {
+  throw new Error('公司形象栏目只应保留装修、字体和桌宠设置');
 }
 
 for (const item of SETTINGS_NAV_ITEMS) {
