@@ -499,6 +499,10 @@
   overflow: hidden;
 }
 
+.pixel-office-company-card.company.team-mode {
+  top: 6px;
+}
+
 .pixel-office-company-nameplate {
   position: absolute;
   inset: 0;
