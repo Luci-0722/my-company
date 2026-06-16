@@ -184,6 +184,7 @@ export type Props = {
 export type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   officeKind: 'team' | 'company';
+  bubbleBaselineKey: string;
   backgroundStyle: OfficeBackgroundStyle;
   timePeriod: OfficeTimePeriod;
   selectedAgentId: string;
@@ -594,6 +595,10 @@ export function markExistingOfficeBubblesShown(cache: Set<string>, order: string
     if (!bubbleKey) return;
     markOfficeBubbleShown(cache, order, datum.agent.id, bubbleKey, limit);
   });
+}
+
+export function shouldPrimeExistingOfficeBubbles(primed: boolean, data: AgentOfficeDatum[]) {
+  return !primed && data.length > 0;
 }
 
 function recentUserMessageKeys(items: TimelineItem[], agentId: string) {
@@ -1889,6 +1894,8 @@ export class OfficeScene extends Phaser.Scene {
   private employeeInteractionCooldown = new Map<string, number>();
   private dialogueTargetAgentId: string | null = null;
   private customAppearanceTexturesLoading = false;
+  private bubbleBaselineKey = '';
+  private existingOfficeBubblesPrimed = false;
 
   constructor(payload?: Partial<OfficeScenePayload>) {
     super('OfficeScene');
@@ -1901,6 +1908,10 @@ export class OfficeScene extends Phaser.Scene {
 
   private applyPayload(payload?: Partial<OfficeScenePayload>) {
     if (!payload) return;
+    if (payload.bubbleBaselineKey !== undefined && payload.bubbleBaselineKey !== this.bubbleBaselineKey) {
+      this.bubbleBaselineKey = payload.bubbleBaselineKey;
+      this.existingOfficeBubblesPrimed = false;
+    }
     this.agentData = payload.data ?? this.agentData;
     this.officeKind = payload.officeKind ?? this.officeKind;
     this.backgroundStyle = payload.backgroundStyle ?? this.backgroundStyle;
@@ -1970,7 +1981,7 @@ export class OfficeScene extends Phaser.Scene {
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
-    markExistingOfficeBubblesShown(shownOfficeBubbleKeySet, shownOfficeBubbleKeys, this.agentData);
+    this.primeExistingOfficeBubbles();
     this.reservedDeskSlots.clear();
     this.actors = this.agentData.map((datum, index) => this.createAgent(datum, index));
     this.reservedDeskSlots.clear();
@@ -2028,6 +2039,7 @@ export class OfficeScene extends Phaser.Scene {
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
+    this.primeExistingOfficeBubbles();
     if (this.queueCustomAppearanceTextureLoads()) {
       return;
     }
@@ -2054,6 +2066,12 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.load.start();
     return true;
+  }
+
+  private primeExistingOfficeBubbles() {
+    if (!shouldPrimeExistingOfficeBubbles(this.existingOfficeBubblesPrimed, this.agentData)) return;
+    markExistingOfficeBubblesShown(shownOfficeBubbleKeySet, shownOfficeBubbleKeys, this.agentData);
+    this.existingOfficeBubblesPrimed = true;
   }
 
   private backgroundKey() {
