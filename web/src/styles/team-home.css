@@ -4356,3 +4356,130 @@
   border-color: var(--team-ui-line);
   border-top-color: var(--team-ui-accent);
 }
+
+.employee-management-page[data-decoration-theme] .employee-model-backdrop {
+  background: color-mix(in srgb, var(--team-ui-text) 42%, transparent);
+}
+
+.employee-management-page[data-decoration-theme] .employee-model-dialog,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog,
+.employee-management-page[data-decoration-theme] .employee-appearance-success-dialog {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel);
+  box-shadow: 0 7px 14px color-mix(in srgb, var(--team-ui-text) 18%, transparent), inset 0 0 0 1px rgb(255 255 255 / 36%);
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-model-dialog .dialog-header,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog .dialog-header {
+  border-bottom-color: var(--team-ui-border);
+  background:
+    radial-gradient(circle at 14px 18px, color-mix(in srgb, var(--team-ui-panel-soft) 42%, transparent) 0 1px, transparent 2px),
+    linear-gradient(180deg, color-mix(in srgb, var(--team-ui-panel-soft) 48%, var(--team-ui-panel-2)), var(--team-ui-panel-2));
+  box-shadow: none;
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-model-dialog .dialog-header h2,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog .dialog-header h2,
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-copy strong,
+.employee-management-page[data-decoration-theme] .employee-appearance-option strong,
+.employee-management-page[data-decoration-theme] .employee-appearance-success-content h2 {
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-model-dialog .dialog-header span,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog .dialog-header span,
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-copy span,
+.employee-management-page[data-decoration-theme] .employee-custom-crop-controls label,
+.employee-management-page[data-decoration-theme] .employee-model-dialog-body p,
+.employee-management-page[data-decoration-theme] .employee-model-dialog-body label > span {
+  color: var(--team-ui-muted);
+}
+
+.employee-management-page[data-decoration-theme] .employee-model-dialog-body,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog-body,
+.employee-management-page[data-decoration-theme] .employee-appearance-dialog-body {
+  background: var(--team-ui-panel);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-panel,
+.employee-management-page[data-decoration-theme] .employee-appearance-option {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-soft);
+  color: var(--team-ui-text);
+  box-shadow: 0 2px 6px var(--team-ui-shadow);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-preview,
+.employee-management-page[data-decoration-theme] .employee-appearance-preview {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-2);
+  color: var(--team-ui-muted);
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--team-ui-highlight) 54%, transparent);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-placeholder {
+  border-color: var(--team-ui-muted);
+  background: var(--team-ui-highlight);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-placeholder::before {
+  border-color: var(--team-ui-muted);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-appearance-placeholder::after {
+  background: var(--team-ui-muted);
+  box-shadow: -12px -1px 0 var(--team-ui-muted);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-cropper {
+  border-top-color: var(--team-ui-line);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-crop-frame {
+  border-color: var(--team-ui-border);
+  background:
+    linear-gradient(45deg, color-mix(in srgb, var(--team-ui-line) 45%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--team-ui-line) 45%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--team-ui-line) 45%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--team-ui-line) 45%, transparent) 75%),
+    var(--team-ui-panel-soft);
+}
+
+.employee-management-page[data-decoration-theme] .employee-appearance-option:hover,
+.employee-management-page[data-decoration-theme] .employee-appearance-option:focus-visible,
+.employee-management-page[data-decoration-theme] .employee-custom-upload-button:hover,
+.employee-management-page[data-decoration-theme] .employee-custom-upload-button:focus-visible,
+.employee-management-page[data-decoration-theme] .employee-appearance-success-button:hover,
+.employee-management-page[data-decoration-theme] .employee-appearance-success-button:focus-visible {
+  background: var(--team-ui-highlight);
+  outline: 0;
+}
+
+.employee-management-page[data-decoration-theme] .employee-appearance-option.active {
+  border-color: var(--team-ui-accent-dark);
+  background: color-mix(in srgb, var(--team-ui-highlight) 68%, var(--team-ui-panel-soft));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--team-ui-accent) 30%, transparent), 0 2px 6px var(--team-ui-shadow);
+}
+
+.employee-management-page[data-decoration-theme] .employee-custom-upload-button,
+.employee-management-page[data-decoration-theme] .employee-appearance-success-button,
+.employee-management-page[data-decoration-theme] .employee-model-dialog .ghost-button,
+.employee-management-page[data-decoration-theme] .employee-memory-dialog .ghost-button {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-soft);
+  box-shadow: 0 2px 5px var(--team-ui-shadow);
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-appearance-delete {
+  border-color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+  background: color-mix(in srgb, var(--team-ui-accent) 16%, var(--team-ui-panel-soft));
+  color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+}
+
+.employee-management-page[data-decoration-theme] .employee-appearance-delete:hover,
+.employee-management-page[data-decoration-theme] .employee-appearance-delete:focus-visible {
+  background: color-mix(in srgb, var(--team-ui-accent) 28%, var(--team-ui-panel-soft));
+}
