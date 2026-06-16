@@ -2962,6 +2962,14 @@
     var(--team-theme-wall);
 }
 
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-directory-pinned {
+  border-bottom-color: var(--team-theme-line);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-directory-group-members {
+  border-left-color: var(--team-theme-line);
+}
+
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent.active,
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-group.active,
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent:hover,
