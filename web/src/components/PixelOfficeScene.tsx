@@ -638,8 +638,8 @@ export function PixelOfficeScene({
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
-            {renderDockButton('overview', '项目管理', '状态 / 文件 / 终端', '/assets/ui-icons/pixel-office-actions/project-management.png', teamManagementUnread)}
-            {renderDockButton('chat', '聊天', '群聊 / 私聊', '/assets/ui-icons/pixel-office-actions/chat.png', activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined)}
+            {renderDockButton('chat', '团队聊天', '群聊 / 私聊', '/assets/ui-icons/pixel-office-actions/chat.png', activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined)}
+            {renderDockButton('overview', '团队管理', '状态 / 文件 / 终端', '/assets/ui-icons/pixel-office-actions/project-management.png', teamManagementUnread)}
           </>
         )}
         {officeKind === 'company' && (
