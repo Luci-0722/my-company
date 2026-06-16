@@ -41,7 +41,7 @@ import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, Empl
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
-import { officeCharacterStandingPath } from './utils/officeSpritePaths';
+import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -171,12 +171,12 @@ const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: chairmanAppearanceLabel(appearance),
-  src: officeCharacterStandingPath(appearance),
+  src: officeCharacterPortraitPath(appearance),
 }));
 const ASSISTANT_APPEARANCE_OPTIONS = ASSISTANT_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: `形象${index + 1}`,
-  src: officeCharacterStandingPath(appearance),
+  src: officeCharacterPortraitPath(appearance),
 }));
 
 function normalizeOwnerAppearance(value: string | undefined) {

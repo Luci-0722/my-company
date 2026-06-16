@@ -50,8 +50,8 @@ if (view.ownerAppearance !== 'chairman-03') {
   throw new Error('公司信息栏应显示董事长形象编号');
 }
 
-if (view.ownerAppearanceSrc !== '/assets/office-sprites/characters/chairman-03/standing/character-chairman-03-standing.png') {
-  throw new Error('公司信息栏应使用董事长形象对应的站立像素图');
+if (view.ownerAppearanceSrc !== '/assets/office-sprites/character-bases/chairman-03.png') {
+  throw new Error('公司信息栏应使用董事长形象对应的精致形象图');
 }
 
 if (companyInfoView(settings, 7, '/Users/lucheng/Projects/company-office').officeWorkspacePath !== '/Users/lucheng/Projects/company-office') {
@@ -70,7 +70,7 @@ if (companyEmployeeCountText(null) !== '统计中') {
   throw new Error('公司人数加载前应显示统计中');
 }
 
-if (chairmanAppearanceSrc('') !== '/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png') {
+if (chairmanAppearanceSrc('') !== '/assets/office-sprites/character-bases/chairman-01.png') {
   throw new Error('董事长形象为空时应回落到默认董事长形象');
 }
 

@@ -1,5 +1,5 @@
 import type { CompanySettings } from '../../types/events';
-import { officeCharacterStandingPath } from '../../utils/officeSpritePaths';
+import { officeCharacterPortraitPath } from '../../utils/officeSpritePaths';
 
 export type CompanyInfoView = {
   companyName: string;
@@ -13,7 +13,7 @@ export type CompanyInfoView = {
 
 export function chairmanAppearanceSrc(appearance: string | undefined) {
   const normalized = appearance?.trim() || 'chairman-01';
-  return officeCharacterStandingPath(normalized);
+  return officeCharacterPortraitPath(normalized);
 }
 
 export function chairmanAppearanceLabel(appearance: string | undefined) {

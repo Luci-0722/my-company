@@ -23,6 +23,10 @@ export function officeCharacterStandingPath(appearance: string) {
   return `/assets/office-sprites/characters/${appearance}/standing/character-${appearance}-standing.png`;
 }
 
+export function officeCharacterPortraitPath(appearance: string) {
+  return `/assets/office-sprites/character-bases/${appearance}.png`;
+}
+
 export function officeCharacterIdleFramePath(appearance: string, frame = '01') {
   return `/assets/office-sprites/characters/${appearance}/idle/character-${appearance}-idle-${frame}.png`;
 }

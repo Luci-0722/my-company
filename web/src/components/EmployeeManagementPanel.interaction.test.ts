@@ -29,8 +29,8 @@ if (!normalOptions.some((option) => option.value === 'style-02' && option.select
   throw new Error('整容弹窗应标记当前员工正在使用的形象');
 }
 
-if (!normalOptions.every((option) => option.previewSrc.endsWith('-standing.png'))) {
-  throw new Error('员工整容预览应使用精致 standing 工卡照，不能引用已删除的旧 walking 动作图');
+if (!normalOptions.every((option) => option.previewSrc.startsWith('/assets/office-sprites/character-bases/'))) {
+  throw new Error('员工整容预览应使用独立精致形象图，不能直接引用场景 Q 版动作图');
 }
 
 const maleOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'male', appearance: 'style-04' });
@@ -45,8 +45,8 @@ if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-0
   throw new Error('董事长助理整容弹窗应只提供助理独立形象');
 }
 
-if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/characters/assistant-03/standing/character-assistant-03-standing.png') {
-  throw new Error('董事长助理整容预览应保留助理精致 standing 工卡照');
+if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/character-bases/assistant-03.png') {
+  throw new Error('董事长助理整容预览应使用对应助理的独立精致形象图');
 }
 
 const maleAssistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', gender: 'male', appearance: 'assistant-06' });
@@ -55,8 +55,8 @@ if (maleAssistantOptions.map((option) => option.value).join(',') !== appearanceG
   throw new Error('男性董事长助理整容弹窗应只列出男性助理形象');
 }
 
-if (maleAssistantOptions[1]?.previewSrc !== '/assets/office-sprites/characters/assistant-06/standing/character-assistant-06-standing.png') {
-  throw new Error('男性董事长助理预览应使用对应角色自己的 standing 图');
+if (maleAssistantOptions[1]?.previewSrc !== '/assets/office-sprites/character-bases/assistant-06.png') {
+  throw new Error('男性董事长助理预览应使用对应角色自己的独立精致形象图');
 }
 
 const basicItems = employeeBasicInfoItems({
@@ -110,8 +110,8 @@ const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
   updatedAt: '',
 }, 1);
 
-if (employeeDirectoryPhoto !== '/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png') {
-  throw new Error('员工列表和工卡照片应使用精致 standing 图，不能使用场景动作精灵图');
+if (employeeDirectoryPhoto !== '/assets/office-sprites/character-bases/assistant-01.png') {
+  throw new Error('员工列表和工卡照片应使用独立精致形象图，不能使用场景动作精灵图');
 }
 
 const customEmployeePhoto = employeeDirectoryAvatarSrc({
