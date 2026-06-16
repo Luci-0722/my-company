@@ -114,70 +114,217 @@ def render_subject(
     return canvas
 
 
-def action_params(spec: CharacterSpec, action: str, index: int) -> dict[str, float]:
-    if action == "idle":
-        sequence = [
+def base_sequences(spec: CharacterSpec) -> dict[str, list[dict[str, float]]]:
+    return {
+        "idle": [
             {"y_offset": 0, "x_offset": 0, "scale": 1.0},
             {"y_offset": -spec.idle_shift, "x_offset": 1, "scale": 1.01},
             {"y_offset": 0, "x_offset": 0, "scale": 1.0},
             {"y_offset": -1, "x_offset": -1, "scale": 0.995},
-        ]
-        return sequence[index]
-    if action == "walk-s":
-        sequence = [
+        ],
+        "walk-s": [
             {"x_offset": -spec.walk_shift, "y_offset": 0, "rotate": -4, "scale": 1.0, "shadow_scale_x": 1.1},
             {"x_offset": -spec.walk_shift / 2, "y_offset": -2, "rotate": -2, "scale": 1.01},
             {"x_offset": 0, "y_offset": 1, "rotate": 0, "scale": 0.995},
             {"x_offset": spec.walk_shift / 2, "y_offset": -2, "rotate": 2, "scale": 1.01},
             {"x_offset": spec.walk_shift, "y_offset": 0, "rotate": 4, "scale": 1.0, "shadow_scale_x": 1.1},
             {"x_offset": 0, "y_offset": 1, "rotate": 0, "scale": 0.995},
-        ]
-        return sequence[index]
-    if action == "walk-w":
-        sequence = [
+        ],
+        "walk-w": [
             {"x_offset": -spec.walk_shift, "y_offset": 0, "rotate": -3, "scale": 1.0, "squash_x": 1.04},
             {"x_offset": -spec.walk_shift / 2, "y_offset": -2, "rotate": -1.5, "scale": 1.01},
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 0.995},
             {"x_offset": spec.walk_shift / 2, "y_offset": -2, "rotate": 1.5, "scale": 1.01},
             {"x_offset": spec.walk_shift, "y_offset": 0, "rotate": 3, "scale": 1.0, "squash_x": 1.04},
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 0.995},
-        ]
-        return sequence[index]
-    if action == "walk-n":
-        sequence = [
+        ],
+        "walk-n": [
             {"x_offset": -spec.walk_shift * 0.6, "y_offset": -1, "rotate": -2, "scale": 0.985},
             {"x_offset": -spec.walk_shift * 0.3, "y_offset": -3, "rotate": -1, "scale": 0.99},
             {"x_offset": 0, "y_offset": -1, "rotate": 0, "scale": 0.985},
             {"x_offset": spec.walk_shift * 0.3, "y_offset": -3, "rotate": 1, "scale": 0.99},
             {"x_offset": spec.walk_shift * 0.6, "y_offset": -1, "rotate": 2, "scale": 0.985},
             {"x_offset": 0, "y_offset": -1, "rotate": 0, "scale": 0.985},
-        ]
-        return sequence[index]
-    if action == "working":
-        sequence = [
+        ],
+        "working": [
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
             {"x_offset": 1, "y_offset": -spec.working_shift, "rotate": -2.5, "scale": 1.0},
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
             {"x_offset": -1, "y_offset": -spec.working_shift + 1, "rotate": 2, "scale": 1.0},
-        ]
-        return sequence[index]
-    if action == "drowsy":
-        sequence = [
+        ],
+        "drowsy": [
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
             {"x_offset": -1, "y_offset": spec.drowsy_shift, "rotate": -4, "scale": 0.995, "squash_y": 0.99},
             {"x_offset": -2, "y_offset": spec.drowsy_shift + 2, "rotate": -6, "scale": 0.99, "squash_y": 0.985},
             {"x_offset": -1, "y_offset": spec.drowsy_shift, "rotate": -4, "scale": 0.995, "squash_y": 0.99},
-        ]
-        return sequence[index]
-    if action == "scolded":
-        sequence = [
+        ],
+        "scolded": [
             {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
             {"x_offset": 2, "y_offset": spec.scolded_shift, "rotate": 5, "scale": 0.985},
             {"x_offset": 0, "y_offset": spec.scolded_shift + 1, "rotate": 3, "scale": 0.99},
             {"x_offset": -2, "y_offset": 0, "rotate": -2, "scale": 1.0},
+        ],
+    }
+
+
+def action_sequences(spec: CharacterSpec) -> dict[str, list[dict[str, float]]]:
+    sequences = base_sequences(spec)
+    if spec.appearance == "chairman-04":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": -2, "rotate": 1.2, "scale": 1.01},
+            {"x_offset": 0, "y_offset": -1, "rotate": 0, "scale": 1.005},
+            {"x_offset": -1, "y_offset": 0, "rotate": -1.2, "scale": 0.998},
         ]
-        return sequence[index]
-    raise KeyError(action)
+        sequences["drowsy"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -3, "y_offset": 5, "rotate": -5, "scale": 0.994, "squash_y": 0.988},
+            {"x_offset": -4, "y_offset": 7, "rotate": -8, "scale": 0.99, "squash_y": 0.982},
+            {"x_offset": -2, "y_offset": 4, "rotate": -4, "scale": 0.995},
+        ]
+    elif spec.appearance == "chairman-05":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 0, "y_offset": -1, "rotate": -0.8, "scale": 1.005},
+            {"x_offset": 1, "y_offset": 0, "rotate": 0.8, "scale": 1.0},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 0.998},
+        ]
+        sequences["walk-s"] = [
+            {"x_offset": -7, "y_offset": 0, "rotate": -2.5, "scale": 1.0},
+            {"x_offset": -3, "y_offset": -1, "rotate": -1.2, "scale": 1.005},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 3, "y_offset": -1, "rotate": 1.2, "scale": 1.005},
+            {"x_offset": 7, "y_offset": 0, "rotate": 2.5, "scale": 1.0},
+            {"x_offset": 1, "y_offset": 0, "rotate": 0, "scale": 1.0},
+        ]
+        sequences["scolded"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 3, "y_offset": 5, "rotate": 3.5, "scale": 0.99},
+            {"x_offset": 1, "y_offset": 6, "rotate": 2.2, "scale": 0.992},
+            {"x_offset": -1, "y_offset": 1, "rotate": -1, "scale": 1.0},
+        ]
+    elif spec.appearance == "chairman-06":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 2, "y_offset": -3, "rotate": 1.8, "scale": 1.015},
+            {"x_offset": 0, "y_offset": -1, "rotate": 0, "scale": 1.006},
+            {"x_offset": -2, "y_offset": -2, "rotate": -1.8, "scale": 1.01},
+        ]
+        sequences["walk-s"] = [
+            {"x_offset": -11, "y_offset": -1, "rotate": -5.5, "scale": 1.015},
+            {"x_offset": -5, "y_offset": -4, "rotate": -2.5, "scale": 1.02},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 5, "y_offset": -4, "rotate": 2.5, "scale": 1.02},
+            {"x_offset": 11, "y_offset": -1, "rotate": 5.5, "scale": 1.015},
+            {"x_offset": 0, "y_offset": 1, "rotate": 0, "scale": 1.0},
+        ]
+        sequences["working"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 2, "y_offset": -4, "rotate": -3.5, "scale": 1.01},
+            {"x_offset": -1, "y_offset": -1, "rotate": 1.2, "scale": 1.0},
+            {"x_offset": -2, "y_offset": -3, "rotate": 2.4, "scale": 1.008},
+        ]
+    elif spec.appearance == "assistant-05":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": -1, "rotate": 0.8, "scale": 1.006},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -1, "y_offset": 0, "rotate": -0.8, "scale": 0.998},
+        ]
+        sequences["walk-s"] = [
+            {"x_offset": -12, "y_offset": 0, "rotate": -6, "scale": 1.01},
+            {"x_offset": -6, "y_offset": -3, "rotate": -2.8, "scale": 1.016},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 6, "y_offset": -3, "rotate": 2.8, "scale": 1.016},
+            {"x_offset": 12, "y_offset": 0, "rotate": 6, "scale": 1.01},
+            {"x_offset": 0, "y_offset": 1, "rotate": 0, "scale": 0.998},
+        ]
+        sequences["working"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 2, "y_offset": -2, "rotate": -3.2, "scale": 1.008},
+            {"x_offset": 0, "y_offset": -1, "rotate": 0.5, "scale": 1.002},
+            {"x_offset": -2, "y_offset": -1, "rotate": 2.6, "scale": 1.006},
+        ]
+        sequences["drowsy"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -2, "y_offset": 4, "rotate": -4.5, "scale": 0.992},
+            {"x_offset": -3, "y_offset": 8, "rotate": -7.5, "scale": 0.985, "squash_y": 0.98},
+            {"x_offset": -1, "y_offset": 5, "rotate": -4, "scale": 0.99},
+        ]
+    elif spec.appearance == "assistant-06":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 2, "y_offset": -2, "rotate": 1.5, "scale": 1.012},
+            {"x_offset": 0, "y_offset": -1, "rotate": 0, "scale": 1.004},
+            {"x_offset": -2, "y_offset": -1, "rotate": -1.6, "scale": 1.008},
+        ]
+        sequences["walk-s"] = [
+            {"x_offset": -9, "y_offset": 0, "rotate": -4.2, "scale": 1.008},
+            {"x_offset": -4, "y_offset": -4, "rotate": -2.2, "scale": 1.014},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 4, "y_offset": -4, "rotate": 2.2, "scale": 1.014},
+            {"x_offset": 9, "y_offset": 0, "rotate": 4.2, "scale": 1.008},
+            {"x_offset": 1, "y_offset": 1, "rotate": 0, "scale": 1.0},
+        ]
+        sequences["working"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 2, "y_offset": -3, "rotate": -2.2, "scale": 1.01},
+            {"x_offset": 1, "y_offset": -1, "rotate": 0.8, "scale": 1.003},
+            {"x_offset": -2, "y_offset": -2, "rotate": 2.5, "scale": 1.008},
+        ]
+        sequences["drowsy"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -2, "y_offset": 5, "rotate": -3.4, "scale": 0.994},
+            {"x_offset": -3, "y_offset": 9, "rotate": -5.2, "scale": 0.989, "squash_y": 0.983},
+            {"x_offset": -1, "y_offset": 6, "rotate": -3.1, "scale": 0.994},
+        ]
+        sequences["scolded"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": 4, "rotate": 3.2, "scale": 0.992},
+            {"x_offset": 0, "y_offset": 6, "rotate": 2, "scale": 0.988, "squash_y": 0.985},
+            {"x_offset": -1, "y_offset": 2, "rotate": -1.2, "scale": 0.996},
+        ]
+    elif spec.appearance == "assistant-07":
+        sequences["idle"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": -1, "rotate": 0.6, "scale": 1.004},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -1, "y_offset": 0, "rotate": -0.6, "scale": 0.999},
+        ]
+        sequences["walk-s"] = [
+            {"x_offset": -8, "y_offset": 0, "rotate": -3.5, "scale": 1.0},
+            {"x_offset": -4, "y_offset": -2, "rotate": -1.6, "scale": 1.008},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 4, "y_offset": -2, "rotate": 1.6, "scale": 1.008},
+            {"x_offset": 8, "y_offset": 0, "rotate": 3.5, "scale": 1.0},
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 0.998},
+        ]
+        sequences["working"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": -2, "rotate": -1.6, "scale": 1.003},
+            {"x_offset": 0, "y_offset": -1, "rotate": 0.6, "scale": 1.0},
+            {"x_offset": -1, "y_offset": -2, "rotate": 1.6, "scale": 1.003},
+        ]
+        sequences["drowsy"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": -1, "y_offset": 3, "rotate": -2.5, "scale": 0.996},
+            {"x_offset": -1, "y_offset": 6, "rotate": -4.5, "scale": 0.99},
+            {"x_offset": 0, "y_offset": 4, "rotate": -2.5, "scale": 0.995},
+        ]
+        sequences["scolded"] = [
+            {"x_offset": 0, "y_offset": 0, "rotate": 0, "scale": 1.0},
+            {"x_offset": 1, "y_offset": 5, "rotate": 2.4, "scale": 0.99},
+            {"x_offset": 0, "y_offset": 7, "rotate": 1.6, "scale": 0.989},
+            {"x_offset": -1, "y_offset": 2, "rotate": -0.8, "scale": 0.997},
+        ]
+    return sequences
+
+
+def action_params(spec: CharacterSpec, action: str, index: int) -> dict[str, float]:
+    sequences = action_sequences(spec)
+    if action not in sequences:
+        raise KeyError(action)
+    return sequences[action][index]
 
 
 def frame_bbox(image: Image.Image) -> tuple[int, int, int, int] | None:
