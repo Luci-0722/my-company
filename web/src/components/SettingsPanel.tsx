@@ -2065,47 +2065,42 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'appearance' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司形象</h3>
-                <p className="settings-section-desc">切换办公室装修和会话阅读设置。</p>
                 <div className="appearance-settings-stack">
                   <section className="appearance-settings company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">办公室装修</span>
-                      <p className="appearance-hint">每项装修单独更改，弹窗只展示对应的可选风格。</p>
                     </div>
                     <div className="decoration-summary-list">
                       <div className="decoration-summary-row">
                         <div>
                           <span>公司管理配色</span>
                           <strong>{activeDecorationTheme.name}</strong>
-                          <em>{activeDecorationTheme.detail}</em>
                         </div>
                         <span className="company-decoration-swatches" aria-hidden="true">
                           {activeDecorationTheme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
                         </span>
                         <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('theme')}>
-                          更改配色
+                          更改
                         </button>
                       </div>
                       <div className="decoration-summary-row">
                         <div>
                           <span>董事长办公室</span>
                           <strong>{activeChairmanOfficeStyle.name}</strong>
-                          <em>{activeChairmanOfficeStyle.detail}</em>
                         </div>
                         <img src={activeChairmanOfficeStyle.previews.chairman} alt="" aria-hidden="true" />
                         <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('chairman')}>
-                          更改董事长办公室
+                          更改
                         </button>
                       </div>
                       <div className="decoration-summary-row">
                         <div>
                           <span>项目办公室</span>
                           <strong>{activeProjectOfficeStyle.name}</strong>
-                          <em>{activeProjectOfficeStyle.detail}</em>
                         </div>
                         <img src={activeProjectOfficeStyle.previews.project} alt="" aria-hidden="true" />
                         <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('project')}>
-                          更改项目办公室
+                          更改
                         </button>
                       </div>
                     </div>
@@ -2114,7 +2109,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <div className="appearance-row">
                       <div>
                         <span className="appearance-label">会话字体大小</span>
-                        <p className="appearance-hint">调整消息正文、Markdown 和思考内容的显示尺寸。</p>
                       </div>
                       <div className="font-size-control">
                         <input
@@ -2130,14 +2124,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       </div>
                     </div>
                     <div className="font-preview" style={{ fontSize: chatFontSize }}>
-                      <p><strong>预览</strong> Markdown 输出、代码块和列表会按这个字号显示。</p>
+                      <p><strong>预览</strong> Markdown、代码块和列表。</p>
                       <code>const model = "codex";</code>
                     </div>
                   </section>
                   <section className="appearance-settings appearance-row desktop-pet-launch-row" aria-label="秘书桌宠">
                     <div>
                       <span className="appearance-label">秘书桌宠</span>
-                      <p className="appearance-hint">把董事长助理显示到系统桌面，跟随公司助理状态提醒。</p>
                     </div>
                     <button className="secondary-button desktop-pet-launch-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
                       {desktopPetLaunchButtonLabel(desktopPetOpening)}
@@ -3273,7 +3266,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         ? '选择董事长办公室装修'
                         : '选择项目办公室装修'}
                   </h3>
-                  <span>选择后回到公司形象页，保存公司形象后生效。</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setDecorationDialogOpen(null)}>
                   关闭
@@ -3285,7 +3277,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="decoration-dialog-section" aria-label="公司管理配色">
                     <div>
                       <span className="appearance-label">公司管理配色</span>
-                      <p className="appearance-hint">控制公司管理界面的整体配色。</p>
                     </div>
                     <div className="company-decoration-grid">
                       {COMPANY_DECORATION_THEMES.map((theme) => {
@@ -3314,7 +3305,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="decoration-dialog-section" aria-label="董事长办公室装修">
                     <div>
                       <span className="appearance-label">董事长办公室装修</span>
-                      <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
                     </div>
                     <div className="office-background-style-grid">
                       {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
@@ -3343,7 +3333,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="decoration-dialog-section" aria-label="项目办公室装修">
                     <div>
                       <span className="appearance-label">项目办公室装修</span>
-                      <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
                     </div>
                     <div className="office-background-style-grid">
                       {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
