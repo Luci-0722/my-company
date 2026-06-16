@@ -1115,7 +1115,6 @@ const petHTMLTemplate = `<!doctype html>
       if (dragState && dragState.active) return;
       if (event.button === 2) {
         event.preventDefault();
-        traceInteraction("right-click-ignored", {});
         return;
       }
       if (event.button !== 0) return;
@@ -1231,7 +1230,8 @@ const petHTMLTemplate = `<!doctype html>
     }, { passive: false });
     pet.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      traceInteraction("right-click-ignored", {});
+      traceInteraction("right-click-close", {});
+      void closeDesktopPet();
     });
     window.addEventListener("contextmenu", (event) => {
       event.preventDefault();
