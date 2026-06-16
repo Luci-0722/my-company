@@ -2027,10 +2027,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <dt>董事长称呼</dt>
                         <dd>{companyInfo.ownerTitle}</dd>
                       </div>
-                      <div>
-                        <dt>董事长形象</dt>
-                        <dd>{companyInfo.ownerAppearance}</dd>
-                      </div>
                     </dl>
                     <div className="company-office-workspace-row">
                       <label>
