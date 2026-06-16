@@ -33,6 +33,7 @@ import {
   officeLayoutStorageKey,
   officeProjectName,
   officeRelativeTime,
+  officeShouldShowTeamListEntry,
   officeTeamMeta,
   officeTeamName,
   readOfficeLayout,
@@ -67,6 +68,19 @@ function NoticeBadge({ count }: { count: number }) {
     return null;
   }
   return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+}
+
+type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
+
+export function pixelOfficeDetailActionLabels({
+  isUser,
+  usesSeatedWorkstation,
+}: {
+  isUser: boolean;
+  usesSeatedWorkstation: boolean;
+}): PixelOfficeDetailActionLabel[] {
+  if (isUser) return [];
+  return usesSeatedWorkstation ? ['回到座位', '休息一下', '发送消息'] : ['休息一下', '发送消息'];
 }
 
 export function PixelOfficeScene({
@@ -149,6 +163,12 @@ export function PixelOfficeScene({
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
   const chatAgentSpriteSrc = agentChatSpriteSrc(chatDatum, chatDatumIndex);
   const detailDatum = dialogueTargetDatum || inspectedDatum;
+  const detailActionLabels = detailDatum
+    ? pixelOfficeDetailActionLabels({
+      isUser: detailDatum.isUser,
+      usesSeatedWorkstation: actorUsesSeatedWorkstation(detailDatum),
+    })
+    : [];
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const companyDirectoryGroups = useMemo(() => buildCompanyDirectoryGroups(conversations), [conversations]);
@@ -200,6 +220,7 @@ export function PixelOfficeScene({
   const companyCommunicationUnread = companyDirectoryUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
   const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
+  const showTeamListEntry = officeShouldShowTeamListEntry(officeKind);
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
     return baseLayout.map((amenity) => ({
@@ -609,15 +630,19 @@ export function PixelOfficeScene({
           <div className="pixel-office-loading-status">搬进桌椅 / 打开灯光 / 同步团队</div>
         </div>
       </div>
-      <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
-        {showReturnToOffice && companyOfficeConversation && (
-          <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
-        )}
-        <button type="button" onClick={() => setTeamListOpen(true)}>
-          <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
-          <span>团队列表</span>
-        </button>
-      </nav>
+      {(showReturnToOffice && companyOfficeConversation) || showTeamListEntry ? (
+        <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
+          {showReturnToOffice && companyOfficeConversation && (
+            <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
+          )}
+          {showTeamListEntry && (
+            <button type="button" onClick={() => setTeamListOpen(true)}>
+              <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
+              <span>团队列表</span>
+            </button>
+          )}
+        </nav>
+      ) : null}
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
@@ -807,31 +832,34 @@ export function PixelOfficeScene({
           <p>{detailDatum.work}</p>
           {!detailDatum.isUser && (
             <div className="pixel-office-menu-actions">
-              {actorUsesSeatedWorkstation(detailDatum) && (
+              {detailActionLabels.includes('回到座位') && (
                 <button type="button" onClick={() => sceneRef.current?.commandActorReturnToDesk(detailDatum.agent.id)}>回到座位</button>
               )}
-              <button type="button" onClick={() => sceneRef.current?.commandActorTakeBreak(detailDatum.agent.id)}>休息一下</button>
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  openAgentChat(detailDatum.agent.id);
-                }}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  openAgentChat(detailDatum.agent.id);
-                }}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  openAgentChat(detailDatum.agent.id);
-                }}
-              >
-                发送消息
-              </button>
-              <button type="button" onClick={() => setInspectedAgentId(detailDatum.agent.id)}>查看状态</button>
+              {detailActionLabels.includes('休息一下') && (
+                <button type="button" onClick={() => sceneRef.current?.commandActorTakeBreak(detailDatum.agent.id)}>休息一下</button>
+              )}
+              {detailActionLabels.includes('发送消息') && (
+                <button
+                  type="button"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openAgentChat(detailDatum.agent.id);
+                  }}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openAgentChat(detailDatum.agent.id);
+                  }}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openAgentChat(detailDatum.agent.id);
+                  }}
+                >
+                  发送消息
+                </button>
+              )}
             </div>
           )}
           {!detailDatum.isUser && (
