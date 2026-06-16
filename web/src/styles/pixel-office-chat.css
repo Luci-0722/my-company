@@ -520,3 +520,161 @@ button.composer-stop:not(:disabled):hover {
   box-shadow: inset 0 2px 0 rgb(126 101 73 / 18%);
   padding: 12px 14px 8px;
 }
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay {
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 30px 8px, color-mix(in srgb, var(--office-ui-border) 20%, transparent) 0 1px, transparent 1.8px),
+    linear-gradient(color-mix(in srgb, var(--office-ui-line) 42%, transparent) 2px, transparent 2px),
+    linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 34%, transparent) 2px, transparent 2px),
+    linear-gradient(180deg, var(--office-ui-panel-2), var(--office-ui-frame));
+  color: var(--office-ui-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header {
+  border-bottom-color: var(--office-ui-border);
+  background:
+    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 18%) 0 1px, transparent 2px),
+    linear-gradient(180deg, color-mix(in srgb, var(--office-ui-panel-soft) 44%, var(--office-ui-frame)), var(--office-ui-frame));
+  box-shadow: 0 4px 0 var(--office-ui-shadow);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header strong,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-nameplate strong,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-card dd,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message-content,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .system-notice-main {
+  color: var(--office-ui-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header span,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-nameplate span,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-nameplate em,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-card dt,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message-role,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .tool-meta,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .tool-subtitle,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .file-summary,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .status-line,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .system-notice-detail,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .system-notice-tool {
+  color: var(--office-ui-muted);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-send,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-stop,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer .permission-approve-button,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer .permission-reject-button,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer-permission-menu,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer-permission-request,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .context-usage-popover {
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-soft);
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image:hover,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-send:not(:disabled):hover,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-stop:not(:disabled):hover {
+  background: var(--office-ui-hover);
+  color: var(--office-ui-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-card,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel,
+.pixel-office-page[data-decoration-theme] .pixel-office-company-directory {
+  border-color: var(--office-ui-border);
+  background: linear-gradient(180deg, var(--office-ui-panel-soft), var(--office-ui-panel));
+  box-shadow: 7px 7px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel {
+  background:
+    linear-gradient(color-mix(in srgb, var(--office-ui-line) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 24%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, var(--office-ui-panel), var(--office-ui-panel-2));
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-card {
+  scrollbar-color: var(--office-ui-border) var(--office-ui-panel-2);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-nameplate,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-agent-card dl div {
+  border-color: var(--office-ui-line-strong, var(--office-ui-line));
+  background: color-mix(in srgb, var(--office-ui-panel-soft) 82%, var(--office-ui-panel-2));
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .tool-card,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .file-card,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .self-review-card {
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-soft);
+  box-shadow: 4px 4px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 40%);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message::before {
+  border-color: var(--office-ui-border);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message.user {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--office-ui-accent) 24%, var(--office-ui-panel-soft)), var(--office-ui-highlight, var(--office-ui-panel-2)));
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message.assistant,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message.system.agent-notice,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .tool-card,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .file-card,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .self-review-card {
+  background: linear-gradient(180deg, var(--office-ui-panel-soft), color-mix(in srgb, var(--office-ui-panel) 78%, var(--office-ui-panel-2)));
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .message.system {
+  border-color: var(--office-ui-line);
+  background: color-mix(in srgb, var(--office-ui-panel-soft) 74%, var(--office-ui-panel-2));
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer {
+  border-top-color: var(--office-ui-border);
+  background:
+    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 14%) 0 1px, transparent 2px),
+    linear-gradient(180deg, var(--office-ui-panel-2), var(--office-ui-frame));
+  box-shadow: 0 -4px 0 var(--office-ui-shadow);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer-input {
+  border-color: var(--office-ui-border);
+  background: color-mix(in srgb, var(--office-ui-panel) 74%, var(--office-ui-panel-2));
+  box-shadow: 5px 5px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 38%);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer textarea {
+  border-color: var(--office-ui-line);
+  background: var(--office-ui-panel-soft);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--office-ui-line) 36%, transparent);
+  color: var(--office-ui-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer textarea::placeholder {
+  color: var(--office-ui-muted);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-send {
+  border-color: var(--office-ui-accent);
+  background: var(--office-ui-accent);
+  color: var(--office-ui-accent-text);
+}
+
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel button.composer-stop,
+.pixel-office-page[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger.permission-full_access {
+  border-color: color-mix(in srgb, var(--office-ui-accent) 54%, #c34a36);
+  background: color-mix(in srgb, var(--office-ui-panel-soft) 68%, #ffe1c9);
+  color: #a33f28;
+}
