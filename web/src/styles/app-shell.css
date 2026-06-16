@@ -122,7 +122,6 @@ textarea {
 }
 
 .background-music-control:hover .background-music-panel,
-.background-music-control:focus-within .background-music-panel,
 .background-music-control.is-open .background-music-panel {
   display: grid;
   gap: 8px;

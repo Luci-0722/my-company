@@ -477,6 +477,7 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   const [selectedTrackKey, setSelectedTrackKey] = useState<TrackKey>(() => readInitialTrackKey(scene));
   const [panelOpen, setPanelOpen] = useState(false);
   const playerRef = useRef<ProceduralMusicPlayer | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const sceneTrackKey = SCENE_TRACKS[scene];
   const activeTrackKey = autoScene ? sceneTrackKey : selectedTrackKey;
   const track = TRACK_BY_KEY[activeTrackKey] || TRACK_BY_KEY['summer-corridor'];
@@ -510,6 +511,19 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     playerRef.current = null;
   }, []);
 
+  useEffect(() => {
+    if (!panelOpen) return undefined;
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) {
+        return;
+      }
+      setPanelOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
+  }, [panelOpen]);
+
   function updateVolume(value: number) {
     const next = Math.min(Math.max(value, 0.08), 0.7);
     setVolume(next);
@@ -536,7 +550,7 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
       'background-music-control',
       enabled ? 'is-playing' : '',
       panelOpen ? 'is-open' : '',
-    ].filter(Boolean).join(' ')}>
+    ].filter(Boolean).join(' ')} ref={rootRef}>
       <button
         type="button"
         className="background-music-toggle"
