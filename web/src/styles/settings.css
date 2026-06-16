@@ -268,11 +268,13 @@
 }
 
 .desktop-pet-launch-row {
-  border-top: 1px solid var(--border, #deded8);
-  padding-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
 }
 
-.desktop-pet-launch-row .secondary-button {
+.desktop-pet-launch-button {
   min-width: 132px;
   white-space: nowrap;
 }
@@ -470,6 +472,16 @@
   gap: 12px;
 }
 
+.appearance-settings-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.appearance-setting-card {
+  display: grid;
+  gap: 12px;
+}
+
 .decoration-summary-list {
   display: grid;
   gap: 8px;
@@ -477,7 +489,7 @@
 
 .decoration-summary-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   min-height: 72px;
@@ -533,7 +545,8 @@
 }
 
 .decoration-summary-action {
-  justify-self: start;
+  justify-self: end;
+  white-space: nowrap;
 }
 
 .company-info-section {
@@ -895,7 +908,7 @@
 }
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row {
-  border-top-color: color-mix(in srgb, var(--company-theme-ink) 42%, transparent);
+  border-top-color: transparent;
 }
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button,
@@ -2381,6 +2394,10 @@
 
   .decoration-summary-row > img,
   .decoration-summary-row .company-decoration-swatches {
+    justify-self: start;
+  }
+
+  .decoration-summary-action {
     justify-self: start;
   }
 }

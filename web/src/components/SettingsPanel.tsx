@@ -34,6 +34,7 @@ export const COMPANY_DECORATION_THEMES = [
 const CHAIRMAN_APPEARANCE_OPTIONS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
 
 export type CompanyDecorationTheme = typeof COMPANY_DECORATION_THEMES[number]['id'];
+type DecorationDialogTarget = 'theme' | 'chairman' | 'project';
 
 export function normalizeCompanyDecorationTheme(value: string | null | undefined): CompanyDecorationTheme {
   return COMPANY_DECORATION_THEMES.some((theme) => theme.id === value) ? value as CompanyDecorationTheme : 'classic';
@@ -152,7 +153,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
   const [companyOwnerAppearanceSaving, setCompanyOwnerAppearanceSaving] = useState(false);
   const [companyOwnerAppearanceDialogOpen, setCompanyOwnerAppearanceDialogOpen] = useState(false);
-  const [decorationDialogOpen, setDecorationDialogOpen] = useState(false);
+  const [decorationDialogOpen, setDecorationDialogOpen] = useState<DecorationDialogTarget | null>(null);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -2065,11 +2066,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               <div className="settings-section">
                 <h3 className="settings-section-title">公司形象</h3>
                 <p className="settings-section-desc">切换办公室装修和会话阅读设置。</p>
-                <div className="appearance-settings">
-                  <section className="company-decoration-section" aria-label="公司装修">
+                <div className="appearance-settings-stack">
+                  <section className="appearance-settings company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">办公室装修</span>
-                      <p className="appearance-hint">当前页面只显示已选风格，点击更换后在弹窗里查看大图。</p>
+                      <p className="appearance-hint">每项装修单独更改，弹窗只展示对应的可选风格。</p>
                     </div>
                     <div className="decoration-summary-list">
                       <div className="decoration-summary-row">
@@ -2081,6 +2082,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <span className="company-decoration-swatches" aria-hidden="true">
                           {activeDecorationTheme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
                         </span>
+                        <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('theme')}>
+                          更改配色
+                        </button>
                       </div>
                       <div className="decoration-summary-row">
                         <div>
@@ -2089,6 +2093,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           <em>{activeChairmanOfficeStyle.detail}</em>
                         </div>
                         <img src={activeChairmanOfficeStyle.previews.chairman} alt="" aria-hidden="true" />
+                        <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('chairman')}>
+                          更改董事长办公室
+                        </button>
                       </div>
                       <div className="decoration-summary-row">
                         <div>
@@ -2097,43 +2104,45 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           <em>{activeProjectOfficeStyle.detail}</em>
                         </div>
                         <img src={activeProjectOfficeStyle.previews.project} alt="" aria-hidden="true" />
+                        <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen('project')}>
+                          更改项目办公室
+                        </button>
                       </div>
-                      <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen(true)}>
-                        更换装修风格
-                      </button>
                     </div>
                   </section>
-                  <div className="appearance-row">
-                    <div>
-                      <span className="appearance-label">会话字体大小</span>
-                      <p className="appearance-hint">调整消息正文、Markdown 和思考内容的显示尺寸。</p>
+                  <section className="appearance-settings appearance-setting-card" aria-label="会话字体大小">
+                    <div className="appearance-row">
+                      <div>
+                        <span className="appearance-label">会话字体大小</span>
+                        <p className="appearance-hint">调整消息正文、Markdown 和思考内容的显示尺寸。</p>
+                      </div>
+                      <div className="font-size-control">
+                        <input
+                          aria-label="会话字体大小"
+                          type="range"
+                          min="13"
+                          max="20"
+                          step="1"
+                          value={chatFontSize}
+                          onChange={(event) => onChatFontSizeChange(Number(event.target.value))}
+                        />
+                        <output>{chatFontSize}px</output>
+                      </div>
                     </div>
-                    <div className="font-size-control">
-                      <input
-                        aria-label="会话字体大小"
-                        type="range"
-                        min="13"
-                        max="20"
-                        step="1"
-                        value={chatFontSize}
-                        onChange={(event) => onChatFontSizeChange(Number(event.target.value))}
-                      />
-                      <output>{chatFontSize}px</output>
+                    <div className="font-preview" style={{ fontSize: chatFontSize }}>
+                      <p><strong>预览</strong> Markdown 输出、代码块和列表会按这个字号显示。</p>
+                      <code>const model = "codex";</code>
                     </div>
-                  </div>
-                  <div className="font-preview" style={{ fontSize: chatFontSize }}>
-                    <p><strong>预览</strong> Markdown 输出、代码块和列表会按这个字号显示。</p>
-                    <code>const model = "codex";</code>
-                  </div>
-                  <div className="appearance-row desktop-pet-launch-row">
+                  </section>
+                  <section className="appearance-settings appearance-row desktop-pet-launch-row" aria-label="秘书桌宠">
                     <div>
                       <span className="appearance-label">秘书桌宠</span>
                       <p className="appearance-hint">把董事长助理显示到系统桌面，跟随公司助理状态提醒。</p>
                     </div>
-                    <button className="secondary-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
+                    <button className="secondary-button desktop-pet-launch-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
                       {desktopPetLaunchButtonLabel(desktopPetOpening)}
                     </button>
-                  </div>
+                  </section>
                 </div>
               </div>
             )}
@@ -3245,98 +3254,119 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         </div>
         {decorationDialogOpen && (
           <div className="prompt-editor-backdrop">
-            <section className="config-editor-dialog decoration-style-dialog" aria-label="选择办公室装修风格">
+            <section
+              className="config-editor-dialog decoration-style-dialog"
+              aria-label={
+                decorationDialogOpen === 'theme'
+                  ? '选择公司管理配色'
+                  : decorationDialogOpen === 'chairman'
+                    ? '选择董事长办公室装修'
+                    : '选择项目办公室装修'
+              }
+            >
               <div className="prompt-editor-header">
                 <div>
-                  <h3>选择装修风格</h3>
-                  <span>配色和办公室背景会在保存公司形象后生效。</span>
+                  <h3>
+                    {decorationDialogOpen === 'theme'
+                      ? '选择公司管理配色'
+                      : decorationDialogOpen === 'chairman'
+                        ? '选择董事长办公室装修'
+                        : '选择项目办公室装修'}
+                  </h3>
+                  <span>选择后回到公司形象页，保存公司形象后生效。</span>
                 </div>
-                <button className="ghost-button" type="button" onClick={() => setDecorationDialogOpen(false)}>
+                <button className="ghost-button" type="button" onClick={() => setDecorationDialogOpen(null)}>
                   关闭
                 </button>
               </div>
 
               <div className="config-editor-body decoration-style-dialog-body">
-                <section className="decoration-dialog-section" aria-label="公司管理配色">
-                  <div>
-                    <span className="appearance-label">公司管理配色</span>
-                    <p className="appearance-hint">控制公司管理界面的整体配色。</p>
-                  </div>
-                  <div className="company-decoration-grid">
-                    {COMPANY_DECORATION_THEMES.map((theme) => {
-                      const active = companyDecorationTheme === theme.id;
-                      return (
-                        <button
-                          key={theme.id}
-                          className={active ? 'company-decoration-option active' : 'company-decoration-option'}
-                          type="button"
-                          onClick={() => setCompanyDecorationTheme(theme.id)}
-                          aria-pressed={active}
-                        >
-                          <span className="company-decoration-swatches" aria-hidden="true">
-                            {theme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
-                          </span>
-                          <strong>{theme.name}</strong>
-                          <em>{theme.detail}</em>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+                {decorationDialogOpen === 'theme' && (
+                  <section className="decoration-dialog-section" aria-label="公司管理配色">
+                    <div>
+                      <span className="appearance-label">公司管理配色</span>
+                      <p className="appearance-hint">控制公司管理界面的整体配色。</p>
+                    </div>
+                    <div className="company-decoration-grid">
+                      {COMPANY_DECORATION_THEMES.map((theme) => {
+                        const active = companyDecorationTheme === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            className={active ? 'company-decoration-option active' : 'company-decoration-option'}
+                            type="button"
+                            onClick={() => setCompanyDecorationTheme(theme.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="company-decoration-swatches" aria-hidden="true">
+                              {theme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
+                            </span>
+                            <strong>{theme.name}</strong>
+                            <em>{theme.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
-                <section className="decoration-dialog-section" aria-label="董事长办公室装修">
-                  <div>
-                    <span className="appearance-label">董事长办公室装修</span>
-                    <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
-                  </div>
-                  <div className="office-background-style-grid">
-                    {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
-                      const active = chairmanOfficeStyle === style.id;
-                      return (
-                        <button
-                          key={style.id}
-                          className={active ? 'office-background-style-option active' : 'office-background-style-option'}
-                          type="button"
-                          onClick={() => setChairmanOfficeStyle(style.id)}
-                          aria-pressed={active}
-                        >
-                          <span className="office-background-preview" aria-hidden="true">
-                            <img src={style.previews.chairman} alt="" />
-                          </span>
-                          <strong>{style.name}</strong>
-                          <em>{style.detail}</em>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+                {decorationDialogOpen === 'chairman' && (
+                  <section className="decoration-dialog-section" aria-label="董事长办公室装修">
+                    <div>
+                      <span className="appearance-label">董事长办公室装修</span>
+                      <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
+                    </div>
+                    <div className="office-background-style-grid">
+                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                        const active = chairmanOfficeStyle === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                            type="button"
+                            onClick={() => setChairmanOfficeStyle(style.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="office-background-preview" aria-hidden="true">
+                              <img src={style.previews.chairman} alt="" />
+                            </span>
+                            <strong>{style.name}</strong>
+                            <em>{style.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
-                <section className="decoration-dialog-section" aria-label="项目办公室装修">
-                  <div>
-                    <span className="appearance-label">项目办公室装修</span>
-                    <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
-                  </div>
-                  <div className="office-background-style-grid">
-                    {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
-                      const active = projectOfficeStyle === style.id;
-                      return (
-                        <button
-                          key={style.id}
-                          className={active ? 'office-background-style-option active' : 'office-background-style-option'}
-                          type="button"
-                          onClick={() => setProjectOfficeStyle(style.id)}
-                          aria-pressed={active}
-                        >
-                          <span className="office-background-preview" aria-hidden="true">
-                            <img src={style.previews.project} alt="" />
-                          </span>
-                          <strong>{style.name}</strong>
-                          <em>{style.detail}</em>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+                {decorationDialogOpen === 'project' && (
+                  <section className="decoration-dialog-section" aria-label="项目办公室装修">
+                    <div>
+                      <span className="appearance-label">项目办公室装修</span>
+                      <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
+                    </div>
+                    <div className="office-background-style-grid">
+                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                        const active = projectOfficeStyle === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                            type="button"
+                            onClick={() => setProjectOfficeStyle(style.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="office-background-preview" aria-hidden="true">
+                              <img src={style.previews.project} alt="" />
+                            </span>
+                            <strong>{style.name}</strong>
+                            <em>{style.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
               </div>
             </section>
           </div>
