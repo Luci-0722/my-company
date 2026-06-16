@@ -1401,6 +1401,9 @@
 
 .pixel-office-create-team-button {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   isolation: isolate;
   min-height: 52px;
   border: 0;
@@ -1410,7 +1413,7 @@
   font-family: inherit;
   font-size: 14px;
   font-weight: 900;
-  text-align: left;
+  text-align: center;
   padding: 0 18px;
 }
 
