@@ -652,6 +652,22 @@ const petHTMLTemplate = `<!doctype html>
       n: "walking-n",
       s: "walking-s",
     };
+    const poseAssetFolders = {
+      standing: "standing",
+      walking: "walk-s",
+      "walking-e": "walk-w",
+      "walking-w": "walk-w",
+      "walking-n": "walk-n",
+      "walking-s": "walk-s",
+    };
+    const poseAssetFrames = {
+      standing: "",
+      walking: "01",
+      "walking-e": "01",
+      "walking-w": "01",
+      "walking-n": "01",
+      "walking-s": "01",
+    };
     const petMethods = {
       Close: "main.PetApp.Close",
       OpenMain: "main.PetApp.OpenMain",
@@ -894,7 +910,10 @@ const petHTMLTemplate = `<!doctype html>
       return /^assistant-0[1-4]$/.test(safeAppearance) || /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "assistant-01";
     }
     function characterSrc(appearance, pose) {
-      return serverURL + "/assets/office-sprites/character-" + appearance + "-" + pose + ".png";
+      const folder = poseAssetFolders[pose] || "standing";
+      const frame = poseAssetFrames[pose] || "";
+      const suffix = frame ? "-" + frame : "";
+      return serverURL + "/assets/office-sprites/characters/" + appearance + "/" + folder + "/character-" + appearance + "-" + folder + suffix + ".png";
     }
     function shouldMirrorEastWalking(appearance, pose) {
       return appearance !== "assistant-01" && /^assistant-0[2-4]$/.test(appearance) && pose === "walking-e";
@@ -906,7 +925,7 @@ const petHTMLTemplate = `<!doctype html>
     }
     function setCharacterPose(pose) {
       currentPose = pose;
-      const fallbackSrc = serverURL + "/assets/office-sprites/character-assistant-01-standing.png";
+      const fallbackSrc = serverURL + "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png";
       const mirrorEast = shouldMirrorEastWalking(currentAppearance, pose);
       const stateSrc = characterSrc(currentAppearance, mirrorEast ? "walking-w" : pose);
       petImage.style.transform = mirrorEast ? "scaleX(-1)" : "";
