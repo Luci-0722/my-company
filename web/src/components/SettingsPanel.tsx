@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
+import { companyInfoView } from './settings/companyInfo';
 import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
@@ -141,6 +142,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [companyDecorationTheme, setCompanyDecorationTheme] = useState<CompanyDecorationTheme>('classic');
+  const [companyEmployeeCount, setCompanyEmployeeCount] = useState<number | null>(null);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -198,6 +200,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
   const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || channelSaving;
+  const companyInfo = companyInfoView(companySettings, companyEmployeeCount);
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -790,6 +793,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedCompanyRef.current = companySnapshot(normalized);
       })
       .catch((caught) => setError(`加载公司设置失败：${userFacingError(caught, '公司设置暂时无法加载。')}`));
+    setCompanyEmployeeCount(null);
+    listEmployees()
+      .then((employees) => setCompanyEmployeeCount(employees.length))
+      .catch(() => setCompanyEmployeeCount(null));
     listToolOptions().then(setToolOptions).catch(() => {});
     listSkills().then(setSkillOptions).catch(() => {});
     listWorkspaceOptions()
@@ -1878,6 +1885,39 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 <h3 className="settings-section-title">公司形象</h3>
                 <p className="settings-section-desc">切换办公室装修和会话阅读设置。</p>
                 <div className="appearance-settings">
+                  <section className="company-info-section" aria-label="公司信息">
+                    <div className="company-info-main">
+                      <div className="company-info-avatar" aria-label="董事长形象">
+                        <img src={companyInfo.ownerAppearanceSrc} alt={`${companyInfo.ownerTitle}形象`} />
+                      </div>
+                      <div>
+                        <span className="appearance-label">公司信息</span>
+                        <p className="appearance-hint">查看公司基础资料和董事长档案。</p>
+                      </div>
+                    </div>
+                    <dl className="company-info-grid">
+                      <div>
+                        <dt>公司名</dt>
+                        <dd>{companyInfo.companyName}</dd>
+                      </div>
+                      <div>
+                        <dt>公司人数</dt>
+                        <dd>{companyInfo.employeeCountText}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长名</dt>
+                        <dd>{companyInfo.ownerName}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长称呼</dt>
+                        <dd>{companyInfo.ownerTitle}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长形象</dt>
+                        <dd>{companyInfo.ownerAppearance}</dd>
+                      </div>
+                    </dl>
+                  </section>
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">公司装修</span>

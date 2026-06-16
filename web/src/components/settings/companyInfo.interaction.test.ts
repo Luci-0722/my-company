@@ -1,0 +1,67 @@
+import { chairmanAppearanceSrc, companyEmployeeCountText, companyInfoView } from './companyInfo';
+import type { CompanySettings } from '../../types/events';
+
+const settings: CompanySettings = {
+  name: '星河软件',
+  decorationTheme: 'seaside',
+  owner: {
+    name: '陆成',
+    title: '董事长',
+    description: '最终决策者',
+    appearance: 'chairman-03',
+    locked: true,
+  },
+  assistant: {
+    agentId: 'assistant',
+    name: '苏晚',
+    title: '董事长助理',
+    age: 24,
+    appearance: 'assistant-01',
+    personality: {
+      summary: '',
+      traits: [],
+      speakingStyle: '',
+      workStyle: '',
+      quirks: [],
+      boundaries: [],
+    },
+    modelName: '',
+    reasoningEffort: '',
+    enabled: true,
+    generated: true,
+  },
+};
+
+const view = companyInfoView(settings, 7);
+
+if (view.companyName !== '星河软件') {
+  throw new Error('公司信息栏应显示公司名');
+}
+
+if (view.employeeCountText !== '7 人') {
+  throw new Error('公司信息栏应显示公司人数');
+}
+
+if (view.ownerName !== '陆成' || view.ownerTitle !== '董事长') {
+  throw new Error('公司信息栏应显示董事长名和董事长称呼');
+}
+
+if (view.ownerAppearance !== 'chairman-03') {
+  throw new Error('公司信息栏应显示董事长形象编号');
+}
+
+if (view.ownerAppearanceSrc !== '/assets/office-sprites/characters/chairman-03/standing/character-chairman-03-standing.png') {
+  throw new Error('公司信息栏应使用董事长形象对应的站立像素图');
+}
+
+if (companyInfoView(null, null).companyName !== '未填写') {
+  throw new Error('公司信息未加载时应使用中文占位文案');
+}
+
+if (companyEmployeeCountText(null) !== '统计中') {
+  throw new Error('公司人数加载前应显示统计中');
+}
+
+if (chairmanAppearanceSrc('') !== '/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png') {
+  throw new Error('董事长形象为空时应回落到默认董事长形象');
+}

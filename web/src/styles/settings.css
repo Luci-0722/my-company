@@ -403,6 +403,7 @@
 }
 
 .settings-page[data-decoration-theme] .appearance-settings,
+.settings-page[data-decoration-theme] .company-info-section,
 .settings-page[data-decoration-theme] .model-default-section,
 .settings-page[data-decoration-theme] .provider-item,
 .settings-page[data-decoration-theme] .add-provider-button,
@@ -465,6 +466,71 @@
 .company-decoration-section {
   display: grid;
   gap: 12px;
+}
+
+.company-info-section {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.42fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  border: 1px solid var(--company-theme-line, var(--border, #e2e2dc));
+  border-radius: 8px;
+  background: var(--company-theme-panel, var(--pixel-paper, #f6ecd8));
+  padding: 14px 16px;
+}
+
+.company-info-main {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.company-info-avatar {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 22%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--company-theme-panel-soft, #fff4d6) 82%, white);
+}
+
+.company-info-avatar img {
+  display: block;
+  width: 46px;
+  height: 50px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.company-info-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.company-info-grid div {
+  min-width: 0;
+}
+
+.company-info-grid dt {
+  margin: 0 0 4px;
+  color: var(--company-theme-muted, #77776f);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.company-info-grid dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--company-theme-ink, #1f252d);
+  font-size: 14px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .company-decoration-grid {
@@ -1969,8 +2035,13 @@
   .mcp-header-row,
   .model-picker-row,
   .model-default-section,
-  .model-default-controls {
+  .model-default-controls,
+  .company-info-section {
     grid-template-columns: 1fr;
+  }
+
+  .company-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .settings-body {
