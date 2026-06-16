@@ -93,28 +93,16 @@
   top: 24px;
   left: 24px;
   z-index: 8;
-  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 204px;
-  min-height: 58px;
-  padding: 8px 14px 8px 10px;
+  min-height: 42px;
+  padding: 0;
   border: 0;
   background: transparent;
-  filter: drop-shadow(5px 6px 0 var(--office-ui-shadow));
   color: var(--office-ui-text);
   font-family: "Courier New", monospace;
   pointer-events: none;
-}
-
-.pixel-office-time-card::before {
-  content: "";
-  position: absolute;
-  inset: -6px -10px;
-  z-index: -1;
-  background: var(--office-entry-frame) center / 100% 100% no-repeat;
-  image-rendering: pixelated;
 }
 
 .pixel-office-time-icon {
