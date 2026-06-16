@@ -31,19 +31,16 @@ func (w *fakePetWindow) SetPosition(x int, y int) {
 	w.y = y
 }
 
-func TestPetHTMLUsesOfficeCharacterAssets(t *testing.T) {
+func TestPetHTMLUsesDesktopPetCharacterAsset(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
-	if !strings.Contains(html, "/assets/office-sprites/characters/") {
-		t.Fatal("桌宠应使用前端办公室角色贴图")
+	if !strings.Contains(html, "/assets/desktop-pet/assistant-01-idle.png") {
+		t.Fatal("桌宠应使用精致秘书桌面图")
 	}
-	if !strings.Contains(html, "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png") {
-		t.Fatal("桌宠默认秘书形象必须指向实际存在的办公室角色目录")
+	if strings.Contains(html, "/assets/office-sprites/characters/") {
+		t.Fatal("桌宠不应再使用办公室 Q 版动作角色图")
 	}
 	if strings.Contains(html, "/assets/office-sprites/character-") {
 		t.Fatal("桌宠不能再使用已不存在的扁平角色贴图路径")
-	}
-	if strings.Contains(html, "/assets/desktop-pet/") {
-		t.Fatal("桌宠运行时不应使用独立桌宠角色贴图")
 	}
 }
 
@@ -65,7 +62,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
 	}
-	for _, required := range []string{`let currentAppearance = "assistant-01"`, `character-assistant-01-standing.png`, `assistant-0[1-4]`, `fallbackPoseFor(currentPose)`, `characterSrc(currentAppearance, nextPose)`, `shouldMirrorEastWalking`, `scaleX(-1)`} {
+	for _, required := range []string{`assistant-01-idle.png`, `setCharacterPose("standing")`, `characterSrc()`, `petImage.src = stateSrc`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠应默认使用秘书形象：%s", required)
 		}
@@ -131,13 +128,14 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`localStorage.setItem("nocode.pet.scale"`,
 		`--pet-scale`,
 		`--wails-draggable: no-drag`,
-		`walking-e`,
-		`walking-w`,
-		`walking-n`,
-		`walking-s`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少鼠标互动或方向行走能力：%s", required)
+		}
+	}
+	for _, forbidden := range []string{`walking-e`, `walking-w`, `walking-n`, `walking-s`, `setWalkingPose(`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("桌宠移动时不应切换到 Q 版动作图：%s", forbidden)
 		}
 	}
 	if strings.Contains(html, `pet.onclick = openMain`) {

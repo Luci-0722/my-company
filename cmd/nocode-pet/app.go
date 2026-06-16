@@ -678,7 +678,6 @@ const petHTMLTemplate = `<!doctype html>
     const petContextMenu = document.getElementById("petContextMenu");
     const petContextClose = document.getElementById("petContextClose");
     let overview = null;
-    let currentAppearance = "assistant-01";
     let currentPose = "standing";
     let dragState = null;
     let suppressNextClick = false;
@@ -691,28 +690,6 @@ const petHTMLTemplate = `<!doctype html>
     let petScale = 1.24;
     let bubbleDetailTimer = null;
     const hiddenBubbleIds = new Set(readHiddenBubbleIds());
-    const walkingPoses = {
-      e: "walking-e",
-      w: "walking-w",
-      n: "walking-n",
-      s: "walking-s",
-    };
-    const poseAssetFolders = {
-      standing: "standing",
-      walking: "walk-s",
-      "walking-e": "walk-w",
-      "walking-w": "walk-w",
-      "walking-n": "walk-n",
-      "walking-s": "walk-s",
-    };
-    const poseAssetFrames = {
-      standing: "",
-      walking: "01",
-      "walking-e": "01",
-      "walking-w": "01",
-      "walking-n": "01",
-      "walking-s": "01",
-    };
     const petMethods = {
       Close: "main.PetApp.Close",
       OpenMain: "main.PetApp.OpenMain",
@@ -808,7 +785,6 @@ const petHTMLTemplate = `<!doctype html>
       overview = next;
       const status = cleanStatus(next.status);
       root.className = rootClass(status);
-      currentAppearance = resolveOfficeAppearance(next.assistantAppearance || "assistant-01");
       renderBubbles(next);
       if (!dragState || !dragState.active) {
         setCharacterPose("standing");
@@ -950,52 +926,19 @@ const petHTMLTemplate = `<!doctype html>
         bubbleStack.appendChild(card);
       }
     }
-    function resolveOfficeAppearance(appearance) {
-      const safeAppearance = String(appearance || "assistant-01").replace(/[^a-zA-Z0-9_-]/g, "") || "assistant-01";
-      return /^assistant-0[1-4]$/.test(safeAppearance) || /^style-0[1-8]$/.test(safeAppearance) ? safeAppearance : "assistant-01";
-    }
-    function characterSrc(appearance, pose) {
-      const folder = poseAssetFolders[pose] || "standing";
-      const frame = poseAssetFrames[pose] || "";
-      const suffix = frame ? "-" + frame : "";
-      return serverURL + "/assets/office-sprites/characters/" + appearance + "/" + folder + "/character-" + appearance + "-" + folder + suffix + ".png";
-    }
-    function shouldMirrorEastWalking(appearance, pose) {
-      return appearance !== "assistant-01" && /^assistant-0[2-4]$/.test(appearance) && pose === "walking-e";
-    }
-    function fallbackPoseFor(pose) {
-      if (/^walking-[nesw]$/.test(pose)) return "walking";
-      if (pose !== "standing") return "standing";
-      return "";
+    function characterSrc() {
+      return serverURL + "/assets/desktop-pet/assistant-01-idle.png";
     }
     function setCharacterPose(pose) {
       currentPose = pose;
-      const fallbackSrc = serverURL + "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png";
-      const mirrorEast = shouldMirrorEastWalking(currentAppearance, pose);
-      const stateSrc = characterSrc(currentAppearance, mirrorEast ? "walking-w" : pose);
-      petImage.style.transform = mirrorEast ? "scaleX(-1)" : "";
+      const stateSrc = characterSrc();
+      petImage.style.transform = "";
       petImage.onerror = () => {
-        const nextPose = fallbackPoseFor(currentPose);
-        const sameAppearanceFallback = nextPose ? characterSrc(currentAppearance, nextPose) : "";
-        if (sameAppearanceFallback && petImage.src !== sameAppearanceFallback) {
-          petImage.src = sameAppearanceFallback;
-          return;
-        }
-        if (petImage.src !== fallbackSrc) {
-          petImage.src = fallbackSrc;
+        if (petImage.src !== stateSrc) {
+          petImage.src = stateSrc;
         }
       };
       petImage.src = stateSrc;
-    }
-    function directionFromDelta(deltaX, deltaY) {
-      if (Math.abs(deltaX) >= Math.abs(deltaY)) {
-        return deltaX >= 0 ? "e" : "w";
-      }
-      return deltaY >= 0 ? "s" : "n";
-    }
-    function setWalkingPose(deltaX, deltaY) {
-      const direction = directionFromDelta(deltaX, deltaY);
-      setCharacterPose(walkingPoses[direction] || "walking-s");
     }
     async function refresh() {
       try {
@@ -1243,7 +1186,6 @@ const petHTMLTemplate = `<!doctype html>
         dragState.moved = true;
       }
       if (!dragState.moved) return;
-      setWalkingPose(dragState.totalX, dragState.totalY);
       if (!tracedFirstMove) {
         tracedFirstMove = true;
         traceInteraction("drag-first-move", {
