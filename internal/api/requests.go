@@ -69,6 +69,10 @@ type generateAssistantRequest struct {
 	WorkspacePath string `json:"workspace_path"`
 }
 
+type updateCompanyOwnerAppearanceRequest struct {
+	Appearance string `json:"appearance"`
+}
+
 type compatConnectWeixinRequest struct {
 	BotToken string `json:"bot_token"`
 }

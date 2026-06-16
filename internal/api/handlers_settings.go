@@ -88,6 +88,24 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
 }
 
+func (s *Server) handleUpdateCompanyOwnerAppearance(w http.ResponseWriter, r *http.Request) {
+	var req updateCompanyOwnerAppearanceRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	appearance := domain.NormalizeChairmanAppearance(strings.TrimSpace(req.Appearance))
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.Owner.Appearance = appearance
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
+}
+
 func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request) {
 	var req generateAssistantRequest
 	if err := readJSON(r, &req); err != nil {

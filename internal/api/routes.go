@@ -47,6 +47,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
 	mux.HandleFunc("GET /api/settings/company", s.handleCompanySettings)
 	mux.HandleFunc("PUT /api/settings/company", s.handleSaveCompanySettings)
+	mux.HandleFunc("PATCH /api/settings/company/owner/appearance", s.handleUpdateCompanyOwnerAppearance)
 	mux.HandleFunc("POST /api/settings/company/assistant/generate", s.handleGenerateAssistant)
 	mux.HandleFunc("DELETE /api/settings/model/providers/", s.handleCompatDeleteModelProvider)
 	mux.HandleFunc("GET /api/settings/proxy", s.handleCompatProxySettings)

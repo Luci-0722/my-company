@@ -315,7 +315,8 @@
 .settings-page[data-decoration-theme] .skill-market-row p,
 .settings-page[data-decoration-theme] .skill-market-scope-note,
 .settings-page[data-decoration-theme] .appearance-hint,
-.settings-page[data-decoration-theme] .company-decoration-option em {
+.settings-page[data-decoration-theme] .company-decoration-option em,
+.settings-page[data-decoration-theme] .office-background-style-option em {
   color: var(--company-theme-muted);
 }
 
@@ -404,6 +405,7 @@
 
 .settings-page[data-decoration-theme] .appearance-settings,
 .settings-page[data-decoration-theme] .company-info-section,
+.settings-page[data-decoration-theme] .company-decoration-section,
 .settings-page[data-decoration-theme] .model-default-section,
 .settings-page[data-decoration-theme] .provider-item,
 .settings-page[data-decoration-theme] .add-provider-button,
@@ -470,54 +472,108 @@
 
 .company-info-section {
   display: grid;
-  grid-template-columns: minmax(180px, 0.42fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
   border: 1px solid var(--company-theme-line, var(--border, #e2e2dc));
   border-radius: 8px;
   background: var(--company-theme-panel, var(--pixel-paper, #f6ecd8));
-  padding: 14px 16px;
+  padding: 18px;
 }
 
-.company-info-section .company-office-workspace-row {
-  grid-column: 1 / -1;
-}
-
-.company-info-main {
+.company-owner-portrait-panel {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: minmax(300px, 1fr) auto;
   gap: 12px;
-  align-items: center;
+  min-width: 0;
 }
 
-.company-info-avatar {
+.company-owner-portrait {
   display: grid;
-  width: 56px;
-  height: 56px;
   place-items: center;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 22%, transparent);
+  border: 2px solid var(--company-theme-ink, #1f252d);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--company-theme-panel-soft, #fff4d6) 82%, white);
+  background: color-mix(in srgb, var(--company-theme-panel-soft, #fff4d6) 72%, var(--company-theme-wall, #ead9b8));
 }
 
-.company-info-avatar img {
+.company-owner-portrait img {
   display: block;
-  width: 46px;
-  height: 50px;
+  width: min(78%, 220px);
+  height: min(88%, 300px);
   object-fit: contain;
   image-rendering: pixelated;
 }
 
+.company-owner-appearance-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.company-owner-appearance-option {
+  display: grid;
+  min-width: 0;
+  min-height: 72px;
+  place-items: center;
+  gap: 4px;
+  border: 1px solid var(--company-theme-line, var(--border, #deded8));
+  border-radius: 8px;
+  background: var(--company-theme-panel-soft, #fff);
+  color: var(--company-theme-ink, #1f252d);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 850;
+  padding: 6px;
+}
+
+.company-owner-appearance-option:hover,
+.company-owner-appearance-option:focus-visible,
+.company-owner-appearance-option.active {
+  border-color: var(--company-theme-accent, var(--pixel-gold, #d99a2b));
+  outline: 0;
+}
+
+.company-owner-appearance-option.active {
+  background: color-mix(in srgb, var(--company-theme-highlight, #d99a2b) 36%, var(--company-theme-panel-soft, #fff4d6));
+}
+
+.company-owner-appearance-option img {
+  display: block;
+  width: 30px;
+  height: 36px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.company-info-details {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.company-info-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .company-info-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
 }
 
 .company-info-grid div {
   min-width: 0;
+  border: 1px solid var(--company-theme-line, var(--border, #deded8));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--company-theme-panel-soft, #fff) 84%, transparent);
+  padding: 14px;
 }
 
 .company-info-grid dt {
@@ -531,7 +587,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--company-theme-ink, #1f252d);
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 900;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -586,7 +642,8 @@
   gap: 10px;
 }
 
-.company-decoration-option {
+.company-decoration-option,
+.office-background-style-option {
   display: grid;
   gap: 7px;
   min-height: 128px;
@@ -601,13 +658,16 @@
 }
 
 .company-decoration-option:hover,
-.company-decoration-option:focus-visible {
+.company-decoration-option:focus-visible,
+.office-background-style-option:hover,
+.office-background-style-option:focus-visible {
   border-color: var(--company-theme-line-strong, var(--pixel-ink, #1f252d));
   box-shadow: 0 2px 8px var(--company-theme-shadow, rgb(74 50 30 / 14%));
   outline: 0;
 }
 
-.company-decoration-option.active {
+.company-decoration-option.active,
+.office-background-style-option.active {
   border-color: var(--company-theme-accent, var(--pixel-gold, #d99a2b));
   background: color-mix(in srgb, var(--company-theme-highlight, #d99a2b) 38%, var(--company-theme-panel-soft, #fff4d6));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--company-theme-accent, #d99a2b) 24%, transparent);
@@ -626,16 +686,47 @@
   border-radius: 4px;
 }
 
-.company-decoration-option strong {
+.company-decoration-option strong,
+.office-background-style-option strong {
   font-size: 14px;
   font-weight: 900;
 }
 
-.company-decoration-option em {
+.company-decoration-option em,
+.office-background-style-option em {
   font-size: 12px;
   font-style: normal;
   font-weight: 750;
   line-height: 1.45;
+}
+
+.office-background-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.office-background-style-option {
+  min-height: 188px;
+  grid-template-rows: auto auto 1fr;
+}
+
+.office-background-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 28%, transparent);
+  border-radius: 6px;
+  background: var(--company-theme-panel-soft, #fff9e8);
+}
+
+.office-background-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: auto;
 }
 
 .settings-page[data-decoration-theme] .font-size-control input {

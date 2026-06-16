@@ -79,6 +79,14 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
   return payload.settings;
 }
 
+export async function updateCompanyOwnerAppearance(appearance: string): Promise<CompanySettings> {
+  const payload = await request<{ settings: CompanySettings }>('/api/settings/company/owner/appearance', {
+    method: 'PATCH',
+    body: JSON.stringify({ appearance }),
+  });
+  return payload.settings;
+}
+
 export async function generateAssistantProfile(workspacePath: string): Promise<{ settings: CompanySettings; conversation: Conversation }> {
   return request<{ settings: CompanySettings; conversation: Conversation }>('/api/settings/company/assistant/generate', {
     method: 'POST',

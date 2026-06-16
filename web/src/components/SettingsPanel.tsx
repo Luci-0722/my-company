@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, updateCompanyOfficeWorkspace } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
+import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { SettingsNav } from './settings/SettingsNav';
-import { companyInfoView } from './settings/companyInfo';
+import { chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
 import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
@@ -29,6 +30,8 @@ export const COMPANY_DECORATION_THEMES = [
   { id: 'sunset', name: '暖木棕', detail: '温和木色和深棕文字，比橙色主题更稳。', swatches: ['#faf7f1', '#a8683f', '#3d3128'] },
   { id: 'nocturne', name: '暮色灰紫', detail: '灰紫只作为气质色，主体仍保持清爽可读。', swatches: ['#f8f7fa', '#75658d', '#2f2b38'] },
 ] as const;
+
+const CHAIRMAN_APPEARANCE_OPTIONS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
 
 export type CompanyDecorationTheme = typeof COMPANY_DECORATION_THEMES[number]['id'];
 
@@ -142,9 +145,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [companyDecorationTheme, setCompanyDecorationTheme] = useState<CompanyDecorationTheme>('classic');
+  const [chairmanOfficeStyle, setChairmanOfficeStyle] = useState<OfficeBackgroundStyle>('style-01');
+  const [projectOfficeStyle, setProjectOfficeStyle] = useState<OfficeBackgroundStyle>('style-01');
   const [companyEmployeeCount, setCompanyEmployeeCount] = useState<number | null>(null);
   const [companyOfficeWorkspaceDraft, setCompanyOfficeWorkspaceDraft] = useState('');
   const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
+  const [companyOwnerAppearanceSaving, setCompanyOwnerAppearanceSaving] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -194,14 +200,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
   const companyDirty = companySettings
-    ? savedCompanyRef.current !== '' && savedCompanyRef.current !== companySnapshot({ ...companySettings, decorationTheme: companyDecorationTheme })
+    ? savedCompanyRef.current !== '' && savedCompanyRef.current !== companySnapshot({
+      ...companySettings,
+      decorationTheme: companyDecorationTheme,
+      chairmanOfficeStyle,
+      projectOfficeStyle,
+    })
     : false;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
   const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
-  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyOfficeWorkspaceSaving || channelSaving;
+  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
   const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
   const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
 
@@ -279,6 +290,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return JSON.stringify({
       ...settings,
       decorationTheme: normalizeCompanyDecorationTheme(settings.decorationTheme),
+      chairmanOfficeStyle: normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle),
+      projectOfficeStyle: normalizeOfficeBackgroundStyle(settings.projectOfficeStyle),
     });
   }
 
@@ -610,6 +623,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function saveCompanyOwnerAppearance(appearance: string) {
+    if (!companySettings) {
+      setError('公司设置还没有加载完成。');
+      return;
+    }
+    if (appearance === companySettings.owner?.appearance) {
+      return;
+    }
+    setCompanyOwnerAppearanceSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await updateCompanyOwnerAppearance(appearance);
+      const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
+      const normalized = { ...settings, decorationTheme: theme };
+      setCompanySettings(normalized);
+      setCompanyDecorationTheme(theme);
+      savedCompanyRef.current = companySnapshot(normalized);
+      onCompanySaved(normalized);
+      setMessage('董事长形象已保存');
+    } catch (caught) {
+      setError(`保存董事长形象失败：${userFacingError(caught, '董事长形象暂时保存失败，请稍后再试。')}`);
+    } finally {
+      setCompanyOwnerAppearanceSaving(false);
+    }
+  }
+
   function updateChannelDefaultTarget(value: string) {
     if (!value) {
       setChannelDefaultConversationId('');
@@ -824,9 +864,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     loadCompanySettings()
       .then((settings) => {
         const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
-        const normalized = { ...settings, decorationTheme: theme };
+        const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
+        const projectStyle = normalizeOfficeBackgroundStyle(settings.projectOfficeStyle);
+        const normalized = {
+          ...settings,
+          decorationTheme: theme,
+          chairmanOfficeStyle: chairmanStyle,
+          projectOfficeStyle: projectStyle,
+        };
         setCompanySettings(normalized);
         setCompanyDecorationTheme(theme);
+        setChairmanOfficeStyle(chairmanStyle);
+        setProjectOfficeStyle(projectStyle);
         savedCompanyRef.current = companySnapshot(normalized);
       })
       .catch((caught) => setError(`加载公司设置失败：${userFacingError(caught, '公司设置暂时无法加载。')}`));
@@ -1563,14 +1612,25 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = await saveCompanySettings({
         ...latest,
         decorationTheme: normalizeCompanyDecorationTheme(companyDecorationTheme),
+        chairmanOfficeStyle: normalizeOfficeBackgroundStyle(chairmanOfficeStyle),
+        projectOfficeStyle: normalizeOfficeBackgroundStyle(projectOfficeStyle),
       });
       const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
-      const normalized = { ...settings, decorationTheme: theme };
+      const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
+      const projectStyle = normalizeOfficeBackgroundStyle(settings.projectOfficeStyle);
+      const normalized = {
+        ...settings,
+        decorationTheme: theme,
+        chairmanOfficeStyle: chairmanStyle,
+        projectOfficeStyle: projectStyle,
+      };
       setCompanySettings(normalized);
       setCompanyDecorationTheme(theme);
+      setChairmanOfficeStyle(chairmanStyle);
+      setProjectOfficeStyle(projectStyle);
       savedCompanyRef.current = companySnapshot(normalized);
       onCompanySaved(normalized);
-      setMessage('公司装修已保存');
+      setMessage('公司形象已保存');
     } catch (caught) {
       setError(`保存公司形象失败：${userFacingError(caught, '公司形象暂时保存失败，请稍后再试。')}`);
     } finally {
@@ -1922,64 +1982,87 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 <h3 className="settings-section-title">公司信息</h3>
                 <p className="settings-section-desc">查看公司基础资料、董事长档案和当前秘书办公室路径。</p>
                 <section className="company-info-section" aria-label="公司信息">
-                  <div className="company-info-main">
-                    <div className="company-info-avatar" aria-label="董事长形象">
+                  <aside className="company-owner-portrait-panel" aria-label="董事长形象">
+                    <div className="company-owner-portrait">
                       <img src={companyInfo.ownerAppearanceSrc} alt={`${companyInfo.ownerTitle}形象`} />
                     </div>
-                    <div>
-                      <span className="appearance-label">基础资料</span>
-                      <p className="appearance-hint">公司名、公司人数和董事长身份来自当前公司档案。</p>
+                    <div className="company-owner-appearance-actions" role="radiogroup" aria-label="更改董事长形象">
+                      {CHAIRMAN_APPEARANCE_OPTIONS.map((appearance) => {
+                        const selected = companyInfo.ownerAppearance === appearance;
+                        return (
+                          <button
+                            key={appearance}
+                            className={selected ? 'company-owner-appearance-option active' : 'company-owner-appearance-option'}
+                            type="button"
+                            aria-checked={selected}
+                            role="radio"
+                            onClick={() => saveCompanyOwnerAppearance(appearance)}
+                            disabled={companyOwnerAppearanceSaving}
+                          >
+                            <img src={chairmanAppearanceSrc(appearance)} alt="" aria-hidden="true" />
+                            <span>{appearance}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
-                  <dl className="company-info-grid">
-                    <div>
-                      <dt>公司名</dt>
-                      <dd>{companyInfo.companyName}</dd>
+                  </aside>
+                  <div className="company-info-details">
+                    <div className="company-info-heading">
+                      <div>
+                        <span className="appearance-label">基础资料</span>
+                        <p className="appearance-hint">公司名、公司人数和董事长身份来自当前公司档案。</p>
+                      </div>
                     </div>
-                    <div>
-                      <dt>公司人数</dt>
-                      <dd>{companyInfo.employeeCountText}</dd>
-                    </div>
-                    <div>
-                      <dt>董事长名</dt>
-                      <dd>{companyInfo.ownerName}</dd>
-                    </div>
-                    <div>
-                      <dt>董事长称呼</dt>
-                      <dd>{companyInfo.ownerTitle}</dd>
-                    </div>
-                    <div>
-                      <dt>董事长形象</dt>
-                      <dd>{companyInfo.ownerAppearance}</dd>
-                    </div>
-                  </dl>
-                  <div className="company-office-workspace-row">
-                    <label>
-                      <span>办公室路径</span>
-                      <input
-                        value={companyOfficeWorkspaceDraft}
-                        onChange={(event) => setCompanyOfficeWorkspaceDraft(event.target.value)}
-                        placeholder={companyInfo.officeWorkspacePath}
-                        autoComplete="off"
+                    <dl className="company-info-grid">
+                      <div>
+                        <dt>公司名</dt>
+                        <dd>{companyInfo.companyName}</dd>
+                      </div>
+                      <div>
+                        <dt>公司人数</dt>
+                        <dd>{companyInfo.employeeCountText}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长名</dt>
+                        <dd>{companyInfo.ownerName}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长称呼</dt>
+                        <dd>{companyInfo.ownerTitle}</dd>
+                      </div>
+                      <div>
+                        <dt>董事长形象</dt>
+                        <dd>{companyInfo.ownerAppearance}</dd>
+                      </div>
+                    </dl>
+                    <div className="company-office-workspace-row">
+                      <label>
+                        <span>办公室路径</span>
+                        <input
+                          value={companyOfficeWorkspaceDraft}
+                          onChange={(event) => setCompanyOfficeWorkspaceDraft(event.target.value)}
+                          placeholder={companyInfo.officeWorkspacePath}
+                          autoComplete="off"
+                          disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                        />
+                      </label>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={chooseCompanyOfficeWorkspace}
                         disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
-                      />
-                    </label>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={chooseCompanyOfficeWorkspace}
-                      disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
-                    >
-                      选择
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={saveCompanyOfficeWorkspace}
-                      disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
-                    >
-                      {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
-                    </button>
+                      >
+                        选择
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={saveCompanyOfficeWorkspace}
+                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
+                      >
+                        {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
+                      </button>
+                    </div>
                   </div>
                 </section>
               </div>
@@ -1993,7 +2076,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">公司装修</span>
-                      <p className="appearance-hint">选择办公室 UI 的整体配色，保存后办公室立即切换。</p>
+                      <p className="appearance-hint">选择公司管理界面的整体配色。</p>
                     </div>
                     <div className="company-decoration-grid">
                       {COMPANY_DECORATION_THEMES.map((theme) => {
@@ -2011,6 +2094,58 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             </span>
                             <strong>{theme.name}</strong>
                             <em>{theme.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="company-decoration-section" aria-label="董事长办公室装修">
+                    <div>
+                      <span className="appearance-label">董事长办公室装修</span>
+                      <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
+                    </div>
+                    <div className="office-background-style-grid">
+                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                        const active = chairmanOfficeStyle === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                            type="button"
+                            onClick={() => setChairmanOfficeStyle(style.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="office-background-preview" aria-hidden="true">
+                              <img src={style.previews.chairman} alt="" />
+                            </span>
+                            <strong>{style.name}</strong>
+                            <em>{style.detail}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="company-decoration-section" aria-label="项目办公室装修">
+                    <div>
+                      <span className="appearance-label">项目办公室装修</span>
+                      <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
+                    </div>
+                    <div className="office-background-style-grid">
+                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                        const active = projectOfficeStyle === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                            type="button"
+                            onClick={() => setProjectOfficeStyle(style.id)}
+                            aria-pressed={active}
+                          >
+                            <span className="office-background-preview" aria-hidden="true">
+                              <img src={style.previews.project} alt="" />
+                            </span>
+                            <strong>{style.name}</strong>
+                            <em>{style.detail}</em>
                           </button>
                         );
                       })}

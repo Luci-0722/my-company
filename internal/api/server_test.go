@@ -193,6 +193,42 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	}
 }
 
+func TestCompanyOwnerAppearanceCanChangeWhenOwnerProfileLocked(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	first := performJSON(t, handler, http.MethodPut, "/api/settings/company", domain.CompanySettings{
+		Name:  "星河软件",
+		Owner: domain.OwnerProfile{Name: "陆成", Title: "董事长", Description: "最终决策者", Appearance: "chairman-01"},
+		Assistant: domain.AssistantProfile{
+			AgentID:    "002",
+			Name:       "林知夏",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+		},
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("first save status = %d body=%s", first.Code, first.Body.String())
+	}
+
+	update := performJSON(t, handler, http.MethodPatch, "/api/settings/company/owner/appearance", map[string]any{
+		"appearance": "chairman-02",
+	})
+	if update.Code != http.StatusOK {
+		t.Fatalf("update appearance status = %d body=%s", update.Code, update.Body.String())
+	}
+	var body struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, update, &body)
+	if body.Settings.Owner.Appearance != "chairman-02" {
+		t.Fatalf("owner appearance = %q", body.Settings.Owner.Appearance)
+	}
+	if !body.Settings.Owner.Locked || body.Settings.Owner.Name != "陆成" || body.Settings.Owner.Title != "董事长" {
+		t.Fatalf("owner profile changed unexpectedly: %#v", body.Settings.Owner)
+	}
+}
+
 func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	settings, err := memStore.GetSettings(context.Background())
