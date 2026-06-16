@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile } from '../api/client';
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { composerDraftKey } from '../utils/composerDrafts';
-import { teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
+import { projectFileTreeRows, teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
@@ -22,6 +22,10 @@ type TerminalEntry = {
 type PendingDeleteEntry = {
   path: string;
   type: ProjectFileEntry['type'] | 'file';
+};
+
+type TreeRowStyle = CSSProperties & {
+  '--tree-depth': number;
 };
 
 type Props = {
@@ -520,9 +524,12 @@ function ChangesTab({ conversation, items }: { conversation: Conversation | null
 }
 
 function FilesTab({ workspacePath }: { workspacePath: string }) {
-  const [currentPath, setCurrentPath] = useState('.');
   const [selectedPath, setSelectedPath] = useState('');
   const [directoryPayload, setDirectoryPayload] = useState<ProjectFilesPayload | null>(null);
+  const [directoryPayloads, setDirectoryPayloads] = useState<Record<string, ProjectFilesPayload>>({});
+  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
+  const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set());
+  const [createDirectoryPath, setCreateDirectoryPath] = useState('.');
   const [filePayload, setFilePayload] = useState<ProjectFilesPayload | null>(null);
   const [editorValue, setEditorValue] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -531,15 +538,17 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [createName, setCreateName] = useState('');
   const [openMenuPath, setOpenMenuPath] = useState('');
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteEntry | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setCurrentPath('.');
     setSelectedPath('');
     setDirectoryPayload(null);
+    setDirectoryPayloads({});
+    setExpandedPaths(new Set());
+    setLoadingPaths(new Set());
+    setCreateDirectoryPath('.');
     setFilePayload(null);
     setEditorValue('');
     setDirty(false);
@@ -557,10 +566,11 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    loadProjectFiles(workspacePath, currentPath)
+    loadProjectFiles(workspacePath, '.')
       .then((payload) => {
         if (cancelled) return;
         setDirectoryPayload(payload);
+        setDirectoryPayloads((current) => ({ ...current, [payload.path]: payload }));
         if (!selectedPath && payload.entries?.[0]?.type === 'file') {
           setSelectedPath(payload.entries[0].path);
         }
@@ -574,7 +584,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     return () => {
       cancelled = true;
     };
-  }, [currentPath, refreshKey, selectedPath, workspacePath]);
+  }, [workspacePath]);
 
   useEffect(() => {
     if (!workspacePath || !selectedPath) {
@@ -600,15 +610,58 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   }, [selectedPath, workspacePath]);
 
   const entries = directoryPayload?.entries || [];
-  const visibleEntries = entries.filter((entry) => {
-    const normalized = query.trim().toLowerCase();
-    return !normalized || entry.name.toLowerCase().includes(normalized) || entry.path.toLowerCase().includes(normalized);
-  });
-  const parentPath = currentPath === '.' ? '' : currentPath.split('/').slice(0, -1).join('/') || '.';
+  const treeRows = projectFileTreeRows(entries, directoryPayloads, expandedPaths, loadingPaths, query);
   const canEdit = !!filePayload && filePayload.type === 'file' && !filePayload.binary && !filePayload.truncated;
 
   function confirmUnsaved() {
     return !dirty || window.confirm('当前文件有未保存修改，确定要离开吗？');
+  }
+
+  async function refreshDirectory(path: string) {
+    if (!workspacePath) {
+      return;
+    }
+    const payload = await loadProjectFiles(workspacePath, path);
+    setDirectoryPayloads((current) => ({ ...current, [payload.path]: payload }));
+    if (payload.path === '.') {
+      setDirectoryPayload(payload);
+    }
+  }
+
+  async function toggleDirectory(entry: ProjectFileEntry) {
+    setOpenMenuPath('');
+    setCreateDirectoryPath(entry.path);
+    const willExpand = !expandedPaths.has(entry.path);
+    setExpandedPaths((current) => {
+      const next = new Set(current);
+      if (willExpand) {
+        next.add(entry.path);
+      } else {
+        next.delete(entry.path);
+      }
+      return next;
+    });
+    if (!willExpand || directoryPayloads[entry.path] || !workspacePath) {
+      return;
+    }
+    setLoadingPaths((current) => new Set(current).add(entry.path));
+    setError('');
+    try {
+      await refreshDirectory(entry.path);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      setExpandedPaths((current) => {
+        const next = new Set(current);
+        next.delete(entry.path);
+        return next;
+      });
+    } finally {
+      setLoadingPaths((current) => {
+        const next = new Set(current);
+        next.delete(entry.path);
+        return next;
+      });
+    }
   }
 
   function openEntry(entry: ProjectFileEntry) {
@@ -617,20 +670,10 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     }
     setOpenMenuPath('');
     if (entry.type === 'directory') {
-      setCurrentPath(entry.path);
-      setSelectedPath('');
+      void toggleDirectory(entry);
       return;
     }
     setSelectedPath(entry.path);
-  }
-
-  function openParent() {
-    if (!confirmUnsaved()) {
-      return;
-    }
-    setCurrentPath(parentPath);
-    setSelectedPath('');
-    setOpenMenuPath('');
   }
 
   async function submitCreate(event?: FormEvent<HTMLFormElement>) {
@@ -642,11 +685,14 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setSaving(true);
     setError('');
     try {
-      const nextPath = joinProjectPath(currentPath, name);
+      const nextPath = joinProjectPath(createDirectoryPath, name);
       const payload = await createProjectFile(workspacePath, nextPath, createKind);
       setCreateName('');
       setCreateKind(null);
-      setRefreshKey((value) => value + 1);
+      if (createKind === 'directory') {
+        setDirectoryPayloads((current) => ({ ...current, [payload.path]: payload }));
+      }
+      await refreshDirectory(createDirectoryPath);
       if (payload.type === 'file') {
         if (confirmUnsaved()) {
           setSelectedPath(payload.path);
@@ -699,7 +745,28 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         setEditorValue('');
         setDirty(false);
       }
-      setRefreshKey((value) => value + 1);
+      setDirectoryPayloads((current) => {
+        const next = { ...current };
+        delete next[path];
+        Object.keys(next).forEach((key) => {
+          if (key.startsWith(`${path}/`)) {
+            delete next[key];
+          }
+        });
+        return next;
+      });
+      setExpandedPaths((current) => {
+        const next = new Set(current);
+        next.delete(path);
+        Array.from(next).forEach((item) => {
+          if (item.startsWith(`${path}/`)) {
+            next.delete(item);
+          }
+        });
+        return next;
+      });
+      const parentDirectory = path.split('/').slice(0, -1).join('/') || '.';
+      await refreshDirectory(parentDirectory);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -718,7 +785,8 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
       setFilePayload(payload);
       setEditorValue(payload.preview || '');
       setDirty(false);
-      setRefreshKey((value) => value + 1);
+      const parentDirectory = selectedPath.split('/').slice(0, -1).join('/') || '.';
+      await refreshDirectory(parentDirectory);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -738,27 +806,27 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             aria-label="搜索当前目录"
           />
           <div className="team-file-create-actions">
-            <button type="button" onClick={() => setCreateKind('file')} disabled={saving}>新建文件</button>
-            <button type="button" onClick={() => setCreateKind('directory')} disabled={saving}>新建文件夹</button>
+            <button type="button" onClick={() => {
+              setCreateDirectoryPath('.');
+              setCreateKind('file');
+            }} disabled={saving}>新建文件</button>
+            <button type="button" onClick={() => {
+              setCreateDirectoryPath('.');
+              setCreateKind('directory');
+            }} disabled={saving}>新建文件夹</button>
           </div>
         </div>
-        {currentPath !== '.' && (
-          <button className="team-file-row" type="button" onClick={openParent}>
-            <span>↰</span>
-            <strong>..</strong>
-            <em />
-          </button>
-        )}
-        {visibleEntries.map((entry) => (
+        {treeRows.map(({ entry, depth, expanded, loading: directoryLoading }) => (
           <div className="team-file-row-shell" key={entry.path}>
             <button
               className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
+              style={{ '--tree-depth': depth } as TreeRowStyle}
               type="button"
               onClick={() => openEntry(entry)}
             >
-              <span>{entry.type === 'directory' ? '▸' : '◆'}</span>
+              <span>{entry.type === 'directory' ? (expanded ? '▾' : '▸') : '◆'}</span>
               <strong>{entry.name}</strong>
-              <em>{formatFileSize(entry.size)}</em>
+              <em>{directoryLoading ? '读取中' : formatFileSize(entry.size)}</em>
             </button>
             <button
               className="team-file-menu-trigger"
@@ -773,6 +841,20 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             </button>
             {openMenuPath === entry.path && (
               <div className="team-file-row-menu" role="menu">
+                {entry.type === 'directory' && (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => {
+                      setCreateDirectoryPath(entry.path);
+                      setCreateKind('file');
+                      setOpenMenuPath('');
+                    }}>在此新建文件</button>
+                    <button type="button" role="menuitem" onClick={() => {
+                      setCreateDirectoryPath(entry.path);
+                      setCreateKind('directory');
+                      setOpenMenuPath('');
+                    }}>在此新建文件夹</button>
+                  </>
+                )}
                 <button type="button" role="menuitem" onClick={() => copyPath(entry.path)}>复制路径</button>
                 <button type="button" role="menuitem" onClick={() => requestDeleteEntry(entry.path, entry.type)}>删除</button>
               </div>
@@ -781,11 +863,11 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         ))}
         {loading && <div className="team-empty-state">正在读取项目文件...</div>}
         {!loading && !error && entries.length === 0 && <div className="team-empty-state">这个目录为空。</div>}
-        {!loading && !error && entries.length > 0 && visibleEntries.length === 0 && <div className="team-empty-state">没有匹配的文件。</div>}
+        {!loading && !error && entries.length > 0 && treeRows.length === 0 && <div className="team-empty-state">没有匹配的文件。</div>}
       </aside>
       <section className="team-file-preview">
         <header className="team-file-preview-header">
-          <div>
+          <div className="team-file-preview-title">
             <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
             <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '文件过大，只能预览' : dirty ? '有未保存修改' : workspacePath || '未选择项目'}</span>
           </div>
@@ -817,7 +899,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         <div className="team-file-dialog-backdrop" role="presentation">
           <form className="team-file-dialog" onSubmit={submitCreate}>
             <strong>{createKind === 'file' ? '新建文件' : '新建文件夹'}</strong>
-            <span>创建位置：{currentPath === '.' ? projectNameFromPath(workspacePath) : currentPath}</span>
+            <span>创建位置：{createDirectoryPath === '.' ? projectNameFromPath(workspacePath) : createDirectoryPath}</span>
             <input
               autoFocus
               value={createName}
