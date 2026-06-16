@@ -470,6 +470,72 @@
   gap: 12px;
 }
 
+.decoration-summary-list {
+  display: grid;
+  gap: 8px;
+}
+
+.decoration-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 12px;
+  align-items: center;
+  min-height: 72px;
+  border: 1px solid var(--company-theme-line, var(--border, #e2e2dc));
+  border-radius: 8px;
+  background: var(--company-theme-panel-soft, #fff);
+  padding: 10px 12px;
+}
+
+.decoration-summary-row > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.decoration-summary-row span {
+  color: var(--company-theme-muted, #77776f);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.decoration-summary-row strong {
+  overflow: hidden;
+  color: var(--company-theme-ink, #1f252d);
+  font-size: 15px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decoration-summary-row em {
+  overflow: hidden;
+  color: var(--company-theme-muted, #77776f);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decoration-summary-row > img {
+  display: block;
+  width: 128px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 24%, transparent);
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.decoration-summary-row .company-decoration-swatches {
+  justify-self: end;
+}
+
+.decoration-summary-action {
+  justify-self: start;
+}
+
 .company-info-section {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -700,6 +766,20 @@
   width: min(640px, calc(100vw - 32px));
 }
 
+.decoration-style-dialog {
+  width: min(1040px, calc(100vw - 32px));
+}
+
+.decoration-style-dialog-body {
+  display: grid;
+  gap: 18px;
+}
+
+.decoration-dialog-section {
+  display: grid;
+  gap: 10px;
+}
+
 .company-owner-appearance-dialog-body {
   display: grid;
   gap: 12px;
@@ -771,12 +851,12 @@
 
 .office-background-style-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
 }
 
 .office-background-style-option {
-  min-height: 188px;
+  min-height: 184px;
   grid-template-rows: auto auto 1fr;
 }
 
@@ -2293,6 +2373,15 @@
     border-bottom: 1px solid #e2e2dc;
     padding-right: 0;
     padding-bottom: 12px;
+  }
+
+  .decoration-summary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .decoration-summary-row > img,
+  .decoration-summary-row .company-decoration-swatches {
+    justify-self: start;
   }
 }
 

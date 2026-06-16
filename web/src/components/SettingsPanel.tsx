@@ -152,6 +152,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
   const [companyOwnerAppearanceSaving, setCompanyOwnerAppearanceSaving] = useState(false);
   const [companyOwnerAppearanceDialogOpen, setCompanyOwnerAppearanceDialogOpen] = useState(false);
+  const [decorationDialogOpen, setDecorationDialogOpen] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -216,6 +217,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
   const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
   const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
+  const activeDecorationTheme = COMPANY_DECORATION_THEMES.find((theme) => theme.id === companyDecorationTheme) || COMPANY_DECORATION_THEMES[0];
+  const activeChairmanOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === chairmanOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
+  const activeProjectOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === projectOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -2068,80 +2072,39 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 <div className="appearance-settings">
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>
-                      <span className="appearance-label">公司装修</span>
-                      <p className="appearance-hint">选择公司管理界面的整体配色。</p>
+                      <span className="appearance-label">办公室装修</span>
+                      <p className="appearance-hint">当前页面只显示已选风格，点击更换后在弹窗里查看大图。</p>
                     </div>
-                    <div className="company-decoration-grid">
-                      {COMPANY_DECORATION_THEMES.map((theme) => {
-                        const active = companyDecorationTheme === theme.id;
-                        return (
-                          <button
-                            key={theme.id}
-                            className={active ? 'company-decoration-option active' : 'company-decoration-option'}
-                            type="button"
-                            onClick={() => setCompanyDecorationTheme(theme.id)}
-                            aria-pressed={active}
-                          >
-                            <span className="company-decoration-swatches" aria-hidden="true">
-                              {theme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
-                            </span>
-                            <strong>{theme.name}</strong>
-                            <em>{theme.detail}</em>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                  <section className="company-decoration-section" aria-label="董事长办公室装修">
-                    <div>
-                      <span className="appearance-label">董事长办公室装修</span>
-                      <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
-                    </div>
-                    <div className="office-background-style-grid">
-                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
-                        const active = chairmanOfficeStyle === style.id;
-                        return (
-                          <button
-                            key={style.id}
-                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
-                            type="button"
-                            onClick={() => setChairmanOfficeStyle(style.id)}
-                            aria-pressed={active}
-                          >
-                            <span className="office-background-preview" aria-hidden="true">
-                              <img src={style.previews.chairman} alt="" />
-                            </span>
-                            <strong>{style.name}</strong>
-                            <em>{style.detail}</em>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                  <section className="company-decoration-section" aria-label="项目办公室装修">
-                    <div>
-                      <span className="appearance-label">项目办公室装修</span>
-                      <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
-                    </div>
-                    <div className="office-background-style-grid">
-                      {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
-                        const active = projectOfficeStyle === style.id;
-                        return (
-                          <button
-                            key={style.id}
-                            className={active ? 'office-background-style-option active' : 'office-background-style-option'}
-                            type="button"
-                            onClick={() => setProjectOfficeStyle(style.id)}
-                            aria-pressed={active}
-                          >
-                            <span className="office-background-preview" aria-hidden="true">
-                              <img src={style.previews.project} alt="" />
-                            </span>
-                            <strong>{style.name}</strong>
-                            <em>{style.detail}</em>
-                          </button>
-                        );
-                      })}
+                    <div className="decoration-summary-list">
+                      <div className="decoration-summary-row">
+                        <div>
+                          <span>公司管理配色</span>
+                          <strong>{activeDecorationTheme.name}</strong>
+                          <em>{activeDecorationTheme.detail}</em>
+                        </div>
+                        <span className="company-decoration-swatches" aria-hidden="true">
+                          {activeDecorationTheme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
+                        </span>
+                      </div>
+                      <div className="decoration-summary-row">
+                        <div>
+                          <span>董事长办公室</span>
+                          <strong>{activeChairmanOfficeStyle.name}</strong>
+                          <em>{activeChairmanOfficeStyle.detail}</em>
+                        </div>
+                        <img src={activeChairmanOfficeStyle.previews.chairman} alt="" aria-hidden="true" />
+                      </div>
+                      <div className="decoration-summary-row">
+                        <div>
+                          <span>项目办公室</span>
+                          <strong>{activeProjectOfficeStyle.name}</strong>
+                          <em>{activeProjectOfficeStyle.detail}</em>
+                        </div>
+                        <img src={activeProjectOfficeStyle.previews.project} alt="" aria-hidden="true" />
+                      </div>
+                      <button className="secondary-button decoration-summary-action" type="button" onClick={() => setDecorationDialogOpen(true)}>
+                        更换装修风格
+                      </button>
                     </div>
                   </section>
                   <div className="appearance-row">
@@ -3284,6 +3247,104 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             )}
           </div>
         </div>
+        {decorationDialogOpen && (
+          <div className="prompt-editor-backdrop">
+            <section className="config-editor-dialog decoration-style-dialog" aria-label="选择办公室装修风格">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3>选择装修风格</h3>
+                  <span>配色和办公室背景会在保存公司形象后生效。</span>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setDecorationDialogOpen(false)}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body decoration-style-dialog-body">
+                <section className="decoration-dialog-section" aria-label="公司管理配色">
+                  <div>
+                    <span className="appearance-label">公司管理配色</span>
+                    <p className="appearance-hint">控制公司管理界面的整体配色。</p>
+                  </div>
+                  <div className="company-decoration-grid">
+                    {COMPANY_DECORATION_THEMES.map((theme) => {
+                      const active = companyDecorationTheme === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          className={active ? 'company-decoration-option active' : 'company-decoration-option'}
+                          type="button"
+                          onClick={() => setCompanyDecorationTheme(theme.id)}
+                          aria-pressed={active}
+                        >
+                          <span className="company-decoration-swatches" aria-hidden="true">
+                            {theme.swatches.map((color) => <i key={color} style={{ background: color }} />)}
+                          </span>
+                          <strong>{theme.name}</strong>
+                          <em>{theme.detail}</em>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="decoration-dialog-section" aria-label="董事长办公室装修">
+                  <div>
+                    <span className="appearance-label">董事长办公室装修</span>
+                    <p className="appearance-hint">控制回到董事长办公室时使用的场景背景。</p>
+                  </div>
+                  <div className="office-background-style-grid">
+                    {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                      const active = chairmanOfficeStyle === style.id;
+                      return (
+                        <button
+                          key={style.id}
+                          className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                          type="button"
+                          onClick={() => setChairmanOfficeStyle(style.id)}
+                          aria-pressed={active}
+                        >
+                          <span className="office-background-preview" aria-hidden="true">
+                            <img src={style.previews.chairman} alt="" />
+                          </span>
+                          <strong>{style.name}</strong>
+                          <em>{style.detail}</em>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="decoration-dialog-section" aria-label="项目办公室装修">
+                  <div>
+                    <span className="appearance-label">项目办公室装修</span>
+                    <p className="appearance-hint">控制进入项目办公室和团队场景时使用的背景。</p>
+                  </div>
+                  <div className="office-background-style-grid">
+                    {OFFICE_BACKGROUND_STYLE_OPTIONS.map((style) => {
+                      const active = projectOfficeStyle === style.id;
+                      return (
+                        <button
+                          key={style.id}
+                          className={active ? 'office-background-style-option active' : 'office-background-style-option'}
+                          type="button"
+                          onClick={() => setProjectOfficeStyle(style.id)}
+                          aria-pressed={active}
+                        >
+                          <span className="office-background-preview" aria-hidden="true">
+                            <img src={style.previews.project} alt="" />
+                          </span>
+                          <strong>{style.name}</strong>
+                          <em>{style.detail}</em>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        )}
         {companyOwnerAppearanceDialogOpen && (
           <div className="prompt-editor-backdrop">
             <section className="config-editor-dialog company-owner-appearance-dialog" aria-label="选择董事长形象">
