@@ -857,8 +857,8 @@ export function PixelOfficeScene({
           {!detailDatum.isUser && (
             <dl>
               <div>
-                <dt>Agent ID</dt>
-                <dd>{detailDatum.agent.id}</dd>
+                <dt>员工 ID</dt>
+                <dd>{detailDatum.agent.employeeId || '未分配'}</dd>
               </div>
               <div>
                 <dt>活动数量</dt>
