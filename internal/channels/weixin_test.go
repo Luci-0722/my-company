@@ -113,6 +113,33 @@ func TestWeixinPollQRCodeStatusAcceptsScaned(t *testing.T) {
 	}
 }
 
+func TestConnectWeixinDoesNotReplaceConnectedTokenWithQRCode(t *testing.T) {
+	var qrRequests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		qrRequests++
+		writeTestJSON(w, http.StatusOK, map[string]any{
+			"errcode":            0,
+			"qrcode_img_content": "data:image/png;base64,AA==",
+			"qrcode":             "qr-payload",
+		})
+	}))
+	defer server.Close()
+
+	settings := ConnectWeixinWithClient(t.Context(), domain.DefaultSettings().Channels, "token-1", WeixinClient{})
+	next := ConnectWeixinWithClient(t.Context(), settings, "", WeixinClient{BaseURL: server.URL, HTTPClient: server.Client()})
+
+	if qrRequests != 0 {
+		t.Fatalf("qr requests = %d", qrRequests)
+	}
+	if token := WeixinBotToken(next); token != "token-1" {
+		t.Fatalf("token = %q", token)
+	}
+	connection := PublicConnections(next)[0]
+	if connection.Status != "connected" {
+		t.Fatalf("connection = %#v", connection)
+	}
+}
+
 func TestPollWeixinLoginKeepsConnectionWhenRequestCancelled(t *testing.T) {
 	settings := domain.DefaultSettings().Channels
 	settings = upsertConnection(settings, domain.ChannelConnection{

@@ -3464,8 +3464,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 )}
 
                 <div className="channel-actions">
-                  <button className="primary-button" type="button" onClick={handleConnectWeixin} disabled={channelBusy}>
-                    {weixin?.status === 'connected' ? '重新连接' : '连接'}
+                  <button className="primary-button" type="button" onClick={handleConnectWeixin} disabled={channelBusy || weixin?.status === 'connected'}>
+                    {weixin?.status === 'connected' ? '已连接' : '连接'}
                   </button>
                   <button className="secondary-button" type="button" onClick={handleDisconnectWeixin} disabled={channelBusy || weixin?.status === 'disconnected'}>
                     断开

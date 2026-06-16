@@ -68,6 +68,12 @@ func ConnectWeixin(ctx context.Context, settings domain.ChannelSettings, botToke
 // ConnectWeixinWithClient 使用指定客户端连接微信通道。
 func ConnectWeixinWithClient(ctx context.Context, settings domain.ChannelSettings, botToken string, client WeixinClient) domain.ChannelSettings {
 	token := strings.TrimSpace(botToken)
+	if token == "" && WeixinBotToken(settings) != "" {
+		connection := weixinConnection(settings)
+		connection.Status = "connected"
+		connection.Detail = "微信机器人已连接，正在监听消息。"
+		return upsertConnection(settings, connection)
+	}
 	connection := baseWeixinConnection()
 	if token == "" {
 		qr, err := client.FetchQRCode(ctx)
