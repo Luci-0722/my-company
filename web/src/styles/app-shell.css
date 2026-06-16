@@ -617,6 +617,28 @@ body.resizing-sidebar {
   word-break: break-word;
 }
 
+.team-error-confirm-button {
+  min-width: 96px;
+  min-height: 36px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #edd5ae;
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 900;
+  padding: 0 14px;
+}
+
+.team-error-confirm-button:hover,
+.team-error-confirm-button:focus-visible {
+  background: var(--pixel-paper);
+  outline: none;
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--pixel-shadow);
+}
+
 .team-delete-dialog-body {
   gap: 8px;
 }

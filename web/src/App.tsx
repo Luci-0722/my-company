@@ -2500,7 +2500,7 @@ function App() {
               <p>{error}</p>
             </div>
             <div className="dialog-actions">
-              <button type="button" onClick={() => setError(null)}>知道了</button>
+              <button className="team-error-confirm-button" type="button" onClick={() => setError(null)}>知道了</button>
             </div>
           </section>
         </div>
