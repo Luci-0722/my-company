@@ -176,6 +176,7 @@ async function cropCustomAppearanceImage(src: string, crop: CustomAppearanceCrop
 type Props = {
   onClose: () => void;
   initialTab?: EmployeeDetailTab;
+  decorationTheme?: string;
   selectedConversationId?: string;
   selectedAgentId?: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
@@ -193,6 +194,7 @@ function NoticeBadge({ count }: { count: number }) {
 export function EmployeeManagementPanel({
   onClose,
   initialTab = 'basic',
+  decorationTheme = 'classic',
   selectedConversationId = '',
   selectedAgentId = '',
   messageNoticeSummary,
@@ -1187,7 +1189,7 @@ export function EmployeeManagementPanel({
   }
 
   return (
-    <main className="settings-page employee-management-page">
+    <main className="settings-page employee-management-page" data-decoration-theme={decorationTheme}>
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">

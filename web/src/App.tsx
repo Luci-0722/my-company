@@ -2217,6 +2217,7 @@ function App() {
         }
       }}
       initialTab={employeePanelInitialTab}
+      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       selectedConversationId={activeId || ''}
       selectedAgentId={agentSelectValue}
       messageNoticeSummary={messageNoticeSummary}
