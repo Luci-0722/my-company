@@ -523,6 +523,46 @@ const petHTMLTemplate = `<!doctype html>
       pointer-events: none;
       filter: drop-shadow(0 9px 0 rgba(28, 49, 104, .22));
     }
+    .pet-context-menu {
+      position: absolute;
+      left: 0;
+      top: 0;
+      min-width: 148px;
+      padding: 4px;
+      box-sizing: border-box;
+      border: 1px solid rgba(205, 210, 218, .96);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .98);
+      box-shadow: 0 8px 18px rgba(18, 24, 38, .16);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 120;
+      --wails-draggable: no-drag;
+    }
+    .pet-context-menu.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .pet-context-menu button {
+      width: 100%;
+      height: 32px;
+      border: 0;
+      border-radius: 6px;
+      padding: 0 10px;
+      background: transparent;
+      color: #20242d;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: left;
+      --wails-draggable: no-drag;
+    }
+    .pet-context-menu button:hover,
+    .pet-context-menu button:focus-visible {
+      outline: none;
+      background: rgba(143, 163, 216, .18);
+    }
     .reply-form {
       position: absolute;
       left: 8px;
@@ -620,6 +660,9 @@ const petHTMLTemplate = `<!doctype html>
     <div class="pet" id="pet" role="button" aria-label="和董事长助理对话" title="拖动移动，左键对话">
       <img id="petImage" alt="" />
     </div>
+    <div class="pet-context-menu" id="petContextMenu" role="menu" aria-hidden="true">
+      <button id="petContextClose" type="button" role="menuitem">关闭秘书桌宠</button>
+    </div>
   </main>
   <script>
     const serverURL = "{{SERVER_URL}}";
@@ -632,6 +675,8 @@ const petHTMLTemplate = `<!doctype html>
     const replySend = document.getElementById("replySend");
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
+    const petContextMenu = document.getElementById("petContextMenu");
+    const petContextClose = document.getElementById("petContextClose");
     let overview = null;
     let currentAppearance = "assistant-01";
     let currentPose = "standing";
@@ -1020,6 +1065,23 @@ const petHTMLTemplate = `<!doctype html>
         window.close();
       }
     }
+    function hidePetContextMenu() {
+      petContextMenu.classList.remove("visible");
+      petContextMenu.setAttribute("aria-hidden", "true");
+    }
+    function showPetContextMenu(event) {
+      event.preventDefault();
+      const rootRect = root.getBoundingClientRect();
+      const menuWidth = 156;
+      const menuHeight = 42;
+      const x = clamp(event.clientX - rootRect.left, 4, rootRect.width - menuWidth - 4);
+      const y = clamp(event.clientY - rootRect.top, 4, rootRect.height - menuHeight - 4);
+      petContextMenu.style.left = Math.round(x) + "px";
+      petContextMenu.style.top = Math.round(y) + "px";
+      petContextMenu.classList.add("visible");
+      petContextMenu.setAttribute("aria-hidden", "false");
+      traceInteraction("right-click-menu-open", {});
+    }
     async function sendReply() {
       const text = cleanText(replyInput.value);
       if (!text) {
@@ -1114,11 +1176,11 @@ const petHTMLTemplate = `<!doctype html>
     function startDrag(event, handle, input) {
       if (dragState && dragState.active) return;
       if (event.button === 2) {
-        event.preventDefault();
         return;
       }
       if (event.button !== 0) return;
       if (event.target && event.target.closest && event.target.closest(".bubble-close, .reply-form")) return;
+      hidePetContextMenu();
       event.preventDefault();
       tracedFirstMove = false;
       dragState = {
@@ -1207,6 +1269,7 @@ const petHTMLTemplate = `<!doctype html>
     window.addEventListener("mouseup", finishDrag);
     window.addEventListener("pointercancel", finishDrag);
     window.addEventListener("blur", () => {
+      hidePetContextMenu();
       if (!dragState) return;
       traceInteraction("drag-blur", { moved: dragState.moved, totalX: dragState.totalX, totalY: dragState.totalY });
       void callPet("EndWindowDrag").catch(() => {});
@@ -1229,12 +1292,30 @@ const petHTMLTemplate = `<!doctype html>
       adjustPetScale(event.deltaY < 0 ? .06 : -.06);
     }, { passive: false });
     pet.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      traceInteraction("right-click-close", {});
-      void closeDesktopPet();
+      showPetContextMenu(event);
     });
     window.addEventListener("contextmenu", (event) => {
       event.preventDefault();
+      if (!event.target || !event.target.closest || !event.target.closest(".pet, .pet-context-menu")) {
+        hidePetContextMenu();
+      }
+    });
+    window.addEventListener("pointerdown", (event) => {
+      if (event.target && event.target.closest && event.target.closest(".pet-context-menu")) return;
+      if (event.button === 2) return;
+      hidePetContextMenu();
+    });
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        hidePetContextMenu();
+      }
+    });
+    petContextClose.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      traceInteraction("right-click-close", {});
+      hidePetContextMenu();
+      void closeDesktopPet();
     });
     replyForm.addEventListener("submit", (event) => {
       event.preventDefault();

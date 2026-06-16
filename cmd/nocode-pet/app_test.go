@@ -92,8 +92,10 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠发送框应默认隐藏并由左键人物打开：%s", required)
 		}
 	}
-	if !strings.Contains(html, "contextmenu") || !strings.Contains(html, "right-click-close") || !strings.Contains(html, "closeDesktopPet();") {
-		t.Fatal("桌宠应支持右键秘书关闭桌宠")
+	for _, required := range []string{`id="petContextMenu"`, `id="petContextClose"`, `关闭秘书桌宠`, `showPetContextMenu(event)`, `hidePetContextMenu()`} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠应支持右键秘书弹出操作菜单：%s", required)
+		}
 	}
 }
 
@@ -158,8 +160,10 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 		`main.PetApp.OpenMain`,
 		`main.PetApp.TraceInteraction`,
 		`event.button === 2`,
+		`right-click-menu-open`,
 		`right-click-close`,
 		`closeDesktopPet();`,
+		`petContextClose.addEventListener("click"`,
 		`pet.addEventListener("click"`,
 		`suppressNextClick`,
 		`replyInput.focus()`,
@@ -174,6 +178,11 @@ func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 	}
 	if strings.Contains(html, `right-click-ignored`) {
 		t.Fatal("桌宠右键不应再忽略关闭请求")
+	}
+	if !strings.Contains(html, `pet.addEventListener("contextmenu", (event) => {
+      showPetContextMenu(event);
+    });`) {
+		t.Fatal("桌宠右键只能打开菜单，不能直接关闭")
 	}
 }
 
