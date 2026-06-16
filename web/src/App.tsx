@@ -2535,6 +2535,7 @@ function App() {
           messageNoticeSummary={messageNoticeSummary}
           contextUsage={contextUsage}
           agentContextUsage={agentContextUsage}
+          companyName={companySettings?.name}
           ownerProfile={companySettings?.owner}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           chatPanel={companyMemberChatPanel}

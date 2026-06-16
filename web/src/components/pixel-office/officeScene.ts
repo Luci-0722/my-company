@@ -159,6 +159,7 @@ export type Props = {
   messageNoticeSummary?: MessageNoticeSummary | null;
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
+  companyName?: string;
   ownerProfile?: OwnerProfile;
   decorationTheme: string;
   chatPanel: ReactNode;

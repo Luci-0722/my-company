@@ -61,6 +61,7 @@ export function PixelOfficeScene({
   messageNoticeSummary,
   contextUsage,
   agentContextUsage,
+  companyName,
   ownerProfile,
   decorationTheme,
   chatPanel,
@@ -169,6 +170,7 @@ export function PixelOfficeScene({
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
   const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
+  const displayCompanyName = companyName?.trim() || '';
 
   function openTeamChat() {
     onOpenConsoleTab('chat');
@@ -529,6 +531,15 @@ export function PixelOfficeScene({
   return (
     <main className="pixel-office-page" data-decoration-theme={decorationTheme} aria-label="像素办公室团队场景">
       <div className="pixel-office-stage" ref={hostRef} />
+      {displayCompanyName && (
+        <section className="pixel-office-company-card company" aria-label="公司名称">
+          <img className="pixel-office-company-nameplate" src="/assets/ui/company-nameplate.png" alt="" aria-hidden="true" />
+          <span className="pixel-office-company-copy">
+            <strong>{displayCompanyName}</strong>
+            <span>{officeKind === 'company' ? '董事长办公室' : currentTeamName}</span>
+          </span>
+        </section>
+      )}
       <div className={sceneReady ? 'pixel-office-loading ready' : 'pixel-office-loading'} aria-hidden={sceneReady}>
         <div className="pixel-office-loading-window">
           <div className="pixel-office-loading-title">
