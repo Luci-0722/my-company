@@ -2572,6 +2572,7 @@ function App() {
         workspacePath={defaultConversationWorkspacePath}
         scrollToBottomKey={scrollToBottomKey}
         activeTab={teamHomeTab}
+        decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
         onActiveTabChange={setTeamHomeTab}
         onSelectAgent={(agentId) => {
           setActiveAgentId(agentId);

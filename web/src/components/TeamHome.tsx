@@ -38,6 +38,7 @@ type Props = {
   workspacePath: string;
   scrollToBottomKey: number;
   activeTab: TeamHomeTab;
+  decorationTheme: string;
   onActiveTabChange: (tab: TeamHomeTab) => void;
   onSelectAgent: (agentId: string) => void;
   onOpenEmployeeDetailTab: (tab: TeamEmployeeDetailTab) => void;
@@ -970,6 +971,7 @@ export function TeamHome({
   workspacePath,
   scrollToBottomKey,
   activeTab,
+  decorationTheme,
   onActiveTabChange,
   onSelectAgent,
   onOpenEmployeeDetailTab,
@@ -1024,7 +1026,7 @@ export function TeamHome({
   }, [conversation?.workspacePath]);
 
   return (
-    <main className="team-workspace">
+    <main className="team-workspace" data-decoration-theme={decorationTheme}>
       <header className="team-topbar">
         <div className="team-topbar-title">
           <h1>{teamName}</h1>
