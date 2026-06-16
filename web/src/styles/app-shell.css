@@ -72,6 +72,85 @@ textarea {
   padding: 0 4px;
 }
 
+.background-music-control {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 45;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  color: #1f2933;
+}
+
+.background-music-toggle {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 2px solid rgb(31 41 51 / 86%);
+  border-radius: 10px;
+  background: #f8ead3;
+  box-shadow: 0 4px 0 rgb(31 41 51 / 18%), 0 12px 24px rgb(31 41 51 / 18%);
+  color: #1f2933;
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.background-music-toggle:hover,
+.background-music-toggle:focus-visible {
+  transform: translateY(-1px);
+  background: #fff4dd;
+}
+
+.background-music-control.is-playing .background-music-toggle {
+  border-color: #2f7c57;
+  background: #dff0dc;
+  color: #215a3d;
+}
+
+.background-music-panel {
+  display: none;
+  width: 260px;
+  padding: 12px;
+  border: 2px solid rgb(31 41 51 / 82%);
+  border-radius: 8px;
+  background: rgb(255 248 235 / 96%);
+  box-shadow: 0 14px 32px rgb(31 41 51 / 22%);
+}
+
+.background-music-control:hover .background-music-panel,
+.background-music-control:focus-within .background-music-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.background-music-panel strong {
+  font-size: 13px;
+}
+
+.background-music-panel span {
+  color: #506071;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.background-music-panel label {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: #506071;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.background-music-panel input[type="range"] {
+  width: 100%;
+  accent-color: #2f7c57;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width, 320px) 6px minmax(0, 1fr);

@@ -26,6 +26,7 @@ import {
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
+import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
@@ -205,6 +206,40 @@ function agentMessageNoticeText(content: string) {
     return lines.length > 0 ? lines.join('\n') : '收到一条员工消息通知。';
   } catch {
     return null;
+  }
+}
+
+function backgroundMusicScene({
+  showOwnerSetup,
+  page,
+  sessionView,
+  officeConversationKind,
+  teamHomeTab,
+}: {
+  showOwnerSetup: boolean;
+  page: 'chat' | 'settings' | 'employees';
+  sessionView: 'office' | 'workspace';
+  officeConversationKind?: Conversation['kind'];
+  teamHomeTab: TeamHomeTab;
+}): BackgroundMusicScene {
+  if (showOwnerSetup) return 'onboarding';
+  if (page === 'settings') return 'settings';
+  if (page === 'employees') return 'employees';
+  if (sessionView === 'office') {
+    return officeConversationKind === 'company' ? 'company-office' : 'team-office';
+  }
+  switch (teamHomeTab) {
+    case 'chat':
+      return 'team-chat';
+    case 'changes':
+      return 'code-review';
+    case 'terminal':
+      return 'terminal';
+    case 'files':
+      return 'files';
+    case 'overview':
+    default:
+      return 'team-overview';
   }
 }
 
@@ -2375,8 +2410,17 @@ function App() {
     </div>
   );
 
+  const musicScene = backgroundMusicScene({
+    showOwnerSetup,
+    page,
+    sessionView,
+    officeConversationKind: officeConversation?.kind,
+    teamHomeTab,
+  });
+
   const appOverlays = (
     <>
+      <BackgroundMusic scene={musicScene} />
       <NewConversationDialog
         open={newConversationOpen}
         workspaceOptions={conversationWorkspaceOptions}
