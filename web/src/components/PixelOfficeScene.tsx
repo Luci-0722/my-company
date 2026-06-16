@@ -229,8 +229,6 @@ export function PixelOfficeScene({
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
-  const activeAgentCount = data.filter((item) => item.status === 'running' || item.status === 'working').length;
-
   function openTeamChat() {
     onOpenConsoleTab('chat');
   }
@@ -239,9 +237,9 @@ export function PixelOfficeScene({
     tabOrAction: TeamHomeTab | (() => void),
     title: string,
     description: string,
-    status: string,
     iconSrc: string,
     noticeCount = 0,
+    status?: string,
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
     return (
@@ -249,7 +247,7 @@ export function PixelOfficeScene({
         <img src={iconSrc} alt="" aria-hidden="true" />
         <span>{title}</span>
         <em>{description}</em>
-        <strong>{status}</strong>
+        {status && <strong>{status}</strong>}
         <NoticeBadge count={noticeCount} />
       </button>
     );
@@ -640,14 +638,14 @@ export function PixelOfficeScene({
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {officeKind !== 'company' && (
           <>
-            {renderDockButton('overview', '项目管理', '状态 / 文件 / 终端', `${activeAgentCount} 人活跃`, '/assets/ui-icons/pixel-office-actions/project-management.png', teamManagementUnread)}
-            {renderDockButton('chat', '聊天', '群聊 / 私聊', activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : '同步讨论', '/assets/ui-icons/pixel-office-actions/chat.png')}
+            {renderDockButton('overview', '项目管理', '状态 / 文件 / 终端', '/assets/ui-icons/pixel-office-actions/project-management.png', teamManagementUnread)}
+            {renderDockButton('chat', '聊天', '群聊 / 私聊', '/assets/ui-icons/pixel-office-actions/chat.png', activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined)}
           </>
         )}
         {officeKind === 'company' && (
           <>
-            {renderDockButton(onOpenCompanyDirectory, '公司通讯', '助理 / 项目组 / 员工', `${companyDirectoryTotal(companyDirectoryGroups)} 个联系人`, '/assets/ui-icons/pixel-office-actions/company-communication.png', companyCommunicationUnread)}
-            {renderDockButton(onOpenCompanyManagement, '公司管理', '模型 / 岗位 / 模版', '配置中心', '/assets/ui-icons/pixel-office-actions/company-management.png')}
+            {renderDockButton(onOpenCompanyDirectory, '公司通讯', '助理 / 项目组 / 员工', '/assets/ui-icons/pixel-office-actions/company-communication.png', companyCommunicationUnread)}
+            {renderDockButton(onOpenCompanyManagement, '公司管理', '模型 / 岗位 / 模版', '/assets/ui-icons/pixel-office-actions/company-management.png')}
           </>
         )}
       </nav>
