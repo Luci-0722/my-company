@@ -1,4 +1,4 @@
-import { projectFileTreeRows } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows } from './TeamHome.helpers';
 import type { ProjectFileEntry, ProjectFilesPayload } from '../types/events';
 
 function entry(path: string, type: ProjectFileEntry['type'], size = 0): ProjectFileEntry {
@@ -63,4 +63,20 @@ const filteredRows = projectFileTreeRows(rootEntries, payloads, new Set(['cmd'])
 
 if (filteredRows.length !== 1 || filteredRows[0]?.entry.path !== 'cmd/README.md') {
   throw new Error('项目文件树搜索应在已展开路径里匹配文件名和路径');
+}
+
+if (projectFileIconKind(entry('docs/readme.md', 'file')) !== 'markdown') {
+  throw new Error('Markdown 文件应使用 markdown 图标');
+}
+
+if (projectFileIconKind(entry('cmd/main.go', 'file')) !== 'go') {
+  throw new Error('Go 文件应使用 go 图标');
+}
+
+if (projectFileIconKind(entry('.gitignore', 'file')) !== 'config') {
+  throw new Error('点开头配置文件应使用 config 图标');
+}
+
+if (projectFileIconKind(entry('web/logo.png', 'file')) !== 'image') {
+  throw new Error('图片文件应使用 image 图标');
 }

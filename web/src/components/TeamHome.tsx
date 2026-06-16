@@ -3,7 +3,7 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { composerDraftKey } from '../utils/composerDrafts';
-import { projectFileTreeRows, teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows, teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
@@ -824,7 +824,8 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
               type="button"
               onClick={() => openEntry(entry)}
             >
-              <span>{entry.type === 'directory' ? (expanded ? '▾' : '▸') : '◆'}</span>
+              <span className="team-file-disclosure" aria-hidden="true">{entry.type === 'directory' ? (expanded ? '▾' : '▸') : ''}</span>
+              <span className={`team-file-icon ${projectFileIconKind(entry)}`} aria-hidden="true" />
               <strong>{entry.name}</strong>
               <em>{directoryLoading ? '读取中' : formatFileSize(entry.size)}</em>
             </button>

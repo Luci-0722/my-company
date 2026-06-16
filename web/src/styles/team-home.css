@@ -3537,9 +3537,9 @@
 
 .team-file-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: 18px 22px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
   min-height: 30px;
   margin-top: 5px;
@@ -3557,12 +3557,167 @@
   background: var(--pixel-paper);
 }
 
-.team-file-row span,
+.team-file-disclosure,
 .team-file-row em {
   color: #6d5d49;
   font-size: 12px;
   font-style: normal;
   font-weight: 900;
+}
+
+.team-file-disclosure {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+}
+
+.team-file-icon {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+
+.team-file-icon::before,
+.team-file-icon::after {
+  position: absolute;
+  display: block;
+  content: '';
+}
+
+.team-file-icon.directory::before {
+  inset: 5px 1px 3px;
+  border: 2px solid #6f8d63;
+  border-radius: 2px;
+  background: #d8c184;
+  box-shadow: inset 0 -3px 0 #b99d5d;
+}
+
+.team-file-icon.directory::after {
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 5px;
+  border: 2px solid #6f8d63;
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+  background: #e7d29a;
+}
+
+.team-file-icon.document::before,
+.team-file-icon.markdown::before,
+.team-file-icon.go::before,
+.team-file-icon.json::before,
+.team-file-icon.code::before,
+.team-file-icon.style::before,
+.team-file-icon.script::before,
+.team-file-icon.config::before,
+.team-file-icon.text::before,
+.team-file-icon.archive::before {
+  inset: 1px 3px 1px 2px;
+  border: 2px solid #64705f;
+  border-radius: 2px;
+  background: #fff7e8;
+}
+
+.team-file-icon.document::after,
+.team-file-icon.markdown::after,
+.team-file-icon.go::after,
+.team-file-icon.json::after,
+.team-file-icon.code::after,
+.team-file-icon.style::after,
+.team-file-icon.script::after,
+.team-file-icon.config::after,
+.team-file-icon.text::after,
+.team-file-icon.archive::after {
+  right: 3px;
+  top: 1px;
+  width: 5px;
+  height: 5px;
+  border-left: 2px solid #64705f;
+  border-bottom: 2px solid #64705f;
+  background: #ead8b8;
+}
+
+.team-file-icon.markdown::before {
+  background: linear-gradient(#fff7e8 0 0) padding-box, #fff7e8;
+}
+
+.team-file-icon.markdown {
+  color: #476f9d;
+}
+
+.team-file-icon.markdown::after {
+  box-shadow: -9px 8px 0 -3px currentColor, -4px 8px 0 -3px currentColor;
+}
+
+.team-file-icon.go::before {
+  border-color: #45889a;
+  background: #d9f2ee;
+}
+
+.team-file-icon.go::after {
+  border-color: #45889a;
+  background: #aee0da;
+  box-shadow: -10px 8px 0 -3px #45889a;
+}
+
+.team-file-icon.json::before,
+.team-file-icon.config::before {
+  border-color: #7b6b55;
+  background: #f2dec0;
+}
+
+.team-file-icon.json::after,
+.team-file-icon.config::after {
+  border-color: #7b6b55;
+  background: #d8bd91;
+  box-shadow: -9px 8px 0 -3px #7b6b55, -4px 11px 0 -3px #7b6b55;
+}
+
+.team-file-icon.code::before {
+  border-color: #5f7e67;
+  background: #dcebd3;
+}
+
+.team-file-icon.code::after {
+  border-color: #5f7e67;
+  background: #bdd7b0;
+  box-shadow: -10px 8px 0 -3px #5f7e67, -4px 8px 0 -3px #5f7e67;
+}
+
+.team-file-icon.style::before {
+  border-color: #8a6a9d;
+  background: #eadff1;
+}
+
+.team-file-icon.script::before {
+  border-color: #67717a;
+  background: #e7ecec;
+}
+
+.team-file-icon.image::before {
+  inset: 2px 1px;
+  border: 2px solid #5f7e67;
+  border-radius: 2px;
+  background: linear-gradient(135deg, transparent 54%, #87a875 55%), #d9efd3;
+}
+
+.team-file-icon.image::after {
+  top: 5px;
+  left: 5px;
+  width: 3px;
+  height: 3px;
+  background: #d49a5f;
+}
+
+.team-file-icon.archive::before {
+  border-color: #8a6a4f;
+  background: #ead2a8;
+  box-shadow: inset 5px 0 0 #cba86f;
 }
 
 .team-file-row strong {

@@ -30,6 +30,44 @@ export type ProjectFileTreeRow = {
   loading: boolean;
 };
 
+export type ProjectFileIconKind =
+  | 'archive'
+  | 'code'
+  | 'config'
+  | 'directory'
+  | 'document'
+  | 'go'
+  | 'image'
+  | 'json'
+  | 'markdown'
+  | 'script'
+  | 'style'
+  | 'text';
+
+export function projectFileIconKind(entry: Pick<ProjectFileEntry, 'name' | 'type'>): ProjectFileIconKind {
+  if (entry.type === 'directory') return 'directory';
+  const name = entry.name.toLowerCase();
+  const extension = name.includes('.') ? name.split('.').at(-1) || '' : '';
+
+  if (name === 'go.mod' || name === 'go.sum' || extension === 'go') return 'go';
+  if (extension === 'md' || extension === 'mdx') return 'markdown';
+  if (extension === 'json' || extension === 'jsonl') return 'json';
+  if (['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs'].includes(extension)) return 'code';
+  if (['css', 'scss', 'sass', 'less'].includes(extension)) return 'style';
+  if (['sh', 'bash', 'zsh', 'fish', 'ps1'].includes(extension)) return 'script';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'].includes(extension)) return 'image';
+  if (['zip', 'gz', 'tgz', 'rar', '7z'].includes(extension)) return 'archive';
+  if (['txt', 'log', 'csv', 'tsv'].includes(extension)) return 'text';
+  if (
+    name.startsWith('.') ||
+    name.includes('config') ||
+    ['env', 'toml', 'yaml', 'yml', 'ini', 'lock'].includes(extension)
+  ) {
+    return 'config';
+  }
+  return 'document';
+}
+
 export function projectFileTreeRows(
   rootEntries: ProjectFileEntry[],
   directoryPayloads: Record<string, ProjectFilesPayload | undefined>,
