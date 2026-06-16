@@ -212,7 +212,7 @@
 
 .official-flow-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 1px;
   border-block: 1px solid rgb(39 36 29 / 0.16);
   background: rgb(39 36 29 / 0.18);
@@ -274,7 +274,10 @@
 
 .official-feature h2,
 .official-system h2,
-.official-fluid-copy h2 {
+.official-fluid-copy h2,
+.official-section-head h2,
+.official-roster h2,
+.official-gameplay h2 {
   margin: 0;
   font-size: clamp(34px, 5vw, 72px);
   font-weight: 840;
@@ -284,7 +287,10 @@
 
 .official-feature p,
 .official-system p,
-.official-fluid-copy p {
+.official-fluid-copy p,
+.official-section-head p,
+.official-roster p,
+.official-gameplay p {
   margin: 22px 0 0;
   color: #51493d;
   font-size: clamp(16px, 1.45vw, 20px);
@@ -333,6 +339,195 @@
 
 .official-system-board span:last-child {
   border-right: 0;
+}
+
+.official-capabilities,
+.official-modules {
+  padding: clamp(64px, 9vw, 126px) clamp(20px, 5vw, 72px);
+}
+
+.official-section-head {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.82fr) minmax(280px, 0.62fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: end;
+  margin-bottom: clamp(34px, 5vw, 72px);
+}
+
+.official-section-head p {
+  margin: 0;
+}
+
+.official-capability-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 34px);
+}
+
+.official-capability {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 18px;
+  overflow: hidden;
+  border: 2px solid #22251f;
+  border-radius: 8px;
+  background: rgb(247 235 209 / 0.76);
+  box-shadow: 7px 7px 0 rgb(32 36 31 / 0.14);
+  padding: clamp(18px, 2vw, 28px);
+}
+
+.official-capability h3,
+.official-module h3 {
+  margin: 0;
+  color: #20241f;
+  font-size: clamp(24px, 3vw, 42px);
+  font-weight: 850;
+  line-height: 1.04;
+}
+
+.official-capability p,
+.official-module p {
+  margin: 12px 0 0;
+  color: #51493d;
+  font-size: 16px;
+  font-weight: 520;
+  line-height: 1.68;
+}
+
+.official-capability img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 2px solid #22251f;
+  border-radius: 6px;
+  background: #d5bd94;
+  object-fit: cover;
+}
+
+.official-capability > span {
+  position: absolute;
+  right: 18px;
+  top: 14px;
+  color: rgb(32 36 31 / 0.18);
+  font-size: clamp(34px, 5vw, 72px);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.official-roster {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.62fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+  border-block: 1px solid rgb(39 36 29 / 0.16);
+  background:
+    linear-gradient(135deg, rgb(36 82 65 / 0.12), transparent 48%),
+    #ead9b8;
+  padding: clamp(58px, 8vw, 108px) clamp(20px, 5vw, 72px);
+}
+
+.official-roster-line {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(8px, 1.4vw, 18px);
+  align-items: end;
+}
+
+.official-roster figure {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin: 0;
+  animation: official-worker-bob 4.4s ease-in-out infinite;
+  animation-delay: var(--delay);
+}
+
+.official-roster img {
+  width: min(100%, 118px);
+  image-rendering: auto;
+  filter: drop-shadow(4px 8px 0 rgb(32 36 31 / 0.16));
+}
+
+.official-roster figcaption {
+  border: 1px solid rgb(34 37 31 / 0.88);
+  border-radius: 6px;
+  background: #f6e8c9;
+  color: #20241f;
+  font-size: 13px;
+  font-weight: 820;
+  padding: 5px 8px;
+}
+
+.official-module-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid rgb(39 36 29 / 0.18);
+  background: rgb(39 36 29 / 0.18);
+}
+
+.official-module {
+  min-height: 330px;
+  display: flex;
+  flex-direction: column;
+  background: rgb(247 235 209 / 0.78);
+  padding: clamp(20px, 2.3vw, 32px);
+}
+
+.official-module div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.official-module span,
+.official-gameplay-tags span {
+  border: 1px solid rgb(54 82 65 / 0.34);
+  border-radius: 6px;
+  background: rgb(54 82 65 / 0.1);
+  color: #2f4d3d;
+  font-size: 13px;
+  font-weight: 760;
+  padding: 6px 8px;
+}
+
+.official-gameplay {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.72fr);
+  gap: clamp(26px, 4vw, 64px);
+  align-items: center;
+  background: #242820;
+  color: #f5e8cd;
+  padding: clamp(62px, 9vw, 124px) clamp(20px, 5vw, 72px);
+}
+
+.official-gameplay img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 2px solid #0f120f;
+  border-radius: 8px;
+  background: #11150f;
+  box-shadow: 8px 8px 0 rgb(0 0 0 / 0.26);
+  object-fit: cover;
+}
+
+.official-gameplay p {
+  color: #cfc3aa;
+}
+
+.official-gameplay-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.official-gameplay-tags span {
+  border-color: rgb(245 232 205 / 0.28);
+  background: rgb(245 232 205 / 0.08);
+  color: #e1c78e;
 }
 
 .official-fluid-section {
@@ -399,6 +594,34 @@
   animation-duration: 21s;
 }
 
+.official-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid rgb(39 36 29 / 0.16);
+  background: #ead9b8;
+  color: #51493d;
+  font-size: 14px;
+  padding: 24px clamp(20px, 5vw, 72px);
+}
+
+.official-footer strong {
+  color: #20241f;
+  font-size: 16px;
+  font-weight: 850;
+}
+
+.official-footer a {
+  min-width: max-content;
+  border: 1px solid #22251f;
+  border-radius: 7px;
+  background: #22251f;
+  color: #f7ebd1;
+  font-weight: 800;
+  padding: 9px 13px;
+}
+
 @keyframes official-drift {
   0%,
   100% {
@@ -434,6 +657,16 @@
   }
 }
 
+@keyframes official-worker-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  52% {
+    transform: translateY(-9px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .official-homepage *,
   .official-homepage *::before,
@@ -461,7 +694,10 @@
   .official-feature,
   .official-feature:nth-child(even),
   .official-system,
-  .official-fluid-section {
+  .official-fluid-section,
+  .official-section-head,
+  .official-roster,
+  .official-gameplay {
     grid-template-columns: 1fr;
   }
 
@@ -487,6 +723,20 @@
   .official-system-board {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .official-capability-grid,
+  .official-module-list {
+    grid-template-columns: 1fr;
+  }
+
+  .official-roster-line {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .official-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 @media (max-width: 640px) {
@@ -510,6 +760,10 @@
 
   .official-flow-strip,
   .official-system-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .official-roster-line {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

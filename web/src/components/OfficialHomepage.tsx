@@ -2,32 +2,84 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 
 const featureSections = [
   {
-    title: '公司中枢',
-    text: '董事长办公室负责公司级记忆、模型策略和跨项目沟通。助理先整理上下文，再把任务送到合适团队。',
+    title: '创建项目公司',
+    text: '把一个真实项目变成公司里的项目组。需求、代码、文件变更、终端输出和员工聊天会在同一张工作图里沉淀。',
     image: '/assets/official-home/opc-office.png',
-    alt: 'nocode 董事长办公室截图',
+    alt: 'nocode 项目公司办公室截图',
   },
   {
-    title: '项目团队',
-    text: '每个项目都有自己的员工、群聊、终端、文件和变更记录。你看到的是工作现场，不是一串孤立对话。',
+    title: '团队协作',
+    text: 'main、explorer、plan、verification、general-purpose 等员工可以群聊、私聊、互相交接上下文，再回到文件和终端里执行。',
     image: '/assets/official-home/opc-chat.png',
     alt: 'nocode 团队聊天截图',
   },
   {
-    title: '流体协作',
-    text: '任务不是线性排队，而是在公司、项目组和个人员工之间流动。消息、审批和复盘会沿着上下文自动汇合。',
+    title: '真实工作流',
+    text: '员工不是只会说话。文件修改、命令输出、计划、验证和复盘都会集中展示，老板可以像验收项目一样验收 Agent 工作。',
     image: '/assets/official-home/opc-changes.png',
     alt: 'nocode 文件变更截图',
   },
 ];
 
-const flowItems = [
-  '公司记忆',
-  '项目群聊',
-  '工具审批',
-  '文件修改',
-  '终端执行',
-  '自我复盘',
+const flowItems = ['项目创建', '团队招聘', '群聊协作', '私聊传话', '技能采购', '长期记忆', '文件修改', '终端执行', '复盘验收', '办公室游戏'];
+
+const capabilityItems = [
+  {
+    title: '会做项目',
+    text: '从需求拆解到代码变更、测试验证和项目文件浏览，员工围绕同一个工作区推进，不是散开的聊天窗口。',
+    image: '/assets/official-home/opc-overview.png',
+    alt: '项目概览截图',
+  },
+  {
+    title: '会玩狼人杀',
+    text: '谁是卧底、狼人杀、剧本杀、投票淘汰都可以在办公室群聊里跑。公开发言走群聊，身份和线索走私聊。',
+    image: '/assets/official-home/opc-chat.png',
+    alt: '办公室群聊截图',
+  },
+  {
+    title: '会和助理心灵沟通',
+    text: '董事长助理负责提醒、整理状态、向项目负责人传话。你不需要每个项目都翻一遍，助理会把公司状态带回来。',
+    image: '/assets/official-home/boss-desktop-concept.png',
+    alt: '董事长助理桌面截图',
+  },
+  {
+    title: '会公司级合作',
+    text: '公司通讯让董事长办公室和项目团队互相传递消息。跨项目的上下文先归档，再按工号投递给合适员工。',
+    image: '/assets/official-home/opc-office.png',
+    alt: '公司中枢截图',
+  },
+];
+
+const systemModules = [
+  {
+    title: '记忆系统',
+    text: '员工有当前头脑、历程、主题、事实、技能和原始证据。长期记忆帮助员工记住项目习惯、偏好和已经踩过的坑。',
+    terms: ['当前头脑', '记忆图谱', '原始证据', '事实归档'],
+  },
+  {
+    title: '技能市场',
+    text: '从市场采购 Agent Skill 到公司或项目，也可以导入本地 zip。公司级技能给所有项目使用，项目级技能只服务当前仓库。',
+    terms: ['ClawHub', '公司采购', '项目采购', '本地导入'],
+  },
+  {
+    title: '员工自定义',
+    text: '员工岗位、模型、工具箱、外观形象和协作协议都能配置。每个员工可以有不同能力边界和不同工作风格。',
+    terms: ['岗位配置', '模型选择', '工具权限', '形象整容'],
+  },
+  {
+    title: '外部协作',
+    text: '公司可以连接外部渠道，把指定项目、会话和员工绑定起来。远程消息进入办公室后仍然按团队规则协作。',
+    terms: ['渠道绑定', '团队负责人', '公司消息', '异步收件箱'],
+  },
+];
+
+const spriteRoster = [
+  { name: '董事长', image: '/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png' },
+  { name: '助理', image: '/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png' },
+  { name: '产品', image: '/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png' },
+  { name: '开发', image: '/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png' },
+  { name: '验证', image: '/assets/office-sprites/characters/style-06/standing/character-style-06-standing.png' },
+  { name: '探索', image: '/assets/office-sprites/characters/style-08/standing/character-style-08-standing.png' },
 ];
 
 function FluidCanvas() {
@@ -164,7 +216,8 @@ export function OfficialHomepage() {
         <div>
           <a href="#company-core">公司中枢</a>
           <a href="#team-flow">项目团队</a>
-          <a href="#fluid-system">流体协作</a>
+          <a href="#capabilities">功能全景</a>
+          <a href="#systems">系统能力</a>
           <a className="official-nav-action" href="#/">进入应用</a>
         </div>
       </nav>
@@ -175,7 +228,7 @@ export function OfficialHomepage() {
           <p>创建董事长办公室、组建项目团队，让 Agent 在真实工作区里沟通、执行、复盘。</p>
           <div className="official-hero-actions">
             <a href="#/">进入公司</a>
-            <a href="#fluid-system">查看机制</a>
+            <a href="#capabilities">查看能力</a>
           </div>
         </div>
         <div className="official-hero-stage" aria-label="nocode 公司工作流动画">
@@ -223,10 +276,76 @@ export function OfficialHomepage() {
         </div>
       </section>
 
+      <section className="official-capabilities" id="capabilities">
+        <div className="official-section-head">
+          <h2>不是一个聊天壳，是一家公司</h2>
+          <p>项目工作、团队协作、娱乐局、公司通讯和桌面助理是同一套运行时里的不同入口。</p>
+        </div>
+        <div className="official-capability-grid">
+          {capabilityItems.map((item, index) => (
+            <article className="official-capability" key={item.title}>
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </div>
+              <img src={item.image} alt={item.alt} />
+              <span>{String(index + 1).padStart(2, '0')}</span>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="official-roster" aria-label="员工自定义展示">
+        <div>
+          <h2>员工能招聘，也能养成</h2>
+          <p>每个员工都有工号、岗位、团队、模型、工具箱、长期记忆和独立外观。团队不是临时变量，而是会留在公司档案里的组织。</p>
+        </div>
+        <div className="official-roster-line">
+          {spriteRoster.map((item, index) => (
+            <figure style={{ '--delay': `${index * 0.16}s` } as CSSProperties} key={item.name}>
+              <img src={item.image} alt={`${item.name}像素角色`} />
+              <figcaption>{item.name}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className="official-modules" id="systems">
+        <div className="official-section-head">
+          <h2>把能力装进公司制度里</h2>
+          <p>记忆、技能、员工和外部渠道不是散落配置，而是围绕公司和项目两级权限组织起来。</p>
+        </div>
+        <div className="official-module-list">
+          {systemModules.map((module) => (
+            <article className="official-module" key={module.title}>
+              <h3>{module.title}</h3>
+              <p>{module.text}</p>
+              <div>
+                {module.terms.map((term) => <span key={term}>{term}</span>)}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="official-gameplay">
+        <img src="/assets/official-home/opc-chat.png" alt="办公室游戏群聊截图" />
+        <div>
+          <h2>下班能开局，上班能交付</h2>
+          <p>狼人杀和谁是卧底用同一套群聊、私聊和投票机制跑起来。游戏结束后，项目团队仍然可以回到需求、代码、验证和复盘。</p>
+          <div className="official-gameplay-tags">
+            <span>身份私发</span>
+            <span>公开发言</span>
+            <span>投票淘汰</span>
+            <span>复盘记录</span>
+          </div>
+        </div>
+      </section>
+
       <section className="official-fluid-section" id="fluid-system">
         <div className="official-fluid-copy">
           <h2>非线性协作，让上下文自己找路</h2>
-          <p>任务会在公司记忆、项目语境和员工能力之间重新分配。流体动画不是背景效果，而是 nocode my company 的工作方式：信息不断汇合，行动按阻力最小的路径发生。</p>
+          <p>任务会在公司记忆、项目语境、技能市场和员工能力之间重新分配。流体动画不是背景效果，而是 nocode my company 的工作方式：信息不断汇合，行动按阻力最小的路径发生。</p>
           <a href="#/">开始组建公司</a>
         </div>
         <img src="/assets/official-home/boss-desktop-concept.png" alt="nocode 桌面助理概念截图" />
@@ -236,6 +355,12 @@ export function OfficialHomepage() {
           <span />
         </div>
       </section>
+
+      <footer className="official-footer">
+        <strong>nocode my company</strong>
+        <span>静态官网可部署到任意云端静态托管；应用本体仍可作为本地 Agent Runtime 独立运行。</span>
+        <a href="#/">进入应用</a>
+      </footer>
     </main>
   );
 }

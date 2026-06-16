@@ -3,7 +3,8 @@
 .DS_Store
 
 .nocode/
+.codex-pet-runs/
+tmp/
 bin/
 dist/
 coverage.out
-
