@@ -1,4 +1,4 @@
-import { chairmanAppearanceSrc, companyEmployeeCountText, companyInfoView } from './companyInfo';
+import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyEmployeeCountText, companyInfoView } from './companyInfo';
 import type { CompanySettings } from '../../types/events';
 
 const settings: CompanySettings = {
@@ -72,4 +72,8 @@ if (companyEmployeeCountText(null) !== '统计中') {
 
 if (chairmanAppearanceSrc('') !== '/assets/office-sprites/characters/chairman-01/standing/character-chairman-01-standing.png') {
   throw new Error('董事长形象为空时应回落到默认董事长形象');
+}
+
+if (chairmanAppearanceLabel('chairman-02') !== '形象2') {
+  throw new Error('董事长形象选项应使用面向用户的中文编号，不应直接显示 chairman-02');
 }

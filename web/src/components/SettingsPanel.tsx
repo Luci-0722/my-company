@@ -4,7 +4,7 @@ import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Co
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { SettingsNav } from './settings/SettingsNav';
-import { chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
+import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
 import { desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
@@ -3393,7 +3393,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <span className="company-owner-appearance-preview">
                           <img src={chairmanAppearanceSrc(appearance)} alt="" aria-hidden="true" />
                         </span>
-                        <strong>{appearance}</strong>
+                        <strong>{chairmanAppearanceLabel(appearance)}</strong>
                       </button>
                     );
                   })}

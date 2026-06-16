@@ -16,6 +16,12 @@ export function chairmanAppearanceSrc(appearance: string | undefined) {
   return officeCharacterStandingPath(normalized);
 }
 
+export function chairmanAppearanceLabel(appearance: string | undefined) {
+  const match = appearance?.trim().match(/-(\d+)$/);
+  const index = match ? Number.parseInt(match[1], 10) : 1;
+  return `形象${index}`;
+}
+
 export function companyEmployeeCountText(count: number | null) {
   return count === null ? '统计中' : `${count} 人`;
 }

@@ -33,6 +33,7 @@ import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
+import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
@@ -169,12 +170,12 @@ const SYSTEM_MESSAGE_PREFIX = '<system message>';
 const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
-  label: `董事长 ${index + 1}`,
+  label: chairmanAppearanceLabel(appearance),
   src: officeCharacterStandingPath(appearance),
 }));
 const ASSISTANT_APPEARANCE_OPTIONS = ASSISTANT_APPEARANCES.map((appearance, index) => ({
   value: appearance,
-  label: `秘书 ${index + 1}`,
+  label: `形象${index + 1}`,
   src: officeCharacterStandingPath(appearance),
 }));
 
