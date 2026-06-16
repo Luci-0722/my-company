@@ -1139,6 +1139,7 @@
     "icon title"
     "icon description"
     "icon status";
+  align-content: center;
   column-gap: 9px;
   row-gap: 3px;
   width: clamp(220px, 18vw, 250px);
@@ -1150,6 +1151,12 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   padding: 18px 23px 19px 20px;
   text-align: left;
+}
+
+.pixel-office-control-dock button:not(.has-status) {
+  grid-template-areas:
+    "icon title"
+    "icon description";
 }
 
 .pixel-office-control-dock button::before {

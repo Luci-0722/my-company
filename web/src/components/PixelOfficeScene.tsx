@@ -243,7 +243,7 @@ export function PixelOfficeScene({
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
     return (
-      <button type="button" onClick={onClick}>
+      <button type="button" className={status ? 'has-status' : undefined} onClick={onClick}>
         <img src={iconSrc} alt="" aria-hidden="true" />
         <span>{title}</span>
         <em>{description}</em>
