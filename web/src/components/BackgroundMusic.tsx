@@ -12,179 +12,202 @@ export type BackgroundMusicScene =
   | 'settings'
   | 'employees';
 
+type TrackKey =
+  | 'summer-corridor'
+  | 'chairman-waltz'
+  | 'pixel-rag'
+  | 'quiet-chat'
+  | 'review-nocturne'
+  | 'terminal-ostinato'
+  | 'file-rain'
+  | 'settings-lullaby'
+  | 'employee-album';
+
 type TrackDefinition = {
-  key: BackgroundMusicScene;
+  key: TrackKey;
   title: string;
   description: string;
   tempo: number;
   rootMidi: number;
   scale: number[];
+  meter: 3 | 4;
   loopBars: number;
   volume: number;
+  style: 'ost' | 'waltz' | 'rag' | 'nocturne' | 'minimal';
   progression: number[][];
-  melody: number[];
+  melody: Array<number | null>;
   bass: number[];
-  accentEvery: number;
-  sparkle: boolean;
+  color: number[];
 };
 
 const MUSIC_ENABLED_KEY = 'nocode-background-music-enabled';
 const MUSIC_VOLUME_KEY = 'nocode-background-music-volume';
-const DEFAULT_VOLUME = 0.26;
-const SCHEDULE_AHEAD_SECONDS = 0.85;
-const SCHEDULER_INTERVAL_MS = 160;
+const MUSIC_TRACK_KEY = 'nocode-background-music-track-key';
+const MUSIC_AUTO_KEY = 'nocode-background-music-auto-scene';
+const DEFAULT_VOLUME = 0.24;
+const SCHEDULE_AHEAD_SECONDS = 0.95;
+const SCHEDULER_INTERVAL_MS = 140;
 
-const TRACKS: Record<BackgroundMusicScene, TrackDefinition> = {
-  onboarding: {
-    key: 'onboarding',
-    title: '初次开张',
-    description: '温暖慢速钢琴，适合创建公司和配置模型。',
-    tempo: 68,
-    rootMidi: 57,
-    scale: [0, 2, 4, 7, 9],
-    loopBars: 48,
-    volume: 0.82,
-    progression: [[0, 2, 4], [3, 5, 0], [4, 1, 3], [0, 2, 4]],
-    melody: [4, 2, 0, 2, 4, 5, 4, 2, 0, 2, 4, 7, 5, 4, 2, 0],
-    bass: [0, 3, 4, 0],
-    accentEvery: 8,
-    sparkle: false,
-  },
-  'company-office': {
-    key: 'company-office',
-    title: '董事长办公室',
-    description: '沉稳钢琴与低音铺底，给公司中枢一点仪式感。',
-    tempo: 74,
-    rootMidi: 50,
-    scale: [0, 2, 3, 7, 9],
+const TRACKS: TrackDefinition[] = [
+  {
+    key: 'summer-corridor',
+    title: '夏日走廊',
+    description: '清亮右手主题加分解和弦，参考夏日电影钢琴曲的明快感，但旋律为原创。',
+    tempo: 84,
+    rootMidi: 60,
+    scale: [0, 2, 4, 7, 9, 11],
+    meter: 4,
     loopBars: 64,
-    volume: 0.72,
-    progression: [[0, 2, 4], [5, 1, 3], [3, 5, 0], [4, 1, 3]],
-    melody: [7, 5, 4, 2, 3, 5, 3, 1, 0, 2, 3, 5, 4, 2, 0, 2],
-    bass: [0, 5, 3, 4],
-    accentEvery: 16,
-    sparkle: true,
+    volume: 0.7,
+    style: 'ost',
+    progression: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0], [0, 2, 4], [2, 4, 6], [5, 0, 2], [4, 6, 1]],
+    melody: [4, 5, 7, null, 9, 7, 5, 4, 2, 4, 5, null, 7, 5, 4, 2, 0, 2, 4, null, 5, 7, 9, 7, 5, 4, 2, null, 4, 2, 0, null],
+    bass: [0, 4, 5, 3, 0, 2, 5, 4],
+    color: [6, 9],
   },
-  'team-office': {
-    key: 'team-office',
-    title: '项目办公室',
-    description: '轻快循环钢琴，贴合像素办公室里的忙碌节奏。',
-    tempo: 92,
-    rootMidi: 55,
-    scale: [0, 2, 4, 7, 9],
-    loopBars: 64,
-    volume: 0.66,
-    progression: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0]],
-    melody: [0, 2, 4, 7, 6, 4, 2, 4, 5, 7, 9, 7, 4, 2, 0, 2],
-    bass: [0, 4, 5, 3],
-    accentEvery: 8,
-    sparkle: true,
-  },
-  'team-overview': {
-    key: 'team-overview',
-    title: '工作台概览',
-    description: '清爽中速电钢，适合扫视状态和任务面板。',
-    tempo: 86,
+  {
+    key: 'chairman-waltz',
+    title: '夜色圆舞曲',
+    description: '三拍子钢琴圆舞曲，适合董事长办公室和夜间场景。',
+    tempo: 132,
     rootMidi: 53,
-    scale: [0, 2, 4, 7, 11],
-    loopBars: 64,
+    scale: [0, 2, 3, 7, 9, 10],
+    meter: 3,
+    loopBars: 96,
     volume: 0.58,
-    progression: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]],
-    melody: [2, 4, 7, 4, 2, 0, 2, 4, 7, 9, 7, 4, 2, 4, 2, 0],
-    bass: [0, 5, 3, 4],
-    accentEvery: 12,
-    sparkle: false,
+    style: 'waltz',
+    progression: [[0, 2, 4], [5, 1, 3], [3, 5, 0], [4, 1, 3], [0, 2, 4], [2, 4, 6], [5, 0, 2], [4, 1, 3]],
+    melody: [7, null, 5, 4, null, 2, 3, null, 5, 7, null, 8, 7, null, 5, 3, null, 2, 0, null, 2, 3, null, 5],
+    bass: [0, 5, 3, 4, 0, 2, 5, 4],
+    color: [5, 8],
   },
-  'team-chat': {
-    key: 'team-chat',
-    title: '专注聊天',
-    description: '留白更多的慢速钢琴，降低阅读和输入时的干扰。',
-    tempo: 70,
-    rootMidi: 52,
-    scale: [0, 2, 3, 7, 10],
-    loopBars: 56,
-    volume: 0.5,
-    progression: [[0, 2, 4], [3, 5, 0], [5, 0, 2], [4, 1, 3]],
-    melody: [4, 3, 2, 0, 2, 3, 5, 3, 2, 0, 2, 4, 3, 2, 0, 2],
-    bass: [0, 3, 5, 4],
-    accentEvery: 16,
-    sparkle: false,
-  },
-  'code-review': {
-    key: 'code-review',
-    title: '审查节拍',
-    description: '短句钢琴动机，保持审查变更时的判断感。',
-    tempo: 82,
-    rootMidi: 54,
-    scale: [0, 1, 5, 7, 10],
+  {
+    key: 'pixel-rag',
+    title: '像素拉格',
+    description: '借鉴公版 ragtime 的切分和 stride bass，让办公室更有活力。',
+    tempo: 98,
+    rootMidi: 55,
+    scale: [0, 2, 4, 5, 7, 9, 10],
+    meter: 4,
     loopBars: 64,
     volume: 0.54,
-    progression: [[0, 2, 4], [4, 1, 3], [3, 5, 0], [2, 4, 6]],
-    melody: [7, 5, 2, 1, 0, 1, 2, 5, 4, 2, 1, 0, 2, 4, 5, 2],
-    bass: [0, 4, 3, 2],
-    accentEvery: 8,
-    sparkle: false,
+    style: 'rag',
+    progression: [[0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 5], [5, 0, 2], [2, 4, 6], [3, 5, 0], [4, 6, 1]],
+    melody: [7, null, 5, 6, 7, null, 9, 7, 5, null, 4, 5, 6, null, 7, 5, 4, null, 2, 4, 5, null, 6, 7, 9, null, 7, 6, 5, null, 4, 2],
+    bass: [0, 3, 4, 0, 5, 2, 3, 4],
+    color: [6, 10],
   },
-  terminal: {
-    key: 'terminal',
-    title: '终端脉冲',
-    description: '更低更克制的重复型钢琴，适合看命令输出。',
-    tempo: 96,
-    rootMidi: 45,
-    scale: [0, 2, 5, 7, 10],
+  {
+    key: 'quiet-chat',
+    title: '低声聊天',
+    description: '少音符、长尾音，适合读消息和打字，不抢注意力。',
+    tempo: 68,
+    rootMidi: 52,
+    scale: [0, 2, 3, 7, 10],
+    meter: 4,
+    loopBars: 56,
+    volume: 0.44,
+    style: 'minimal',
+    progression: [[0, 2, 4], [3, 5, 0], [5, 0, 2], [4, 1, 3]],
+    melody: [4, null, null, 3, 2, null, 0, null, 2, null, 3, null, 5, null, 3, null, 2, null, null, 0, 2, null, 4, null],
+    bass: [0, 3, 5, 4],
+    color: [5],
+  },
+  {
+    key: 'review-nocturne',
+    title: '审查夜曲',
+    description: '夜曲式左手琶音，右手短动机，适合看 diff。',
+    tempo: 76,
+    rootMidi: 54,
+    scale: [0, 1, 5, 7, 10],
+    meter: 4,
     loopBars: 64,
     volume: 0.48,
-    progression: [[0, 2, 4], [0, 2, 5], [3, 5, 0], [4, 1, 3]],
-    melody: [0, 2, 0, 5, 0, 2, 0, 7, 0, 2, 0, 5, 3, 2, 0, 2],
-    bass: [0, 0, 3, 4],
-    accentEvery: 4,
-    sparkle: false,
+    style: 'nocturne',
+    progression: [[0, 2, 4], [4, 1, 3], [3, 5, 0], [2, 4, 6], [0, 2, 4], [5, 0, 2], [4, 1, 3], [3, 5, 0]],
+    melody: [7, null, 5, null, 2, 1, 0, null, 1, null, 2, null, 5, 4, 2, null, 4, null, 5, null, 7, 5, 4, null],
+    bass: [0, 4, 3, 2, 0, 5, 4, 3],
+    color: [6, 8],
   },
-  files: {
-    key: 'files',
-    title: '文件浏览',
-    description: '明亮分解和弦，适合在项目文件间移动。',
-    tempo: 88,
-    rootMidi: 60,
-    scale: [0, 2, 4, 7, 9],
+  {
+    key: 'terminal-ostinato',
+    title: '终端固定音型',
+    description: '低音重复动机和简短高音回答，等待命令输出时更稳定。',
+    tempo: 92,
+    rootMidi: 45,
+    scale: [0, 2, 5, 7, 10],
+    meter: 4,
     loopBars: 64,
-    volume: 0.5,
-    progression: [[0, 2, 4], [3, 5, 0], [4, 6, 1], [5, 0, 2]],
-    melody: [0, 4, 7, 9, 7, 4, 2, 4, 5, 9, 7, 5, 4, 2, 0, 2],
-    bass: [0, 3, 4, 5],
-    accentEvery: 8,
-    sparkle: true,
+    volume: 0.42,
+    style: 'minimal',
+    progression: [[0, 2, 4], [0, 2, 5], [3, 5, 0], [4, 1, 3]],
+    melody: [0, null, 2, null, 0, null, 5, null, 0, null, 2, null, 3, 2, 0, null],
+    bass: [0, 0, 3, 4],
+    color: [5],
   },
-  settings: {
-    key: 'settings',
-    title: '设置室',
-    description: '稳定、低起伏的钢琴垫底，避免配置时分心。',
-    tempo: 64,
+  {
+    key: 'file-rain',
+    title: '雨后文件夹',
+    description: '雨滴感高音和明亮分解和弦，适合浏览文件。',
+    tempo: 88,
+    rootMidi: 59,
+    scale: [0, 2, 4, 7, 9, 11],
+    meter: 4,
+    loopBars: 64,
+    volume: 0.48,
+    style: 'ost',
+    progression: [[0, 2, 4], [3, 5, 0], [4, 6, 1], [5, 0, 2], [0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]],
+    melody: [0, 4, 7, null, 9, 7, 4, 2, 5, 9, 7, null, 5, 4, 2, 0, 2, 4, 5, null, 7, 9, 7, 5],
+    bass: [0, 3, 4, 5, 0, 5, 3, 4],
+    color: [6, 10],
+  },
+  {
+    key: 'settings-lullaby',
+    title: '设置摇篮曲',
+    description: '稳定低起伏钢琴，避免配置时烦躁。',
+    tempo: 62,
     rootMidi: 48,
     scale: [0, 2, 4, 7, 9],
+    meter: 4,
     loopBars: 48,
-    volume: 0.46,
+    volume: 0.42,
+    style: 'nocturne',
     progression: [[0, 2, 4], [5, 0, 2], [4, 6, 1], [3, 5, 0]],
-    melody: [2, 4, 2, 0, 2, 5, 4, 2, 0, 2, 4, 2, 5, 4, 2, 0],
+    melody: [2, null, 4, null, 2, null, 0, null, 2, null, 5, 4, 2, null, 0, null],
     bass: [0, 5, 4, 3],
-    accentEvery: 16,
-    sparkle: false,
+    color: [5],
   },
-  employees: {
-    key: 'employees',
-    title: '员工档案',
-    description: '亲和的钢琴小品，适合查看员工资料和公司通讯。',
+  {
+    key: 'employee-album',
+    title: '员工相册',
+    description: '亲和的钢琴小品，像翻看档案照片。',
     tempo: 78,
     rootMidi: 55,
     scale: [0, 2, 4, 7, 9],
+    meter: 4,
     loopBars: 56,
-    volume: 0.52,
+    volume: 0.5,
+    style: 'ost',
     progression: [[0, 2, 4], [4, 6, 1], [3, 5, 0], [5, 0, 2]],
-    melody: [4, 7, 9, 7, 4, 2, 4, 5, 7, 5, 4, 2, 0, 2, 4, 2],
+    melody: [4, 7, 9, null, 7, 4, 2, 4, 5, 7, 5, null, 4, 2, 0, 2, 4, null, 5, 7, 9, 7, 5, 4],
     bass: [0, 4, 3, 5],
-    accentEvery: 8,
-    sparkle: true,
+    color: [6, 9],
   },
+];
+
+const TRACK_BY_KEY = Object.fromEntries(TRACKS.map((track) => [track.key, track])) as Record<TrackKey, TrackDefinition>;
+
+const SCENE_TRACKS: Record<BackgroundMusicScene, TrackKey> = {
+  onboarding: 'summer-corridor',
+  'company-office': 'chairman-waltz',
+  'team-office': 'summer-corridor',
+  'team-overview': 'pixel-rag',
+  'team-chat': 'quiet-chat',
+  'code-review': 'review-nocturne',
+  terminal: 'terminal-ostinato',
+  files: 'file-rain',
+  settings: 'settings-lullaby',
+  employees: 'employee-album',
 };
 
 function readInitialEnabled() {
@@ -194,6 +217,15 @@ function readInitialEnabled() {
 function readInitialVolume() {
   const value = Number(localStorage.getItem(MUSIC_VOLUME_KEY));
   return Number.isFinite(value) ? Math.min(Math.max(value, 0.08), 0.7) : DEFAULT_VOLUME;
+}
+
+function readInitialAutoScene() {
+  return localStorage.getItem(MUSIC_AUTO_KEY) !== 'false';
+}
+
+function readInitialTrackKey(scene: BackgroundMusicScene): TrackKey {
+  const stored = localStorage.getItem(MUSIC_TRACK_KEY);
+  return stored && stored in TRACK_BY_KEY ? stored as TrackKey : SCENE_TRACKS[scene];
 }
 
 function midiToFrequency(midi: number) {
@@ -207,9 +239,16 @@ function scaleNote(track: TrackDefinition, degree: number, octaveOffset = 0) {
   return track.rootMidi + track.scale[normalized] + octave * 12;
 }
 
+function rotate<T>(values: T[], offset: number) {
+  return values.map((_, index) => values[(index + offset) % values.length]);
+}
+
 class ProceduralMusicPlayer {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private delay: DelayNode | null = null;
+  private delayGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private timer: number | null = null;
   private track: TrackDefinition;
   private nextNoteTime = 0;
@@ -225,8 +264,23 @@ class ProceduralMusicPlayer {
     if (!this.context) {
       this.context = new AudioContext();
       this.masterGain = this.context.createGain();
+      this.delay = this.context.createDelay(1.8);
+      this.delayGain = this.context.createGain();
+      this.compressor = this.context.createDynamicsCompressor();
+
       this.masterGain.gain.value = 0;
-      this.masterGain.connect(this.context.destination);
+      this.delay.delayTime.value = 0.24;
+      this.delayGain.gain.value = 0.12;
+      this.compressor.threshold.value = -26;
+      this.compressor.ratio.value = 2.5;
+      this.compressor.attack.value = 0.012;
+      this.compressor.release.value = 0.28;
+
+      this.masterGain.connect(this.compressor);
+      this.masterGain.connect(this.delay);
+      this.delay.connect(this.delayGain);
+      this.delayGain.connect(this.compressor);
+      this.compressor.connect(this.context.destination);
     }
     if (this.timer !== null) {
       window.clearInterval(this.timer);
@@ -265,104 +319,178 @@ class ProceduralMusicPlayer {
     this.context?.close().catch(() => undefined);
     this.context = null;
     this.masterGain = null;
+    this.delay = null;
+    this.delayGain = null;
+    this.compressor = null;
   }
 
   private fadeTo(value: number) {
     if (!this.context || !this.masterGain) return;
     const gain = this.masterGain.gain;
     gain.cancelScheduledValues(this.context.currentTime);
-    gain.setTargetAtTime(value, this.context.currentTime, 0.35);
+    gain.setTargetAtTime(value, this.context.currentTime, 0.42);
   }
 
   private schedule() {
     if (!this.context || !this.masterGain) return;
     const secondsPerBeat = 60 / this.track.tempo;
     const stepDuration = secondsPerBeat / 2;
+    const stepsPerBar = this.track.meter * 2;
     while (this.nextNoteTime < this.context.currentTime + SCHEDULE_AHEAD_SECONDS) {
-      this.scheduleStep(this.step, this.nextNoteTime, stepDuration);
+      this.scheduleStep(this.step, this.nextNoteTime, stepDuration, stepsPerBar);
       this.nextNoteTime += stepDuration;
-      this.step = (this.step + 1) % (this.track.loopBars * 8);
+      this.step = (this.step + 1) % (this.track.loopBars * stepsPerBar);
     }
   }
 
-  private scheduleStep(step: number, time: number, stepDuration: number) {
-    const bar = Math.floor(step / 8);
-    const inBar = step % 8;
-    const phraseStep = step % this.track.melody.length;
+  private scheduleStep(step: number, time: number, stepDuration: number, stepsPerBar: number) {
+    const bar = Math.floor(step / stepsPerBar);
+    const inBar = step % stepsPerBar;
     const chord = this.track.progression[bar % this.track.progression.length];
     const bassDegree = this.track.bass[bar % this.track.bass.length];
+    const phraseOffset = Math.floor(bar / this.track.progression.length) % this.track.melody.length;
+    const melodyDegree = this.track.melody[(step + phraseOffset) % this.track.melody.length];
 
-    if (inBar === 0) {
-      this.playNote(scaleNote(this.track, bassDegree, -2), time, stepDuration * 7.4, 0.24, 'bass');
-      chord.forEach((degree, index) => {
-        this.playNote(scaleNote(this.track, degree, -1), time + index * 0.025, stepDuration * 5.5, 0.13, 'chord');
-      });
+    this.scheduleAccompaniment(chord, bassDegree, bar, inBar, time, stepDuration, stepsPerBar);
+
+    if (melodyDegree !== null && this.shouldPlayMelody(inBar, bar)) {
+      const octave = this.track.key === 'terminal-ostinato' ? 0 : bar % 16 >= 8 ? 1 : 0;
+      const duration = this.track.style === 'minimal' ? stepDuration * 2.8 : stepDuration * 1.9;
+      this.playNote(scaleNote(this.track, melodyDegree, octave + 1), time + 0.018, duration, 0.11, 'melody');
+      if ((this.track.style === 'ost' || this.track.style === 'waltz') && bar % 4 === 2) {
+        this.playNote(scaleNote(this.track, melodyDegree - 2, octave + 1), time + 0.024, duration * 0.8, 0.035, 'harmony');
+      }
     }
 
-    if (inBar === 4) {
-      chord.forEach((degree, index) => {
-        this.playNote(scaleNote(this.track, degree, 0), time + index * 0.018, stepDuration * 3.4, 0.08, 'chord');
-      });
-    }
-
-    if (inBar % 2 === 0) {
-      const phrase = Math.floor(bar / Math.max(1, this.track.accentEvery));
-      const melodyDegree = this.track.melody[(phraseStep + phrase) % this.track.melody.length];
-      const octave = bar % (this.track.accentEvery * 2) >= this.track.accentEvery ? 1 : 0;
-      this.playNote(scaleNote(this.track, melodyDegree, octave), time + 0.03, stepDuration * 1.7, 0.11, 'melody');
-    }
-
-    if (this.track.sparkle && inBar === 6 && bar % 4 !== 3) {
-      const top = this.track.melody[(phraseStep + 5) % this.track.melody.length];
-      this.playNote(scaleNote(this.track, top, 2), time + 0.02, stepDuration * 1.8, 0.055, 'sparkle');
+    if ((this.track.style === 'ost' || this.track.style === 'nocturne') && inBar === stepsPerBar - 1 && bar % 4 !== 3) {
+      const colorDegree = this.track.color[bar % this.track.color.length];
+      this.playNote(scaleNote(this.track, colorDegree, 2), time + 0.02, stepDuration * 1.3, 0.04, 'sparkle');
     }
   }
 
-  private playNote(midi: number, time: number, duration: number, gainValue: number, voice: 'bass' | 'chord' | 'melody' | 'sparkle') {
+  private shouldPlayMelody(inBar: number, bar: number) {
+    if (this.track.style === 'rag') return inBar % 2 === 1 || inBar === 4;
+    if (this.track.style === 'minimal') return inBar === 0 || inBar === 3 || (bar % 2 === 1 && inBar === 5);
+    if (this.track.style === 'waltz') return inBar === 0 || inBar === 2 || inBar === 5;
+    return inBar % 2 === 0;
+  }
+
+  private scheduleAccompaniment(chord: number[], bassDegree: number, bar: number, inBar: number, time: number, stepDuration: number, stepsPerBar: number) {
+    const rotated = rotate(chord, bar % chord.length);
+    if (this.track.style === 'waltz') {
+      if (inBar === 0) {
+        this.playNote(scaleNote(this.track, bassDegree, -2), time, stepDuration * 2.3, 0.2, 'bass');
+      }
+      if (inBar === 2 || inBar === 4) {
+        rotated.forEach((degree, index) => {
+          this.playNote(scaleNote(this.track, degree, -1), time + index * 0.018, stepDuration * 1.6, 0.085, 'chord');
+        });
+      }
+      return;
+    }
+
+    if (this.track.style === 'rag') {
+      if (inBar === 0 || inBar === 4) {
+        this.playNote(scaleNote(this.track, bassDegree, -2), time, stepDuration * 1.45, 0.21, 'bass');
+      }
+      if (inBar === 2 || inBar === 6) {
+        rotated.concat(this.track.color[bar % this.track.color.length]).forEach((degree, index) => {
+          this.playNote(scaleNote(this.track, degree, -1), time + index * 0.014, stepDuration * 1.4, 0.075, 'chord');
+        });
+      }
+      return;
+    }
+
+    if (this.track.style === 'nocturne') {
+      const pattern = [bassDegree, chord[1], chord[2], chord[0], chord[1], chord[2], this.track.color[bar % this.track.color.length], chord[1]];
+      const degree = pattern[inBar % pattern.length];
+      const octave = inBar === 0 ? -2 : inBar < 4 ? -1 : 0;
+      this.playNote(scaleNote(this.track, degree, octave), time, stepDuration * 1.75, inBar === 0 ? 0.19 : 0.07, inBar === 0 ? 'bass' : 'chord');
+      return;
+    }
+
+    if (this.track.style === 'minimal') {
+      if (inBar === 0 || inBar === stepsPerBar / 2) {
+        this.playNote(scaleNote(this.track, bassDegree, -2), time, stepDuration * 3.8, 0.19, 'bass');
+      }
+      if (inBar === 1 || inBar === 5) {
+        rotated.forEach((degree, index) => {
+          this.playNote(scaleNote(this.track, degree, -1), time + index * 0.02, stepDuration * 2.4, 0.055, 'chord');
+        });
+      }
+      return;
+    }
+
+    if (inBar === 0) {
+      this.playNote(scaleNote(this.track, bassDegree, -2), time, stepDuration * 4.8, 0.2, 'bass');
+    }
+    const degree = [...rotated, this.track.color[bar % this.track.color.length]][inBar % 4];
+    this.playNote(scaleNote(this.track, degree, inBar < 4 ? -1 : 0), time, stepDuration * 1.6, inBar === 0 ? 0.11 : 0.065, 'chord');
+  }
+
+  private playNote(midi: number, time: number, duration: number, gainValue: number, voice: 'bass' | 'chord' | 'melody' | 'harmony' | 'sparkle') {
     if (!this.context || !this.masterGain) return;
     const frequency = midiToFrequency(midi);
     const output = this.context.createGain();
     const filter = this.context.createBiquadFilter();
-    const oscillator = this.context.createOscillator();
-    const overtone = this.context.createOscillator();
+    const body = this.context.createOscillator();
+    const hammer = this.context.createOscillator();
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(voice === 'sparkle' ? 5200 : voice === 'bass' ? 1100 : 2800, time);
-    filter.Q.setValueAtTime(0.8, time);
+    filter.frequency.setValueAtTime(voice === 'sparkle' ? 6200 : voice === 'bass' ? 1050 : 3600, time);
+    filter.frequency.exponentialRampToValueAtTime(voice === 'bass' ? 560 : 1800, time + duration);
+    filter.Q.setValueAtTime(voice === 'sparkle' ? 1.1 : 0.75, time);
 
     output.gain.setValueAtTime(0.0001, time);
-    output.gain.exponentialRampToValueAtTime(gainValue, time + 0.018);
-    output.gain.exponentialRampToValueAtTime(Math.max(gainValue * 0.38, 0.0001), time + duration * 0.48);
+    output.gain.exponentialRampToValueAtTime(gainValue, time + 0.012);
+    output.gain.exponentialRampToValueAtTime(Math.max(gainValue * 0.52, 0.0001), time + duration * 0.22);
     output.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
-    oscillator.type = voice === 'bass' ? 'sine' : 'triangle';
-    oscillator.frequency.setValueAtTime(frequency, time);
-    oscillator.detune.setValueAtTime(voice === 'sparkle' ? 4 : -3, time);
+    body.type = voice === 'bass' ? 'sine' : 'triangle';
+    body.frequency.setValueAtTime(frequency, time);
+    body.detune.setValueAtTime(voice === 'sparkle' ? 3 : -2, time);
 
-    overtone.type = 'sine';
-    overtone.frequency.setValueAtTime(frequency * 2, time);
-    overtone.detune.setValueAtTime(voice === 'melody' ? 6 : 0, time);
+    hammer.type = 'sine';
+    hammer.frequency.setValueAtTime(frequency * (voice === 'bass' ? 2 : 3), time);
+    hammer.detune.setValueAtTime(voice === 'melody' ? 5 : 0, time);
 
-    oscillator.connect(filter);
-    overtone.connect(filter);
+    body.connect(filter);
+    hammer.connect(filter);
     filter.connect(output);
     output.connect(this.masterGain);
 
-    oscillator.start(time);
-    overtone.start(time);
-    oscillator.stop(time + duration + 0.04);
-    overtone.stop(time + duration + 0.04);
+    body.start(time);
+    hammer.start(time);
+    body.stop(time + duration + 0.04);
+    hammer.stop(time + duration + 0.04);
   }
+}
+
+function trackIndex(key: TrackKey) {
+  return Math.max(0, TRACKS.findIndex((track) => track.key === key));
 }
 
 export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   const [enabled, setEnabled] = useState(readInitialEnabled);
   const [volume, setVolume] = useState(readInitialVolume);
+  const [autoScene, setAutoScene] = useState(readInitialAutoScene);
+  const [selectedTrackKey, setSelectedTrackKey] = useState<TrackKey>(() => readInitialTrackKey(scene));
+  const [panelOpen, setPanelOpen] = useState(false);
   const playerRef = useRef<ProceduralMusicPlayer | null>(null);
-  const track = TRACKS[scene] || TRACKS['team-overview'];
+  const sceneTrackKey = SCENE_TRACKS[scene];
+  const activeTrackKey = autoScene ? sceneTrackKey : selectedTrackKey;
+  const track = TRACK_BY_KEY[activeTrackKey] || TRACK_BY_KEY['summer-corridor'];
+
+  useEffect(() => {
+    if (autoScene) {
+      setSelectedTrackKey(sceneTrackKey);
+    }
+  }, [autoScene, sceneTrackKey]);
 
   useEffect(() => {
     localStorage.setItem(MUSIC_ENABLED_KEY, String(enabled));
+    localStorage.setItem(MUSIC_AUTO_KEY, String(autoScene));
+    localStorage.setItem(MUSIC_TRACK_KEY, activeTrackKey);
     if (!enabled) {
       playerRef.current?.stop();
       return;
@@ -375,7 +503,7 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     playerRef.current.start().catch(() => {
       setEnabled(false);
     });
-  }, [enabled, track, volume]);
+  }, [activeTrackKey, autoScene, enabled, track, volume]);
 
   useEffect(() => () => {
     playerRef.current?.dispose();
@@ -388,21 +516,63 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     localStorage.setItem(MUSIC_VOLUME_KEY, String(next));
   }
 
+  function selectTrack(key: TrackKey) {
+    setAutoScene(false);
+    setSelectedTrackKey(key);
+  }
+
+  function selectRelativeTrack(offset: number) {
+    const next = TRACKS[(trackIndex(activeTrackKey) + offset + TRACKS.length) % TRACKS.length];
+    selectTrack(next.key);
+  }
+
+  function followScene() {
+    setAutoScene(true);
+    setSelectedTrackKey(sceneTrackKey);
+  }
+
   return (
-    <div className={enabled ? 'background-music-control is-playing' : 'background-music-control'}>
+    <div className={[
+      'background-music-control',
+      enabled ? 'is-playing' : '',
+      panelOpen ? 'is-open' : '',
+    ].filter(Boolean).join(' ')}>
       <button
         type="button"
         className="background-music-toggle"
         aria-pressed={enabled}
         aria-label={enabled ? '关闭背景音乐' : '开启背景音乐'}
         title={enabled ? `正在播放：${track.title}` : '开启背景音乐'}
-        onClick={() => setEnabled((current) => !current)}
+        onClick={() => {
+          setEnabled((current) => !current);
+          setPanelOpen(true);
+        }}
       >
         <span aria-hidden="true">{enabled ? '♪' : '♫'}</span>
       </button>
       <div className="background-music-panel" aria-live="polite">
-        <strong>{track.title}</strong>
-        <span>{track.description}</span>
+        <div className="background-music-header">
+          <strong>{track.title}</strong>
+          <button type="button" onClick={() => setPanelOpen(false)} aria-label="收起背景音乐面板">×</button>
+        </div>
+        <span className="background-music-mode">{autoScene ? '跟随场景' : '手动选择'}</span>
+        <p>{track.description}</p>
+        <div className="background-music-actions">
+          <button type="button" onClick={() => selectRelativeTrack(-1)} aria-label="上一首背景音乐">‹</button>
+          <select
+            value={activeTrackKey}
+            aria-label="切换背景音乐"
+            onChange={(event) => selectTrack(event.target.value as TrackKey)}
+          >
+            {TRACKS.map((item) => (
+              <option key={item.key} value={item.key}>{item.title}</option>
+            ))}
+          </select>
+          <button type="button" onClick={() => selectRelativeTrack(1)} aria-label="下一首背景音乐">›</button>
+        </div>
+        <button type="button" className="background-music-auto" onClick={followScene} disabled={autoScene}>
+          {autoScene ? '正在跟随当前场景' : '跟随当前场景'}
+        </button>
         <label>
           音量
           <input

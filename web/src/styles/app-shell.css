@@ -113,7 +113,7 @@ textarea {
   right: 0;
   bottom: 50px;
   display: none;
-  width: 260px;
+  width: 286px;
   padding: 12px;
   border: 2px solid rgb(31 41 51 / 82%);
   border-radius: 8px;
@@ -122,19 +122,105 @@ textarea {
 }
 
 .background-music-control:hover .background-music-panel,
-.background-music-control:focus-within .background-music-panel {
+.background-music-control:focus-within .background-music-panel,
+.background-music-control.is-open .background-music-panel {
   display: grid;
   gap: 8px;
 }
 
-.background-music-panel strong {
-  font-size: 13px;
+.background-music-header {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.background-music-panel span {
+.background-music-header strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-music-header button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(31 41 51 / 30%);
+  border-radius: 6px;
+  background: #fff8eb;
+  color: #1f2933;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.background-music-header button:hover,
+.background-music-header button:focus-visible {
+  border-color: rgb(47 124 87 / 72%);
+  background: #f4f0dc;
+}
+
+.background-music-mode {
+  flex: 0 0 auto;
+  color: #506071;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.background-music-panel p {
+  margin: 0;
   color: #506071;
   font-size: 12px;
   line-height: 1.45;
+}
+
+.background-music-actions {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  gap: 6px;
+}
+
+.background-music-actions button,
+.background-music-auto,
+.background-music-actions select {
+  min-width: 0;
+  height: 32px;
+  border: 1px solid rgb(31 41 51 / 34%);
+  border-radius: 7px;
+  background: #fff8eb;
+  color: #1f2933;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.background-music-actions button,
+.background-music-auto {
+  cursor: pointer;
+}
+
+.background-music-actions button:hover,
+.background-music-actions button:focus-visible,
+.background-music-auto:hover,
+.background-music-auto:focus-visible,
+.background-music-actions select:hover,
+.background-music-actions select:focus-visible {
+  border-color: rgb(47 124 87 / 72%);
+  background: #f4f0dc;
+}
+
+.background-music-auto:disabled {
+  cursor: default;
+  opacity: 0.64;
+}
+
+.background-music-actions select {
+  padding: 0 8px;
 }
 
 .background-music-panel label {
