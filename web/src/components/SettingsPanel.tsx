@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, updateCompanyOfficeWorkspace } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { SettingsNav } from './settings/SettingsNav';
@@ -143,6 +143,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [companyDecorationTheme, setCompanyDecorationTheme] = useState<CompanyDecorationTheme>('classic');
   const [companyEmployeeCount, setCompanyEmployeeCount] = useState<number | null>(null);
+  const [companyOfficeWorkspaceDraft, setCompanyOfficeWorkspaceDraft] = useState('');
+  const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -199,8 +201,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
-  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || channelSaving;
-  const companyInfo = companyInfoView(companySettings, companyEmployeeCount);
+  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyOfficeWorkspaceSaving || channelSaving;
+  const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
+  const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -567,9 +570,43 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   async function refreshChannelTargets() {
     try {
-      setChannelConversations(await listConversations());
+      const conversations = await listConversations();
+      setChannelConversations(conversations);
+      const companyOffice = conversations.find((conversation) => conversation.kind === 'company');
+      setCompanyOfficeWorkspaceDraft(companyOffice?.workspacePath || '');
     } catch {
       // 远程办公默认接收人选项加载失败时，不影响其它设置项使用。
+    }
+  }
+
+  async function chooseCompanyOfficeWorkspace() {
+    const path = await pickWorkspaceDirectory(companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || workspacePath || undefined);
+    if (path) {
+      setCompanyOfficeWorkspaceDraft(path);
+    }
+  }
+
+  async function saveCompanyOfficeWorkspace() {
+    if (!companyOfficeConversation) {
+      setError('请先生成董事长办公室。');
+      return;
+    }
+    if (!companyOfficeWorkspaceDraft.trim()) {
+      setError('请先填写办公室路径。');
+      return;
+    }
+    setCompanyOfficeWorkspaceSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const conversation = await updateCompanyOfficeWorkspace(companyOfficeConversation.id, companyOfficeWorkspaceDraft.trim());
+      setChannelConversations((current) => current.map((item) => (item.id === conversation.id ? conversation : item)));
+      setCompanyOfficeWorkspaceDraft(conversation.workspacePath || '');
+      setMessage('办公室路径已保存');
+    } catch (caught) {
+      setError(`保存办公室路径失败：${userFacingError(caught, '办公室路径暂时保存失败，请稍后再试。')}`);
+    } finally {
+      setCompanyOfficeWorkspaceSaving(false);
     }
   }
 
@@ -1917,6 +1954,34 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <dd>{companyInfo.ownerAppearance}</dd>
                       </div>
                     </dl>
+                    <div className="company-office-workspace-row">
+                      <label>
+                        <span>办公室路径</span>
+                        <input
+                          value={companyOfficeWorkspaceDraft}
+                          onChange={(event) => setCompanyOfficeWorkspaceDraft(event.target.value)}
+                          placeholder={companyInfo.officeWorkspacePath}
+                          autoComplete="off"
+                          disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                        />
+                      </label>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={chooseCompanyOfficeWorkspace}
+                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                      >
+                        选择
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={saveCompanyOfficeWorkspace}
+                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
+                      >
+                        {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
+                      </button>
+                    </div>
                   </section>
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>

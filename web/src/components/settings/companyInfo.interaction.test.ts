@@ -54,8 +54,16 @@ if (view.ownerAppearanceSrc !== '/assets/office-sprites/characters/chairman-03/s
   throw new Error('公司信息栏应使用董事长形象对应的站立像素图');
 }
 
+if (companyInfoView(settings, 7, '/Users/lucheng/Projects/company-office').officeWorkspacePath !== '/Users/lucheng/Projects/company-office') {
+  throw new Error('公司信息栏应显示当前秘书的办公室路径');
+}
+
 if (companyInfoView(null, null).companyName !== '未填写') {
   throw new Error('公司信息未加载时应使用中文占位文案');
+}
+
+if (companyInfoView(settings, 7, '').officeWorkspacePath !== '未设置') {
+  throw new Error('办公室路径为空时应使用中文占位文案');
 }
 
 if (companyEmployeeCountText(null) !== '统计中') {

@@ -79,6 +79,10 @@ type compatCreateConversationRequest struct {
 	WorkspacePath  string `json:"workspace_path"`
 }
 
+type compatUpdateConversationWorkspaceRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+}
+
 type compatCreateRunRequest struct {
 	AgentID            domain.ID `json:"agent_id"`
 	MessageID          domain.ID `json:"message_id"`

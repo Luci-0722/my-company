@@ -842,6 +842,78 @@ func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *test
 	}
 }
 
+func TestCompatUpdateCompanyOfficeWorkspacePath(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	memStore := server.store.(*store.MemoryStore)
+	workspace := t.TempDir()
+	nextWorkspace := t.TempDir()
+	conversation := domain.Conversation{
+		ID:            "conv-company-workspace",
+		Kind:          domain.ConversationKindCompany,
+		Title:         "董事长办公室",
+		ThreadID:      "thread-company-workspace",
+		WorkspacePath: workspace,
+		Team: domain.ConversationTeam{
+			TemplateID: "company_office",
+			Name:       "董事长办公室",
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:       "assistant-workspace",
+			Type:     "executive_assistant",
+			Name:     "苏晚",
+			Title:    "董事长助理",
+			JoinedAt: time.Now().UTC(),
+		}},
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	update := performJSON(t, handler, http.MethodPatch, "/api/conversations/"+string(conversation.ID)+"/workspace", map[string]any{
+		"workspace_path": nextWorkspace,
+	})
+	if update.Code != http.StatusOK {
+		t.Fatalf("update workspace status = %d body=%s", update.Code, update.Body.String())
+	}
+	var updateBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, update, &updateBody)
+	if updateBody.Conversation.WorkspacePath != nextWorkspace {
+		t.Fatalf("workspace path = %q, want %q", updateBody.Conversation.WorkspacePath, nextWorkspace)
+	}
+}
+
+func TestCompatUpdateWorkspacePathRejectsTeamConversation(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "测试团队",
+		"workspace_path": t.TempDir(),
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status = %d body=%s", created.Code, created.Body.String())
+	}
+	var createdBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+
+	update := performJSON(t, handler, http.MethodPatch, "/api/conversations/"+string(createdBody.Conversation.ID)+"/workspace", map[string]any{
+		"workspace_path": t.TempDir(),
+	})
+	if update.Code != http.StatusBadRequest {
+		t.Fatalf("update team workspace status = %d body=%s", update.Code, update.Body.String())
+	}
+	if !strings.Contains(update.Body.String(), "只能修改董事长办公室路径") {
+		t.Fatalf("body = %s, want company office only message", update.Body.String())
+	}
+}
+
 func TestCompatCreateConversationRequiresTeamName(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

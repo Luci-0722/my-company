@@ -86,6 +86,14 @@ export async function generateAssistantProfile(workspacePath: string): Promise<{
   });
 }
 
+export async function updateCompanyOfficeWorkspace(conversationId: string, workspacePath: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/workspace`, {
+    method: 'PATCH',
+    body: JSON.stringify({ workspace_path: workspacePath }),
+  });
+  return payload.conversation;
+}
+
 export async function openDesktopPet(): Promise<{ started: boolean; message: string }> {
   return request<{ started: boolean; message: string }>('/api/desktop-pet/open', {
     method: 'POST',

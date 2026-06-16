@@ -127,6 +127,8 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.streamConversationEvents(w, r, conversationID, after)
 	case r.Method == http.MethodDelete && len(parts) == 1:
 		s.handleCompatDeleteConversation(w, r, conversationID)
+	case r.Method == http.MethodPatch && len(parts) == 2 && parts[1] == "workspace":
+		s.handleCompatUpdateConversationWorkspace(w, r, conversationID)
 	case r.Method == http.MethodPatch && len(parts) == 1:
 		s.handleCompatRenameConversation(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
@@ -205,6 +207,35 @@ func (s *Server) handleCompatRenameConversation(w http.ResponseWriter, r *http.R
 		return
 	}
 	conversation.Title = defaultString(req.Title, conversation.Title)
+	conversation.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatUpdateConversationWorkspace(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatUpdateConversationWorkspaceRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	workspacePath, err := resolveOfficeWorkspacePath(req.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if conversation.Kind != domain.ConversationKindCompany {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("只能修改董事长办公室路径"))
+		return
+	}
+	conversation.WorkspacePath = workspacePath
 	conversation.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)

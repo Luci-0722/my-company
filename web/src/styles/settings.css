@@ -479,6 +479,10 @@
   padding: 14px 16px;
 }
 
+.company-info-section .company-office-workspace-row {
+  grid-column: 1 / -1;
+}
+
 .company-info-main {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
@@ -530,6 +534,49 @@
   font-size: 14px;
   font-weight: 900;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.company-office-workspace-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.company-office-workspace-row label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.company-office-workspace-row span {
+  color: var(--company-theme-muted, #77776f);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.company-office-workspace-row input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--company-theme-line, var(--border, #deded8));
+  border-radius: 8px;
+  background: var(--company-theme-panel-soft, #fff);
+  color: var(--company-theme-ink, #1f252d);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 10px;
+}
+
+.company-office-workspace-row input:disabled {
+  color: var(--company-theme-muted, #77776f);
+  opacity: 0.72;
+}
+
+.company-office-workspace-row button {
+  min-height: 38px;
   white-space: nowrap;
 }
 
@@ -2042,6 +2089,10 @@
 
   .company-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .company-office-workspace-row {
+    grid-template-columns: 1fr;
   }
 
   .settings-body {
