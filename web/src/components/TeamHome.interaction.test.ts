@@ -1,4 +1,5 @@
-import { teamAgentAvatarSrc } from './TeamHome.helpers';
+import { teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
+import type { TimelineItem } from '../types/events';
 
 const normalAvatar = teamAgentAvatarSrc({
   id: 'agent-a',
@@ -36,4 +37,48 @@ const customAvatar = teamAgentAvatarSrc({
 
 if (customAvatar !== 'data:image/png;base64,custom-team-avatar') {
   throw new Error('聊天任务成员上传自定义形象后，头像应优先使用自定义图片');
+}
+
+const reviewEvents: TimelineItem[] = [
+  {
+    id: 'first-office-scene',
+    kind: 'file',
+    path: '/Users/lucheng/Projects/nocode_go/web/src/components/pixel-office/officeScene.ts',
+    summary: '第一次修改场景文件',
+    changeType: 'modify',
+    diff: 'diff --git a/officeScene.ts b/officeScene.ts\n-old\n+new',
+    agentId: 'agent-a',
+  },
+  {
+    id: 'filesystem-compat',
+    kind: 'file',
+    path: '/Users/lucheng/Projects/nocode_go/internal/tools/filesystem_compat.go',
+    summary: '修改文件工具',
+    changeType: 'modify',
+    diff: 'diff --git a/filesystem_compat.go b/filesystem_compat.go\n-before\n+after',
+    agentId: 'agent-b',
+  },
+  {
+    id: 'latest-office-scene',
+    kind: 'file',
+    path: '/Users/lucheng/Projects/nocode_go/web/src/components/pixel-office/officeScene.ts',
+    summary: '第二次修改场景文件',
+    changeType: 'modify',
+    diff: 'diff --git a/officeScene.ts b/officeScene.ts\n-before\n+after',
+    agentId: 'agent-c',
+  },
+];
+
+const reviewFiles = teamReviewFileItems(reviewEvents);
+
+if (reviewFiles.length !== 2) {
+  throw new Error(`审查页应按文件路径去重展示被修改文件，实际数量 ${reviewFiles.length}`);
+}
+
+if (reviewFiles[0]?.path !== '/Users/lucheng/Projects/nocode_go/web/src/components/pixel-office/officeScene.ts') {
+  throw new Error('审查页应按最新修改时间优先展示文件');
+}
+
+if (reviewFiles[0]?.summary !== '第二次修改场景文件' || !reviewFiles[0]?.diff?.includes('+after')) {
+  throw new Error('审查页同一路径应保留最新一次修改摘要和 diff 对比');
 }

@@ -3,7 +3,7 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { composerDraftKey } from '../utils/composerDrafts';
-import { teamAgentAvatarSrc } from './TeamHome.helpers';
+import { teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
 export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
@@ -445,7 +445,8 @@ function fileChangeAgentLabel(agentId: string | undefined, agents: ConversationA
 
 function ChangesTab({ conversation, items }: { conversation: Conversation | null; items: TimelineItem[] }) {
   const agents = conversation?.participants || [];
-  const fileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
+  const allFileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
+  const fileItems = teamReviewFileItems(items);
   const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '')));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
@@ -511,8 +512,8 @@ function ChangesTab({ conversation, items }: { conversation: Conversation | null
             </article>
           );
         })}
-        {fileItems.length === 0 && <div className="team-empty-state">这个团队还没有文件修改记录。</div>}
-        {fileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的文件修改。</div>}
+        {allFileItems.length === 0 && <div className="team-empty-state">这个团队还没有可审查的文件修改。</div>}
+        {allFileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的审查文件。</div>}
       </div>
     </section>
   );
@@ -1039,7 +1040,7 @@ export function TeamHome({
       <nav className="team-tabs" aria-label="团队主页分类">
         <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('overview')}>概览</button>
         <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天<NoticeBadge count={conversationUnread} /></button>
-        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>文件修改</button>
+        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>审查</button>
         <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('terminal')}>终端</button>
         <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('files')}>项目文件</button>
       </nav>
