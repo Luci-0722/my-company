@@ -49,6 +49,16 @@ if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/characters/assis
   throw new Error('董事长助理整容预览应保留助理精致 standing 工卡照');
 }
 
+const maleAssistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', gender: 'male', appearance: 'assistant-06' });
+
+if (maleAssistantOptions.map((option) => option.value).join(',') !== appearanceGenderManifest.roles.executive_assistant.male.join(',')) {
+  throw new Error('男性董事长助理整容弹窗应只列出男性助理形象');
+}
+
+if (maleAssistantOptions[1]?.previewSrc !== '/assets/office-sprites/characters/assistant-06/standing/character-assistant-06-standing.png') {
+  throw new Error('男性董事长助理预览应使用对应角色自己的 standing 图');
+}
+
 const basicItems = employeeBasicInfoItems({
   id: '0007',
   agentType: '001',

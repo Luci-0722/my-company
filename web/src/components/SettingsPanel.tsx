@@ -3,6 +3,7 @@ import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetc
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
+import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
 import { desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
@@ -31,7 +32,7 @@ export const COMPANY_DECORATION_THEMES = [
   { id: 'nocturne', name: '暮色灰紫', detail: '灰紫只作为气质色，主体仍保持清爽可读。', swatches: ['#f8f7fa', '#75658d', '#2f2b38'] },
 ] as const;
 
-const CHAIRMAN_APPEARANCE_OPTIONS = ['chairman-01', 'chairman-02', 'chairman-03'] as const;
+const CHAIRMAN_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES;
 
 export type CompanyDecorationTheme = typeof COMPANY_DECORATION_THEMES[number]['id'];
 type DecorationDialogTarget = 'theme' | 'chairman' | 'project';

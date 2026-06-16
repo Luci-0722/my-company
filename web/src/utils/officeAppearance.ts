@@ -49,10 +49,10 @@ export function genderFromAppearance(appearance: string | undefined) {
 export function employeeAppearanceValuesForGender(role: string, agentType: string, gender: string | undefined) {
   const normalizedGender = gender === 'male' || gender === 'female' ? gender : '';
   if (role === 'executive_assistant' || agentType === 'executive_assistant') {
-    return normalizedGender === 'female' ? ASSISTANT_APPEARANCES : [];
+    return normalizedGender ? roleGenderAppearances('executive_assistant', normalizedGender) : ASSISTANT_APPEARANCES;
   }
   if (role === 'chairman' || agentType === 'chairman') {
-    return roleGenderAppearances('chairman', normalizedGender);
+    return normalizedGender ? roleGenderAppearances('chairman', normalizedGender) : CHAIRMAN_APPEARANCES;
   }
   if (normalizedGender) return roleGenderAppearances('employee', normalizedGender);
   return AGENT_APPEARANCES;

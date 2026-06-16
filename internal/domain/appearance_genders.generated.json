@@ -3,7 +3,10 @@
   "roles": {
     "chairman": {
       "female": [
-        "chairman-02"
+        "chairman-02",
+        "chairman-04",
+        "chairman-05",
+        "chairman-06"
       ],
       "male": [
         "chairman-01",
@@ -30,6 +33,11 @@
         "assistant-02",
         "assistant-03",
         "assistant-04"
+      ],
+      "male": [
+        "assistant-05",
+        "assistant-06",
+        "assistant-07"
       ]
     }
   }
