@@ -153,7 +153,7 @@
 
 .settings-body {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -162,27 +162,59 @@
 .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   border-right: 1px solid #e2e2dc;
-  padding: 12px 10px;
+  padding: 14px 12px;
   background: color-mix(in srgb, #fbfbf9 80%, #f0f0ea);
 }
 
 .settings-nav-item {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
+  gap: 12px;
+  min-height: 58px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: #62625b;
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0 10px;
+  padding: 7px 10px 7px 8px;
   text-align: left;
+}
+
+.settings-nav-artwork {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.settings-nav-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-nav-copy strong {
+  overflow: hidden;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-nav-copy em {
+  overflow: hidden;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-nav-item:hover {
@@ -1947,9 +1979,27 @@
 
   .settings-nav {
     flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid #e2e2dc;
     padding: 8px 10px;
+  }
+
+  .settings-nav-item {
+    grid-template-columns: 32px max-content;
+    flex: 0 0 auto;
+    min-height: 46px;
+    padding: 6px 10px 6px 8px;
+  }
+
+  .settings-nav-artwork {
+    width: 30px;
+    height: 30px;
+  }
+
+  .settings-nav-copy em {
+    display: none;
   }
 
   .provider-settings-layout {
