@@ -22,11 +22,11 @@ const DEFAULT_EMBEDDING_PROVIDER = 'dashscope';
 const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v4';
 export const COMPANY_DECORATION_THEMES = [
-  { id: 'classic', name: '经典红白', detail: '像素 RPG 菜单感，清爽米白底和红色强调。', swatches: ['#f7f1df', '#c9483b', '#2f3a4c'] },
-  { id: 'forest', name: '森林绿', detail: '草系小镇风格，低饱和绿和暖纸面。', swatches: ['#f4efd8', '#5e8f4d', '#31452f'] },
-  { id: 'seaside', name: '海滨蓝', detail: '水系港口风格，柔和蓝绿和浅沙色。', swatches: ['#eff3df', '#4f91a2', '#2f4c64'] },
-  { id: 'sunset', name: '黄昏金', detail: '道馆大厅风格，暖橙金但不过曝。', swatches: ['#f5ead0', '#c07a33', '#5a3b2a'] },
-  { id: 'nocturne', name: '夜色紫', detail: '夜间城市风格，深紫外框和浅薰衣草面板。', swatches: ['#eee7f6', '#6f5a99', '#312743'] },
+  { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
+  { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
+  { id: 'seaside', name: '雾海蓝', detail: '浅灰蓝基底和克制蓝绿强调，不抢内容。', swatches: ['#f6f8f8', '#3f7f8c', '#273846'] },
+  { id: 'sunset', name: '暖木棕', detail: '温和木色和深棕文字，比橙色主题更稳。', swatches: ['#faf7f1', '#a8683f', '#3d3128'] },
+  { id: 'nocturne', name: '暮色灰紫', detail: '灰紫只作为气质色，主体仍保持清爽可读。', swatches: ['#f8f7fa', '#75658d', '#2f2b38'] },
 ] as const;
 
 export type CompanyDecorationTheme = typeof COMPANY_DECORATION_THEMES[number]['id'];
@@ -1881,7 +1881,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="company-decoration-section" aria-label="公司装修">
                     <div>
                       <span className="appearance-label">公司装修</span>
-                      <p className="appearance-hint">选择办公室 UI 的像素游戏风格配色，保存后办公室立即切换。</p>
+                      <p className="appearance-hint">选择办公室 UI 的整体配色，保存后办公室立即切换。</p>
                     </div>
                     <div className="company-decoration-grid">
                       {COMPANY_DECORATION_THEMES.map((theme) => {

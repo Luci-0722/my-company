@@ -9,81 +9,92 @@
 }
 
 .settings-page[data-decoration-theme] {
-  --company-theme-ink: #2f3a4c;
-  --company-theme-wall: #d9bd96;
-  --company-theme-floor: #e4c8a0;
-  --company-theme-panel: #f7f1df;
-  --company-theme-panel-soft: #fff8e8;
-  --company-theme-panel-warm: #ead8b3;
-  --company-theme-accent: #c9483b;
-  --company-theme-accent-dark: #8f312f;
-  --company-theme-highlight: #f4c96a;
-  --company-theme-muted: #6d6557;
-  --company-theme-shadow: rgb(47 58 76 / 30%);
+  --company-theme-ink: #262b33;
+  --company-theme-canvas: #f3f1eb;
+  --company-theme-wall: #ece7dc;
+  --company-theme-floor: #e4ddcf;
+  --company-theme-panel: #fbfaf6;
+  --company-theme-panel-soft: #ffffff;
+  --company-theme-panel-warm: #f4efe5;
+  --company-theme-line: #d9d1c2;
+  --company-theme-line-strong: #b9a994;
+  --company-theme-accent: #b94a3f;
+  --company-theme-accent-dark: #8f352f;
+  --company-theme-highlight: #f0d7a6;
+  --company-theme-muted: #706a61;
+  --company-theme-shadow: rgb(35 31 24 / 10%);
   background:
-    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 17%) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 10%) 0 1px, transparent 1.8px),
-    linear-gradient(rgb(105 82 58 / 12%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 82 58 / 10%) 1px, transparent 1px),
-    var(--company-theme-floor);
-  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+    linear-gradient(180deg, rgb(255 255 255 / 58%), transparent 260px),
+    var(--company-theme-canvas);
   color: var(--company-theme-ink);
 }
 
 .settings-page[data-decoration-theme='forest'] {
-  --company-theme-ink: #31452f;
-  --company-theme-wall: #c9bf8b;
-  --company-theme-floor: #dcd4a8;
-  --company-theme-panel: #f4efd8;
-  --company-theme-panel-soft: #fbf8e8;
-  --company-theme-panel-warm: #dbe1b4;
-  --company-theme-accent: #5e8f4d;
-  --company-theme-accent-dark: #3f6337;
-  --company-theme-highlight: #c9d978;
-  --company-theme-muted: #596248;
-  --company-theme-shadow: rgb(49 69 47 / 30%);
+  --company-theme-ink: #27382d;
+  --company-theme-canvas: #eef2e9;
+  --company-theme-wall: #e5ecdf;
+  --company-theme-floor: #dce5d6;
+  --company-theme-panel: #f7f8f2;
+  --company-theme-panel-soft: #ffffff;
+  --company-theme-panel-warm: #edf3e7;
+  --company-theme-line: #cdd8c5;
+  --company-theme-line-strong: #9eb094;
+  --company-theme-accent: #4f7a5b;
+  --company-theme-accent-dark: #35573e;
+  --company-theme-highlight: #d8e5c6;
+  --company-theme-muted: #5f6b5f;
+  --company-theme-shadow: rgb(39 56 45 / 10%);
 }
 
 .settings-page[data-decoration-theme='seaside'] {
-  --company-theme-ink: #2f4c64;
-  --company-theme-wall: #b8c9ad;
-  --company-theme-floor: #d8d3ad;
-  --company-theme-panel: #eff3df;
-  --company-theme-panel-soft: #fbf7e7;
-  --company-theme-panel-warm: #d3dfc1;
-  --company-theme-accent: #4f91a2;
-  --company-theme-accent-dark: #326a78;
-  --company-theme-highlight: #d8c978;
-  --company-theme-muted: #587066;
-  --company-theme-shadow: rgb(47 76 100 / 30%);
+  --company-theme-ink: #273846;
+  --company-theme-canvas: #edf2f2;
+  --company-theme-wall: #e3ecec;
+  --company-theme-floor: #d8e3e5;
+  --company-theme-panel: #f6f8f8;
+  --company-theme-panel-soft: #ffffff;
+  --company-theme-panel-warm: #ecf3f3;
+  --company-theme-line: #c7d5d8;
+  --company-theme-line-strong: #97acb2;
+  --company-theme-accent: #3f7f8c;
+  --company-theme-accent-dark: #2f5f69;
+  --company-theme-highlight: #d2e7e8;
+  --company-theme-muted: #5d6d72;
+  --company-theme-shadow: rgb(39 56 70 / 10%);
 }
 
 .settings-page[data-decoration-theme='sunset'] {
-  --company-theme-ink: #5a3b2a;
-  --company-theme-wall: #d3ad72;
-  --company-theme-floor: #e8c795;
-  --company-theme-panel: #f5ead0;
-  --company-theme-panel-soft: #fff3d8;
-  --company-theme-panel-warm: #e4c07d;
-  --company-theme-accent: #c07a33;
-  --company-theme-accent-dark: #8a4f23;
-  --company-theme-highlight: #f1bd4a;
-  --company-theme-muted: #73573e;
-  --company-theme-shadow: rgb(90 59 42 / 30%);
+  --company-theme-ink: #3d3128;
+  --company-theme-canvas: #f3eee5;
+  --company-theme-wall: #eee4d6;
+  --company-theme-floor: #e5d7c5;
+  --company-theme-panel: #faf7f1;
+  --company-theme-panel-soft: #ffffff;
+  --company-theme-panel-warm: #f3eadc;
+  --company-theme-line: #d8c7b2;
+  --company-theme-line-strong: #b99e81;
+  --company-theme-accent: #a8683f;
+  --company-theme-accent-dark: #7f4b2d;
+  --company-theme-highlight: #ead5bd;
+  --company-theme-muted: #6f6258;
+  --company-theme-shadow: rgb(61 49 40 / 10%);
 }
 
 .settings-page[data-decoration-theme='nocturne'] {
-  --company-theme-ink: #312743;
-  --company-theme-wall: #b2a2bb;
-  --company-theme-floor: #c9b7cf;
-  --company-theme-panel: #eee7f6;
-  --company-theme-panel-soft: #f8f3ff;
-  --company-theme-panel-warm: #d8c9e6;
-  --company-theme-accent: #6f5a99;
-  --company-theme-accent-dark: #4a3a6a;
-  --company-theme-highlight: #c4a4e8;
-  --company-theme-muted: #675d78;
-  --company-theme-shadow: rgb(49 39 67 / 30%);
+  --company-theme-ink: #2f2b38;
+  --company-theme-canvas: #f0eef4;
+  --company-theme-wall: #e8e4ef;
+  --company-theme-floor: #ddd7e8;
+  --company-theme-panel: #f8f7fa;
+  --company-theme-panel-soft: #ffffff;
+  --company-theme-panel-warm: #f0edf6;
+  --company-theme-line: #d3cddd;
+  --company-theme-line-strong: #a89db7;
+  --company-theme-accent: #75658d;
+  --company-theme-accent-dark: #574a6b;
+  --company-theme-highlight: #ded6e9;
+  --company-theme-muted: #696373;
+  --company-theme-shadow: rgb(47 43 56 / 10%);
 }
 
 .settings-page .settings-panel {
@@ -235,21 +246,16 @@
 }
 
 .settings-page[data-decoration-theme] .settings-header {
-  border-color: var(--company-theme-ink);
+  border-color: var(--company-theme-line);
   background:
-    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 17%) 0 1px, transparent 2px),
-    linear-gradient(180deg, color-mix(in srgb, var(--company-theme-wall) 88%, white), var(--company-theme-wall));
-  background-size: 34px 34px, auto;
+    linear-gradient(180deg, rgb(255 255 255 / 68%), transparent),
+    var(--company-theme-wall);
 }
 
 .settings-page[data-decoration-theme] .settings-content {
   background:
-    radial-gradient(circle at 12px 16px, rgb(255 255 255 / 16%) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 10%) 0 1px, transparent 1.8px),
-    linear-gradient(rgb(105 82 58 / 12%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 82 58 / 10%) 1px, transparent 1px),
-    var(--company-theme-floor);
-  background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
+    linear-gradient(180deg, rgb(255 255 255 / 36%), transparent 220px),
+    var(--company-theme-canvas);
 }
 
 .settings-page[data-decoration-theme] .settings-header h2,
@@ -290,10 +296,10 @@
 .settings-page[data-decoration-theme] .mcp-list-row button,
 .settings-page[data-decoration-theme] .mcp-env-row button,
 .settings-page[data-decoration-theme] .mcp-segmented button {
-  border-color: var(--company-theme-ink);
+  border-color: var(--company-theme-line);
   background: var(--company-theme-panel);
   color: var(--company-theme-ink);
-  box-shadow: 2px 2px 0 var(--company-theme-shadow);
+  box-shadow: 0 1px 2px var(--company-theme-shadow);
 }
 
 .settings-page[data-decoration-theme] .back-to-app-button:hover,
@@ -311,16 +317,15 @@
 .settings-page[data-decoration-theme] .mcp-list-row button:hover,
 .settings-page[data-decoration-theme] .mcp-env-row button:hover,
 .settings-page[data-decoration-theme] .mcp-segmented button.active {
-  background: color-mix(in srgb, var(--company-theme-highlight) 24%, var(--company-theme-panel-soft));
+  background: color-mix(in srgb, var(--company-theme-highlight) 52%, var(--company-theme-panel-soft));
   color: var(--company-theme-ink);
 }
 
 .settings-page[data-decoration-theme] .settings-nav {
-  border-right-color: var(--company-theme-ink);
+  border-right-color: var(--company-theme-line);
   background:
-    radial-gradient(circle at 15px 14px, rgb(255 255 255 / 17%) 0 1px, transparent 2px),
-    linear-gradient(180deg, color-mix(in srgb, var(--company-theme-wall) 92%, white), var(--company-theme-wall));
-  background-size: 34px 34px, auto;
+    linear-gradient(180deg, rgb(255 255 255 / 54%), transparent),
+    var(--company-theme-wall);
 }
 
 .settings-page[data-decoration-theme] .settings-nav-item {
@@ -329,10 +334,10 @@
 
 .settings-page[data-decoration-theme] .settings-nav-item:hover,
 .settings-page[data-decoration-theme] .settings-nav-item.active {
-  border-color: var(--company-theme-ink);
-  background: color-mix(in srgb, var(--company-theme-highlight) 22%, var(--company-theme-panel-soft));
+  border-color: var(--company-theme-line);
+  background: var(--company-theme-panel-soft);
   color: var(--company-theme-ink);
-  box-shadow: 3px 3px 0 var(--company-theme-shadow);
+  box-shadow: 0 1px 3px var(--company-theme-shadow);
 }
 
 .settings-page[data-decoration-theme] .nav-icon {
@@ -352,7 +357,7 @@
   border-color: var(--company-theme-ink);
   background: var(--company-theme-panel-soft);
   color: var(--company-theme-ink);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 34%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%);
 }
 
 .settings-page[data-decoration-theme] .field input:focus,
@@ -361,7 +366,7 @@
 .settings-page[data-decoration-theme] .model-combobox input:focus,
 .settings-page[data-decoration-theme] .installed-skills-controls select:focus {
   border-color: var(--company-theme-ink);
-  outline: 3px solid var(--company-theme-accent);
+  outline: 2px solid color-mix(in srgb, var(--company-theme-accent) 42%, transparent);
   outline-offset: 1px;
 }
 
@@ -383,11 +388,11 @@
 .settings-page[data-decoration-theme] .skill-market-row {
   border-color: var(--company-theme-ink);
   background:
-    linear-gradient(rgb(105 82 58 / 7%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 82 58 / 6%) 1px, transparent 1px),
-    linear-gradient(180deg, var(--company-theme-panel-soft), var(--company-theme-panel-warm));
-  background-size: 34px 34px, 34px 34px, auto;
-  box-shadow: 6px 6px 0 var(--company-theme-shadow), inset 0 0 0 1px rgb(255 255 255 / 38%);
+    linear-gradient(180deg, var(--company-theme-panel-soft), var(--company-theme-panel));
+  border-color: var(--company-theme-line);
+  border-width: 1px;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px var(--company-theme-shadow);
   color: var(--company-theme-ink);
 }
 
@@ -395,13 +400,13 @@
 .settings-page[data-decoration-theme] .provider-item.active,
 .settings-page[data-decoration-theme] .add-provider-button:hover,
 .settings-page[data-decoration-theme] .provider-model-chip:hover {
-  background: color-mix(in srgb, var(--company-theme-highlight) 24%, var(--company-theme-panel-soft));
+  background: color-mix(in srgb, var(--company-theme-highlight) 50%, var(--company-theme-panel-soft));
 }
 
 .settings-page[data-decoration-theme] .skill-market-tabs {
-  border-color: var(--company-theme-ink);
-  background: color-mix(in srgb, var(--company-theme-panel-warm) 68%, var(--company-theme-panel-soft));
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 28%);
+  border-color: var(--company-theme-line);
+  background: var(--company-theme-panel);
+  box-shadow: none;
 }
 
 .settings-page[data-decoration-theme] .skill-market-tabs button {
@@ -409,8 +414,8 @@
 }
 
 .settings-page[data-decoration-theme] .skill-market-tabs button.active {
-  background: var(--company-theme-ink);
-  color: var(--company-theme-panel-soft);
+  background: color-mix(in srgb, var(--company-theme-accent) 16%, var(--company-theme-panel-soft));
+  color: var(--company-theme-ink);
 }
 
 .settings-page[data-decoration-theme] .skill-market-tabs button:focus-visible {
@@ -440,8 +445,8 @@
   display: grid;
   gap: 7px;
   min-height: 128px;
-  border: 3px solid var(--company-theme-ink, var(--pixel-ink, #1f252d));
-  border-radius: 4px;
+  border: 1px solid var(--company-theme-line, var(--border, #e2e2dc));
+  border-radius: 8px;
   background: var(--company-theme-panel, var(--pixel-paper, #f6ecd8));
   color: var(--company-theme-ink, var(--text, #1f252d));
   cursor: pointer;
@@ -452,15 +457,15 @@
 
 .company-decoration-option:hover,
 .company-decoration-option:focus-visible {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--company-theme-shadow, var(--pixel-shadow, rgb(74 50 30 / 34%)));
+  border-color: var(--company-theme-line-strong, var(--pixel-ink, #1f252d));
+  box-shadow: 0 2px 8px var(--company-theme-shadow, rgb(74 50 30 / 14%));
+  outline: 0;
 }
 
 .company-decoration-option.active {
-  background: color-mix(in srgb, var(--company-theme-highlight, #d99a2b) 24%, var(--company-theme-panel-soft, #fff4d6));
-  box-shadow: 4px 4px 0 var(--company-theme-shadow, var(--pixel-shadow, rgb(74 50 30 / 34%)));
-  outline: 3px solid var(--company-theme-accent, var(--pixel-gold, #d99a2b));
-  outline-offset: 1px;
+  border-color: var(--company-theme-accent, var(--pixel-gold, #d99a2b));
+  background: color-mix(in srgb, var(--company-theme-highlight, #d99a2b) 38%, var(--company-theme-panel-soft, #fff4d6));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--company-theme-accent, #d99a2b) 24%, transparent);
 }
 
 .company-decoration-swatches {
@@ -470,9 +475,10 @@
 
 .company-decoration-swatches i {
   display: block;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--company-theme-ink, var(--pixel-ink, #1f252d));
+  width: 28px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 24%, transparent);
+  border-radius: 4px;
 }
 
 .company-decoration-option strong {
@@ -497,10 +503,10 @@
 }
 
 .settings-page[data-decoration-theme] .font-preview {
-  border-color: var(--company-theme-ink);
+  border-color: var(--company-theme-line);
   background: var(--company-theme-panel-soft);
   color: var(--company-theme-ink);
-  box-shadow: 4px 4px 0 var(--company-theme-shadow);
+  box-shadow: none;
 }
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row {
@@ -513,8 +519,10 @@
 .settings-page[data-decoration-theme] .settings-save-exit-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
   border: 3px solid var(--company-theme-ink);
-  border-radius: 4px;
-  box-shadow: 4px 4px 0 var(--company-theme-shadow);
+  border-width: 1px;
+  border-color: var(--company-theme-line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 4px var(--company-theme-shadow);
   font-weight: 900;
 }
 
@@ -527,8 +535,8 @@
 .settings-page[data-decoration-theme] .company-appearance-save-button,
 .settings-page[data-decoration-theme] .settings-save-exit-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--company-theme-accent) 78%, white), var(--company-theme-accent));
-  color: var(--company-theme-panel-soft);
+  background: var(--company-theme-accent);
+  color: #ffffff;
 }
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button:hover,
@@ -542,7 +550,7 @@
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:hover,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:focus-visible {
   background: linear-gradient(180deg, color-mix(in srgb, var(--company-theme-accent-dark) 72%, white), var(--company-theme-accent-dark));
-  color: var(--company-theme-panel-soft);
+  color: #ffffff;
 }
 
 .settings-page[data-decoration-theme] .company-appearance-save-button:disabled,
@@ -555,13 +563,12 @@
 
 .settings-page[data-decoration-theme] .settings-confirm-dialog,
 .settings-page[data-decoration-theme] .settings-notice-dialog {
-  border-color: var(--company-theme-ink);
+  border-color: var(--company-theme-line-strong);
+  border-width: 1px;
+  border-radius: 8px;
   background:
-    linear-gradient(rgb(105 82 58 / 7%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 82 58 / 6%) 1px, transparent 1px),
-    linear-gradient(180deg, var(--company-theme-panel-soft), var(--company-theme-panel-warm));
-  background-size: 34px 34px, 34px 34px, auto;
-  box-shadow: 8px 8px 0 var(--company-theme-shadow);
+    linear-gradient(180deg, var(--company-theme-panel-soft), var(--company-theme-panel));
+  box-shadow: 0 8px 24px rgb(24 24 27 / 14%);
 }
 
 .settings-page[data-decoration-theme] .settings-confirm-dialog .prompt-editor-header,
@@ -570,9 +577,8 @@
 .settings-page[data-decoration-theme] .settings-notice-dialog .prompt-editor-actions {
   border-color: var(--company-theme-ink);
   background:
-    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 17%) 0 1px, transparent 2px),
-    linear-gradient(180deg, color-mix(in srgb, var(--company-theme-wall) 88%, white), var(--company-theme-wall));
-  background-size: 34px 34px, auto;
+    linear-gradient(180deg, rgb(255 255 255 / 64%), transparent),
+    var(--company-theme-wall);
 }
 
 .settings-page[data-decoration-theme] .settings-confirm-body {
