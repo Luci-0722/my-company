@@ -4483,3 +4483,142 @@
 .employee-management-page[data-decoration-theme] .employee-appearance-delete:focus-visible {
   background: color-mix(in srgb, var(--team-ui-accent) 28%, var(--team-ui-panel-soft));
 }
+
+.employee-management-page[data-decoration-theme] .employee-memory-meta,
+.employee-management-page[data-decoration-theme] .employee-memory-panel > .team-empty-state,
+.employee-management-page[data-decoration-theme] .employee-memory-file-list,
+.employee-management-page[data-decoration-theme] .employee-memory-file-view,
+.employee-management-page[data-decoration-theme] .employee-memory-timeline,
+.employee-management-page[data-decoration-theme] .employee-memory-history-card,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-canvas,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-side,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node-list button {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-soft);
+  color: var(--team-ui-text);
+  box-shadow: 0 2px 6px var(--team-ui-shadow);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-file-list {
+  background: var(--team-ui-frame);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-file-view header,
+.employee-management-page[data-decoration-theme] .employee-memory-timeline > header {
+  border-bottom-color: var(--team-ui-border);
+  background: var(--team-ui-panel-2);
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-meta strong,
+.employee-management-page[data-decoration-theme] .employee-memory-file-list button,
+.employee-management-page[data-decoration-theme] .employee-memory-file-list strong,
+.employee-management-page[data-decoration-theme] .employee-memory-file-view header strong,
+.employee-management-page[data-decoration-theme] .employee-memory-timeline > header strong,
+.employee-management-page[data-decoration-theme] .employee-memory-history-card header strong,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-summary strong,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node-list button,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node-list strong {
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-meta span,
+.employee-management-page[data-decoration-theme] .employee-memory-file-list span,
+.employee-management-page[data-decoration-theme] .employee-memory-file-view header span,
+.employee-management-page[data-decoration-theme] .employee-memory-timeline > header span,
+.employee-management-page[data-decoration-theme] .employee-memory-history-card header span,
+.employee-management-page[data-decoration-theme] .employee-memory-history-run,
+.employee-management-page[data-decoration-theme] .employee-memory-raw-evidence header span,
+.employee-management-page[data-decoration-theme] .employee-memory-raw-evidence p,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-summary span,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node-list span {
+  color: var(--team-ui-muted);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-file-list button:hover,
+.employee-management-page[data-decoration-theme] .employee-memory-file-list button.active,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node-list button:hover:not(:disabled) {
+  border-color: var(--team-ui-accent-dark);
+  background: color-mix(in srgb, var(--team-ui-highlight) 58%, var(--team-ui-panel-soft));
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-file-view pre,
+.employee-management-page[data-decoration-theme] .employee-memory-raw-evidence pre {
+  background: var(--team-ui-panel-soft);
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-history-entry::before,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-summary {
+  border-color: var(--team-ui-line);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-history-entry::before {
+  background: var(--team-ui-line);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-history-marker {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-accent);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-history-card header span,
+.employee-management-page[data-decoration-theme] .employee-memory-chip-row button,
+.employee-management-page[data-decoration-theme] .employee-memory-raw-row button,
+.employee-management-page[data-decoration-theme] .employee-memory-raw-row code,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-categories span {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-2);
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-history-card li {
+  color: var(--team-ui-text);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-raw-evidence {
+  border-left-color: var(--team-ui-accent);
+  background: color-mix(in srgb, var(--team-ui-highlight) 38%, var(--team-ui-panel-soft));
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-raw-evidence.error {
+  border-left-color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+  background: color-mix(in srgb, var(--team-ui-accent) 10%, var(--team-ui-panel-soft));
+  color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-canvas svg {
+  background:
+    linear-gradient(color-mix(in srgb, var(--team-ui-line) 35%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--team-ui-line) 35%, transparent) 1px, transparent 1px),
+    var(--team-ui-panel-soft);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-edges line {
+  stroke: color-mix(in srgb, var(--team-ui-border) 78%, var(--team-ui-text));
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-edges line.raw {
+  stroke: var(--team-ui-accent);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node text {
+  fill: var(--team-ui-text);
+  stroke: var(--team-ui-panel-soft);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node circle {
+  fill: var(--team-ui-panel-2);
+  stroke: var(--team-ui-border);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-current circle,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-index circle {
+  fill: var(--team-ui-highlight);
+}
+
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-topic circle,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-fact circle,
+.employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-skill circle {
+  fill: color-mix(in srgb, var(--team-ui-accent) 48%, var(--team-ui-panel-soft));
+}
