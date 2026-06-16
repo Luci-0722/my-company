@@ -122,6 +122,20 @@
 }
 
 .team-workspace[data-decoration-theme] {
+  --team-ui-text: var(--team-theme-ink);
+  --team-ui-muted: var(--team-theme-muted);
+  --team-ui-canvas: var(--team-theme-canvas);
+  --team-ui-frame: var(--team-theme-wall);
+  --team-ui-frame-2: var(--team-theme-floor);
+  --team-ui-panel: var(--team-theme-panel);
+  --team-ui-panel-2: var(--team-theme-panel-warm);
+  --team-ui-panel-soft: var(--team-theme-panel-soft);
+  --team-ui-line: var(--team-theme-line);
+  --team-ui-border: var(--team-theme-line-strong);
+  --team-ui-accent: var(--team-theme-accent);
+  --team-ui-accent-dark: var(--team-theme-accent-dark);
+  --team-ui-highlight: var(--team-theme-highlight);
+  --team-ui-shadow: var(--team-theme-shadow);
   background:
     linear-gradient(180deg, rgb(255 255 255 / 54%), transparent 260px),
     linear-gradient(rgb(39 56 45 / 4%) 1px, transparent 1px),
@@ -132,6 +146,20 @@
 }
 
 .employee-management-page[data-decoration-theme] {
+  --team-ui-text: var(--team-theme-ink);
+  --team-ui-muted: var(--team-theme-muted);
+  --team-ui-canvas: var(--team-theme-canvas);
+  --team-ui-frame: var(--team-theme-wall);
+  --team-ui-frame-2: var(--team-theme-floor);
+  --team-ui-panel: var(--team-theme-panel);
+  --team-ui-panel-2: var(--team-theme-panel-warm);
+  --team-ui-panel-soft: var(--team-theme-panel-soft);
+  --team-ui-line: var(--team-theme-line);
+  --team-ui-border: var(--team-theme-line-strong);
+  --team-ui-accent: var(--team-theme-accent);
+  --team-ui-accent-dark: var(--team-theme-accent-dark);
+  --team-ui-highlight: var(--team-theme-highlight);
+  --team-ui-shadow: var(--team-theme-shadow);
   --office-ui-border: var(--team-theme-line-strong);
   --office-ui-shadow: color-mix(in srgb, var(--team-theme-ink) 20%, transparent);
   --office-ui-frame: var(--team-theme-wall);
@@ -4033,4 +4061,143 @@
 
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-terminal-input input:focus {
   border-color: color-mix(in srgb, var(--team-theme-accent) 54%, var(--team-theme-panel-soft));
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-panel-header,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-filters,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-header,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-preview-header {
+  border-color: var(--team-ui-border);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--team-ui-panel-soft) 44%, var(--team-ui-panel-2)), var(--team-ui-panel-2));
+  color: var(--team-ui-text);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-panel-header strong,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-header,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-detail-tabs button,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-main strong,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-dialog,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-dialog input,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .project-heading,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-row.active,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-empty-state {
+  color: var(--team-ui-text);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-metric span,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-git-list dt,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-name span,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-token,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent em,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-main span,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-agent,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-dialog span,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-delete-dialog p,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-error-dialog p,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation time,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-team {
+  color: var(--team-ui-muted);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-metric,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-row,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-row,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent.active,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-group.active,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-detail-tabs button,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-row:hover,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-row.active {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-soft);
+  box-shadow: 0 2px 6px var(--team-ui-shadow);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-main,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-detail-panel,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-preview,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-list {
+  background: var(--team-ui-panel);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agents {
+  border-right-color: var(--team-ui-border);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--team-ui-line) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(0deg, color-mix(in srgb, var(--team-ui-line) 16%, transparent) 1px, transparent 1px),
+    var(--team-ui-frame);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-main,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-git-list dd,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-metric strong,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-name strong,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-task {
+  color: var(--team-ui-text);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent:hover,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-agent:focus-visible,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .project-heading:hover,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .project-heading.expanded,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .conversation-row:hover {
+  background: var(--team-ui-highlight);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-chat-detail-tabs button.active,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-filters button.active,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-state,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-kind {
+  border-color: var(--team-ui-accent-dark);
+  background: var(--team-ui-accent);
+  color: var(--team-ui-panel-soft);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-state.running,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-kind.add {
+  border-color: var(--team-ui-accent-dark);
+  background: var(--team-ui-accent);
+  color: var(--team-ui-panel-soft);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-state.thinking,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-kind.edit {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-highlight);
+  color: var(--team-ui-text);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-agent-state.idle {
+  border-color: var(--team-ui-line);
+  background: var(--team-ui-panel-2);
+  color: var(--team-ui-muted);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-kind.delete {
+  border-color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+  background: color-mix(in srgb, var(--team-ui-accent) 42%, #b83b2c);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-change-diff {
+  border-color: var(--team-ui-border);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-floating-compact,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-floating-panel-error {
+  border-color: var(--team-ui-border);
+  background: var(--team-ui-panel-soft);
+  box-shadow: 0 4px 10px var(--team-ui-shadow);
+  color: var(--team-ui-text);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-floating-panel-error {
+  border-color: color-mix(in srgb, var(--team-ui-accent-dark) 72%, #8f2e20);
+  color: color-mix(in srgb, var(--team-ui-accent-dark) 70%, #8f2e20);
+}
+
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-floating-compact span {
+  border-color: var(--team-ui-line);
+  border-top-color: var(--team-ui-accent);
 }
