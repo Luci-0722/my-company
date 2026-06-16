@@ -5,7 +5,7 @@ import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
-import { desktopPetLaunchButtonLabel } from './settings/desktopPet';
+import { desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -2129,7 +2129,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
                   </section>
                   <section className="appearance-settings appearance-row desktop-pet-launch-row" aria-label="秘书桌宠">
-                    <div>
+                    <div className="desktop-pet-preview-summary">
+                      <span className="desktop-pet-preview-frame" aria-hidden="true">
+                        <img src={desktopPetPreviewImage} alt="" />
+                      </span>
                       <span className="appearance-label">秘书桌宠</span>
                     </div>
                     <button className="secondary-button desktop-pet-launch-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>

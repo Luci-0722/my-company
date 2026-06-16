@@ -274,6 +274,31 @@
   gap: 12px;
 }
 
+.desktop-pet-preview-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.desktop-pet-preview-frame {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border, #deded8);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 82%, var(--canvas, #f6f6f3));
+}
+
+.desktop-pet-preview-frame img {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
 .desktop-pet-launch-button {
   min-width: 132px;
   white-space: nowrap;
