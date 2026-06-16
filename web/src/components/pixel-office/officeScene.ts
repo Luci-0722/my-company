@@ -40,6 +40,10 @@ export type AgentOfficeDatum = {
   mood: string;
 };
 
+type OfficeSpeechBubbleOptions = {
+  speechFreshAfter?: string;
+};
+
 export type IdleAction = 'self-talk' | 'sip-coffee' | 'stretch' | 'look-around' | 'check-notes' | 'keyboard-tap' | 'use-amenity';
 
 export type OfficeAmenityKind = 'water-cooler' | 'coffee-machine' | 'printer';
@@ -362,6 +366,7 @@ export const IDLE_ACTION_MAX_DELAY = 18000;
 export const IDLE_ACTION_DURATION = 3200;
 export const BUBBLE_MIN_DISPLAY_MS = 3800;
 export const BUBBLE_MAX_DISPLAY_MS = 12000;
+export const OFFICE_SPEECH_BUBBLE_MAX_AGE_MS = 60_000;
 export const OFFICE_BUBBLE_CACHE_LIMIT = 360;
 export const EDUCATE_PRESS_WINDOW_MS = 1400;
 export const EDUCATE_PRESS_LIMIT = 3;
@@ -638,7 +643,16 @@ export function latestAgentSpeech(items: TimelineItem[], agentId: string) {
   return latestAgentSpeechEvent(items, agentId).text;
 }
 
-export function latestAgentSpeechEvent(items: TimelineItem[], agentId: string) {
+function timelineItemIsFreshEnough(item: TimelineItem, freshAfter?: string) {
+  if (!freshAfter) return true;
+  if (!('createdAt' in item) || !item.createdAt) return false;
+  const itemTime = Date.parse(item.createdAt);
+  const freshAfterTime = Date.parse(freshAfter);
+  if (Number.isNaN(itemTime) || Number.isNaN(freshAfterTime)) return false;
+  return itemTime >= freshAfterTime;
+}
+
+export function latestAgentSpeechEvent(items: TimelineItem[], agentId: string, freshAfter?: string) {
   const userKeys = recentUserMessageKeys(items, agentId);
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
@@ -646,6 +660,7 @@ export function latestAgentSpeechEvent(items: TimelineItem[], agentId: string) {
     && item.agentId === agentId
     && Boolean(item.content?.trim())
     && !item.showingThinking
+    && timelineItemIsFreshEnough(item, freshAfter)
     && !userKeys.has(bubbleTextKey(item.content))
   ));
   if (!latest || latest.kind !== 'message') return { text: '', key: '' };
@@ -666,11 +681,12 @@ export function latestUserSpeech(items: TimelineItem[]) {
   return compactText(latest.content || '', 132);
 }
 
-export function latestUserSpeechEvent(items: TimelineItem[]) {
+export function latestUserSpeechEvent(items: TimelineItem[], freshAfter?: string) {
   const latest = [...items].reverse().find((item) => (
     item.kind === 'message'
     && item.role === 'user'
     && Boolean(item.content?.trim())
+    && timelineItemIsFreshEnough(item, freshAfter)
   ));
   if (!latest || latest.kind !== 'message') return { text: '', key: '' };
   const text = compactText(latest.content || '', 132);
@@ -1020,6 +1036,7 @@ export function buildAgentData(
   officeSelectedAgentId: string,
   contextUsage: ContextUsage | null,
   agentContextUsage: Record<string, ContextUsage>,
+  options: OfficeSpeechBubbleOptions = {},
 ): AgentOfficeDatum[] {
   const fallbackConversationTokenText = contextUsage
     ? `${contextUsage.input + contextUsage.output} tokens，剩余 ${Math.round(contextUsage.tokensLeftPercent)}%`
@@ -1062,7 +1079,7 @@ export function buildAgentData(
           ? ['设计中', '分析中', '讨论中', '查资料'][index % 4]
           : idleMood;
     const latestThought = isUserAgent ? { text: '', key: '' } : latestAgentThought(agentSourceItems, agent.id);
-    const latestSpeech = isUserAgent ? latestUserSpeechEvent(agentSourceItems) : latestAgentSpeechEvent(agentSourceItems, agent.id);
+    const latestSpeech = isUserAgent ? latestUserSpeechEvent(agentSourceItems, options.speechFreshAfter) : latestAgentSpeechEvent(agentSourceItems, agent.id, options.speechFreshAfter);
     return {
       agent,
       officeKind: datumOfficeKind,

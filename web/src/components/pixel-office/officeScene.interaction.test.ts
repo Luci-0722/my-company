@@ -110,6 +110,20 @@ if (firstAgentSpeechEvent.text !== '重复正文' || firstAgentSpeechEvent.key =
   throw new Error('员工气泡应使用 assistant message 正文和消息 key，而不是 thinking key');
 }
 
+const oldSpeechEvent = latestAgentSpeechEvent([
+  { id: 'assistant-old', kind: 'message', role: 'assistant', content: '一分钟前的旧回复', agentId: 'agent-a', createdAt: '2026-06-16T10:00:00.000Z' },
+], 'agent-a', '2026-06-16T10:01:00.000Z');
+if (oldSpeechEvent.text !== '') {
+  throw new Error('一分钟以前的旧 speech 不应显示办公室气泡');
+}
+
+const freshSpeechEvent = latestAgentSpeechEvent([
+  { id: 'assistant-new', kind: 'message', role: 'assistant', content: '一分钟内的新回复', agentId: 'agent-a', createdAt: '2026-06-16T10:00:30.000Z' },
+], 'agent-a', '2026-06-16T10:00:00.000Z');
+if (freshSpeechEvent.text !== '一分钟内的新回复') {
+  throw new Error('一分钟内的新 speech 仍应显示办公室气泡');
+}
+
 const userOnlyItems: TimelineItem[] = [
   { id: 'user-targeted', kind: 'message', role: 'user', content: '帮我看看日报，然后列出风险点', agentId: 'agent-a' },
 ];

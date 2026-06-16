@@ -245,6 +245,7 @@ function messageToItem(message: Message): TimelineItem | null {
     agentId: message.agentId,
     runId: message.runId || undefined,
     thinkingContent,
+    createdAt: message.createdAt,
   };
 }
 
@@ -377,16 +378,17 @@ function completeSelfReview(items: TimelineItem[], runId: string, text: string, 
   );
 }
 
-function appendThinkingToAssistant(items: TimelineItem[], targetId: string, runId: string, text: string, agentId?: string): string {
+function appendThinkingToAssistant(items: TimelineItem[], targetId: string, runId: string, text: string, agentId?: string, createdAt?: string): string {
   const existing = items.find((item) => item.id === targetId && item.kind === 'message');
   if (existing && existing.kind === 'message') {
+    existing.createdAt = existing.createdAt || createdAt;
     existing.thinkingContent = `${existing.thinkingContent || ''}${text}`;
     if (existing.showingThinking || !existing.content) {
       existing.content = existing.thinkingContent;
       existing.showingThinking = true;
     }
   } else {
-    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, agentId, runId });
+    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, agentId, runId, createdAt });
   }
   return targetId;
 }
@@ -545,13 +547,13 @@ function replayConversation(
         existing.content = (existing.showingThinking ? '' : existing.content) + event.text;
         existing.showingThinking = false;
       } else {
-        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId, runId: event.runId });
+        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId, runId: event.runId, createdAt: event.createdAt });
       }
       return;
     }
     if (event.type === 'assistant.thinking') {
       const targetId = assistantId ?? assistantTargetMessageId(items, event.runId);
-      assistantId = appendThinkingToAssistant(items, targetId, event.runId, event.text, agentId);
+      assistantId = appendThinkingToAssistant(items, targetId, event.runId, event.text, agentId, event.createdAt);
       return;
     }
     if (event.type === 'tool.started') {
@@ -1484,7 +1486,7 @@ function App() {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId)) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId: eventAgentId, runId: event.runId }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId: eventAgentId, runId: event.runId, createdAt: event.createdAt || new Date().toISOString() }];
         }
         return current.map((item) =>
           item.id === targetId && item.kind === 'message'
@@ -1499,7 +1501,7 @@ function App() {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId, runId: event.runId }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId, runId: event.runId, createdAt: event.createdAt || new Date().toISOString() }];
         }
         return current.map((item) => {
           if (item.id !== targetId || item.kind !== 'message') {

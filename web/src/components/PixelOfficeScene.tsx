@@ -7,6 +7,7 @@ import {
   FIXED_OFFICE_AMENITY_LAYOUT,
   OfficeScene,
   OFFICE_TIME_PERIOD_LABELS,
+  OFFICE_SPEECH_BUBBLE_MAX_AGE_MS,
   actorUsesSeatedWorkstation,
   agentChatSpriteSrc,
   agentName,
@@ -121,6 +122,10 @@ export function PixelOfficeScene({
   const officeKind = conversation?.kind === 'company' ? 'company' : 'team';
   const officeTimePeriod = officeTimePeriodForDate(sceneEnteredAt);
   const officeTimeText = officeClockText(sceneEnteredAt);
+  const speechFreshAfter = useMemo(
+    () => new Date(sceneEnteredAt.getTime() - OFFICE_SPEECH_BUBBLE_MAX_AGE_MS).toISOString(),
+    [sceneEnteredAt],
+  );
   const officeBackgroundStyle = officeKind === 'company'
     ? normalizeOfficeBackgroundStyle(chairmanOfficeStyle)
     : normalizeOfficeBackgroundStyle(projectOfficeStyle);
@@ -133,8 +138,8 @@ export function PixelOfficeScene({
   );
   const officeSelectedAgentId = inspectedAgentId || dialogueInputAgentId || dialogueTargetAgentId || '';
   const data = useMemo(
-    () => buildAgentData(agents, officeKind, items, agentItemsById || {}, agentRunningRunById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage),
-    [agentContextUsage, agentItemsById, agentRunningRunById, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent],
+    () => buildAgentData(agents, officeKind, items, agentItemsById || {}, agentRunningRunById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage, { speechFreshAfter }),
+    [agentContextUsage, agentItemsById, agentRunningRunById, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent, speechFreshAfter],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
