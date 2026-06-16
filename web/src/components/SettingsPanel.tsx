@@ -173,6 +173,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [desktopPetOpening, setDesktopPetOpening] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
+  const [closeAfterSave, setCloseAfterSave] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedModelRef = useRef('');
@@ -195,6 +196,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const settingsDirty = modelDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
+  const settingsFormRef = useRef<HTMLFormElement | null>(null);
+  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || channelSaving;
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -1598,6 +1601,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setCloseConfirmationOpen(true);
   }
 
+  function saveAndCloseSettingsPanel() {
+    setCloseConfirmationOpen(false);
+    settingsFormRef.current?.requestSubmit();
+    setCloseAfterSave(true);
+  }
+
   function closeTopSettingsLayer() {
     if (modelMenuOpen) {
       setModelMenuOpen(false);
@@ -1652,6 +1661,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   });
+
+  useEffect(() => {
+    if (!closeAfterSave || savingSettings) {
+      return;
+    }
+    if (error) {
+      setCloseAfterSave(false);
+      return;
+    }
+    if (!settingsDirty) {
+      onClose();
+    }
+  }, [closeAfterSave, error, onClose, savingSettings, settingsDirty]);
 
   const activeMcp = activeMcpServer();
   const activeAgentConfig = activeAgent();
@@ -1830,7 +1852,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   return (
     <div className="settings-page" data-decoration-theme={companyDecorationTheme}>
-      <form className="settings-panel" onSubmit={submitSettingsForm}>
+      <form ref={settingsFormRef} className="settings-panel" onSubmit={submitSettingsForm}>
         <div className="settings-header">
           <div className="settings-header-left">
             <button className="back-to-app-button" type="button" onClick={requestCloseSettingsPanel}>
@@ -3192,7 +3214,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             <section className="config-editor-dialog settings-confirm-dialog" aria-label="确认退出设置">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>退出设置</h3>
+                  <h3>保存更改？</h3>
                   <span>未保存内容</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setCloseConfirmationOpen(false)}>
@@ -3202,15 +3224,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
               <div className="config-editor-body settings-confirm-body">
                 <strong>设置里还有未保存内容。</strong>
-                <p>退出后这些修改会丢失，确认要离开公司管理吗？</p>
+                <p>可以先保存再退出，也可以放弃这些更改。</p>
               </div>
 
-              <div className="prompt-editor-actions">
-                <button className="secondary-button" type="button" onClick={() => setCloseConfirmationOpen(false)}>
-                  留在这里
+              <div className="prompt-editor-actions settings-confirm-actions">
+                <button className="primary-button settings-save-exit-button" type="button" onClick={saveAndCloseSettingsPanel} disabled={savingSettings}>
+                  {savingSettings ? '保存中...' : '保存并退出'}
                 </button>
-                <button className="danger-button" type="button" onClick={onClose}>
-                  直接退出
+                <button className="danger-button" type="button" onClick={onClose} disabled={savingSettings}>
+                  不保存退出
+                </button>
+                <button className="secondary-button" type="button" onClick={() => setCloseConfirmationOpen(false)} disabled={savingSettings}>
+                  取消
                 </button>
               </div>
             </section>

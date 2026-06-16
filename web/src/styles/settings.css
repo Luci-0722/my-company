@@ -367,6 +367,7 @@
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button,
 .settings-page[data-decoration-theme] .company-appearance-save-button,
+.settings-page[data-decoration-theme] .settings-save-exit-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
   border: 3px solid var(--company-theme-ink);
   border-radius: 4px;
@@ -380,6 +381,7 @@
 }
 
 .settings-page[data-decoration-theme] .company-appearance-save-button,
+.settings-page[data-decoration-theme] .settings-save-exit-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
   background: linear-gradient(180deg, color-mix(in srgb, var(--company-theme-accent) 78%, white), var(--company-theme-accent));
   color: var(--company-theme-panel-soft);
@@ -389,13 +391,16 @@
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button:focus-visible,
 .settings-page[data-decoration-theme] .company-appearance-save-button:hover,
 .settings-page[data-decoration-theme] .company-appearance-save-button:focus-visible,
+.settings-page[data-decoration-theme] .settings-save-exit-button:hover,
+.settings-page[data-decoration-theme] .settings-save-exit-button:focus-visible,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:hover,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:focus-visible {
   background: linear-gradient(180deg, color-mix(in srgb, var(--company-theme-accent-dark) 72%, white), var(--company-theme-accent-dark));
   color: var(--company-theme-panel-soft);
 }
 
-.settings-page[data-decoration-theme] .company-appearance-save-button:disabled {
+.settings-page[data-decoration-theme] .company-appearance-save-button:disabled,
+.settings-page[data-decoration-theme] .settings-save-exit-button:disabled {
   background: color-mix(in srgb, var(--company-theme-panel-warm) 70%, #bbb);
   color: color-mix(in srgb, var(--company-theme-muted) 84%, #777);
   box-shadow: none;
@@ -425,6 +430,13 @@
 
 .settings-page[data-decoration-theme] .settings-confirm-body {
   color: var(--company-theme-ink);
+}
+
+.settings-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 .model-default-section h4 {
