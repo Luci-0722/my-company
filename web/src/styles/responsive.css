@@ -557,11 +557,12 @@ button.composer-add-image:hover {
 }
 
 .context-usage-popover {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 10px);
-  z-index: 35;
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 90;
   width: 236px;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-raised);
@@ -574,8 +575,7 @@ button.composer-add-image:hover {
   transition: opacity 140ms ease, transform 140ms ease;
 }
 
-.context-usage:hover .context-usage-popover,
-.context-usage:focus-within .context-usage-popover {
+.context-usage-popover.open {
   opacity: 1;
   transform: translateY(0);
 }

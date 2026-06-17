@@ -585,17 +585,6 @@
     flex-wrap: wrap;
   }
 
-  .context-usage-popover {
-    left: 50%;
-    width: min(236px, calc(100vw - 32px));
-    transform: translate(-50%, 3px);
-  }
-
-  .context-usage:hover .context-usage-popover,
-  .context-usage:focus-within .context-usage-popover {
-    transform: translate(-50%, 0);
-  }
-
   .appearance-row {
     align-items: stretch;
     flex-direction: column;

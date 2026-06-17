@@ -1,4 +1,5 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { listSkills } from '../api/client';
 import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
@@ -29,6 +30,10 @@ export type ContextUsage = {
 
 const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_IMAGE_FILE_BYTES = 9 * 1024 * 1024;
+const CONTEXT_USAGE_POPOVER_WIDTH = 236;
+const CONTEXT_USAGE_POPOVER_GAP = 10;
+const CONTEXT_USAGE_VIEWPORT_MARGIN = 12;
+const CONTEXT_USAGE_MIN_HEIGHT = 96;
 
 function nextAttachmentId() {
   return globalThis.crypto?.randomUUID?.() ?? `image-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -96,6 +101,45 @@ function usageFromContext(contextUsage: ContextUsage) {
   return { circumference, dashOffset, usedPercent, usedTokens, totalTokens };
 }
 
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function contextUsagePopoverStyle(trigger: HTMLElement, popover: HTMLElement | null): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const width = Math.min(
+    CONTEXT_USAGE_POPOVER_WIDTH,
+    Math.max(CONTEXT_USAGE_MIN_HEIGHT, viewportWidth - CONTEXT_USAGE_VIEWPORT_MARGIN * 2),
+  );
+  const measuredHeight = popover?.scrollHeight ?? 220;
+  const availableAbove = rect.top - CONTEXT_USAGE_VIEWPORT_MARGIN - CONTEXT_USAGE_POPOVER_GAP;
+  const availableBelow = viewportHeight - rect.bottom - CONTEXT_USAGE_VIEWPORT_MARGIN - CONTEXT_USAGE_POPOVER_GAP;
+  const placeBelow = availableAbove < measuredHeight && availableBelow > availableAbove;
+  const availableHeight = Math.max(CONTEXT_USAGE_MIN_HEIGHT, placeBelow ? availableBelow : availableAbove);
+  const maxHeight = Math.min(
+    measuredHeight,
+    Math.max(CONTEXT_USAGE_MIN_HEIGHT, viewportHeight - CONTEXT_USAGE_VIEWPORT_MARGIN * 2),
+    availableHeight,
+  );
+  const left = clamp(
+    rect.left + rect.width / 2 - width / 2,
+    CONTEXT_USAGE_VIEWPORT_MARGIN,
+    Math.max(CONTEXT_USAGE_VIEWPORT_MARGIN, viewportWidth - CONTEXT_USAGE_VIEWPORT_MARGIN - width),
+  );
+  const idealTop = placeBelow
+    ? rect.bottom + CONTEXT_USAGE_POPOVER_GAP
+    : rect.top - CONTEXT_USAGE_POPOVER_GAP - maxHeight;
+  const top = clamp(
+    idealTop,
+    CONTEXT_USAGE_VIEWPORT_MARGIN,
+    Math.max(CONTEXT_USAGE_VIEWPORT_MARGIN, viewportHeight - CONTEXT_USAGE_VIEWPORT_MARGIN - maxHeight),
+  );
+
+  return { left, maxHeight, top, width };
+}
+
 export function Composer({
   disabled,
   running,
@@ -119,10 +163,15 @@ export function Composer({
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
+  const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
+  const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const contextUsageTriggerRef = useRef<HTMLDivElement | null>(null);
+  const contextUsagePopoverRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const contextUsagePopoverId = useId();
   const text = draft.text;
   const attachments = draft.attachments;
 
@@ -146,6 +195,21 @@ export function Composer({
     [filteredCommands, filteredSkills],
   );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
+  const contextUsageDetails = useMemo(() => {
+    if (!contextUsage || contextUsage.contextWindow <= 0) {
+      return null;
+    }
+    return usageFromContext(contextUsage);
+  }, [contextUsage]);
+
+  const updateContextUsagePopoverPosition = useCallback(() => {
+    if (!contextUsagePopoverOpen || !contextUsageTriggerRef.current) {
+      return;
+    }
+    setContextUsagePopoverPosition(
+      contextUsagePopoverStyle(contextUsageTriggerRef.current, contextUsagePopoverRef.current),
+    );
+  }, [contextUsagePopoverOpen]);
 
   function setDraft(next: ComposerDraft | ((current: ComposerDraft) => ComposerDraft)) {
     setDraftState((current) => {
@@ -185,6 +249,32 @@ export function Composer({
   useEffect(() => {
     setActiveSkillIndex((current) => Math.min(current, Math.max(pickerItems.length - 1, 0)));
   }, [pickerItems.length]);
+
+  useEffect(() => {
+    updateContextUsagePopoverPosition();
+  }, [contextUsageDetails, updateContextUsagePopoverPosition]);
+
+  useEffect(() => {
+    if (!contextUsagePopoverOpen) {
+      setContextUsagePopoverPosition(null);
+      return;
+    }
+
+    updateContextUsagePopoverPosition();
+    window.addEventListener('resize', updateContextUsagePopoverPosition);
+    window.addEventListener('scroll', updateContextUsagePopoverPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateContextUsagePopoverPosition);
+      window.removeEventListener('scroll', updateContextUsagePopoverPosition, true);
+    };
+  }, [contextUsagePopoverOpen, updateContextUsagePopoverPosition]);
+
+  useEffect(() => {
+    if (!contextUsageDetails) {
+      setContextUsagePopoverOpen(false);
+      setContextUsagePopoverPosition(null);
+    }
+  }, [contextUsageDetails]);
 
   async function loadSkillOptions() {
     try {
@@ -409,6 +499,51 @@ export function Composer({
     addFiles(files).catch((caught) => setError(String(caught)));
   }
 
+  const contextUsagePopover = contextUsage && contextUsageDetails && contextUsagePopoverOpen && typeof document !== 'undefined'
+    ? createPortal(
+      <div
+        className="context-usage-popover open"
+        id={contextUsagePopoverId}
+        ref={contextUsagePopoverRef}
+        role="tooltip"
+        style={contextUsagePopoverPosition ?? { visibility: 'hidden' }}
+      >
+        <div className="context-usage-popover-title">背景信息窗口</div>
+        <div className="context-usage-popover-main">
+          {contextUsageDetails.usedPercent}% 已用，剩余 {contextUsage.tokensLeftPercent}%
+        </div>
+        <div className="context-usage-popover-row">
+          <span>已用</span>
+          <strong>{formatTokenCount(contextUsageDetails.usedTokens)} token</strong>
+        </div>
+        <div className="context-usage-popover-row">
+          <span>窗口</span>
+          <strong>{formatTokenCount(contextUsage.contextWindow)} token</strong>
+        </div>
+        <div className="context-usage-popover-row">
+          <span>输入+输出</span>
+          <strong>{formatTokenCount(contextUsageDetails.totalTokens)} token</strong>
+        </div>
+        <div className="context-usage-popover-row">
+          <span>本轮输入</span>
+          <strong>{formatTokenCount(contextUsage.input)} token</strong>
+        </div>
+        <div className="context-usage-popover-row">
+          <span>本轮输出</span>
+          <strong>{formatTokenCount(contextUsage.output)} token</strong>
+        </div>
+        {contextUsage.cacheRead > 0 && (
+          <div className="context-usage-popover-row">
+            <span>缓存命中</span>
+            <strong>{formatTokenCount(contextUsage.cacheRead)} token</strong>
+          </div>
+        )}
+        <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>
+      </div>,
+      document.body,
+    )
+    : null;
+
   return (
     <form className="composer" onSubmit={submit}>
       <div className="composer-input">
@@ -558,62 +693,32 @@ export function Composer({
               </div>
             )}
           </div>
-          {contextUsage && contextUsage.contextWindow > 0 && (
+          {contextUsageDetails && (
             <div className="context-usage" aria-label="上下文占用量">
-              {(() => {
-                const usage = usageFromContext(contextUsage);
-                return (
-                  <>
-                    <div className="context-usage-trigger" tabIndex={0}>
-                      <svg className="context-usage-ring" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle className="context-usage-track" cx="12" cy="12" r="9" />
-                        <circle
-                          className="context-usage-value"
-                          cx="12"
-                          cy="12"
-                          r="9"
-                          strokeDasharray={usage.circumference}
-                          strokeDashoffset={usage.dashOffset}
-                        />
-                      </svg>
-                      <span>{usage.usedPercent}%</span>
-                    </div>
-                    <div className="context-usage-popover" role="tooltip">
-                      <div className="context-usage-popover-title">背景信息窗口</div>
-                      <div className="context-usage-popover-main">
-                        {usage.usedPercent}% 已用，剩余 {contextUsage.tokensLeftPercent}%
-                      </div>
-                      <div className="context-usage-popover-row">
-                        <span>已用</span>
-                        <strong>{formatTokenCount(usage.usedTokens)} token</strong>
-                      </div>
-                      <div className="context-usage-popover-row">
-                        <span>窗口</span>
-                        <strong>{formatTokenCount(contextUsage.contextWindow)} token</strong>
-                      </div>
-                      <div className="context-usage-popover-row">
-                        <span>输入+输出</span>
-                        <strong>{formatTokenCount(usage.totalTokens)} token</strong>
-                      </div>
-                      <div className="context-usage-popover-row">
-                        <span>本轮输入</span>
-                        <strong>{formatTokenCount(contextUsage.input)} token</strong>
-                      </div>
-                      <div className="context-usage-popover-row">
-                        <span>本轮输出</span>
-                        <strong>{formatTokenCount(contextUsage.output)} token</strong>
-                      </div>
-                      {contextUsage.cacheRead > 0 && (
-                        <div className="context-usage-popover-row">
-                          <span>缓存命中</span>
-                          <strong>{formatTokenCount(contextUsage.cacheRead)} token</strong>
-                        </div>
-                      )}
-                      <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>
-                    </div>
-                  </>
-                );
-              })()}
+              <div
+                aria-describedby={contextUsagePopoverOpen ? contextUsagePopoverId : undefined}
+                className="context-usage-trigger"
+                onBlur={() => setContextUsagePopoverOpen(false)}
+                onFocus={() => setContextUsagePopoverOpen(true)}
+                onMouseEnter={() => setContextUsagePopoverOpen(true)}
+                onMouseLeave={() => setContextUsagePopoverOpen(false)}
+                ref={contextUsageTriggerRef}
+                tabIndex={0}
+              >
+                <svg className="context-usage-ring" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="context-usage-track" cx="12" cy="12" r="9" />
+                  <circle
+                    className="context-usage-value"
+                    cx="12"
+                    cy="12"
+                    r="9"
+                    strokeDasharray={contextUsageDetails.circumference}
+                    strokeDashoffset={contextUsageDetails.dashOffset}
+                  />
+                </svg>
+                <span>{contextUsageDetails.usedPercent}%</span>
+              </div>
+              {contextUsagePopover}
             </div>
           )}
           <div className="composer-spacer" />
