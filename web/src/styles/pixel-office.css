@@ -837,14 +837,15 @@ to {
 }
 .owner-appearance-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 10px;
 }
 .assistant-appearance-picker {
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
 }
 .owner-appearance-option {
   display: grid;
+  align-content: start;
   justify-items: center;
   gap: 7px;
   min-width: 0;
@@ -1171,7 +1172,7 @@ to {
     grid-template-columns: minmax(0, 1fr);
   }
 .owner-appearance-picker {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   }
 }
 .pixel-office-team-panel {
