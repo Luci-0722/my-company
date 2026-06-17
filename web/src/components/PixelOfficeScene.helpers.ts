@@ -1,7 +1,7 @@
 export type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
 
 export type PixelOfficeDockEntry = {
-  id: 'team-management' | 'company-communication' | 'company-management';
+  id: 'team-chat' | 'team-management' | 'company-communication' | 'company-management';
   title: string;
   description: string;
   iconSrc: string;
@@ -26,6 +26,7 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
     ];
   }
   return [
+    { id: 'team-chat', title: '团队聊天', description: '公司通讯 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/chat.png' },
     { id: 'team-management', title: '团队管理', description: '状态 / 文件 / 终端', iconSrc: '/assets/ui-icons/pixel-office-actions/project-management.png' },
   ];
 }

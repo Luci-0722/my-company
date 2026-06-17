@@ -23,6 +23,7 @@ import {
   contactActivityCount,
   contactTokenText,
   currentTask,
+  companyDirectoryContactKey,
   findCompanyDirectoryContact,
   findCompanyDirectoryContactByKey,
   firstCompanyDirectoryContact,
@@ -336,6 +337,23 @@ export function PixelOfficeScene({
     }
   }
 
+  function openCurrentTeamChat() {
+    if (!activeConversationId) {
+      openCompanyChat();
+      return;
+    }
+    const targetKey = companyDirectoryContactKey(activeConversationId, 'group');
+    const targetContact = findCompanyDirectoryContactByKey(companyDirectoryGroups, targetKey);
+    setChatOpen(false);
+    onCompanyChatOpenChange(true);
+    if (targetContact) {
+      setSelectedCompanyContactKey(targetContact.key);
+      onSelectCompanyContact(targetContact.conversationId, targetContact.agent.id);
+      return;
+    }
+    openCompanyChat();
+  }
+
   function closeCompanyChat() {
     onCompanyChatOpenChange(false);
     setSelectedCompanyContactKey(null);
@@ -623,6 +641,9 @@ export function PixelOfficeScene({
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {pixelOfficeDockEntries(officeKind).map((entry) => {
+          if (entry.id === 'team-chat') {
+            return renderDockButton(openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
+          }
           if (entry.id === 'company-communication') {
             return renderDockButton(onOpenCompanyDirectory, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
           }

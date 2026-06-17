@@ -29,12 +29,12 @@ if (pixelOfficeDetailActionLabels({ isUser: true, usesSeatedWorkstation: true })
 
 const teamDockEntries = pixelOfficeDockEntries('team');
 
-if (teamDockEntries.some((entry) => entry.title === '团队聊天')) {
-  throw new Error('团队办公室底部入口不应再展示团队聊天，聊天统一放到公司级聊天软件');
+if (!teamDockEntries.some((entry) => entry.id === 'team-chat' && entry.title === '团队聊天')) {
+  throw new Error('团队办公室底部入口应展示团队聊天，并打开公司通讯里的统一聊天界面');
 }
 
-if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队管理') {
-  throw new Error('团队办公室底部入口应只保留团队管理');
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队聊天,团队管理') {
+  throw new Error('团队办公室底部入口应保留团队聊天和团队管理');
 }
 
 if (!normalActions.includes('发送消息')) {
