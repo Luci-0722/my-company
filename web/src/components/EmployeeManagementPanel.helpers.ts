@@ -2,6 +2,10 @@ import type { Employee } from '../types/events';
 import { agentOfficeAppearance, employeeAppearanceValuesForGender, genderFromAppearance } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
+type NoticeClearButtonSummary = {
+  totalUnread?: number;
+} | null | undefined;
+
 export function employeeRoleLabel(role: string) {
   switch (role) {
     case 'chairman':
@@ -79,6 +83,16 @@ export function employeeAppearanceSuccessConfirmLabel() {
 
 export function employeeGenderChangeButtonLabel(gender: string | undefined) {
   return gender === 'female' ? '变性为男' : '变性为女';
+}
+
+export function employeeNoticeClearButtonState(summary: NoticeClearButtonSummary) {
+  const totalUnread = Math.max(0, Math.floor(summary?.totalUnread || 0));
+  return {
+    visible: true,
+    disabled: totalUnread <= 0,
+    label: '清空提醒',
+    title: totalUnread > 0 ? `清空全部 ${totalUnread} 条提醒` : '暂无未读提醒',
+  };
 }
 
 export function employeeCanChangeGender(employee: AppearanceOptionEmployee) {

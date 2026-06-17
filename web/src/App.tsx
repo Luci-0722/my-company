@@ -1039,6 +1039,13 @@ function App() {
     }
   }
 
+  async function clearUnreadMessageNotices() {
+    const updated = await markMessageNoticesRead({ status: 'unread' });
+    if (updated > 0) {
+      await refreshMessageNotices();
+    }
+  }
+
   function markConversationTargetRead(conversationId: string, targetId: string) {
     if (!conversationId || !targetId) {
       return;
@@ -2262,6 +2269,7 @@ function App() {
       onEmployeeUpdated={handleEmployeeUpdated}
       onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
       onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
+      onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
     />
   );
 

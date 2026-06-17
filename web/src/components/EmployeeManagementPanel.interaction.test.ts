@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -15,6 +15,18 @@ if (employeeAppearanceUpdateButtonLabel() !== '整容') {
 
 if (employeeGenderChangeButtonLabel('female') !== '变性为男') {
   throw new Error('女性员工基本信息中的变性按钮应显示为“变性为男”');
+}
+
+const clearNoticeButton = employeeNoticeClearButtonState({ totalUnread: 41 });
+
+if (!clearNoticeButton.visible || clearNoticeButton.disabled || clearNoticeButton.label !== '清空提醒' || clearNoticeButton.title !== '清空全部 41 条提醒') {
+  throw new Error('公司成员下面应显示可点击的一键清空提醒按钮，并标明将清空全部未读提醒');
+}
+
+const emptyNoticeButton = employeeNoticeClearButtonState({ totalUnread: 0 });
+
+if (!emptyNoticeButton.visible || !emptyNoticeButton.disabled || emptyNoticeButton.title !== '暂无未读提醒') {
+  throw new Error('没有未读提醒时仍应保留清空提醒按钮位置，但按钮不可点击');
 }
 
 if (normalOptions.length !== 3) {

@@ -35,6 +35,7 @@ func (s *Server) handleMarkMessageNoticesRead(w http.ResponseWriter, r *http.Req
 		return
 	}
 	filter := domain.MessageNoticeFilter{
+		Status:         domain.MessageNoticeStatus(strings.TrimSpace(req.Status)),
 		Scope:          domain.MessageNoticeScope(strings.TrimSpace(req.Scope)),
 		ConversationID: domain.ID(strings.TrimSpace(req.ConversationID)),
 		RunID:          domain.ID(strings.TrimSpace(req.RunID)),

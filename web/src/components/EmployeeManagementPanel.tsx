@@ -11,6 +11,7 @@ import {
   employeeCanChangeGender,
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeNoticeClearButtonState,
   employeeGenderChangeButtonLabel,
   employeeRoleLabel,
   employeeStatusLabel,
@@ -34,6 +35,7 @@ export {
   employeeCanChangeGender,
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeNoticeClearButtonState,
   employeeGenderChangeButtonLabel,
   employeeWithAppearance,
   employeeWithGender,
@@ -184,6 +186,7 @@ type Props = {
   onEmployeeUpdated?: (employee: Employee) => void;
   onSelectEmployeeChat?: (employee: Employee) => void;
   onSelectGroupChat?: (conversationId: string) => void;
+  onClearMessageNotices?: () => void;
 };
 
 function NoticeBadge({ count }: { count: number }) {
@@ -202,6 +205,7 @@ export function EmployeeManagementPanel({
   onEmployeeUpdated,
   onSelectEmployeeChat,
   onSelectGroupChat,
+  onClearMessageNotices,
 }: Props) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
@@ -433,6 +437,7 @@ export function EmployeeManagementPanel({
   const noticeCountForDirectoryProject = (project: { teams: { conversationId: string; employees: Employee[] }[] }) => (
     project.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0)
   );
+  const clearNoticeButton = employeeNoticeClearButtonState(messageNoticeSummary);
   const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
   const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
   const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
@@ -1204,6 +1209,19 @@ export function EmployeeManagementPanel({
               <strong>公司成员</strong>
               <span>{visibleEmployees.length} / {employees.length}</span>
             </div>
+            {clearNoticeButton.visible && (
+              <div className="employee-directory-actions">
+                <button
+                  type="button"
+                  className="employee-directory-clear-notices"
+                  onClick={onClearMessageNotices}
+                  disabled={clearNoticeButton.disabled || !onClearMessageNotices}
+                  title={clearNoticeButton.title}
+                >
+                  {clearNoticeButton.label}
+                </button>
+              </div>
+            )}
             <div className="employee-directory-list" role="list" aria-label="公司成员">
               {pinnedDirectoryEmployees.length > 0 && (
                 <div className="employee-directory-pinned" role="group" aria-label="董事长办公室">

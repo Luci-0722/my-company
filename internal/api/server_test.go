@@ -60,6 +60,71 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	}
 }
 
+func TestMarkMessageNoticesReadCanClearAllUnread(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	notices := []domain.MessageNotice{
+		{
+			ID:             "notice-unread-1",
+			Scope:          domain.MessageNoticeScopeConversation,
+			Kind:           domain.MessageNoticeKindDirectMessage,
+			Status:         domain.MessageNoticeStatusUnread,
+			ConversationID: "conv-1",
+			TargetType:     domain.MessageNoticeTargetAgent,
+			TargetID:       "agent-1",
+			CreatedAt:      time.Now().UTC(),
+		},
+		{
+			ID:         "notice-unread-2",
+			Scope:      domain.MessageNoticeScopeCompany,
+			Kind:       domain.MessageNoticeKindCompanyMessage,
+			Status:     domain.MessageNoticeStatusUnread,
+			TargetType: domain.MessageNoticeTargetCompanyCommunication,
+			TargetID:   "company",
+			CreatedAt:  time.Now().UTC(),
+		},
+		{
+			ID:             "notice-read",
+			Scope:          domain.MessageNoticeScopeConversation,
+			Kind:           domain.MessageNoticeKindGroupMessage,
+			Status:         domain.MessageNoticeStatusRead,
+			ConversationID: "conv-2",
+			TargetType:     domain.MessageNoticeTargetGroup,
+			TargetID:       "group",
+			CreatedAt:      time.Now().UTC(),
+		},
+	}
+	for _, notice := range notices {
+		if err := server.store.CreateMessageNotice(ctx, notice); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/message-notices/read", map[string]any{
+		"status": "unread",
+	})
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Updated int `json:"updated"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Updated != 2 {
+		t.Fatalf("updated = %d, want 2", body.Updated)
+	}
+	summary, err := server.notices.Summary(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.TotalUnread != 0 {
+		t.Fatalf("TotalUnread = %d, want 0", summary.TotalUnread)
+	}
+}
+
 func TestAgentDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	server := newTestServer()
 	response := httptest.NewRecorder()

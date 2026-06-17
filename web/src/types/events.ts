@@ -227,6 +227,7 @@ export type Message = {
 };
 
 export type MessageNoticeScope = 'conversation' | 'company' | 'management';
+export type MessageNoticeStatus = 'unread' | 'read';
 export type MessageNoticeTargetType = 'conversation' | 'agent' | 'group' | 'company_communication' | 'team_management';
 
 export type MessageNoticeTargetCount = {

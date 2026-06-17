@@ -1,4 +1,4 @@
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -452,6 +452,7 @@ export async function loadMessageNoticeSummary(): Promise<MessageNoticeSummary> 
 
 export async function markMessageNoticesRead(filter: {
   ids?: string[];
+  status?: MessageNoticeStatus;
   scope?: MessageNoticeScope;
   conversationId?: string;
   runId?: string;
@@ -464,6 +465,7 @@ export async function markMessageNoticesRead(filter: {
     method: 'POST',
     body: JSON.stringify({
       ids: filter.ids || [],
+      status: filter.status || '',
       scope: filter.scope || '',
       conversation_id: filter.conversationId || '',
       run_id: filter.runId || '',

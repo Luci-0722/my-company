@@ -116,6 +116,7 @@ type compatCreatePendingInputRequest struct {
 
 type markMessageNoticesReadRequest struct {
 	IDs            []string `json:"ids"`
+	Status         string   `json:"status"`
 	Scope          string   `json:"scope"`
 	ConversationID string   `json:"conversation_id"`
 	RunID          string   `json:"run_id"`

@@ -414,7 +414,7 @@
 
 .employee-directory-pane {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-right: 3px solid var(--pixel-ink);
@@ -437,6 +437,36 @@
   min-height: 0;
   overflow: auto;
   padding: 8px;
+}
+
+.employee-directory-actions {
+  display: grid;
+  padding: 8px 10px;
+  border-bottom: 3px solid #caa96f;
+}
+
+.employee-directory-clear-notices {
+  justify-self: stretch;
+  min-height: 34px;
+  border: 2px solid #9a704b;
+  border-radius: 4px;
+  background: #fff7e7;
+  color: #68462f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.employee-directory-clear-notices:hover:not(:disabled),
+.employee-directory-clear-notices:focus-visible:not(:disabled) {
+  background: #ffe2b1;
+}
+
+.employee-directory-clear-notices:disabled {
+  color: #9b8b73;
+  cursor: default;
+  opacity: 0.66;
 }
 
 .employee-directory-pinned,
