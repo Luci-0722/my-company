@@ -366,7 +366,9 @@ const chairmanDatum = {
   agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'chairman-06' },
 };
 const chairmanStandingVisual = characterSpriteVisual(chairmanDatum, 0, 'standing');
-if ((chairmanStandingVisual.bottom - chairmanStandingVisual.top) <= (normalStandingVisual.bottom - normalStandingVisual.top)) {
+const chairmanStandingHeight = chairmanStandingVisual.bottom - chairmanStandingVisual.top;
+const normalStandingHeight = normalStandingVisual.bottom - normalStandingVisual.top;
+if (chairmanStandingHeight <= normalStandingHeight || chairmanStandingHeight > normalStandingHeight * 1.08) {
   throw new Error('董事长在场景里的 Q 版形象应比普通员工更大一些');
 }
 

@@ -1528,7 +1528,7 @@ function characterQSpriteScaleMultiplier(appearance: string, pose: CharacterPose
     return 0.92;
   }
   if (appearance.startsWith('chairman-')) {
-    return 1.16;
+    return 1.06;
   }
   return 1;
 }
