@@ -127,31 +127,6 @@ export type MailEvent = {
   targetId: string;
 };
 
-export type CompanyDirectoryContact = {
-  key: string;
-  conversationId: string;
-  agent: ConversationAgent;
-  appearance: string;
-  projectName: string;
-  teamName: string;
-  isAssistant: boolean;
-  isLeader: boolean;
-  isGroup: boolean;
-};
-
-export type CompanyDirectoryTeam = {
-  key: string;
-  label: string;
-  contacts: CompanyDirectoryContact[];
-};
-
-export type CompanyDirectoryGroup = {
-  key: string;
-  label: string;
-  detail: string;
-  teams: CompanyDirectoryTeam[];
-};
-
 export type OfficeTimePeriod = 'morning' | 'noon' | 'evening' | 'night';
 
 export type Props = {
@@ -175,10 +150,7 @@ export type Props = {
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
-  onSelectCompanyContact: (conversationId: string, agentId: string) => void;
-  companyChatOpen: boolean;
-  onCompanyChatOpenChange: (open: boolean) => void;
-  onOpenCompanyDirectory: (conversationId?: string, agentId?: string) => void;
+  onOpenCompanyChat: (conversationId?: string, agentId?: string) => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;
@@ -1665,176 +1637,8 @@ export function groupConversationsByProject(conversations: Conversation[]) {
   }));
 }
 
-export function companyDirectoryContactKey(conversationId: string, agentId: string) {
-  return `${conversationId}:${agentId}`;
-}
-
-function companyDirectoryTeamKey(groupKey: string, conversation: Conversation, teamName: string) {
-  const teamId = conversation.teamId?.trim() || conversation.team?.templateId?.trim() || conversation.id;
-  return `${groupKey}:${teamName}:${teamId}`;
-}
-
-function teamGroupContact(conversation: Conversation, projectName: string, teamName: string): CompanyDirectoryContact {
-  return {
-    key: companyDirectoryContactKey(conversation.id, 'group'),
-    conversationId: conversation.id,
-    agent: {
-      id: 'group',
-      type: 'group',
-      name: '团队群聊',
-      title: '项目团队群聊',
-      role: 'group',
-      description: '团队所有成员都能看到的群聊',
-      joinedAt: conversation.createdAt,
-    },
-    appearance: 'style-01',
-    projectName,
-    teamName,
-    isAssistant: false,
-    isLeader: false,
-    isGroup: true,
-  };
-}
-
-export function buildCompanyDirectoryGroups(conversations: Conversation[]) {
-  const assistantContacts: CompanyDirectoryContact[] = [];
-  const projectGroups = new Map<string, CompanyDirectoryGroup & { teamMap: Map<string, CompanyDirectoryTeam> }>();
-  conversations.forEach((conversation) => {
-    if (conversation.kind === 'company') {
-      (conversation.participants || []).forEach((agent, index) => {
-        assistantContacts.push({
-          key: companyDirectoryContactKey(conversation.id, agent.id),
-          conversationId: conversation.id,
-          agent,
-          appearance: agentAppearance(agent, index + 1),
-          projectName: '董事长办公室',
-          teamName: '董事长办公室',
-          isAssistant: true,
-          isLeader: false,
-          isGroup: false,
-        });
-      });
-      return;
-    }
-    const projectName = officeProjectName(conversation.workspacePath);
-    const groupKey = conversation.workspacePath?.trim() || projectName;
-    const teamName = officeTeamName(conversation);
-    const group = projectGroups.get(groupKey) || {
-      key: groupKey,
-      label: projectName,
-      detail: conversation.workspacePath || projectName,
-      teams: [],
-      teamMap: new Map<string, CompanyDirectoryTeam>(),
-    };
-    const teamKey = companyDirectoryTeamKey(groupKey, conversation, teamName);
-    const team = group.teamMap.get(teamKey) || {
-      key: teamKey,
-      label: teamName,
-      contacts: [teamGroupContact(conversation, projectName, teamName)],
-    };
-    (conversation.participants || []).forEach((agent, index) => {
-      team.contacts.push({
-        key: companyDirectoryContactKey(conversation.id, agent.id),
-        conversationId: conversation.id,
-        agent,
-        appearance: agentAppearance(agent, index + 1),
-        projectName,
-        teamName,
-        isAssistant: false,
-        isLeader: Boolean(agent.isLeader),
-        isGroup: false,
-      });
-    });
-    if (!group.teamMap.has(teamKey)) {
-      group.teamMap.set(teamKey, team);
-      group.teams.push(team);
-    }
-    projectGroups.set(groupKey, group);
-  });
-  const groups: CompanyDirectoryGroup[] = [];
-  if (assistantContacts.length > 0) {
-    groups.push({
-      key: '__assistant__',
-      label: '董事长办公室',
-      detail: '董事长助理',
-      teams: [{
-        key: '__assistant__:office',
-        label: '董事长办公室',
-        contacts: assistantContacts,
-      }],
-    });
-  }
-  return [
-    ...groups,
-    ...Array.from(projectGroups.values()).map(({ teamMap: _teamMap, ...group }) => ({
-      ...group,
-      teams: group.teams
-        .map((team) => ({
-          ...team,
-          contacts: team.contacts.sort((a, b) => Number(b.isGroup) - Number(a.isGroup) || Number(b.isLeader) - Number(a.isLeader) || agentName(a.agent).localeCompare(agentName(b.agent), 'zh-Hans-CN')),
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN')),
-    })),
-  ];
-}
-
-export function firstCompanyDirectoryContact(groups: CompanyDirectoryGroup[]) {
-  for (const group of groups) {
-    for (const team of group.teams) {
-      if (team.contacts.length > 0) return team.contacts[0];
-    }
-  }
-  return null;
-}
-
-export function findCompanyDirectoryContactByKey(groups: CompanyDirectoryGroup[], key: string | null | undefined) {
-  const normalizedKey = key?.trim();
-  if (!normalizedKey) return null;
-  for (const group of groups) {
-    for (const team of group.teams) {
-      const contact = team.contacts.find((item) => item.key === normalizedKey);
-      if (contact) return contact;
-    }
-  }
-  return null;
-}
-
-export function findCompanyDirectoryContact(
-  groups: CompanyDirectoryGroup[],
-  conversationId: string | null | undefined,
-  agentId: string | null | undefined,
-) {
-  if (!conversationId || !agentId) return null;
-  for (const group of groups) {
-    for (const team of group.teams) {
-      const contact = team.contacts.find((item) => item.conversationId === conversationId && item.agent.id === agentId);
-      if (contact) return contact;
-    }
-  }
-  return null;
-}
-
-export function companyDirectoryGroupCount(group: CompanyDirectoryGroup) {
-  return group.teams.reduce((total, team) => total + team.contacts.length, 0);
-}
-
-export function companyDirectoryTotal(groups: CompanyDirectoryGroup[]) {
-  return groups.reduce((total, group) => total + companyDirectoryGroupCount(group), 0);
-}
-
 export function officeShouldShowTeamListEntry(officeKind: 'team' | 'company') {
   return officeKind !== 'company';
-}
-
-export function companyContactSpriteSrc(contact: CompanyDirectoryContact | null) {
-  if (!contact) return WORKSTATION_ASSETS.empty;
-  if (contact.isGroup) return WORKSTATION_ASSETS.empty;
-  if (contact.agent.customAppearanceImage?.trim()) return contact.agent.customAppearanceImage;
-  const appearance = contact.appearance;
-  if (contact.isAssistant) {
-    return CHARACTER_ASSETS[`${appearance}-standing`] || CHARACTER_ASSETS['style-01-standing'];
-  }
-  return WORKSTATION_ASSETS[`${appearance}-idle`] || WORKSTATION_ASSETS.empty;
 }
 
 export function agentChatSpriteSrc(datum: AgentOfficeDatum | null, index: number) {

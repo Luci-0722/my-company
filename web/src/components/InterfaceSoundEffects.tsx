@@ -20,13 +20,13 @@ function effectForTarget(element: HTMLElement): UiSoundEffect {
     return 'enter-office';
   }
   if (
-    element.closest('.pixel-office-control-dock, .pixel-office-quick-actions, .pixel-office-company-directory')
+    element.closest('.pixel-office-control-dock, .pixel-office-quick-actions')
     || /团队聊天|团队管理|团队列表|公司通讯|公司管理|配置模型|创建团队/.test(text)
   ) {
     return 'open-entry';
   }
   if (
-    element.closest('.team-tabs, .team-chat-detail-tabs, .employee-detail-tabs, .employee-memory-tabs, .skill-market-tabs, .model-config-tabs')
+    element.closest('.team-tabs, .employee-detail-tabs, .employee-memory-tabs, .skill-market-tabs, .model-config-tabs')
     || element.getAttribute('role') === 'tab'
   ) {
     return 'switch-tab';

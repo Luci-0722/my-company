@@ -8,18 +8,15 @@
   background-size: 34px 34px, auto;
   box-shadow: 0 4px 0 rgb(74 50 30 / 22%);
 }
-
 .topbar-title {
   color: var(--pixel-ink);
   font-size: 19px;
   font-weight: 900;
 }
-
 .topbar-subtitle {
   color: #6d5d49;
   font-weight: 800;
 }
-
 .view-toggle,
 .app-version,
 .agent-list-button,
@@ -29,7 +26,6 @@
   background: var(--pixel-paper);
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
-
 .agent-list-button {
   min-height: 32px;
   color: var(--pixel-ink-2);
@@ -38,13 +34,11 @@
   font-weight: 900;
   padding: 0 12px;
 }
-
 .agent-list-button:hover,
 .agent-list-button:focus-visible {
   background: var(--pixel-gold);
   outline: 0;
 }
-
 .view-toggle button {
   border-right: 2px solid var(--pixel-ink);
   color: var(--pixel-ink-2);
@@ -52,17 +46,14 @@
   min-width: 88px;
   padding: 0 14px;
 }
-
 .view-toggle button.active {
   background: var(--pixel-ink);
   color: #fff6d8;
 }
-
 .timeline {
   gap: 16px;
   padding: 26px 32px 24px;
 }
-
 .message,
 .tool-card,
 .file-card,
@@ -73,27 +64,22 @@
   background: var(--pixel-paper);
   box-shadow: 5px 5px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 38%);
 }
-
 .message {
   position: relative;
   padding: 14px 16px;
 }
-
 .message.user {
   border-color: #775735;
   background: linear-gradient(180deg, #efd39e, #d6ae70);
 }
-
 .message.assistant {
   background: linear-gradient(180deg, #f6ead2, #e6d2ad);
 }
-
 .message.system {
   border-style: solid;
   border-color: #6d7480;
   background: #eef1e4;
 }
-
 .message.system.agent-notice {
   width: min(760px, 84%);
   border-width: 2px;
@@ -102,7 +88,6 @@
   box-shadow: 3px 3px 0 rgb(92 65 36 / 58%), inset 0 0 0 1px rgb(255 255 255 / 42%);
   padding: 10px 14px;
 }
-
 .message.system.agent-notice::before {
   width: 11px;
   height: 11px;
@@ -110,39 +95,32 @@
   border-width: 2px;
   border-color: #7a7468;
 }
-
 .message.system.agent-notice .message-role {
   margin-bottom: 4px;
   color: #74624a;
   font-size: 13px;
 }
-
 .system-notice-content {
   gap: 2px;
 }
-
 .system-notice-main {
   color: var(--pixel-ink);
   font-size: max(15px, calc(var(--chat-font-size) - 2px));
   font-weight: 900;
 }
-
 .system-notice-source {
   color: #5d4228;
 }
-
 .system-notice-detail {
   color: #74624a;
   font-weight: 700;
 }
-
 .system-notice-tool {
   margin-top: 3px;
   color: #8a785f;
   font-size: max(11px, calc(var(--chat-font-size) - 5px));
   font-weight: 700;
 }
-
 .message::before {
   content: "";
   position: absolute;
@@ -155,12 +133,10 @@
   border-bottom: 0;
   background: inherit;
 }
-
 .message.user::before {
   right: 18px;
   left: auto;
 }
-
 .message-role,
 .tool-meta,
 .tool-subtitle,
@@ -169,7 +145,6 @@
   color: #6f604d;
   font-weight: 800;
 }
-
 .status-line.delivery {
   border: 0;
   background: rgb(255 246 216 / 58%);
@@ -179,11 +154,9 @@
   font-weight: 900;
   padding: 5px 12px;
 }
-
 .message-content {
   color: var(--pixel-ink);
 }
-
 .message-markdown code,
 .message-markdown pre,
 .tool-args,
@@ -195,34 +168,28 @@
   background: #2b3441;
   color: #f8f0d8;
 }
-
 .message-markdown pre {
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 5%);
 }
-
 .message-markdown blockquote {
   border-left: 5px solid var(--pixel-gold);
   background: rgb(240 180 70 / 12%);
   padding: 8px 10px;
 }
-
 .tool-header,
 .file-card-header,
 .self-review-header {
   align-items: center;
 }
-
 .tool-toggle {
   color: var(--pixel-ink);
   font-weight: 900;
 }
-
 .tool-name,
 .file-path {
   color: var(--accent-strong);
   font-weight: 900;
 }
-
 .tool-status,
 .self-review-status {
   border: 2px solid var(--pixel-ink);
@@ -231,51 +198,41 @@
   color: var(--pixel-ink);
   font-weight: 900;
 }
-
 .tool-status.running,
 .self-review-status.running {
   color: #2e6e28;
 }
-
 .tool-status.failed,
 .self-review-status.failed {
   color: var(--pixel-red);
 }
-
 .file-diff-panel {
   border-top: 3px solid var(--pixel-ink);
 }
-
 .diff-line-number {
   background: #222b35;
   color: #d8c7a6;
 }
-
 .diff-context {
   background: #2b3441;
   color: #f8f0d8;
 }
-
 .diff-add {
   background: #213b27;
   color: #bdffc0;
 }
-
 .diff-del {
   background: #472626;
   color: #ffc4b8;
 }
-
 .diff-hunk {
   background: #233c55;
   color: #9ed0ff;
 }
-
 .diff-meta {
   background: #1e2731;
   color: #dfd0b4;
 }
-
 .composer {
   border-top: 4px solid var(--pixel-ink);
   background:
@@ -285,7 +242,6 @@
   box-shadow: 0 -4px 0 rgb(74 50 30 / 22%);
   padding: 14px 28px 18px;
 }
-
 .composer-input {
   max-width: 1180px;
   border: 4px solid var(--pixel-ink);
@@ -294,16 +250,13 @@
   box-shadow: 6px 6px 0 var(--pixel-shadow);
   padding: 10px 12px;
 }
-
 .composer textarea {
   color: var(--pixel-ink);
   font-weight: 650;
 }
-
 .composer textarea::placeholder {
   color: #98856a;
 }
-
 .composer .composer-permission-trigger,
 .composer .permission-approve-button,
 .composer .permission-reject-button,
@@ -315,12 +268,10 @@
   background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
-
 .composer .composer-permission-trigger.permission-full_access {
   background: #ffe1c9;
   color: #c94c24;
 }
-
 button.composer-add-image,
 button.composer-send,
 button.composer-stop {
@@ -332,24 +283,20 @@ button.composer-stop {
   color: var(--pixel-ink);
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
-
 button.composer-send {
   background: #2f74b5;
   color: #fff8e8;
 }
-
 button.composer-stop {
   background: #c34a36;
   color: #fff8e8;
 }
-
 button.composer-add-image:hover,
 button.composer-send:not(:disabled):hover,
 button.composer-stop:not(:disabled):hover {
   background: #f0b446;
   color: var(--pixel-ink);
 }
-
 .primary-button,
 .secondary-button,
 .interrupt-button,
@@ -360,17 +307,14 @@ button.composer-stop:not(:disabled):hover {
   box-shadow: 2px 2px 0 var(--pixel-shadow);
   font-weight: 900;
 }
-
 .primary-button {
   background: var(--pixel-blue);
   color: #fff8e8;
 }
-
 .secondary-button {
   background: #ead6b4;
   color: var(--pixel-ink);
 }
-
 .new-conversation-dialog,
 .settings-panel,
 .appearance-settings,
@@ -384,17 +328,14 @@ button.composer-stop:not(:disabled):hover {
   border-radius: 4px;
   background: var(--pixel-paper);
 }
-
 .settings-nav {
   border-right: 3px solid var(--pixel-ink);
   background: #ecd2aa;
 }
-
 .settings-nav-item {
   border-radius: 4px;
   font-weight: 850;
 }
-
 .settings-nav-item.active,
 .project-option.active,
 .provider-item.active {
@@ -402,7 +343,6 @@ button.composer-stop:not(:disabled):hover {
   background: #ffe9bc;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
-
 .pixel-office-chat-overlay {
   background:
     radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
@@ -412,24 +352,20 @@ button.composer-stop:not(:disabled):hover {
     linear-gradient(180deg, #dfc5a2 0%, #c8a982 100%);
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-header {
   min-height: 76px;
   padding: 12px 24px;
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-header strong {
   color: var(--pixel-ink);
   font-size: 20px;
   font-weight: 900;
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-header span {
   color: #6d5d49;
   font-size: 13px;
   font-weight: 800;
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-header button {
   min-height: 42px;
   border: 3px solid var(--pixel-ink);
@@ -441,12 +377,10 @@ button.composer-stop:not(:disabled):hover {
   font-weight: 900;
   padding: 0 14px;
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
 .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible {
   background: var(--pixel-gold);
 }
-
 .pixel-office-chat-overlay .pixel-office-chat-body {
   grid-template-areas: "agent chat";
   grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
@@ -456,31 +390,21 @@ button.composer-stop:not(:disabled):hover {
   padding: 22px;
 }
 
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
-  grid-template-areas: "directory chat";
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-}
-
 .pixel-office-chat-agent-card {
   grid-area: agent;
 }
-
 .pixel-office-chat-panel {
   grid-area: chat;
 }
-
 .pixel-office-chat-panel .timeline {
   padding: 24px 28px;
 }
-
 .pixel-office-chat-panel .message {
   max-width: 880px;
 }
-
 .pixel-office-chat-panel .message.user {
   width: min(720px, 86%);
 }
-
 .pixel-office-chat-panel .message.assistant,
 .pixel-office-chat-panel .tool-card,
 .pixel-office-chat-panel .file-card,
@@ -488,31 +412,14 @@ button.composer-stop:not(:disabled):hover {
   width: min(900px, 92%);
 }
 
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message {
-  max-width: 1180px;
-}
-
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message.user {
-  width: min(980px, 78%);
-}
-
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .message.assistant,
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .tool-card,
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .file-card,
-.pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-panel .self-review-card {
-  width: min(1180px, 94%);
-}
-
 .pixel-office-chat-panel .composer {
   padding: 18px 24px 22px;
 }
-
 .pixel-office-chat-panel .composer-input {
   max-width: none;
   margin: 0;
   padding: 12px;
 }
-
 .pixel-office-chat-panel .composer textarea {
   border: 2px solid #7e6549;
   border-radius: 3px;
@@ -520,7 +427,6 @@ button.composer-stop:not(:disabled):hover {
   box-shadow: inset 0 2px 0 rgb(126 101 73 / 18%);
   padding: 12px 14px 8px;
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay {
   background:
     radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
@@ -530,7 +436,6 @@ button.composer-stop:not(:disabled):hover {
     linear-gradient(180deg, var(--office-ui-panel-2), var(--office-ui-frame));
   color: var(--office-ui-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header {
   border-bottom-color: var(--office-ui-border);
   background:
@@ -538,7 +443,6 @@ button.composer-stop:not(:disabled):hover {
     linear-gradient(180deg, color-mix(in srgb, var(--office-ui-panel-soft) 44%, var(--office-ui-frame)), var(--office-ui-frame));
   box-shadow: 0 4px 0 var(--office-ui-shadow);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header strong,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-nameplate strong,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-card dd,
@@ -546,7 +450,6 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .system-notice-main {
   color: var(--office-ui-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header span,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-nameplate span,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-nameplate em,
@@ -560,7 +463,6 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .system-notice-tool {
   color: var(--office-ui-muted);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send,
@@ -576,7 +478,6 @@ button.composer-stop:not(:disabled):hover {
   box-shadow: 2px 2px 0 var(--office-ui-shadow);
   color: var(--office-ui-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image:hover,
@@ -585,32 +486,26 @@ button.composer-stop:not(:disabled):hover {
   background: var(--office-ui-hover);
   color: var(--office-ui-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-card,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-company-directory {
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel {
   border-color: var(--office-ui-border);
   background: linear-gradient(180deg, var(--office-ui-panel-soft), var(--office-ui-panel));
   box-shadow: 7px 7px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel {
   background:
     linear-gradient(color-mix(in srgb, var(--office-ui-line) 28%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 24%, transparent) 1px, transparent 1px),
     linear-gradient(180deg, var(--office-ui-panel), var(--office-ui-panel-2));
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-card {
   scrollbar-color: var(--office-ui-border) var(--office-ui-panel-2);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-nameplate,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-agent-card dl div {
   border-color: var(--office-ui-line-strong, var(--office-ui-line));
   background: color-mix(in srgb, var(--office-ui-panel-soft) 82%, var(--office-ui-panel-2));
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .tool-card,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .file-card,
@@ -619,15 +514,12 @@ button.composer-stop:not(:disabled):hover {
   background: var(--office-ui-panel-soft);
   box-shadow: 4px 4px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 40%);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message::before {
   border-color: var(--office-ui-border);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message.user {
   background: linear-gradient(180deg, color-mix(in srgb, var(--office-ui-accent) 24%, var(--office-ui-panel-soft)), var(--office-ui-highlight, var(--office-ui-panel-2)));
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message.assistant,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message.system.agent-notice,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .tool-card,
@@ -635,12 +527,10 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .self-review-card {
   background: linear-gradient(180deg, var(--office-ui-panel-soft), color-mix(in srgb, var(--office-ui-panel) 78%, var(--office-ui-panel-2)));
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .message.system {
   border-color: var(--office-ui-line);
   background: color-mix(in srgb, var(--office-ui-panel-soft) 74%, var(--office-ui-panel-2));
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer {
   border-top-color: var(--office-ui-border);
   background:
@@ -648,30 +538,25 @@ button.composer-stop:not(:disabled):hover {
     linear-gradient(180deg, var(--office-ui-panel-2), var(--office-ui-frame));
   box-shadow: 0 -4px 0 var(--office-ui-shadow);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-input {
   border-color: var(--office-ui-border);
   background: color-mix(in srgb, var(--office-ui-panel) 74%, var(--office-ui-panel-2));
   box-shadow: 5px 5px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 38%);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer textarea {
   border-color: var(--office-ui-line);
   background: var(--office-ui-panel-soft);
   box-shadow: inset 0 2px 0 color-mix(in srgb, var(--office-ui-line) 36%, transparent);
   color: var(--office-ui-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer textarea::placeholder {
   color: var(--office-ui-muted);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send {
   border-color: var(--office-ui-accent);
   background: var(--office-ui-accent);
   color: var(--office-ui-accent-text);
 }
-
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-stop,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger.permission-full_access {
   border-color: var(--office-ui-accent-dark, var(--office-ui-accent));

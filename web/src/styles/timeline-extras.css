@@ -10,14 +10,12 @@
     linear-gradient(180deg, #d9bd96 0%, #bf986b 100%);
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
-
 .modal-backdrop,
 .prompt-editor-backdrop,
 .settings-backdrop {
   background-color: rgb(42 28 16 / 54%);
   background-blend-mode: normal, normal, multiply, multiply, multiply;
 }
-
 .new-conversation-dialog,
 .team-delete-dialog,
 .settings-page .settings-panel,
@@ -35,13 +33,11 @@
   background-size: 34px 34px, 34px 34px, auto;
   box-shadow: 8px 8px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
 }
-
 .settings-page .settings-panel {
   border-width: 0;
   border-radius: 0;
   box-shadow: none;
 }
-
 .dialog-header,
 .dialog-actions,
 .settings-header,
@@ -53,18 +49,15 @@
     linear-gradient(180deg, #d9ba8d 0%, #c49a66 100%);
   background-size: 34px 34px, auto;
 }
-
 .dialog-header,
 .settings-header,
 .prompt-editor-header {
   border-bottom-width: 3px;
 }
-
 .dialog-actions,
 .prompt-editor-actions {
   border-top: 3px solid var(--pixel-ink);
 }
-
 .dialog-header h2,
 .settings-header h2,
 .settings-section-title,
@@ -72,7 +65,6 @@
   color: var(--pixel-ink);
   font-weight: 900;
 }
-
 .dialog-body,
 .settings-content {
   background:
@@ -83,21 +75,18 @@
     #e4c8a0;
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
-
 .settings-nav {
   background:
     radial-gradient(circle at 15px 14px, rgb(255 255 255 / 15%) 0 1px, transparent 2px),
     linear-gradient(180deg, #d8b98c, #bd9362);
   background-size: 34px 34px, auto;
 }
-
 .settings-nav-item,
 .provider-select-button,
 .model-option-item,
 .composer .skill-picker-item {
   border-radius: 4px;
 }
-
 .settings-nav-item:hover,
 .settings-nav-item.active,
 .model-option-item:hover,
@@ -110,7 +99,6 @@
   color: var(--pixel-ink);
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
-
 .project-section label,
 .section-title,
 .settings-section-desc,
@@ -127,7 +115,6 @@
   color: #5f503b;
   font-weight: 800;
 }
-
 .project-section input,
 .project-section select,
 .field input,
@@ -146,7 +133,6 @@
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 35%);
   font-weight: 650;
 }
-
 .project-section input:focus,
 .project-section select:focus,
 .field input:focus,
@@ -159,7 +145,6 @@
   outline: 3px solid var(--pixel-gold);
   outline-offset: 1px;
 }
-
 .project-option,
 .provider-item,
 .add-provider-button,
@@ -180,22 +165,18 @@
   background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 30%);
 }
-
 .office-appearance-option {
   background: #f0dfc1;
 }
-
 .office-appearance-option.active {
   outline: 3px solid var(--pixel-gold);
   outline-offset: 1px;
 }
-
 .office-appearance-preview {
   border: 3px solid var(--pixel-ink);
   border-radius: 4px;
   background: #ead4ad;
 }
-
 .project-option:hover,
 .project-option.active,
 .provider-item:hover,
@@ -204,7 +185,6 @@
 .provider-model-chip:hover {
   background: #efd39e;
 }
-
 .project-option strong,
 .provider-select-button span,
 .model-option-item strong,
@@ -213,7 +193,6 @@
   color: var(--pixel-ink);
   font-weight: 900;
 }
-
 .project-option span,
 .empty-projects,
 .model-option-item span,
@@ -222,7 +201,6 @@
   color: #6c5a42;
   font-weight: 750;
 }
-
 .model-combobox-toggle,
 .secret-toggle-button,
 .provider-delete-button,
@@ -236,7 +214,6 @@
   color: var(--pixel-ink);
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
-
 .model-combobox-toggle:hover:not(:disabled),
 .model-combobox-toggle:focus-visible,
 .secret-toggle-button:hover,
@@ -250,7 +227,6 @@
   background: var(--pixel-gold);
   color: var(--pixel-ink);
 }
-
 .model-option-menu,
 .skill-picker,
 .composer-permission-menu,
@@ -258,7 +234,6 @@
   overflow: auto;
   scrollbar-color: #6f4f32 #d4b486;
 }
-
 .dialog-error,
 .settings-error,
 .composer-error {
@@ -269,7 +244,6 @@
   box-shadow: 3px 3px 0 var(--pixel-shadow);
   font-weight: 800;
 }
-
 .settings-message {
   border: 3px solid #315d2b;
   border-radius: 4px;
@@ -278,20 +252,17 @@
   box-shadow: 3px 3px 0 var(--pixel-shadow);
   font-weight: 800;
 }
-
 .composer-attachment {
   width: 92px;
   height: 92px;
   overflow: hidden;
   padding: 3px;
 }
-
 .composer-attachment img,
 .composer-attachment-preview {
   image-rendering: auto;
   border-radius: 2px;
 }
-
 .composer .composer-remove-image,
 .image-preview-close {
   border: 3px solid var(--pixel-ink);
@@ -300,7 +271,6 @@
   color: #fff8e8;
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
-
 .image-preview-backdrop {
   z-index: 90;
   background:
@@ -308,24 +278,20 @@
     rgb(28 20 14 / 78%);
   background-size: 34px 34px, auto;
 }
-
 .image-preview-dialog {
   padding: 10px;
 }
-
 .image-preview-full {
   border: 4px solid var(--pixel-ink);
   border-radius: 4px;
   background: #f0dfc1;
   box-shadow: 6px 6px 0 var(--pixel-shadow);
 }
-
 .config-card-list {
   display: grid;
   gap: 12px;
   margin-top: 16px;
 }
-
 .config-summary-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -338,25 +304,21 @@
   box-shadow: 3px 3px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 30%);
   padding: 12px;
 }
-
 .config-summary-main {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-
 .config-summary-side {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
 .config-summary-title {
   color: var(--pixel-ink);
   font-size: 15px;
   font-weight: 900;
 }
-
 .config-summary-main em,
 .config-summary-main p {
   overflow: hidden;
@@ -368,17 +330,14 @@
   line-height: 1.45;
   text-overflow: ellipsis;
 }
-
 .config-summary-main em {
   white-space: nowrap;
 }
-
 .config-summary-main p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-
 .config-editor-dialog {
   width: min(820px, 100%);
   max-height: min(720px, 100%);
@@ -394,49 +353,39 @@
   background-size: 34px 34px, 34px 34px, auto;
   box-shadow: 8px 8px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
 }
-
 .config-editor-body {
   min-height: 0;
   overflow: auto;
   padding: 16px;
 }
-
 .channel-summary-card {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-
 .channel-summary-card .settings-channel-main {
   min-width: 0;
 }
-
 .channel-summary-card .channel-card-title {
   justify-content: flex-start;
 }
-
 .channel-config-dialog {
   width: min(640px, 100%);
 }
-
 .agent-config-dialog {
   width: min(680px, 100%);
 }
-
 .delete-confirm-dialog {
   width: min(460px, 100%);
 }
-
 .delete-confirm-body {
   display: grid;
   gap: 8px;
 }
-
 .delete-confirm-body strong {
   color: var(--pixel-ink);
   font-size: 15px;
   font-weight: 900;
   line-height: 1.45;
 }
-
 .delete-confirm-body p {
   margin: 0;
   color: #6c5a42;
@@ -444,7 +393,6 @@
   font-weight: 800;
   line-height: 1.5;
 }
-
 .danger-button {
   min-height: 40px;
   border: 2px solid var(--pixel-ink);
@@ -456,18 +404,15 @@
   font-weight: 900;
   padding: 8px 12px;
 }
-
 .danger-button:hover,
 .danger-button:focus-visible {
   background: #a93b2b;
   outline: 0;
 }
-
 .channel-config-dialog .channel-card-title {
   align-items: flex-start;
   justify-content: flex-start;
 }
-
 .channel-config-dialog .channel-card-title p {
   margin: 0;
   color: #5f503b;
@@ -475,7 +420,6 @@
   font-weight: 800;
   line-height: 1.5;
 }
-
 .channel-workspace-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -483,59 +427,49 @@
 }
 
 @media (max-width: 760px) {
-  .app-shell,
-  .app-shell.sidebar-collapsed {
+.app-shell,
+.app-shell.sidebar-collapsed {
     grid-template-columns: 1fr;
   }
-
-  .sidebar-expand-button,
-  .sidebar-resizer {
+.sidebar-expand-button,
+.sidebar-resizer {
     display: none;
   }
-
-  .composer {
+.composer {
     padding: 10px;
   }
-
-  .topbar {
+.topbar {
     align-items: stretch;
     gap: 10px;
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .topbar-actions {
+.topbar-actions {
     align-items: stretch;
     flex-wrap: wrap;
     justify-self: stretch;
   }
-
-  .view-toggle {
+.view-toggle {
     flex: 1 1 190px;
   }
-
-  .view-toggle button {
+.view-toggle button {
     flex: 1;
   }
-
-  .config-summary-card,
-  .channel-summary-card,
-  .channel-workspace-input {
+.config-summary-card,
+.channel-summary-card,
+.channel-workspace-input {
     grid-template-columns: 1fr;
   }
-
-  .pixel-office-exit {
+.pixel-office-exit {
     top: 12px;
     right: 12px;
   }
-
-  .pixel-office-detail {
+.pixel-office-detail {
     right: 12px;
     bottom: 12px;
     max-height: 34vh;
     overflow: auto;
   }
-
-  .pixel-office-chat-overlay .pixel-office-chat-body {
+.pixel-office-chat-overlay .pixel-office-chat-body {
     grid-template-areas:
       "agent"
       "chat";
@@ -545,52 +479,34 @@
     padding: 12px;
   }
 
-  .pixel-office-chat-overlay.company-directory-mode .pixel-office-chat-body {
-    grid-template-areas:
-      "directory"
-      "chat";
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .pixel-office-company-directory {
-    max-height: 28vh;
-  }
-
-  .pixel-office-chat-agent-card {
+.pixel-office-chat-agent-card {
     grid-template-columns: 112px minmax(0, 1fr);
     grid-template-rows: auto auto;
     align-items: center;
     overflow: hidden;
     padding: 10px;
   }
-
-  .pixel-office-chat-agent-window,
-  .pixel-office-chat-agent-card dl {
+.pixel-office-chat-agent-window,
+.pixel-office-chat-agent-card dl {
     display: none;
   }
-
-  .pixel-office-chat-agent-sprite {
+.pixel-office-chat-agent-sprite {
     grid-column: 1;
     grid-row: 1 / span 2;
     width: 110px;
   }
-
-  .pixel-office-chat-agent-nameplate {
+.pixel-office-chat-agent-nameplate {
     grid-column: 2;
     width: 100%;
   }
-
-  .composer-toolbar {
+.composer-toolbar {
     flex-wrap: wrap;
   }
-
-  .appearance-row {
+.appearance-row {
     align-items: stretch;
     flex-direction: column;
   }
-
-  .font-size-control {
+.font-size-control {
     grid-template-columns: minmax(0, 1fr) 48px;
   }
 }

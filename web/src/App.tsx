@@ -853,8 +853,6 @@ function App() {
   const [officeWorkspaceDialogOpen, setOfficeWorkspaceDialogOpen] = useState(false);
   const [officeWorkspaceConfirmed, setOfficeWorkspaceConfirmed] = useState(false);
   const [officeWorkspacePath, setOfficeWorkspacePath] = useState('');
-  const [companyChatOpen, setCompanyChatOpen] = useState(false);
-  const [companyChatTarget, setCompanyChatTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [officeChatTarget, setOfficeChatTarget] = useState<OfficeChatTarget | null>(null);
   const [officeChatConversation, setOfficeChatConversation] = useState<Conversation | null>(null);
   const [officeChatItems, setOfficeChatItems] = useState<TimelineItem[]>([]);
@@ -881,7 +879,6 @@ function App() {
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
-  const companyChatOpenRef = useRef(false);
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -1187,10 +1184,6 @@ function App() {
   useEffect(() => {
     activeAgentIdRef.current = activeAgentId;
   }, [activeAgentId]);
-
-  useEffect(() => {
-    companyChatOpenRef.current = companyChatOpen;
-  }, [companyChatOpen]);
 
   useEffect(() => {
     if (!activeId) {
@@ -1631,17 +1624,7 @@ function App() {
         return;
       }
       if (event.scope === 'company') {
-        if (conversationId && companyChatOpenRef.current && activeIdRef.current === conversationId) {
-          window.setTimeout(() => {
-            markNoticeTargetRead({
-              conversationId,
-              targetType: 'company_communication',
-              targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
-            }).catch(() => undefined);
-          }, MESSAGE_NOTICE_REFRESH_DELAY_MS);
-        } else {
-          window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
-        }
+        window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
         setItems((current) => {
           const item = deliveryStatusItem(event, eventAgentId);
           if (!item || current.some((currentItem) => currentItem.id === item.id)) {
@@ -2004,7 +1987,7 @@ function App() {
       updatedAt: now,
     };
   }, []);
-  const officeConversation = companyChatOpen || showOwnerSetup || showAssistantActivation
+  const officeConversation = showOwnerSetup || showAssistantActivation
     ? (assistantConversation || companySetupConversation)
     : activeConversation;
   const officeCompanyConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
@@ -2040,22 +2023,8 @@ function App() {
     }
   }
 
-  function selectCompanyContact(conversationId: string, agentId: string) {
-    setOfficeChatTarget(null);
-    setCompanyChatTarget({ conversationId, agentId });
-    setCompanyChatOpen(true);
-    markNoticeTargetRead({
-      conversationId,
-      targetType: 'company_communication',
-      targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
-    }).catch(() => undefined);
-    selectConversation(conversationId, agentId);
-  }
-
   function selectCompanyMemberChat(conversationId: string, agentId: string) {
     setOfficeChatTarget(null);
-    setCompanyChatTarget(null);
-    setCompanyChatOpen(false);
     markNoticeTargetRead({
       conversationId,
       targetType: 'company_communication',
@@ -2141,21 +2110,8 @@ function App() {
     }).catch(() => undefined);
   }
 
-  function openEmployeeManagementTab(tab: EmployeeDetailTab) {
-    setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
-    setOfficeChatTarget(null);
-    setEmployeePanelInitialTab(tab);
-    setPage('employees');
-    markNoticeTargetRead({
-      targetType: 'team_management',
-      targetId: TEAM_MANAGEMENT_NOTICE_TARGET_ID,
-    }).catch(() => undefined);
-  }
-
   function openCompanyMembersChat(conversationId = activeId || '', agentId = agentSelectValue) {
     setOfficeChatTarget(null);
-    setCompanyChatTarget(null);
-    setCompanyChatOpen(false);
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setEmployeePanelInitialTab('chat');
     if (conversationId) {
@@ -2168,9 +2124,6 @@ function App() {
     }).catch(() => undefined);
   }
 
-  const companyChatTargetReady = !companyChatOpen
-    || !companyChatTarget
-    || (activeId === companyChatTarget.conversationId && agentSelectValue === companyChatTarget.agentId);
   const officeChatUsesExternalConversation = Boolean(officeChatTarget && officeChatTarget.conversationId !== activeId);
   const officeChatSelectedAgentId = officeChatUsesExternalConversation && officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
   const officeChatAgents = officeChatUsesExternalConversation ? officeChatConversation?.participants || [] : conversationAgents;
@@ -2199,7 +2152,7 @@ function App() {
     await sendMessage(text, attachments);
   }
   const officeChatReady = !officeChatUsesExternalConversation || Boolean(officeChatConversation);
-  const companyMemberChatPanel = companyChatTargetReady && officeChatReady ? (
+  const companyMemberChatPanel = officeChatReady ? (
     <>
       <ChatTimeline
         agents={officeChatAgents}
@@ -2604,10 +2557,7 @@ function App() {
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
-          onSelectCompanyContact={selectCompanyContact}
-          companyChatOpen={companyChatOpen}
-          onCompanyChatOpenChange={setCompanyChatOpen}
-          onOpenCompanyDirectory={openCompanyMembersChat}
+          onOpenCompanyChat={openCompanyMembersChat}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}
@@ -2628,27 +2578,11 @@ function App() {
         contextUsage={contextUsage}
         agentContextUsage={agentContextUsage}
         pendingPermissions={pendingPermissions}
-        messageNoticeSummary={messageNoticeSummary}
-        toolPermissionMode={toolPermissionMode}
-        activeAgentRunning={activeAgentRunning}
         workspacePath={defaultConversationWorkspacePath}
-        scrollToBottomKey={scrollToBottomKey}
         activeTab={teamHomeTab}
         decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
         onActiveTabChange={setTeamHomeTab}
-        onSelectAgent={(agentId) => {
-          setActiveAgentId(agentId);
-          if (activeId) {
-            markConversationTargetRead(activeId, agentId);
-          }
-        }}
-        onOpenEmployeeDetailTab={openEmployeeManagementTab}
         onEnterOffice={() => setSessionView('office')}
-        onToolPermissionModeChange={setToolPermissionMode}
-        onApprovePermission={approveToolPermission}
-        onRejectPermission={rejectToolPermission}
-        onCancel={interruptRun}
-        onSubmit={sendMessage}
       />
       {appOverlays}
     </>

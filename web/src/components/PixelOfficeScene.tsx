@@ -14,18 +14,9 @@ import {
   agentName,
   agentRole,
   buildAgentData,
-  buildCompanyDirectoryGroups,
   buildMailEvents,
   compactText,
-  companyContactSpriteSrc,
-  companyDirectoryGroupCount,
-  companyDirectoryTotal,
-  contactActivityCount,
-  contactTokenText,
   currentTask,
-  findCompanyDirectoryContact,
-  findCompanyDirectoryContactByKey,
-  firstCompanyDirectoryContact,
   groupConversationsByProject,
   isTextEditingElement,
   officeAgentsWithAssistantFollower,
@@ -40,7 +31,6 @@ import {
   statusLabel,
   workstationState,
   writeOfficeLayout,
-  type CompanyDirectoryContact,
   type OfficeLayout,
   type OfficePosition,
   type OfficeTimePeriod,
@@ -93,10 +83,7 @@ export function PixelOfficeScene({
   onSelectAgent,
   onCreateConversation,
   onSelectConversation,
-  onSelectCompanyContact,
-  companyChatOpen,
-  onCompanyChatOpenChange,
-  onOpenCompanyDirectory,
+  onOpenCompanyChat,
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
@@ -117,8 +104,6 @@ export function PixelOfficeScene({
   const [dialogueText, setDialogueText] = useState('');
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
-  const [expandedCompanyDirectoryKeys, setExpandedCompanyDirectoryKeys] = useState<Set<string>>(() => new Set());
-  const [selectedCompanyContactKey, setSelectedCompanyContactKey] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const [sceneEnteredAt, setSceneEnteredAt] = useState(() => new Date());
@@ -160,36 +145,13 @@ export function PixelOfficeScene({
     : [];
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
-  const companyDirectoryGroups = useMemo(() => buildCompanyDirectoryGroups(conversations), [conversations]);
-  const assistantDirectoryGroup = companyDirectoryGroups.find((group) => group.key === '__assistant__') || null;
-  const projectDirectoryGroups = companyDirectoryGroups.filter((group) => group.key !== '__assistant__');
-  const fallbackCompanyContact = firstCompanyDirectoryContact(companyDirectoryGroups);
-  const selectedCompanyContact = useMemo(() => {
-    return findCompanyDirectoryContactByKey(companyDirectoryGroups, selectedCompanyContactKey)
-      || findCompanyDirectoryContact(companyDirectoryGroups, activeConversationId, selectedAgentId)
-      || fallbackCompanyContact;
-  }, [activeConversationId, companyDirectoryGroups, fallbackCompanyContact, selectedAgentId, selectedCompanyContactKey]);
-  const activeChatContact = companyChatOpen ? selectedCompanyContact : null;
-  const chatTitle = activeChatContact
-    ? `${agentName(activeChatContact.agent)} - ${activeChatContact.isGroup ? activeChatContact.teamName : activeChatContact.isAssistant ? '董事长助理' : agentRole(activeChatContact.agent)}`
-    : chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天';
-  const chatSpriteSrc = activeChatContact ? companyContactSpriteSrc(activeChatContact) : chatAgentSpriteSrc;
-  const chatName = activeChatContact ? agentName(activeChatContact.agent) : chatDatum ? agentName(chatDatum.agent) : 'Agent';
-  const chatRole = activeChatContact
-    ? activeChatContact.isGroup ? `${activeChatContact.projectName} · ${activeChatContact.teamName}` : activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.teamName} · ${agentRole(activeChatContact.agent)}`
-    : chatDatum ? agentRole(chatDatum.agent) : '成员';
-  const chatStatus = activeChatContact
-    ? activeChatContact.isGroup ? '团队群聊' : activeChatContact.isLeader ? '团队 leader' : activeChatContact.isAssistant ? '公司中枢' : '团队成员'
-    : chatDatum ? `${statusLabel(chatDatum.status)} · ${chatDatum.mood}` : '等待指令';
-  const chatWork = activeChatContact
-    ? activeChatContact.isGroup ? `${activeChatContact.teamName} 的公开讨论频道` : activeChatContact.isAssistant ? '董事长助理' : `${activeChatContact.projectName} / ${activeChatContact.teamName}`
-    : chatDatum?.work || '等待新的任务';
-  const chatTokenText = activeChatContact
-    ? activeChatContact.isGroup ? '群聊不统计个人 token' : contactTokenText(activeChatContact.agent, contextUsage, agentContextUsage)
-    : chatDatum?.tokenText || '暂无 token';
-  const chatActivityText = activeChatContact
-    ? String(contactActivityCount(activeChatContact.agent, items))
-    : String(chatDatum?.activityCount ?? 0);
+  const chatTitle = chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天';
+  const chatName = chatDatum ? agentName(chatDatum.agent) : 'Agent';
+  const chatRole = chatDatum ? agentRole(chatDatum.agent) : '成员';
+  const chatStatus = chatDatum ? `${statusLabel(chatDatum.status)} · ${chatDatum.mood}` : '等待指令';
+  const chatWork = chatDatum?.work || '等待新的任务';
+  const chatTokenText = chatDatum?.tokenText || '暂无 token';
+  const chatActivityText = String(chatDatum?.activityCount ?? 0);
   const displayCompanyName = companyName?.trim() || '';
   const currentTeamName = conversation ? officeTeamName(conversation) : '暂无团队';
   const currentProjectName = conversation ? officeProjectName(conversation.workspacePath || '') : '暂无项目';
@@ -201,12 +163,12 @@ export function PixelOfficeScene({
   }, [activeConversationId, officeKind]);
   const officeNameplateSrc = officeKind === 'company' ? '/assets/ui/company-nameplate.png' : '/assets/ui/team-nameplate.png';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
-  const companyDirectoryUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
+  const companyChatUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
     target.targetType === 'agent' || target.targetType === 'group' || target.targetType === 'company_communication'
       ? total + target.count
       : total
   ), 0) || 0;
-  const companyCommunicationUnread = companyDirectoryUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
+  const companyCommunicationUnread = companyChatUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
   const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
@@ -316,42 +278,20 @@ export function PixelOfficeScene({
       agentId,
       assistantFollower?.id,
     );
-    onCompanyChatOpenChange(false);
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
     focusOfficeChatComposer();
     window.setTimeout(() => onSelectAgent(agentId, targetConversationId), 0);
-  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onCompanyChatOpenChange, onSelectAgent]);
-
-  function openCompanyChat() {
-    setChatOpen(false);
-    onCompanyChatOpenChange(true);
-    if (selectedCompanyContact) {
-      setSelectedCompanyContactKey(selectedCompanyContact.key);
-      onSelectCompanyContact(selectedCompanyContact.conversationId, selectedCompanyContact.agent.id);
-    } else if (fallbackCompanyContact) {
-      setSelectedCompanyContactKey(fallbackCompanyContact.key);
-      onSelectCompanyContact(fallbackCompanyContact.conversationId, fallbackCompanyContact.agent.id);
-    }
-  }
+  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onSelectAgent]);
 
   function openCurrentTeamChat() {
     if (!activeConversationId) {
-      onOpenCompanyDirectory();
+      onOpenCompanyChat();
       return;
     }
     setChatOpen(false);
-    onCompanyChatOpenChange(false);
-    onOpenCompanyDirectory(activeConversationId, 'group');
-  }
-
-  function closeCompanyChat() {
-    onCompanyChatOpenChange(false);
-    setSelectedCompanyContactKey(null);
-    if (companyOfficeConversation) {
-      onSelectConversation(companyOfficeConversation.id);
-    }
+    onOpenCompanyChat(activeConversationId, 'group');
   }
 
   useEffect(() => {
@@ -361,11 +301,6 @@ export function PixelOfficeScene({
         if (chatOpen) {
           event.preventDefault();
           setChatOpen(false);
-          return;
-        }
-        if (companyChatOpen) {
-          event.preventDefault();
-          closeCompanyChat();
           return;
         }
         if (officeNavigatorOpen) {
@@ -384,7 +319,7 @@ export function PixelOfficeScene({
         }
         return;
       }
-      if (chatOpen || companyChatOpen || dialogueInputAgentId || isTextEditingElement(document.activeElement)) return;
+      if (chatOpen || dialogueInputAgentId || isTextEditingElement(document.activeElement)) return;
       const action = officeDialogueShortcutAction(event);
       if (action === 'none' || !dialogueTargetAgentId) return;
       event.preventDefault();
@@ -397,7 +332,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, companyChatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, openAgentChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, openAgentChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -435,69 +370,6 @@ export function PixelOfficeScene({
     }
     event.preventDefault();
     submitOfficeDialogue().catch(() => undefined);
-  }
-
-  function toggleCompanyDirectoryKey(key: string) {
-    setExpandedCompanyDirectoryKeys((current) => {
-      const next = new Set(current);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  }
-
-  function renderCompanyContactButton(contact: CompanyDirectoryContact) {
-    const active = selectedCompanyContact?.key === contact.key;
-    const unread = noticeCountForTarget(contact.conversationId, contact.isGroup ? 'group' : 'agent', contact.agent.id);
-    const contactKind = contact.isGroup ? 'group' : contact.isAssistant ? 'assistant' : 'person';
-    return (
-      <button
-        type="button"
-        className={[
-          active ? 'active' : '',
-          `company-contact-${contactKind}`,
-        ].filter(Boolean).join(' ')}
-        key={contact.key}
-        onClick={() => {
-          setSelectedCompanyContactKey(contact.key);
-          onCompanyChatOpenChange(true);
-          onSelectCompanyContact(contact.conversationId, contact.agent.id);
-        }}
-      >
-        <img
-          alt=""
-          aria-hidden="true"
-          className="pixel-office-company-contact-avatar"
-          src={companyContactSpriteSrc(contact)}
-        />
-        <span className="pixel-office-company-contact-text">
-          <strong>{agentName(contact.agent)}</strong>
-          <span>{contact.isGroup ? contact.teamName : contact.isAssistant ? '董事长助理' : contact.teamName}</span>
-        </span>
-        <em>{contact.isGroup ? 'group' : contact.isLeader ? 'leader' : contact.isAssistant ? 'assistant' : agentRole(contact.agent)}</em>
-        <NoticeBadge count={unread} />
-      </button>
-    );
-  }
-
-  function noticeCountForTarget(conversationId: string, targetType: 'agent' | 'group', targetId: string) {
-    if (targetType === 'group') {
-      return messageNoticeSummary?.conversationTargetUnread?.[conversationId] || 0;
-    }
-    return messageNoticeSummary?.conversationAgentTargetUnread?.[conversationId]?.[targetId] || 0;
-  }
-
-  function noticeCountForDirectoryTeam(team: { contacts: CompanyDirectoryContact[] }) {
-    return team.contacts.reduce((total, contact) => (
-      total + noticeCountForTarget(contact.conversationId, contact.isGroup ? 'group' : 'agent', contact.agent.id)
-    ), 0);
-  }
-
-  function noticeCountForDirectoryGroup(group: { teams: { contacts: CompanyDirectoryContact[] }[] }) {
-    return group.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0);
   }
 
   useEffect(() => {
@@ -637,7 +509,7 @@ export function PixelOfficeScene({
             return renderDockButton(openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
           }
           if (entry.id === 'company-communication') {
-            return renderDockButton(onOpenCompanyDirectory, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
+            return renderDockButton(onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
           }
           if (entry.id === 'company-management') {
             return renderDockButton(onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
@@ -776,13 +648,13 @@ export function PixelOfficeScene({
           </ul>
         </aside>
       )}
-      {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && !companyChatOpen && (
+      {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && (
         <aside className="pixel-office-dialogue-hint" aria-live="polite">
           <strong>{agentName(dialogueTargetDatum.agent)}</strong>
           <span>Enter 快聊 · Cmd/Alt+Enter 发送消息 · X 教育</span>
         </aside>
       )}
-      {dialogueInputAgentId && dialogueTargetDatum && !chatOpen && !companyChatOpen && (
+      {dialogueInputAgentId && dialogueTargetDatum && !chatOpen && (
         <form
           className="pixel-office-dialogue-input"
           onSubmit={(event) => {
@@ -868,97 +740,42 @@ export function PixelOfficeScene({
           )}
         </aside>
       )}
-      {(chatOpen || companyChatOpen) && (
-        <section className={companyChatOpen ? 'pixel-office-chat-overlay company-directory-mode' : 'pixel-office-chat-overlay'} aria-label={companyChatOpen ? '公司通讯录' : '动画会话聊天界面'}>
+      {chatOpen && (
+        <section className="pixel-office-chat-overlay" aria-label="动画会话聊天界面">
           <header className="pixel-office-chat-header">
             <div>
-              <strong>{companyChatOpen ? '公司通讯录' : chatTitle}</strong>
-              {companyChatOpen && <span>{chatTitle}</span>}
+              <strong>{chatTitle}</strong>
             </div>
-            <button type="button" onClick={() => (companyChatOpen ? closeCompanyChat() : setChatOpen(false))}>返回办公室</button>
+            <button type="button" onClick={() => setChatOpen(false)}>返回办公室</button>
           </header>
           <div className="pixel-office-chat-body">
-            {companyChatOpen && (
-              <aside className="pixel-office-company-directory" aria-label="公司成员">
-                <header>
-                  <strong>公司成员</strong>
-                  <span>{companyDirectoryTotal(companyDirectoryGroups)} 个联系人</span>
-                </header>
-                {assistantDirectoryGroup && (
-                  <div className="pixel-office-company-directory-pinned">
-                    {assistantDirectoryGroup.teams.flatMap((team) => team.contacts).map((contact) => renderCompanyContactButton(contact))}
-                  </div>
-                )}
-                <div className="pixel-office-company-directory-list">
-                  {projectDirectoryGroups.map((group) => {
-                    const projectExpanded = expandedCompanyDirectoryKeys.has(group.key);
-                    const projectUnread = noticeCountForDirectoryGroup(group);
-                    return (
-                      <section key={group.key}>
-                        <button
-                          type="button"
-                          className="pixel-office-company-directory-toggle project-toggle"
-                          onClick={() => toggleCompanyDirectoryKey(group.key)}
-                          aria-expanded={projectExpanded}
-                        >
-                          <strong>{group.label}</strong>
-                          <span>{companyDirectoryGroupCount(group)}</span>
-                          <NoticeBadge count={projectUnread} />
-                        </button>
-                        {projectExpanded && group.teams.map((team) => {
-                          const teamExpanded = expandedCompanyDirectoryKeys.has(team.key);
-                          const teamUnread = noticeCountForDirectoryTeam(team);
-                          return (
-                            <section key={team.key}>
-                              <button
-                                type="button"
-                                className="pixel-office-company-directory-toggle team-toggle"
-                                onClick={() => toggleCompanyDirectoryKey(team.key)}
-                                aria-expanded={teamExpanded}
-                              >
-                                <strong>{team.label}</strong>
-                                <span>{team.contacts.length}</span>
-                                <NoticeBadge count={teamUnread} />
-                              </button>
-                              {teamExpanded && team.contacts.map((contact) => renderCompanyContactButton(contact))}
-                            </section>
-                          );
-                        })}
-                      </section>
-                    );
-                  })}
+            <aside className="pixel-office-chat-agent-card" aria-label="当前员工">
+              <div className="pixel-office-chat-agent-window" />
+              <div className="pixel-office-chat-agent-nameplate">
+                <strong>{chatName}</strong>
+                <span>{chatRole}</span>
+                <em>{chatStatus}</em>
+              </div>
+              <img
+                alt={`${chatName} 的形象`}
+                className="pixel-office-chat-agent-sprite"
+                src={chatAgentSpriteSrc}
+              />
+              <dl>
+                <div>
+                  <dt>当前工作</dt>
+                  <dd>{chatWork}</dd>
                 </div>
-              </aside>
-            )}
-            {!companyChatOpen && (
-              <aside className="pixel-office-chat-agent-card" aria-label="当前员工">
-                <div className="pixel-office-chat-agent-window" />
-                <div className="pixel-office-chat-agent-nameplate">
-                  <strong>{chatName}</strong>
-                  <span>{chatRole}</span>
-                  <em>{chatStatus}</em>
+                <div>
+                  <dt>Agent Token</dt>
+                  <dd>{chatTokenText}</dd>
                 </div>
-                <img
-                  alt={`${chatName} 的形象`}
-                  className="pixel-office-chat-agent-sprite"
-                  src={chatSpriteSrc}
-                />
-                <dl>
-                  <div>
-                    <dt>当前工作</dt>
-                    <dd>{chatWork}</dd>
-                  </div>
-                  <div>
-                    <dt>Agent Token</dt>
-                    <dd>{chatTokenText}</dd>
-                  </div>
-                  <div>
-                    <dt>活动数量</dt>
-                    <dd>{chatActivityText}</dd>
-                  </div>
-                </dl>
-              </aside>
-            )}
+                <div>
+                  <dt>活动数量</dt>
+                  <dd>{chatActivityText}</dd>
+                </div>
+              </dl>
+            </aside>
             <section className="pixel-office-chat-panel" aria-label="员工聊天记录">
               {chatPanel}
             </section>
