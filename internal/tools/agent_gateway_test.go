@@ -99,6 +99,53 @@ func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 	}
 }
 
+func TestRecruitEmployeeBackfillsMissingConversationTeamID(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "0008", Type: "001", Name: "Main", IsLeader: true, JoinedAt: now}})
+	conversation.TeamID = ""
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("0008", "main", conversation.ID, "T0003", conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	if _, err := (RecruitEmployeeTool{}).Execute(ctx, withCall(exec, "call-recruit", RecruitEmployeeToolName, map[string]any{"position_type": "003"})); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := mem.GetConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.TeamID != "T0003" {
+		t.Fatalf("conversation team id = %q, want T0003", updated.TeamID)
+	}
+	var recruited domain.Employee
+	employees, err := mem.ListEmployees(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range employees {
+		if employee.ID != "0008" {
+			recruited = employee
+			break
+		}
+	}
+	if recruited.ID == "" {
+		t.Fatalf("recruited employee not found in %#v", employees)
+	}
+	if recruited.TeamID != "T0003" {
+		t.Fatalf("recruited employee team id = %q, want T0003", recruited.TeamID)
+	}
+}
+
 func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

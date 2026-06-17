@@ -80,6 +80,7 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 		return domain.ToolResult{}, err
 	}
 	if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
+		conversation.TeamID = recruitmentTeamID(conversation, source, existingEmployees)
 		decision := (permissions.CompanyRolePolicy{}).CanRecruitInTeam(source, conversation.Team, conversation.Participants, agentType)
 		if !decision.Allowed {
 			return conversation, fmt.Errorf("%s", decision.Reason)
@@ -664,4 +665,24 @@ func renderRecruitedEmployee(agent domain.ConversationAgent) string {
 		lines = append(lines, fmt.Sprintf("description: %s", agent.Description))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func recruitmentTeamID(conversation domain.Conversation, source domain.Employee, employees []domain.Employee) string {
+	if teamID := strings.TrimSpace(conversation.TeamID); teamID != "" {
+		return teamID
+	}
+	if source.ConversationID == conversation.ID {
+		if teamID := strings.TrimSpace(source.TeamID); teamID != "" {
+			return teamID
+		}
+	}
+	for _, employee := range employees {
+		if employee.ConversationID != conversation.ID {
+			continue
+		}
+		if teamID := strings.TrimSpace(employee.TeamID); teamID != "" {
+			return teamID
+		}
+	}
+	return ""
 }
