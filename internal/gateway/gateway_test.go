@@ -373,58 +373,18 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
-func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
+func TestDeliverCompanyMessageToEmployeeRejectsLeaderToLeader(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-a", "dev-a", "开发一组", "main-a", "emp-leader-a", true)
-	target := seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
+	_ = seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 
-	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messageID == "" || runID == "" {
-		t.Fatalf("messageID=%s runID=%s", messageID, runID)
-	}
-	messages, err := mem.ListMessages(ctx, target.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 0 {
-		t.Fatalf("messages = %#v", messages)
-	}
-	queued := drainGatewayInbox(t, ctx, inbox, target.ID, "main-b")
-	if len(queued) != 1 || queued[0].AgentID != "main-b" {
-		t.Fatalf("queued = %#v", queued)
-	}
-	var notice map[string]any
-	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &notice); err != nil {
-		t.Fatalf("notice is not json: %q", queued[0].Content[0].Text)
-	}
-	if notice["from_employee_id"] != "emp-leader-a" || notice["from_agent_title"] != "团队负责人" || notice["from_agent_role"] != string(domain.EmployeeRoleTeamLeader) || notice["from_team_name"] != "开发一组" {
-		t.Fatalf("notice sender info = %#v", notice)
-	}
-	events := bus.Events()
-	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
-	if !ok {
-		t.Fatalf("events = %#v", events)
-	}
-	payload, ok := deliveredEvent.Payload.(map[string]any)
-	if !ok || payload["scope"] != "company" || payload["toAgentId"] != "main-b" {
-		t.Fatalf("payload = %#v", deliveredEvent.Payload)
-	}
-	if payload["fromEmployeeId"] != "emp-leader-a" || payload["fromAgentTitle"] != "团队负责人" || payload["fromAgentRole"] != string(domain.EmployeeRoleTeamLeader) || payload["fromTeamName"] != "开发一组" {
-		t.Fatalf("payload sender info = %#v", payload)
-	}
-	metadata, ok := payload["metadata"].(map[string]any)
-	if !ok || metadata["company_channel"] != true || metadata["source_employee_id"] != "emp-leader-a" || metadata["target_employee_id"] != "emp-leader-b" {
-		t.Fatalf("metadata = %#v", payload["metadata"])
-	}
-	if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-leader-a", "普通文本") {
-		t.Fatalf("instruction = %#v", metadata["instruction"])
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
+	if err == nil {
+		t.Fatal("expected error for leader-to-leader cross-team message, got nil")
 	}
 }
 

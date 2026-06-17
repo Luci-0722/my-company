@@ -449,8 +449,8 @@ func TestListEmployeesFiltersByPermissionAndRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(leaderResult.Content, "二组负责人") || strings.Contains(leaderResult.Content, "二组员工") {
-		t.Fatalf("leader list result = %q", leaderResult.Content)
+	if strings.Contains(leaderResult.Content, "二组负责人") || strings.Contains(leaderResult.Content, "二组员工") {
+		t.Fatalf("leader should not see other team members, result = %q", leaderResult.Content)
 	}
 }
 

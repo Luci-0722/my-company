@@ -44,9 +44,9 @@ func (CompanyRolePolicy) CanViewEmployee(source domain.Employee, target domain.E
 	case domain.EmployeeRoleExecutiveAssistant:
 		return true
 	case domain.EmployeeRoleTeamLeader:
-		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
+		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleExecutiveAssistant
 	default:
-		return sameEmployeeTeam(source, target)
+		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleExecutiveAssistant
 	}
 }
 
@@ -59,11 +59,11 @@ func (CompanyRolePolicy) CanSendMessage(source domain.Employee, target domain.Em
 	case domain.EmployeeRoleChairman:
 		return true
 	case domain.EmployeeRoleExecutiveAssistant:
-		return target.Role == domain.EmployeeRoleTeamLeader
+		return target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleEmployee
 	case domain.EmployeeRoleTeamLeader:
-		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleTeamLeader || target.Role == domain.EmployeeRoleExecutiveAssistant
+		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleExecutiveAssistant
 	default:
-		return sameEmployeeTeam(source, target)
+		return sameEmployeeTeam(source, target) || target.Role == domain.EmployeeRoleExecutiveAssistant
 	}
 }
 
