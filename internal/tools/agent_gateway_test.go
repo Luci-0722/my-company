@@ -151,6 +151,11 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 			deliveredContent = content
 			deliveredMetadata = metadata
 			deliveredPermissionMode = toolPermissionMode
+			eventMetadata := map[string]any{}
+			for key, value := range metadata {
+				eventMetadata[key] = value
+			}
+			eventMetadata["instruction"] = "必须使用 send_message 回复发送方，target_id=emp-main。普通文本只会显示给董事长，发送方员工收不到。"
 			if err := mem.AppendEvent(ctx, domain.Event{
 				ID:             domain.NewID("evt"),
 				Type:           domain.EventAgentMessageDelivered,
@@ -169,7 +174,7 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 					"fromTeamId":         "dev",
 					"fromConversationId": conversation.ID,
 					"content":            content,
-					"metadata":           metadata,
+					"metadata":           eventMetadata,
 				},
 				CreatedAt: time.Now().UTC(),
 			}); err != nil {
@@ -214,6 +219,9 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	metadata, _ := readPayload["metadata"].(map[string]any)
 	if readPayload["from_agent_id"] != "main" || readPayload["from_employee_id"] != "emp-main" || readPayload["from_agent_title"] != "团队负责人" || readPayload["from_agent_role"] != "team_leader" || readPayload["from_team_name"] != "测试团队" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
 		t.Fatalf("read result = %q", readResult.Content)
+	}
+	if instruction, ok := metadata["instruction"].(string); !ok || !strings.Contains(instruction, "send_message") || !strings.Contains(instruction, "普通文本") {
+		t.Fatalf("metadata instruction = %#v", metadata["instruction"])
 	}
 }
 
@@ -634,7 +642,7 @@ func testConversation(now time.Time, agents []domain.ConversationAgent) domain.C
 		Title:    "测试会话",
 		ThreadID: "thread-1",
 		Team: domain.ConversationTeam{
-			TemplateID:              "dev",
+			TemplateID:      "dev",
 			Name:            "内置团队",
 			LeaderAgentType: "001",
 			AgentTypes:      []domain.TeamAgentConfig{{Type: "001"}, {Type: "004"}, {Type: "002"}, {Type: "003"}},

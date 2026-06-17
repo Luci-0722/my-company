@@ -175,6 +175,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 		return "", "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}
 	sender := s.messageSenderInfo(ctx, conversation, fromAgent)
+	metadata = withReplyInstruction(metadata, sender)
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversation.ID,
@@ -318,6 +319,7 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 		companyMetadata = map[string]any{}
 	}
 	companyMetadata["company_channel"] = true
+	companyMetadata = withReplyInstruction(companyMetadata, sender)
 	if sourceConversation.TeamID != "" {
 		companyMetadata["source_team_id"] = sourceConversation.TeamID
 	}
@@ -603,6 +605,38 @@ func (info messageSenderInfo) displayName() string {
 		return strings.TrimSpace(info.AgentName)
 	}
 	return strings.TrimSpace(info.AgentID)
+}
+
+func withReplyInstruction(metadata map[string]any, sender messageSenderInfo) map[string]any {
+	if !metadataNeedReply(metadata) {
+		return metadata
+	}
+	targetID := strings.TrimSpace(sender.EmployeeID)
+	if targetID == "" {
+		return metadata
+	}
+	out := cloneMetadata(metadata)
+	if out == nil {
+		out = map[string]any{}
+	}
+	out["instruction"] = fmt.Sprintf("必须使用 send_message 回复发送方，target_id=%s。普通文本只会显示给董事长，发送方员工收不到。", targetID)
+	return out
+}
+
+func metadataNeedReply(metadata map[string]any) bool {
+	if len(metadata) == 0 {
+		return false
+	}
+	switch value := metadata["need_reply"].(type) {
+	case bool:
+		return value
+	case string:
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "true", "1", "yes", "y":
+			return true
+		}
+	}
+	return false
 }
 
 func (info messageSenderInfo) eventFields() map[string]any {

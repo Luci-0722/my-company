@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,10 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	mem := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	conversation := seedGatewayConversation(t, ctx, mem)
+	conversation.Participants[0].EmployeeID = "emp-main"
+	if err := mem.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
 	rt := &runtime.Runtime{Store: mem}
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: rt}
@@ -45,6 +50,8 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
+	} else if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-main", "普通文本") {
+		t.Fatalf("notice instruction = %#v", metadata["instruction"])
 	}
 	events := bus.Events()
 	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
@@ -57,6 +64,8 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
 		t.Fatalf("event metadata = %#v", payload["metadata"])
+	} else if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-main", "普通文本") {
+		t.Fatalf("event instruction = %#v", metadata["instruction"])
 	}
 }
 
@@ -414,6 +423,9 @@ func TestDeliverCompanyMessageToEmployeeAllowsLeaderToLeader(t *testing.T) {
 	if !ok || metadata["company_channel"] != true || metadata["source_employee_id"] != "emp-leader-a" || metadata["target_employee_id"] != "emp-leader-b" {
 		t.Fatalf("metadata = %#v", payload["metadata"])
 	}
+	if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-leader-a", "普通文本") {
+		t.Fatalf("instruction = %#v", metadata["instruction"])
+	}
 }
 
 func findGatewayEvent(events []domain.Event, eventType domain.EventType) (domain.Event, bool) {
@@ -423,6 +435,15 @@ func findGatewayEvent(events []domain.Event, eventType domain.EventType) (domain
 		}
 	}
 	return domain.Event{}, false
+}
+
+func containsAll(text string, values ...string) bool {
+	for _, value := range values {
+		if !strings.Contains(text, value) {
+			return false
+		}
+	}
+	return true
 }
 
 func TestDeliverCompanyMessageToEmployeeBlocksEmployeeCrossTeam(t *testing.T) {
