@@ -2152,13 +2152,12 @@ function App() {
     }).catch(() => undefined);
   }
 
-  function openCompanyMembersChat() {
-    setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+  function openCompanyCommunication() {
     setOfficeChatTarget(null);
     setCompanyChatTarget(null);
-    setCompanyChatOpen(false);
-    setEmployeePanelInitialTab('chat');
-    setPage('employees');
+    setCompanyChatOpen(true);
+    setPage('chat');
+    setSessionView('office');
     markNoticeTargetRead({
       targetType: 'company_communication',
       targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
@@ -2604,7 +2603,7 @@ function App() {
           onSelectCompanyContact={selectCompanyContact}
           companyChatOpen={companyChatOpen}
           onCompanyChatOpenChange={setCompanyChatOpen}
-          onOpenCompanyDirectory={openCompanyMembersChat}
+          onOpenCompanyDirectory={openCompanyCommunication}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}
