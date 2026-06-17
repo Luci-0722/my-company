@@ -1968,13 +1968,15 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       <form ref={settingsFormRef} className="settings-panel" onSubmit={submitSettingsForm}>
         <div className="settings-header">
           <div className="settings-header-left">
+            <h2>公司管理</h2>
+          </div>
+          <div className="settings-header-right">
+            {headerSaveControl()}
             <button className="back-to-app-button" type="button" onClick={requestCloseSettingsPanel}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 4l-6 6 6 6" /></svg>
               回到办公室
             </button>
-            <h2>公司管理</h2>
           </div>
-          {headerSaveControl()}
         </div>
 
         <div className="settings-body">

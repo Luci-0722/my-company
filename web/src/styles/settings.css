@@ -1542,6 +1542,14 @@
   gap: 10px;
 }
 
+.settings-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+
 .field {
   display: grid;
   gap: 6px;
