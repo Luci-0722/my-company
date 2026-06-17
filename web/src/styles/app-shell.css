@@ -111,7 +111,7 @@ textarea {
 .background-music-panel {
   position: absolute;
   right: 0;
-  bottom: 50px;
+  bottom: 42px;
   display: none;
   width: 286px;
   padding: 12px;
@@ -121,7 +121,8 @@ textarea {
   box-shadow: 0 14px 32px rgb(31 41 51 / 22%);
 }
 
-.background-music-control.is-open .background-music-panel {
+.background-music-control:hover .background-music-panel,
+.background-music-control:has(:focus-visible) .background-music-panel {
   display: grid;
   gap: 8px;
 }
@@ -140,28 +141,6 @@ textarea {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.background-music-header button {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid rgb(31 41 51 / 30%);
-  border-radius: 6px;
-  background: #fff8eb;
-  color: #1f2933;
-  cursor: pointer;
-  font-size: 16px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.background-music-header button:hover,
-.background-music-header button:focus-visible {
-  border-color: rgb(47 124 87 / 72%);
-  background: #f4f0dc;
 }
 
 .background-music-mode {

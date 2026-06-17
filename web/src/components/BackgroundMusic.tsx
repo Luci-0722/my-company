@@ -574,10 +574,8 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   const [volume, setVolume] = useState(readInitialVolume);
   const [autoScene, setAutoScene] = useState(readInitialAutoScene);
   const [selectedTrackKey, setSelectedTrackKey] = useState<TrackKey>(() => readInitialTrackKey(scene));
-  const [panelOpen, setPanelOpen] = useState(false);
   const playerRef = useRef<ProceduralMusicPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const sceneTrackKey = SCENE_TRACKS[scene];
   const activeTrackKey = autoScene ? sceneTrackKey : selectedTrackKey;
   const track = TRACK_BY_KEY[activeTrackKey] || TRACK_BY_KEY['summer-corridor'];
@@ -629,19 +627,6 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     playerRef.current = null;
   }, []);
 
-  useEffect(() => {
-    if (!panelOpen) return undefined;
-    function closeOnOutsidePointer(event: PointerEvent) {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) {
-        return;
-      }
-      setPanelOpen(false);
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [panelOpen]);
-
   function updateVolume(value: number) {
     const next = Math.min(Math.max(value, 0.08), 0.7);
     setVolume(next);
@@ -684,7 +669,6 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   function toggleMusic() {
     const nextEnabled = !enabled;
     setEnabled(nextEnabled);
-    setPanelOpen(true);
     if (nextEnabled && track.kind === 'audio') {
       playAudioTrack(track).catch(() => undefined);
     }
@@ -694,8 +678,7 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     <div className={[
       'background-music-control',
       enabled ? 'is-playing' : '',
-      panelOpen ? 'is-open' : '',
-    ].filter(Boolean).join(' ')} ref={rootRef}>
+    ].filter(Boolean).join(' ')}>
       <button
         type="button"
         className="background-music-toggle"
@@ -710,7 +693,6 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
       <div className="background-music-panel" aria-live="polite">
         <div className="background-music-header">
           <strong>{track.title}</strong>
-          <button type="button" onClick={() => setPanelOpen(false)} aria-label="收起背景音乐面板">×</button>
         </div>
         <span className="background-music-mode">
           {track.kind === 'audio' ? '真实音频' : '备用合成器'} · {autoScene ? '跟随场景' : '手动选择'}
