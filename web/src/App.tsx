@@ -28,6 +28,7 @@ import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
+import { InterfaceSoundEffects } from './components/InterfaceSoundEffects';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
@@ -2420,6 +2421,7 @@ function App() {
 
   const appOverlays = (
     <>
+      <InterfaceSoundEffects />
       <BackgroundMusic scene={musicScene} />
       <NewConversationDialog
         open={newConversationOpen}

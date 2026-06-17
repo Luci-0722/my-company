@@ -715,17 +715,14 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
         <span className="background-music-mode">
           {track.kind === 'audio' ? '真实音频' : '备用合成器'} · {autoScene ? '跟随场景' : '手动选择'}
         </span>
-        <p>{track.description}</p>
         {track.kind === 'audio' ? (
           <div className="background-music-credit">
             <span>{track.artist} · {track.license}</span>
             <a href={track.sourceUrl} target="_blank" rel="noreferrer">音乐来源 / 署名</a>
-            <small>{track.attribution}</small>
           </div>
         ) : (
           <div className="background-music-credit">
             <span>项目内置原创备用曲</span>
-            <small>浏览器无法加载外部音频时，可手动切换到这些低干扰合成曲。</small>
           </div>
         )}
         <div className="background-music-actions">
