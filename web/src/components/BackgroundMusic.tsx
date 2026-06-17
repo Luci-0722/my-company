@@ -12,7 +12,14 @@ export type BackgroundMusicScene =
   | 'settings'
   | 'employees';
 
-type TrackKey =
+type AudioTrackKey =
+  | 'kevin-gymnopedie-1'
+  | 'kevin-gymnopedie-2'
+  | 'kevin-gymnopedie-3'
+  | 'kevin-carefree'
+  | 'kevin-easy-lemon';
+
+type SyntheticTrackKey =
   | 'summer-corridor'
   | 'chairman-waltz'
   | 'pixel-rag'
@@ -23,22 +30,41 @@ type TrackKey =
   | 'settings-lullaby'
   | 'employee-album';
 
-type TrackDefinition = {
+type TrackKey = AudioTrackKey | SyntheticTrackKey;
+
+type TrackBase = {
   key: TrackKey;
   title: string;
   description: string;
+  volume: number;
+};
+
+type AudioTrackDefinition = TrackBase & {
+  key: AudioTrackKey;
+  kind: 'audio';
+  artist: string;
+  license: string;
+  attribution: string;
+  sourceUrl: string;
+  audioUrl: string;
+};
+
+type SyntheticTrackDefinition = TrackBase & {
+  key: SyntheticTrackKey;
+  kind: 'synth';
   tempo: number;
   rootMidi: number;
   scale: number[];
   meter: 3 | 4;
   loopBars: number;
-  volume: number;
   style: 'ost' | 'waltz' | 'rag' | 'nocturne' | 'minimal';
   progression: number[][];
   melody: Array<number | null>;
   bass: number[];
   color: number[];
 };
+
+type TrackDefinition = AudioTrackDefinition | SyntheticTrackDefinition;
 
 const MUSIC_ENABLED_KEY = 'nocode-background-music-enabled';
 const MUSIC_VOLUME_KEY = 'nocode-background-music-volume';
@@ -48,9 +74,73 @@ const DEFAULT_VOLUME = 0.24;
 const SCHEDULE_AHEAD_SECONDS = 0.95;
 const SCHEDULER_INTERVAL_MS = 140;
 
-const TRACKS: TrackDefinition[] = [
+const AUDIO_TRACKS: AudioTrackDefinition[] = [
+  {
+    key: 'kevin-gymnopedie-1',
+    kind: 'audio',
+    title: 'Gymnopedie No. 1',
+    description: 'Satie 钢琴小品，节奏很慢，适合阅读、设置和夜间办公。',
+    volume: 0.74,
+    artist: 'Kevin MacLeod',
+    license: 'CC BY 3.0',
+    attribution: '"Gymnopedie No. 1" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 3.0 License',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gymnopedie_No._1_(ISRC_USUAN1100787).mp3',
+    audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/2a/Gymnopedie_No._1_%28ISRC_USUAN1100787%29.mp3',
+  },
+  {
+    key: 'kevin-gymnopedie-2',
+    kind: 'audio',
+    title: 'Gymnopedie No. 2',
+    description: '更安静的古典钢琴循环，适合董事长办公室、终端等待和长时间停留。',
+    volume: 0.72,
+    artist: 'Kevin MacLeod',
+    license: 'CC BY 3.0',
+    attribution: '"Gymnopedie No. 2" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 3.0 License',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gymnopedie_No._2_(ISRC_USUAN1100786).mp3',
+    audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/20/Gymnopedie_No._2_%28ISRC_USUAN1100786%29.mp3',
+  },
+  {
+    key: 'kevin-gymnopedie-3',
+    kind: 'audio',
+    title: 'Gymnopedie No. 3',
+    description: '朴素的钢琴旋律，适合审查 diff、整理文件和低干扰工作。',
+    volume: 0.72,
+    artist: 'Kevin MacLeod',
+    license: 'CC BY 3.0',
+    attribution: '"Gymnopedie No. 3" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 3.0 License',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gymnopedie_No._3_(ISRC_USUAN1100785).mp3',
+    audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/18/Gymnopedie_No._3_%28ISRC_USUAN1100785%29.mp3',
+  },
+  {
+    key: 'kevin-carefree',
+    kind: 'audio',
+    title: 'Carefree',
+    description: '明亮但不尖锐的轻快纯音乐，适合团队概览和员工管理。',
+    volume: 0.58,
+    artist: 'Kevin MacLeod',
+    license: 'CC BY 3.0',
+    attribution: '"Carefree" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 3.0 License',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Carefree_(ISRC_USUAN1400037).mp3',
+    audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f5/Carefree_%28ISRC_USUAN1400037%29.mp3',
+  },
+  {
+    key: 'kevin-easy-lemon',
+    kind: 'audio',
+    title: 'Easy Lemon',
+    description: '轻松、干净的办公室背景音乐，适合项目办公室和浏览文件。',
+    volume: 0.6,
+    artist: 'Kevin MacLeod',
+    license: 'CC BY 3.0',
+    attribution: '"Easy Lemon" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 3.0 License',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Easy_Lemon_(ISRC_USUAN1200076).mp3',
+    audioUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0c/Easy_Lemon_%28ISRC_USUAN1200076%29.mp3',
+  },
+];
+
+const SYNTH_TRACKS: SyntheticTrackDefinition[] = [
   {
     key: 'summer-corridor',
+    kind: 'synth',
     title: '夏日走廊',
     description: '清亮右手主题加分解和弦，参考夏日电影钢琴曲的明快感，但旋律为原创。',
     tempo: 84,
@@ -67,6 +157,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'chairman-waltz',
+    kind: 'synth',
     title: '夜色圆舞曲',
     description: '三拍子钢琴圆舞曲，适合董事长办公室和夜间场景。',
     tempo: 132,
@@ -83,6 +174,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'pixel-rag',
+    kind: 'synth',
     title: '像素拉格',
     description: '借鉴公版 ragtime 的切分和 stride bass，让办公室更有活力。',
     tempo: 98,
@@ -99,6 +191,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'quiet-chat',
+    kind: 'synth',
     title: '低声聊天',
     description: '少音符、长尾音，适合读消息和打字，不抢注意力。',
     tempo: 68,
@@ -115,6 +208,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'review-nocturne',
+    kind: 'synth',
     title: '审查夜曲',
     description: '夜曲式左手琶音，右手短动机，适合看 diff。',
     tempo: 76,
@@ -131,6 +225,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'terminal-ostinato',
+    kind: 'synth',
     title: '终端固定音型',
     description: '低音重复动机和简短高音回答，等待命令输出时更稳定。',
     tempo: 92,
@@ -147,6 +242,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'file-rain',
+    kind: 'synth',
     title: '雨后文件夹',
     description: '雨滴感高音和明亮分解和弦，适合浏览文件。',
     tempo: 88,
@@ -163,6 +259,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'settings-lullaby',
+    kind: 'synth',
     title: '设置摇篮曲',
     description: '稳定低起伏钢琴，避免配置时烦躁。',
     tempo: 62,
@@ -179,6 +276,7 @@ const TRACKS: TrackDefinition[] = [
   },
   {
     key: 'employee-album',
+    kind: 'synth',
     title: '员工相册',
     description: '亲和的钢琴小品，像翻看档案照片。',
     tempo: 78,
@@ -195,19 +293,20 @@ const TRACKS: TrackDefinition[] = [
   },
 ];
 
+const TRACKS: TrackDefinition[] = [...AUDIO_TRACKS, ...SYNTH_TRACKS];
 const TRACK_BY_KEY = Object.fromEntries(TRACKS.map((track) => [track.key, track])) as Record<TrackKey, TrackDefinition>;
 
 const SCENE_TRACKS: Record<BackgroundMusicScene, TrackKey> = {
-  onboarding: 'summer-corridor',
-  'company-office': 'chairman-waltz',
-  'team-office': 'summer-corridor',
-  'team-overview': 'pixel-rag',
-  'team-chat': 'quiet-chat',
-  'code-review': 'review-nocturne',
-  terminal: 'terminal-ostinato',
-  files: 'file-rain',
-  settings: 'settings-lullaby',
-  employees: 'employee-album',
+  onboarding: 'kevin-gymnopedie-1',
+  'company-office': 'kevin-gymnopedie-2',
+  'team-office': 'kevin-easy-lemon',
+  'team-overview': 'kevin-carefree',
+  'team-chat': 'kevin-gymnopedie-1',
+  'code-review': 'kevin-gymnopedie-3',
+  terminal: 'kevin-gymnopedie-2',
+  files: 'kevin-easy-lemon',
+  settings: 'kevin-gymnopedie-1',
+  employees: 'kevin-carefree',
 };
 
 function readInitialEnabled() {
@@ -232,7 +331,7 @@ function midiToFrequency(midi: number) {
   return 440 * 2 ** ((midi - 69) / 12);
 }
 
-function scaleNote(track: TrackDefinition, degree: number, octaveOffset = 0) {
+function scaleNote(track: SyntheticTrackDefinition, degree: number, octaveOffset = 0) {
   const scaleLength = track.scale.length;
   const octave = Math.floor(degree / scaleLength) + octaveOffset;
   const normalized = ((degree % scaleLength) + scaleLength) % scaleLength;
@@ -250,12 +349,12 @@ class ProceduralMusicPlayer {
   private delayGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private timer: number | null = null;
-  private track: TrackDefinition;
+  private track: SyntheticTrackDefinition;
   private nextNoteTime = 0;
   private step = 0;
   private volume: number;
 
-  constructor(track: TrackDefinition, volume: number) {
+  constructor(track: SyntheticTrackDefinition, volume: number) {
     this.track = track;
     this.volume = volume;
   }
@@ -303,7 +402,7 @@ class ProceduralMusicPlayer {
     this.fadeTo(0);
   }
 
-  setTrack(track: TrackDefinition) {
+  setTrack(track: SyntheticTrackDefinition) {
     if (this.track.key === track.key) return;
     this.track = track;
     this.step = 0;
@@ -477,10 +576,12 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   const [selectedTrackKey, setSelectedTrackKey] = useState<TrackKey>(() => readInitialTrackKey(scene));
   const [panelOpen, setPanelOpen] = useState(false);
   const playerRef = useRef<ProceduralMusicPlayer | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const sceneTrackKey = SCENE_TRACKS[scene];
   const activeTrackKey = autoScene ? sceneTrackKey : selectedTrackKey;
   const track = TRACK_BY_KEY[activeTrackKey] || TRACK_BY_KEY['summer-corridor'];
+  const sceneTrack = TRACK_BY_KEY[sceneTrackKey] || TRACK_BY_KEY['kevin-gymnopedie-1'];
 
   useEffect(() => {
     if (autoScene) {
@@ -494,8 +595,23 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     localStorage.setItem(MUSIC_TRACK_KEY, activeTrackKey);
     if (!enabled) {
       playerRef.current?.stop();
+      audioRef.current?.pause();
       return;
     }
+
+    if (track.kind === 'audio') {
+      playerRef.current?.stop();
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (audio.src !== track.audioUrl) {
+        audio.src = track.audioUrl;
+      }
+      audio.volume = track.volume * volume;
+      audio.play().catch(() => undefined);
+      return;
+    }
+
+    audioRef.current?.pause();
     if (!playerRef.current) {
       playerRef.current = new ProceduralMusicPlayer(track, volume);
     }
@@ -507,6 +623,8 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   }, [activeTrackKey, autoScene, enabled, track, volume]);
 
   useEffect(() => () => {
+    audioRef.current?.pause();
+    audioRef.current = null;
     playerRef.current?.dispose();
     playerRef.current = null;
   }, []);
@@ -530,9 +648,24 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
     localStorage.setItem(MUSIC_VOLUME_KEY, String(next));
   }
 
+  function playAudioTrack(audioTrack: AudioTrackDefinition) {
+    const audio = audioRef.current;
+    if (!audio) return Promise.resolve();
+    playerRef.current?.stop();
+    if (audio.src !== audioTrack.audioUrl) {
+      audio.src = audioTrack.audioUrl;
+    }
+    audio.volume = audioTrack.volume * volume;
+    return audio.play();
+  }
+
   function selectTrack(key: TrackKey) {
+    const nextTrack = TRACK_BY_KEY[key];
     setAutoScene(false);
     setSelectedTrackKey(key);
+    if (enabled && nextTrack?.kind === 'audio') {
+      playAudioTrack(nextTrack).catch(() => undefined);
+    }
   }
 
   function selectRelativeTrack(offset: number) {
@@ -543,6 +676,18 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
   function followScene() {
     setAutoScene(true);
     setSelectedTrackKey(sceneTrackKey);
+    if (enabled && sceneTrack.kind === 'audio') {
+      playAudioTrack(sceneTrack).catch(() => undefined);
+    }
+  }
+
+  function toggleMusic() {
+    const nextEnabled = !enabled;
+    setEnabled(nextEnabled);
+    setPanelOpen(true);
+    if (nextEnabled && track.kind === 'audio') {
+      playAudioTrack(track).catch(() => undefined);
+    }
   }
 
   return (
@@ -557,20 +702,32 @@ export function BackgroundMusic({ scene }: { scene: BackgroundMusicScene }) {
         aria-pressed={enabled}
         aria-label={enabled ? '关闭背景音乐' : '开启背景音乐'}
         title={enabled ? `正在播放：${track.title}` : '开启背景音乐'}
-        onClick={() => {
-          setEnabled((current) => !current);
-          setPanelOpen(true);
-        }}
+        onClick={toggleMusic}
       >
         <span aria-hidden="true">{enabled ? '♪' : '♫'}</span>
       </button>
+      <audio ref={audioRef} loop preload="auto" aria-hidden="true" />
       <div className="background-music-panel" aria-live="polite">
         <div className="background-music-header">
           <strong>{track.title}</strong>
           <button type="button" onClick={() => setPanelOpen(false)} aria-label="收起背景音乐面板">×</button>
         </div>
-        <span className="background-music-mode">{autoScene ? '跟随场景' : '手动选择'}</span>
+        <span className="background-music-mode">
+          {track.kind === 'audio' ? '真实音频' : '备用合成器'} · {autoScene ? '跟随场景' : '手动选择'}
+        </span>
         <p>{track.description}</p>
+        {track.kind === 'audio' ? (
+          <div className="background-music-credit">
+            <span>{track.artist} · {track.license}</span>
+            <a href={track.sourceUrl} target="_blank" rel="noreferrer">音乐来源 / 署名</a>
+            <small>{track.attribution}</small>
+          </div>
+        ) : (
+          <div className="background-music-credit">
+            <span>项目内置原创备用曲</span>
+            <small>浏览器无法加载外部音频时，可手动切换到这些低干扰合成曲。</small>
+          </div>
+        )}
         <div className="background-music-actions">
           <button type="button" onClick={() => selectRelativeTrack(-1)} aria-label="上一首背景音乐">‹</button>
           <select

@@ -179,6 +179,40 @@ textarea {
   line-height: 1.45;
 }
 
+.background-music-credit {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid rgb(31 41 51 / 14%);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 48%);
+  color: #506071;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.background-music-credit span,
+.background-music-credit small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-music-credit a {
+  width: fit-content;
+  color: #236545;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.background-music-credit a:hover,
+.background-music-credit a:focus-visible {
+  text-decoration: underline;
+}
+
 .background-music-actions {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 32px;
