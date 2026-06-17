@@ -23,7 +23,6 @@ import {
   contactActivityCount,
   contactTokenText,
   currentTask,
-  companyDirectoryContactKey,
   findCompanyDirectoryContact,
   findCompanyDirectoryContactByKey,
   firstCompanyDirectoryContact,
@@ -339,19 +338,12 @@ export function PixelOfficeScene({
 
   function openCurrentTeamChat() {
     if (!activeConversationId) {
-      openCompanyChat();
+      onOpenCompanyDirectory();
       return;
     }
-    const targetKey = companyDirectoryContactKey(activeConversationId, 'group');
-    const targetContact = findCompanyDirectoryContactByKey(companyDirectoryGroups, targetKey);
     setChatOpen(false);
-    onCompanyChatOpenChange(true);
-    if (targetContact) {
-      setSelectedCompanyContactKey(targetContact.key);
-      onSelectCompanyContact(targetContact.conversationId, targetContact.agent.id);
-      return;
-    }
-    openCompanyChat();
+    onCompanyChatOpenChange(false);
+    onOpenCompanyDirectory(activeConversationId, 'group');
   }
 
   function closeCompanyChat() {

@@ -30,7 +30,7 @@ if (pixelOfficeDetailActionLabels({ isUser: true, usesSeatedWorkstation: true })
 const teamDockEntries = pixelOfficeDockEntries('team');
 
 if (!teamDockEntries.some((entry) => entry.id === 'team-chat' && entry.title === '团队聊天')) {
-  throw new Error('团队办公室底部入口应展示团队聊天，并打开公司通讯里的统一聊天界面');
+  throw new Error('团队办公室底部入口应展示团队聊天，并打开公司成员详情里的聊天界面');
 }
 
 if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队聊天,团队管理') {
