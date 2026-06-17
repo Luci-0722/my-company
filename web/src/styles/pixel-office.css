@@ -1652,12 +1652,12 @@ to {
   grid-template-rows: auto minmax(0, 1fr);
   background:
     radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 12%) 0 1px, transparent 1.8px),
-    linear-gradient(rgb(105 82 58 / 20%) 2px, transparent 2px),
-    linear-gradient(90deg, rgb(105 82 58 / 17%) 2px, transparent 2px),
-    linear-gradient(180deg, #dfc5a2 0%, #c8a982 100%);
+    radial-gradient(circle at 30px 8px, color-mix(in srgb, var(--office-ui-border) 18%, transparent) 0 1px, transparent 1.8px),
+    linear-gradient(color-mix(in srgb, var(--office-ui-line) 42%, transparent) 2px, transparent 2px),
+    linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 34%, transparent) 2px, transparent 2px),
+    linear-gradient(180deg, var(--office-ui-panel-2) 0%, var(--office-ui-frame) 100%);
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
-  color: var(--text);
+  color: var(--office-ui-text);
 }
 .pixel-office-chat-header {
   display: flex;
@@ -1665,8 +1665,11 @@ to {
   justify-content: space-between;
   gap: 16px;
   min-height: 64px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  border-bottom: 3px solid var(--office-ui-border);
+  background:
+    radial-gradient(circle at 14px 18px, rgb(255 255 255 / 18%) 0 1px, transparent 2px),
+    linear-gradient(180deg, color-mix(in srgb, var(--office-ui-panel-soft) 44%, var(--office-ui-frame)), var(--office-ui-frame));
+  box-shadow: 0 4px 0 var(--office-ui-shadow);
   padding: 12px 18px;
 }
 .pixel-office-chat-header div {
@@ -1681,18 +1684,19 @@ to {
   white-space: nowrap;
 }
 .pixel-office-chat-header strong {
-  color: var(--text);
+  color: var(--office-ui-text);
   font-size: 16px;
 }
 .pixel-office-chat-header span {
-  color: var(--muted);
+  color: var(--office-ui-muted);
   font-size: 12px;
 }
 .pixel-office-chat-header button {
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text);
+  border: 3px solid var(--office-ui-border);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft);
+  box-shadow: 3px 3px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
@@ -1701,7 +1705,7 @@ to {
 }
 .pixel-office-chat-header button:hover,
 .pixel-office-chat-header button:focus-visible {
-  background: var(--surface-soft);
+  background: var(--office-ui-hover);
   outline: 0;
 }
 .pixel-office-chat-body {
@@ -1716,10 +1720,10 @@ to {
 .pixel-office-chat-panel {
   min-width: 0;
   min-height: 0;
-  border: 4px solid var(--pixel-ink);
+  border: 4px solid var(--office-ui-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, #f3e3c8, #d8bc92);
-  box-shadow: 7px 7px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
+  background: linear-gradient(180deg, var(--office-ui-panel-soft), var(--office-ui-panel));
+  box-shadow: 7px 7px 0 var(--office-ui-shadow), inset 0 0 0 1px rgb(255 255 255 / 36%);
 }
 .pixel-office-chat-agent-card {
   position: relative;
@@ -1729,7 +1733,7 @@ to {
   gap: 12px;
   overflow: auto;
   padding: 16px;
-  scrollbar-color: #7e6549 #ead6b4;
+  scrollbar-color: var(--office-ui-border) var(--office-ui-panel-2);
 }
 
 .pixel-office-chat-agent-window {
@@ -1749,9 +1753,9 @@ to {
   gap: 3px;
   width: max-content;
   max-width: 100%;
-  border: 3px solid #7e6549;
-  background: #fff5df;
-  color: var(--pixel-ink);
+  border: 3px solid var(--office-ui-line);
+  background: color-mix(in srgb, var(--office-ui-panel-soft) 82%, var(--office-ui-panel-2));
+  color: var(--office-ui-text);
   padding: 10px 12px;
 }
 .pixel-office-chat-agent-nameplate strong,
@@ -1768,7 +1772,7 @@ to {
 }
 .pixel-office-chat-agent-nameplate span,
 .pixel-office-chat-agent-nameplate em {
-  color: #5d4e3a;
+  color: var(--office-ui-muted);
   font-size: 13px;
   font-style: normal;
   font-weight: 800;
@@ -1790,18 +1794,18 @@ to {
 .pixel-office-chat-agent-card dl div {
   display: grid;
   gap: 3px;
-  border: 2px solid rgb(73 57 39 / 42%);
-  background: rgb(255 248 232 / 54%);
+  border: 2px solid var(--office-ui-line);
+  background: color-mix(in srgb, var(--office-ui-panel-soft) 72%, transparent);
   padding: 8px;
 }
 .pixel-office-chat-agent-card dt {
-  color: #6c5a42;
+  color: var(--office-ui-muted);
   font-size: 12px;
   font-weight: 900;
 }
 .pixel-office-chat-agent-card dd {
   margin: 0;
-  color: var(--pixel-ink);
+  color: var(--office-ui-text);
   font-size: 13px;
   font-weight: 750;
   line-height: 1.35;
@@ -1815,8 +1819,8 @@ to {
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
   background:
-    linear-gradient(rgb(105 82 58 / 10%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(105 82 58 / 9%) 1px, transparent 1px),
-    linear-gradient(180deg, #edd5ae, #d6b88c);
+    linear-gradient(color-mix(in srgb, var(--office-ui-line) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 24%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, var(--office-ui-panel), var(--office-ui-panel-2));
   background-size: 34px 34px, 34px 34px, auto;
 }

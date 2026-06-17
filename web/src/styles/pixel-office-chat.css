@@ -346,10 +346,10 @@ button.composer-stop:not(:disabled):hover {
 .pixel-office-chat-overlay {
   background:
     radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
-    radial-gradient(circle at 30px 8px, rgb(68 50 32 / 12%) 0 1px, transparent 1.8px),
-    linear-gradient(rgb(105 82 58 / 20%) 2px, transparent 2px),
-    linear-gradient(90deg, rgb(105 82 58 / 17%) 2px, transparent 2px),
-    linear-gradient(180deg, #dfc5a2 0%, #c8a982 100%);
+    radial-gradient(circle at 30px 8px, color-mix(in srgb, var(--office-ui-border) 18%, transparent) 0 1px, transparent 1.8px),
+    linear-gradient(color-mix(in srgb, var(--office-ui-line) 42%, transparent) 2px, transparent 2px),
+    linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 34%, transparent) 2px, transparent 2px),
+    linear-gradient(180deg, var(--office-ui-panel-2) 0%, var(--office-ui-frame) 100%);
   background-size: 34px 34px, 34px 34px, 34px 34px, 34px 34px, auto;
 }
 .pixel-office-chat-overlay .pixel-office-chat-header {
@@ -357,29 +357,29 @@ button.composer-stop:not(:disabled):hover {
   padding: 12px 24px;
 }
 .pixel-office-chat-overlay .pixel-office-chat-header strong {
-  color: var(--pixel-ink);
+  color: var(--office-ui-text);
   font-size: 20px;
   font-weight: 900;
 }
 .pixel-office-chat-overlay .pixel-office-chat-header span {
-  color: #6d5d49;
+  color: var(--office-ui-muted);
   font-size: 13px;
   font-weight: 800;
 }
 .pixel-office-chat-overlay .pixel-office-chat-header button {
   min-height: 42px;
-  border: 3px solid var(--pixel-ink);
+  border: 3px solid var(--office-ui-border);
   border-radius: 4px;
-  background: #ead6b4;
-  box-shadow: 3px 3px 0 var(--pixel-shadow);
-  color: var(--pixel-ink);
+  background: var(--office-ui-panel-soft);
+  box-shadow: 3px 3px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
   font-size: 15px;
   font-weight: 900;
   padding: 0 14px;
 }
 .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
 .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible {
-  background: var(--pixel-gold);
+  background: var(--office-ui-hover);
 }
 .pixel-office-chat-overlay .pixel-office-chat-body {
   grid-template-areas: "agent chat";
@@ -421,10 +421,11 @@ button.composer-stop:not(:disabled):hover {
   padding: 12px;
 }
 .pixel-office-chat-panel .composer textarea {
-  border: 2px solid #7e6549;
+  border: 2px solid var(--office-ui-line);
   border-radius: 3px;
-  background: #fff0d0;
-  box-shadow: inset 0 2px 0 rgb(126 101 73 / 18%);
+  background: var(--office-ui-panel-soft);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--office-ui-line) 36%, transparent);
+  color: var(--office-ui-text);
   padding: 12px 14px 8px;
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay {
