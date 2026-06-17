@@ -936,6 +936,20 @@
   border-radius: 4px;
   background: #fff7df;
 }
+.employee-chat-panel .timeline-jump-bottom {
+  right: 20px;
+  bottom: 16px;
+  border: 2px solid var(--office-ui-line, #7e6549);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff0d0);
+  box-shadow: 3px 3px 0 rgb(126 101 73 / 24%);
+  color: var(--pixel-ink);
+}
+.employee-chat-panel .timeline-jump-bottom:hover,
+.employee-chat-panel .timeline-jump-bottom:focus-visible {
+  background: var(--office-ui-hover, #fff7df);
+  outline: 0;
+}
 .employee-chat-panel .composer {
   box-sizing: border-box;
   display: grid;
@@ -2537,6 +2551,18 @@
     linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 24%, transparent) 1px, transparent 1px),
     linear-gradient(180deg, var(--office-ui-panel), var(--office-ui-panel-2));
   color: var(--office-ui-text);
+}
+.employee-management-page[data-decoration-theme] .employee-chat-panel .timeline-jump-bottom {
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-soft);
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
+}
+.employee-management-page[data-decoration-theme] .employee-chat-panel .timeline-jump-bottom:hover,
+.employee-management-page[data-decoration-theme] .employee-chat-panel .timeline-jump-bottom:focus-visible {
+  background: var(--office-ui-hover);
+  color: var(--office-ui-text);
+  outline: 0;
 }
 .employee-management-page[data-decoration-theme] .employee-chat-panel .message,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .tool-card,

@@ -54,6 +54,20 @@
   gap: 16px;
   padding: 26px 32px 24px;
 }
+.timeline-jump-bottom {
+  right: 28px;
+  bottom: 20px;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: var(--pixel-paper);
+  box-shadow: 4px 4px 0 var(--pixel-shadow);
+  color: var(--pixel-ink);
+}
+.timeline-jump-bottom:hover,
+.timeline-jump-bottom:focus-visible {
+  background: #fff6d8;
+  outline: 0;
+}
 .message,
 .tool-card,
 .file-card,
@@ -468,6 +482,7 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-stop,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .timeline-jump-bottom,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .permission-approve-button,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .permission-reject-button,
@@ -483,7 +498,9 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-add-image:hover,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send:not(:disabled):hover,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-stop:not(:disabled):hover {
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-stop:not(:disabled):hover,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .timeline-jump-bottom:hover,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .timeline-jump-bottom:focus-visible {
   background: var(--office-ui-hover);
   color: var(--office-ui-text);
 }

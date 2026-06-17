@@ -165,6 +165,24 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
   const stickToBottom = useRef(true);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+
+  function updateJumpToBottom(timeline: HTMLDivElement) {
+    const hasScrollableHistory = timeline.scrollHeight - timeline.clientHeight > BOTTOM_THRESHOLD;
+    const atBottom = isAtBottom(timeline);
+    stickToBottom.current = atBottom;
+    setShowJumpToBottom(hasScrollableHistory && !atBottom);
+  }
+
+  function jumpToBottom() {
+    const timeline = timelineRef.current;
+    if (!timeline) {
+      return;
+    }
+    timeline.scrollTo({ top: timeline.scrollHeight, behavior: 'smooth' });
+    stickToBottom.current = true;
+    setShowJumpToBottom(false);
+  }
 
   useLayoutEffect(() => {
     const timeline = timelineRef.current;
@@ -178,6 +196,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
     }
     timeline.scrollTop = timeline.scrollHeight;
     stickToBottom.current = true;
+    updateJumpToBottom(timeline);
   }, [scrollToBottomKey, items.length]);
 
   useEffect(() => {
@@ -186,80 +205,93 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
       return;
     }
     const updateStickiness = () => {
-      stickToBottom.current = isAtBottom(timeline);
+      updateJumpToBottom(timeline);
     };
     timeline.addEventListener('scroll', updateStickiness, { passive: true });
     updateStickiness();
     return () => timeline.removeEventListener('scroll', updateStickiness);
-  }, []);
+  }, [items.length]);
 
   return (
     <>
-      <div className="timeline" ref={timelineRef}>
-        {items.map((item, index) => {
-          if (isMergedAssistantContinuation(items, index)) {
-            return null;
-          }
-          if (item.kind === 'message') {
-            const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, index, item) : item;
-            const hasContent = displayMessage.content.trim() !== '';
-            const hasAttachments = Boolean(item.attachments?.length);
-            const hasCollapsedThinking = item.role === 'assistant' && Boolean(displayMessage.thinkingContent) && !displayMessage.showingThinking;
-            const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
+      <div className="timeline-shell">
+        <div className="timeline" ref={timelineRef}>
+          {items.map((item, index) => {
+            if (isMergedAssistantContinuation(items, index)) {
+              return null;
+            }
+            if (item.kind === 'message') {
+              const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, index, item) : item;
+              const hasContent = displayMessage.content.trim() !== '';
+              const hasAttachments = Boolean(item.attachments?.length);
+              const hasCollapsedThinking = item.role === 'assistant' && Boolean(displayMessage.thinkingContent) && !displayMessage.showingThinking;
+              const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
+              return (
+                <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
+                  <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
+                  {item.attachments && item.attachments.length > 0 && (
+                    <div className="message-attachments">
+                      {item.attachments.map((attachment, index) => (
+                        <button
+                          aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
+                          className="message-image-button"
+                          key={attachment.id || `${item.id}-${index}`}
+                          onClick={() => setPreviewAttachment(attachment)}
+                          type="button"
+                        >
+                          <img
+                            alt={attachment.name || `上传图片 ${index + 1}`}
+                            className="message-image"
+                            src={attachment.dataUrl}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {(hasContent || shouldShowPlaceholder) && (
+                    <div className="message-content">
+                      {item.role === 'system'
+                        ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
+                        : <MarkdownContent content={hasContent ? displayMessage.content : '...'} />}
+                    </div>
+                  )}
+                  {hasCollapsedThinking && (
+                    <details className="message-thinking">
+                      <summary>显示思考过程</summary>
+                      <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
+                    </details>
+                  )}
+                </div>
+              );
+            }
+            if (item.kind === 'tool') {
+              return <ToolCallCard key={item.id} item={item} />;
+            }
+            if (item.kind === 'file') {
+              return <FileChangeCard key={item.id} item={item} />;
+            }
+            if (item.kind === 'self-review') {
+              return <SelfReviewCard key={item.id} item={item} />;
+            }
             return (
-              <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
-                <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
-                {item.attachments && item.attachments.length > 0 && (
-                  <div className="message-attachments">
-                    {item.attachments.map((attachment, index) => (
-                      <button
-                        aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
-                        className="message-image-button"
-                        key={attachment.id || `${item.id}-${index}`}
-                        onClick={() => setPreviewAttachment(attachment)}
-                        type="button"
-                      >
-                        <img
-                          alt={attachment.name || `上传图片 ${index + 1}`}
-                          className="message-image"
-                          src={attachment.dataUrl}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {(hasContent || shouldShowPlaceholder) && (
-                  <div className="message-content">
-                    {item.role === 'system'
-                      ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
-                      : <MarkdownContent content={hasContent ? displayMessage.content : '...'} />}
-                  </div>
-                )}
-                {hasCollapsedThinking && (
-                  <details className="message-thinking">
-                    <summary>显示思考过程</summary>
-                    <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
-                  </details>
-                )}
+              <div className={`status-line ${item.tone ?? ''}`} key={item.id}>
+                {item.text}
               </div>
             );
-          }
-          if (item.kind === 'tool') {
-            return <ToolCallCard key={item.id} item={item} />;
-          }
-          if (item.kind === 'file') {
-            return <FileChangeCard key={item.id} item={item} />;
-          }
-          if (item.kind === 'self-review') {
-            return <SelfReviewCard key={item.id} item={item} />;
-          }
-          return (
-            <div className={`status-line ${item.tone ?? ''}`} key={item.id}>
-              {item.text}
-            </div>
-          );
-        })}
-        {items.length === 0 && <div className="empty-thread">新建对话后，发送一条消息开始。</div>}
+          })}
+          {items.length === 0 && <div className="empty-thread">新建对话后，发送一条消息开始。</div>}
+        </div>
+        {showJumpToBottom && (
+          <button
+            aria-label="滑到聊天底部"
+            className="timeline-jump-bottom"
+            onClick={jumpToBottom}
+            title="滑到聊天底部"
+            type="button"
+          >
+            <span aria-hidden="true" />
+          </button>
+        )}
       </div>
       <ImagePreviewDialog attachment={previewAttachment} onClose={() => setPreviewAttachment(null)} />
     </>
