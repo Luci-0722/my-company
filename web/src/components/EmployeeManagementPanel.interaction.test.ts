@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -124,6 +124,38 @@ const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
 
 if (employeeDirectoryPhoto !== '/assets/office-sprites/character-bases/assistant-01.png') {
   throw new Error('员工列表和工卡照片应使用独立精致形象图，不能使用场景动作精灵图');
+}
+
+const assistantEmployee = {
+  id: '0001',
+  agentType: 'executive_assistant',
+  participantId: 'assistant',
+  conversationId: 'company',
+  workspacePath: '',
+  teamId: 'company',
+  teamName: '董事长办公室',
+  name: '苏晚',
+  title: '董事长助理',
+  role: 'executive_assistant',
+  status: 'active',
+  gender: 'female',
+  appearance: 'assistant-01',
+  createdAt: '',
+  updatedAt: '',
+};
+
+const chairmanEmployee = {
+  ...assistantEmployee,
+  id: '0000',
+  participantId: 'chairman',
+  name: '董事长',
+  title: '董事长',
+  role: 'chairman',
+  appearance: 'chairman-01',
+};
+
+if (employeePreferredSelectionId([chairmanEmployee, assistantEmployee], '', '') !== '0001') {
+  throw new Error('董事长办公室打开聊天页时，未指定联系人应默认选中董事长助理会话');
 }
 
 const customEmployeePhoto = employeeDirectoryAvatarSrc({

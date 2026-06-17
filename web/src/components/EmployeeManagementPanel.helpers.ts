@@ -47,6 +47,19 @@ export function employeeBasicInfoItems(employee: Employee) {
   ];
 }
 
+export function employeePreferredSelectionId(employees: Employee[], conversationId: string, agentId: string) {
+  if (conversationId || agentId) {
+    const preferred = employees.find((employee) => (
+      (!conversationId || employee.conversationId === conversationId) &&
+      (!agentId || employee.participantId === agentId || employee.id === agentId)
+    ));
+    if (preferred) {
+      return preferred.id;
+    }
+  }
+  return employees.find((employee) => employee.role === 'executive_assistant')?.id || '';
+}
+
 export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
   if (employee.customAppearanceImage?.trim()) return employee.customAppearanceImage;
   const appearance = agentOfficeAppearance({

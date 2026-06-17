@@ -12,6 +12,7 @@ import {
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
   employeeNoticeClearButtonState,
+  employeePreferredSelectionId,
   employeeGenderChangeButtonLabel,
   employeeRoleLabel,
   employeeStatusLabel,
@@ -75,17 +76,6 @@ function modelOptionValue(option: ModelOption) {
   const modelName = (option.modelId || option.id)?.trim();
   if (!modelName) return '';
   return providerName && !modelName.includes('/') ? `${providerName}/${modelName}` : modelName;
-}
-
-function preferredEmployeeID(employees: Employee[], conversationId: string, agentId: string) {
-  if (!conversationId && !agentId) {
-    return '';
-  }
-  const preferred = employees.find((employee) => (
-    (!conversationId || employee.conversationId === conversationId) &&
-    (!agentId || employee.participantId === agentId || employee.id === agentId)
-  ));
-  return preferred?.id || '';
 }
 
 function memoryCategoryLabel(category?: string) {
@@ -255,7 +245,7 @@ export function EmployeeManagementPanel({
         setEmployees(next);
         setSelectedEmployeeId((current) => {
           if (current && next.some((employee) => employee.id === current)) return current;
-          const preferred = preferredEmployeeID(next, selectedConversationId, selectedAgentId);
+          const preferred = employeePreferredSelectionId(next, selectedConversationId, selectedAgentId);
           return preferred || '';
         });
       })
@@ -457,7 +447,7 @@ export function EmployeeManagementPanel({
       setSelectedDirectoryGroupId(selectedConversationId);
       return;
     }
-    const preferred = preferredEmployeeID(employees, selectedConversationId, selectedAgentId);
+    const preferred = employeePreferredSelectionId(employees, selectedConversationId, selectedAgentId);
     if (!preferred) return;
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
