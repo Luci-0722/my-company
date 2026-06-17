@@ -3,12 +3,12 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import { ChatTimeline } from './ChatTimeline';
 import { Composer, type ContextUsage } from './Composer';
 import { composerDraftKey } from '../utils/composerDrafts';
-import { projectFileIconKind, projectFileTreeRows, teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, ToolPermissionMode } from '../types/events';
 
-export type TeamHomeTab = 'overview' | 'chat' | 'changes' | 'terminal' | 'files';
 type TeamEmployeeDetailTab = 'basic' | 'capability' | 'memory';
 type TeamChatDetailTab = 'basic' | 'chat' | 'capability' | 'memory';
+export type { TeamHomeTab } from './TeamHome.helpers';
 
 type TerminalEntry = {
   id: string;
@@ -1068,20 +1068,7 @@ export function TeamHome({
 }: Props) {
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusError, setProjectStatusError] = useState('');
-  const visibleItems = useMemo(
-    () => items.filter((item) => {
-      if (selectedAgentId === GROUP_CHAT_ID) {
-        return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
-      }
-      return !('agentId' in item) || !item.agentId || item.agentId === selectedAgentId;
-    }),
-    [items, selectedAgentId],
-  );
-  const composerContextUsage = selectedAgentId === GROUP_CHAT_ID
-    ? null
-    : agentContextUsage[selectedAgentId] ?? ((conversation?.participants?.length || 0) <= 1 ? contextUsage : null);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.templateId || '暂无团队';
-  const conversationUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
   const subtitle = conversation
     ? `项目：${projectNameFromPath(conversation.workspacePath)} · ${conversation.workspacePath || '未设置路径'}`
     : '创建团队后开始协作';
@@ -1121,11 +1108,9 @@ export function TeamHome({
         </div>
       </header>
       <nav className="team-tabs" aria-label="团队主页分类">
-        <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('overview')}>概览</button>
-        <button className={activeTab === 'chat' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('chat')}>聊天<NoticeBadge count={conversationUnread} /></button>
-        <button className={activeTab === 'changes' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('changes')}>审查</button>
-        <button className={activeTab === 'terminal' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('terminal')}>终端</button>
-        <button className={activeTab === 'files' ? 'active' : ''} type="button" onClick={() => onActiveTabChange('files')}>项目文件</button>
+        {teamHomeVisibleTabs().map((tab) => (
+          <button key={tab.id} className={activeTab === tab.id ? 'active' : ''} type="button" onClick={() => onActiveTabChange(tab.id)}>{tab.label}</button>
+        ))}
       </nav>
       <div className="team-content">
         {activeTab === 'overview' && (
@@ -1141,27 +1126,6 @@ export function TeamHome({
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
-        {activeTab === 'chat' && (
-          <ChatTab
-            conversation={conversation}
-            selectedAgentId={selectedAgentId}
-            visibleItems={visibleItems}
-            scrollToBottomKey={scrollToBottomKey}
-            activeAgentRunning={activeAgentRunning}
-            workspacePath={workspacePath}
-            toolPermissionMode={toolPermissionMode}
-            pendingPermissions={pendingPermissions}
-            messageNoticeSummary={messageNoticeSummary}
-            contextUsage={composerContextUsage}
-            onSelectAgent={onSelectAgent}
-            onOpenEmployeeDetailTab={onOpenEmployeeDetailTab}
-            onToolPermissionModeChange={onToolPermissionModeChange}
-            onApprovePermission={onApprovePermission}
-            onRejectPermission={onRejectPermission}
-            onCancel={onCancel}
-            onSubmit={onSubmit}
-          />
-        )}
         {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}

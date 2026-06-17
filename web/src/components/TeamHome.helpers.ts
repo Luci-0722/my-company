@@ -2,6 +2,17 @@ import type { ConversationAgent, ProjectFileEntry, ProjectFilesPayload, Timeline
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { officeCharacterIdleFramePath } from '../utils/officeSpritePaths';
 
+export type TeamHomeTab = 'overview' | 'changes' | 'terminal' | 'files';
+
+export function teamHomeVisibleTabs(): { id: TeamHomeTab; label: string }[] {
+  return [
+    { id: 'overview', label: '概览' },
+    { id: 'changes', label: '审查' },
+    { id: 'terminal', label: '终端' },
+    { id: 'files', label: '项目文件' },
+  ];
+}
+
 export function teamAgentAvatarSrc(agent: ConversationAgent, officeIndex: number) {
   if (agent.customAppearanceImage?.trim()) return agent.customAppearanceImage;
   return officeCharacterIdleFramePath(agentOfficeAppearance(agent, officeIndex));

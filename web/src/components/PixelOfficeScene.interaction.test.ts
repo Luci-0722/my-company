@@ -1,4 +1,4 @@
-import { pixelOfficeDetailActionLabels } from './PixelOfficeScene';
+import { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
 
 const normalActions = pixelOfficeDetailActionLabels({
   isUser: false,
@@ -25,4 +25,18 @@ if (seatedActions.join(',') !== '回到座位,休息一下,发送消息') {
 
 if (pixelOfficeDetailActionLabels({ isUser: true, usesSeatedWorkstation: true }).length !== 0) {
   throw new Error('用户自己的详情菜单不应展示员工操作按钮');
+}
+
+const teamDockEntries = pixelOfficeDockEntries('team');
+
+if (teamDockEntries.some((entry) => entry.title === '团队聊天')) {
+  throw new Error('团队办公室底部入口不应再展示团队聊天，聊天统一放到公司级聊天软件');
+}
+
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队管理') {
+  throw new Error('团队办公室底部入口应只保留团队管理');
+}
+
+if (!normalActions.includes('发送消息')) {
+  throw new Error('靠近员工后的发送消息入口必须保留，Alt+Enter 聊天浮层不能被删除');
 }

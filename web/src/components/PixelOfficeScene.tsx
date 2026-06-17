@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import type { TeamHomeTab } from './TeamHome';
+import { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -69,18 +70,7 @@ function NoticeBadge({ count }: { count: number }) {
   return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
-type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
-
-export function pixelOfficeDetailActionLabels({
-  isUser,
-  usesSeatedWorkstation,
-}: {
-  isUser: boolean;
-  usesSeatedWorkstation: boolean;
-}): PixelOfficeDetailActionLabel[] {
-  if (isUser) return [];
-  return usesSeatedWorkstation ? ['回到座位', '休息一下', '发送消息'] : ['休息一下', '发送消息'];
-}
+export { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
 
 export function PixelOfficeScene({
   conversation,
@@ -229,10 +219,6 @@ export function PixelOfficeScene({
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
-  function openTeamChat() {
-    onOpenConsoleTab('chat');
-  }
-
   function renderDockButton(
     tabOrAction: TeamHomeTab | (() => void),
     title: string,
@@ -636,18 +622,15 @@ export function PixelOfficeScene({
         </button>
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
-        {officeKind !== 'company' && (
-          <>
-            {renderDockButton('chat', '团队聊天', '群聊 / 私聊', '/assets/ui-icons/pixel-office-actions/chat.png', activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined)}
-            {renderDockButton('overview', '团队管理', '状态 / 文件 / 终端', '/assets/ui-icons/pixel-office-actions/project-management.png', teamManagementUnread)}
-          </>
-        )}
-        {officeKind === 'company' && (
-          <>
-            {renderDockButton(onOpenCompanyDirectory, '公司通讯', '助理 / 项目组 / 员工', '/assets/ui-icons/pixel-office-actions/company-communication.png', companyCommunicationUnread)}
-            {renderDockButton(onOpenCompanyManagement, '公司管理', '模型 / 岗位 / 模版', '/assets/ui-icons/pixel-office-actions/company-management.png')}
-          </>
-        )}
+        {pixelOfficeDockEntries(officeKind).map((entry) => {
+          if (entry.id === 'company-communication') {
+            return renderDockButton(onOpenCompanyDirectory, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
+          }
+          if (entry.id === 'company-management') {
+            return renderDockButton(onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
+          }
+          return renderDockButton('overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
+        })}
       </nav>
       {teamListOpen && (
         <aside className="pixel-office-team-panel" aria-label="团队列表">

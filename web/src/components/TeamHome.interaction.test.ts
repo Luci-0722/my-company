@@ -1,5 +1,11 @@
-import { teamAgentAvatarSrc, teamReviewFileItems } from './TeamHome.helpers';
+import { teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
 import type { TimelineItem } from '../types/events';
+
+const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
+
+if (visibleTeamHomeTabIds.includes('chat')) {
+  throw new Error('团队工作台不应再展示独立聊天页签，聊天统一进入公司级聊天软件');
+}
 
 const normalAvatar = teamAgentAvatarSrc({
   id: 'agent-a',

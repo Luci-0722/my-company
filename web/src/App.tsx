@@ -230,8 +230,6 @@ function backgroundMusicScene({
     return officeConversationKind === 'company' ? 'company-office' : 'team-office';
   }
   switch (teamHomeTab) {
-    case 'chat':
-      return 'team-chat';
     case 'changes':
       return 'code-review';
     case 'terminal':
