@@ -121,7 +121,6 @@ textarea {
   box-shadow: 0 14px 32px rgb(31 41 51 / 22%);
 }
 
-.background-music-control:hover .background-music-panel,
 .background-music-control.is-open .background-music-panel {
   display: grid;
   gap: 8px;
