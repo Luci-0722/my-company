@@ -996,6 +996,16 @@
   image-rendering: pixelated;
 }
 
+.owner-appearance-picker:not(.assistant-appearance-picker) .owner-appearance-preview {
+  width: 92px;
+  height: 92px;
+}
+
+.owner-appearance-picker:not(.assistant-appearance-picker) .owner-appearance-preview img {
+  width: 112px;
+  height: 112px;
+}
+
 .owner-appearance-option strong {
   max-width: 100%;
   overflow: hidden;

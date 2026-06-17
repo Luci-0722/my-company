@@ -660,7 +660,7 @@
 .company-owner-appearance-preview {
   display: grid;
   place-items: center;
-  min-height: 134px;
+  min-height: 172px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--company-theme-ink, #1f252d) 32%, transparent);
   border-radius: 6px;
@@ -669,8 +669,8 @@
 
 .company-owner-appearance-preview img {
   display: block;
-  width: 78px;
-  height: 112px;
+  width: 124px;
+  height: 172px;
   object-fit: contain;
   image-rendering: pixelated;
 }
