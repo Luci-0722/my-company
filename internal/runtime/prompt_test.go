@@ -48,6 +48,24 @@ func TestBuildAgentSystemPromptIncludesCompanyHierarchy(t *testing.T) {
 	}
 }
 
+func TestBuildAgentSystemPromptIncludesMessageChannelRules(t *testing.T) {
+	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
+		SystemPrompt: "你是执行 Agent。",
+	}, domain.CompanySettings{})
+
+	for _, want := range []string{
+		"普通输出就是你和董事长的私聊",
+		"需要某名员工看到、处理或回复时，必须用 send_message 私聊",
+		"需要团队成员和董事长都看到时，必须用 send_message 发到群聊",
+		"如果董事长在群聊发消息，而你必须用普通输出私下回复董事长",
+		"在群聊里再发一条简短提醒",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("系统提示词缺少消息渠道规则 %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestBuildAgentSystemPromptIncludesCompanyIdentity(t *testing.T) {
 	prompt := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{
 		SystemPrompt: "你是执行 Agent。",
