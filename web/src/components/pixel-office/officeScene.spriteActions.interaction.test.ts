@@ -361,6 +361,15 @@ if ((assistantStandingVisual.bottom - assistantStandingVisual.top) !== (normalSt
   throw new Error('Q 版场景人物应使用统一显示高度，避免职位身份额外放大');
 }
 
+const chairmanDatum = {
+  ...loafingDatum,
+  agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'chairman-06' },
+};
+const chairmanStandingVisual = characterSpriteVisual(chairmanDatum, 0, 'standing');
+if ((chairmanStandingVisual.bottom - chairmanStandingVisual.top) <= (normalStandingVisual.bottom - normalStandingVisual.top)) {
+  throw new Error('董事长在场景里的 Q 版形象应比普通员工更大一些');
+}
+
 if (characterNameLabelY(assistantDatum, 0) !== Math.floor(assistantStandingVisual.top - CHARACTER_NAME_LABEL_GAP)) {
   throw new Error('董事长助理姓名标签底边应固定在人物头顶上方');
 }

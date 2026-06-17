@@ -1527,6 +1527,9 @@ function characterQSpriteScaleMultiplier(appearance: string, pose: CharacterPose
   if (appearance === 'style-02' && (basePose === 'walking' || basePose === 'walking-step') && (direction === 'e' || direction === 'w')) {
     return 0.92;
   }
+  if (appearance.startsWith('chairman-')) {
+    return 1.16;
+  }
   return 1;
 }
 
