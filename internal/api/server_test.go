@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,6 +59,17 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	if strings.Contains(body, "event: tool.failed") {
 		t.Fatalf("unexpected raw event name, got %q", body)
 	}
+}
+
+func runGitCommand(t *testing.T, workspace string, args ...string) string {
+	t.Helper()
+	command := exec.Command("git", args...)
+	command.Dir = workspace
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s failed: %v\n%s", strings.Join(args, " "), err, string(output))
+	}
+	return string(output)
 }
 
 func TestMarkMessageNoticesReadCanClearAllUnread(t *testing.T) {
@@ -1169,6 +1181,80 @@ func TestCompatProjectFilesEmptyBodyReturnsFriendlyError(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "EOF") {
 		t.Fatalf("response should not expose EOF: %s", response.Body.String())
+	}
+}
+
+func TestCompatProjectStatusIncludesGitReviewChanges(t *testing.T) {
+	server := newTestServer()
+	workspace := t.TempDir()
+	runGitCommand(t, workspace, "init")
+	runGitCommand(t, workspace, "config", "user.email", "test@example.com")
+	runGitCommand(t, workspace, "config", "user.name", "测试用户")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("第一版\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	runGitCommand(t, workspace, "add", "notes.txt")
+	runGitCommand(t, workspace, "commit", "-m", "新增笔记")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("第一版\n第二版\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	runGitCommand(t, workspace, "add", "notes.txt")
+	runGitCommand(t, workspace, "commit", "-m", "更新笔记")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("第一版\n第二版\n未提交\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/project-status?workspace_path="+workspace, nil)
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body map[string]any
+	decodeBody(t, response, &body)
+	git, ok := body["git"].(map[string]any)
+	if !ok {
+		t.Fatalf("git payload = %#v", body["git"])
+	}
+	uncommitted, ok := git["uncommittedChanges"].([]any)
+	if !ok || len(uncommitted) != 1 {
+		t.Fatalf("uncommittedChanges = %#v", git["uncommittedChanges"])
+	}
+	uncommittedItem, ok := uncommitted[0].(map[string]any)
+	if !ok {
+		t.Fatalf("uncommitted item = %#v", uncommitted[0])
+	}
+	if uncommittedItem["source"] != "uncommitted" || uncommittedItem["path"] != filepath.Join(workspace, "notes.txt") {
+		t.Fatalf("uncommitted item = %#v", uncommittedItem)
+	}
+	if diff, _ := uncommittedItem["diff"].(string); !strings.Contains(diff, "+未提交") {
+		t.Fatalf("uncommitted diff = %q", diff)
+	}
+	commits, ok := git["commits"].([]any)
+	if !ok || len(commits) == 0 {
+		t.Fatalf("commits = %#v", git["commits"])
+	}
+	latestCommit, ok := commits[0].(map[string]any)
+	if !ok {
+		t.Fatalf("latest commit = %#v", commits[0])
+	}
+	if latestCommit["title"] != "更新笔记" {
+		t.Fatalf("latest commit title = %#v", latestCommit["title"])
+	}
+	changes, ok := latestCommit["changes"].([]any)
+	if !ok || len(changes) != 1 {
+		t.Fatalf("latest commit changes = %#v", latestCommit["changes"])
+	}
+	commitChange, ok := changes[0].(map[string]any)
+	if !ok {
+		t.Fatalf("commit change = %#v", changes[0])
+	}
+	if commitChange["source"] != "commit" || commitChange["commitTitle"] != "更新笔记" {
+		t.Fatalf("commit change = %#v", commitChange)
+	}
+	if diff, _ := commitChange["diff"].(string); !strings.Contains(diff, "+第二版") {
+		t.Fatalf("commit diff = %q", diff)
 	}
 }
 

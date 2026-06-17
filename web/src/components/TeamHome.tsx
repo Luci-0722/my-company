@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { projectFileIconKind, projectFileTreeRows, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
@@ -141,7 +141,7 @@ function statusClass(label: string) {
   return 'idle';
 }
 
-function fileChangeKind(item: Extract<TimelineItem, { kind: 'file' }>) {
+function fileChangeKind(item: TeamReviewItem) {
   const changeType = item.changeType?.toLowerCase() || '';
   if (changeType.includes('delete') || changeType.includes('remove')) return '删除';
   if (changeType.includes('create') || changeType.includes('add')) return '新增';
@@ -247,15 +247,35 @@ function fileChangeAgentLabel(agentId: string | undefined, agents: ConversationA
   return `${agentLabel(agent)} / ${agentRole(agent)}`;
 }
 
-function ChangesTab({ conversation, items }: { conversation: Conversation | null; items: TimelineItem[] }) {
+function gitChangeSourceLabel(item: TeamReviewItem) {
+  if (item.kind !== 'git') return '';
+  if (item.source === 'uncommitted') return 'Git 未提交';
+  return item.commitTitle || item.commitHash || 'Git 提交';
+}
+
+function ChangesTab({ conversation, items, projectStatus }: { conversation: Conversation | null; items: TimelineItem[]; projectStatus: ProjectStatus | null }) {
   const agents = conversation?.participants || [];
-  const allFileItems = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
-  const fileItems = teamReviewFileItems(items);
+  const [reviewSource, setReviewSource] = useState('runtime');
+  const fileItems = reviewSource === 'runtime' ? teamReviewFileItems(items) : projectGitReviewItems(projectStatus, reviewSource);
   const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '')));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
   const [diffOnly, setDiffOnly] = useState(false);
+  const git = projectStatus?.git;
+  const sourceOptions = [
+    { value: 'runtime', label: '运行时修改' },
+    ...(git?.available ? [{ value: 'uncommitted', label: `Git 未提交 (${git.dirtyFiles || 0})` }] : []),
+    ...((git?.commits || []).map((commit) => ({
+      value: `commit:${commit.hash}`,
+      label: `${commit.shortHash} ${commit.title}`,
+    }))),
+  ];
+  useEffect(() => {
+    setAgentFilter('all');
+    setKindFilter('all');
+    setExpandedIds(new Set());
+  }, [reviewSource]);
   const visibleItems = fileItems.filter((item) => {
     const kind = fileChangeKind(item);
     if (agentFilter !== 'all' && (item.agentId || '') !== agentFilter) return false;
@@ -276,6 +296,11 @@ function ChangesTab({ conversation, items }: { conversation: Conversation | null
   return (
     <section className="team-panel team-changes-panel">
       <div className="team-change-filters">
+        <select value={reviewSource} onChange={(event) => setReviewSource(event.target.value)} aria-label="按修改来源过滤">
+          {sourceOptions.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
         <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按员工过滤">
           <option value="all">全部员工</option>
           {agentOptions.map((agentId) => (
@@ -301,7 +326,7 @@ function ChangesTab({ conversation, items }: { conversation: Conversation | null
                 <strong>{item.path}</strong>
                 <span>{item.summary}</span>
               </button>
-              <div className="team-change-agent">{fileChangeAgentLabel(item.agentId, agents)}</div>
+              <div className="team-change-agent">{item.kind === 'git' ? gitChangeSourceLabel(item) : fileChangeAgentLabel(item.agentId, agents)}</div>
               <button className="team-change-open" type="button" onClick={() => toggle(item.id)}>{expanded ? '收起' : '查看 diff'}</button>
               {expanded && (
                 <div className="team-change-diff">
@@ -316,8 +341,9 @@ function ChangesTab({ conversation, items }: { conversation: Conversation | null
             </article>
           );
         })}
-        {allFileItems.length === 0 && <div className="team-empty-state">这个团队还没有可审查的文件修改。</div>}
-        {allFileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的审查文件。</div>}
+        {fileItems.length === 0 && reviewSource === 'runtime' && <div className="team-empty-state">这个团队还没有可审查的文件修改。</div>}
+        {fileItems.length === 0 && reviewSource !== 'runtime' && <div className="team-empty-state">这个 Git 来源没有可审查的文件修改。</div>}
+        {fileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的审查文件。</div>}
       </div>
     </section>
   );
@@ -915,7 +941,7 @@ export function TeamHome({
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
-        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} />}
+        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
       </div>

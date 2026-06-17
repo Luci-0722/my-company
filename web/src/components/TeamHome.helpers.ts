@@ -1,4 +1,4 @@
-import type { ConversationAgent, ProjectFileEntry, ProjectFilesPayload, TimelineItem } from '../types/events';
+import type { ConversationAgent, ProjectFileEntry, ProjectFilesPayload, ProjectGitChange, ProjectStatus, TimelineItem } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { officeCharacterIdleFramePath } from '../utils/officeSpritePaths';
 
@@ -19,6 +19,11 @@ export function teamAgentAvatarSrc(agent: ConversationAgent, officeIndex: number
 }
 
 export type TeamReviewFileItem = Extract<TimelineItem, { kind: 'file' }>;
+export type TeamReviewGitItem = ProjectGitChange & {
+  kind: 'git';
+  agentId?: string;
+};
+export type TeamReviewItem = TeamReviewFileItem | TeamReviewGitItem;
 
 export function teamReviewFileItems(items: TimelineItem[]): TeamReviewFileItem[] {
   const seen = new Set<string>();
@@ -32,6 +37,20 @@ export function teamReviewFileItems(items: TimelineItem[]): TeamReviewFileItem[]
   }
 
   return reviewed;
+}
+
+export function projectGitReviewItems(projectStatus: ProjectStatus | null, source: string): TeamReviewGitItem[] {
+  const git = projectStatus?.git;
+  if (!git?.available) return [];
+  if (source === 'uncommitted') {
+    return (git.uncommittedChanges || []).map((item) => ({ ...item, kind: 'git' }));
+  }
+  if (source.startsWith('commit:')) {
+    const hash = source.slice('commit:'.length);
+    const commit = (git.commits || []).find((item) => item.hash === hash);
+    return (commit?.changes || []).map((item) => ({ ...item, kind: 'git' }));
+  }
+  return [];
 }
 
 export type ProjectFileTreeRow = {

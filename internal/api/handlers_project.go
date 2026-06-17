@@ -22,6 +22,8 @@ import (
 
 const projectFilePreviewLimit = 256 * 1024
 const projectTerminalOutputLimit = 256 * 1024
+const projectGitCommitLimit = 20
+const projectGitDiffLineLimit = 600
 const projectTerminalCwdMarker = "\n__NOCODE_TERMINAL_CWD__="
 const projectTerminalStatusMarker = "__NOCODE_TERMINAL_STATUS__="
 
@@ -573,10 +575,12 @@ func readGitStatus(ctx context.Context, workspace string) map[string]any {
 		}
 	}
 	return map[string]any{
-		"available":  true,
-		"branch":     strings.TrimSpace(branch),
-		"head":       strings.TrimSpace(head),
-		"dirtyFiles": dirtyFiles,
+		"available":          true,
+		"branch":             strings.TrimSpace(branch),
+		"head":               strings.TrimSpace(head),
+		"dirtyFiles":         dirtyFiles,
+		"uncommittedChanges": readGitUncommittedChanges(ctx, workspace),
+		"commits":            readGitRecentCommits(ctx, workspace),
 	}
 }
 
@@ -590,6 +594,174 @@ func runGit(ctx context.Context, workspace string, args ...string) (string, erro
 		return "", err
 	}
 	return string(output), nil
+}
+
+func runGitCombined(ctx context.Context, workspace string, args ...string) (string, error) {
+	commandContext, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	command := exec.CommandContext(commandContext, "git", args...)
+	command.Dir = workspace
+	output, err := command.CombinedOutput()
+	return string(output), err
+}
+
+type gitNameStatus struct {
+	status string
+	path   string
+}
+
+func readGitUncommittedChanges(ctx context.Context, workspace string) []map[string]any {
+	var entries []gitNameStatus
+	if output, err := runGit(ctx, workspace, "diff", "--name-status", "HEAD", "--"); err == nil {
+		entries = append(entries, parseGitNameStatus(output)...)
+	}
+	if output, err := runGit(ctx, workspace, "ls-files", "--others", "--exclude-standard"); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+			path := strings.TrimSpace(line)
+			if path != "" {
+				entries = append(entries, gitNameStatus{status: "A", path: path})
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	changes := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		if entry.path == "" || seen[entry.path] {
+			continue
+		}
+		seen[entry.path] = true
+		diff := ""
+		if _, err := os.Stat(filepath.Join(workspace, filepath.FromSlash(entry.path))); err == nil && entry.status == "A" {
+			output, _ := runGitCombined(ctx, workspace, "diff", "--no-ext-diff", "--no-index", "--", "/dev/null", entry.path)
+			diff = output
+		} else if output, err := runGit(ctx, workspace, "diff", "--no-ext-diff", "HEAD", "--", entry.path); err == nil {
+			diff = output
+		}
+		changes = append(changes, map[string]any{
+			"id":         "git-uncommitted-" + gitReviewID(entry.path),
+			"source":     "uncommitted",
+			"path":       filepath.Join(workspace, filepath.FromSlash(entry.path)),
+			"summary":    "Git 未提交" + gitChangeLabel(entry.status),
+			"changeType": gitChangeType(entry.status),
+			"diff":       trimGitDiff(diff),
+		})
+	}
+	return changes
+}
+
+func readGitRecentCommits(ctx context.Context, workspace string) []map[string]any {
+	output, err := runGit(ctx, workspace, "log", "-n", strconv.Itoa(projectGitCommitLimit), "--format=%H%x1f%h%x1f%ct%x1f%s")
+	if err != nil {
+		return nil
+	}
+	commits := make([]map[string]any, 0)
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\x1f", 4)
+		if len(parts) != 4 {
+			continue
+		}
+		hash := parts[0]
+		shortHash := parts[1]
+		timestamp, _ := strconv.ParseInt(parts[2], 10, 64)
+		title := parts[3]
+		changes := readGitCommitChanges(ctx, workspace, hash, shortHash, title)
+		commits = append(commits, map[string]any{
+			"hash":       hash,
+			"shortHash":  shortHash,
+			"title":      title,
+			"authoredAt": time.Unix(timestamp, 0).UTC(),
+			"changes":    changes,
+		})
+	}
+	return commits
+}
+
+func readGitCommitChanges(ctx context.Context, workspace string, hash string, shortHash string, title string) []map[string]any {
+	output, err := runGit(ctx, workspace, "show", "--format=", "--name-status", hash, "--")
+	if err != nil {
+		return nil
+	}
+	entries := parseGitNameStatus(output)
+	changes := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		if entry.path == "" {
+			continue
+		}
+		diff, _ := runGit(ctx, workspace, "show", "--format=", "--no-ext-diff", hash, "--", entry.path)
+		changes = append(changes, map[string]any{
+			"id":          "git-commit-" + gitReviewID(shortHash+"-"+entry.path),
+			"source":      "commit",
+			"commitHash":  hash,
+			"commitTitle": title,
+			"path":        filepath.Join(workspace, filepath.FromSlash(entry.path)),
+			"summary":     shortHash + " " + title,
+			"changeType":  gitChangeType(entry.status),
+			"diff":        trimGitDiff(diff),
+		})
+	}
+	return changes
+}
+
+func parseGitNameStatus(output string) []gitNameStatus {
+	var entries []gitNameStatus
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 2 {
+			continue
+		}
+		status := strings.TrimSpace(fields[0])
+		path := strings.TrimSpace(fields[len(fields)-1])
+		if status != "" && path != "" {
+			entries = append(entries, gitNameStatus{status: status, path: path})
+		}
+	}
+	return entries
+}
+
+func gitChangeType(status string) string {
+	switch {
+	case strings.HasPrefix(status, "A"):
+		return "add"
+	case strings.HasPrefix(status, "D"):
+		return "delete"
+	default:
+		return "modify"
+	}
+}
+
+func gitChangeLabel(status string) string {
+	switch gitChangeType(status) {
+	case "add":
+		return "新增"
+	case "delete":
+		return "删除"
+	default:
+		return "修改"
+	}
+}
+
+func gitReviewID(value string) string {
+	var builder strings.Builder
+	for _, item := range strings.ToLower(value) {
+		if (item >= 'a' && item <= 'z') || (item >= '0' && item <= '9') {
+			builder.WriteRune(item)
+			continue
+		}
+		builder.WriteByte('-')
+	}
+	return strings.Trim(builder.String(), "-")
+}
+
+func trimGitDiff(diff string) string {
+	lines := strings.Split(diff, "\n")
+	if len(lines) <= projectGitDiffLineLimit {
+		return diff
+	}
+	trimmed := strings.Join(lines[:projectGitDiffLineLimit], "\n")
+	return trimmed + "\n... (diff preview truncated)"
 }
 
 func listProjectDirectory(workspace string, directory string) ([]map[string]any, error) {

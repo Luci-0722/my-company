@@ -1,5 +1,5 @@
-import { teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
-import type { TimelineItem } from '../types/events';
+import { projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
+import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
 
@@ -87,4 +87,57 @@ if (reviewFiles[0]?.path !== '/Users/lucheng/Projects/nocode_go/web/src/componen
 
 if (reviewFiles[0]?.summary !== '第二次修改场景文件' || !reviewFiles[0]?.diff?.includes('+after')) {
   throw new Error('审查页同一路径应保留最新一次修改摘要和 diff 对比');
+}
+
+const projectStatus = {
+  workspace: {
+    path: '/Users/lucheng/Projects/nocode_go',
+    name: 'nocode_go',
+  },
+  git: {
+    available: true,
+    branch: 'main',
+    head: 'abc1234',
+    dirtyFiles: 1,
+    uncommittedChanges: [
+      {
+        id: 'git-uncommitted-web-src-app-tsx',
+        source: 'uncommitted',
+        path: '/Users/lucheng/Projects/nocode_go/web/src/App.tsx',
+        summary: 'Git 未提交修改',
+        changeType: 'modify',
+        diff: 'diff --git a/web/src/App.tsx b/web/src/App.tsx\n+未提交',
+      },
+    ],
+    commits: [
+      {
+        hash: 'abc123456789',
+        shortHash: 'abc1234',
+        title: '支持审查提交',
+        authoredAt: '2026-06-17T10:00:00Z',
+        changes: [
+          {
+            id: 'git-commit-abc1234-internal-api-handlers-project-go',
+            source: 'commit',
+            commitHash: 'abc123456789',
+            commitTitle: '支持审查提交',
+            path: '/Users/lucheng/Projects/nocode_go/internal/api/handlers_project.go',
+            summary: 'abc1234 支持审查提交',
+            changeType: 'modify',
+            diff: 'diff --git a/internal/api/handlers_project.go b/internal/api/handlers_project.go\n+提交修改',
+          },
+        ],
+      },
+    ],
+  },
+} satisfies ProjectStatus;
+
+const uncommittedReviewItems = projectGitReviewItems(projectStatus, 'uncommitted');
+if (uncommittedReviewItems.length !== 1 || uncommittedReviewItems[0]?.source !== 'uncommitted') {
+  throw new Error(`审查页应能展示 git 未提交修改，实际 ${JSON.stringify(uncommittedReviewItems)}`);
+}
+
+const commitReviewItems = projectGitReviewItems(projectStatus, 'commit:abc123456789');
+if (commitReviewItems.length !== 1 || commitReviewItems[0]?.commitTitle !== '支持审查提交') {
+  throw new Error(`审查页应能按指定 git 提交展示修改，实际 ${JSON.stringify(commitReviewItems)}`);
 }

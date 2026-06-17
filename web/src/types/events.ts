@@ -133,6 +133,29 @@ export type ProjectGitStatus = {
   branch?: string;
   head?: string;
   dirtyFiles?: number;
+  uncommittedChanges?: ProjectGitChange[];
+  commits?: ProjectGitCommit[];
+};
+
+export type ProjectGitReviewSource = 'uncommitted' | 'commit';
+
+export type ProjectGitChange = {
+  id: string;
+  source: ProjectGitReviewSource;
+  path: string;
+  summary: string;
+  changeType?: string;
+  diff?: string;
+  commitHash?: string;
+  commitTitle?: string;
+};
+
+export type ProjectGitCommit = {
+  hash: string;
+  shortHash: string;
+  title: string;
+  authoredAt: string;
+  changes: ProjectGitChange[];
 };
 
 export type ProjectStatus = {
