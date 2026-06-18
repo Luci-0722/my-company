@@ -952,6 +952,13 @@ export function officeUserKeyboardShouldMove({
   return !doorNavigatorOpen && !isTextEditing;
 }
 
+export function officeDoorGuidePlacement(officeKind: 'team' | 'company'): OfficePosition {
+  if (officeKind === 'company') {
+    return { x: 146, y: 286 };
+  }
+  return { x: 92, y: 248 };
+}
+
 export type OfficeDialogueEnterAction = 'quick-dialogue' | 'open-chat' | 'none';
 
 export function officeDialogueEnterKeyAction(
@@ -2472,8 +2479,8 @@ export class OfficeScene extends Phaser.Scene {
   private syncDoorGuide() {
     if (!this.worldRoot) return;
     this.doorGuide?.destroy();
-    const zone = this.activeOfficeDoorZone();
-    const guide = this.add.image(zone.x + zone.width / 2, zone.y + 30, 'office-door-guide');
+    const placement = officeDoorGuidePlacement(this.officeKind);
+    const guide = this.add.image(placement.x, placement.y, 'office-door-guide');
     guide.setDisplaySize(70, 88);
     guide.setOrigin(0.5, 0.5);
     guide.setDepth(MAIL_DEPTH - 20);
