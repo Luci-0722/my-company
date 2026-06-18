@@ -1009,6 +1009,15 @@
   min-width: 132px;
   padding: 0 10px;
 }
+.employee-chat-panel .composer .composer-permission-option {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 62px;
+}
+.employee-chat-panel .composer .composer-permission-option strong {
+  white-space: nowrap;
+}
 .employee-chat-panel .context-usage-trigger {
   height: 36px;
   min-height: 36px;
