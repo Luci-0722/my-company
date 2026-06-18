@@ -36,6 +36,10 @@ if (officeDialogueEnterKeyAction({ altKey: true, shiftKey: false, metaKey: false
   throw new Error('正在编辑文本时办公室 Enter 快捷键不应抢走输入焦点');
 }
 
+if (officeDialogueEnterKeyAction({ altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, true, false, true) !== 'none') {
+  throw new Error('门口导航打开时 Enter 不应同时触发员工快速对话');
+}
+
 let cursorCaptureEnabled: boolean | undefined;
 const fakeKeyboard = {
   addKeys(_keys: unknown, enableCapture?: boolean) {

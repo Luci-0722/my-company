@@ -965,8 +965,9 @@ export function officeDialogueEnterKeyAction(
   key: Pick<Phaser.Input.Keyboard.Key, 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey'>,
   hasDialogueTarget: boolean,
   isEditingText: boolean,
+  isDoorNavigatorOpen = false,
 ): OfficeDialogueEnterAction {
-  if (!hasDialogueTarget || isEditingText) return 'none';
+  if (!hasDialogueTarget || isEditingText || isDoorNavigatorOpen) return 'none';
   if (key.shiftKey || key.ctrlKey) return 'none';
   return key.altKey || key.metaKey ? 'open-chat' : 'quick-dialogue';
 }
@@ -2566,6 +2567,7 @@ export class OfficeScene extends Phaser.Scene {
       this.enterKey,
       Boolean(this.dialogueTargetAgentId),
       isTextEditingElement(document.activeElement),
+      this.officeNavigatorVisible,
     );
     if (action === 'none' || !this.dialogueTargetAgentId) return;
     if (action === 'open-chat') {
