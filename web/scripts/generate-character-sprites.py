@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从单张 Q 版角色底图生成角色动作帧、精灵表和 manifest。"""
+"""从单张 Q 版角色底图生成角色动作帧和 manifest。"""
 
 from __future__ import annotations
 
@@ -15,14 +15,11 @@ ASSET_ROOT = REPO_ROOT / "web/public/assets/office-sprites"
 BASE_DIR = ASSET_ROOT / "character-bases"
 STATE_BASE_DIR = ASSET_ROOT / "character-state-bases"
 CHARACTER_DIR = ASSET_ROOT / "characters"
-SHEET_DIR = ASSET_ROOT / "sheets"
 PUBLIC_MANIFEST_PATH = ASSET_ROOT / "character-animation-manifest.json"
 WEB_MANIFEST_PATH = REPO_ROOT / "web/src/components/pixel-office/characterAnimationManifest.generated.json"
 
 FRAME_SIZE = 256
 STANDING_SIZE = 512
-SHEET_COLUMNS = 6
-SHEET_ROWS = 7
 SHEET_ACTIONS = (
     ("idle", 4, 6),
     ("walk-s", 6, 10),
@@ -388,7 +385,6 @@ def generate_character(spec: CharacterSpec) -> dict[str, dict[str, object]]:
     write_png(standing_path(spec.appearance), standing)
 
     manifest_entry: dict[str, dict[str, object]] = {}
-    sheet = Image.new("RGBA", (FRAME_SIZE * SHEET_COLUMNS, FRAME_SIZE * SHEET_ROWS), (0, 0, 0, 0))
     for row, (action, frames, fps) in enumerate(SHEET_ACTIONS):
         action_subject = load_action_subject(spec, action, subject)
         keys = []
@@ -403,29 +399,9 @@ def generate_character(spec: CharacterSpec) -> dict[str, dict[str, object]]:
             enforce_margin(frame, spec.appearance, f"{action}-{index + 1:02d}", 12)
             frame_path = action_frame_path(spec.appearance, action, index + 1)
             write_png(frame_path, frame)
-            column = index
-            sheet.alpha_composite(frame, (column * FRAME_SIZE, row * FRAME_SIZE))
             keys.append(f"character-{spec.appearance}-{action}-{index + 1:02d}")
         manifest_entry[action] = {"fps": fps, "keys": keys}
 
-    sheet_path = SHEET_DIR / f"character-{spec.appearance}-sheet.png"
-    write_png(sheet_path, sheet)
-    sheet_meta = {
-        "version": 1,
-        "appearance": spec.appearance,
-        "frameSize": FRAME_SIZE,
-        "padding": 24,
-        "anchor": {"x": 128, "y": 220},
-        "mirror": {"walk-e": "walk-w"},
-        "actions": {
-            name: {"row": row, "frames": frames, "fps": fps}
-            for row, (name, frames, fps) in enumerate(SHEET_ACTIONS)
-        },
-    }
-    (SHEET_DIR / f"character-{spec.appearance}-sheet.json").write_text(
-        json.dumps(sheet_meta, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
     manifest_entry["walk-e"] = manifest_entry["walk-w"]
     return manifest_entry
 
@@ -438,7 +414,6 @@ def load_existing_manifest() -> dict[str, dict[str, object]]:
 
 def main() -> None:
     ensure_dir(CHARACTER_DIR)
-    ensure_dir(SHEET_DIR)
     manifest = load_existing_manifest()
     for spec in NEW_CHARACTERS:
         manifest[spec.appearance] = generate_character(spec)
