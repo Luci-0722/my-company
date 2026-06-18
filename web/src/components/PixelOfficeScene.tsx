@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import type { TeamHomeTab } from './TeamHome';
-import { nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
+import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -317,24 +317,33 @@ export function PixelOfficeScene({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (officeNavigatorOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      const navigatorAction = pixelOfficeNavigatorKeyAction({
+        isOpen: officeNavigatorOpen,
+        key: event.key,
+        selectedId: officeNavigatorSelectedId,
+        defaultPrevented: event.defaultPrevented,
+      });
+      if (navigatorAction?.type === 'move') {
         event.preventDefault();
         setOfficeNavigatorSelectedId((currentId) => nextPixelOfficeNavigatorSelection(
           officeNavigatorItems,
           currentId,
-          event.key === 'ArrowDown' ? 'down' : 'up',
+          navigatorAction.direction,
         ));
         return;
       }
-      if (officeNavigatorOpen && event.key === 'Enter') {
-        if (officeNavigatorSelectedId) {
-          event.preventDefault();
-          onSelectConversation(officeNavigatorSelectedId);
-          setOfficeNavigatorOpen(false);
-        }
+      if (navigatorAction?.type === 'select') {
+        event.preventDefault();
+        onSelectConversation(navigatorAction.conversationId);
+        setOfficeNavigatorOpen(false);
         return;
       }
+      if (navigatorAction?.type === 'close') {
+        event.preventDefault();
+        setOfficeNavigatorOpen(false);
+        return;
+      }
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         if (chatOpen) {
           event.preventDefault();

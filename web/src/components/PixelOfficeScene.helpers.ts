@@ -72,3 +72,26 @@ export function nextPixelOfficeNavigatorSelection(
   const offset = direction === 'down' ? 1 : -1;
   return items[(currentIndex + offset + items.length) % items.length].id;
 }
+
+export type PixelOfficeNavigatorKeyAction =
+  | { type: 'move'; direction: 'up' | 'down' }
+  | { type: 'select'; conversationId: string }
+  | { type: 'close' };
+
+export function pixelOfficeNavigatorKeyAction({
+  isOpen,
+  key,
+  selectedId,
+}: {
+  isOpen: boolean;
+  key: string;
+  selectedId: string | null;
+  defaultPrevented: boolean;
+}): PixelOfficeNavigatorKeyAction | null {
+  if (!isOpen) return null;
+  if (key === 'ArrowDown') return { type: 'move', direction: 'down' };
+  if (key === 'ArrowUp') return { type: 'move', direction: 'up' };
+  if (key === 'Escape') return { type: 'close' };
+  if (key === 'Enter' && selectedId) return { type: 'select', conversationId: selectedId };
+  return null;
+}

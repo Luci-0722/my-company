@@ -237,7 +237,7 @@ export const OFFICE_BACKGROUND_SOURCES: Record<'team' | 'company', Record<Office
 };
 export const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 export const TASK_BOARD_SRC = '/assets/office-sprites/office-task-board.png';
-export const OFFICE_DOOR_GUIDE_SRC = '/assets/ui/office-door-guide-mat.png';
+export const OFFICE_DOOR_GUIDE_SRC = '/assets/ui/office-door-hover-arrow.png';
 export const OFFICE_USER_AGENT_ID = '__office_user__';
 export const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
 export const TASK_BOARD_ID = '__office_task_board__';
@@ -2473,11 +2473,19 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     this.doorGuide?.destroy();
     const zone = this.activeOfficeDoorZone();
-    const guide = this.add.image(zone.x + zone.width / 2, zone.y + zone.height - 38, 'office-door-guide');
-    guide.setDisplaySize(112, 74);
+    const guide = this.add.image(zone.x + zone.width / 2, zone.y + 30, 'office-door-guide');
+    guide.setDisplaySize(70, 88);
     guide.setOrigin(0.5, 0.5);
-    guide.setDepth(ACTOR_DEPTH_BASE + zone.y - 16);
+    guide.setDepth(MAIL_DEPTH - 20);
     guide.setAlpha(0.92);
+    this.tweens.add({
+      targets: guide,
+      y: guide.y - 10,
+      duration: 820,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: -1,
+    });
     this.doorGuide = guide;
     this.worldRoot.add(guide);
   }

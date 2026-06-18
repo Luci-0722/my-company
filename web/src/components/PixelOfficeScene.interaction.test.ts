@@ -1,4 +1,4 @@
-import { nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
+import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
 
 const normalActions = pixelOfficeDetailActionLabels({
   isUser: false,
@@ -69,4 +69,22 @@ if (nextPixelOfficeNavigatorSelection(navigatorItems, 'company', 'up') !== 'team
 
 if (nextPixelOfficeNavigatorSelection(navigatorItems, 'missing', 'down') !== 'company') {
   throw new Error('门口导航当前选中项缺失时应从第一个办公室开始');
+}
+
+if (pixelOfficeNavigatorKeyAction({
+  isOpen: true,
+  key: 'Enter',
+  selectedId: 'team-a',
+  defaultPrevented: true,
+})?.type !== 'select') {
+  throw new Error('门口导航打开时即使 Enter 已被 Phaser 标记为 defaultPrevented，也应进入选中办公室');
+}
+
+if (pixelOfficeNavigatorKeyAction({
+  isOpen: false,
+  key: 'Enter',
+  selectedId: 'team-a',
+  defaultPrevented: true,
+}) !== null) {
+  throw new Error('门口导航关闭时不应接管已被其他模块处理的 Enter');
 }
