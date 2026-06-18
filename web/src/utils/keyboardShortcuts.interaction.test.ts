@@ -1,4 +1,4 @@
-import { officeDialogueShortcutAction, shouldCloseSettings } from './keyboardShortcuts';
+import { officeDialogueShortcutAction, officeDockShortcutAction, shouldCloseSettings } from './keyboardShortcuts';
 
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'quick-dialogue') {
   throw new Error('Enter 应打开办公室快速聊天输入框');
@@ -18,6 +18,26 @@ if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: true, 
 
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: true, shiftKey: false, metaKey: true, ctrlKey: false, isComposing: false }) !== 'open-chat') {
   throw new Error('Alt+Command+Enter 也应进入单独聊天页面');
+}
+
+if (officeDockShortcutAction({ key: 'g', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'team-list') {
+  throw new Error('G 应打开团队列表');
+}
+
+if (officeDockShortcutAction({ key: 'C', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'company-chat') {
+  throw new Error('C 应打开公司通讯');
+}
+
+if (officeDockShortcutAction({ key: 'm', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'company-management') {
+  throw new Error('M 应打开公司管理');
+}
+
+if (officeDockShortcutAction({ key: 'g', altKey: true, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'none') {
+  throw new Error('带修饰键的 G 不应触发团队列表快捷键');
+}
+
+if (officeDockShortcutAction({ key: 'g', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: true }) !== 'none') {
+  throw new Error('输入法组合中不应触发办公室入口快捷键');
 }
 
 if (shouldCloseSettings(false, () => false) !== true) {

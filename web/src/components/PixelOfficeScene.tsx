@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
+import { officeDialogueShortcutAction, officeDockShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
@@ -211,8 +211,10 @@ export function PixelOfficeScene({
     status?: string,
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
+    const shortcutHint = key === 'company-communication' ? 'C' : key === 'company-management' ? 'M' : '';
+    const buttonTitle = shortcutHint ? `${title} (${shortcutHint})` : title;
     return (
-      <button type="button" key={key} className={status ? 'has-status' : undefined} onClick={onClick}>
+      <button type="button" key={key} className={status ? 'has-status' : undefined} onClick={onClick} title={buttonTitle}>
         <img src={iconSrc} alt="" aria-hidden="true" />
         <span>{title}</span>
         <em>{description}</em>
@@ -366,7 +368,29 @@ export function PixelOfficeScene({
         }
         return;
       }
-      if (chatOpen || dialogueInputAgentId || isTextEditingElement(document.activeElement)) return;
+      if (isTextEditingElement(document.activeElement)) return;
+      const dockAction = officeDockShortcutAction(event);
+      if (dockAction !== 'none') {
+        event.preventDefault();
+        if (dockAction === 'team-list') {
+          setChatOpen(false);
+          setOfficeNavigatorOpen(false);
+          setTaskBoardOpen(false);
+          setTeamListOpen((current) => !current);
+          return;
+        }
+        setChatOpen(false);
+        setOfficeNavigatorOpen(false);
+        setTaskBoardOpen(false);
+        setTeamListOpen(false);
+        if (dockAction === 'company-chat') {
+          onOpenCompanyChat();
+          return;
+        }
+        onOpenCompanyManagement();
+        return;
+      }
+      if (chatOpen || dialogueInputAgentId) return;
       const action = officeDialogueShortcutAction(event);
       if (action === 'none' || !dialogueTargetAgentId) return;
       event.preventDefault();
@@ -379,7 +403,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onSelectConversation, openAgentChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyChat, onOpenCompanyManagement, onSelectConversation, openAgentChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -547,7 +571,7 @@ export function PixelOfficeScene({
         {showReturnToOffice && companyOfficeConversation && (
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
         )}
-        <button type="button" onClick={() => setTeamListOpen(true)}>
+        <button type="button" onClick={() => setTeamListOpen(true)} title="团队列表 (G)">
           <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
           <span>团队列表</span>
         </button>
