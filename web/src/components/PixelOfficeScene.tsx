@@ -341,6 +341,9 @@ export function PixelOfficeScene({
       }
       if (navigatorAction?.type === 'select') {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        sceneRef.current?.suppressDialogueEnterForCurrentKeypress();
         onSelectConversation(navigatorAction.conversationId);
         setOfficeNavigatorOpen(false);
         return;

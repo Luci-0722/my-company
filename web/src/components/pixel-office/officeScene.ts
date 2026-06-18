@@ -1795,6 +1795,7 @@ export class OfficeScene extends Phaser.Scene {
   private userKeyboardMoving = false;
   private doorNavigatorOpen = false;
   private officeNavigatorVisible = false;
+  private suppressDialogueEnterUntilRelease = false;
   private employeeInteractionCooldown = new Map<string, number>();
   private dialogueTargetAgentId: string | null = null;
   private customAppearanceTexturesLoading = false;
@@ -1955,6 +1956,10 @@ export class OfficeScene extends Phaser.Scene {
     }
     this.syncActors();
     this.playNewMailEvents();
+  }
+
+  suppressDialogueEnterForCurrentKeypress() {
+    this.suppressDialogueEnterUntilRelease = true;
   }
 
   private queueCustomAppearanceTextureLoads() {
@@ -2562,7 +2567,14 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private handleDialogueEnterKey() {
-    if (!this.enterKey || !Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
+    if (!this.enterKey) return;
+    if (this.suppressDialogueEnterUntilRelease) {
+      if (!this.enterKey.isDown) {
+        this.suppressDialogueEnterUntilRelease = false;
+      }
+      return;
+    }
+    if (!Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
     const action = officeDialogueEnterKeyAction(
       this.enterKey,
       Boolean(this.dialogueTargetAgentId),
