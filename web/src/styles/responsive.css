@@ -499,21 +499,29 @@ button.composer-add-image:hover {
 }
 
 .composer-message-queue {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  z-index: 18;
   display: grid;
-  gap: 8px;
-  padding: 6px 8px 2px;
+  gap: 6px;
+  max-height: 118px;
+  overflow: auto;
+  padding: 0;
 }
 
 .composer-message-queue-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-height: 36px;
   border: 1px solid color-mix(in srgb, var(--border) 82%, #6f7f63);
   border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 88%, #dfe8d7);
   color: var(--text);
-  padding: 10px;
+  padding: 6px 8px;
 }
 
 .composer-message-queue-item.status-failed {
@@ -526,6 +534,9 @@ button.composer-add-image:hover {
 }
 
 .composer-message-queue-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -536,13 +547,15 @@ button.composer-add-image:hover {
 }
 
 .composer-message-queue-copy strong {
+  flex: 0 0 auto;
   font-size: 13px;
   font-weight: 750;
 }
 
 .composer-message-queue-copy span,
 .composer-message-queue-copy em {
-  margin-top: 2px;
+  min-width: 0;
+  margin-top: 0;
   color: var(--muted);
   font-size: 12px;
   font-style: normal;
@@ -554,11 +567,19 @@ button.composer-add-image:hover {
 }
 
 .composer-message-queue-item button {
-  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: max-content;
+  height: 30px;
+  min-height: 30px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 750;
-  padding: 0 12px;
+  line-height: 1;
+  padding: 0 10px;
+  white-space: nowrap;
 }
 
 .context-usage {

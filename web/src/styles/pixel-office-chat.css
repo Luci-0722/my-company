@@ -442,6 +442,31 @@ button.composer-stop:not(:disabled):hover {
   color: var(--office-ui-text);
   padding: 12px 14px 8px;
 }
+.pixel-office-chat-panel .composer-message-queue {
+  left: 12px;
+  right: 12px;
+}
+.pixel-office-chat-panel .composer-message-queue-item {
+  border: 2px solid var(--office-ui-line);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft);
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+}
+.pixel-office-chat-panel .composer-message-queue-item button {
+  display: inline-flex;
+  width: auto;
+  min-width: max-content;
+  height: 30px;
+  min-height: 30px;
+  border: 2px solid var(--office-ui-border);
+  border-radius: 4px;
+  background: var(--office-ui-panel);
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
+  line-height: 1;
+  padding: 0 10px;
+  white-space: nowrap;
+}
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay {
   background:
     radial-gradient(circle at 12px 16px, rgb(255 255 255 / 18%) 0 1px, transparent 1.8px),
