@@ -388,6 +388,12 @@ export function PixelOfficeScene({
         setOfficeNavigatorOpen(false);
         setTaskBoardOpen(false);
         setTeamListOpen(false);
+        if (dockAction === 'return-office') {
+          if (companyOfficeConversation) {
+            onSelectConversation(companyOfficeConversation.id);
+          }
+          return;
+        }
         if (dockAction === 'company-chat') {
           openCurrentTeamChat();
           return;
@@ -408,7 +414,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, companyOfficeConversation, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -574,7 +580,10 @@ export function PixelOfficeScene({
       </div>
       <nav className="pixel-office-quick-actions" aria-label="办公室辅助入口">
         {showReturnToOffice && companyOfficeConversation && (
-          <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
+          <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)} title="回到办公室 (O)">
+            <kbd className="pixel-office-shortcut-key">O</kbd>
+            <span>回到办公室</span>
+          </button>
         )}
         <button type="button" onClick={() => setTeamListOpen(true)} title="团队列表 (G)">
           <kbd className="pixel-office-shortcut-key">G</kbd>

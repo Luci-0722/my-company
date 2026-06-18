@@ -8,7 +8,7 @@ export type ShortcutKeyEvent = {
 };
 
 export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'none';
-export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'none';
+export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'return-office' | 'none';
 
 export function officeDialogueShortcutAction(event: ShortcutKeyEvent): OfficeDialogueShortcutAction {
   if (event.key !== 'Enter' || event.isComposing) return 'none';
@@ -22,6 +22,7 @@ export function officeDockShortcutAction(event: ShortcutKeyEvent): OfficeDockSho
   if (key === 'g') return 'team-list';
   if (key === 'c') return 'company-chat';
   if (key === 'm') return 'company-management';
+  if (key === 'o') return 'return-office';
   return 'none';
 }
 
