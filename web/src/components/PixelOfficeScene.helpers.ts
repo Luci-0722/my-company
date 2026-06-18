@@ -7,6 +7,17 @@ export type PixelOfficeDockEntry = {
   iconSrc: string;
 };
 
+export type PixelOfficeNavigatorItem = {
+  id: string;
+  kind: 'company' | 'team';
+};
+
+export type PixelOfficeNavigatorProjectGroup = {
+  workspacePath?: string;
+  projectName: string;
+  conversations: Array<{ id: string }>;
+};
+
 export function pixelOfficeDetailActionLabels({
   isUser,
   usesSeatedWorkstation,
@@ -29,4 +40,35 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
     { id: 'team-chat', title: '团队聊天', description: '公司通讯 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/chat.png' },
     { id: 'team-management', title: '团队管理', description: '状态 / 文件 / 终端', iconSrc: '/assets/ui-icons/pixel-office-actions/project-management.png' },
   ];
+}
+
+export function pixelOfficeNavigatorItems({
+  companyOfficeConversation,
+  projectGroups,
+}: {
+  companyOfficeConversation: { id: string } | null;
+  projectGroups: PixelOfficeNavigatorProjectGroup[];
+}): PixelOfficeNavigatorItem[] {
+  const items: PixelOfficeNavigatorItem[] = [];
+  if (companyOfficeConversation) {
+    items.push({ id: companyOfficeConversation.id, kind: 'company' });
+  }
+  projectGroups.forEach((group) => {
+    group.conversations.forEach((conversation) => {
+      items.push({ id: conversation.id, kind: 'team' });
+    });
+  });
+  return items;
+}
+
+export function nextPixelOfficeNavigatorSelection(
+  items: PixelOfficeNavigatorItem[],
+  currentId: string | null,
+  direction: 'up' | 'down',
+) {
+  if (items.length === 0) return null;
+  const currentIndex = items.findIndex((item) => item.id === currentId);
+  if (currentIndex < 0) return items[0].id;
+  const offset = direction === 'down' ? 1 : -1;
+  return items[(currentIndex + offset + items.length) % items.length].id;
 }

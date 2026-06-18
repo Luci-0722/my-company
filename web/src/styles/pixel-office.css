@@ -1479,6 +1479,10 @@ to {
   background: color-mix(in srgb, var(--office-ui-hover) 34%, var(--office-ui-panel-soft));
   outline: 0;
 }
+.pixel-office-navigator-list button.selected {
+  border-color: var(--office-ui-accent);
+  box-shadow: inset 5px 0 0 var(--office-ui-accent);
+}
 .pixel-office-navigator-list button strong,
 .pixel-office-navigator-list button span {
   overflow: hidden;

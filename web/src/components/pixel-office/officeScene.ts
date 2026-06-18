@@ -1739,6 +1739,7 @@ export class OfficeScene extends Phaser.Scene {
   private backgroundStyle: OfficeBackgroundStyle = 'style-01';
   private timePeriod: OfficeTimePeriod = 'morning';
   private background?: Phaser.GameObjects.Image;
+  private doorGuide?: Phaser.GameObjects.Container;
   private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
@@ -1856,6 +1857,7 @@ export class OfficeScene extends Phaser.Scene {
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
+    this.syncDoorGuide();
     this.cursorKeys = this.input.keyboard ? createOfficeCursorKeys(this.input.keyboard) : undefined;
     this.input.keyboard?.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
@@ -1874,6 +1876,8 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.doorGuide?.destroy(true);
+    this.doorGuide = undefined;
     this.cursorKeys = undefined;
     this.enterKey = undefined;
     this.educateKey = undefined;
@@ -1918,6 +1922,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.worldRoot) return;
     this.background?.setTexture(this.backgroundKey());
     this.background?.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
+    this.syncDoorGuide();
     this.syncChairmanFurniture();
     this.syncTaskBoard();
     this.syncAmenities();
@@ -2444,6 +2449,27 @@ export class OfficeScene extends Phaser.Scene {
 
   private activeOfficeDoorZone() {
     return this.officeKind === 'company' ? CHAIRMAN_OFFICE_DOOR_ZONE : OFFICE_DOOR_ZONE;
+  }
+
+  private syncDoorGuide() {
+    if (!this.worldRoot) return;
+    this.doorGuide?.destroy(true);
+    const zone = this.activeOfficeDoorZone();
+    const guide = this.add.container(zone.x + zone.width / 2, zone.y + zone.height - 38);
+    guide.setDepth(ACTOR_DEPTH_BASE + zone.y - 16);
+    addRect(this, guide, -40, -22, 80, 52, 0x9f6a2f, 0x5a331c).setAlpha(0.62);
+    addRect(this, guide, -34, -16, 68, 40, 0xc0873d, 0x6b3d20).setAlpha(0.72);
+    [-24, 0, 24].forEach((x) => {
+      addPixel(this, guide, x - 9, -4, 18, 8, 0xf0c45a);
+      addPixel(this, guide, x - 3, -12, 6, 24, 0xf0c45a);
+      addPixel(this, guide, x - 15, 4, 30, 6, 0x6b3d20);
+    });
+    [-26, 26].forEach((x) => {
+      addPixel(this, guide, x - 8, 14, 16, 5, 0x5a331c);
+      addPixel(this, guide, x - 5, 19, 10, 5, 0x5a331c);
+    });
+    this.doorGuide = guide;
+    this.worldRoot.add(guide);
   }
 
   private officeDoorContains(position: OfficePosition) {

@@ -1,4 +1,4 @@
-import { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
+import { nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
 
 const normalActions = pixelOfficeDetailActionLabels({
   isUser: false,
@@ -39,4 +39,34 @@ if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队聊天,团�
 
 if (!normalActions.includes('发送消息')) {
   throw new Error('靠近员工后的发送消息入口必须保留，Alt+Enter 聊天浮层不能被删除');
+}
+
+const navigatorItems = pixelOfficeNavigatorItems({
+  companyOfficeConversation: { id: 'company' },
+  projectGroups: [
+    {
+      workspacePath: '/work/a',
+      projectName: '项目 A',
+      conversations: [
+        { id: 'team-a' },
+        { id: 'team-b' },
+      ],
+    },
+  ],
+});
+
+if (navigatorItems.map((item) => item.id).join(',') !== 'company,team-a,team-b') {
+  throw new Error('门口导航应按董事长办公室和团队办公室顺序生成可选项');
+}
+
+if (nextPixelOfficeNavigatorSelection(navigatorItems, 'company', 'down') !== 'team-a') {
+  throw new Error('门口导航按下向下键应选中下一个办公室');
+}
+
+if (nextPixelOfficeNavigatorSelection(navigatorItems, 'company', 'up') !== 'team-b') {
+  throw new Error('门口导航按下向上键应循环选中最后一个办公室');
+}
+
+if (nextPixelOfficeNavigatorSelection(navigatorItems, 'missing', 'down') !== 'company') {
+  throw new Error('门口导航当前选中项缺失时应从第一个办公室开始');
 }

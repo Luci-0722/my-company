@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { officeDialogueShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import type { TeamHomeTab } from './TeamHome';
-import { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
+import { nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -97,6 +97,7 @@ export function PixelOfficeScene({
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [teamListOpen, setTeamListOpen] = useState(false);
   const [officeNavigatorOpen, setOfficeNavigatorOpen] = useState(false);
+  const [officeNavigatorSelectedId, setOfficeNavigatorSelectedId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
   const [dialogueTargetAgentId, setDialogueTargetAgentId] = useState<string | null>(null);
@@ -134,6 +135,7 @@ export function PixelOfficeScene({
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const officeNavigatorButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
   const chatAgentSpriteSrc = agentChatSpriteSrc(chatDatum, chatDatumIndex);
   const detailDatum = dialogueTargetDatum || inspectedDatum;
@@ -145,6 +147,10 @@ export function PixelOfficeScene({
     : [];
   const task = currentTask(conversation, items);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
+  const officeNavigatorItems = useMemo(() => pixelOfficeNavigatorItems({
+    companyOfficeConversation,
+    projectGroups,
+  }), [companyOfficeConversation, projectGroups]);
   const chatTitle = chatDatum ? `${agentName(chatDatum.agent)} - ${agentRole(chatDatum.agent)}` : '会话聊天';
   const chatName = chatDatum ? agentName(chatDatum.agent) : 'Agent';
   const chatRole = chatDatum ? agentRole(chatDatum.agent) : '成员';
@@ -161,6 +167,20 @@ export function PixelOfficeScene({
   useEffect(() => {
     setSceneEnteredAt(new Date());
   }, [activeConversationId, officeKind]);
+
+  useEffect(() => {
+    if (!officeNavigatorOpen) return;
+    const fallbackId = officeNavigatorItems[0]?.id ?? null;
+    const activeId = officeNavigatorItems.some((item) => item.id === activeConversationId)
+      ? activeConversationId
+      : fallbackId;
+    setOfficeNavigatorSelectedId(activeId);
+  }, [activeConversationId, officeNavigatorItems, officeNavigatorOpen]);
+
+  useEffect(() => {
+    if (!officeNavigatorOpen || !officeNavigatorSelectedId) return;
+    officeNavigatorButtonRefs.current.get(officeNavigatorSelectedId)?.focus({ preventScroll: true });
+  }, [officeNavigatorOpen, officeNavigatorSelectedId]);
   const officeNameplateSrc = officeKind === 'company' ? '/assets/ui/company-nameplate.png' : '/assets/ui/team-nameplate.png';
   const showReturnToOffice = Boolean(companyOfficeConversation && companyOfficeConversation.id !== activeConversationId);
   const companyChatUnread = messageNoticeSummary?.byTarget?.reduce((total, target) => (
@@ -182,6 +202,7 @@ export function PixelOfficeScene({
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
   function renderDockButton(
+    key: string,
     tabOrAction: TeamHomeTab | (() => void),
     title: string,
     description: string,
@@ -191,7 +212,7 @@ export function PixelOfficeScene({
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
     return (
-      <button type="button" className={status ? 'has-status' : undefined} onClick={onClick}>
+      <button type="button" key={key} className={status ? 'has-status' : undefined} onClick={onClick}>
         <img src={iconSrc} alt="" aria-hidden="true" />
         <span>{title}</span>
         <em>{description}</em>
@@ -297,6 +318,23 @@ export function PixelOfficeScene({
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (officeNavigatorOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        event.preventDefault();
+        setOfficeNavigatorSelectedId((currentId) => nextPixelOfficeNavigatorSelection(
+          officeNavigatorItems,
+          currentId,
+          event.key === 'ArrowDown' ? 'down' : 'up',
+        ));
+        return;
+      }
+      if (officeNavigatorOpen && event.key === 'Enter') {
+        if (officeNavigatorSelectedId) {
+          event.preventDefault();
+          onSelectConversation(officeNavigatorSelectedId);
+          setOfficeNavigatorOpen(false);
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         if (chatOpen) {
           event.preventDefault();
@@ -332,7 +370,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorOpen, openAgentChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onSelectConversation, openAgentChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -506,15 +544,15 @@ export function PixelOfficeScene({
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {pixelOfficeDockEntries(officeKind).map((entry) => {
           if (entry.id === 'team-chat') {
-            return renderDockButton(openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
+            return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
           }
           if (entry.id === 'company-communication') {
-            return renderDockButton(onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
+            return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
           }
           if (entry.id === 'company-management') {
-            return renderDockButton(onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
+            return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
           }
-          return renderDockButton('overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
+          return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}
       </nav>
       {teamListOpen && (
@@ -591,7 +629,16 @@ export function PixelOfficeScene({
               {companyOfficeConversation && (
                 <button
                   type="button"
-                  className={companyOfficeConversation.id === activeConversationId ? 'active' : ''}
+                  ref={(node) => {
+                    if (node) officeNavigatorButtonRefs.current.set(companyOfficeConversation.id, node);
+                    else officeNavigatorButtonRefs.current.delete(companyOfficeConversation.id);
+                  }}
+                  className={[
+                    companyOfficeConversation.id === activeConversationId ? 'active' : '',
+                    companyOfficeConversation.id === officeNavigatorSelectedId ? 'selected' : '',
+                  ].filter(Boolean).join(' ')}
+                  aria-selected={companyOfficeConversation.id === officeNavigatorSelectedId}
+                  onFocus={() => setOfficeNavigatorSelectedId(companyOfficeConversation.id)}
                   onClick={() => {
                     onSelectConversation(companyOfficeConversation.id);
                     setOfficeNavigatorOpen(false);
@@ -608,8 +655,17 @@ export function PixelOfficeScene({
                   {group.conversations.map((item) => (
                     <button
                       type="button"
-                      className={item.id === activeConversationId ? 'active' : ''}
+                      ref={(node) => {
+                        if (node) officeNavigatorButtonRefs.current.set(item.id, node);
+                        else officeNavigatorButtonRefs.current.delete(item.id);
+                      }}
+                      className={[
+                        item.id === activeConversationId ? 'active' : '',
+                        item.id === officeNavigatorSelectedId ? 'selected' : '',
+                      ].filter(Boolean).join(' ')}
                       key={item.id}
+                      aria-selected={item.id === officeNavigatorSelectedId}
+                      onFocus={() => setOfficeNavigatorSelectedId(item.id)}
                       onClick={() => {
                         onSelectConversation(item.id);
                         setOfficeNavigatorOpen(false);
