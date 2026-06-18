@@ -302,8 +302,8 @@ export function PixelOfficeScene({
     setChatAgentId(agentId);
     setInspectedAgentId(agentId);
     setChatOpen(true);
+    onSelectAgent(agentId, targetConversationId);
     focusOfficeChatComposer();
-    window.setTimeout(() => onSelectAgent(agentId, targetConversationId), 0);
   }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onSelectAgent]);
 
   function openCurrentTeamChat() {
