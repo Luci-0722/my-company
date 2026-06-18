@@ -9,6 +9,11 @@ function argValue(name) {
 }
 
 const assetDir = argValue('--dir') || new URL('../public/assets/office-sprites/', import.meta.url).pathname;
+const aliasManifestPath = new URL('../src/utils/officeSpritePathAliases.generated.json', import.meta.url).pathname;
+const spriteAssetPrefix = '/assets/office-sprites/';
+const assetAliases = existsSync(aliasManifestPath)
+  ? JSON.parse(readFileSync(aliasManifestPath, 'utf8'))
+  : {};
 const enforce = process.argv.includes('--enforce');
 const requireComplete = process.argv.includes('--require-complete');
 const auditChairBacks = process.argv.includes('--audit-chair-backs') || process.argv.includes('--enforce-chair-backs');
@@ -254,6 +259,32 @@ function workstationDeskFrontFile(style) {
   return `workstations/${style}/desk/workstation-${style}-desk-front.png`;
 }
 
+function toAssetPath(file) {
+  return `${spriteAssetPrefix}${file}`;
+}
+
+function fromAssetPath(assetPath) {
+  return assetPath.startsWith(spriteAssetPrefix) ? assetPath.slice(spriteAssetPrefix.length) : assetPath;
+}
+
+function resolveAssetPath(assetPath) {
+  let current = assetPath;
+  for (let index = 0; index < 8; index += 1) {
+    const next = assetAliases[current];
+    if (!next || next === current) return current;
+    current = next;
+  }
+  return current;
+}
+
+function resolveFile(file) {
+  return fromAssetPath(resolveAssetPath(toAssetPath(file)));
+}
+
+function logicalFileExists(file) {
+  return existsSync(join(assetDir, resolveFile(file)));
+}
+
 function isChairBackLikePixel(image, x, y) {
   const offset = (y * image.width + x) * 4;
   const red = image.pixels[offset];
@@ -385,17 +416,21 @@ function groupStaticFrames(files) {
   return [...groups.entries()];
 }
 
-const files = listPngFiles(assetDir).sort();
+const physicalFiles = listPngFiles(assetDir);
+const aliasFiles = Object.keys(assetAliases)
+  .filter((assetPath) => assetPath.startsWith(`${spriteAssetPrefix}workstations/`))
+  .map(fromAssetPath);
+const files = [...new Set([...physicalFiles, ...aliasFiles])].sort();
 const missingRequired = [];
 styles.forEach((style) => {
   staticPersonStates.forEach((state) => {
     const file = workstationPersonFile(style, state);
-    if (!existsSync(join(assetDir, file))) missingRequired.push(file);
+    if (!logicalFileExists(file)) missingRequired.push(file);
   });
   animatedPersonStates.forEach((state) => {
     for (let frame = 1; frame <= 4; frame += 1) {
       const file = workstationPersonFile(style, state, String(frame).padStart(2, '0'));
-      if (!existsSync(join(assetDir, file))) missingRequired.push(file);
+      if (!logicalFileExists(file)) missingRequired.push(file);
     }
   });
 });
@@ -413,10 +448,8 @@ if (requireComplete) {
       const frameText = String(frame).padStart(2, '0');
       const dazeFile = workstationPersonFile(style, 'daze', frameText);
       const tidyingFile = workstationPersonFile(style, 'tidying', frameText);
-      const dazePath = join(assetDir, dazeFile);
-      const tidyingPath = join(assetDir, tidyingFile);
-      if (!existsSync(dazePath) || !existsSync(tidyingPath)) continue;
-      if (samePixels(parsePng(dazePath), parsePng(tidyingPath))) {
+      if (!logicalFileExists(dazeFile) || !logicalFileExists(tidyingFile)) continue;
+      if (samePixels(parsePng(join(assetDir, resolveFile(dazeFile))), parsePng(join(assetDir, resolveFile(tidyingFile))))) {
         failures.push(`${style}:tidying-${frameText}: tidying 帧不能复用 daze-${frameText}`);
       }
     }
@@ -425,7 +458,7 @@ if (requireComplete) {
 
 function validateGroup(key, frameFiles, expectedFrameCount) {
   const [style] = key.split(':');
-  const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, file)) }));
+  const frames = frameFiles.map(({ file }) => ({ file, image: parsePng(join(assetDir, resolveFile(file))) }));
   const deskFrontPath = join(assetDir, workstationDeskFrontFile(style));
   const deskFront = existsSync(deskFrontPath) ? parsePng(deskFrontPath) : null;
   const sizes = new Set(frames.map(({ image }) => `${image.width}x${image.height}`));

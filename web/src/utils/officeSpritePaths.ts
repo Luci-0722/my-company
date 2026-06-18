@@ -1,7 +1,21 @@
+import officeSpritePathAliases from './officeSpritePathAliases.generated.json';
+
 export const OFFICE_SPRITE_ASSET_VERSION = '20260615-style02-hair-scale';
 
+const OFFICE_SPRITE_PATH_ALIASES = officeSpritePathAliases as Record<string, string>;
+
+export function canonicalOfficeSpritePath(path: string) {
+  let current = path;
+  for (let index = 0; index < 8; index += 1) {
+    const next = OFFICE_SPRITE_PATH_ALIASES[current];
+    if (!next || next === current) return current;
+    current = next;
+  }
+  return current;
+}
+
 export function versionedOfficeSpritePath(path: string) {
-  return `${path}?v=${OFFICE_SPRITE_ASSET_VERSION}`;
+  return `${canonicalOfficeSpritePath(path)}?v=${OFFICE_SPRITE_ASSET_VERSION}`;
 }
 
 export function officeCharacterFrameState(key: string) {

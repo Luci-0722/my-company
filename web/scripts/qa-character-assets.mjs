@@ -6,10 +6,14 @@ const repoRoot = path.resolve(new URL('..', import.meta.url).pathname, '..');
 const assetRoot = path.join(repoRoot, 'web/public/assets/office-sprites');
 const portraitRoot = path.join(assetRoot, 'character-bases');
 const characterRoot = path.join(assetRoot, 'characters');
-const workstationRoot = path.join(assetRoot, 'workstations');
 const animationManifestPath = path.join(assetRoot, 'character-animation-manifest.json');
+const aliasManifestPath = path.join(repoRoot, 'web/src/utils/officeSpritePathAliases.generated.json');
 const outputManifestPath = path.join(assetRoot, 'character-asset-manifest.json');
 const outputMarkdownPath = path.join(repoRoot, 'docs/character-asset-inventory.md');
+const spriteAssetPrefix = '/assets/office-sprites/';
+const assetAliases = existsSync(aliasManifestPath)
+  ? JSON.parse(readFileSync(aliasManifestPath, 'utf8'))
+  : {};
 
 const enforce = process.argv.includes('--enforce');
 const writeManifest = process.argv.includes('--write-manifest');
@@ -61,6 +65,36 @@ function relativeAssetPath(...segments) {
   return `/assets/office-sprites/${segments.join('/')}`;
 }
 
+function fromAssetPath(assetPath) {
+  return assetPath.startsWith(spriteAssetPrefix) ? assetPath.slice(spriteAssetPrefix.length) : assetPath;
+}
+
+function resolveAssetPath(assetPath) {
+  let current = assetPath;
+  for (let index = 0; index < 8; index += 1) {
+    const next = assetAliases[current];
+    if (!next || next === current) return current;
+    current = next;
+  }
+  return current;
+}
+
+function assetExists(assetPath) {
+  return existsSync(path.join(assetRoot, fromAssetPath(resolveAssetPath(assetPath))));
+}
+
+function sortedPngAssetFiles(...segments) {
+  const dir = path.join(assetRoot, ...segments);
+  const physicalFiles = sortedPngFiles(dir);
+  const dirAssetPath = relativeAssetPath(...segments);
+  const aliasFiles = Object.keys(assetAliases)
+    .filter((assetPath) => assetPath.startsWith(`${dirAssetPath}/`))
+    .map((assetPath) => path.basename(assetPath));
+  return [...new Set([...physicalFiles, ...aliasFiles])]
+    .filter((file) => file.endsWith('.png'))
+    .sort((left, right) => left.localeCompare(right));
+}
+
 function sha256(filePath) {
   return crypto.createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
@@ -97,7 +131,8 @@ function characterActionSummary(appearance, state) {
   const dir = path.join(characterRoot, appearance, state);
   return {
     state,
-    files: sortedPngFiles(dir).map((fileName) => relativeAssetPath('characters', appearance, state, fileName)),
+    files: sortedPngAssetFiles('characters', appearance, state)
+      .map((fileName) => relativeAssetPath('characters', appearance, state, fileName)),
     expectedCount: requiredCharacterFrameCounts[state],
   };
 }
@@ -108,17 +143,17 @@ function workstationActionSummary(appearance, state) {
   }
   if (state === 'idle' || state === 'thinking') {
     const fileName = `workstation-person-${appearance}-${state}.png`;
-    const fullPath = path.join(workstationRoot, appearance, 'person', state, fileName);
+    const assetPath = relativeAssetPath('workstations', appearance, 'person', state, fileName);
     return {
       state,
-      files: existsSync(fullPath) ? [relativeAssetPath('workstations', appearance, 'person', state, fileName)] : [],
+      files: assetExists(assetPath) ? [assetPath] : [],
       expectedCount: requiredWorkstationFrameCounts[state],
     };
   }
-  const dir = path.join(workstationRoot, appearance, 'person', state);
   return {
     state,
-    files: sortedPngFiles(dir).map((fileName) => relativeAssetPath('workstations', appearance, 'person', state, fileName)),
+    files: sortedPngAssetFiles('workstations', appearance, 'person', state)
+      .map((fileName) => relativeAssetPath('workstations', appearance, 'person', state, fileName)),
     expectedCount: requiredWorkstationFrameCounts[state],
   };
 }

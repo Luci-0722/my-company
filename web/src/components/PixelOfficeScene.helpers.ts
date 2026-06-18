@@ -37,7 +37,7 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
     ];
   }
   return [
-    { id: 'team-chat', title: '团队聊天', description: '公司通讯 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/chat.png' },
+    { id: 'team-chat', title: '团队聊天', description: '公司通讯 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
     { id: 'team-management', title: '团队管理', description: '状态 / 文件 / 终端', iconSrc: '/assets/ui-icons/pixel-office-actions/project-management.png' },
   ];
 }
