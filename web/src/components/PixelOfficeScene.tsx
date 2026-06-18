@@ -211,10 +211,15 @@ export function PixelOfficeScene({
     status?: string,
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
-    const shortcutHint = key === 'company-communication' ? 'C' : key === 'company-management' ? 'M' : '';
+    const shortcutHint = key === 'team-chat' || key === 'company-communication'
+      ? 'C'
+      : key === 'team-management' || key === 'company-management'
+        ? 'M'
+        : '';
     const buttonTitle = shortcutHint ? `${title} (${shortcutHint})` : title;
     return (
       <button type="button" key={key} className={status ? 'has-status' : undefined} onClick={onClick} title={buttonTitle}>
+        {shortcutHint && <kbd className="pixel-office-shortcut-key">{shortcutHint}</kbd>}
         <img src={iconSrc} alt="" aria-hidden="true" />
         <span>{title}</span>
         <em>{description}</em>
@@ -308,14 +313,14 @@ export function PixelOfficeScene({
     focusOfficeChatComposer();
   }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onSelectAgent]);
 
-  function openCurrentTeamChat() {
+  const openCurrentTeamChat = useCallback(() => {
     if (!activeConversationId) {
       onOpenCompanyChat();
       return;
     }
     setChatOpen(false);
     onOpenCompanyChat(activeConversationId, 'group');
-  }
+  }, [activeConversationId, onOpenCompanyChat]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -384,7 +389,7 @@ export function PixelOfficeScene({
         setTaskBoardOpen(false);
         setTeamListOpen(false);
         if (dockAction === 'company-chat') {
-          onOpenCompanyChat();
+          openCurrentTeamChat();
           return;
         }
         onOpenCompanyManagement();
@@ -403,7 +408,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyChat, onOpenCompanyManagement, onSelectConversation, openAgentChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -572,6 +577,7 @@ export function PixelOfficeScene({
           <button type="button" onClick={() => onSelectConversation(companyOfficeConversation.id)}>回到办公室</button>
         )}
         <button type="button" onClick={() => setTeamListOpen(true)} title="团队列表 (G)">
+          <kbd className="pixel-office-shortcut-key">G</kbd>
           <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
           <span>团队列表</span>
         </button>

@@ -1088,6 +1088,30 @@ to {
 .pixel-office-control-dock button:focus-visible strong {
   color: var(--office-ui-text);
 }
+.pixel-office-quick-actions .pixel-office-shortcut-key,
+.pixel-office-control-dock .pixel-office-shortcut-key {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  z-index: 2;
+  min-width: 18px;
+  height: 18px;
+  border: 2px solid var(--office-ui-border);
+  border-radius: 3px;
+  background: var(--office-ui-panel-soft);
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+  color: var(--office-ui-text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 950;
+  line-height: 14px;
+  text-align: center;
+  padding: 0 4px;
+}
+.pixel-office-quick-actions .pixel-office-shortcut-key {
+  top: -2px;
+  right: -2px;
+}
 .pixel-office-team-group-items .notice-badge {
   position: absolute;
   top: -7px;
