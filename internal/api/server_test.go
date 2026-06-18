@@ -39,6 +39,113 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-pending-agent",
+		Title:    "待发送团队",
+		ThreadID: "thread-pending-agent",
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-a", Type: "001", Name: "甲", JoinedAt: now},
+			{ID: "agent-b", Type: "001", Name: "乙", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations/conv-pending-agent/pending-inputs", map[string]any{
+		"agent_id": "agent-b",
+		"content":  "插入当前运行",
+	})
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	drained, err := server.store.DrainAgentInboxMessages(ctx, conversation.ID, "agent-b", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drained) != 1 || drained[0].AgentID != "agent-b" || drained[0].Content != "插入当前运行" {
+		t.Fatalf("drained = %#v", drained)
+	}
+	other, err := server.store.DrainAgentInboxMessages(ctx, conversation.ID, "agent-a", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other) != 0 {
+		t.Fatalf("default agent inbox should be empty, got %#v", other)
+	}
+}
+
+func TestAddPendingInputRejectsUnknownAgent(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-pending-unknown",
+		Title:    "待发送团队",
+		ThreadID: "thread-pending-unknown",
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-a", Type: "001", Name: "甲", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations/conv-pending-unknown/pending-inputs", map[string]any{
+		"agent_id": "missing-agent",
+		"content":  "不会发送",
+	})
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestV1AddPendingInputUsesRequestedAgent(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-v1-pending-agent",
+		Title:    "待发送团队",
+		ThreadID: "thread-v1-pending-agent",
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-a", Type: "001", Name: "甲", JoinedAt: now},
+			{ID: "agent-b", Type: "001", Name: "乙", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/v1/conversations/conv-v1-pending-agent/pending-inputs", map[string]any{
+		"agent_id": "agent-b",
+		"text":     "插入当前运行",
+	})
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	drained, err := server.store.DrainAgentInboxMessages(ctx, conversation.ID, "agent-b", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drained) != 1 || drained[0].AgentID != "agent-b" || drained[0].Content != "插入当前运行" {
+		t.Fatalf("drained = %#v", drained)
+	}
+}
+
 func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	response := httptest.NewRecorder()
 

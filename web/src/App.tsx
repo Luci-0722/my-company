@@ -327,11 +327,110 @@ function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
   return out;
 }
 
-function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
+export function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
   if (items.some((item) => item.id === message.id)) {
     return items;
   }
   return appendMessageItem(items, message);
+}
+
+export type ComposerQueuedMessageStatus = 'queued' | 'sending' | 'sent' | 'failed';
+
+export type ComposerQueuedMessage = {
+  id: string;
+  conversationId: string;
+  agentId: string;
+  text: string;
+  attachments: ImageAttachment[];
+  status: ComposerQueuedMessageStatus;
+  createdAt: string;
+  error?: string;
+};
+
+type ComposerQueueState = Record<string, ComposerQueuedMessage[]>;
+
+function nextComposerQueueId() {
+  return globalThis.crypto?.randomUUID?.() ?? `queued-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function composerQueueKey(conversationId: string, agentId: string) {
+  return `${conversationId}:${agentId}`;
+}
+
+function updateQueuedMessage(state: ComposerQueueState, messageId: string, update: (message: ComposerQueuedMessage) => ComposerQueuedMessage): ComposerQueueState {
+  let changed = false;
+  const next: ComposerQueueState = {};
+  for (const [key, messages] of Object.entries(state)) {
+    next[key] = messages.map((message) => {
+      if (message.id !== messageId) {
+        return message;
+      }
+      changed = true;
+      return update(message);
+    });
+  }
+  return changed ? next : state;
+}
+
+export function enqueueComposerMessage(
+  state: ComposerQueueState,
+  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'>,
+): ComposerQueueState {
+  const key = composerQueueKey(input.conversationId, input.agentId);
+  const message: ComposerQueuedMessage = {
+    ...input,
+    id: nextComposerQueueId(),
+    status: 'queued',
+    createdAt: new Date().toISOString(),
+  };
+  return { ...state, [key]: [...(state[key] ?? []), message] };
+}
+
+export function queuedMessagesForTarget(state: ComposerQueueState, conversationId: string | null | undefined, agentId: string | null | undefined): ComposerQueuedMessage[] {
+  if (!conversationId || !agentId) {
+    return [];
+  }
+  return state[composerQueueKey(conversationId, agentId)] ?? [];
+}
+
+export function markQueuedMessageSending(state: ComposerQueueState, messageId: string): ComposerQueueState {
+  return updateQueuedMessage(state, messageId, (message) => ({ ...message, status: 'sending', error: undefined }));
+}
+
+function markQueuedMessageFailed(state: ComposerQueueState, messageId: string, error: string): ComposerQueueState {
+  return updateQueuedMessage(state, messageId, (message) => ({ ...message, status: 'failed', error }));
+}
+
+export function removeQueuedMessage(state: ComposerQueueState, messageId: string): ComposerQueueState {
+  let changed = false;
+  const next: ComposerQueueState = {};
+  for (const [key, messages] of Object.entries(state)) {
+    const filtered = messages.filter((message) => message.id !== messageId);
+    if (filtered.length !== messages.length) {
+      changed = true;
+    }
+    if (filtered.length > 0) {
+      next[key] = filtered;
+    }
+  }
+  return changed ? next : state;
+}
+
+function findQueuedMessage(state: ComposerQueueState, messageId: string): ComposerQueuedMessage | null {
+  for (const messages of Object.values(state)) {
+    const match = messages.find((message) => message.id === messageId);
+    if (match) {
+      return match;
+    }
+  }
+  return null;
+}
+
+function queuedMessageErrorText(caught: unknown) {
+  if (caught instanceof Error && caught.message.trim()) {
+    return '发送失败，请稍后重试';
+  }
+  return '发送失败，请稍后重试';
 }
 
 function itemsForAgent(items: TimelineItem[], agentId: string) {
@@ -934,6 +1033,7 @@ function App() {
   const [compressing, setCompressing] = useState(false);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const [agentContextUsage, setAgentContextUsage] = useState<Record<string, ContextUsage>>({});
+  const [composerQueue, setComposerQueue] = useState<ComposerQueueState>({});
   const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
@@ -942,6 +1042,7 @@ function App() {
   const eventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
+  const composerQueueRef = useRef<ComposerQueueState>({});
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -949,6 +1050,14 @@ function App() {
     [activeId, conversations],
   );
   const defaultConversationWorkspacePath = activeConversation?.workspacePath || conversationWorkspaceOptions[0]?.path || defaultWorkspacePath;
+
+  function updateComposerQueue(updater: (current: ComposerQueueState) => ComposerQueueState) {
+    setComposerQueue((current) => {
+      const next = updater(current);
+      composerQueueRef.current = next;
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (officeWorkspacePath || !defaultConversationWorkspacePath) {
@@ -1792,6 +1901,7 @@ function App() {
     if (event.type === 'run.failed') {
       clearAssistantItemId(event.runId);
       forgetRunningRun(event.runId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       setItems((current) => [
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
@@ -1807,6 +1917,7 @@ function App() {
     if (event.type === 'run.completed' || event.type === 'run.cancelled') {
       clearAssistantItemId(event.runId);
       forgetRunningRun(event.runId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
         setItems((current) => settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'));
       }
@@ -1841,6 +1952,76 @@ function App() {
         source.close();
       }
     };
+  }
+
+  async function sendQueuedMessageNow(messageId: string) {
+    const queued = findQueuedMessage(composerQueueRef.current, messageId);
+    if (!queued || queued.status === 'sending') {
+      return;
+    }
+    updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
+    try {
+      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments);
+      if (queued.conversationId === activeIdRef.current) {
+        setItems((current) => appendUniqueMessageItem(current, message));
+        connectConversationEvents(queued.conversationId);
+      } else {
+        await refreshConversations();
+      }
+      updateComposerQueue((current) => removeQueuedMessage(current, messageId));
+    } catch (caught) {
+      updateComposerQueue((current) => markQueuedMessageFailed(current, messageId, queuedMessageErrorText(caught)));
+    }
+  }
+
+  async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
+    updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
+    try {
+      const selectedEffort = sessionReasoningEffort.trim();
+      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode);
+      updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
+      if (queued.conversationId === activeIdRef.current) {
+        setItems((current) => appendUniqueMessageItem(current, delivery.message));
+        connectConversationEvents(queued.conversationId);
+      }
+      if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
+        rememberRunningRun(delivery.run.id, delivery.run.agentId);
+      }
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === queued.conversationId
+            ? { ...conversation, reasoningEffort: selectedEffort }
+            : conversation,
+        ),
+      );
+      if (queued.conversationId !== activeIdRef.current) {
+        await refreshConversations();
+        setOfficeAssistantReloadTick((current) => current + 1);
+      }
+    } catch (caught) {
+      updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
+    }
+  }
+
+  function flushQueuedMessagesForTarget(conversationId: string | null | undefined, agentId: string | null | undefined) {
+    if (!conversationId || !agentId) {
+      return;
+    }
+    const queuedItems = queuedMessagesForTarget(composerQueueRef.current, conversationId, agentId)
+      .filter((item) => item.status === 'queued')
+      .sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
+    if (queuedItems.length === 0) {
+      return;
+    }
+    void (async () => {
+      for (const queued of queuedItems) {
+        await sendQueuedMessageAfterRun(queued);
+      }
+    })();
+  }
+
+  function removeQueuedComposerMessage(messageId: string) {
+    updateComposerQueue((current) => removeQueuedMessage(current, messageId));
   }
 
   async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string) {
@@ -1890,14 +2071,12 @@ function App() {
     }
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
-      const message = await createPendingInput(conversationId, targetAgentId, text, attachments);
-      if (isActiveConversation) {
-        setItems((current) => appendMessageItem(current, message));
-        connectConversationEvents(conversationId);
-      } else {
-        await refreshConversations();
-        setOfficeAssistantReloadTick((current) => current + 1);
-      }
+      updateComposerQueue((current) => enqueueComposerMessage(current, {
+        conversationId,
+        agentId: targetAgentId,
+        text,
+        attachments,
+      }));
       return;
     }
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
@@ -2203,6 +2382,8 @@ function App() {
     officeChatUsesExternalConversation ? officeChatTarget?.conversationId : activeId,
     officeChatSelectedAgentId,
   );
+  const officeChatQueueConversationId = officeChatUsesExternalConversation ? officeChatTarget?.conversationId : activeId;
+  const officeChatQueuedMessages = queuedMessagesForTarget(composerQueue, officeChatQueueConversationId, officeChatSelectedAgentId);
   async function submitOfficeChat(text: string, attachments: ImageAttachment[]) {
     if (officeChatUsesExternalConversation && officeChatTarget) {
       await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId);
@@ -2227,10 +2408,13 @@ function App() {
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
         pendingPermissions={pendingPermissions}
+        queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}
         onRejectPermission={rejectToolPermission}
+        onSendQueuedNow={sendQueuedMessageNow}
+        onRemoveQueuedMessage={removeQueuedComposerMessage}
         onCancel={interruptOfficeChatRun}
         onSubmit={submitOfficeChat}
       />

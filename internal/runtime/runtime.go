@@ -821,10 +821,8 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
-		if isAgentMessageNotice(message) {
-			if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
-				return 0, err
-			}
+		if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
+			return 0, err
 		}
 	}
 	return len(messages), nil

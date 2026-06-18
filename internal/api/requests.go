@@ -12,6 +12,11 @@ type createMessageRequest struct {
 	Text string `json:"text"`
 }
 
+type createPendingInputRequest struct {
+	AgentID string `json:"agent_id"`
+	Text    string `json:"text"`
+}
+
 type createRunRequest struct {
 	ConversationID     domain.ID `json:"conversationId"`
 	AgentID            domain.ID `json:"agentId"`

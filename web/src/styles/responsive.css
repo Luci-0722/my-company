@@ -498,6 +498,69 @@ button.composer-add-image:hover {
   filter: brightness(0.98);
 }
 
+.composer-message-queue {
+  display: grid;
+  gap: 8px;
+  padding: 6px 8px 2px;
+}
+
+.composer-message-queue-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, #6f7f63);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 88%, #dfe8d7);
+  color: var(--text);
+  padding: 10px;
+}
+
+.composer-message-queue-item.status-failed {
+  border-color: color-mix(in srgb, var(--danger) 38%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
+.composer-message-queue-item.status-sending {
+  opacity: 0.82;
+}
+
+.composer-message-queue-copy {
+  min-width: 0;
+}
+
+.composer-message-queue-copy strong,
+.composer-message-queue-copy span,
+.composer-message-queue-copy em {
+  display: block;
+}
+
+.composer-message-queue-copy strong {
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.composer-message-queue-copy span,
+.composer-message-queue-copy em {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-message-queue-item button {
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 750;
+  padding: 0 12px;
+}
+
 .context-usage {
   position: relative;
   display: inline-flex;

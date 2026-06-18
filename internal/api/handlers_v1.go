@@ -180,7 +180,7 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 }
 
 func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
-	var req createMessageRequest
+	var req createPendingInputRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -198,10 +198,18 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 		writeError(w, status, err)
 		return
 	}
+	agentID := strings.TrimSpace(req.AgentID)
+	if agentID == "" {
+		agentID = conversationDefaultAgentID(conversation)
+	}
+	if !conversationHasAgent(conversation, agentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
+		return
+	}
 	message := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
-		AgentID:        conversationDefaultAgentID(conversation),
+		AgentID:        agentID,
 		Role:           domain.RoleUser,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
 		CreatedAt:      time.Now().UTC(),

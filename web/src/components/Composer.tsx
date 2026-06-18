@@ -11,12 +11,23 @@ type Props = {
   workspacePath?: string;
   toolPermissionMode: ToolPermissionMode;
   pendingPermissions: PendingPermission[];
+  queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onApprovePermission: (permissionId: string) => void;
   onRejectPermission: (permissionId: string) => void;
+  onSendQueuedNow?: (messageId: string) => void;
+  onRemoveQueuedMessage?: (messageId: string) => void;
   onCancel: () => void;
   onSubmit: (text: string, attachments: ImageAttachment[]) => Promise<void>;
+};
+
+export type ComposerQueueItem = {
+  id: string;
+  text: string;
+  attachments: ImageAttachment[];
+  status: 'queued' | 'sending' | 'sent' | 'failed';
+  error?: string;
 };
 
 export type ContextUsage = {
@@ -92,6 +103,13 @@ function formatTokenCount(value: number) {
   return String(value);
 }
 
+function queueStatusLabel(status: ComposerQueueItem['status']) {
+  if (status === 'sending') return '发送中';
+  if (status === 'sent') return '已加入运行中';
+  if (status === 'failed') return '发送失败';
+  return '待发送';
+}
+
 function usageFromContext(contextUsage: ContextUsage) {
   const usedPercent = Math.max(0, Math.min(100, 100 - contextUsage.tokensLeftPercent));
   const usedTokens = Math.max(0, contextUsage.contextWindow - contextUsage.tokensLeft);
@@ -147,10 +165,13 @@ export function Composer({
   workspacePath,
   toolPermissionMode,
   pendingPermissions,
+  queuedMessages = [],
   contextUsage,
   onToolPermissionModeChange,
   onApprovePermission,
   onRejectPermission,
+  onSendQueuedNow,
+  onRemoveQueuedMessage,
   onCancel,
   onSubmit,
 }: Props) {
@@ -634,6 +655,33 @@ export function Composer({
                 </button>
               </div>
             ))}
+          </div>
+        )}
+        {queuedMessages.length > 0 && (
+          <div className="composer-message-queue" aria-live="polite">
+            {queuedMessages.map((item) => {
+              const canSend = item.status === 'queued' || item.status === 'failed';
+              return (
+                <div className={`composer-message-queue-item status-${item.status}`} key={item.id}>
+                  <div className="composer-message-queue-copy">
+                    <strong>{queueStatusLabel(item.status)}</strong>
+                    <span>{item.text || (item.attachments.length > 0 ? '图片消息' : '空消息')}</span>
+                    {item.attachments.length > 0 && <em>{item.attachments.length} 张图片</em>}
+                    {item.error && <em>{item.error}</em>}
+                  </div>
+                  {canSend && (
+                    <button type="button" onClick={() => onSendQueuedNow?.(item.id)} disabled={disabled}>
+                      {item.status === 'failed' ? '重试' : '立即发送'}
+                    </button>
+                  )}
+                  {item.status !== 'sending' && (
+                    <button type="button" onClick={() => onRemoveQueuedMessage?.(item.id)} disabled={disabled}>
+                      移除
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
         <textarea

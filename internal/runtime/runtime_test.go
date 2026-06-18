@@ -1115,12 +1115,13 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	}
 
 	runtime := Runtime{
-		LLM:    client,
-		Tools:  tools.NewStaticRegistry(echoTool{}),
-		Store:  store,
-		Events: bus,
-		Inbox:  inbox,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+		LLM:      client,
+		Tools:    tools.NewStaticRegistry(echoTool{}),
+		Store:    store,
+		Events:   bus,
+		EventLog: store,
+		Inbox:    inbox,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
 	}
 
 	run, err := runtime.Run(ctx, RunInput{
@@ -1157,6 +1158,72 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	if got := secondRequest[len(secondRequest)-1].Content[0].Text; got != "顺便更新标题" {
 		t.Fatalf("second request last message = %q", got)
 	}
+}
+
+func TestRunPublishesMessageAddedForPendingUserInput(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	inbox := NewMemoryAgentInbox()
+	if err := inbox.Add(ctx, domain.Message{
+		ID:             "msg-pending-user-event",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Role:           domain.RoleUser,
+		Content:        textContent("马上插入运行"),
+		CreatedAt:      time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "收到追加"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+	runtime := Runtime{
+		LLM:      client,
+		Tools:    tools.NewStaticRegistry(echoTool{}),
+		Store:    store,
+		Events:   bus,
+		EventLog: store,
+		Inbox:    inbox,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	runtimeEvents, err := store.ListRunEvents(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range runtimeEvents {
+		if event.Type != domain.EventMessageAdded {
+			continue
+		}
+		payload, ok := event.Payload.(map[string]any)
+		if !ok {
+			t.Fatalf("payload = %#v", event.Payload)
+		}
+		message, ok := payload["message"].(domain.Message)
+		if ok && message.ID == "msg-pending-user-event" {
+			return
+		}
+	}
+	t.Fatal("普通用户 pending input 被 drain 后应发布 message.added")
 }
 
 func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
