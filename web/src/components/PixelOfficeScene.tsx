@@ -419,6 +419,7 @@ export function PixelOfficeScene({
     const scene = new OfficeScene({
       data,
       officeKind,
+      officeNavigatorOpen,
       bubbleBaselineKey: `${officeKind}:${activeConversationId || ''}`,
       backgroundStyle: officeBackgroundStyle,
       timePeriod: officeTimePeriod,
@@ -475,6 +476,7 @@ export function PixelOfficeScene({
     sceneRef.current?.refresh({
       data,
       officeKind,
+      officeNavigatorOpen,
       bubbleBaselineKey: `${officeKind}:${activeConversationId || ''}`,
       backgroundStyle: officeBackgroundStyle,
       timePeriod: officeTimePeriod,
@@ -495,7 +497,7 @@ export function PixelOfficeScene({
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, activeConversationId, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeBackgroundStyle, officeKind, officeLayout, officeTimePeriod, onSelectAgent, openAgentChat, selectedAgentId, task]);
+  }, [activeAmenityLayout, activeConversationId, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeBackgroundStyle, officeKind, officeLayout, officeNavigatorOpen, officeTimePeriod, onSelectAgent, openAgentChat, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" data-decoration-theme={decorationTheme} aria-label="像素办公室团队场景">

@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeShouldShowTeamListEntry, officeSubmitConversationId, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -53,6 +53,18 @@ const fakeKeyboard = {
 createOfficeCursorKeys(fakeKeyboard);
 if (cursorCaptureEnabled !== false) {
   throw new Error('办公室方向键不应阻止文本框里的左右箭头移动光标');
+}
+
+if (officeUserKeyboardShouldMove({ doorNavigatorOpen: true, isTextEditing: false })) {
+  throw new Error('门口导航弹窗打开时方向键不应继续移动人物');
+}
+
+if (!officeUserKeyboardShouldMove({ doorNavigatorOpen: false, isTextEditing: false })) {
+  throw new Error('门口导航关闭且未编辑文本时应允许方向键移动人物');
+}
+
+if (officeUserKeyboardShouldMove({ doorNavigatorOpen: false, isTextEditing: true })) {
+  throw new Error('正在编辑文本时方向键不应移动办公室人物');
 }
 
 const thinkingItems: TimelineItem[] = [

@@ -160,6 +160,7 @@ export type Props = {
 export type OfficeScenePayload = {
   data: AgentOfficeDatum[];
   officeKind: 'team' | 'company';
+  officeNavigatorOpen: boolean;
   bubbleBaselineKey: string;
   backgroundStyle: OfficeBackgroundStyle;
   timePeriod: OfficeTimePeriod;
@@ -236,6 +237,7 @@ export const OFFICE_BACKGROUND_SOURCES: Record<'team' | 'company', Record<Office
 };
 export const CHAIRMAN_BOSS_DESK_SRC = '/assets/office-sprites/boss-desk-front.png';
 export const TASK_BOARD_SRC = '/assets/office-sprites/office-task-board.png';
+export const OFFICE_DOOR_GUIDE_SRC = '/assets/ui/office-door-guide-mat.png';
 export const OFFICE_USER_AGENT_ID = '__office_user__';
 export const CHAIRMAN_BOSS_DESK_ID = '__chairman_boss_desk__';
 export const TASK_BOARD_ID = '__office_task_board__';
@@ -938,6 +940,16 @@ export function createOfficeCursorKeys(keyboard: Phaser.Input.Keyboard.KeyboardP
     space: Phaser.Input.Keyboard.KeyCodes.SPACE,
     shift: Phaser.Input.Keyboard.KeyCodes.SHIFT,
   }, false) as Phaser.Types.Input.Keyboard.CursorKeys;
+}
+
+export function officeUserKeyboardShouldMove({
+  doorNavigatorOpen,
+  isTextEditing,
+}: {
+  doorNavigatorOpen: boolean;
+  isTextEditing: boolean;
+}) {
+  return !doorNavigatorOpen && !isTextEditing;
 }
 
 export type OfficeDialogueEnterAction = 'quick-dialogue' | 'open-chat' | 'none';
@@ -1739,7 +1751,7 @@ export class OfficeScene extends Phaser.Scene {
   private backgroundStyle: OfficeBackgroundStyle = 'style-01';
   private timePeriod: OfficeTimePeriod = 'morning';
   private background?: Phaser.GameObjects.Image;
-  private doorGuide?: Phaser.GameObjects.Container;
+  private doorGuide?: Phaser.GameObjects.Image;
   private chairmanDesk?: Phaser.GameObjects.Container;
   private taskBoard?: {
     root: Phaser.GameObjects.Container;
@@ -1774,6 +1786,7 @@ export class OfficeScene extends Phaser.Scene {
   private educateKey?: Phaser.Input.Keyboard.Key;
   private userKeyboardMoving = false;
   private doorNavigatorOpen = false;
+  private officeNavigatorVisible = false;
   private employeeInteractionCooldown = new Map<string, number>();
   private dialogueTargetAgentId: string | null = null;
   private customAppearanceTexturesLoading = false;
@@ -1797,6 +1810,7 @@ export class OfficeScene extends Phaser.Scene {
     }
     this.agentData = payload.data ?? this.agentData;
     this.officeKind = payload.officeKind ?? this.officeKind;
+    this.officeNavigatorVisible = payload.officeNavigatorOpen ?? this.officeNavigatorVisible;
     this.backgroundStyle = payload.backgroundStyle ?? this.backgroundStyle;
     this.timePeriod = payload.timePeriod ?? this.timePeriod;
     this.selectedAgentId = payload.selectedAgentId ?? this.selectedAgentId;
@@ -1821,6 +1835,7 @@ export class OfficeScene extends Phaser.Scene {
     this.loadOfficeBackgrounds();
     this.load.image('chairman-boss-desk', CHAIRMAN_BOSS_DESK_SRC);
     this.load.image('office-task-board', TASK_BOARD_SRC);
+    this.load.image('office-door-guide', OFFICE_DOOR_GUIDE_SRC);
     Object.entries(WORKSTATION_ASSETS).forEach(([key, path]) => {
       this.load.image(`workstation-${key}`, path);
     });
@@ -2408,7 +2423,10 @@ export class OfficeScene extends Phaser.Scene {
   private updateOfficeUserKeyboard(delta: number) {
     const keys = this.cursorKeys;
     if (!keys) return;
-    if (isTextEditingElement(document.activeElement)) {
+    if (!officeUserKeyboardShouldMove({
+      doorNavigatorOpen: this.officeNavigatorVisible,
+      isTextEditing: isTextEditingElement(document.activeElement),
+    })) {
       this.userKeyboardMoving = false;
       return;
     }
@@ -2453,21 +2471,13 @@ export class OfficeScene extends Phaser.Scene {
 
   private syncDoorGuide() {
     if (!this.worldRoot) return;
-    this.doorGuide?.destroy(true);
+    this.doorGuide?.destroy();
     const zone = this.activeOfficeDoorZone();
-    const guide = this.add.container(zone.x + zone.width / 2, zone.y + zone.height - 38);
+    const guide = this.add.image(zone.x + zone.width / 2, zone.y + zone.height - 38, 'office-door-guide');
+    guide.setDisplaySize(112, 74);
+    guide.setOrigin(0.5, 0.5);
     guide.setDepth(ACTOR_DEPTH_BASE + zone.y - 16);
-    addRect(this, guide, -40, -22, 80, 52, 0x9f6a2f, 0x5a331c).setAlpha(0.62);
-    addRect(this, guide, -34, -16, 68, 40, 0xc0873d, 0x6b3d20).setAlpha(0.72);
-    [-24, 0, 24].forEach((x) => {
-      addPixel(this, guide, x - 9, -4, 18, 8, 0xf0c45a);
-      addPixel(this, guide, x - 3, -12, 6, 24, 0xf0c45a);
-      addPixel(this, guide, x - 15, 4, 30, 6, 0x6b3d20);
-    });
-    [-26, 26].forEach((x) => {
-      addPixel(this, guide, x - 8, 14, 16, 5, 0x5a331c);
-      addPixel(this, guide, x - 5, 19, 10, 5, 0x5a331c);
-    });
+    guide.setAlpha(0.92);
     this.doorGuide = guide;
     this.worldRoot.add(guide);
   }
@@ -2489,11 +2499,13 @@ export class OfficeScene extends Phaser.Scene {
         this.onCloseOfficeNavigator();
       }
       this.doorNavigatorOpen = false;
+      this.officeNavigatorVisible = false;
       return;
     }
     if (!this.doorNavigatorOpen) {
       this.showActorSelfTalk(user, '门口可以切换办公室');
       this.doorNavigatorOpen = true;
+      this.officeNavigatorVisible = true;
       this.onOpenOfficeNavigator();
     }
   }
