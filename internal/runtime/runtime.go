@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -408,21 +409,35 @@ var streamChunkIdleTimeout = 45 * time.Second
 var finalUsageWait = 500 * time.Millisecond
 var modelRetryBaseDelay = time.Second
 var modelRetryMaxDelay = 30 * time.Second
+var modelRetryJitter = randomModelRetryJitter
 
 var errModelStreamIdleTimeout = errors.New("模型流式响应超时，请稍后重试或检查模型服务")
 
 func modelRetryDelay(attempt int) time.Duration {
-	if attempt <= 1 {
-		return modelRetryBaseDelay
-	}
-	delay := modelRetryBaseDelay
+	return modelRetryDelayWithJitter(attempt, modelRetryJitter)
+}
+
+func modelRetryDelayWithJitter(attempt int, jitter func(time.Duration, time.Duration) time.Duration) time.Duration {
+	maxDelay := modelRetryBaseDelay
 	for i := 1; i < attempt; i++ {
-		delay *= 2
-		if delay >= modelRetryMaxDelay {
-			return modelRetryMaxDelay
+		maxDelay *= 2
+		if maxDelay >= modelRetryMaxDelay {
+			maxDelay = modelRetryMaxDelay
+			break
 		}
 	}
-	return delay
+	minDelay := maxDelay / 2
+	if minDelay <= 0 {
+		minDelay = maxDelay
+	}
+	return jitter(minDelay, maxDelay)
+}
+
+func randomModelRetryJitter(minDelay, maxDelay time.Duration) time.Duration {
+	if maxDelay <= minDelay {
+		return minDelay
+	}
+	return minDelay + time.Duration(rand.Int64N(int64(maxDelay-minDelay)+1))
 }
 
 func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {

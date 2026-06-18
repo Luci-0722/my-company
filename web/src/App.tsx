@@ -441,6 +441,63 @@ function removeTransientAssistantMessagesForRun(items: TimelineItem[], runId: st
   });
 }
 
+function extractStructuredErrorMessage(message: string): string {
+  const bodyStart = message.indexOf('body=');
+  if (bodyStart < 0) {
+    return '';
+  }
+  const bodyText = message.slice(bodyStart + 'body='.length).trim();
+  try {
+    const body = JSON.parse(bodyText) as { error?: { message?: unknown } };
+    return typeof body.error?.message === 'string' ? body.error.message.trim() : '';
+  } catch {
+    const match = bodyText.match(/"message"\s*:\s*"([^"]+)"/);
+    return match?.[1]?.trim() || '';
+  }
+}
+
+function userVisibleRetryReason(message: string): string {
+  const structuredMessage = extractStructuredErrorMessage(message);
+  if (message.includes('status=429') || structuredMessage.includes('访问量过大')) {
+    return structuredMessage || '模型当前访问量过大，请稍后再试。';
+  }
+  if (structuredMessage) {
+    return structuredMessage;
+  }
+  return '模型服务暂时没有响应，请稍后再试。';
+}
+
+export function appendRunRetryingStatus(
+  items: TimelineItem[],
+  event: Extract<AgentEvent, { type: 'run.retrying' }>,
+  agentId?: string,
+): TimelineItem[] {
+  const retryItem: TimelineItem = {
+    id: `${event.runId}-retry-${event.attempt}`,
+    kind: 'status',
+    text: `正在重试：${userVisibleRetryReason(event.message)}`,
+    tone: 'muted',
+    agentId,
+  };
+  const withoutTransient = removeTransientAssistantMessagesForRun(items, event.runId);
+  const next: TimelineItem[] = [];
+  let inserted = false;
+  for (const item of withoutTransient) {
+    if (item.id === retryItem.id && item.kind === 'status') {
+      if (!inserted) {
+        next.push(retryItem);
+        inserted = true;
+      }
+      continue;
+    }
+    next.push(item);
+  }
+  if (!inserted) {
+    next.push(retryItem);
+  }
+  return next;
+}
+
 function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string, runId?: string) {
   const matchesScope = (candidate: TimelineItem) => {
     return candidate.kind === 'tool' && (!runId || !candidate.runId || candidate.runId === runId);
@@ -624,6 +681,12 @@ function replayConversation(
       return;
     }
     if (event.type === 'message.added') {
+      return;
+    }
+    if (event.type === 'run.retrying') {
+      resetMessageCursors();
+      const next = appendRunRetryingStatus(items, event, agentId);
+      items.splice(0, items.length, ...next);
       return;
     }
     if (event.type === 'run.failed') {
@@ -1700,10 +1763,7 @@ function App() {
 
     if (event.type === 'run.retrying') {
       clearAssistantItemId(event.runId);
-      setItems((current) => [
-        ...removeTransientAssistantMessagesForRun(current, event.runId),
-        { id: `${event.runId}-retry-${event.attempt}`, kind: 'status', text: `正在重试：${event.message}`, tone: 'muted', agentId: eventAgentId },
-      ]);
+      setItems((current) => appendRunRetryingStatus(current, event, eventAgentId));
       return;
     }
 

@@ -1805,7 +1805,15 @@ func TestRunRetriesModelTurn(t *testing.T) {
 	assertEventTypes(t, bus.Events(), want)
 }
 
-func TestRunRetryDelayUsesExponentialBackoff(t *testing.T) {
+func TestRunRetryDelayUsesExponentialBackoffWithJitter(t *testing.T) {
+	originalJitter := modelRetryJitter
+	modelRetryJitter = func(minDelay, maxDelay time.Duration) time.Duration {
+		return minDelay + (maxDelay-minDelay)/2
+	}
+	t.Cleanup(func() {
+		modelRetryJitter = originalJitter
+	})
+
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -1822,9 +1830,41 @@ func TestRunRetryDelayUsesExponentialBackoff(t *testing.T) {
 		t.Fatalf("Run() error = nil, want retry exhaustion")
 	}
 	got := retryDelays(t, bus.Events())
-	want := []int64{1000, 2000}
+	want := []int64{750, 1500}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("retry delays = %#v, want %#v", got, want)
+	}
+}
+
+func TestModelRetryDelayUsesJitteredExponentialRange(t *testing.T) {
+	cases := []struct {
+		attempt int
+		min     time.Duration
+		max     time.Duration
+	}{
+		{attempt: 1, min: 500 * time.Millisecond, max: time.Second},
+		{attempt: 2, min: time.Second, max: 2 * time.Second},
+		{attempt: 3, min: 2 * time.Second, max: 4 * time.Second},
+		{attempt: 9, min: 15 * time.Second, max: 30 * time.Second},
+	}
+
+	for _, tc := range cases {
+		gotMin := modelRetryDelayWithJitter(tc.attempt, func(minDelay, maxDelay time.Duration) time.Duration {
+			if minDelay != tc.min || maxDelay != tc.max {
+				t.Fatalf("attempt %d jitter range = %s..%s, want %s..%s", tc.attempt, minDelay, maxDelay, tc.min, tc.max)
+			}
+			return minDelay
+		})
+		if gotMin != tc.min {
+			t.Fatalf("attempt %d min delay = %s, want %s", tc.attempt, gotMin, tc.min)
+		}
+
+		gotMax := modelRetryDelayWithJitter(tc.attempt, func(minDelay, maxDelay time.Duration) time.Duration {
+			return maxDelay
+		})
+		if gotMax != tc.max {
+			t.Fatalf("attempt %d max delay = %s, want %s", tc.attempt, gotMax, tc.max)
+		}
 	}
 }
 
