@@ -2220,9 +2220,9 @@ function App() {
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
     if (isActiveConversation) {
-      setItems((current) => appendMessageItem(current, message));
+      setItems((current) => appendUniqueMessageItem(current, message));
     } else if (isExternalOfficeChat) {
-      setOfficeChatItems((current) => appendMessageItem(current, message));
+      setOfficeChatItems((current) => appendUniqueMessageItem(current, message));
     }
     if (isNewConversation) {
       const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;

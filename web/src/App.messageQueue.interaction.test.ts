@@ -41,6 +41,11 @@ if (afterConfirmation.length !== 1) {
   throw new Error('message.added 确认事件不应重复追加立即发送的乐观气泡');
 }
 
+const afterDirectSendResponse = appendUniqueMessageItem(afterConfirmation, deliveredMessage);
+if (afterDirectSendResponse.length !== 1) {
+  throw new Error('直接发送响应和实时确认使用同一条消息时不应重复显示');
+}
+
 const mixedTimeline: TimelineItem[] = [
   { id: 'msg-user', kind: 'message', role: 'user', content: '请检查', agentId: 'agent-1' },
   { id: 'tool-agent-2', kind: 'tool', runId: 'run-2', toolCallId: 'call-2', name: 'bash', status: 'completed', arguments: { command: 'pwd' }, resultSummary: '其他员工的结果', agentId: 'agent-2' },
