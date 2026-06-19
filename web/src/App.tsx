@@ -1040,6 +1040,8 @@ function App() {
   const runAgentIds = useRef<Map<string, string>>(new Map());
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
+  const officeChatEventSource = useRef<EventSource | null>(null);
+  const officeChatEventSourceConversationId = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
   const composerQueueRef = useRef<ComposerQueueState>({});
@@ -1110,6 +1112,39 @@ function App() {
         return next;
       });
     }
+    setCancellingRunIds((current) => {
+      if (!current[runId]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[runId];
+      return next;
+    });
+  }
+
+  function rememberOfficeChatRunningRun(runId: string, agentId: string) {
+    if (!runId || !agentId) {
+      return;
+    }
+    runAgentIds.current.set(runId, agentId);
+    setOfficeChatRunningRunByAgent((current) => ({ ...current, [agentId]: runId }));
+  }
+
+  function forgetOfficeChatRunningRun(runId: string) {
+    const agentId = runAgentIds.current.get(runId);
+    setOfficeChatRunningRunByAgent((current) => {
+      const next = { ...current };
+      if (agentId && next[agentId] === runId) {
+        delete next[agentId];
+        return next;
+      }
+      for (const [candidateAgentId, candidateRunId] of Object.entries(next)) {
+        if (candidateRunId === runId) {
+          delete next[candidateAgentId];
+        }
+      }
+      return next;
+    });
     setCancellingRunIds((current) => {
       if (!current[runId]) {
         return current;
@@ -1422,6 +1457,7 @@ function App() {
 
   useEffect(() => {
     if (!officeChatTarget || officeChatTarget.conversationId === activeId) {
+      closeOfficeChatEvents();
       setOfficeChatConversation(null);
       setOfficeChatItems([]);
       setOfficeChatContextUsage(null);
@@ -1451,9 +1487,14 @@ function App() {
           ...replayed.agentContextUsage,
         });
         setOfficeChatRunningRunByAgent(nextRunningRunByAgent);
+        for (const run of payload.runs) {
+          runAgentIds.current.set(run.id, run.agentId);
+        }
+        connectOfficeChatEvents(target.conversationId, conversationEventCount(payload.runs));
       })
       .catch((caught) => {
         if (!cancelled) {
+          closeOfficeChatEvents();
           setOfficeChatConversation(null);
           setOfficeChatItems([]);
           setOfficeChatContextUsage(null);
@@ -1675,21 +1716,31 @@ function App() {
     );
   }
 
-  function applyEvent(event: AgentEvent, conversationId: string | null = eventSourceConversationId.current) {
-    if (conversationId !== activeIdRef.current) {
-      return;
-    }
+  function applyConversationEventToTimeline(
+    event: AgentEvent,
+    conversationId: string | null,
+    target: {
+      setTimelineItems: typeof setItems;
+      rememberRun: (runId: string, agentId: string) => void;
+      forgetRun: (runId: string) => void;
+      setUsage: typeof setContextUsage;
+      setAgentUsage: typeof setAgentContextUsage;
+      setCompactRunning?: typeof setCompressing;
+      markRead: boolean;
+      reloadRecruitment: boolean;
+    },
+  ) {
     const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
     if (event.type === 'run.started') {
       if (event.agentId) {
-        rememberRunningRun(event.runId, event.agentId);
+        target.rememberRun(event.runId, event.agentId);
       }
       clearAssistantItemId(event.runId);
       return;
     }
 
     if (event.type === 'assistant.delta') {
-      setItems((current) => {
+      target.setTimelineItems((current) => {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId)) {
@@ -1704,7 +1755,7 @@ function App() {
       return;
     }
     if (event.type === 'assistant.thinking') {
-      setItems((current) => {
+      target.setTimelineItems((current) => {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
@@ -1733,7 +1784,7 @@ function App() {
 
     if (event.type === 'tool.started') {
       clearAssistantItemId(event.runId);
-      setItems((current) => {
+      target.setTimelineItems((current) => {
         const toolCallId = event.toolCallId || `${event.runId}-${current.length}`;
         return [
           ...current,
@@ -1754,7 +1805,7 @@ function App() {
 
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
       clearAssistantItemId(event.runId);
-      setItems((current) => {
+      target.setTimelineItems((current) => {
         const targetIndex = findToolItemIndex(current, event.toolCallId, event.name, event.runId);
         if (targetIndex < 0) {
           return current;
@@ -1762,10 +1813,10 @@ function App() {
         return current.map((item, index) =>
           index === targetIndex && item.kind === 'tool'
             ? { ...item, status: event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError), resultSummary: event.resultSummary }
-            : item,
+          : item,
         );
       });
-      if (event.type === 'tool.completed' && event.name === 'recruit_employee' && conversationId) {
+      if (target.reloadRecruitment && event.type === 'tool.completed' && event.name === 'recruit_employee' && conversationId) {
         loadConversation(conversationId)
           .then((payload) => {
             setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
@@ -1777,7 +1828,7 @@ function App() {
 
     if (event.type === 'file.changed') {
       clearAssistantItemId(event.runId);
-      setItems((current) => [
+      target.setTimelineItems((current) => [
         ...current,
         { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId },
       ]);
@@ -1787,17 +1838,17 @@ function App() {
     if (event.type === 'agent.message_delivered') {
       clearAssistantItemId(event.runId);
       if (event.scope === GROUP_CHAT_ID) {
-        if (conversationId && activeIdRef.current === conversationId) {
+        if (target.markRead && conversationId && activeIdRef.current === conversationId) {
           markTargetReadIfOpenSoon(conversationId, 'group', GROUP_CHAT_ID);
         } else {
           window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
         }
-        setItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
+        target.setTimelineItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
         return;
       }
       if (event.scope === 'company') {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
-        setItems((current) => {
+        target.setTimelineItems((current) => {
           const item = deliveryStatusItem(event, eventAgentId);
           if (!item || current.some((currentItem) => currentItem.id === item.id)) {
             return current;
@@ -1809,12 +1860,12 @@ function App() {
         });
         return;
       }
-      if (conversationId && activeIdRef.current === conversationId && event.toAgentId) {
+      if (target.markRead && conversationId && activeIdRef.current === conversationId && event.toAgentId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', event.toAgentId);
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
       }
-      setItems((current) => {
+      target.setTimelineItems((current) => {
         const item = deliveryStatusItem(event, eventAgentId);
         if (!item || current.some((currentItem) => currentItem.id === item.id)) {
           return current;
@@ -1828,22 +1879,22 @@ function App() {
     }
 
     if (event.type === 'message.added') {
-      setItems((current) => appendUniqueMessageItem(current, event.message));
+      target.setTimelineItems((current) => appendUniqueMessageItem(current, event.message));
       return;
     }
 
     if (event.type === 'runtime.auto_compact_start') {
-      setCompressing(true);
-      setItems((current) => [...current, { id: `${event.runId}-compact-start`, kind: 'status', text: '正在压缩上下文...', tone: 'muted', agentId: eventAgentId }]);
+      target.setCompactRunning?.(true);
+      target.setTimelineItems((current) => [...current, { id: `${event.runId}-compact-start`, kind: 'status', text: '正在压缩上下文...', tone: 'muted', agentId: eventAgentId }]);
       return;
     }
 
     if (event.type === 'runtime.token_usage') {
       const nextContextUsage = normalizeContextUsage(event.payload);
       if (nextContextUsage) {
-        setContextUsage(nextContextUsage);
+        target.setUsage(nextContextUsage);
         if (eventAgentId) {
-          setAgentContextUsage((current) => ({ ...current, [eventAgentId]: nextContextUsage }));
+          target.setAgentUsage((current) => ({ ...current, [eventAgentId]: nextContextUsage }));
           if (conversationId) {
             writeCachedAgentContextUsage(conversationId, eventAgentId, nextContextUsage);
           }
@@ -1856,8 +1907,8 @@ function App() {
     }
 
     if (event.type === 'runtime.auto_compact_done' || event.type === 'runtime.auto_compact_failed') {
-      setCompressing(false);
-      setItems((current) => [
+      target.setCompactRunning?.(false);
+      target.setTimelineItems((current) => [
         ...current,
         {
           id: `${event.runId}-compact-end-${current.length}`,
@@ -1872,13 +1923,13 @@ function App() {
 
     if (event.type === 'run.retrying') {
       clearAssistantItemId(event.runId);
-      setItems((current) => appendRunRetryingStatus(current, event, eventAgentId));
+      target.setTimelineItems((current) => appendRunRetryingStatus(current, event, eventAgentId));
       return;
     }
 
     if (event.type === 'self_review.started') {
       clearAssistantItemId(event.runId);
-      setItems((current) =>
+      target.setTimelineItems((current) =>
         current.some((item) => item.id === selfReviewItemId(event.runId))
           ? current
           : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId: eventAgentId }],
@@ -1888,25 +1939,25 @@ function App() {
 
     if (event.type === 'self_review.delta') {
       clearAssistantItemId(event.runId);
-      setItems((current) => appendSelfReviewText(current, event.runId, event.text, eventAgentId));
+      target.setTimelineItems((current) => appendSelfReviewText(current, event.runId, event.text, eventAgentId));
       return;
     }
 
     if (event.type === 'self_review.completed') {
       clearAssistantItemId(event.runId);
-      setItems((current) => completeSelfReview(current, event.runId, event.text, event.path, eventAgentId));
+      target.setTimelineItems((current) => completeSelfReview(current, event.runId, event.text, event.path, eventAgentId));
       return;
     }
 
     if (event.type === 'run.failed') {
       clearAssistantItemId(event.runId);
-      forgetRunningRun(event.runId);
+      target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
-      setItems((current) => [
+      target.setTimelineItems((current) => [
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
       ]);
-      if (conversationId && activeIdRef.current === conversationId) {
+      if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
@@ -1916,21 +1967,49 @@ function App() {
 
     if (event.type === 'run.completed' || event.type === 'run.cancelled') {
       clearAssistantItemId(event.runId);
-      forgetRunningRun(event.runId);
+      target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
-        setItems((current) => settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'));
+        target.setTimelineItems((current) => settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'));
       }
       if (event.type === 'run.completed') {
-        setItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
+        target.setTimelineItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
       }
       refreshConversations().catch(() => undefined);
-      if (conversationId && activeIdRef.current === conversationId) {
+      if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), 0);
       }
     }
+  }
+
+  function applyEvent(event: AgentEvent, conversationId: string | null = eventSourceConversationId.current) {
+    if (conversationId !== activeIdRef.current) {
+      return;
+    }
+    applyConversationEventToTimeline(event, conversationId, {
+      setTimelineItems: setItems,
+      rememberRun: rememberRunningRun,
+      forgetRun: forgetRunningRun,
+      setUsage: setContextUsage,
+      setAgentUsage: setAgentContextUsage,
+      setCompactRunning: setCompressing,
+      markRead: true,
+      reloadRecruitment: true,
+    });
+  }
+
+  function applyOfficeChatEvent(event: AgentEvent, conversationId: string | null = officeChatEventSourceConversationId.current) {
+    applyConversationEventToTimeline(event, conversationId, {
+      setTimelineItems: setOfficeChatItems,
+      rememberRun: rememberOfficeChatRunningRun,
+      forgetRun: forgetOfficeChatRunningRun,
+      setUsage: setOfficeChatContextUsage,
+      setAgentUsage: setOfficeChatAgentContextUsage,
+      markRead: false,
+      reloadRecruitment: false,
+    });
   }
 
   function connectConversationEvents(conversationId: string, after = 0) {
@@ -1954,6 +2033,33 @@ function App() {
     };
   }
 
+  function closeOfficeChatEvents() {
+    officeChatEventSource.current?.close();
+    officeChatEventSource.current = null;
+    officeChatEventSourceConversationId.current = null;
+  }
+
+  function connectOfficeChatEvents(conversationId: string, after = 0) {
+    if (officeChatEventSource.current && officeChatEventSourceConversationId.current === conversationId) {
+      return;
+    }
+
+    closeOfficeChatEvents();
+    const source = openConversationEvents(conversationId, after);
+    officeChatEventSource.current = source;
+    officeChatEventSourceConversationId.current = conversationId;
+
+    RUN_EVENT_NAMES.forEach((name) => {
+      source.addEventListener(name, (messageEvent) => applyOfficeChatEvent(JSON.parse((messageEvent as MessageEvent).data) as AgentEvent, conversationId));
+    });
+
+    source.onerror = () => {
+      if (officeChatEventSource.current !== source) {
+        source.close();
+      }
+    };
+  }
+
   async function sendQueuedMessageNow(messageId: string) {
     const queued = findQueuedMessage(composerQueueRef.current, messageId);
     if (!queued || queued.status === 'sending') {
@@ -1962,9 +2068,13 @@ function App() {
     updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
     try {
       const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments);
+      const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       if (queued.conversationId === activeIdRef.current) {
         setItems((current) => appendUniqueMessageItem(current, message));
         connectConversationEvents(queued.conversationId);
+      } else if (isExternalOfficeChat) {
+        setOfficeChatItems((current) => appendUniqueMessageItem(current, message));
+        connectOfficeChatEvents(queued.conversationId);
       } else {
         await refreshConversations();
       }
@@ -1979,13 +2089,21 @@ function App() {
     try {
       const selectedEffort = sessionReasoningEffort.trim();
       const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode);
+      const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
       if (queued.conversationId === activeIdRef.current) {
         setItems((current) => appendUniqueMessageItem(current, delivery.message));
         connectConversationEvents(queued.conversationId);
+      } else if (isExternalOfficeChat) {
+        setOfficeChatItems((current) => appendUniqueMessageItem(current, delivery.message));
+        connectOfficeChatEvents(queued.conversationId);
       }
       if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
-        rememberRunningRun(delivery.run.id, delivery.run.agentId);
+        if (isExternalOfficeChat) {
+          rememberOfficeChatRunningRun(delivery.run.id, delivery.run.agentId);
+        } else {
+          rememberRunningRun(delivery.run.id, delivery.run.agentId);
+        }
       }
       setConversations((current) =>
         current.map((conversation) =>
@@ -1996,7 +2114,9 @@ function App() {
       );
       if (queued.conversationId !== activeIdRef.current) {
         await refreshConversations();
-        setOfficeAssistantReloadTick((current) => current + 1);
+        if (!isExternalOfficeChat) {
+          setOfficeAssistantReloadTick((current) => current + 1);
+        }
       }
     } catch (caught) {
       updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
@@ -2028,7 +2148,10 @@ function App() {
     setError(null);
     const command = text.trim().toLowerCase();
     const requestedAgentId = explicitAgentId || agentSelectValue;
-    const activeRunId = requestedAgentId === GROUP_CHAT_ID ? '' : runningRunByAgent[requestedAgentId] || '';
+    const isExternalOfficeChat = Boolean(explicitConversationId && explicitConversationId !== activeId);
+    const activeRunId = requestedAgentId === GROUP_CHAT_ID
+      ? ''
+      : (isExternalOfficeChat ? officeChatRunningRunByAgent[requestedAgentId] : runningRunByAgent[requestedAgentId]) || '';
     if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
         setError('请等待当前员工完成后再自审');
@@ -2083,6 +2206,8 @@ function App() {
     const message = delivery.message;
     if (isActiveConversation) {
       setItems((current) => appendMessageItem(current, message));
+    } else if (isExternalOfficeChat) {
+      setOfficeChatItems((current) => appendMessageItem(current, message));
     }
     if (isNewConversation) {
       const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;
@@ -2096,7 +2221,11 @@ function App() {
         ),
     );
     if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
-      rememberRunningRun(delivery.run.id, delivery.run.agentId);
+      if (isExternalOfficeChat) {
+        rememberOfficeChatRunningRun(delivery.run.id, delivery.run.agentId);
+      } else {
+        rememberRunningRun(delivery.run.id, delivery.run.agentId);
+      }
     }
     if (isNewConversation) {
       activeIdRef.current = conversationId;
@@ -2105,6 +2234,9 @@ function App() {
     if (isActiveConversation) {
       connectConversationEvents(conversationId);
     } else {
+      if (isExternalOfficeChat) {
+        connectOfficeChatEvents(conversationId);
+      }
       await refreshConversations();
       setOfficeAssistantReloadTick((current) => current + 1);
     }
