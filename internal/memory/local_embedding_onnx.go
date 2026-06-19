@@ -1,3 +1,5 @@
+//go:build nocode_onnx_inprocess
+
 package memory
 
 import (
@@ -20,13 +22,10 @@ import (
 )
 
 const (
+	defaultONNXRuntimeVersion  = "1.23.0"
 	localEmbeddingModelURL     = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx"
 	localEmbeddingTokenizerURL = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json"
 )
-
-func newDefaultLocalEmbeddingDelegate() LocalEmbeddingProvider {
-	return &MiniLMLocalEmbeddingProvider{ModelsDir: defaultLocalEmbeddingModelsDir()}
-}
 
 // MiniLMLocalEmbeddingProvider 使用 all-MiniLM-L6-v2 和本地 ONNX Runtime 生成向量。
 type MiniLMLocalEmbeddingProvider struct {

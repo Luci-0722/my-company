@@ -1,3 +1,5 @@
+//go:build nocode_onnx_inprocess
+
 package memory_test
 
 import (

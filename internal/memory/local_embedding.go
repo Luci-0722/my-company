@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	defaultLocalEmbeddingModel        = "all-MiniLM-L6-v2"
-	defaultONNXRuntimeVersion         = "1.23.0"
-	defaultLocalEmbeddingDimensions   = 384
-	localEmbeddingRuntimeProviderName = "onnxruntime"
+	defaultLocalEmbeddingModel          = "BAAI/bge-small-zh-v1.5"
+	defaultLocalEmbeddingDimensions     = 512
+	localEmbeddingRuntimeProviderName   = "sidecar"
+	defaultLocalEmbeddingSidecarVersion = "v1"
 )
 
 var defaultLocalEmbeddingProvider = &AsyncLocalEmbeddingProvider{

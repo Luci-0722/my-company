@@ -127,14 +127,14 @@ func localEmbeddingPerformanceProvider(options localEmbeddingPerformanceEvaluati
 	if options.UseFakeProvider {
 		return &fakeMeasuredLocalEmbeddingProvider{modelsDir: modelsDir}
 	}
-	return &memory.MiniLMLocalEmbeddingProvider{ModelsDir: modelsDir}
+	return &memory.SidecarLocalEmbeddingProvider{ModelsDir: modelsDir}
 }
 
 func localEmbeddingPerformanceMode(options localEmbeddingPerformanceEvaluationOptions) string {
 	if options.UseFakeProvider {
 		return "fake-smoke"
 	}
-	return "real-minilm-onnx"
+	return "real-sidecar-bge-small-zh"
 }
 
 func firstDownloadDuration(sizeBefore int64, sizeAfter int64, coldInit time.Duration) time.Duration {
