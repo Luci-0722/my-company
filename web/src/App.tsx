@@ -39,7 +39,8 @@ import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
-import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage } from './conversationPagination';
+import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -52,6 +53,7 @@ const GROUP_CHAT_ID = 'group';
 const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
 const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
+const SKIP_EVENT_REPLAY_AFTER = Number.MAX_SAFE_INTEGER;
 
 type OfficeChatTarget = {
   conversationId: string;
@@ -996,6 +998,9 @@ function App() {
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem('activeConversationId'));
   const [items, setItems] = useState<TimelineItem[]>([]);
+  const [conversationPageInfo, setConversationPageInfo] = useState<ConversationPageInfo | null>(null);
+  const [loadingConversationHistory, setLoadingConversationHistory] = useState(false);
+  const [conversationHistoryError, setConversationHistoryError] = useState<string | null>(null);
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -1025,6 +1030,9 @@ function App() {
   const [officeChatTarget, setOfficeChatTarget] = useState<OfficeChatTarget | null>(null);
   const [officeChatConversation, setOfficeChatConversation] = useState<Conversation | null>(null);
   const [officeChatItems, setOfficeChatItems] = useState<TimelineItem[]>([]);
+  const [officeChatPageInfo, setOfficeChatPageInfo] = useState<ConversationPageInfo | null>(null);
+  const [officeChatLoadingHistory, setOfficeChatLoadingHistory] = useState(false);
+  const [officeChatHistoryError, setOfficeChatHistoryError] = useState<string | null>(null);
   const [officeChatContextUsage, setOfficeChatContextUsage] = useState<ContextUsage | null>(null);
   const [officeChatAgentContextUsage, setOfficeChatAgentContextUsage] = useState<Record<string, ContextUsage>>({});
   const [officeChatRunningRunByAgent, setOfficeChatRunningRunByAgent] = useState<Record<string, string>>({});
@@ -1412,6 +1420,8 @@ function App() {
         }
         const replayed = replayConversation(payload.messages, payload.runs);
         setItems(replayed.items);
+        setConversationPageInfo(payload.pageInfo ?? null);
+        setConversationHistoryError(null);
         const nextContextUsage = replayed.contextUsage ?? readCachedContextUsage(conversationId);
         const nextAgentContextUsage = {
           ...readCachedAgentContextUsage(conversationId, payload.conversation.participants || []),
@@ -1442,7 +1452,7 @@ function App() {
         }
         setRunningRunByAgent(nextRunningRunByAgent);
         setCancellingRunIds({});
-        connectConversationEvents(conversationId, conversationEventCount(payload.runs));
+        connectConversationEvents(conversationId, payload.pageInfo ? SKIP_EVENT_REPLAY_AFTER : conversationEventCount(payload.runs));
       })
       .catch((caught) => {
         if (activeIdRef.current === conversationId) {
@@ -1450,6 +1460,8 @@ function App() {
             activeIdRef.current = null;
             setActiveId(null);
             setItems([]);
+            setConversationPageInfo(null);
+            setConversationHistoryError(null);
             setContextUsage(null);
             setAgentContextUsage({});
             setRunningRunByAgent({});
@@ -1468,6 +1480,8 @@ function App() {
       closeOfficeChatEvents();
       setOfficeChatConversation(null);
       setOfficeChatItems([]);
+      setOfficeChatPageInfo(null);
+      setOfficeChatHistoryError(null);
       setOfficeChatContextUsage(null);
       setOfficeChatAgentContextUsage({});
       setOfficeChatRunningRunByAgent({});
@@ -1489,6 +1503,8 @@ function App() {
         }
         setOfficeChatConversation(payload.conversation);
         setOfficeChatItems(replayed.items);
+        setOfficeChatPageInfo(payload.pageInfo ?? null);
+        setOfficeChatHistoryError(null);
         setOfficeChatContextUsage(replayed.contextUsage ?? readCachedContextUsage(target.conversationId));
         setOfficeChatAgentContextUsage({
           ...readCachedAgentContextUsage(target.conversationId, payload.conversation.participants || []),
@@ -1498,13 +1514,15 @@ function App() {
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
         }
-        connectOfficeChatEvents(target.conversationId, conversationEventCount(payload.runs));
+        connectOfficeChatEvents(target.conversationId, payload.pageInfo ? SKIP_EVENT_REPLAY_AFTER : conversationEventCount(payload.runs));
       })
       .catch((caught) => {
         if (!cancelled) {
           closeOfficeChatEvents();
           setOfficeChatConversation(null);
           setOfficeChatItems([]);
+          setOfficeChatPageInfo(null);
+          setOfficeChatHistoryError(null);
           setOfficeChatContextUsage(null);
           setOfficeChatAgentContextUsage({});
           setOfficeChatRunningRunByAgent({});
@@ -2066,6 +2084,66 @@ function App() {
         source.close();
       }
     };
+  }
+
+  async function loadEarlierConversationHistory() {
+    const conversationId = activeIdRef.current;
+    const before = conversationPageInfo?.oldestCursor;
+    if (!conversationId || !before || loadingConversationHistory) {
+      return;
+    }
+    setLoadingConversationHistory(true);
+    setConversationHistoryError(null);
+    try {
+      const payload = await loadConversation(conversationId, { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT, before });
+      if (activeIdRef.current !== conversationId) {
+        return;
+      }
+      const replayed = replayConversation(payload.messages, payload.runs);
+      setItems((current) => mergeTimelineHistoryPage(current, replayed.items));
+      setConversationPageInfo(payload.pageInfo ?? null);
+      for (const run of payload.runs) {
+        runAgentIds.current.set(run.id, run.agentId);
+      }
+    } catch {
+      if (activeIdRef.current === conversationId) {
+        setConversationHistoryError('加载更早记录失败，请重试');
+      }
+    } finally {
+      if (activeIdRef.current === conversationId) {
+        setLoadingConversationHistory(false);
+      }
+    }
+  }
+
+  async function loadEarlierOfficeChatHistory() {
+    const target = officeChatTarget;
+    const before = officeChatPageInfo?.oldestCursor;
+    if (!target || target.conversationId === activeId || !before || officeChatLoadingHistory) {
+      return;
+    }
+    setOfficeChatLoadingHistory(true);
+    setOfficeChatHistoryError(null);
+    try {
+      const payload = await loadConversation(target.conversationId, { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT, before });
+      if (officeChatTarget?.conversationId !== target.conversationId) {
+        return;
+      }
+      const replayed = replayConversation(payload.messages, payload.runs);
+      setOfficeChatItems((current) => mergeTimelineHistoryPage(current, replayed.items));
+      setOfficeChatPageInfo(payload.pageInfo ?? null);
+      for (const run of payload.runs) {
+        runAgentIds.current.set(run.id, run.agentId);
+      }
+    } catch {
+      if (officeChatTarget?.conversationId === target.conversationId) {
+        setOfficeChatHistoryError('加载更早记录失败，请重试');
+      }
+    } finally {
+      if (officeChatTarget?.conversationId === target.conversationId) {
+        setOfficeChatLoadingHistory(false);
+      }
+    }
   }
 
   async function sendQueuedMessageNow(messageId: string) {

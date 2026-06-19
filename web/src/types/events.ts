@@ -478,6 +478,20 @@ export type RunSnapshot = {
   events: AgentEvent[];
 };
 
+export type ConversationPageInfo = {
+  oldestCursor: string;
+  newestCursor: string;
+  hasMoreBefore: boolean;
+  turnLimit: number;
+};
+
+export type LoadConversationPayload = {
+  conversation: Conversation;
+  messages: Message[];
+  runs: RunSnapshot[];
+  pageInfo?: ConversationPageInfo;
+};
+
 export type TimelineItem =
   | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; thinkingContent?: string; showingThinking?: boolean; createdAt?: string }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string }

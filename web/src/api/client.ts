@@ -1,4 +1,5 @@
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, RunSnapshot, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -486,8 +487,9 @@ export async function renameConversation(conversationId: string, title: string):
   return payload.conversation;
 }
 
-export async function loadConversation(conversationId: string): Promise<{ conversation: Conversation; messages: Message[]; runs: RunSnapshot[] }> {
-  return request(`/api/conversations/${conversationId}`);
+export async function loadConversation(conversationId: string, options: LoadConversationOptions = { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT }): Promise<LoadConversationPayload> {
+  const turnLimit = options.turnLimit ?? DEFAULT_CONVERSATION_TURN_LIMIT;
+  return request(conversationRequestPath(conversationId, { ...options, turnLimit }));
 }
 
 export async function createMessage(
