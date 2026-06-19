@@ -2388,13 +2388,17 @@ function App() {
   }
 
   function selectOfficeAgent(agentId: string, conversationId?: string) {
-    if (conversationId && conversationId !== activeId) {
+    if (conversationId) {
       setOfficeChatTarget({ conversationId, agentId });
       markNoticeTargetRead({
         conversationId,
         targetType: 'company_communication',
         targetId: COMPANY_COMMUNICATION_NOTICE_TARGET_ID,
       }).catch(() => undefined);
+      if (conversationId === activeId) {
+        setActiveAgentId(agentId);
+        markConversationTargetRead(conversationId, agentId);
+      }
       return;
     }
     setOfficeChatTarget(null);
@@ -2506,30 +2510,38 @@ function App() {
   }
 
   const officeChatUsesExternalConversation = Boolean(officeChatTarget && officeChatTarget.conversationId !== activeId);
-  const officeChatSelectedAgentId = officeChatUsesExternalConversation && officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
+  const officeChatSelectedAgentId = officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
   const officeChatAgents = officeChatUsesExternalConversation ? officeChatConversation?.participants || [] : conversationAgents;
   const officeChatVisibleItems = officeChatUsesExternalConversation
     ? itemsForAgent(officeChatItems, officeChatSelectedAgentId, officeChatAgents.length <= 1)
-    : visibleItems;
+    : officeChatTarget
+      ? itemsForAgent(items, officeChatSelectedAgentId, officeChatAgents.length <= 1)
+      : visibleItems;
   const officeChatRunning = officeChatUsesExternalConversation
     ? Boolean(officeChatRunningRunByAgent[officeChatSelectedAgentId] || '')
-    : activeAgentRunning;
+    : officeChatTarget
+      ? Boolean(runningRunByAgent[officeChatSelectedAgentId] || '')
+      : activeAgentRunning;
   const officeChatComposerContextUsage = officeChatUsesExternalConversation
     ? officeChatAgentContextUsage[officeChatSelectedAgentId] ?? ((officeChatConversation?.participants?.length || 0) <= 1 ? officeChatContextUsage : null)
-    : composerContextUsage;
+    : officeChatTarget
+      ? agentContextUsage[officeChatSelectedAgentId] ?? (officeChatAgents.length <= 1 ? contextUsage : null)
+      : composerContextUsage;
   const officeChatWorkspacePath = officeChatUsesExternalConversation
     ? officeChatConversation?.workspacePath || defaultConversationWorkspacePath
     : defaultConversationWorkspacePath;
   const officeChatComposerDraftKey = composerDraftKey(
-    officeChatUsesExternalConversation ? officeChatTarget?.conversationId : activeId,
+    officeChatTarget?.conversationId || activeId,
     officeChatSelectedAgentId,
   );
-  const officeChatQueueConversationId = officeChatUsesExternalConversation ? officeChatTarget?.conversationId : activeId;
+  const officeChatQueueConversationId = officeChatTarget?.conversationId || activeId;
   const officeChatQueuedMessages = queuedMessagesForTarget(composerQueue, officeChatQueueConversationId, officeChatSelectedAgentId);
   async function submitOfficeChat(text: string, attachments: ImageAttachment[]) {
-    if (officeChatUsesExternalConversation && officeChatTarget) {
+    if (officeChatTarget) {
       await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId);
-      setOfficeChatReloadTick((current) => current + 1);
+      if (officeChatUsesExternalConversation) {
+        setOfficeChatReloadTick((current) => current + 1);
+      }
       return;
     }
     await sendMessage(text, attachments);
