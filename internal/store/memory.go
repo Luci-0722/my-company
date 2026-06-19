@@ -310,6 +310,36 @@ func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID
 	return messages, nil
 }
 
+// ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
+func (s *MemoryStore) ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error) {
+	if err := ctx.Err(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, ok := s.conversations[conversationID]; !ok {
+		return ConversationTurnPage{}, ErrNotFound
+	}
+	messages := append([]domain.Message(nil), s.messages[conversationID]...)
+	runs := make([]domain.Run, 0)
+	for _, run := range s.runs {
+		if run.ConversationID == conversationID {
+			runs = append(runs, run)
+		}
+	}
+	selection := selectConversationTurnPage(messages, runs, options)
+	runEvents := make(map[domain.ID][]domain.Event, len(selection.runIDs))
+	for _, runID := range selection.runIDs {
+		runEvents[runID] = append([]domain.Event(nil), s.events[runID]...)
+	}
+	return ConversationTurnPage{
+		Messages:  selection.messages,
+		Runs:      selection.runs,
+		RunEvents: runEvents,
+		PageInfo:  selection.pageInfo,
+	}, nil
+}
+
 // EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 func (s *MemoryStore) EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
 	if err := ctx.Err(); err != nil {
