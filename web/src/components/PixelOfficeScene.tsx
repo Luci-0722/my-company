@@ -885,7 +885,12 @@ export function PixelOfficeScene({
                 </div>
               </dl>
             </aside>
-            <section className="pixel-office-chat-panel" aria-label="员工聊天记录">
+            <section
+              className="pixel-office-chat-panel"
+              aria-label="员工聊天记录"
+              onClick={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
               {chatPanel}
             </section>
           </div>

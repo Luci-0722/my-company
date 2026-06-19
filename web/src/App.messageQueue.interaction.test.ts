@@ -1,4 +1,4 @@
-import { appendUniqueMessageItem, enqueueComposerMessage, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './App';
+import { appendUniqueMessageItem, enqueueComposerMessage, itemsForAgent, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './App';
 import type { Message, TimelineItem } from './types/events';
 
 const queued: Record<string, ComposerQueuedMessage[]> = {};
@@ -39,4 +39,20 @@ const timeline: TimelineItem[] = appendUniqueMessageItem([], deliveredMessage);
 const afterConfirmation = appendUniqueMessageItem(timeline, deliveredMessage);
 if (afterConfirmation.length !== 1) {
   throw new Error('message.added 确认事件不应重复追加立即发送的乐观气泡');
+}
+
+const mixedTimeline: TimelineItem[] = [
+  { id: 'msg-user', kind: 'message', role: 'user', content: '请检查', agentId: 'agent-1' },
+  { id: 'tool-agent-2', kind: 'tool', runId: 'run-2', toolCallId: 'call-2', name: 'bash', status: 'completed', arguments: { command: 'pwd' }, resultSummary: '其他员工的结果', agentId: 'agent-2' },
+  { id: 'tool-unscoped', kind: 'tool', runId: 'run-old', toolCallId: 'call-old', name: 'bash', status: 'completed', arguments: { command: 'cat secret' }, resultSummary: '缺少员工归属的旧结果' },
+];
+
+const agentTimeline = itemsForAgent(mixedTimeline, 'agent-1', false);
+if (agentTimeline.some((item) => item.id === 'tool-agent-2' || item.id === 'tool-unscoped')) {
+  throw new Error('多员工聊天视图不能显示其他员工或缺少归属的工具卡片');
+}
+
+const singleAgentTimeline = itemsForAgent(mixedTimeline, 'agent-1', true);
+if (!singleAgentTimeline.some((item) => item.id === 'tool-unscoped')) {
+  throw new Error('单员工会话仍应保留旧的无归属工具卡片');
 }

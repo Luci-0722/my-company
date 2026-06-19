@@ -433,12 +433,19 @@ function queuedMessageErrorText(caught: unknown) {
   return '发送失败，请稍后重试';
 }
 
-function itemsForAgent(items: TimelineItem[], agentId: string) {
+export function itemsForAgent(items: TimelineItem[], agentId: string, allowUnscopedRunItems = false) {
   return items.filter((item) => {
+    const itemAgentId = 'agentId' in item ? item.agentId : undefined;
     if (agentId === GROUP_CHAT_ID) {
-      return 'agentId' in item && item.agentId === GROUP_CHAT_ID;
+      return itemAgentId === GROUP_CHAT_ID;
     }
-    return !('agentId' in item) || !item.agentId || item.agentId === agentId;
+    if (itemAgentId) {
+      return itemAgentId === agentId;
+    }
+    if (item.kind === 'message') {
+      return allowUnscopedRunItems || item.role === 'user' || item.role === 'system';
+    }
+    return allowUnscopedRunItems;
   });
 }
 
@@ -2326,7 +2333,10 @@ function App() {
     }
     markConversationTargetRead(activeId, agentSelectValue);
   }, [activeId, agentSelectValue]);
-  const visibleItems = useMemo(() => itemsForAgent(items, agentSelectValue), [agentSelectValue, items]);
+  const visibleItems = useMemo(
+    () => itemsForAgent(items, agentSelectValue, conversationAgents.length <= 1),
+    [agentSelectValue, conversationAgents.length, items],
+  );
   const composerContextUsage = agentSelectValue === GROUP_CHAT_ID ? null : agentContextUsage[agentSelectValue] ?? (conversationAgents.length <= 1 ? contextUsage : null);
   const activeAgentRunning = agentSelectValue === GROUP_CHAT_ID ? false : Boolean(runningRunByAgent[agentSelectValue] || '');
   const ownerLocked = Boolean(companySettings?.owner?.locked);
@@ -2499,7 +2509,7 @@ function App() {
   const officeChatSelectedAgentId = officeChatUsesExternalConversation && officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
   const officeChatAgents = officeChatUsesExternalConversation ? officeChatConversation?.participants || [] : conversationAgents;
   const officeChatVisibleItems = officeChatUsesExternalConversation
-    ? itemsForAgent(officeChatItems, officeChatSelectedAgentId)
+    ? itemsForAgent(officeChatItems, officeChatSelectedAgentId, officeChatAgents.length <= 1)
     : visibleItems;
   const officeChatRunning = officeChatUsesExternalConversation
     ? Boolean(officeChatRunningRunByAgent[officeChatSelectedAgentId] || '')
