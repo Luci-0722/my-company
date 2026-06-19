@@ -60,6 +60,28 @@ export function employeePreferredSelectionId(employees: Employee[], conversation
   return employees.find((employee) => employee.role === 'executive_assistant')?.id || '';
 }
 
+export function employeeChatSelectionNeedsSync(
+  activeTab: string,
+  employee: Pick<Employee, 'conversationId' | 'participantId' | 'id'> | null,
+  groupChatSelected: boolean,
+  selectedConversationId: string,
+  selectedAgentId: string,
+) {
+  if (activeTab !== 'chat' || groupChatSelected || !employee) {
+    return false;
+  }
+  if (!selectedConversationId) {
+    return true;
+  }
+  if (employee.conversationId !== selectedConversationId) {
+    return true;
+  }
+  if (!selectedAgentId) {
+    return false;
+  }
+  return selectedAgentId !== employee.participantId && selectedAgentId !== employee.id;
+}
+
 export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
   if (employee.customAppearanceImage?.trim()) return employee.customAppearanceImage;
   const appearance = agentOfficeAppearance({

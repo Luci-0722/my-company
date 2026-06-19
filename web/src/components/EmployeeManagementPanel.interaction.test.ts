@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeChatSelectionNeedsSync, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -156,6 +156,18 @@ const chairmanEmployee = {
 
 if (employeePreferredSelectionId([chairmanEmployee, assistantEmployee], '', '') !== '0001') {
   throw new Error('董事长办公室打开聊天页时，未指定联系人应默认选中董事长助理会话');
+}
+
+if (!employeeChatSelectionNeedsSync('chat', assistantEmployee, false, '', '')) {
+  throw new Error('聊天页自动选中董事长助理后，应通知外层切到该员工会话');
+}
+
+if (employeeChatSelectionNeedsSync('chat', assistantEmployee, false, assistantEmployee.conversationId, assistantEmployee.participantId)) {
+  throw new Error('外层已经选中同一员工会话时，不应重复同步聊天目标');
+}
+
+if (employeeChatSelectionNeedsSync('basic', assistantEmployee, false, '', '')) {
+  throw new Error('非聊天页自动选中员工时，不应切换外层聊天会话');
 }
 
 const customEmployeePhoto = employeeDirectoryAvatarSrc({

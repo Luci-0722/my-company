@@ -9,6 +9,7 @@ import {
   employeeAppearanceUpdateButtonLabel,
   employeeBasicInfoItems,
   employeeCanChangeGender,
+  employeeChatSelectionNeedsSync,
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
   employeeNoticeClearButtonState,
@@ -452,6 +453,12 @@ export function EmployeeManagementPanel({
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
   }, [activeTab, employees, selectedAgentId, selectedConversationId]);
+
+  useEffect(() => {
+    if (selectedEmployee && employeeChatSelectionNeedsSync(activeTab, selectedEmployee, groupChatSelected, selectedConversationId, selectedAgentId)) {
+      onSelectEmployeeChat?.(selectedEmployee);
+    }
+  }, [activeTab, groupChatSelected, onSelectEmployeeChat, selectedAgentId, selectedConversationId, selectedEmployee]);
 
   useEffect(() => {
     if (!directoryGroupKeys) return;
