@@ -36,6 +36,15 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 	if err := memory.EnsureGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
 		return err
 	}
+	if err := prepareMemoryGitRepo(ctx, conversation.WorkspacePath); err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = rollbackMemoryGitRepo(context.Background(), conversation.WorkspacePath)
+		}
+	}()
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
 		return err
 	}
@@ -51,7 +60,7 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 	}}
 	childRuntime := &runtime.Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  memoryImpactReviewToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID),
+		Tools:                  memoryImpactReviewToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID, conversation.WorkspacePath),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -100,16 +109,24 @@ func (a RuntimeBackedMemoryAgent) ReviewRecallImpact(ctx context.Context, reques
 			Nodes: report.Archived,
 		})
 	}
-	return memory.AppendValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID)
+	if err := memory.AppendValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID); err != nil {
+		return err
+	}
+	if err := fallbackCommitMemoryChanges(ctx, conversation.WorkspacePath, "兜底提交记忆评价结果"); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
-func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
+func memoryImpactReviewToolRegistry(rawStore any, conversationID domain.ID, agentID string, workspacePath string) tools.Registry {
 	store, _ := rawStore.(rawMemoryMessageStore)
 	return tools.NewStaticRegistry(
 		tools.ReadTool{},
 		tools.WriteTool{},
 		tools.EditTool{},
 		tools.GrepTool{},
+		commitMemoryChangesTool{workspacePath: workspacePath},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
 		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
@@ -124,7 +141,7 @@ func (a RuntimeBackedMemoryAgent) memoryImpactReviewAgentConfig(employee domain.
 	config.Name = firstNonEmpty(employee.Name, employee.ID, "员工") + "的记忆评价员"
 	config.Description = "负责评价 recall 对当前 run 的影响并治理记忆图。"
 	config.SystemPrompt = markdownMemoryImpactReviewPrompt()
-	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "grep", "search_raw_messages", "read_raw_messages"}}
+	config.Toolbox = domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "grep", "commit_memory_changes", "search_raw_messages", "read_raw_messages"}}
 	return config
 }
 
@@ -142,6 +159,7 @@ func markdownMemoryImpactReviewPrompt() string {
 		"conflicted 记忆必须写 `## 冲突` 说明；superseded 记忆必须写 `## 取代` 说明。",
 		"current.md 必须保留当前任务、已确定、待确认、短期工作痕迹和回忆线索。",
 		"必须把本次评价写入 memory/history/ 下的当月 Markdown。",
+		"只要修改了任何 memory/ 下的文件，完成写入后必须调用 commit_memory_changes，并用中文 message 简要说明本次评价和治理内容。",
 	}, "\n")
 }
 

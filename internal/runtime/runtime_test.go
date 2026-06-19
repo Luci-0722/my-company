@@ -222,12 +222,12 @@ func TestRunIgnoresOutboundError(t *testing.T) {
 	}
 }
 
-func TestDefaultCompressorSkipsMicrocompactStage(t *testing.T) {
+func TestDefaultCompressorUsesToolResultPruneBeforeMemoryAgent(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	conversation, userMessage := seedConversation(t, ctx, store)
-	oldContent := strings.Repeat("old-line\n", 120)
-	recentContent := strings.Repeat("recent-line\n", 120)
+	oldContent := strings.Repeat("old-line\n", 5000)
+	recentContent := "recent-line\n"
 	addAssistantToolCall(t, ctx, store, conversation.ID, "old-tool", "read")
 	addToolMessage(t, ctx, store, conversation.ID, "old-tool", "read", oldContent)
 	addAssistantToolCall(t, ctx, store, conversation.ID, "recent-tool", "read")
@@ -238,17 +238,10 @@ func TestDefaultCompressorSkipsMicrocompactStage(t *testing.T) {
 		Store:  store,
 		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
 		ContextManager: DefaultContextManager{Compression: ContextCompressionConfig{
-			ContextWindow:       100,
+			ContextWindow:       1000000,
 			TriggerTokenPercent: 0.01,
 		}},
-		Microcompact: MicrocompactConfig{
-			Enabled:             true,
-			ContextWindow:       100,
-			TriggerTokenPercent: 0.01,
-			KeepRecentTools:     1,
-			MinReductionPercent: 0.01,
-			CompressibleTools:   []string{"read"},
-		},
+		MemoryAgentCompact: memory.CompactConfig{Enabled: true, KeepRecentModelCalls: 1, MicroPruneMinSavingsTokens: 1},
 	}
 	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -264,8 +257,8 @@ func TestDefaultCompressorSkipsMicrocompactStage(t *testing.T) {
 		switch message.ToolResult.ToolCallID {
 		case "old-tool":
 			oldSeen = true
-			if message.ToolResult.Content != oldContent {
-				t.Fatalf("old tool should not be pruned by default compressor")
+			if !strings.Contains(message.ToolResult.Content, "已裁剪") {
+				t.Fatalf("old tool should be pruned by default compressor")
 			}
 		case "recent-tool":
 			recentSeen = true
@@ -279,94 +272,16 @@ func TestDefaultCompressorSkipsMicrocompactStage(t *testing.T) {
 	}
 }
 
-func TestMicrocompactUsesRunContextWindow(t *testing.T) {
-	messages := []domain.Message{
-		{
-			ID:             domain.NewID("msg"),
-			ConversationID: "conv-1",
-			AgentID:        "main",
-			Role:           domain.RoleTool,
-			ToolResult:     &domain.ToolResult{ToolCallID: "old-tool", Name: "read", Content: strings.Repeat("old-line\n", 120)},
-			Content:        textContent(strings.Repeat("old-line\n", 120)),
-		},
-		{
-			ID:             domain.NewID("msg"),
-			ConversationID: "conv-1",
-			AgentID:        "main",
-			Role:           domain.RoleTool,
-			ToolResult:     &domain.ToolResult{ToolCallID: "recent-tool", Name: "read", Content: strings.Repeat("recent-line\n", 120)},
-			Content:        textContent(strings.Repeat("recent-line\n", 120)),
-		},
-	}
-	runtime := Runtime{
-		Microcompact: MicrocompactConfig{
-			Enabled:             true,
-			TriggerTokenPercent: 0.5,
-			KeepRecentTools:     1,
-			MinReductionPercent: 0.01,
-			CompressibleTools:   []string{"read"},
-		},
-	}
-	state := &domain.AgentState{ContextWindow: 100}
-	compressed, err := (DefaultContextCompressor{}).microcompactMessages(context.Background(), &runtime, state, messages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if compressed[0].ToolResult == nil || !strings.Contains(compressed[0].ToolResult.Content, "...[裁剪") {
-		t.Fatalf("old tool was not pruned with run context window: %#v", compressed[0].ToolResult)
-	}
-	if compressed[1].ToolResult == nil || strings.Contains(compressed[1].ToolResult.Content, "...[裁剪") {
-		t.Fatalf("recent tool should not be pruned: %#v", compressed[1].ToolResult)
-	}
-}
-
-func TestMicrocompactPrefersTokenLedgerUsage(t *testing.T) {
-	messages := make([]domain.Message, 0, 10)
-	for i := 0; i < 10; i++ {
-		content := strings.Repeat("old-line\n", 200)
-		messages = append(messages, domain.Message{
-			ID:             domain.NewID("msg"),
-			ConversationID: "conv-1",
-			AgentID:        "main",
-			Role:           domain.RoleTool,
-			ToolResult:     &domain.ToolResult{ToolCallID: domain.ID(fmt.Sprintf("tool-%d", i)), Name: "read", Content: content},
-			Content:        textContent(content),
-		})
-	}
-	runtime := Runtime{
-		Microcompact: MicrocompactConfig{
-			Enabled:             true,
-			TriggerTokenPercent: 0.5,
-			KeepRecentTools:     1,
-			MinReductionPercent: 0.01,
-			CompressibleTools:   []string{"read"},
-		},
-	}
-	state := &domain.AgentState{Run: domain.Run{ID: "run-ledger"}, ContextWindow: 100}
-	runtime.runSnapshots.Store(state.Run.ID, &runSnapshot{
-		TokenLedger: tokenLedger{InputTokens: 1, ContextWindow: 100, Known: true},
-	})
-	compressed, err := (DefaultContextCompressor{}).microcompactMessages(context.Background(), &runtime, state, messages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if compressed[0].ToolResult == nil || compressed[0].ToolResult.Content != messages[0].ToolResult.Content {
-		t.Fatalf("ledger below threshold should avoid full-estimate compaction")
-	}
-}
-
-func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
+func TestMemoryAgentOrganizesOlderContextBeforeRecentModelCalls(t *testing.T) {
 	ctx := context.Background()
 	messages := make([]domain.Message, 0, 6)
 	for i := 0; i < 4; i++ {
-		content := strings.Repeat(fmt.Sprintf("tool-%d-output ", i), 80)
 		messages = append(messages, domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: "conv-1",
 			AgentID:        "main",
-			Role:           domain.RoleTool,
-			ToolResult:     &domain.ToolResult{ToolCallID: domain.ID(fmt.Sprintf("tool-%d", i)), Name: "read", Content: content},
-			Content:        textContent(content),
+			Role:           domain.RoleAssistant,
+			Content:        textContent(fmt.Sprintf("assistant-%d", i)),
 		})
 	}
 	messages = append(messages, domain.Message{
@@ -380,8 +295,8 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	runtime := Runtime{
 		Memory: agent,
 		MemoryAgentCompact: memory.CompactConfig{
-			Enabled:         true,
-			KeepRecentTools: 2,
+			Enabled:              true,
+			KeepRecentModelCalls: 2,
 		},
 	}
 	state := &domain.AgentState{
@@ -406,8 +321,8 @@ func TestMemoryAgentOrganizesOlderContextBeforeRecentTools(t *testing.T) {
 	if compacted[0].Role != domain.RoleUser || !strings.Contains(compacted[0].Content[0].Text, "<memory>") || !strings.Contains(compacted[0].Content[0].Text, "</memory>") {
 		t.Fatalf("memory agent context message = %#v", compacted[0])
 	}
-	if compacted[1].ToolResult == nil || compacted[1].ToolResult.ToolCallID != "tool-2" {
-		t.Fatalf("recent tool boundary not preserved: %#v", compacted[1])
+	if compacted[1].Role != domain.RoleAssistant || messagePlainText(compacted[1]) != "assistant-2" {
+		t.Fatalf("recent model call boundary not preserved: %#v", compacted[1])
 	}
 }
 
@@ -444,119 +359,6 @@ func TestRecallToolCallsMemoryService(t *testing.T) {
 	}
 	if records[0].Query != "用户对长期记忆系统的偏好是什么？" || !strings.Contains(records[0].Result, "Markdown 记忆图") {
 		t.Fatalf("recall record = %#v", records[0])
-	}
-}
-
-func TestMicrocompactStopsWhenContextCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	runtime := Runtime{Microcompact: MicrocompactConfig{
-		Enabled:             true,
-		ContextWindow:       100,
-		TriggerTokenPercent: 0.01,
-	}}
-	_, err := (DefaultContextCompressor{}).microcompactMessages(ctx, &runtime, &domain.AgentState{ContextWindow: 100}, []domain.Message{{
-		ID:             domain.NewID("msg"),
-		ConversationID: "conv-1",
-		AgentID:        "main",
-		Role:           domain.RoleUser,
-		Content:        textContent(strings.Repeat("large ", 1000)),
-	}})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("error = %v, want context canceled", err)
-	}
-}
-
-func TestDefaultCompressorSkipsAutoCompactStage(t *testing.T) {
-	ctx := context.Background()
-	store := store.NewMemoryStore()
-	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, store)
-	for i := 0; i < 8; i++ {
-		message := domain.Message{
-			ID:             domain.NewID("msg"),
-			ConversationID: conversation.ID,
-			AgentID:        "main",
-			Role:           domain.RoleUser,
-			Content:        textContent(strings.Repeat(fmt.Sprintf("old message %d ", i), 80)),
-			CreatedAt:      time.Now().UTC(),
-		}
-		if err := store.AddMessage(ctx, message); err != nil {
-			t.Fatalf("AddMessage() error = %v", err)
-		}
-	}
-	client := &captureClient{}
-	runtime := Runtime{
-		LLM:    client,
-		Store:  store,
-		Events: bus,
-		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
-		ContextManager: DefaultContextManager{Compression: ContextCompressionConfig{
-			ContextWindow:       100,
-			TriggerTokenPercent: 0.01,
-		}},
-		AutoCompact: AutoCompactConfig{
-			Enabled:              true,
-			ContextWindow:        100,
-			TriggerPercent:       0.01,
-			ReservedOutputTokens: 1,
-			BufferTokens:         1,
-			KeepRecentMessages:   2,
-			MaxSummaryChars:      2000,
-		},
-	}
-	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if len(client.requests) == 0 {
-		t.Fatal("model was not called")
-	}
-	requestMessages := client.requests[0].Messages
-	if len(requestMessages) < 10 {
-		t.Fatalf("messages should not be auto compacted by default compressor: %d", len(requestMessages))
-	}
-	if messageTextExists(requestMessages, "压缩摘要") {
-		t.Fatalf("request messages should not include auto compact summary: %#v", requestMessages)
-	}
-	for _, event := range bus.Events() {
-		if event.Type == domain.EventRuntimeAutoCompactStart || event.Type == domain.EventRuntimeAutoCompactDone {
-			t.Fatalf("auto compact event should not be published by default compressor: %#v", event)
-		}
-	}
-}
-
-func TestAutoCompactUsesRunContextWindow(t *testing.T) {
-	ctx := context.Background()
-	conversation := domain.Conversation{ID: "conv-1"}
-	messages := []domain.Message{}
-	for i := 0; i < 10; i++ {
-		messages = append(messages, domain.Message{
-			ID:             domain.NewID("msg"),
-			ConversationID: conversation.ID,
-			AgentID:        "main",
-			Role:           domain.RoleUser,
-			Content:        textContent(strings.Repeat(fmt.Sprintf("old message %d ", i), 80)),
-			CreatedAt:      time.Now().UTC(),
-		})
-	}
-	runtime := Runtime{AutoCompact: AutoCompactConfig{
-		Enabled:              true,
-		TriggerPercent:       0.01,
-		ReservedOutputTokens: 1,
-		BufferTokens:         1,
-		KeepRecentMessages:   2,
-	}}
-	state := &domain.AgentState{
-		Conversation:  conversation,
-		Run:           domain.Run{ID: "run-1"},
-		ContextWindow: 100,
-	}
-	compacted, err := (DefaultContextCompressor{}).autoCompactMessages(ctx, &runtime, state, messages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(compacted) >= len(messages) {
-		t.Fatalf("messages were not compacted with run context window: %d >= %d", len(compacted), len(messages))
 	}
 }
 
@@ -2403,7 +2205,7 @@ type fixedContextCompressor struct {
 	calls   int
 }
 
-func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) ([]domain.Message, error) {
+func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) ([]domain.Message, error) {
 	c.calls++
 	return []domain.Message{{
 		ID:             "compressor-context",

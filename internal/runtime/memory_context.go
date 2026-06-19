@@ -17,15 +17,15 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 	if !config.Enabled {
 		return messages, nil
 	}
-	older, recent := splitMessagesBeforeRecentTools(ctx, messages, config.KeepRecentTools)
-	if len(older) == 0 {
+	window := splitMessagesBeforeRecentModelCalls(ctx, messages, config.KeepRecentModelCalls)
+	if len(window.Older) == 0 {
 		return messages, nil
 	}
 	result, err := runtime.Memory.OrganizeMemory(ctx, memory.OrganizeRequest{
 		Conversation:  state.Conversation,
 		AgentConfig:   state.AgentConfig,
 		Run:           state.Run,
-		Messages:      older,
+		Messages:      window.Older,
 		WorkspacePath: state.Conversation.WorkspacePath,
 	})
 	if err != nil {
@@ -35,7 +35,11 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 	if currentMind == "" {
 		return messages, nil
 	}
-	out := make([]domain.Message, 0, len(recent)+1)
+	return memoryContextMessages(state, window, currentMind), nil
+}
+
+func memoryContextMessages(state *domain.AgentState, window ModelCallWindow, currentMind string) []domain.Message {
+	out := append([]domain.Message(nil), window.Stable...)
 	out = append(out, domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: state.Conversation.ID,
@@ -44,34 +48,86 @@ func (c DefaultContextCompressor) memoryAgentMessages(ctx context.Context, runti
 		Content:        textContent("<memory>\n当前记忆：\n" + currentMind + "\n</memory>"),
 		CreatedAt:      time.Now().UTC(),
 	})
-	out = append(out, recent...)
-	return out, nil
+	out = append(out, window.Recent...)
+	return out
+}
+
+func summaryContextMessages(state *domain.AgentState, window ModelCallWindow, summary string) []domain.Message {
+	out := append([]domain.Message(nil), window.Stable...)
+	out = append(out, domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleUser,
+		Content:        textContent("<memory>\n上下文兜底摘要：\n" + strings.TrimSpace(summary) + "\n</memory>"),
+		CreatedAt:      time.Now().UTC(),
+	})
+	out = append(out, window.Recent...)
+	return out
 }
 
 func (c DefaultContextCompressor) memoryAgentConfig(runtime *Runtime) memory.CompactConfig {
-	config := runtime.MemoryAgentCompact
-	if config.KeepRecentTools <= 0 {
-		config.KeepRecentTools = memory.DefaultAgentKeepRecentTools
+	config := memory.CompactConfig{}
+	if runtime != nil {
+		config = runtime.MemoryAgentCompact
+	}
+	if config.KeepRecentModelCalls <= 0 {
+		config.KeepRecentModelCalls = memory.DefaultAgentKeepRecentModelCalls
+	}
+	if config.MicroPruneMinSavingsTokens <= 0 {
+		config.MicroPruneMinSavingsTokens = memory.DefaultAgentMicroPruneMinSavingsToken
+	}
+	if config.MemoryAgentMaxRetries < 0 {
+		config.MemoryAgentMaxRetries = 0
+	}
+	if config.MemoryAgentMaxRetries == 0 {
+		config.MemoryAgentMaxRetries = memory.DefaultAgentMemoryMaxRetries
+	}
+	if config.LLMSummaryMaxRetries < 0 {
+		config.LLMSummaryMaxRetries = 0
+	}
+	if config.LLMSummaryMaxRetries == 0 {
+		config.LLMSummaryMaxRetries = memory.DefaultAgentLLMSummaryMaxRetries
 	}
 	return config
 }
 
-func splitMessagesBeforeRecentTools(ctx context.Context, messages []domain.Message, keepRecentTools int) ([]domain.Message, []domain.Message) {
-	if keepRecentTools <= 0 {
-		return messages, nil
+func splitMessagesBeforeRecentModelCalls(ctx context.Context, messages []domain.Message, keepRecentModelCalls int) ModelCallWindow {
+	if keepRecentModelCalls <= 0 {
+		return ModelCallWindow{Older: append([]domain.Message(nil), messages...)}
 	}
-	toolIndexes := make([]int, 0)
+	stableEnd := 0
+	for stableEnd < len(messages) && messages[stableEnd].Role == domain.RoleSystem {
+		stableEnd++
+	}
+	assistantIndexes := make([]int, 0)
 	for index, message := range messages {
 		if err := ctx.Err(); err != nil {
-			return nil, messages
+			return ModelCallWindow{Recent: append([]domain.Message(nil), messages...)}
 		}
-		if message.Role == domain.RoleTool && message.ToolResult != nil {
-			toolIndexes = append(toolIndexes, index)
+		if index < stableEnd {
+			continue
+		}
+		if message.Role == domain.RoleAssistant {
+			assistantIndexes = append(assistantIndexes, index)
 		}
 	}
-	if len(toolIndexes) <= keepRecentTools {
-		return nil, messages
+	stable := append([]domain.Message(nil), messages[:stableEnd]...)
+	if len(assistantIndexes) <= keepRecentModelCalls {
+		return ModelCallWindow{Stable: stable, Recent: append([]domain.Message(nil), messages[stableEnd:]...)}
 	}
-	cutoff := toolIndexes[len(toolIndexes)-keepRecentTools]
-	return append([]domain.Message(nil), messages[:cutoff]...), append([]domain.Message(nil), messages[cutoff:]...)
+	cutoff := assistantIndexes[len(assistantIndexes)-keepRecentModelCalls]
+	return ModelCallWindow{
+		Stable: stable,
+		Older:  append([]domain.Message(nil), messages[stableEnd:cutoff]...),
+		Recent: append([]domain.Message(nil), messages[cutoff:]...),
+	}
+}
+
+func joinCompressionWindow(stable, older, recent []domain.Message) []domain.Message {
+	out := make([]domain.Message, 0, len(stable)+len(older)+len(recent))
+	out = append(out, stable...)
+	out = append(out, older...)
+	out = append(out, recent...)
+	return out
 }

@@ -63,8 +63,8 @@ func main() {
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
 		MemoryAgentCompact: memory.CompactConfig{
-			Enabled:         true,
-			KeepRecentTools: 10,
+			Enabled:              true,
+			KeepRecentModelCalls: 10,
 		},
 		ContextManager: runtime.DefaultContextManager{
 			Compression: runtime.ContextCompressionConfig{

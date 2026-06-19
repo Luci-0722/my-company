@@ -8,9 +8,12 @@ import (
 )
 
 const (
-	DefaultAgentKeepRecentTools = 10
-	DefaultAgentMaxIterations   = 18
-	DefaultAgentMaxToolCalls    = 48
+	DefaultAgentKeepRecentModelCalls      = 10
+	DefaultAgentMicroPruneMinSavingsToken = 3000
+	DefaultAgentMemoryMaxRetries          = 2
+	DefaultAgentLLMSummaryMaxRetries      = 2
+	DefaultAgentMaxIterations             = 18
+	DefaultAgentMaxToolCalls              = 48
 )
 
 // Service 是 Runtime 依赖的记忆能力端口。
@@ -22,8 +25,11 @@ type Service interface {
 
 // CompactConfig 配置模型调用前的 Memory Agent 整理。
 type CompactConfig struct {
-	Enabled         bool
-	KeepRecentTools int
+	Enabled                    bool
+	KeepRecentModelCalls       int
+	MicroPruneMinSavingsTokens int
+	MemoryAgentMaxRetries      int
+	LLMSummaryMaxRetries       int
 }
 
 // OrganizeRequest 是一次记忆整理请求。

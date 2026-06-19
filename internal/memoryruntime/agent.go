@@ -53,6 +53,15 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request me
 	if err := memory.EnsureGraph(ctx, conversation.WorkspacePath, time.Now().UTC()); err != nil {
 		return memory.OrganizeResult{}, err
 	}
+	if err := prepareMemoryGitRepo(ctx, conversation.WorkspacePath); err != nil {
+		return memory.OrganizeResult{}, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = rollbackMemoryGitRepo(context.Background(), conversation.WorkspacePath)
+		}
+	}()
 	if err := memoryStore.CreateConversation(ctx, conversation); err != nil {
 		return memory.OrganizeResult{}, err
 	}
@@ -70,7 +79,7 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request me
 	}
 	childRuntime := &runtime.Runtime{
 		LLM:                    parent.LLM,
-		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID),
+		Tools:                  memoryAgentToolRegistry(parent.Store, request.Conversation.ID, request.AgentConfig.ID, conversation.WorkspacePath),
 		Store:                  memoryStore,
 		Events:                 events.NewMemoryBus(),
 		EventLog:               memoryStore,
@@ -107,6 +116,10 @@ func (a RuntimeBackedMemoryAgent) OrganizeMemory(ctx context.Context, request me
 	if err := memory.AppendValidationHistory(ctx, conversation.WorkspacePath, request.Run.ID); err != nil {
 		return memory.OrganizeResult{}, err
 	}
+	if err := fallbackCommitMemoryChanges(ctx, conversation.WorkspacePath, "兜底提交记忆整理结果"); err != nil {
+		return memory.OrganizeResult{}, err
+	}
+	committed = true
 	return memory.OrganizeResult{CurrentMind: currentMind}, nil
 }
 
@@ -115,12 +128,13 @@ type rawMemoryMessageStore interface {
 	ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error)
 }
 
-func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID string) tools.Registry {
+func memoryAgentToolRegistry(rawStore any, conversationID domain.ID, agentID string, workspacePath string) tools.Registry {
 	store, _ := rawStore.(rawMemoryMessageStore)
 	return tools.NewStaticRegistry(
 		memoryReadTool{},
 		tools.WriteTool{},
 		tools.EditTool{},
+		commitMemoryChangesTool{workspacePath: workspacePath},
 		rawMemoryMessagesTool{store: store, conversationID: conversationID, agentID: agentID},
 		rawMemorySearchTool{store: store, conversationID: conversationID, agentID: agentID, scorer: memoryRuntimeSearchScorer(rawStore, conversationID, agentID, memory.MemoryEmbeddingSourceRawMessage)},
 	)
@@ -481,7 +495,7 @@ func (a RuntimeBackedMemoryAgent) memoryAgentConfig(employee domain.AgentConfig)
 		Description:     "负责整理该员工的 Markdown 记忆书。",
 		Enabled:         true,
 		SystemPrompt:    markdownMemoryAgentPrompt(),
-		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "search_raw_messages", "read_raw_messages"}},
+		Toolbox:         domain.AgentToolboxConfig{Tools: []string{"read", "write", "edit", "commit_memory_changes", "search_raw_messages", "read_raw_messages"}},
 		ModelName:       firstNonEmpty(a.Model, employee.ModelName),
 		ReasoningEffort: firstNonEmpty(a.ReasoningEffort, employee.ReasoningEffort),
 	}
@@ -585,6 +599,8 @@ func markdownMemoryAgentPrompt() string {
 		"- 如果需要新建页面，先确认 index 或相关 topic 页里没有已有合适页面；新页面可以放入 topics/、episodes/、facts/、skills/，也可以在这些目录下按主题继续分层。",
 		"- write 用于新页面或完整重写。",
 		"- edit 用于小范围修改。",
+		"- 只要修改了任何 memory/ 下的文件，完成写入后必须调用 commit_memory_changes，并用中文 message 简要说明本次整理内容。",
+		"- commit_memory_changes 只能提交当前员工的 memory/ 目录；不要尝试指定路径，也不要请求 shell/bash。",
 		"- 完成必要写入后直接返回当前头脑摘要；不要为了复核反复读取所有记忆页。",
 		"",
 		"完成整理后，返回一段可放入员工当前头脑的 Markdown 摘要，保持简短、具体、可执行。",

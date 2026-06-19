@@ -88,7 +88,7 @@ func TestReadRawMessagesToolReadsExactIDsInEmployeeScope(t *testing.T) {
 }
 
 func TestMemoryReadToolTreatsMissingMemoryFileAsRecoverable(t *testing.T) {
-	registry := memoryAgentToolRegistry(nil, "conv-read", "agent-read")
+	registry := memoryAgentToolRegistry(nil, "conv-read", "agent-read", t.TempDir())
 	tool, ok := registry.Get("read")
 	if !ok {
 		t.Fatal("memory agent registry missing read tool")

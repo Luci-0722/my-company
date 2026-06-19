@@ -44,12 +44,13 @@ func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *R
 // ModelMessages 在每次模型调用前从冻结上下文和 run 内新增消息生成模型可见消息。
 func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
 	baseMessages := runContextMessages(state)
-	shouldCompress, err := m.shouldCompress(ctx, runtime, state, baseMessages)
+	config := m.contextCompressionConfig(runtime, state)
+	shouldCompress, err := m.shouldCompress(ctx, runtime, state, baseMessages, config)
 	if err != nil {
 		return nil, err
 	}
 	if shouldCompress {
-		baseMessages, err = m.contextCompressor().Compress(ctx, runtime, state, baseMessages)
+		baseMessages, err = m.contextCompressor().Compress(ctx, runtime, state, baseMessages, config)
 		if err != nil {
 			return nil, err
 		}
@@ -72,8 +73,7 @@ func (m DefaultContextManager) contextCompressor() ContextCompressor {
 	return DefaultContextCompressor{}
 }
 
-func (m DefaultContextManager) shouldCompress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message) (bool, error) {
-	config := m.contextCompressionConfig(runtime, state)
+func (m DefaultContextManager) shouldCompress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (bool, error) {
 	tokens, err := contextCompressionTokenCount(ctx, runtime, state, messages)
 	if err != nil {
 		return false, err
@@ -90,7 +90,7 @@ func (m DefaultContextManager) contextCompressionConfig(runtime *Runtime, state 
 		config.ContextWindow = int(runtime.ContextWindow)
 	}
 	if config.ContextWindow <= 0 {
-		config.ContextWindow = defaultMicrocompactContextWindow
+		config.ContextWindow = defaultContextWindow
 	}
 	if config.TriggerTokenPercent <= 0 {
 		config.TriggerTokenPercent = defaultContextCompressionTriggerPercent

@@ -89,12 +89,6 @@ type Runtime struct {
 	Notices RunNoticeSink
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
-	// Microcompact 配置模型调用前的工具结果裁剪。
-	Microcompact         MicrocompactConfig
-	microcompactDisabled bool
-	// AutoCompact 配置模型调用前的自动摘要压缩。
-	AutoCompact         AutoCompactConfig
-	autoCompactFailures int
 	// Memory 负责在上下文接近阈值时整理和召回 Markdown 记忆书。
 	Memory memory.Service
 	// MemoryAgentCompact 配置模型调用前的记忆整理压缩。
@@ -577,7 +571,7 @@ func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64)
 		contextWindow = r.ContextWindow
 	}
 	if contextWindow <= 0 {
-		contextWindow = defaultMicrocompactContextWindow
+		contextWindow = defaultContextWindow
 	}
 	used := input + output
 	tokensLeft := contextWindow - used
