@@ -962,7 +962,7 @@
   border: 2px solid var(--office-ui-line, #caa96f);
   border-radius: 4px;
   background: var(--office-ui-frame, #e6c18d);
-  overflow: hidden;
+  overflow: visible;
   padding: 8px;
 }
 .employee-chat-panel .composer-input {
