@@ -1,6 +1,6 @@
 import officeSpritePathAliases from './officeSpritePathAliases.generated.json';
 
-export const OFFICE_SPRITE_ASSET_VERSION = '20260615-style02-hair-scale';
+export const OFFICE_SPRITE_ASSET_VERSION = '20260619-assistant02-front-legs';
 
 const OFFICE_SPRITE_PATH_ALIASES = officeSpritePathAliases as Record<string, string>;
 
