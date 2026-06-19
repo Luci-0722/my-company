@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>给孩子的 AI 入门课</title>
+  <style>
+    :root {
+      --paper: #faf8f1;
+      --sheet: #fffdfa;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #d8d1c2;
+      --strong: #176b5b;
+      --accent: #b8522b;
+      --accent-soft: #f4dfcf;
+      --green-soft: #dfeee7;
+      --yellow-soft: #f5e8bb;
+      --blue-soft: #dce7ef;
+      --shadow: rgba(32, 33, 36, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background:
+        linear-gradient(90deg, rgba(32, 33, 36, .04) 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(rgba(32, 33, 36, .035) 1px, transparent 1px) 0 0 / 32px 32px,
+        var(--paper);
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    a {
+      color: var(--strong);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    .book {
+      width: min(1180px, calc(100vw - 32px));
+      margin: 28px auto;
+      border: 1px solid var(--line);
+      background: var(--sheet);
+      box-shadow: 0 8px 24px var(--shadow);
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: calc(100vh - 56px);
+    }
+
+    .nav {
+      border-right: 1px solid var(--line);
+      background: #f3efe4;
+      padding: 24px 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .brand {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+    }
+
+    .brand h1 {
+      margin: 0 0 8px;
+      font-size: 25px;
+      line-height: 1.2;
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .nav a {
+      display: block;
+      border: 1px solid transparent;
+      color: var(--ink);
+      text-decoration: none;
+      padding: 10px 12px;
+      margin: 4px 0;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+
+    .nav a:hover,
+    .nav a:focus {
+      border-color: var(--line);
+      background: var(--sheet);
+      outline: none;
+    }
+
+    .nav small {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 22px;
+    }
+
+    main {
+      min-width: 0;
+    }
+
+    .page {
+      min-height: calc(100vh - 56px);
+      padding: 42px 52px 52px;
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 250px;
+      gap: 32px;
+      align-items: start;
+    }
+
+    .page:last-child {
+      border-bottom: 0;
+    }
+
+    .page h2 {
+      margin: 0 0 18px;
+      font-size: clamp(30px, 4vw, 52px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .page h3 {
+      margin: 28px 0 10px;
+      font-size: 20px;
+    }
+
+    .lead {
+      margin: 0 0 24px;
+      color: #303134;
+      font-size: 20px;
+      line-height: 1.55;
+    }
+
+    .text p {
+      margin: 0 0 16px;
+    }
+
+    .note,
+    .activity,
+    .rule {
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--strong);
+      background: #f8f6ef;
+      padding: 14px 16px;
+      margin: 18px 0;
+      border-radius: 8px;
+    }
+
+    .activity {
+      border-left-color: var(--accent);
+      background: #fff7ef;
+    }
+
+    .rule {
+      border-left-color: #7b6335;
+      background: #fbf4d8;
+    }
+
+    .list {
+      padding-left: 22px;
+      margin: 10px 0 20px;
+    }
+
+    .list li {
+      margin: 8px 0;
+    }
+
+    .visual {
+      border: 1px solid var(--line);
+      background: #fbf8ef;
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .chip-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .chip {
+      min-height: 58px;
+      border: 1px solid var(--line);
+      background: var(--sheet);
+      padding: 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+    }
+
+    .chip span {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: var(--green-soft);
+      color: var(--strong);
+      flex: 0 0 auto;
+    }
+
+    .flow {
+      display: grid;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .step {
+      border: 1px solid var(--line);
+      background: var(--sheet);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .step strong {
+      display: block;
+      font-size: 17px;
+      margin-bottom: 4px;
+    }
+
+    .badge {
+      display: inline-block;
+      border: 1px solid var(--line);
+      background: var(--yellow-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 800;
+      margin-right: 6px;
+    }
+
+    .quiz {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .quiz div {
+      border: 1px solid var(--line);
+      background: var(--sheet);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .source-list {
+      padding-left: 22px;
+    }
+
+    .source-list li {
+      margin: 10px 0;
+    }
+
+    .print-tip {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    @media (max-width: 880px) {
+      .book {
+        width: 100%;
+        margin: 0;
+        border-width: 0;
+        display: block;
+      }
+
+      .nav {
+        position: static;
+        height: auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .page {
+        min-height: auto;
+        grid-template-columns: 1fr;
+        padding: 30px 22px;
+      }
+
+      .quiz {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      body {
+        background: #fff;
+      }
+
+      .book {
+        width: auto;
+        margin: 0;
+        display: block;
+        border: 0;
+        box-shadow: none;
+      }
+
+      .nav {
+        display: none;
+      }
+
+      .page {
+        min-height: auto;
+        page-break-after: always;
+        border: 0;
+        padding: 20mm 16mm;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="book">
+    <aside class="nav" aria-label="文章目录">
+      <div class="brand">
+        <h1>给孩子的 AI 入门课</h1>
+        <p>一篇可以和孩子一起读的中文小册子</p>
+      </div>
+      <a href="#page-1">第 1 页：AI 是什么</a>
+      <a href="#page-2">第 2 页：机器怎么学</a>
+      <a href="#page-3">第 3 页：生成式 AI</a>
+      <a href="#page-4">第 4 页：安全使用</a>
+      <a href="#page-5">第 5 页：家庭小实验</a>
+      <a href="#page-6">第 6 页：资料来源</a>
+      <small>建议年龄：小学高年级到初中。低龄孩子阅读时需要家长陪同。</small>
+    </aside>
+
+    <main>
+      <section class="page" id="page-1">
+        <div class="text">
+          <h2>AI 不是魔法，是会找规律的工具</h2>
+          <p class="lead">人工智能可以把图片、文字、声音和数字当作线索，按照学到的规律做判断、分类、预测或生成内容。</p>
+          <p>给孩子解释 AI 时，不必一开始讲复杂公式。可以先说：AI 像一个“超级会观察的助手”。它看过很多例子后，会猜“下一个最可能是什么”。AI4K12 把中小学 AI 学习整理成五个大概念：感知、表示与推理、学习、自然交互、社会影响。</p>
+          <p>这也说明 AI 有边界。它能在海量例子里找规律，但它没有人的生活经验、责任感和真实理解。孩子要学会把 AI 当工具，而不是把它当老师、朋友或权威答案。</p>
+          <div class="note">
+            <strong>一句话讲给孩子：</strong>AI 会根据例子和规则做出“很像答案的回答”，但我们仍然要检查它说得对不对。
+          </div>
+        </div>
+        <aside class="visual" aria-label="AI 五个大概念">
+          <div class="chip-grid">
+            <div class="chip"><span>1</span>感知：看见、听见、识别</div>
+            <div class="chip"><span>2</span>推理：把线索整理成判断</div>
+            <div class="chip"><span>3</span>学习：从数据里找规律</div>
+            <div class="chip"><span>4</span>交互：用语言和人沟通</div>
+            <div class="chip"><span>5</span>影响：改变学习、工作和社会</div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="page" id="page-2">
+        <div class="text">
+          <h2>机器学习：先看例子，再形成判断</h2>
+          <p class="lead">机器学习不是机器自己突然变聪明，而是人给它数据、目标和反馈，让它逐步调整判断方式。</p>
+          <p>比如想让 AI 分辨猫和狗，训练数据里会有很多带标签的图片。AI 会寻找耳朵、脸型、毛发、姿势等规律。数据越丰富、标注越可靠，它越可能学到有用规律；如果数据偏少或有偏见，它也会学偏。</p>
+          <p>这就是为什么“数据从哪里来”很重要。孩子看到 AI 回答时，可以问三个问题：它可能看过哪些例子？这些例子完整吗？有没有一些人或情况被忽略了？</p>
+          <div class="activity">
+            <strong>亲子活动：</strong>拿 12 张水果图片，让孩子自己设计“红色水果”“圆形水果”“可以剥皮的水果”等分类规则。然后故意放入番茄、青苹果、牛油果，讨论规则为什么会出错。
+          </div>
+        </div>
+        <aside class="visual" aria-label="机器学习流程">
+          <div class="flow">
+            <div class="step"><strong>数据</strong>图片、文字、声音、传感器记录。</div>
+            <div class="step"><strong>训练</strong>模型反复比较自己的猜测和正确答案。</div>
+            <div class="step"><strong>模型</strong>保存学到的模式，用来处理新问题。</div>
+            <div class="step"><strong>检查</strong>人类验证结果，发现错误和偏见。</div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="page" id="page-3">
+        <div class="text">
+          <h2>生成式 AI：会创作，也会编错</h2>
+          <p class="lead">生成式 AI 可以写故事、画图、改代码、做摘要。它强在“组合和表达”，弱在“保证真实”。</p>
+          <p>像 ChatGPT 这样的聊天 AI 会根据上下文预测接下来最合适的文字。它可以帮助孩子头脑风暴、解释概念、修改作文结构，但不应该直接替孩子完成作业，也不能把它的回答当作事实证明。</p>
+          <p>教育场景里更好的用法是：让 AI 提问、给提示、指出哪里需要再想，而不是直接给最终答案。Code.org 和 MIT RAISE 的课程都强调动手活动、真实例子、伦理和批判性思考。</p>
+          <div class="rule">
+            <strong>三步核查：</strong>先问 AI，后查来源，再用自己的话讲一遍。只要讲不出来，就说明还没有真正学会。
+          </div>
+        </div>
+        <aside class="visual" aria-label="生成式 AI 适合与不适合">
+          <div class="step"><span class="badge">适合</span>解释陌生概念、列提纲、找练习题、模拟问答。</div>
+          <div class="step"><span class="badge">谨慎</span>医疗、法律、金钱、安全、心理健康、个人隐私。</div>
+          <div class="step"><span class="badge">不做</span>代写作业、冒充本人、复制别人作品、上传隐私。</div>
+        </aside>
+      </section>
+
+      <section class="page" id="page-4">
+        <div class="text">
+          <h2>安全使用：孩子需要边界，也需要判断力</h2>
+          <p class="lead">儿童 AI 教育不只是“会用工具”，还包括隐私、公平、误导、情绪依赖和人类责任。</p>
+          <p>UNICEF 的儿童 AI 指南强调，AI 系统可能支持儿童权利，也可能伤害儿童权利。UNESCO 的学生 AI 能力框架也把以人为本、伦理、技术和应用放在一起，而不是只教按钮怎么按。</p>
+          <p>具体到聊天工具，OpenAI Help Center 写明：ChatGPT 不面向 13 岁以下儿童，13 到 18 岁使用需要家长同意。即使有安全措施，AI 仍可能产生不适合所有年龄的内容。</p>
+          <ul class="list">
+            <li>不要输入真实姓名、住址、学校、电话号码、证件、家庭照片或账号密码。</li>
+            <li>遇到让人害怕、羞耻、保密、伤害自己或伤害别人的内容，立刻停止并告诉可信成年人。</li>
+            <li>AI 不是心理咨询师、医生或家长；情绪和安全问题要找现实中的人。</li>
+            <li>使用 AI 做作业时，先遵守学校规则，再标明哪些地方用了 AI 帮助。</li>
+          </ul>
+        </div>
+        <aside class="visual" aria-label="孩子使用 AI 的检查卡">
+          <div class="chip-grid">
+            <div class="chip"><span>问</span>我为什么要用 AI？</div>
+            <div class="chip"><span>藏</span>有没有泄露隐私？</div>
+            <div class="chip"><span>查</span>答案有来源吗？</div>
+            <div class="chip"><span>想</span>这对别人公平吗？</div>
+            <div class="chip"><span>停</span>不舒服就停止并求助。</div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="page" id="page-5">
+        <div class="text">
+          <h2>三节家庭小课：不用复杂设备也能学</h2>
+          <p class="lead">孩子真正需要的不是背术语，而是能观察、提问、验证和负责地使用工具。</p>
+          <h3>第 1 节：AI 侦探</h3>
+          <p>找三个生活里的 AI：短视频推荐、拍照识别、语音助手。让孩子说出它“看见了什么数据”“做了什么预测”“可能错在哪里”。</p>
+          <h3>第 2 节：提示词改造</h3>
+          <p>同一个问题问三遍：模糊地问、加上年龄和目标、要求给例子和检查步骤。比较回答差异，让孩子理解“好问题会带来更好的帮助”。</p>
+          <h3>第 3 节：真假答案审判</h3>
+          <p>让 AI 回答一个科学或历史问题，再要求孩子用书、百科、博物馆或学校资料查证。最后写下：AI 哪些地方帮到了我，哪些地方需要改正。</p>
+        </div>
+        <aside class="visual" aria-label="课堂小测">
+          <div class="quiz">
+            <div><strong>问题 1</strong><br>AI 回答很自信，就一定正确吗？</div>
+            <div><strong>问题 2</strong><br>为什么训练数据会影响 AI 是否公平？</div>
+            <div><strong>问题 3</strong><br>哪些信息永远不要告诉 AI？</div>
+            <div><strong>问题 4</strong><br>你会怎样说明自己用了 AI 帮助？</div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="page" id="page-6">
+        <div class="text">
+          <h2>资料来源与继续阅读</h2>
+          <p class="lead">下面这些来源适合家长、老师继续备课。本文已把术语改写成适合孩子理解的中文表达。</p>
+          <ol class="source-list">
+            <li><a href="https://ai4k12.org/" target="_blank" rel="noreferrer">AI4K12：K-12 AI Guidelines</a>，五个 AI 大概念。</li>
+            <li><a href="https://ai4k12.org/resources/big-ideas-poster/" target="_blank" rel="noreferrer">AI4K12：Five Big Ideas Poster</a>，适合课堂展示的概念海报。</li>
+            <li><a href="https://www.unesco.org/en/articles/what-you-need-know-about-unescos-new-ai-competency-frameworks-students-and-teachers" target="_blank" rel="noreferrer">UNESCO：AI competency frameworks for students and teachers</a>，学生和教师 AI 能力框架介绍。</li>
+            <li><a href="https://dayofai.org/" target="_blank" rel="noreferrer">MIT RAISE / Day of AI</a>，面向学生和教师的免费 AI 课程材料。</li>
+            <li><a href="https://code.org/en-US/artificial-intelligence" target="_blank" rel="noreferrer">Code.org：Teach and Learn AI</a>，面向 3-12 年级的 AI 学习资源。</li>
+            <li><a href="https://www.unicef.org/innocenti/reports/policy-guidance-ai-children" target="_blank" rel="noreferrer">UNICEF：Guidance on AI and children</a>，儿童权利视角下的 AI 指南。</li>
+            <li><a href="https://help.openai.com/en/articles/8313401-is-chatgpt-safe-for-all-ages" target="_blank" rel="noreferrer">OpenAI Help Center：Is ChatGPT safe for all ages?</a>，ChatGPT 年龄和家长同意说明。</li>
+          </ol>
+          <p class="print-tip">打印建议：浏览器中选择“打印”，每一节会自动分页。</p>
+        </div>
+        <aside class="visual" aria-label="使用建议">
+          <div class="step"><strong>家长读法</strong>先读第 4 页，再陪孩子做第 5 页活动。</div>
+          <div class="step"><strong>老师读法</strong>把第 1-3 页拆成 15 分钟导入课，第 5 页做小组讨论。</div>
+          <div class="step"><strong>孩子读法</strong>记住一句话：AI 可以帮忙，但最后要由人来判断和负责。</div>
+        </aside>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
