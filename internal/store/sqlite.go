@@ -518,6 +518,39 @@ func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID
 	return messages, rows.Err()
 }
 
+// ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
+func (s *SQLiteStore) ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error) {
+	if err := ctx.Err(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	messages, err := s.ListMessages(ctx, conversationID)
+	if err != nil {
+		return ConversationTurnPage{}, err
+	}
+	runs, err := s.ListRunsByConversation(ctx, conversationID)
+	if err != nil {
+		return ConversationTurnPage{}, err
+	}
+	selection := selectConversationTurnPage(messages, runs, options)
+	runEvents := make(map[domain.ID][]domain.Event, len(selection.runIDs))
+	for _, runID := range selection.runIDs {
+		events, err := s.ListRunEvents(ctx, runID)
+		if err != nil {
+			return ConversationTurnPage{}, err
+		}
+		runEvents[runID] = events
+	}
+	return ConversationTurnPage{
+		Messages:  selection.messages,
+		Runs:      selection.runs,
+		RunEvents: runEvents,
+		PageInfo:  selection.pageInfo,
+	}, nil
+}
+
 // EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 func (s *SQLiteStore) EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
 	if err := ctx.Err(); err != nil {

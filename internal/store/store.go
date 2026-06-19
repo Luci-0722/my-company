@@ -37,6 +37,8 @@ type Store interface {
 	ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error
 	// ListMessages 按对话顺序返回某个会话的消息。
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+	// ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
+	ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error)
 
 	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
@@ -72,6 +74,28 @@ type Store interface {
 	SaveSettings(ctx context.Context, settings domain.Settings) error
 	// UpdateSettings 在存储锁内基于最新设置做原子修改。
 	UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error)
+}
+
+// ConversationTurnPageOptions 描述会话轮次分页读取条件。
+type ConversationTurnPageOptions struct {
+	Limit  int
+	Before string
+}
+
+// ConversationTurnPage 是一页完整会话轮次所需的重放数据。
+type ConversationTurnPage struct {
+	Messages  []domain.Message
+	Runs      []domain.Run
+	RunEvents map[domain.ID][]domain.Event
+	PageInfo  ConversationTurnPageInfo
+}
+
+// ConversationTurnPageInfo 描述当前轮次页和更早历史状态。
+type ConversationTurnPageInfo struct {
+	OldestCursor  string
+	NewestCursor  string
+	HasMoreBefore bool
+	TurnLimit     int
 }
 
 // SelfReviewStore 是支持把自审结果落盘到会话目录的可选 store 能力。

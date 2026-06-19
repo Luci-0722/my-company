@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -132,6 +133,18 @@ func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request, c
 			status = http.StatusNotFound
 		}
 		writeError(w, status, err)
+		return
+	}
+	if turnLimit := parseTurnLimit(r); turnLimit > 0 {
+		page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
+			Limit:  turnLimit,
+			Before: r.URL.Query().Get("before"),
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
 		return
 	}
 	messages, err := s.store.ListMessages(r.Context(), conversationID)
@@ -406,6 +419,18 @@ func (s *Server) conversationEvents(ctx context.Context, conversationID domain.I
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out, nil
+}
+
+func parseTurnLimit(r *http.Request) int {
+	raw := strings.TrimSpace(r.URL.Query().Get("turnLimit"))
+	if raw == "" {
+		return 0
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit <= 0 {
+		return 0
+	}
+	return limit
 }
 
 // autoUpdateConversationTitle 在第一条用户消息到达时将会话标题设为消息内容。

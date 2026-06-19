@@ -1257,6 +1257,51 @@ body.resizing-sidebar {
   padding: 22px 24px;
 }
 
+.timeline-history-control {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 0 10px;
+}
+
+.timeline-history-button {
+  border: 1px solid rgba(27, 31, 35, 0.12);
+  background: rgba(255, 255, 255, 0.82);
+  color: #59636e;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.timeline-history-button:hover,
+.timeline-history-button:focus-visible {
+  color: #24292f;
+  border-color: rgba(27, 31, 35, 0.22);
+}
+
+.timeline-history-button:disabled {
+  cursor: default;
+  color: #8c959f;
+  background: rgba(246, 248, 250, 0.74);
+}
+
+.timeline-history-note,
+.timeline-history-error {
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.timeline-history-note {
+  color: #6e7781;
+}
+
+.timeline-history-error {
+  color: #b42318;
+}
+
 .timeline-jump-bottom {
   position: absolute;
   right: 24px;
