@@ -1,6 +1,7 @@
 import type { TimelineItem } from './types/events';
 
 export const DEFAULT_CONVERSATION_TURN_LIMIT = 20;
+export const MAX_VISIBLE_TIMELINE_ITEMS = 240;
 
 export type LoadConversationOptions = {
   turnLimit?: number;
@@ -23,4 +24,14 @@ export function mergeTimelineHistoryPage(currentItems: TimelineItem[], historyIt
   const currentIds = new Set(currentItems.map((item) => item.id));
   const uniqueHistory = historyItems.filter((item) => !currentIds.has(item.id));
   return [...uniqueHistory, ...currentItems];
+}
+
+export function trimTimelineWindow(items: TimelineItem[], maxItems = MAX_VISIBLE_TIMELINE_ITEMS): { items: TimelineItem[]; trimmed: boolean } {
+  if (maxItems <= 0 || items.length <= maxItems) {
+    return { items, trimmed: false };
+  }
+  return {
+    items: items.slice(items.length - maxItems),
+    trimmed: true,
+  };
 }

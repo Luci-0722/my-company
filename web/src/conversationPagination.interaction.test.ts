@@ -1,4 +1,4 @@
-import { conversationRequestPath, mergeTimelineHistoryPage } from './conversationPagination';
+import { conversationRequestPath, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import type { TimelineItem } from './types/events';
 
 const firstPagePath = conversationRequestPath('conv 1', { turnLimit: 20 });
@@ -24,4 +24,15 @@ const merged = mergeTimelineHistoryPage(currentItems, historyItems);
 const mergedIds = merged.map((item) => item.id).join(',');
 if (mergedIds !== 'msg-1,msg-2,assistant-run-2') {
   throw new Error(`历史页应插入顶部并按 id 去重，got ${mergedIds}`);
+}
+
+const trimmed = trimTimelineWindow([
+  { id: 'old-1', kind: 'message', role: 'user', content: '旧 1' },
+  { id: 'old-2', kind: 'message', role: 'assistant', content: '旧 2' },
+  { id: 'new-1', kind: 'message', role: 'user', content: '新 1' },
+  { id: 'new-2', kind: 'message', role: 'assistant', content: '新 2' },
+], 2);
+const trimmedIds = trimmed.items.map((item) => item.id).join(',');
+if (trimmedIds !== 'new-1,new-2' || !trimmed.trimmed) {
+  throw new Error(`时间线超过窗口上限时应裁掉顶部旧内容，got ${trimmedIds}`);
 }

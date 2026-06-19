@@ -12,6 +12,11 @@ type Props = {
   agents?: ConversationAgent[];
   selectedAgentId?: string;
   scrollToBottomKey?: string | number | null;
+  hasMoreBefore?: boolean;
+  loadingBefore?: boolean;
+  loadBeforeError?: string | null;
+  historyTrimmed?: boolean;
+  onLoadBefore?: () => void;
 };
 
 const BOTTOM_THRESHOLD = 16;
@@ -160,7 +165,7 @@ function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachme
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, onLoadBefore }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
@@ -206,16 +211,33 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
     }
     const updateStickiness = () => {
       updateJumpToBottom(timeline);
+      if (timeline.scrollTop <= BOTTOM_THRESHOLD && hasMoreBefore && !loadingBefore) {
+        onLoadBefore?.();
+      }
     };
     timeline.addEventListener('scroll', updateStickiness, { passive: true });
     updateStickiness();
     return () => timeline.removeEventListener('scroll', updateStickiness);
-  }, [items.length]);
+  }, [hasMoreBefore, items.length, loadingBefore, onLoadBefore]);
 
   return (
     <>
       <div className="timeline-shell">
         <div className="timeline" ref={timelineRef}>
+          {(hasMoreBefore || historyTrimmed || loadBeforeError) && (
+            <div className="timeline-history-control">
+              {loadBeforeError && <div className="timeline-history-error">{loadBeforeError}</div>}
+              {historyTrimmed && !loadBeforeError && <div className="timeline-history-note">已隐藏更早记录，可继续向上加载。</div>}
+              <button
+                className="timeline-history-button"
+                disabled={loadingBefore || !hasMoreBefore}
+                onClick={onLoadBefore}
+                type="button"
+              >
+                {loadingBefore ? '正在加载更早记录...' : hasMoreBefore ? '加载更早记录' : '暂无更早记录'}
+              </button>
+            </div>
+          )}
           {items.map((item, index) => {
             if (isMergedAssistantContinuation(items, index)) {
               return null;
