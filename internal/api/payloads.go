@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 func readJSON(r *http.Request, out any) error {
@@ -53,6 +54,31 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"agents":          conversation.Participants,
 		"createdAt":       conversation.CreatedAt,
 		"updatedAt":       conversation.UpdatedAt,
+	}
+}
+
+func conversationTurnPagePayload(conversation domain.Conversation, page store.ConversationTurnPage) map[string]any {
+	messagePayloads := make([]map[string]any, 0, len(page.Messages))
+	for _, message := range page.Messages {
+		if message.Role == domain.RoleTool {
+			continue
+		}
+		messagePayloads = append(messagePayloads, messagePayload(message))
+	}
+	runPayloads := make([]map[string]any, 0, len(page.Runs))
+	for _, run := range page.Runs {
+		runPayloads = append(runPayloads, runSnapshotPayload(run, page.RunEvents[run.ID]))
+	}
+	return map[string]any{
+		"conversation": conversationPayload(conversation),
+		"messages":     messagePayloads,
+		"runs":         runPayloads,
+		"pageInfo": map[string]any{
+			"oldestCursor":  page.PageInfo.OldestCursor,
+			"newestCursor":  page.PageInfo.NewestCursor,
+			"hasMoreBefore": page.PageInfo.HasMoreBefore,
+			"turnLimit":     page.PageInfo.TurnLimit,
+		},
 	}
 }
 

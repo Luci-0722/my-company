@@ -15,6 +15,7 @@ import (
 	"nocode_go/internal/employees"
 	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
 	"nocode_go/internal/teams"
 )
@@ -148,6 +149,18 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if turnLimit := parseTurnLimit(r); turnLimit > 0 {
+		page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
+			Limit:  turnLimit,
+			Before: r.URL.Query().Get("before"),
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
 		return
 	}
 	messages, err := s.store.ListMessages(r.Context(), conversationID)
