@@ -43,10 +43,6 @@ export function characterAnimationDefinition(
   action: CharacterAnimationAction,
   manifest: CharacterAnimationManifest = {},
 ): CharacterAnimationDefinition {
-  // assistant-02 的 Q 版正面 idle 帧缺少完整腿脚，静止时使用已入库的完整正面站立图。
-  if (appearance === 'assistant-02' && action === 'idle') {
-    return { keys: ['character-assistant-02-standing'], fps: 1 };
-  }
   return manifest[appearance]?.[action]
     ?? { keys: characterAnimationTextureKeys(appearance, action, manifest), fps: 6 };
 }

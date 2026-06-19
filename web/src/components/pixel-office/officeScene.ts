@@ -1475,9 +1475,6 @@ const WORKSTATION_VISUAL_BOUNDS: Record<string, SpriteVisualBounds> = {
 };
 
 function characterVisualMetric(appearance: string, pose: CharacterPose) {
-  if (appearance === 'assistant-02' && parseDirectionalPose(pose).basePose === 'standing') {
-    return CHARACTER_VISUAL_METRICS['assistant-02-standing'];
-  }
   if (CHARACTER_ANIMATION_MANIFEST[appearance]) return CHARACTER_Q_VISUAL_METRICS[appearance] || CHARACTER_Q_VISUAL_METRIC;
   return CHARACTER_VISUAL_METRICS[characterAssetKey(appearance, pose)] || CHARACTER_VISUAL_TARGET[parseDirectionalPose(pose).basePose];
 }
@@ -1531,7 +1528,7 @@ function characterQSpriteScaleMultiplier(appearance: string, pose: CharacterPose
 export function characterSpriteVisual(datum: AgentOfficeDatum, index: number, pose: CharacterPose) {
   const appearance = agentAppearance(datum.agent, index);
   const basePose = parseDirectionalPose(pose).basePose;
-  const usesQSprite = Boolean(CHARACTER_ANIMATION_MANIFEST[appearance]) && !(appearance === 'assistant-02' && basePose === 'standing');
+  const usesQSprite = Boolean(CHARACTER_ANIMATION_MANIFEST[appearance]);
   const target = usesQSprite
     ? CHARACTER_Q_VISUAL_TARGET
     : roleAppearanceUsesMirroredEastWalking(appearance) && (basePose === 'walking' || basePose === 'walking-step')
