@@ -1052,6 +1052,7 @@ function App() {
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
   const composerQueueRef = useRef<ComposerQueueState>({});
+  const sendingComposerQueueIds = useRef<Set<string>>(new Set());
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -2069,9 +2070,10 @@ function App() {
 
   async function sendQueuedMessageNow(messageId: string) {
     const queued = findQueuedMessage(composerQueueRef.current, messageId);
-    if (!queued || queued.status === 'sending') {
+    if (!queued || queued.status === 'sending' || sendingComposerQueueIds.current.has(messageId)) {
       return;
     }
+    sendingComposerQueueIds.current.add(messageId);
     updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
     try {
       const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments);
@@ -2087,11 +2089,16 @@ function App() {
       }
       updateComposerQueue((current) => removeQueuedMessage(current, messageId));
     } catch (caught) {
+      sendingComposerQueueIds.current.delete(messageId);
       updateComposerQueue((current) => markQueuedMessageFailed(current, messageId, queuedMessageErrorText(caught)));
     }
   }
 
   async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
+    if (sendingComposerQueueIds.current.has(queued.id)) {
+      return;
+    }
+    sendingComposerQueueIds.current.add(queued.id);
     updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
     try {
       const selectedEffort = sessionReasoningEffort.trim();
@@ -2126,6 +2133,7 @@ function App() {
         }
       }
     } catch (caught) {
+      sendingComposerQueueIds.current.delete(queued.id);
       updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
     }
   }
@@ -2135,7 +2143,7 @@ function App() {
       return;
     }
     const queuedItems = queuedMessagesForTarget(composerQueueRef.current, conversationId, agentId)
-      .filter((item) => item.status === 'queued')
+      .filter((item) => item.status === 'queued' && !sendingComposerQueueIds.current.has(item.id))
       .sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
     if (queuedItems.length === 0) {
       return;
