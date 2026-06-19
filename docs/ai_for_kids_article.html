@@ -6,18 +6,20 @@
   <title>给孩子的 AI 入门课</title>
   <style>
     :root {
-      --paper: #faf8f1;
-      --sheet: #fffdfa;
-      --ink: #202124;
-      --muted: #5f6368;
-      --line: #d8d1c2;
-      --strong: #176b5b;
-      --accent: #b8522b;
-      --accent-soft: #f4dfcf;
-      --green-soft: #dfeee7;
-      --yellow-soft: #f5e8bb;
-      --blue-soft: #dce7ef;
-      --shadow: rgba(32, 33, 36, 0.12);
+      --felt: #11624d;
+      --felt-dark: #0a3f32;
+      --rail: #6d3f22;
+      --rail-dark: #3f2416;
+      --tile: #fff8e8;
+      --tile-side: #dfd1b5;
+      --ink: #221d18;
+      --muted: #5c5144;
+      --line: #c9b68f;
+      --green: #147a56;
+      --red: #b12e25;
+      --gold: #c79232;
+      --paper: #f5ead0;
+      --shadow: rgba(18, 12, 7, .28);
     }
 
     * {
@@ -31,9 +33,9 @@
     body {
       margin: 0;
       background:
-        linear-gradient(90deg, rgba(32, 33, 36, .04) 1px, transparent 1px) 0 0 / 32px 32px,
-        linear-gradient(rgba(32, 33, 36, .035) 1px, transparent 1px) 0 0 / 32px 32px,
-        var(--paper);
+        radial-gradient(circle at 20% 20%, rgba(255, 255, 255, .06) 0 1px, transparent 1px 100%) 0 0 / 18px 18px,
+        linear-gradient(135deg, rgba(0, 0, 0, .08), transparent 42%),
+        var(--felt);
       color: var(--ink);
       font-family: "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
       font-size: 16px;
@@ -41,40 +43,44 @@
     }
 
     a {
-      color: var(--strong);
+      color: var(--green);
       text-decoration-thickness: 1px;
       text-underline-offset: 3px;
     }
 
     .book {
-      width: min(1180px, calc(100vw - 32px));
-      margin: 28px auto;
-      border: 1px solid var(--line);
-      background: var(--sheet);
-      box-shadow: 0 8px 24px var(--shadow);
+      width: min(1240px, calc(100vw - 32px));
+      margin: 26px auto;
+      border: 18px solid var(--rail);
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px) 0 0 / 34px 34px,
+        var(--felt-dark);
+      box-shadow: 0 12px 26px var(--shadow), inset 0 0 0 4px var(--rail-dark);
       display: grid;
-      grid-template-columns: 260px minmax(0, 1fr);
-      min-height: calc(100vh - 56px);
+      grid-template-columns: 248px minmax(0, 1fr);
+      min-height: calc(100vh - 52px);
     }
 
     .nav {
-      border-right: 1px solid var(--line);
-      background: #f3efe4;
-      padding: 24px 18px;
+      border-right: 4px solid var(--rail-dark);
+      background: #ead8b8;
+      padding: 20px 16px;
       position: sticky;
       top: 0;
       height: 100vh;
     }
 
     .brand {
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 18px;
+      border: 2px solid var(--line);
+      background: var(--tile);
+      box-shadow: 4px 4px 0 var(--tile-side);
+      padding: 16px 14px;
       margin-bottom: 18px;
     }
 
     .brand h1 {
       margin: 0 0 8px;
-      font-size: 25px;
+      font-size: 24px;
       line-height: 1.2;
     }
 
@@ -84,25 +90,52 @@
       font-size: 14px;
     }
 
+    .title-rack {
+      display: flex;
+      gap: 6px;
+      margin-top: 14px;
+    }
+
+    .mini-tile {
+      width: 32px;
+      height: 42px;
+      border: 1px solid #bda981;
+      border-bottom-width: 4px;
+      border-radius: 6px;
+      background: linear-gradient(#fffdf5, var(--tile));
+      display: grid;
+      place-items: center;
+      color: var(--green);
+      font-size: 20px;
+      font-weight: 900;
+      box-shadow: 1px 2px 0 var(--tile-side);
+    }
+
+    .mini-tile.red {
+      color: var(--red);
+    }
+
     .nav a {
       display: block;
-      border: 1px solid transparent;
+      border: 1px solid #bda981;
+      border-bottom-width: 3px;
       color: var(--ink);
       text-decoration: none;
-      padding: 10px 12px;
-      margin: 4px 0;
-      border-radius: 8px;
+      padding: 9px 10px;
+      margin: 8px 0;
+      border-radius: 7px;
       font-weight: 700;
+      background: var(--tile);
+      box-shadow: 2px 2px 0 var(--tile-side);
     }
 
     .nav a:hover,
     .nav a:focus {
-      border-color: var(--line);
-      background: var(--sheet);
+      background: #fffdf6;
       outline: none;
     }
 
-    .nav small {
+    .age-note {
       display: block;
       color: var(--muted);
       font-size: 12px;
@@ -114,13 +147,16 @@
     }
 
     .page {
-      min-height: calc(100vh - 56px);
-      padding: 42px 52px 52px;
-      border-bottom: 1px solid var(--line);
+      min-height: calc(100vh - 88px);
+      padding: 34px 38px 42px;
+      border-bottom: 4px solid var(--rail-dark);
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 250px;
-      gap: 32px;
+      grid-template-columns: minmax(0, 1fr) 282px;
+      gap: 24px;
       align-items: start;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px) 0 0 / 28px 28px,
+        rgba(9, 72, 55, .82);
     }
 
     .page:last-child {
@@ -128,10 +164,21 @@
     }
 
     .page h2 {
-      margin: 0 0 18px;
-      font-size: clamp(30px, 4vw, 52px);
+      display: block;
+      width: fit-content;
+      max-width: 100%;
+      margin: 0;
+      background: var(--tile);
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      padding: 4px 10px 8px;
+      border: 1px solid #bda981;
+      border-bottom: 5px solid var(--tile-side);
+      border-radius: 8px;
+      font-size: clamp(29px, 3.8vw, 48px);
       line-height: 1.05;
       letter-spacing: 0;
+      box-shadow: 4px 5px 0 rgba(0, 0, 0, .18);
     }
 
     .page h3 {
@@ -140,35 +187,42 @@
     }
 
     .lead {
-      margin: 0 0 24px;
-      color: #303134;
+      margin: 24px 0 20px;
+      color: #fff4d8;
       font-size: 20px;
       line-height: 1.55;
+      font-weight: 700;
     }
 
     .text p {
       margin: 0 0 16px;
+      color: #fff9e8;
     }
 
     .note,
     .activity,
     .rule {
-      border: 1px solid var(--line);
-      border-left: 5px solid var(--strong);
-      background: #f8f6ef;
-      padding: 14px 16px;
+      border: 1px solid #bda981;
+      border-bottom: 5px solid var(--tile-side);
+      background: var(--tile);
+      padding: 14px 16px 16px;
       margin: 18px 0;
       border-radius: 8px;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, .16);
+    }
+
+    .note strong,
+    .activity strong,
+    .rule strong {
+      color: var(--red);
     }
 
     .activity {
-      border-left-color: var(--accent);
-      background: #fff7ef;
+      background: #fff4dc;
     }
 
     .rule {
-      border-left-color: #7b6335;
-      background: #fbf4d8;
+      background: #fff7d7;
     }
 
     .list {
@@ -178,13 +232,16 @@
 
     .list li {
       margin: 8px 0;
+      color: #fff9e8;
     }
 
     .visual {
-      border: 1px solid var(--line);
-      background: #fbf8ef;
+      border: 1px solid #bda981;
+      border-bottom: 7px solid var(--tile-side);
+      background: var(--paper);
       border-radius: 8px;
       padding: 16px;
+      box-shadow: 5px 6px 0 rgba(0, 0, 0, .2);
     }
 
     .chip-grid {
@@ -193,26 +250,31 @@
     }
 
     .chip {
-      min-height: 58px;
-      border: 1px solid var(--line);
-      background: var(--sheet);
-      padding: 10px;
+      min-height: 64px;
+      border: 1px solid #bda981;
+      border-bottom-width: 5px;
+      background: linear-gradient(#fffdf5, var(--tile));
+      padding: 10px 12px;
       border-radius: 8px;
       display: flex;
       align-items: center;
       gap: 10px;
       font-weight: 800;
+      box-shadow: 2px 2px 0 var(--tile-side);
     }
 
     .chip span {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
+      width: 34px;
+      height: 44px;
+      border: 1px solid #c8b891;
+      border-bottom-width: 4px;
+      border-radius: 7px;
       display: grid;
       place-items: center;
-      background: var(--green-soft);
-      color: var(--strong);
+      background: #fffef8;
+      color: var(--green);
       flex: 0 0 auto;
+      font-weight: 900;
     }
 
     .flow {
@@ -222,10 +284,12 @@
     }
 
     .step {
-      border: 1px solid var(--line);
-      background: var(--sheet);
+      border: 1px solid #bda981;
+      border-bottom: 5px solid var(--tile-side);
+      background: linear-gradient(#fffdf5, var(--tile));
       border-radius: 8px;
       padding: 12px;
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, .1);
     }
 
     .step strong {
@@ -236,12 +300,13 @@
 
     .badge {
       display: inline-block;
-      border: 1px solid var(--line);
-      background: var(--yellow-soft);
-      padding: 2px 8px;
+      border: 1px solid #bda981;
+      background: #fffdf6;
+      padding: 2px 7px;
       border-radius: 6px;
       font-weight: 800;
       margin-right: 6px;
+      color: var(--red);
     }
 
     .quiz {
@@ -252,8 +317,9 @@
     }
 
     .quiz div {
-      border: 1px solid var(--line);
-      background: var(--sheet);
+      border: 1px solid #bda981;
+      border-bottom: 5px solid var(--tile-side);
+      background: linear-gradient(#fffdf5, var(--tile));
       border-radius: 8px;
       padding: 14px;
     }
@@ -264,11 +330,42 @@
 
     .source-list li {
       margin: 10px 0;
+      color: #fff9e8;
     }
 
     .print-tip {
-      color: var(--muted);
+      color: #ffe9b2;
       font-size: 14px;
+    }
+
+    .mahjong-hand {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 26px;
+    }
+
+    .tile {
+      width: 52px;
+      height: 70px;
+      border: 1px solid #bda981;
+      border-bottom: 7px solid var(--tile-side);
+      border-radius: 8px;
+      background: linear-gradient(#fffef9, var(--tile));
+      display: grid;
+      place-items: center;
+      color: var(--green);
+      font-size: 28px;
+      font-weight: 900;
+      box-shadow: 3px 4px 0 rgba(0, 0, 0, .2);
+    }
+
+    .tile.red {
+      color: var(--red);
+    }
+
+    .tile.gold {
+      color: var(--gold);
     }
 
     @media (max-width: 880px) {
@@ -289,7 +386,7 @@
       .page {
         min-height: auto;
         grid-template-columns: 1fr;
-        padding: 30px 22px;
+        padding: 28px 18px 34px;
       }
 
       .quiz {
@@ -319,6 +416,15 @@
         page-break-after: always;
         border: 0;
         padding: 20mm 16mm;
+        background: #fff;
+      }
+
+      .text p,
+      .lead,
+      .list li,
+      .source-list li,
+      .print-tip {
+        color: var(--ink);
       }
     }
   </style>
@@ -328,7 +434,13 @@
     <aside class="nav" aria-label="文章目录">
       <div class="brand">
         <h1>给孩子的 AI 入门课</h1>
-        <p>一篇可以和孩子一起读的中文小册子</p>
+        <p>像摸牌一样，一张一张认识 AI。</p>
+        <div class="title-rack" aria-hidden="true">
+          <span class="mini-tile red">中</span>
+          <span class="mini-tile">發</span>
+          <span class="mini-tile">東</span>
+          <span class="mini-tile red">AI</span>
+        </div>
       </div>
       <a href="#page-1">第 1 页：AI 是什么</a>
       <a href="#page-2">第 2 页：机器怎么学</a>
@@ -336,12 +448,19 @@
       <a href="#page-4">第 4 页：安全使用</a>
       <a href="#page-5">第 5 页：家庭小实验</a>
       <a href="#page-6">第 6 页：资料来源</a>
-      <small>建议年龄：小学高年级到初中。低龄孩子阅读时需要家长陪同。</small>
+      <p class="age-note">建议年龄：小学高年级到初中。低龄孩子阅读时需要家长陪同。</p>
     </aside>
 
     <main>
       <section class="page" id="page-1">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile red">中</span>
+            <span class="tile">一</span>
+            <span class="tile">二</span>
+            <span class="tile">三</span>
+            <span class="tile gold">東</span>
+          </div>
           <h2>AI 不是魔法，是会找规律的工具</h2>
           <p class="lead">人工智能可以把图片、文字、声音和数字当作线索，按照学到的规律做判断、分类、预测或生成内容。</p>
           <p>给孩子解释 AI 时，不必一开始讲复杂公式。可以先说：AI 像一个“超级会观察的助手”。它看过很多例子后，会猜“下一个最可能是什么”。AI4K12 把中小学 AI 学习整理成五个大概念：感知、表示与推理、学习、自然交互、社会影响。</p>
@@ -363,6 +482,13 @@
 
       <section class="page" id="page-2">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile">筒</span>
+            <span class="tile">例</span>
+            <span class="tile">数</span>
+            <span class="tile">据</span>
+            <span class="tile red">学</span>
+          </div>
           <h2>机器学习：先看例子，再形成判断</h2>
           <p class="lead">机器学习不是机器自己突然变聪明，而是人给它数据、目标和反馈，让它逐步调整判断方式。</p>
           <p>比如想让 AI 分辨猫和狗，训练数据里会有很多带标签的图片。AI 会寻找耳朵、脸型、毛发、姿势等规律。数据越丰富、标注越可靠，它越可能学到有用规律；如果数据偏少或有偏见，它也会学偏。</p>
@@ -383,6 +509,13 @@
 
       <section class="page" id="page-3">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile">萬</span>
+            <span class="tile">问</span>
+            <span class="tile">查</span>
+            <span class="tile">讲</span>
+            <span class="tile red">胡</span>
+          </div>
           <h2>生成式 AI：会创作，也会编错</h2>
           <p class="lead">生成式 AI 可以写故事、画图、改代码、做摘要。它强在“组合和表达”，弱在“保证真实”。</p>
           <p>像 ChatGPT 这样的聊天 AI 会根据上下文预测接下来最合适的文字。它可以帮助孩子头脑风暴、解释概念、修改作文结构，但不应该直接替孩子完成作业，也不能把它的回答当作事实证明。</p>
@@ -400,6 +533,13 @@
 
       <section class="page" id="page-4">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile red">安</span>
+            <span class="tile">隐</span>
+            <span class="tile">查</span>
+            <span class="tile">停</span>
+            <span class="tile gold">北</span>
+          </div>
           <h2>安全使用：孩子需要边界，也需要判断力</h2>
           <p class="lead">儿童 AI 教育不只是“会用工具”，还包括隐私、公平、误导、情绪依赖和人类责任。</p>
           <p>UNICEF 的儿童 AI 指南强调，AI 系统可能支持儿童权利，也可能伤害儿童权利。UNESCO 的学生 AI 能力框架也把以人为本、伦理、技术和应用放在一起，而不是只教按钮怎么按。</p>
@@ -424,6 +564,13 @@
 
       <section class="page" id="page-5">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile">课</span>
+            <span class="tile">问</span>
+            <span class="tile">验</span>
+            <span class="tile">证</span>
+            <span class="tile red">和</span>
+          </div>
           <h2>三节家庭小课：不用复杂设备也能学</h2>
           <p class="lead">孩子真正需要的不是背术语，而是能观察、提问、验证和负责地使用工具。</p>
           <h3>第 1 节：AI 侦探</h3>
@@ -445,6 +592,13 @@
 
       <section class="page" id="page-6">
         <div class="text">
+          <div class="mahjong-hand" aria-hidden="true">
+            <span class="tile">源</span>
+            <span class="tile">书</span>
+            <span class="tile">课</span>
+            <span class="tile">表</span>
+            <span class="tile red">终</span>
+          </div>
           <h2>资料来源与继续阅读</h2>
           <p class="lead">下面这些来源适合家长、老师继续备课。本文已把术语改写成适合孩子理解的中文表达。</p>
           <ol class="source-list">
