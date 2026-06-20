@@ -2060,6 +2060,9 @@ function App() {
   }
 
   function applyOfficeChatEvent(event: AgentEvent, conversationId: string | null = officeChatEventSourceConversationId.current) {
+    if (conversationId !== officeChatEventSourceConversationId.current) {
+      return;
+    }
     applyConversationEventToTimeline(event, conversationId, {
       setTimelineItems: setOfficeChatItemsWithWindow,
       rememberRun: rememberOfficeChatRunningRun,
