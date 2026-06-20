@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"nocode_go/internal/domain"
@@ -50,6 +51,11 @@ func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 		select {
 		case subscriber <- event:
 		default:
+			slog.Warn("事件订阅者缓冲已满，事件被丢弃",
+				"event_type", event.Type,
+				"run_id", event.RunID,
+				"conversation_id", event.ConversationID,
+			)
 		}
 	}
 	return nil
@@ -80,7 +86,7 @@ func (b *MemoryBus) Events() []domain.Event {
 
 // Subscribe 订阅指定 run 的后续事件。
 func (b *MemoryBus) Subscribe(runID domain.ID) (<-chan domain.Event, func()) {
-	ch := make(chan domain.Event, 32)
+	ch := make(chan domain.Event, 256)
 	b.mu.Lock()
 	if b.runSubscribers == nil {
 		b.runSubscribers = make(map[domain.ID]map[chan domain.Event]struct{})
@@ -106,7 +112,7 @@ func (b *MemoryBus) Subscribe(runID domain.ID) (<-chan domain.Event, func()) {
 
 // SubscribeConversation 订阅指定会话的后续事件。
 func (b *MemoryBus) SubscribeConversation(conversationID domain.ID) (<-chan domain.Event, func()) {
-	ch := make(chan domain.Event, 128)
+	ch := make(chan domain.Event, 512)
 	b.mu.Lock()
 	if b.conversationSubscribers == nil {
 		b.conversationSubscribers = make(map[domain.ID]map[chan domain.Event]struct{})
