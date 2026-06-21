@@ -1048,3 +1048,53 @@ func sqliteRequireAffected(result sql.Result, err error) error {
 	}
 	return nil
 }
+
+func (s *SQLiteStore) CreateReminder(ctx context.Context, reminder domain.Reminder) error {
+	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS reminders (
+		id TEXT PRIMARY KEY,
+		employee_id TEXT NOT NULL,
+		conversation_id TEXT NOT NULL,
+		agent_id TEXT NOT NULL DEFAULT '',
+		message TEXT NOT NULL,
+		remind_at TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'pending',
+		created_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`INSERT INTO reminders (id, employee_id, conversation_id, agent_id, message, remind_at, status, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		reminder.ID, reminder.EmployeeID, reminder.ConversationID, reminder.AgentID,
+		reminder.Message, reminder.RemindAt.Format(time.RFC3339), reminder.Status, reminder.CreatedAt.Format(time.RFC3339))
+	return err
+}
+
+func (s *SQLiteStore) ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, employee_id, conversation_id, agent_id, message, remind_at, status, created_at
+		FROM reminders WHERE status = 'pending' AND remind_at <= ?
+		ORDER BY remind_at`, before.Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []domain.Reminder
+	for rows.Next() {
+		var r domain.Reminder
+		var remindAtStr, createdAtStr string
+		if err := rows.Scan(&r.ID, &r.EmployeeID, &r.ConversationID, &r.AgentID, &r.Message, &remindAtStr, &r.Status, &createdAtStr); err != nil {
+			return nil, err
+		}
+		r.RemindAt, _ = time.Parse(time.RFC3339, remindAtStr)
+		r.CreatedAt, _ = time.Parse(time.RFC3339, createdAtStr)
+		result = append(result, r)
+	}
+	return result, rows.Err()
+}
+
+func (s *SQLiteStore) MarkReminderSent(ctx context.Context, id domain.ID) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE reminders SET status = 'sent' WHERE id = ?`, id)
+	return err
+}

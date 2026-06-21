@@ -74,6 +74,9 @@ type Store interface {
 	SaveSettings(ctx context.Context, settings domain.Settings) error
 	// UpdateSettings 在存储锁内基于最新设置做原子修改。
 	UpdateSettings(ctx context.Context, update func(domain.Settings) (domain.Settings, error)) (domain.Settings, error)
+	CreateReminder(ctx context.Context, reminder domain.Reminder) error
+	ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error)
+	MarkReminderSent(ctx context.Context, id domain.ID) error
 }
 
 // ConversationTurnPageOptions 描述会话轮次分页读取条件。

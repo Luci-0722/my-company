@@ -17,6 +17,7 @@ type MemoryStore struct {
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
+	reminders     map[domain.ID]domain.Reminder
 	runs          map[domain.ID]domain.Run
 	notices       map[domain.ID]domain.MessageNotice
 	events        map[domain.ID][]domain.Event
@@ -613,4 +614,36 @@ func copyFloat64Slice(values []float64) []float64 {
 	out := make([]float64, len(values))
 	copy(out, values)
 	return out
+}
+
+func (m *MemoryStore) CreateReminder(ctx context.Context, reminder domain.Reminder) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reminders == nil {
+		m.reminders = make(map[domain.ID]domain.Reminder)
+	}
+	m.reminders[reminder.ID] = reminder
+	return nil
+}
+
+func (m *MemoryStore) ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var result []domain.Reminder
+	for _, r := range m.reminders {
+		if r.Status == domain.ReminderStatusPending && !r.RemindAt.After(before) {
+			result = append(result, r)
+		}
+	}
+	return result, nil
+}
+
+func (m *MemoryStore) MarkReminderSent(ctx context.Context, id domain.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.reminders[id]; ok {
+		r.Status = domain.ReminderStatusSent
+		m.reminders[id] = r
+	}
+	return nil
 }

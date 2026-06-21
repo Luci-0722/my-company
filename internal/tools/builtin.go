@@ -29,6 +29,7 @@ func Builtins() []Tool {
 		TodoReadTool{},
 		TodoWriteTool{},
 		InvokeSkillTool{},
+		RegisterReminderTool{},
 	}
 }
 
