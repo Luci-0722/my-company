@@ -81,16 +81,17 @@ description: 执行任务
 
 func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 	configs := BuiltInAgentConfigs()
-	if len(configs) != 5 {
+	if len(configs) != 6 {
 		t.Fatalf("len(configs) = %d", len(configs))
 	}
 	expected := map[string]string{
 		"001": "负责人",
 		"002": "设计师",
 		"003": "测试工程师",
-		"004": "通用工程师",
+		"004": "研发工程师",
 		"005": "董事长助理",
-	}
+	"006": "研究员",
+		}
 	for _, config := range configs {
 		if config.Name != expected[config.ID] {
 			t.Fatalf("config %q name = %q", config.ID, config.Name)
@@ -123,13 +124,13 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	if dev.LeaderAgentType != "001" {
 		t.Fatalf("dev LeaderAgentType = %q", dev.LeaderAgentType)
 	}
-	if len(dev.AgentTypes) != 4 {
+	if len(dev.AgentTypes) != 5 {
 		t.Fatalf("dev len(AgentTypes) = %d", len(dev.AgentTypes))
 	}
 	if !domain.TeamUserVisible(dev) {
 		t.Fatalf("dev team should be user visible")
 	}
-	for index, expected := range []string{"001", "002", "003", "004"} {
+	for index, expected := range []string{"001", "002", "003", "004", "006"} {
 		if dev.AgentTypes[index].Type != expected {
 			t.Fatalf("dev AgentTypes[%d].Type = %q", index, dev.AgentTypes[index].Type)
 		}
@@ -143,7 +144,12 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 		if dev.AgentTypes[index].InitialCount != wantInitialCount {
 			t.Fatalf("dev AgentTypes[%d].InitialCount = %d, want %d", index, dev.AgentTypes[index].InitialCount, wantInitialCount)
 		}
-	}
+	if expected == "001" || expected == "006" {
+				if dev.AgentTypes[index].MaxCount != 1 {
+					t.Fatalf("dev AgentTypes[%d].MaxCount = %d, want 1", index, dev.AgentTypes[index].MaxCount)
+				}
+			}
+		}
 	office := teams["company_office"]
 	if office.ID == "" {
 		t.Fatalf("company_office team not found")

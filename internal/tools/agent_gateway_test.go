@@ -62,7 +62,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"target_id=G0001", "type=group", "name=Main", "title=通用工程师"} {
+	for _, want := range []string{"target_id=G0001", "type=group", "name=Main", "title=研发工程师"} {
 		if !strings.Contains(listResult.Content, want) {
 			t.Fatalf("list result missing %q in %q", want, listResult.Content)
 		}
