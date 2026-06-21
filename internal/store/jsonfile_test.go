@@ -236,8 +236,22 @@ func TestNormalizeSettingsKeepsExistingBuiltinAgentsOnly(t *testing.T) {
 	}
 
 	got := normalizeSettings(settings)
-	if len(got.Agents.Items) != 2 || got.Agents.Items[0].Name != "Custom Main" || got.Agents.Items[1].Name != "Custom Explorer" {
-		t.Fatalf("builtin Agent configs should not be overwritten or supplemented: %#v", got.Agents.Items)
+	// Existing agents should be preserved, and new built-in agents (001-006) should be appended
+	if len(got.Agents.Items) < 3 {
+		t.Fatalf("existing agents should be preserved and new builtins appended: %d items", len(got.Agents.Items))
+	}
+	if got.Agents.Items[0].Name != "Custom Main" || got.Agents.Items[1].Name != "Custom Explorer" {
+		t.Fatalf("existing agent configs should not be overwritten: %#v", got.Agents.Items)
+	}
+	foundNew := false
+	for _, a := range got.Agents.Items {
+		if a.ID == "006" {
+			foundNew = true
+			break
+		}
+	}
+	if !foundNew {
+		t.Fatalf("new builtin agent 006 should be appended: %#v", got.Agents.Items)
 	}
 }
 
@@ -250,7 +264,11 @@ func TestNormalizeSettingsPreservesDeletedOrObsoleteBuiltinAgents(t *testing.T) 
 	}
 
 	got := normalizeSettings(settings)
-	if len(got.Agents.Items) != 3 {
+	// Existing agents should be preserved exactly, new builtins (001-006) should be appended
+	if len(got.Agents.Items) < 4 {
+		t.Fatalf("existing agents should be preserved and new builtins appended: %d items", len(got.Agents.Items))
+	}
+	if got.Agents.Items[0].ID != "explorer" || got.Agents.Items[2].ID != "custom-worker" {
 		t.Fatalf("configured Agents should be preserved exactly: %#v", got.Agents.Items)
 	}
 }

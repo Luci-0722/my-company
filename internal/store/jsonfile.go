@@ -1004,8 +1004,20 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	if len(items) == 0 {
 		return defaults
 	}
-	out := make([]domain.AgentConfig, 0, len(items))
+	defaultsByID := map[string]domain.AgentConfig{}
+	for _, item := range defaults {
+		defaultsByID[item.ID] = item
+	}
+	out := make([]domain.AgentConfig, 0, len(items)+len(defaults))
+	seen := map[string]bool{}
 	for _, item := range items {
+		out = append(out, item)
+		seen[item.ID] = true
+	}
+	for _, item := range defaults {
+		if seen[item.ID] {
+			continue
+		}
 		out = append(out, item)
 	}
 	return out
