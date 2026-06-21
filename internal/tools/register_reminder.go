@@ -17,7 +17,7 @@ const registerReminderToolName = "register_reminder"
 func (RegisterReminderTool) Spec() Spec {
 	return Spec{
 		Name:           registerReminderToolName,
-		Description:    "注册一次定时提醒，到指定时间后系统自动向目标员工发送提醒消息。如果指定的员工不在线，消息会被缓存并在他下次活跃时送达。",
+		Description:    "注册一次定时提醒，到指定时间后系统自动向目标员工发送提醒消息。如果目标员工当前不在线，消息会触发他上线，不需要等他主动查看。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
