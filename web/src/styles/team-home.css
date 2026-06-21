@@ -3861,3 +3861,167 @@
 .employee-management-page[data-decoration-theme] .employee-memory-graph-node.category-skill circle {
   fill: color-mix(in srgb, var(--team-ui-accent) 48%, var(--team-ui-panel-soft));
 }
+
+.team-positions-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.team-positions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  border-bottom: 3px solid var(--pixel-ink);
+  background: #e7c79a;
+  padding: 0 14px;
+}
+.team-positions-header strong {
+  color: var(--pixel-ink);
+  font-size: 15px;
+  font-weight: 900;
+}
+.team-positions-table {
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.team-positions-row {
+  display: grid;
+  grid-template-columns: 1fr 72px 72px 60px;
+  gap: 0;
+  align-items: center;
+}
+.team-positions-head {
+  background: #f5d9b0;
+  font-weight: 900;
+  font-size: 12px;
+  color: var(--pixel-ink);
+}
+.team-positions-head span {
+  padding: 6px 10px;
+  border-bottom: 1px solid #dbb786;
+}
+.team-positions-row:not(.team-positions-head) {
+  background: #fff7e8;
+  border-bottom: 1px solid #ead2b0;
+}
+.team-positions-row:not(.team-positions-head) span {
+  padding: 6px 10px;
+}
+.team-positions-row:not(.team-positions-head) input[type="number"] {
+  width: 48px;
+  min-height: 28px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 850;
+  text-align: center;
+  padding: 0 4px;
+}
+.team-positions-row:not(.team-positions-head) input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.team-positions-row:not(.team-positions-head) .secondary-button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 0 8px;
+}
+.team-positions-name {
+  font-weight: 850;
+  color: var(--pixel-ink);
+}
+.team-positions-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #f5d9b0;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+}
+.team-positions-add-form select,
+.team-positions-add-form input[type="number"] {
+  min-height: 32px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 850;
+  padding: 0 8px;
+}
+.team-positions-add-form label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 850;
+  color: var(--pixel-ink);
+}
+.team-positions-add-form label input[type="number"] {
+  width: 48px;
+}
+.team-positions-add-form label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.team-positions-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0 14px;
+}
+.team-positions-message {
+  font-size: 13px;
+  font-weight: 850;
+  padding: 8px 14px;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+}
+.team-positions-message.error {
+  background: #fff0ed;
+  color: #8d2f20;
+}
+.team-positions-message.success {
+  background: #ecf8e8;
+  color: #316a2e;
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-header {
+  border-color: var(--team-ui-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--team-ui-panel-soft) 44%, var(--team-ui-panel-2)), var(--team-ui-panel-2));
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-header strong {
+  color: var(--team-ui-text);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-table,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row input[type="number"],
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form {
+  border-color: var(--team-ui-border);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row:not(.team-positions-head) {
+  background: var(--team-ui-panel-soft);
+  border-color: var(--team-ui-border);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-head {
+  background: var(--team-ui-panel);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-name,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-head span {
+  color: var(--team-ui-text);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row input[type="number"],
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form select,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form input[type="number"] {
+  background: var(--team-ui-panel);
+  color: var(--team-ui-text);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form {
+  background: var(--team-ui-panel);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form label {
+  color: var(--team-ui-muted);
+}

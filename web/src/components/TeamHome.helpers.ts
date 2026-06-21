@@ -2,7 +2,7 @@ import type { ConversationAgent, ProjectFileEntry, ProjectFilesPayload, ProjectG
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { officeCharacterIdleFramePath } from '../utils/officeSpritePaths';
 
-export type TeamHomeTab = 'overview' | 'changes' | 'terminal' | 'files';
+export type TeamHomeTab = 'overview' | 'changes' | 'terminal' | 'files' | 'positions';
 
 export function teamHomeVisibleTabs(): { id: TeamHomeTab; label: string }[] {
   return [
@@ -10,6 +10,7 @@ export function teamHomeVisibleTabs(): { id: TeamHomeTab; label: string }[] {
     { id: 'changes', label: '审查' },
     { id: 'terminal', label: '终端' },
     { id: 'files', label: '项目文件' },
+    { id: 'positions', label: '岗位' },
   ];
 }
 

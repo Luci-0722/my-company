@@ -3,6 +3,7 @@ import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStat
 import type { ContextUsage } from './Composer';
 import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
+import { PositionsTab } from './TeamHome.PositionsTab';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
 
@@ -944,6 +945,7 @@ export function TeamHome({
         {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
+        {activeTab === 'positions' && <PositionsTab conversation={conversation} />}
       </div>
     </main>
   );

@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -99,6 +99,14 @@ export async function updateCompanyOfficeWorkspace(conversationId: string, works
   const payload = await request<{ conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/workspace`, {
     method: 'PATCH',
     body: JSON.stringify({ workspace_path: workspacePath }),
+  });
+  return payload.conversation;
+}
+
+export async function updateConversationTeam(conversationId: string, agentTypes: TeamAgentConfig[]): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/team`, {
+    method: 'PATCH',
+    body: JSON.stringify({ agentTypes }),
   });
   return payload.conversation;
 }

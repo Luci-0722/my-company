@@ -3486,6 +3486,154 @@ func TestRestoreWeixinConnectionCompletesPendingQRCodeLogin(t *testing.T) {
 	poller.Stop()
 }
 
+func TestHandleUpdateConversationTeam_Success(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-team-update",
+		Title:    "团队岗位更新",
+		ThreadID: "thread-team-update",
+		Team: domain.ConversationTeam{
+			TemplateID: "team",
+			Name:       "测试团队",
+			AgentTypes: []domain.TeamAgentConfig{{Type: "001", MaxCount: 2, AutoJoin: true}},
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-001-a", Type: "001", Name: "甲", JoinedAt: now},
+			{ID: "agent-001-b", Type: "001", Name: "乙", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	body := map[string]any{
+		"agentTypes": []map[string]any{
+			{"type": "001", "maxCount": 3, "autoJoin": true},
+			{"type": "005", "maxCount": 1, "autoJoin": false},
+		},
+	}
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/conversations/conv-team-update/team", body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
+	}
+
+	var payload struct {
+		Conversation map[string]any `json:"conversation"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("Unmarshal error = %v", err)
+	}
+
+	team, ok := payload.Conversation["team"].(map[string]any)
+	if !ok {
+		t.Fatalf("conversation.team is not a map, got %T", payload.Conversation["team"])
+	}
+	agentTypes, ok := team["agentTypes"].([]any)
+	if !ok {
+		t.Fatalf("team.agentTypes is not a slice, got %T", team["agentTypes"])
+	}
+	if len(agentTypes) != 2 {
+		t.Fatalf("len(agentTypes) = %d, want 2", len(agentTypes))
+	}
+	first := agentTypes[0].(map[string]any)
+	if first["type"] != "001" {
+		t.Fatalf("agentTypes[0].type = %v, want 001", first["type"])
+	}
+	second := agentTypes[1].(map[string]any)
+	if second["type"] != "005" {
+		t.Fatalf("agentTypes[1].type = %v, want 005", second["type"])
+	}
+}
+
+func TestHandleUpdateConversationTeam_MaxCountTooLow(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-team-maxcount",
+		Title:    "上限校验",
+		ThreadID: "thread-maxcount",
+		Team: domain.ConversationTeam{
+			TemplateID: "team",
+			Name:       "测试团队",
+			AgentTypes: []domain.TeamAgentConfig{{Type: "001", MaxCount: 5, AutoJoin: true}},
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-a", Type: "001", Name: "甲", JoinedAt: now},
+			{ID: "agent-b", Type: "001", Name: "乙", JoinedAt: now},
+			{ID: "agent-c", Type: "001", Name: "丙", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	body := map[string]any{
+		"agentTypes": []map[string]any{
+			{"type": "001", "maxCount": 2, "autoJoin": true},
+		},
+	}
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/conversations/conv-team-maxcount/team", body)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusBadRequest, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "001") {
+		t.Fatalf("响应应包含岗位类型 001，实际 = %s", response.Body.String())
+	}
+}
+
+func TestHandleUpdateConversationTeam_EmptyAgentTypes(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-team-empty",
+		Title:    "空岗位列表",
+		ThreadID: "thread-empty",
+		Team: domain.ConversationTeam{
+			TemplateID: "team",
+			Name:       "测试团队",
+			AgentTypes: []domain.TeamAgentConfig{{Type: "001", MaxCount: 1, AutoJoin: true}},
+		},
+		Participants: []domain.ConversationAgent{
+			{ID: "agent-a", Type: "001", Name: "甲", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	body := map[string]any{
+		"agentTypes": []map[string]any{},
+	}
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/conversations/conv-team-empty/team", body)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusBadRequest, response.Body.String())
+	}
+}
+
+func TestHandleUpdateConversationTeam_NotFound(t *testing.T) {
+	server := newTestServer()
+
+	body := map[string]any{
+		"agentTypes": []map[string]any{
+			{"type": "001", "maxCount": 1, "autoJoin": true},
+		},
+	}
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/conversations/conv-nonexistent/team", body)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusNotFound, response.Body.String())
+	}
+}
+
 func newTestServer() *Server {
 	memStore := store.NewMemoryStore()
 	seedAPITestSettings(nil, memStore)
