@@ -29,7 +29,7 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
 	}
-	sections = append(sections, resources.CommonAgentPromptSections()...)
+	sections = append(sections, resources.CommonAgentPromptSectionsFor(config.ID)...)
 	sections = append(sections, buildEnvironmentSection(workspacePath))
 	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))

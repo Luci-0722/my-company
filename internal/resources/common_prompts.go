@@ -12,8 +12,18 @@ import (
 //go:embed bundled_prompts/*.md
 var embeddedBundledPrompts embed.FS
 
-// CommonAgentPromptSections 返回所有 Agent 都需要合并的公共提示词片段。
+// CommonAgentPromptSections 返回所有 Agent 都需要合并的公共提示词片段（不过滤）。
 func CommonAgentPromptSections() []string {
+	return CommonAgentPromptSectionsFor("")
+}
+
+// CommonAgentPromptSectionsFor 返回指定岗位适用的公共提示词片段。
+// 公共文件在 frontmatter 中用 appliesTo 声明适用范围：
+//   - appliesTo: all          — 所有岗位都适用
+//   - appliesTo: 001,003      — 仅指定岗位适用
+//   无 appliesTo 字段         — 视为适用所有岗位
+// agentID 为空时返回所有公共片段。
+func CommonAgentPromptSectionsFor(agentID string) []string {
 	paths, err := fs.Glob(embeddedBundledPrompts, "bundled_prompts/*.md")
 	if err != nil {
 		return nil
@@ -25,9 +35,26 @@ func CommonAgentPromptSections() []string {
 		if err != nil {
 			continue
 		}
-		content := strings.TrimSpace(string(data))
-		if content != "" {
-			sections = append(sections, content)
+		fm, body := parseFrontmatter(string(data))
+		body = strings.TrimSpace(body)
+		if body == "" {
+			continue
+		}
+		if agentID == "" {
+			// 不过滤，全部返回
+			sections = append(sections, body)
+			continue
+		}
+		appliesTo := strings.TrimSpace(fm.get("appliesTo"))
+		if appliesTo == "" || appliesTo == "all" {
+			sections = append(sections, body)
+			continue
+		}
+		for _, id := range strings.Split(appliesTo, ",") {
+			if strings.TrimSpace(id) == agentID {
+				sections = append(sections, body)
+				break
+			}
 		}
 	}
 	return sections
