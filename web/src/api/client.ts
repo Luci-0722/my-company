@@ -111,6 +111,22 @@ export async function updateConversationTeam(conversationId: string, agentTypes:
   return payload.conversation;
 }
 
+export async function updateConversationTeamInfo(conversationId: string, info: { description?: string; collaborationProtocol?: string }): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/team`, {
+    method: 'PATCH',
+    body: JSON.stringify(info),
+  });
+  return payload.conversation;
+}
+
+export async function restoreConversationTeam(conversationId: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/team`, {
+    method: 'PATCH',
+    body: JSON.stringify({ restoreDefaults: true }),
+  });
+  return payload.conversation;
+}
+
 export async function openDesktopPet(): Promise<{ started: boolean; message: string }> {
   return request<{ started: boolean; message: string }>('/api/desktop-pet/open', {
     method: 'POST',

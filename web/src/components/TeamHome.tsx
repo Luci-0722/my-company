@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile } from '../api/client';
+import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
@@ -187,9 +187,78 @@ function OverviewTab({
   const tokenText = formatTokenCount(totalUsage(contextUsage, agentContextUsage));
   const git = projectStatus?.git;
   const gitAvailable = Boolean(git?.available);
+  const team = conversation?.team;
+  const [editingProtocol, setEditingProtocol] = useState(false);
+  const [protocolDraft, setProtocolDraft] = useState('');
+  const [restoring, setRestoring] = useState(false);
+
+  const handleSaveProtocol = async () => {
+    if (!conversation) return;
+    await updateConversationTeamInfo(conversation.id, { collaborationProtocol: protocolDraft });
+    setEditingProtocol(false);
+  };
+
+  const handleRestore = async () => {
+    if (!conversation) return;
+    setRestoring(true);
+    try {
+      await restoreConversationTeam(conversation.id);
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <div className="team-overview-grid">
+      {team && (
+        <section className="team-panel team-info-panel">
+          <div className="team-panel-header">
+            <strong>团队信息</strong>
+            <span className="team-template-badge">模板：{team.teamTemplateId}</span>
+          </div>
+          <div className="team-info-body">
+            <div className="team-info-row">
+              <dt>团队名称</dt>
+              <dd>{team.name || team.teamTemplateId}</dd>
+            </div>
+            {team.description && (
+              <div className="team-info-row">
+                <dt>团队描述</dt>
+                <dd>{team.description}</dd>
+              </div>
+            )}
+            <div className="team-info-row">
+              <dt>协作协议</dt>
+              <dd className="team-info-protocol">
+                {editingProtocol ? (
+                  <div className="team-info-edit-protocol">
+                    <textarea
+                      value={protocolDraft}
+                      onChange={(e) => setProtocolDraft(e.target.value)}
+                      rows={4}
+                    />
+                    <div className="team-info-edit-actions">
+                      <button className="secondary-button" type="button" onClick={handleSaveProtocol}>保存</button>
+                      <button className="secondary-button" type="button" onClick={() => setEditingProtocol(false)}>取消</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <span className="team-protocol-text">{team.collaborationProtocol || '未设置'}</span>
+                    <button className="secondary-button" type="button" onClick={() => { setProtocolDraft(team.collaborationProtocol || ''); setEditingProtocol(true); }}>编辑</button>
+                  </>
+                )}
+              </dd>
+            </div>
+            <div className="team-info-hint">
+              每个会话的团队是独立快照，修改不会影响其他会话。点击「恢复模板」可将描述和协作协议重置为模板默认值。
+            </div>
+            <button className="secondary-button" type="button" onClick={handleRestore} disabled={restoring}>
+              {restoring ? '恢复中...' : '恢复模板默认'}
+            </button>
+          </div>
+        </section>
+      )}
       <section className="team-panel team-status-panel">
         <div className="team-panel-header">
           <strong>项目状态</strong>

@@ -2231,12 +2231,85 @@
 .team-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  grid-template-rows: 160px minmax(0, 1fr);
+  grid-template-rows: auto 160px minmax(0, 1fr);
   gap: 16px;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+.team-info-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.team-info-body {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+  font-size: 13px;
+}
+.team-info-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.team-info-row dt {
+  color: #6d5d49;
+  font-size: 13px;
+  font-weight: 850;
+  margin-top: 2px;
+}
+.team-info-row dd {
+  margin: 0;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 850;
+  line-height: 1.5;
+}
+.team-info-protocol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.team-protocol-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.team-info-edit-protocol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.team-info-edit-protocol textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 8px;
+  border: 2px solid #d5b786;
+  border-radius: 4px;
+  background: rgb(255 250 238 / 56%);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.team-info-edit-actions {
+  display: flex;
+  gap: 8px;
+}
+.team-info-hint {
+  color: #8a7a66;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 0;
+}
+.team-template-badge {
+  color: #8a7a66;
+  font-size: 12px;
+  font-weight: 600;
 }
 .team-status-panel {
   display: grid;

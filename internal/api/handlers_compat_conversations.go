@@ -261,14 +261,13 @@ func (s *Server) handleCompatUpdateConversationWorkspace(w http.ResponseWriter, 
 
 func (s *Server) handleCompatUpdateConversationTeam(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
 	var req struct {
-		AgentTypes []domain.TeamAgentConfig `json:"agentTypes"`
+		Description           *string                   `json:"description,omitempty"`
+		CollaborationProtocol *string                   `json:"collaborationProtocol,omitempty"`
+		AgentTypes            []domain.TeamAgentConfig  `json:"agentTypes,omitempty"`
+		RestoreDefaults       bool                      `json:"restoreDefaults,omitempty"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if len(req.AgentTypes) == 0 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("岗位列表不能为空"))
 		return
 	}
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
@@ -276,29 +275,81 @@ func (s *Server) handleCompatUpdateConversationTeam(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	for _, item := range req.AgentTypes {
-		if item.MaxCount > 0 {
-			count := 0
-			for _, p := range conversation.Participants {
-				if p.Type == strings.TrimSpace(item.Type) {
-					count++
-				}
-			}
-			if count > item.MaxCount {
-				writeError(w, http.StatusBadRequest, fmt.Errorf("岗位 %s 当前有 %d 人，不能将上限设为 %d", item.Type, count, item.MaxCount))
-				return
-			}
-		}
-	}
-	err = s.store.UpdateConversationParticipants(r.Context(), conversationID, func(c domain.Conversation) (domain.Conversation, error) {
-		c.Team.AgentTypes = req.AgentTypes
-		c.UpdatedAt = time.Now().UTC()
-		return c, nil
-	})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+
+	if req.Description == nil && req.CollaborationProtocol == nil && len(req.AgentTypes) == 0 && !req.RestoreDefaults {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("没有需要更新的字段"))
 		return
 	}
+
+	if req.RestoreDefaults {
+		manager := teammanager.New(s.store)
+		config, err := manager.Resolve(r.Context(), conversation.Team.TemplateID)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("template not found: %s", conversation.Team.TemplateID))
+			return
+		}
+		templateTeam, err := manager.ConversationTeamFromConfig(r.Context(), config)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		err = s.store.UpdateConversationParticipants(r.Context(), conversationID, func(c domain.Conversation) (domain.Conversation, error) {
+			c.Team.Description = templateTeam.Description
+			c.Team.CollaborationProtocol = templateTeam.CollaborationProtocol
+			c.Team.LeaderAgentType = templateTeam.LeaderAgentType
+			c.Team.AgentTypes = templateTeam.AgentTypes
+			c.UpdatedAt = time.Now().UTC()
+			return c, nil
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		conversation, err = s.store.GetConversation(r.Context(), conversationID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+		return
+	}
+
+	if req.Description != nil || req.CollaborationProtocol != nil || len(req.AgentTypes) > 0 {
+		if len(req.AgentTypes) > 0 {
+			for _, item := range req.AgentTypes {
+				if item.MaxCount > 0 {
+					count := 0
+					for _, p := range conversation.Participants {
+						if p.Type == strings.TrimSpace(item.Type) {
+							count++
+						}
+					}
+					if count > item.MaxCount {
+						writeError(w, http.StatusBadRequest, fmt.Errorf("岗位 %s 当前有 %d 人，不能将上限设为 %d", item.Type, count, item.MaxCount))
+						return
+					}
+				}
+			}
+		}
+		err = s.store.UpdateConversationParticipants(r.Context(), conversationID, func(c domain.Conversation) (domain.Conversation, error) {
+			if req.Description != nil {
+				c.Team.Description = *req.Description
+			}
+			if req.CollaborationProtocol != nil {
+				c.Team.CollaborationProtocol = *req.CollaborationProtocol
+			}
+			if len(req.AgentTypes) > 0 {
+				c.Team.AgentTypes = req.AgentTypes
+			}
+			c.UpdatedAt = time.Now().UTC()
+			return c, nil
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+
 	conversation, err = s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
