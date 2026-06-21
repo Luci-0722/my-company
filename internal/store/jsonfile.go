@@ -1067,3 +1067,15 @@ func firstVisibleEnabledTeamID(items []domain.TeamConfig) string {
 	}
 	return ""
 }
+
+func (s *JSONFileStore) CreateReminder(ctx context.Context, reminder domain.Reminder) error {
+	return nil
+}
+
+func (s *JSONFileStore) ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error) {
+	return nil, nil
+}
+
+func (s *JSONFileStore) MarkReminderSent(ctx context.Context, id domain.ID) error {
+	return nil
+}

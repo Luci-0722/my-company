@@ -18,6 +18,7 @@ import (
 	"nocode_go/internal/memory"
 	"nocode_go/internal/memoryruntime"
 	"nocode_go/internal/permissions"
+	"nocode_go/internal/reminder"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
@@ -89,6 +90,14 @@ func main() {
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
 	_ = server.RestoreWeixinConnection(context.Background())
+	remindScanner := &reminder.Scanner{
+		Store: appStore,
+		SendMessage: func(ctx context.Context, conversationID domain.ID, agentID string, text string) error {
+			return server.DeliverReminder(ctx, conversationID, agentID, text)
+		},
+	}
+	remindScanner.Start(context.Background())
+	logger.Info("提醒扫描器已启动，周期 1 秒")
 	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
 	if err := http.ListenAndServe(cfg.Addr(), server.Routes()); err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))

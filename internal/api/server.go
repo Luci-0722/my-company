@@ -99,3 +99,8 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 		_, _ = s.runtime.Run(runCtx, input)
 	}()
 }
+
+func (s *Server) DeliverReminder(ctx context.Context, conversationID domain.ID, targetAgentID string, text string) error {
+	_, _, err := s.gateway.DeliverAgentMessage(ctx, conversationID, "", domain.AgentConfig{}, targetAgentID, text, map[string]any{"source": "reminder"}, "")
+	return err
+}
