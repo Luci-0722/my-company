@@ -43,7 +43,7 @@ export type Conversation = {
 };
 
 export type ConversationTeam = {
-  templateId: string;
+  teamTemplateId: string;
   name: string;
   description?: string;
   collaborationProtocol?: string;

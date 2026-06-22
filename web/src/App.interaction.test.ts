@@ -6,7 +6,7 @@ const conversations: Conversation[] = [
     id: 'conv-a',
     title: '开发团队',
     threadId: 'thread-a',
-    team: { templateId: 'T0001', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
+    team: { teamTemplateId: 'T0001', name: '开发团队', leaderAgentType: '001', agentTypes: [] },
     participants: [
       { id: 'agent-a', employeeId: '0007', type: '001', name: '傅舟', joinedAt: '', appearance: 'style-02' },
       { id: 'agent-b', employeeId: '0008', type: '001', name: '林夕', joinedAt: '', appearance: 'style-03' },
@@ -20,7 +20,7 @@ const conversations: Conversation[] = [
     id: 'conv-b',
     title: '运营团队',
     threadId: 'thread-b',
-    team: { templateId: 'T0002', name: '运营团队', leaderAgentType: '001', agentTypes: [] },
+    team: { teamTemplateId: 'T0002', name: '运营团队', leaderAgentType: '001', agentTypes: [] },
     participants: [
       { id: 'agent-c', employeeId: '0009', type: '001', name: '南星', joinedAt: '', appearance: 'style-04' },
     ],

@@ -1624,7 +1624,7 @@ export function officeProjectName(workspacePath: string) {
 }
 
 export function officeTeamName(conversation: Conversation) {
-  return conversation.team?.name?.trim() || conversation.team?.templateId || '未指定团队';
+  return conversation.team?.name?.trim() || conversation.team?.teamTemplateId || '未指定团队';
 }
 
 export function officeTeamMeta(conversation: Conversation) {

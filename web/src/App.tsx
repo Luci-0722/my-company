@@ -157,7 +157,7 @@ function hasConfiguredModel(settings: ModelSettings) {
 }
 
 function appTeamName(conversation: Conversation | null | undefined) {
-  return conversation?.team?.name?.trim() || conversation?.team?.templateId || conversation?.title?.trim() || '这个团队';
+  return conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || conversation?.title?.trim() || '这个团队';
 }
 
 function selectConversationAgent(agents: ConversationAgent[], preferredId: string) {
@@ -2480,7 +2480,7 @@ function App() {
       title: '董事长办公室',
       threadId: '__company_setup_thread__',
       team: {
-        templateId: '',
+        teamTemplateId: '',
         name: '',
         leaderAgentType: '',
         agentTypes: [],

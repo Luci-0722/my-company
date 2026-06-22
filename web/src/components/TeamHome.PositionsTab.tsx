@@ -24,7 +24,6 @@ export function PositionsTab({ conversation }: Props) {
   const [adding, setAdding] = useState(false);
   const [addType, setAddType] = useState('');
   const [addMaxCount, setAddMaxCount] = useState(0);
-  const [addAutoJoin, setAddAutoJoin] = useState(false);
 
   useEffect(() => {
     if (!conversation) return;
@@ -62,11 +61,10 @@ export function PositionsTab({ conversation }: Props) {
 
   function confirmAdd() {
     if (!addType) return;
-    setAgentTypes((current) => [...current, { type: addType, maxCount: addMaxCount || undefined, autoJoin: addAutoJoin }]);
+    setAgentTypes((current) => [...current, { type: addType, maxCount: addMaxCount || undefined, autoJoin: false }]);
     setDirty(true);
     setAddType('');
     setAddMaxCount(0);
-    setAddAutoJoin(false);
     setAdding(false);
     setError('');
     setMessage('');
@@ -97,7 +95,7 @@ export function PositionsTab({ conversation }: Props) {
       <div className="team-positions-header">
         <strong>岗位管理</strong>
         {available.length > 0 && (
-          <button type="button" className="secondary-button" onClick={() => setAdding(true)} disabled={adding}>
+          <button type="button" className="team-button" onClick={() => setAdding(true)} disabled={adding}>
             添加岗位
           </button>
         )}
@@ -107,16 +105,11 @@ export function PositionsTab({ conversation }: Props) {
 
       {agentTypes.length > 0 && (
         <div className="team-positions-table">
-          <div className="team-positions-row team-positions-head">
-            <span>岗位名称</span>
-            <span>人数上限</span>
-            <span>自动招聘</span>
-            <span>操作</span>
-          </div>
           {agentTypes.map((item, index) => (
             <div className="team-positions-row" key={item.type}>
               <span className="team-positions-name">{agentName(item.type, allAgents)}</span>
               <span>
+                <span className="team-positions-limit-label">人数上限</span>
                 <input
                   type="number"
                   min="0"
@@ -127,15 +120,7 @@ export function PositionsTab({ conversation }: Props) {
                 />
               </span>
               <span>
-                <input
-                  type="checkbox"
-                  checked={!!item.autoJoin}
-                  onChange={(e) => update(index, { autoJoin: e.target.checked })}
-                  aria-label={`${agentName(item.type, allAgents)} 自动招聘`}
-                />
-              </span>
-              <span>
-                <button type="button" className="secondary-button" onClick={() => remove(index)} disabled={agentTypes.length <= 1}>
+                <button type="button" className="team-button" onClick={() => remove(index)} disabled={agentTypes.length <= 1}>
                   移除
                 </button>
               </span>
@@ -154,12 +139,8 @@ export function PositionsTab({ conversation }: Props) {
             <span>人数上限</span>
             <input type="number" min="0" step="1" value={addMaxCount} onChange={(e) => setAddMaxCount(Math.max(0, Number.parseInt(e.target.value, 10) || 0))} />
           </label>
-          <label>
-            <span>自动招聘</span>
-            <input type="checkbox" checked={addAutoJoin} onChange={(e) => setAddAutoJoin(e.target.checked)} />
-          </label>
-          <button type="button" className="primary-button" onClick={confirmAdd} disabled={!addType}>确认添加</button>
-          <button type="button" className="secondary-button" onClick={() => setAdding(false)}>取消</button>
+          <button type="button" className="team-button dark" onClick={confirmAdd} disabled={!addType}>确认添加</button>
+          <button type="button" className="team-button" onClick={() => setAdding(false)}>取消</button>
         </div>
       )}
 
@@ -167,7 +148,7 @@ export function PositionsTab({ conversation }: Props) {
       {message && <div className="team-positions-message success">{message}</div>}
 
       <div className="team-positions-actions">
-        <button type="button" className="primary-button" onClick={save} disabled={!dirty || saving}>
+        <button type="button" className="team-button dark" onClick={save} disabled={!dirty || saving}>
           {saving ? '保存中...' : '保存修改'}
         </button>
       </div>

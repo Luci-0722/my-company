@@ -2274,6 +2274,9 @@
   flex-direction: column;
   gap: 8px;
 }
+.team-info-protocol > .team-button {
+  align-self: start;
+}
 .team-protocol-text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -2299,6 +2302,9 @@
 .team-info-edit-actions {
   display: flex;
   gap: 8px;
+}
+.team-info-body > .team-button {
+  justify-self: start;
 }
 .team-info-hint {
   color: #8a7a66;
@@ -3939,6 +3945,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow: hidden;
 }
 .team-positions-header {
   display: flex;
@@ -3955,35 +3962,32 @@
   font-weight: 900;
 }
 .team-positions-table {
-  border: 2px solid var(--pixel-ink);
-  border-radius: 4px;
+  border-top: 2px solid var(--pixel-ink);
+  border-bottom: 2px solid var(--pixel-ink);
   overflow: hidden;
 }
 .team-positions-row {
   display: grid;
-  grid-template-columns: 1fr 72px 72px 60px;
-  gap: 0;
+  grid-template-columns: minmax(160px, 1fr) auto auto;
+  gap: 18px;
   align-items: center;
+  min-height: 52px;
+  padding: 0 14px;
 }
-.team-positions-head {
-  background: #f5d9b0;
-  font-weight: 900;
-  font-size: 12px;
-  color: var(--pixel-ink);
-}
-.team-positions-head span {
-  padding: 6px 10px;
-  border-bottom: 1px solid #dbb786;
-}
-.team-positions-row:not(.team-positions-head) {
+.team-positions-row {
   background: #fff7e8;
   border-bottom: 1px solid #ead2b0;
 }
-.team-positions-row:not(.team-positions-head) span {
-  padding: 6px 10px;
+.team-positions-row:last-child {
+  border-bottom: 0;
 }
-.team-positions-row:not(.team-positions-head) input[type="number"] {
-  width: 48px;
+.team-positions-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.team-positions-row input[type="number"] {
+  width: 58px;
   min-height: 28px;
   border: 2px solid var(--pixel-ink);
   border-radius: 3px;
@@ -3994,18 +3998,20 @@
   text-align: center;
   padding: 0 4px;
 }
-.team-positions-row:not(.team-positions-head) input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-}
-.team-positions-row:not(.team-positions-head) .secondary-button {
+.team-positions-row .team-button {
   font-size: 12px;
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0 10px;
 }
 .team-positions-name {
   font-weight: 850;
   color: var(--pixel-ink);
+}
+.team-positions-limit-label {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+  white-space: nowrap;
 }
 .team-positions-add-form {
   display: flex;
@@ -4046,7 +4052,7 @@
 .team-positions-actions {
   display: flex;
   justify-content: flex-end;
-  padding: 0 0 14px;
+  padding: 0 14px 14px;
 }
 .team-positions-message {
   font-size: 13px;
@@ -4075,15 +4081,12 @@
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form {
   border-color: var(--team-ui-border);
 }
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row:not(.team-positions-head) {
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row {
   background: var(--team-ui-panel-soft);
   border-color: var(--team-ui-border);
 }
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-head {
-  background: var(--team-ui-panel);
-}
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-name,
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-head span {
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-limit-label {
   color: var(--team-ui-text);
 }
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-row input[type="number"],
