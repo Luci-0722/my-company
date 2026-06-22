@@ -2274,12 +2274,14 @@
   flex-direction: column;
   gap: 8px;
 }
-.team-info-protocol > .team-button {
-  align-self: start;
-}
 .team-protocol-text {
   white-space: pre-wrap;
   word-break: break-word;
+}
+.team-info-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .team-info-edit-protocol {
   display: flex;
@@ -2302,15 +2304,6 @@
 .team-info-edit-actions {
   display: flex;
   gap: 8px;
-}
-.team-info-body > .team-button {
-  justify-self: start;
-}
-.team-info-hint {
-  color: #8a7a66;
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 8px 0;
 }
 .team-template-badge {
   color: #8a7a66;

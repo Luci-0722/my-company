@@ -245,17 +245,16 @@ function OverviewTab({
                 ) : (
                   <>
                     <span className="team-protocol-text">{team.collaborationProtocol || '未设置'}</span>
-                    <button className="team-button" type="button" onClick={() => { setProtocolDraft(team.collaborationProtocol || ''); setEditingProtocol(true); }}>编辑</button>
+                    <div className="team-info-view-actions">
+                      <button className="team-button" type="button" onClick={() => { setProtocolDraft(team.collaborationProtocol || ''); setEditingProtocol(true); }}>编辑</button>
+                      <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
+                        {restoring ? '恢复中...' : '恢复模板默认'}
+                      </button>
+                    </div>
                   </>
                 )}
               </dd>
             </div>
-            <div className="team-info-hint">
-              每个会话的团队是独立快照，修改不会影响其他会话。点击「恢复模板」可将描述和协作协议重置为模板默认值。
-            </div>
-            <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
-              {restoring ? '恢复中...' : '恢复模板默认'}
-            </button>
           </div>
         </section>
       )}
