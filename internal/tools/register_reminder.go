@@ -22,8 +22,8 @@ func (RegisterReminderTool) Spec() Spec {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"message":      map[string]any{"type": "string", "description": "提醒消息的内容，到点后会发送给目标员工"},
-				"remind_at":    map[string]any{"type": "string", "description": "提醒时间，ISO 8601 格式，例如 2026-06-22T14:00:00+08:00"},
+				"message":            map[string]any{"type": "string", "description": "提醒消息的内容，到点后会发送给目标员工"},
+				"remind_at":          map[string]any{"type": "string", "description": "提醒时间，ISO 8601 格式，例如 2026-06-22T14:00:00+08:00"},
 				"target_employee_id": map[string]any{"type": "string", "description": "目标员工工号（如 0001）。不填时默认通知当前会话的负责人"},
 			},
 			"required": []string{"message", "remind_at"},
@@ -34,15 +34,15 @@ func (RegisterReminderTool) Spec() Spec {
 func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
 	message := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "message"))
 	if message == "" {
-		return domain.ToolResult{IsError: true, Content: "参数 message 不能为空"}, nil
+		return reminderResult(exec, "参数 message 不能为空", true), nil
 	}
 	remindAtStr := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "remind_at"))
 	remindAt, err := time.Parse(time.RFC3339, remindAtStr)
 	if err != nil {
-		return domain.ToolResult{IsError: true, Content: fmt.Sprintf("remind_at 格式无效，需要 ISO 8601（如 2026-06-22T14:00:00+08:00）: %v", err)}, nil
+		return reminderResult(exec, fmt.Sprintf("remind_at 格式无效，需要 ISO 8601（如 2026-06-22T14:00:00+08:00）: %v", err), true), nil
 	}
 	if remindAt.Before(time.Now()) {
-		return domain.ToolResult{IsError: true, Content: "remind_at 不能是过去的时间"}, nil
+		return reminderResult(exec, "remind_at 不能是过去的时间", true), nil
 	}
 	targetID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id"))
 	reminder := domain.Reminder{
@@ -56,9 +56,16 @@ func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain
 		CreatedAt:      time.Now().UTC(),
 	}
 	if err := exec.Store.CreateReminder(ctx, reminder); err != nil {
-		return domain.ToolResult{IsError: true, Content: fmt.Sprintf("注册提醒失败: %v", err)}, nil
+		return reminderResult(exec, fmt.Sprintf("注册提醒失败: %v", err), true), nil
 	}
+	return reminderResult(exec, fmt.Sprintf("提醒已注册，将在 %s 通知。提醒 ID: %s", remindAt.Format("2006-01-02 15:04:05"), reminder.ID), false), nil
+}
+
+func reminderResult(exec Execution, content string, isError bool) domain.ToolResult {
 	return domain.ToolResult{
-		Content: fmt.Sprintf("提醒已注册，将在 %s 通知。提醒 ID: %s", remindAt.Format("2006-01-02 15:04:05"), reminder.ID),
-	}, nil
+		ToolCallID: exec.Call.ID,
+		Name:       exec.Call.Name,
+		Content:    content,
+		IsError:    isError,
+	}
 }

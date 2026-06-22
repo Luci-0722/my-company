@@ -26,6 +26,53 @@ func TestSendMessageSpecRequiresTargetIDAndContent(t *testing.T) {
 	}
 }
 
+func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "001", Name: "Main", IsLeader: true, JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	result, err := RegisterReminderTool{}.Execute(ctx, withCall(exec, "call-reminder", registerReminderToolName, map[string]any{
+		"message":   "提醒测试",
+		"remind_at": time.Now().Add(time.Hour).Format(time.RFC3339),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ToolCallID != "call-reminder" || result.Name != registerReminderToolName || result.IsError {
+		t.Fatalf("reminder result metadata = %#v", result)
+	}
+	if !strings.Contains(result.Content, "提醒已注册") {
+		t.Fatalf("reminder result content = %q", result.Content)
+	}
+}
+
+func TestRegisterReminderErrorReturnsToolMetadata(t *testing.T) {
+	ctx := context.Background()
+	exec := Execution{Call: domain.ToolCall{ID: "call-reminder", Name: registerReminderToolName, Arguments: map[string]any{
+		"message":   "",
+		"remind_at": time.Now().Add(time.Hour).Format(time.RFC3339),
+	}}}
+	result, err := RegisterReminderTool{}.Execute(ctx, exec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ToolCallID != "call-reminder" || result.Name != registerReminderToolName || !result.IsError {
+		t.Fatalf("reminder error metadata = %#v", result)
+	}
+	if !strings.Contains(result.Content, "参数 message 不能为空") {
+		t.Fatalf("reminder error content = %q", result.Content)
+	}
+}
+
 func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
