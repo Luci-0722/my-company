@@ -194,13 +194,26 @@ function OverviewTab({
   const gitAvailable = Boolean(git?.available);
   const team = conversation?.team;
   const [editingProtocol, setEditingProtocol] = useState(false);
+  const [descriptionDraft, setDescriptionDraft] = useState('');
   const [protocolDraft, setProtocolDraft] = useState('');
+  const [savingProtocol, setSavingProtocol] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
   const handleSaveProtocol = async () => {
     if (!conversation) return;
-    await updateConversationTeamInfo(conversation.id, { collaborationProtocol: protocolDraft });
-    setEditingProtocol(false);
+    setSavingProtocol(true);
+    try {
+      await updateConversationTeamInfo(conversation.id, { description: descriptionDraft, collaborationProtocol: protocolDraft });
+      setEditingProtocol(false);
+    } finally {
+      setSavingProtocol(false);
+    }
+  };
+
+  const openProtocolDialog = () => {
+    setDescriptionDraft(team?.description || '');
+    setProtocolDraft(team?.collaborationProtocol || '');
+    setEditingProtocol(true);
   };
 
   const handleRestore = async () => {
@@ -235,29 +248,13 @@ function OverviewTab({
             <div className="team-info-row">
               <dt>协作协议</dt>
               <dd className="team-info-protocol">
-                {editingProtocol ? (
-                  <div className="team-info-edit-protocol">
-                    <textarea
-                      value={protocolDraft}
-                      onChange={(e) => setProtocolDraft(e.target.value)}
-                      rows={4}
-                    />
-                    <div className="team-info-edit-actions">
-                      <button className="team-button dark" type="button" onClick={handleSaveProtocol}>保存</button>
-                      <button className="team-button" type="button" onClick={() => setEditingProtocol(false)}>取消</button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <span className="team-protocol-text">{team.collaborationProtocol || '未设置'}</span>
-                    <div className="team-info-view-actions">
-                      <button className="team-button" type="button" onClick={() => { setProtocolDraft(team.collaborationProtocol || ''); setEditingProtocol(true); }}>编辑</button>
-                      <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
-                        {restoring ? '恢复中...' : '恢复模板默认'}
-                      </button>
-                    </div>
-                  </>
-                )}
+                <span className="team-protocol-text">{team.collaborationProtocol || '未设置'}</span>
+                <div className="team-info-view-actions">
+                  <button className="team-button" type="button" onClick={openProtocolDialog}>编辑</button>
+                  <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
+                    {restoring ? '恢复中...' : '恢复模板默认'}
+                  </button>
+                </div>
               </dd>
             </div>
           </div>
@@ -309,6 +306,41 @@ function OverviewTab({
           {agents.length === 0 && <div className="team-empty-state">这个团队还没有员工。</div>}
         </div>
       </section>
+      {team && editingProtocol && (
+        <div className="team-info-dialog-backdrop" role="presentation">
+          <section className="team-info-dialog" role="dialog" aria-modal="true" aria-labelledby="team-info-dialog-title">
+            <div className="team-info-dialog-header">
+              <div>
+                <h3 id="team-info-dialog-title">团队说明</h3>
+                <span>{team.name || teamTemplateDisplayName(team)}</span>
+              </div>
+              <button className="team-button" type="button" onClick={() => setEditingProtocol(false)} disabled={savingProtocol}>
+                关闭
+              </button>
+            </div>
+            <div className="team-info-dialog-body">
+              <label>
+                <span>描述</span>
+                <input value={descriptionDraft} onChange={(event) => setDescriptionDraft(event.target.value)} />
+              </label>
+              <label className="team-info-dialog-protocol">
+                <span>协作协议</span>
+                <textarea
+                  value={protocolDraft}
+                  onChange={(event) => setProtocolDraft(event.target.value)}
+                  placeholder="描述团队成员如何分工、如何同步结果、遇到风险时如何协作。"
+                />
+              </label>
+            </div>
+            <div className="team-info-dialog-actions">
+              <button className="team-button" type="button" onClick={() => setEditingProtocol(false)} disabled={savingProtocol}>取消</button>
+              <button className="team-button dark" type="button" onClick={handleSaveProtocol} disabled={savingProtocol}>
+                {savingProtocol ? '保存中...' : '保存'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

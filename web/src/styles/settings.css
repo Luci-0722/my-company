@@ -2203,6 +2203,25 @@
   max-height: min(560px, 100%);
 }
 
+.team-details-dialog {
+  width: min(980px, 100%);
+  height: min(720px, 100%);
+}
+
+.team-details-dialog-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.team-details-dialog-body .field:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .prompt-editor-header,
 .prompt-editor-actions {
   display: flex;
@@ -2262,8 +2281,9 @@
 
 .team-protocol-textarea {
   width: 100%;
-  min-height: 132px;
-  resize: vertical;
+  flex: 1;
+  min-height: 320px;
+  resize: none;
   border: 1px solid var(--border, #deded8);
   border-radius: 8px;
   background: var(--surface, #fff);

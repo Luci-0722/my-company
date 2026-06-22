@@ -2283,32 +2283,96 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.team-info-edit-protocol {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-.team-info-edit-protocol textarea {
-  width: 100%;
-  min-height: 80px;
-  padding: 8px;
-  border: 2px solid #d5b786;
-  border-radius: 4px;
-  background: rgb(255 250 238 / 56%);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  resize: vertical;
-}
-.team-info-edit-actions {
-  display: flex;
-  gap: 8px;
-}
 .team-template-badge {
   color: #8a7a66;
   font-size: 12px;
   font-weight: 600;
+}
+.team-info-dialog-backdrop {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(39, 49, 61, 0.28);
+  padding: 22px;
+}
+.team-info-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(940px, 100%);
+  height: min(680px, 100%);
+  overflow: hidden;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 6px;
+  background: var(--pixel-paper);
+  box-shadow: 6px 6px 0 rgba(39, 49, 61, 0.22);
+  color: var(--pixel-ink);
+}
+.team-info-dialog-header,
+.team-info-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 2px solid #d5b786;
+}
+.team-info-dialog-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 950;
+}
+.team-info-dialog-header span {
+  color: #6d5d49;
+  font-size: 12px;
+  font-weight: 850;
+}
+.team-info-dialog-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.team-info-dialog-body label {
+  display: grid;
+  gap: 8px;
+  color: var(--pixel-ink);
+  font-size: 13px;
+  font-weight: 900;
+}
+.team-info-dialog-body input,
+.team-info-dialog-body textarea {
+  width: 100%;
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #fff7e8;
+  color: var(--pixel-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  line-height: 1.5;
+  padding: 10px;
+}
+.team-info-dialog-body input {
+  min-height: 38px;
+}
+.team-info-dialog-protocol {
+  flex: 1;
+  min-height: 0;
+}
+.team-info-dialog-protocol textarea {
+  min-height: 320px;
+  height: 100%;
+  resize: none;
+}
+.team-info-dialog-actions {
+  justify-content: flex-end;
+  border-top: 2px solid #d5b786;
+  border-bottom: 0;
 }
 .team-status-panel {
   display: grid;

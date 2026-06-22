@@ -3777,7 +3777,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         )}
         {activeTeamConfig && teamConfigDialog && (
           <div className="prompt-editor-backdrop">
-            <section className="config-editor-dialog" aria-label="配置团队模版">
+            <section className={teamConfigDialog === 'details' ? 'config-editor-dialog team-details-dialog' : 'config-editor-dialog'} aria-label="配置团队模版">
               <div className="prompt-editor-header">
                 <div>
                   <h3>{teamConfigDialog === 'details' ? '团队说明' : '团队岗位'}</h3>
@@ -3788,7 +3788,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 </button>
               </div>
 
-              <div className="config-editor-body">
+              <div className={teamConfigDialog === 'details' ? 'config-editor-body team-details-dialog-body' : 'config-editor-body'}>
                 {teamConfigDialog === 'details' && (
                   <>
                     <label className="field">
