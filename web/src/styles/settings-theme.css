@@ -1,8 +1,11 @@
 .settings-page[data-decoration-theme] .config-summary-card,
 .settings-page[data-decoration-theme] .channel-summary-card,
 .settings-page[data-decoration-theme] .config-editor-dialog,
+.settings-page[data-decoration-theme] .toolbox-editor-dialog,
 .settings-page[data-decoration-theme] .agent-check-list,
 .settings-page[data-decoration-theme] .agent-toolbox-row,
+.settings-page[data-decoration-theme] .toolbox-tool-group,
+.settings-page[data-decoration-theme] .toolbox-tool-item,
 .settings-page[data-decoration-theme] .skill-purchase-target {
   border-color: var(--company-theme-line);
   border-width: 1px;
@@ -13,7 +16,8 @@
   color: var(--company-theme-ink);
 }
 
-.settings-page[data-decoration-theme] .config-editor-dialog {
+.settings-page[data-decoration-theme] .config-editor-dialog,
+.settings-page[data-decoration-theme] .toolbox-editor-dialog {
   box-shadow: 0 14px 36px rgb(24 24 27 / 16%);
 }
 
@@ -38,24 +42,60 @@
 .settings-page[data-decoration-theme] .config-summary-title,
 .settings-page[data-decoration-theme] .config-summary-main strong,
 .settings-page[data-decoration-theme] .config-summary-main span,
+.settings-page[data-decoration-theme] .prompt-editor-header h3,
 .settings-page[data-decoration-theme] .skill-purchase-target-header label,
 .settings-page[data-decoration-theme] .skill-purchase-target-header strong,
 .settings-page[data-decoration-theme] .delete-confirm-body strong,
 .settings-page[data-decoration-theme] .agent-toolbox-row span,
+.settings-page[data-decoration-theme] .toolbox-tool-group-header strong,
+.settings-page[data-decoration-theme] .toolbox-tool-item strong,
 .settings-page[data-decoration-theme] .channel-card-title h2 {
   color: var(--company-theme-ink);
 }
 
 .settings-page[data-decoration-theme] .config-summary-main em,
 .settings-page[data-decoration-theme] .config-summary-main p,
+.settings-page[data-decoration-theme] .prompt-editor-header span,
 .settings-page[data-decoration-theme] .skill-purchase-path-preview,
 .settings-page[data-decoration-theme] .delete-confirm-body p,
 .settings-page[data-decoration-theme] .agent-toolbox-row em,
+.settings-page[data-decoration-theme] .toolbox-tool-group-header em,
+.settings-page[data-decoration-theme] .toolbox-tool-item em,
+.settings-page[data-decoration-theme] .toolbox-tool-item code,
 .settings-page[data-decoration-theme] .agent-check-empty,
 .settings-page[data-decoration-theme] .channel-config-dialog .channel-card-title p,
 .settings-page[data-decoration-theme] .channel-card p,
 .settings-page[data-decoration-theme] .channel-status {
   color: var(--company-theme-muted);
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-group-header,
+.settings-page[data-decoration-theme] .toolbox-tool-item {
+  border-color: var(--company-theme-line);
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-group-header input,
+.settings-page[data-decoration-theme] .toolbox-tool-item input {
+  accent-color: var(--company-theme-accent);
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-item:hover {
+  background: color-mix(in srgb, var(--company-theme-highlight) 40%, var(--company-theme-panel-soft));
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-item.required {
+  background: color-mix(in srgb, var(--company-theme-panel-warm) 68%, var(--company-theme-panel-soft));
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-item code {
+  border-color: var(--company-theme-line);
+  background: var(--company-theme-panel-soft);
+}
+
+.settings-page[data-decoration-theme] .toolbox-tool-item b {
+  border-color: color-mix(in srgb, var(--company-theme-accent) 46%, var(--company-theme-line));
+  background: color-mix(in srgb, var(--company-theme-accent) 14%, var(--company-theme-panel-soft));
+  color: var(--company-theme-accent-dark);
 }
 
 .settings-page[data-decoration-theme] .model-config-tabs {
