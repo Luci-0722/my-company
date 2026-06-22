@@ -1,6 +1,6 @@
 import officeSpritePathAliases from './officeSpritePathAliases.generated.json';
 
-export const OFFICE_SPRITE_ASSET_VERSION = '20260622-assistant02-user-front-idle';
+export const OFFICE_SPRITE_ASSET_VERSION = '20260622-assistant02-original-idle';
 
 const OFFICE_SPRITE_PATH_ALIASES = officeSpritePathAliases as Record<string, string>;
 
