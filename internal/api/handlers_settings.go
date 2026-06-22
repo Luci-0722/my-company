@@ -21,10 +21,22 @@ import (
 	"nocode_go/internal/resources"
 	"nocode_go/internal/teammanager"
 	"nocode_go/internal/teams"
+	"nocode_go/internal/toolcatalog"
 	"nocode_go/internal/tools"
 )
 
 const companyOfficeTeamID = "company_office"
+
+type toolOptionPayload struct {
+	Name             string `json:"name"`
+	DisplayName      string `json:"displayName"`
+	Description      string `json:"description"`
+	PermissionMode   string `json:"permissionMode"`
+	GroupID          string `json:"groupId"`
+	GroupName        string `json:"groupName"`
+	GroupDescription string `json:"groupDescription"`
+	Required         bool   `json:"required"`
+}
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
@@ -367,19 +379,18 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
-	type toolOption struct {
-		Name           string `json:"name"`
-		Description    string `json:"description"`
-		PermissionMode string `json:"permissionMode"`
+	var items []toolOptionPayload
+	groupsByID := map[string]toolcatalog.ToolGroup{}
+	for _, group := range toolcatalog.Groups() {
+		groupsByID[group.ID] = group
 	}
-	var items []toolOption
 	if s.runtime != nil && s.runtime.Tools != nil {
 		specs := s.runtime.Tools.List()
 		sort.Slice(specs, func(i, j int) bool {
 			return specs[i].Name < specs[j].Name
 		})
 		for _, spec := range specs {
-			items = append(items, toolOption{Name: spec.Name, Description: spec.Description, PermissionMode: string(spec.PermissionMode)})
+			items = append(items, toolOptionFromSpec(spec, groupsByID))
 		}
 	} else {
 		specs := tools.NewStaticRegistry(tools.Builtins()...).List()
@@ -387,10 +398,33 @@ func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 			return specs[i].Name < specs[j].Name
 		})
 		for _, spec := range specs {
-			items = append(items, toolOption{Name: spec.Name, Description: spec.Description, PermissionMode: string(spec.PermissionMode)})
+			items = append(items, toolOptionFromSpec(spec, groupsByID))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tools": items})
+}
+
+func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolGroup) toolOptionPayload {
+	meta := toolcatalog.Meta(spec.Name)
+	group := groupsByID[meta.GroupID]
+	displayName := strings.TrimSpace(meta.DisplayName)
+	if displayName == "" {
+		displayName = spec.Name
+	}
+	description := strings.TrimSpace(meta.Description)
+	if description == "" {
+		description = spec.Description
+	}
+	return toolOptionPayload{
+		Name:             spec.Name,
+		DisplayName:      displayName,
+		Description:      description,
+		PermissionMode:   string(spec.PermissionMode),
+		GroupID:          meta.GroupID,
+		GroupName:        group.Name,
+		GroupDescription: group.Description,
+		Required:         meta.Required,
+	}
 }
 
 func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Request) {

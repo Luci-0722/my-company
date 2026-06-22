@@ -380,7 +380,9 @@ export type PromptSource = {
 };
 
 export type AgentToolboxConfig = {
+  toolGroups?: string[];
   tools: string[];
+  disabledTools?: string[];
   skills: string[];
   mcpServers: string[];
 };
@@ -431,8 +433,13 @@ export type TeamSettings = {
 
 export type ToolOption = {
   name: string;
+  displayName?: string;
   description: string;
   permissionMode: string;
+  groupId?: string;
+  groupName?: string;
+  groupDescription?: string;
+  required?: boolean;
 };
 
 export type ModelOption = {

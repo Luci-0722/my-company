@@ -263,6 +263,24 @@ func TestAgentDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	}
 }
 
+func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/tools", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, want := range []string{`"name":"register_reminder"`, `"displayName":"注册提醒"`, `"groupName":"提醒与任务"`, `"required":true`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("tools response missing %s: %s", want, body)
+		}
+	}
+}
+
 func TestTeamDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	server := newTestServer()
 	response := httptest.NewRecorder()

@@ -24,6 +24,7 @@ import (
 	"nocode_go/internal/resources"
 	"nocode_go/internal/session"
 	"nocode_go/internal/store"
+	"nocode_go/internal/toolcatalog"
 	"nocode_go/internal/tools"
 )
 
@@ -715,7 +716,7 @@ func skillListing(workspacePath string, config domain.AgentConfig) string {
 	lines := make([]string, 0, len(skills))
 	total := 0
 	for _, skill := range skills {
-		if !agentAllowsCapability(config.Toolbox.Skills, skill.Name) {
+		if !agentAllowsNamedCapability(config.Toolbox.Skills, skill.Name) {
 			continue
 		}
 		description := skill.Description
@@ -1273,7 +1274,7 @@ func (r *Runtime) toolSpecs(state *domain.AgentState) []llm.ToolSpec {
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if agentAllowsCapability(state.AgentConfig.Toolbox.Tools, spec.Name) {
+			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) {
 				specs = append(specs, spec)
 			}
 		}
@@ -1281,7 +1282,15 @@ func (r *Runtime) toolSpecs(state *domain.AgentState) []llm.ToolSpec {
 	return llmToolSpecs(specs)
 }
 
-func agentAllowsCapability(enabled []string, name string) bool {
+func agentAllowsCapability(toolbox domain.AgentToolboxConfig, name string) bool {
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	set := normalizeToolSet(expandAgentToolbox(toolbox))
+	return set["*"] || set[name]
+}
+
+func agentAllowsNamedCapability(enabled []string, name string) bool {
 	if strings.TrimSpace(name) == "" {
 		return false
 	}
@@ -1296,7 +1305,7 @@ func (r *Runtime) agentAllowsTool(state *domain.AgentState, name string) bool {
 	if snapshot := r.snapshot(state); snapshot != nil {
 		return snapshot.EnabledTools["*"] || snapshot.EnabledTools[name]
 	}
-	return agentAllowsCapability(state.AgentConfig.Toolbox.Tools, name)
+	return agentAllowsCapability(state.AgentConfig.Toolbox, name)
 }
 
 func normalizeToolSet(names []string) map[string]bool {
@@ -1332,7 +1341,7 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 		}
 		settings = loaded
 	}
-	enabledTools := normalizeToolSet(state.AgentConfig.Toolbox.Tools)
+	enabledTools := normalizeToolSet(expandAgentToolbox(state.AgentConfig.Toolbox))
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
@@ -1349,6 +1358,14 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 		TokenLedger:  tokenLedger{ContextWindow: state.ContextWindow},
 	})
 	return nil
+}
+
+func expandAgentToolbox(toolbox domain.AgentToolboxConfig) []string {
+	return toolcatalog.ExpandTools(toolcatalog.Toolbox{
+		ToolGroups:    toolbox.ToolGroups,
+		Tools:         toolbox.Tools,
+		DisabledTools: toolbox.DisabledTools,
+	})
 }
 
 func (r *Runtime) snapshot(state *domain.AgentState) *runSnapshot {

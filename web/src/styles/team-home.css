@@ -1199,6 +1199,10 @@
   border-color: var(--office-ui-accent, #5c8a4c);
   background: color-mix(in srgb, var(--office-ui-accent, #5c8a4c) 18%, var(--office-ui-panel-soft, #dff0c6));
 }
+.employee-capability-option.required {
+  cursor: default;
+  opacity: 0.86;
+}
 .employee-capability-check {
   display: grid;
   place-items: center;
@@ -1236,6 +1240,41 @@
 .employee-capability-meta {
   min-width: 58px;
   text-align: right;
+}
+.employee-capability-group {
+  display: grid;
+  gap: 8px;
+  border: 2px solid var(--office-ui-line, #caa96f);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  padding: 8px;
+}
+.employee-capability-group-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+}
+.employee-capability-group-header span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.employee-capability-group-header strong {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 13px;
+  font-weight: 950;
+}
+.employee-capability-group-header em {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 850;
+  line-height: 1.45;
+}
+.employee-capability-group-options {
+  display: grid;
+  gap: 6px;
 }
 .employee-capability-dialog-actions {
   display: flex;

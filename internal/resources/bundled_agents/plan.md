@@ -2,21 +2,17 @@
 id: 002
 name: 设计师
 description: 设计岗位，用于梳理任务方案、拆解步骤、识别风险和规划执行顺序。
-tools:
+toolGroups:
+  - team
+  - reminder_task
+  - memory
+  - workspace_read
+  - command
+  - web
+  - skill
+disabledTools:
   - recruit_employee
-  - list_positions
-  - list_employees
-  - send_message
-  - read_message
-  - recall
-  - read
-  - glob
-  - grep
-  - bash
-  - web_search
-  - web_fetch
-  - invoke_skill
-  - todo_read
+  - todo_write
 skills:
   - agent-browser
   - find-skills

@@ -2,24 +2,15 @@
 id: 003
 name: 测试工程师
 description: 测试岗位，用于检查任务结果是否满足要求、编写和运行测试、寻找回归风险和遗漏，并向负责人报告问题。
-tools:
-  - recruit_employee
-  - list_positions
-  - list_employees
-  - send_message
-  - read_message
-  - recall
-  - read
-  - write
-  - edit
-  - glob
-  - grep
-  - bash
-  - web_search
-  - web_fetch
-  - invoke_skill
-  - todo_read
-  - todo_write
+toolGroups:
+  - team
+  - reminder_task
+  - memory
+  - workspace_read
+  - workspace_write
+  - command
+  - web
+  - skill
 skills:
   - agent-browser
   - find-skills

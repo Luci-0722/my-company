@@ -2,24 +2,15 @@
 id: 004
 name: 研发工程师
 description: 研发工程师岗位，负责核心功能实现、模块开发、跨文件协调和中等规模编码任务。
-tools:
-  - recruit_employee
-  - list_positions
-  - list_employees
-  - send_message
-  - read_message
-  - recall
-  - read
-  - write
-  - edit
-  - glob
-  - grep
-  - bash
-  - web_search
-  - web_fetch
-  - invoke_skill
-  - todo_read
-  - todo_write
+toolGroups:
+  - team
+  - reminder_task
+  - memory
+  - workspace_read
+  - workspace_write
+  - command
+  - web
+  - skill
 skills:
   - agent-browser
   - find-skills

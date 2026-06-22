@@ -1,0 +1,158 @@
+package toolcatalog
+
+import "strings"
+
+// ToolGroup 描述一组面向用户展示的工具能力。
+type ToolGroup struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// ToolMeta 描述一个内置工具的产品化元数据。
+type ToolMeta struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	GroupID     string `json:"groupId"`
+	Required    bool   `json:"required"`
+}
+
+// Toolbox 是工具目录展开时需要的最小工具箱结构。
+type Toolbox struct {
+	ToolGroups    []string
+	Tools         []string
+	DisabledTools []string
+}
+
+var groups = []ToolGroup{
+	{ID: "team", Name: "团队协作", Description: "团队成员之间传话、读取消息、查看岗位和员工。"},
+	{ID: "reminder_task", Name: "提醒与任务", Description: "注册定时提醒，维护待办清单和执行步骤。"},
+	{ID: "memory", Name: "记忆检索", Description: "读取长期记忆，找回历史偏好和项目背景。"},
+	{ID: "workspace_read", Name: "代码阅读", Description: "读取文件、查找文件和搜索代码内容。"},
+	{ID: "workspace_write", Name: "代码修改", Description: "创建文件、编辑文件和写入工作区内容。"},
+	{ID: "command", Name: "命令执行", Description: "运行构建、测试、脚本和其他命令行任务。"},
+	{ID: "web", Name: "网页检索", Description: "搜索网页和读取网页内容。"},
+	{ID: "skill", Name: "技能调用", Description: "调用已安装技能处理专项任务。"},
+	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
+}
+
+var toolMetas = []ToolMeta{
+	{Name: "send_message", DisplayName: "发送消息", Description: "向团队成员或公司员工发送消息，用于分派任务、同步结果和传话。", GroupID: "team", Required: true},
+	{Name: "read_message", DisplayName: "读取消息", Description: "读取其他成员发来的完整消息，避免只看到摘要或通知。", GroupID: "team", Required: true},
+	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team", Required: true},
+	{Name: "list_employees", DisplayName: "查看员工", Description: "查看员工、负责人和工号，用于确认消息目标和团队状态。", GroupID: "team", Required: true},
+	{Name: "recruit_employee", DisplayName: "招聘员工", Description: "在团队允许的岗位范围内招聘新员工加入当前会话。", GroupID: "team"},
+	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建一次定时提醒，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task", Required: true},
+	{Name: "todo_read", DisplayName: "读取待办", Description: "查看当前任务清单和执行进度。", GroupID: "reminder_task"},
+	{Name: "todo_write", DisplayName: "更新待办", Description: "创建、更新或完成待办项，维护任务执行状态。", GroupID: "reminder_task"},
+	{Name: "recall", DisplayName: "检索记忆", Description: "检索长期记忆中的用户偏好、项目背景和历史结论。", GroupID: "memory"},
+	{Name: "read", DisplayName: "读取文件", Description: "读取工作区文件内容，适合查看代码、配置和文档。", GroupID: "workspace_read"},
+	{Name: "glob", DisplayName: "查找文件", Description: "按文件名或路径模式查找工作区文件。", GroupID: "workspace_read"},
+	{Name: "grep", DisplayName: "搜索内容", Description: "在工作区内搜索代码或文本内容，定位相关实现。", GroupID: "workspace_read"},
+	{Name: "write", DisplayName: "写入文件", Description: "创建或整体写入文件内容，会修改工作区。", GroupID: "workspace_write"},
+	{Name: "edit", DisplayName: "编辑文件", Description: "对已有文件做精确替换或局部修改，会修改工作区。", GroupID: "workspace_write"},
+	{Name: "bash", DisplayName: "执行命令", Description: "运行 shell 命令，用于构建、测试、脚本和系统检查。", GroupID: "command"},
+	{Name: "web_search", DisplayName: "网页搜索", Description: "搜索互联网信息，用于查找资料、文档和最新信息。", GroupID: "web"},
+	{Name: "web_fetch", DisplayName: "读取网页", Description: "读取指定网页内容，用于分析外部资料和文档。", GroupID: "web"},
+	{Name: "invoke_skill", DisplayName: "调用技能", Description: "调用本地已安装技能完成特定领域任务。", GroupID: "skill"},
+}
+
+// Groups 返回所有内置工具组。
+func Groups() []ToolGroup {
+	out := make([]ToolGroup, len(groups))
+	copy(out, groups)
+	return out
+}
+
+// Tools 返回所有已知内置工具元数据。
+func Tools() []ToolMeta {
+	out := make([]ToolMeta, len(toolMetas))
+	copy(out, toolMetas)
+	return out
+}
+
+// Meta 返回指定工具的元数据；未知工具会返回兜底元数据。
+func Meta(name string) ToolMeta {
+	name = strings.TrimSpace(name)
+	for _, meta := range toolMetas {
+		if meta.Name == name {
+			return meta
+		}
+	}
+	return ToolMeta{Name: name, DisplayName: name, Description: name, GroupID: "other"}
+}
+
+// RequiredTools 返回所有团队岗位必须启用的工具名。
+func RequiredTools() []string {
+	var out []string
+	for _, meta := range toolMetas {
+		if meta.Required {
+			out = append(out, meta.Name)
+		}
+	}
+	return out
+}
+
+// ExpandTools 把工具组、单工具和禁用项展开为运行时工具名。必开工具不能被禁用。
+func ExpandTools(toolbox Toolbox) []string {
+	enabled := map[string]bool{}
+	hasWildcard := false
+	for _, groupID := range toolbox.ToolGroups {
+		groupID = strings.TrimSpace(groupID)
+		if groupID == "" {
+			continue
+		}
+		for _, meta := range toolMetas {
+			if meta.GroupID == groupID {
+				enabled[meta.Name] = true
+			}
+		}
+	}
+	for _, tool := range toolbox.Tools {
+		tool = strings.TrimSpace(tool)
+		if tool == "" {
+			continue
+		}
+		if tool == "*" {
+			hasWildcard = true
+			continue
+		}
+		enabled[tool] = true
+	}
+	if hasWildcard {
+		if len(toolbox.DisabledTools) == 0 {
+			return []string{"*"}
+		}
+		for _, meta := range toolMetas {
+			enabled[meta.Name] = true
+		}
+	}
+	required := map[string]bool{}
+	for _, tool := range RequiredTools() {
+		enabled[tool] = true
+		required[tool] = true
+	}
+	for _, tool := range toolbox.DisabledTools {
+		tool = strings.TrimSpace(tool)
+		if tool == "" || required[tool] {
+			continue
+		}
+		delete(enabled, tool)
+	}
+	var out []string
+	for _, meta := range toolMetas {
+		if enabled[meta.Name] {
+			out = append(out, meta.Name)
+			delete(enabled, meta.Name)
+		}
+	}
+	for _, tool := range toolbox.Tools {
+		tool = strings.TrimSpace(tool)
+		if enabled[tool] {
+			out = append(out, tool)
+			delete(enabled, tool)
+		}
+	}
+	return out
+}

@@ -327,7 +327,7 @@ export function EmployeeManagementPanel({
     mcp: Math.max(mcpServers.length, effectiveToolbox.mcpServers.length),
   };
   const capabilityCounts = {
-    tools: capabilityCount(effectiveToolbox.tools, capabilityTotals.tools),
+    tools: toolOptions.length > 0 ? toolOptions.filter((tool) => toolboxToolSelected(effectiveToolbox, tool)).length : capabilityCount(effectiveToolbox.tools, capabilityTotals.tools),
     skills: capabilityCount(effectiveToolbox.skills, capabilityTotals.skills),
     mcp: capabilityCount(effectiveToolbox.mcpServers, capabilityTotals.mcp),
   };
@@ -556,12 +556,56 @@ export function EmployeeManagementPanel({
   function toggleToolboxItem(kind: CapabilityTab, name: string) {
     const trimmed = name.trim();
     if (!trimmed) return;
+    const tool = kind === 'tools' ? toolOptions.find((item) => item.name === trimmed) : undefined;
+    if (tool?.required) return;
     setToolboxUseDefault(false);
     setToolboxDraft((current) => {
       const next = cloneToolbox(current);
       const key = capabilityToolboxKey(kind);
-      const list = next[key].includes('*') ? capabilityCandidateNames(kind) : next[key];
-      next[key] = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+      if (kind === 'tools') {
+        const disabled = new Set(next.disabledTools || []);
+        const list = next.tools.includes('*') ? capabilityCandidateNames(kind) : next.tools;
+        if (toolboxToolSelected(next, tool)) {
+          next.tools = list.filter((item) => item !== trimmed);
+          disabled.add(trimmed);
+        } else {
+          disabled.delete(trimmed);
+          next.tools = list.includes(trimmed) ? list : [...list, trimmed];
+        }
+        next.disabledTools = [...disabled];
+        return next;
+      }
+      if (kind === 'skills') {
+        const list = next.skills.includes('*') ? capabilityCandidateNames(kind) : next.skills;
+        next.skills = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+        return next;
+      }
+      const list = next.mcpServers.includes('*') ? capabilityCandidateNames(kind) : next.mcpServers;
+      next.mcpServers = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+      return next;
+    });
+  }
+
+  function toggleToolboxGroup(groupId: string, enabled: boolean) {
+    setToolboxUseDefault(false);
+    setToolboxDraft((current) => {
+      const next = cloneToolbox(current);
+      const groups = new Set(next.toolGroups || []);
+      const disabled = new Set(next.disabledTools || []);
+      const groupTools = toolOptions.filter((tool) => tool.groupId === groupId);
+      if (enabled) {
+        groups.add(groupId);
+        groupTools.forEach((tool) => disabled.delete(tool.name));
+      } else {
+        groups.delete(groupId);
+        groupTools.forEach((tool) => {
+          if (!tool.required) {
+            disabled.add(tool.name);
+          }
+        });
+      }
+      next.toolGroups = [...groups];
+      next.disabledTools = [...disabled];
       return next;
     });
   }
@@ -1116,23 +1160,58 @@ export function EmployeeManagementPanel({
 
   function renderCapabilityOption(kind: CapabilityTab, name: string, label: string, description: string, meta?: string) {
     const key = capabilityToolboxKey(kind);
-    const selected = toolboxDraft[key].includes('*') || toolboxDraft[key].includes(name);
+    const tool = kind === 'tools' ? toolOptions.find((item) => item.name === name) : undefined;
+    const values = key === 'skills' ? toolboxDraft.skills : key === 'mcpServers' ? toolboxDraft.mcpServers : toolboxDraft.tools;
+    const selected = kind === 'tools' ? toolboxToolSelected(toolboxDraft, tool) : values.includes('*') || values.includes(name);
+    const required = kind === 'tools' && !!tool?.required;
     return (
       <button
         key={name}
         type="button"
-        className={selected ? 'employee-capability-option active' : 'employee-capability-option'}
+        className={(selected ? 'employee-capability-option active' : 'employee-capability-option') + (required ? ' required' : '')}
         onClick={() => toggleToolboxItem(kind, name)}
         aria-pressed={selected}
+        disabled={required}
       >
         <span className="employee-capability-check" aria-hidden="true">{selected ? '✓' : ''}</span>
         <span className="employee-capability-option-copy">
           <strong>{label || name}</strong>
           <em>{description || name}</em>
         </span>
-        {meta && <span className="employee-capability-meta">{meta}</span>}
+        {required ? <span className="employee-capability-meta">必开</span> : meta && <span className="employee-capability-meta">{meta}</span>}
       </button>
     );
+  }
+
+  function renderToolGroups() {
+    const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
+    const index = new Map<string, number>();
+    toolOptions.forEach((tool) => {
+      const id = tool.groupId || 'other';
+      if (!index.has(id)) {
+        index.set(id, groups.length);
+        groups.push({ id, name: tool.groupName || '其他工具', description: tool.groupDescription || '', tools: [] });
+      }
+      groups[index.get(id)!].tools.push(tool);
+    });
+    return groups.map((group) => {
+      const optionalTools = group.tools.filter((tool) => !tool.required);
+      const groupChecked = optionalTools.length > 0 && optionalTools.every((tool) => toolboxToolSelected(toolboxDraft, tool));
+      return (
+        <section className="employee-capability-group" key={group.id}>
+          <label className="employee-capability-group-header">
+            <input type="checkbox" checked={groupChecked} onChange={(event) => toggleToolboxGroup(group.id, event.target.checked)} disabled={optionalTools.length === 0} />
+            <span>
+              <strong>{group.name}</strong>
+              <em>{group.description}</em>
+            </span>
+          </label>
+          <div className="employee-capability-group-options">
+            {group.tools.map((tool) => renderCapabilityOption('tools', tool.name, tool.displayName || tool.name, tool.description, tool.permissionMode))}
+          </div>
+        </section>
+      );
+    });
   }
 
   function renderCapabilityDialog() {
@@ -1143,7 +1222,7 @@ export function EmployeeManagementPanel({
       mcp: { title: '配置 MCP', ariaLabel: 'MCP 选项', emptyText: '还没有可配置 MCP 服务。' },
     };
     const visibleTools = toolOptions.length > 0
-      ? toolOptions.map((tool) => renderCapabilityOption('tools', tool.name, tool.name, tool.description, tool.permissionMode))
+      ? renderToolGroups()
       : toolboxDraft.tools.map((tool) => renderCapabilityOption('tools', tool, tool, '当前员工已启用的工具'));
     const visibleSkills = skillOptions.length > 0
       ? skillOptions.map((skill) => renderCapabilityOption('skills', skill.name, skill.label || skill.name, skill.description, skill.sourceLabel))
@@ -1838,7 +1917,7 @@ function selectedEmployeeCurrentAppearance(employee: Employee, index: number) {
 }
 
 function emptyToolbox(): AgentToolboxConfig {
-  return { tools: [], skills: [], mcpServers: [] };
+  return { toolGroups: [], tools: [], disabledTools: [], skills: [], mcpServers: [] };
 }
 
 function cloneToolbox(toolbox?: AgentToolboxConfig | null): AgentToolboxConfig {
@@ -1847,7 +1926,9 @@ function cloneToolbox(toolbox?: AgentToolboxConfig | null): AgentToolboxConfig {
 
 function normalizeToolbox(toolbox: AgentToolboxConfig): AgentToolboxConfig {
   return {
+    toolGroups: uniqueStrings(toolbox.toolGroups || []),
     tools: uniqueStrings(toolbox.tools || []),
+    disabledTools: uniqueStrings(toolbox.disabledTools || []),
     skills: uniqueStrings(toolbox.skills || []),
     mcpServers: uniqueStrings(toolbox.mcpServers || []),
   };
@@ -1865,6 +1946,14 @@ function capabilityToolboxKey(kind: CapabilityTab): keyof AgentToolboxConfig {
 
 function capabilityCount(values: string[], total: number) {
   return values.includes('*') ? total : values.filter(Boolean).length;
+}
+
+function toolboxToolSelected(toolbox: AgentToolboxConfig, tool?: ToolOption) {
+  if (!tool) return false;
+  if (tool.required) return true;
+  if ((toolbox.disabledTools || []).includes(tool.name)) return false;
+  if ((toolbox.tools || []).includes('*') || (toolbox.tools || []).includes(tool.name)) return true;
+  return Boolean(tool.groupId && (toolbox.toolGroups || []).includes(tool.groupId));
 }
 
 function uniqueStrings(values: string[]) {

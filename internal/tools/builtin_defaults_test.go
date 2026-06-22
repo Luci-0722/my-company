@@ -3,17 +3,17 @@ package tools
 import (
 	"testing"
 
-	"nocode_go/internal/resources"
+	"nocode_go/internal/toolcatalog"
 )
 
-func TestManagedBuiltInTeamToolsAreRegisteredBuiltins(t *testing.T) {
+func TestRequiredTeamToolsAreRegisteredBuiltins(t *testing.T) {
 	registered := map[string]bool{}
 	for _, tool := range Builtins() {
 		registered[tool.Spec().Name] = true
 	}
-	for _, name := range resources.ManagedBuiltInTeamTools() {
+	for _, name := range toolcatalog.RequiredTools() {
 		if !registered[name] {
-			t.Fatalf("managed built-in team tool %q is not registered in tools.Builtins()", name)
+			t.Fatalf("required team tool %q is not registered in tools.Builtins()", name)
 		}
 	}
 }

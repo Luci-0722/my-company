@@ -2,24 +2,15 @@
 id: 006
 name: 研究员
 description: 研究员岗位，负责技术调研、架构方案设计、跨模块影响分析和原型验证。
-tools:
-  - recruit_employee
-  - list_positions
-  - list_employees
-  - send_message
-  - read_message
-  - recall
-  - read
-  - write
-  - edit
-  - glob
-  - grep
-  - bash
-  - web_search
-  - web_fetch
-  - invoke_skill
-  - todo_read
-  - todo_write
+toolGroups:
+  - team
+  - reminder_task
+  - memory
+  - workspace_read
+  - workspace_write
+  - command
+  - web
+  - skill
 skills:
   - agent-browser
   - find-skills

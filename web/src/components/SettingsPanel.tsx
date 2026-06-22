@@ -1303,7 +1303,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       systemPrompt: '',
       promptSources: [{ path: 'AGENTS.md', enabled: true }],
       toolbox: {
+        toolGroups: [],
         tools: ['*'],
+        disabledTools: [],
         skills: ['*'],
         mcpServers: ['*'],
       },
@@ -1334,7 +1336,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     });
   }
 
-  function updateActiveAgentToolbox(key: keyof AgentConfig['toolbox'], value: string, enabled: boolean) {
+  function updateActiveAgentToolbox(key: 'skills' | 'mcpServers', value: string, enabled: boolean) {
     const active = activeAgent();
     if (!active) {
       return;
@@ -1344,6 +1346,49 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     const current = configured.includes('*') ? all : configured;
     const next = enabled ? [...new Set([...current, value])] : current.filter((item) => item !== value);
     updateActiveAgent({ toolbox: { ...active.toolbox, [key]: next } });
+  }
+
+  function updateActiveAgentTool(name: string, enabled: boolean) {
+    const active = activeAgent();
+    if (!active) {
+      return;
+    }
+    const toolbox = active.toolbox;
+    const disabled = new Set(toolbox.disabledTools || []);
+    const tools = new Set(toolbox.tools || []);
+    if (enabled) {
+      disabled.delete(name);
+      if (!toolSelected(toolbox, toolOptions.find((tool) => tool.name === name))) {
+        tools.add(name);
+      }
+    } else {
+      tools.delete(name);
+      disabled.add(name);
+    }
+    updateActiveAgent({ toolbox: { ...toolbox, tools: [...tools], disabledTools: [...disabled] } });
+  }
+
+  function updateActiveAgentToolGroup(groupId: string, enabled: boolean) {
+    const active = activeAgent();
+    if (!active) {
+      return;
+    }
+    const toolbox = active.toolbox;
+    const groups = new Set(toolbox.toolGroups || []);
+    const disabled = new Set(toolbox.disabledTools || []);
+    const groupTools = toolOptions.filter((tool) => tool.groupId === groupId);
+    if (enabled) {
+      groups.add(groupId);
+      groupTools.forEach((tool) => disabled.delete(tool.name));
+    } else {
+      groups.delete(groupId);
+      groupTools.forEach((tool) => {
+        if (!tool.required) {
+          disabled.add(tool.name);
+        }
+      });
+    }
+    updateActiveAgent({ toolbox: { ...toolbox, toolGroups: [...groups], disabledTools: [...disabled] } });
   }
 
   async function submitAgents(event: FormEvent) {
@@ -1875,7 +1920,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return [...options];
   })();
   const toolboxRows: Array<{ key: AgentToolboxTab; label: string; total: number; selected: number }> = activeAgentConfig ? [
-    { key: 'tools', label: 'Tools', total: toolOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.tools, toolOptions.length) },
+    { key: 'tools', label: 'Tools', total: toolOptions.length, selected: toolOptions.filter((tool) => toolSelected(activeAgentConfig.toolbox, tool)).length },
     { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
     { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length) },
   ] : [];
@@ -1904,10 +1949,42 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return enabled.includes('*') || enabled.includes(name);
   }
 
-  function capabilityNames(key: keyof AgentConfig['toolbox']) {
-    if (key === 'tools') return toolOptions.map((item) => item.name);
+  function capabilityNames(key: 'skills' | 'mcpServers') {
     if (key === 'skills') return skillOptions.map((item) => item.name);
     return mcpServers.map((item) => item.name);
+  }
+
+  function toolSelected(toolbox: AgentConfig['toolbox'], tool?: ToolOption) {
+    if (!tool) {
+      return false;
+    }
+    if (tool.required) {
+      return true;
+    }
+    const disabled = toolbox.disabledTools || [];
+    if (disabled.includes(tool.name)) {
+      return false;
+    }
+    const tools = toolbox.tools || [];
+    if (tools.includes('*') || tools.includes(tool.name)) {
+      return true;
+    }
+    const groups = toolbox.toolGroups || [];
+    return Boolean(tool.groupId && groups.includes(tool.groupId));
+  }
+
+  function groupedToolOptions() {
+    const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
+    const index = new Map<string, number>();
+    toolOptions.forEach((tool) => {
+      const id = tool.groupId || 'other';
+      if (!index.has(id)) {
+        index.set(id, groups.length);
+        groups.push({ id, name: tool.groupName || '其他工具', description: tool.groupDescription || '', tools: [] });
+      }
+      groups[index.get(id)!].tools.push(tool);
+    });
+    return groups;
   }
 
   function enabledCapabilityCount(values: string[] | undefined, total: number) {
@@ -3972,10 +4049,38 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   关闭
                 </button>
               </div>
-              <div className="agent-check-list agent-check-list-wide toolbox-dialog-list">
-                {agentToolboxDialog === 'tools' && toolOptions.map((tool) => (
-                  <label key={tool.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.tools, tool.name)} onChange={(event) => updateActiveAgentToolbox('tools', tool.name, event.target.checked)} />{tool.name}</label>
-                ))}
+              <div className={agentToolboxDialog === 'tools' ? 'toolbox-dialog-list toolbox-tool-groups' : 'agent-check-list agent-check-list-wide toolbox-dialog-list'}>
+                {agentToolboxDialog === 'tools' && groupedToolOptions().map((group) => {
+                  const groupTools = group.tools.filter((tool) => !tool.required);
+                  const groupChecked = groupTools.length > 0 && groupTools.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
+                  return (
+                    <section className="toolbox-tool-group" key={group.id}>
+                      <label className="toolbox-tool-group-header">
+                        <input type="checkbox" checked={groupChecked} onChange={(event) => updateActiveAgentToolGroup(group.id, event.target.checked)} disabled={groupTools.length === 0} />
+                        <span>
+                          <strong>{group.name}</strong>
+                          <em>{group.description}</em>
+                        </span>
+                      </label>
+                      <div className="toolbox-tool-list">
+                        {group.tools.map((tool) => {
+                          const selected = toolSelected(activeAgentConfig.toolbox, tool);
+                          return (
+                            <label className={tool.required ? 'toolbox-tool-item required' : 'toolbox-tool-item'} key={tool.name}>
+                              <input type="checkbox" checked={selected} disabled={tool.required} onChange={(event) => updateActiveAgentTool(tool.name, event.target.checked)} />
+                              <span>
+                                <strong>{tool.displayName || tool.name}</strong>
+                                <em>{tool.description || tool.name}</em>
+                                <code>{tool.name}</code>
+                              </span>
+                              {tool.required && <b>必开</b>}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
                 {agentToolboxDialog === 'skills' && skillOptions.map((skill) => (
                   <label key={skill.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.skills, skill.name)} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
                 ))}

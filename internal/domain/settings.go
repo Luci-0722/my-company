@@ -277,9 +277,11 @@ type PromptSource struct {
 
 // AgentToolboxConfig 保存 Agent 自己启用的工具箱能力。
 type AgentToolboxConfig struct {
-	Tools      []string `json:"tools" yaml:"tools"`
-	Skills     []string `json:"skills" yaml:"skills"`
-	MCPServers []string `json:"mcpServers" yaml:"mcpServers"`
+	ToolGroups    []string `json:"toolGroups" yaml:"toolGroups"`
+	Tools         []string `json:"tools" yaml:"tools"`
+	DisabledTools []string `json:"disabledTools" yaml:"disabledTools"`
+	Skills        []string `json:"skills" yaml:"skills"`
+	MCPServers    []string `json:"mcpServers" yaml:"mcpServers"`
 }
 
 // TeamSettings 保存全局团队配置；默认团队是用户偏好，内置团队由项目版本维护。

@@ -9,20 +9,13 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/toolcatalog"
 )
 
 // embeddedBundledAgents 确保发布版二进制不依赖外部 bundled_agents 目录。
 //
 //go:embed bundled_agents/*.md
 var embeddedBundledAgents embed.FS
-
-// managedBuiltInTeamTools 是所有内置团队岗位都应默认具备的通用内置工具。
-//
-// 新增无需特殊岗位边界的内置工具时，只需要加入这里；不要逐个修改每个内置岗位
-// markdown 的 tools 列表。写文件、改文件等会破坏只读岗位边界的工具不能放入这里。
-var managedBuiltInTeamTools = []string{
-	"register_reminder",
-}
 
 // AgentDefinition 是运行时可使用的完整 agent 定义。
 type AgentDefinition struct {
@@ -36,6 +29,10 @@ type AgentDefinition struct {
 	WhenNotToUse string `json:"whenNotToUse,omitempty"`
 	// Tools 是该 agent 默认启用的工具名。
 	Tools []string `json:"tools,omitempty"`
+	// ToolGroups 是该 agent 默认启用的工具组。
+	ToolGroups []string `json:"toolGroups,omitempty"`
+	// DisabledTools 是从工具组中排除的工具；必开工具不会被排除。
+	DisabledTools []string `json:"disabledTools,omitempty"`
 	// Skills 是该 agent 默认启用的技能名。
 	Skills []string `json:"skills,omitempty"`
 	// MCPServers 是该 agent 默认启用的 MCP 服务名。
@@ -95,15 +92,7 @@ func BuiltInAgentConfigs() []domain.AgentConfig {
 	return configs
 }
 
-// ManagedBuiltInTeamTools 返回随版本托管的通用内置团队工具名。
-func ManagedBuiltInTeamTools() []string {
-	return cloneStringList(managedBuiltInTeamTools)
-}
-
 func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
-	if definition.Source == "builtin" {
-		definition.Tools = appendMissingStrings(definition.Tools, managedBuiltInTeamTools...)
-	}
 	return domain.AgentConfig{
 		ID:           definition.ID,
 		Name:         definition.Name,
@@ -116,28 +105,21 @@ func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
 			{Path: "AGENTS.md", Enabled: true},
 		},
 		Toolbox: domain.AgentToolboxConfig{
-			Tools:      cloneStringList(definition.Tools),
-			Skills:     cloneStringList(definition.Skills),
-			MCPServers: cloneStringList(definition.MCPServers),
+			ToolGroups:    cloneStringList(definition.ToolGroups),
+			Tools:         expandDefinitionTools(definition),
+			DisabledTools: cloneStringList(definition.DisabledTools),
+			Skills:        cloneStringList(definition.Skills),
+			MCPServers:    cloneStringList(definition.MCPServers),
 		},
 	}
 }
 
-func appendMissingStrings(values []string, additions ...string) []string {
-	out := cloneStringList(values)
-	seen := make(map[string]bool, len(out)+len(additions))
-	for _, value := range out {
-		seen[value] = true
-	}
-	for _, value := range additions {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
-			continue
-		}
-		out = append(out, value)
-		seen[value] = true
-	}
-	return out
+func expandDefinitionTools(definition AgentDefinition) []string {
+	return toolcatalog.ExpandTools(toolcatalog.Toolbox{
+		ToolGroups:    definition.ToolGroups,
+		Tools:         definition.Tools,
+		DisabledTools: definition.DisabledTools,
+	})
 }
 
 func cloneStringList(values []string) []string {
@@ -216,16 +198,20 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 			continue
 		}
 		tools := fm.getList("tools")
+		toolGroups := fm.getList("toolGroups", "tool_groups", "tool-groups")
+		disabledTools := fm.getList("disabledTools", "disabled_tools", "disabled-tools")
 		agents = append(agents, AgentDefinition{
-			ID:           id,
-			Name:         name,
-			Description:  description,
-			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			Tools:        tools,
-			Skills:       fm.getList("skills"),
-			MCPServers:   fm.getList("mcp"),
-			Prompt:       body,
-			Source:       source,
+			ID:            id,
+			Name:          name,
+			Description:   description,
+			WhenNotToUse:  fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:         tools,
+			ToolGroups:    toolGroups,
+			DisabledTools: disabledTools,
+			Skills:        fm.getList("skills"),
+			MCPServers:    fm.getList("mcp"),
+			Prompt:        body,
+			Source:        source,
 		})
 	}
 	return agents, nil
@@ -264,16 +250,20 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 			continue
 		}
 		tools := fm.getList("tools")
+		toolGroups := fm.getList("toolGroups", "tool_groups", "tool-groups")
+		disabledTools := fm.getList("disabledTools", "disabled_tools", "disabled-tools")
 		agents = append(agents, AgentDefinition{
-			ID:           id,
-			Name:         name,
-			Description:  description,
-			WhenNotToUse: fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			Tools:        tools,
-			Skills:       fm.getList("skills"),
-			MCPServers:   fm.getList("mcp"),
-			Prompt:       body,
-			Source:       source,
+			ID:            id,
+			Name:          name,
+			Description:   description,
+			WhenNotToUse:  fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:         tools,
+			ToolGroups:    toolGroups,
+			DisabledTools: disabledTools,
+			Skills:        fm.getList("skills"),
+			MCPServers:    fm.getList("mcp"),
+			Prompt:        body,
+			Source:        source,
 		})
 	}
 	return agents, nil

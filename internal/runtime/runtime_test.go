@@ -400,6 +400,18 @@ func TestContextManagerPreparesOncePerRun(t *testing.T) {
 	}
 }
 
+func TestAgentAllowsRequiredTeamToolsDespiteDisabledTools(t *testing.T) {
+	toolbox := domain.AgentToolboxConfig{
+		DisabledTools: []string{"send_message", "register_reminder"},
+	}
+	if !agentAllowsCapability(toolbox, "send_message") || !agentAllowsCapability(toolbox, "register_reminder") {
+		t.Fatalf("required team tools should always be allowed")
+	}
+	if agentAllowsCapability(toolbox, "write") {
+		t.Fatalf("non-required tool should not be allowed without tool group or explicit tool")
+	}
+}
+
 func TestContextManagerFinishesOncePerRun(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

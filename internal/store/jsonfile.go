@@ -16,6 +16,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
+	"nocode_go/internal/toolcatalog"
 
 	"gopkg.in/yaml.v3"
 )
@@ -1012,7 +1013,7 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	seen := map[string]bool{}
 	for _, item := range items {
 		if fallback, ok := defaultsByID[item.ID]; ok {
-			item = mergeManagedBuiltInAgentTools(item, fallback)
+			item = mergeBuiltInAgentToolDefaults(item, fallback)
 		}
 		out = append(out, item)
 		seen[item.ID] = true
@@ -1026,30 +1027,71 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	return out
 }
 
-func mergeManagedBuiltInAgentTools(item domain.AgentConfig, fallback domain.AgentConfig) domain.AgentConfig {
+func mergeBuiltInAgentToolDefaults(item domain.AgentConfig, fallback domain.AgentConfig) domain.AgentConfig {
 	if !item.BuiltIn {
 		return item
 	}
-	managedTools := resources.ManagedBuiltInTeamTools()
-	if len(managedTools) == 0 {
-		return item
-	}
-	fallbackTools := make(map[string]bool, len(fallback.Toolbox.Tools))
-	for _, tool := range fallback.Toolbox.Tools {
-		fallbackTools[tool] = true
-	}
-	seen := make(map[string]bool, len(item.Toolbox.Tools)+len(managedTools))
+	item.Toolbox.ToolGroups = appendMissingStrings(item.Toolbox.ToolGroups, fallback.Toolbox.ToolGroups...)
+	item.Toolbox.DisabledTools = removeRequiredToolDisables(item.Toolbox.DisabledTools)
+	requiredTools := requiredFallbackTools(fallback.Toolbox.Tools)
+	seen := make(map[string]bool, len(item.Toolbox.Tools)+len(requiredTools))
 	for _, tool := range item.Toolbox.Tools {
 		seen[tool] = true
 	}
-	for _, tool := range managedTools {
-		if !fallbackTools[tool] || seen[tool] {
+	for _, tool := range requiredTools {
+		if seen[tool] {
 			continue
 		}
 		item.Toolbox.Tools = append(item.Toolbox.Tools, tool)
 		seen[tool] = true
 	}
 	return item
+}
+
+func appendMissingStrings(values []string, additions ...string) []string {
+	out := append([]string(nil), values...)
+	seen := make(map[string]bool, len(out)+len(additions))
+	for _, value := range out {
+		seen[value] = true
+	}
+	for _, value := range additions {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		out = append(out, value)
+		seen[value] = true
+	}
+	return out
+}
+
+func requiredFallbackTools(tools []string) []string {
+	required := make(map[string]bool)
+	for _, tool := range toolcatalog.RequiredTools() {
+		required[tool] = true
+	}
+	var out []string
+	for _, tool := range tools {
+		if required[tool] {
+			out = append(out, tool)
+		}
+	}
+	return out
+}
+
+func removeRequiredToolDisables(values []string) []string {
+	required := make(map[string]bool)
+	for _, tool := range toolcatalog.RequiredTools() {
+		required[tool] = true
+	}
+	var out []string
+	for _, value := range values {
+		if required[value] {
+			continue
+		}
+		out = append(out, value)
+	}
+	return out
 }
 
 func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {
