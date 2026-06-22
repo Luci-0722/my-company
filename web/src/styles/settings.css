@@ -2310,7 +2310,12 @@
 }
 
 .agent-toolbox-row-member {
-  grid-template-columns: minmax(0, 1fr) 110px 110px 90px auto;
+  grid-template-columns: minmax(160px, 1fr) auto 110px 110px auto;
+}
+
+.team-leader-button {
+  min-width: 118px;
+  white-space: nowrap;
 }
 
 .agent-toolbox-row span {
@@ -2330,6 +2335,33 @@
 .position-limit-field {
   width: 110px;
   margin-top: 0;
+}
+
+.team-add-member-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.team-add-member-dialog-backdrop {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(24 24 27 / 22%);
+  padding: 22px;
+}
+
+.team-add-member-dialog {
+  width: min(460px, 100%);
+  height: auto;
+  max-height: min(420px, 100%);
+}
+
+.team-add-member-dialog-body {
+  display: grid;
+  gap: 12px;
 }
 
 .agent-check-list {

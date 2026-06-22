@@ -145,6 +145,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [teamSaving, setTeamSaving] = useState(false);
   const [teamRestoring, setTeamRestoring] = useState(false);
   const [teamConfigDialog, setTeamConfigDialog] = useState<'details' | 'members' | null>(null);
+  const [teamAddMemberDialogOpen, setTeamAddMemberDialogOpen] = useState(false);
+  const [teamAddMemberType, setTeamAddMemberType] = useState('');
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [companyDecorationTheme, setCompanyDecorationTheme] = useState<CompanyDecorationTheme>('classic');
   const [chairmanOfficeStyle, setChairmanOfficeStyle] = useState<OfficeBackgroundStyle>('style-01');
@@ -1533,6 +1535,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     updateActiveTeam({ agentTypes: [...active.agentTypes, { type: agentType, initialCount: 1, autoJoin: false }] });
   }
 
+  function setActiveTeamLeader(agentType: string) {
+    const active = activeTeam();
+    if (!active || active.leaderAgentType === agentType) {
+      return;
+    }
+    updateActiveTeam({
+      leaderAgentType: agentType,
+      agentTypes: active.agentTypes.map((member) =>
+        member.type === agentType ? { ...member, initialCount: Math.max(1, member.initialCount || 1), autoJoin: true } : member,
+      ),
+    });
+  }
+
   function removeAgentFromActiveTeam(agentType: string) {
     const active = activeTeam();
     if (!active || active.agentTypes.length <= 1) {
@@ -1751,6 +1766,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     if (teamConfigDialog) {
       setTeamConfigDialog(null);
+      setTeamAddMemberDialogOpen(false);
+      setTeamAddMemberType('');
       return true;
     }
     if (agentPromptOpen) {
@@ -3783,7 +3800,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <h3>{teamConfigDialog === 'details' ? '团队说明' : '团队岗位'}</h3>
                   <span>{activeTeamConfig.name}</span>
                 </div>
-                <button className="ghost-button" type="button" onClick={() => setTeamConfigDialog(null)}>
+                <button className="ghost-button" type="button" onClick={() => {
+                  setTeamConfigDialog(null);
+                  setTeamAddMemberDialogOpen(false);
+                  setTeamAddMemberType('');
+                }}>
                   关闭
                 </button>
               </div>
@@ -3811,22 +3832,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
                 {teamConfigDialog === 'members' && (
                   <>
-                    <label className="field">
-                      <span>团队负责人岗位</span>
-                      <select value={activeTeamConfig.leaderAgentType} onChange={(event) => {
-                        const nextLeaderType = event.target.value;
-                        updateActiveTeam({
-                          leaderAgentType: nextLeaderType,
-                          agentTypes: activeTeamConfig.agentTypes.map((member) => member.type === nextLeaderType ? { ...member, initialCount: Math.max(1, member.initialCount || 1), autoJoin: true } : member),
-                        });
-                      }}>
-                        {activeTeamConfig.agentTypes.map((member) => {
-                          const agent = agentSettings.items.find((item) => item.id === member.type);
-                          return <option key={member.type} value={member.type}>{agent?.name || member.type}</option>;
-                        })}
-                      </select>
-                    </label>
-
                     <div className="agent-toolbox-panel team-member-panel">
                       {activeTeamConfig.agentTypes.map((member) => {
                         const agent = agentSettings.items.find((item) => item.id === member.type);
@@ -3836,6 +3841,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <span>{agent?.name || member.type}</span>
                               <em>{member.type === activeTeamConfig.leaderAgentType ? '团队负责人' : member.type}</em>
                             </div>
+                            <button className="secondary-button team-leader-button" type="button" onClick={() => setActiveTeamLeader(member.type)} disabled={member.type === activeTeamConfig.leaderAgentType}>
+                              设置为负责人
+                            </button>
                             <label className="field position-limit-field">
                               <span>数量上限</span>
                               <input type="number" min="0" step="1" value={member.maxCount || 0} onChange={(event) => {
@@ -3850,10 +3858,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                                 updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, initialCount } : m) });
                               }} />
                             </label>
-                            <label className="field mcp-enabled-field">
-                              <span>自动招聘</span>
-                              <input type="checkbox" checked={member.type === activeTeamConfig.leaderAgentType || !!member.autoJoin} onChange={(event) => updateActiveTeam({ agentTypes: activeTeamConfig.agentTypes.map((m) => m.type === member.type ? { ...m, autoJoin: event.target.checked } : m) })} disabled={member.type === activeTeamConfig.leaderAgentType} />
-                            </label>
                             <button className="secondary-button" type="button" onClick={() => removeAgentFromActiveTeam(member.type)} disabled={activeTeamConfig.agentTypes.length <= 1}>
                               移除
                             </button>
@@ -3863,25 +3867,75 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
 
                     {availableTeamAgents.length > 0 && (
-                      <label className="field">
-                        <span>添加岗位</span>
-                        <select value="" onChange={(event) => { if (event.target.value) addAgentToActiveTeam(event.target.value); }}>
-                          <option value="">选择岗位</option>
-                          {availableTeamAgents.map((agent) => (
-                            <option key={agent.id} value={agent.id}>{agent.name}</option>
-                          ))}
-                        </select>
-                      </label>
+                      <div className="team-add-member-actions">
+                        <button className="secondary-button" type="button" onClick={() => {
+                          setTeamAddMemberType(availableTeamAgents[0]?.id || '');
+                          setTeamAddMemberDialogOpen(true);
+                        }}>
+                          添加岗位
+                        </button>
+                      </div>
                     )}
                   </>
                 )}
               </div>
 
               <div className="prompt-editor-actions">
-                <button className="primary-button" type="button" onClick={() => setTeamConfigDialog(null)}>
+                <button className="primary-button" type="button" onClick={() => {
+                  setTeamConfigDialog(null);
+                  setTeamAddMemberDialogOpen(false);
+                  setTeamAddMemberType('');
+                }}>
                   完成
                 </button>
               </div>
+
+              {teamConfigDialog === 'members' && teamAddMemberDialogOpen && (
+                <div className="team-add-member-dialog-backdrop">
+                  <section className="config-editor-dialog team-add-member-dialog" aria-label="添加团队岗位">
+                    <div className="prompt-editor-header">
+                      <div>
+                        <h3>添加岗位</h3>
+                        <span>{activeTeamConfig.name}</span>
+                      </div>
+                      <button className="ghost-button" type="button" onClick={() => {
+                        setTeamAddMemberDialogOpen(false);
+                        setTeamAddMemberType('');
+                      }}>
+                        关闭
+                      </button>
+                    </div>
+                    <div className="config-editor-body team-add-member-dialog-body">
+                      <label className="field">
+                        <span>岗位</span>
+                        <select value={teamAddMemberType} onChange={(event) => setTeamAddMemberType(event.target.value)}>
+                          {availableTeamAgents.map((agent) => (
+                            <option key={agent.id} value={agent.id}>{agent.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="prompt-editor-actions">
+                      <button className="secondary-button" type="button" onClick={() => {
+                        setTeamAddMemberDialogOpen(false);
+                        setTeamAddMemberType('');
+                      }}>
+                        取消
+                      </button>
+                      <button className="primary-button" type="button" onClick={() => {
+                        if (!teamAddMemberType) {
+                          return;
+                        }
+                        addAgentToActiveTeam(teamAddMemberType);
+                        setTeamAddMemberDialogOpen(false);
+                        setTeamAddMemberType('');
+                      }}>
+                        添加
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
             </section>
           </div>
         )}
