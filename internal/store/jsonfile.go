@@ -1011,6 +1011,9 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	out := make([]domain.AgentConfig, 0, len(items)+len(defaults))
 	seen := map[string]bool{}
 	for _, item := range items {
+		if fallback, ok := defaultsByID[item.ID]; ok {
+			item = mergeManagedBuiltInAgentTools(item, fallback)
+		}
 		out = append(out, item)
 		seen[item.ID] = true
 	}
@@ -1021,6 +1024,32 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 		out = append(out, item)
 	}
 	return out
+}
+
+func mergeManagedBuiltInAgentTools(item domain.AgentConfig, fallback domain.AgentConfig) domain.AgentConfig {
+	if !item.BuiltIn {
+		return item
+	}
+	managedTools := resources.ManagedBuiltInTeamTools()
+	if len(managedTools) == 0 {
+		return item
+	}
+	fallbackTools := make(map[string]bool, len(fallback.Toolbox.Tools))
+	for _, tool := range fallback.Toolbox.Tools {
+		fallbackTools[tool] = true
+	}
+	seen := make(map[string]bool, len(item.Toolbox.Tools)+len(managedTools))
+	for _, tool := range item.Toolbox.Tools {
+		seen[tool] = true
+	}
+	for _, tool := range managedTools {
+		if !fallbackTools[tool] || seen[tool] {
+			continue
+		}
+		item.Toolbox.Tools = append(item.Toolbox.Tools, tool)
+		seen[tool] = true
+	}
+	return item
 }
 
 func mergeBuiltInTeams(items []domain.TeamConfig) []domain.TeamConfig {

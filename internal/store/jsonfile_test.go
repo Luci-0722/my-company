@@ -332,6 +332,34 @@ func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	}
 }
 
+func TestNormalizeSettingsAddsManagedBuiltinToolsToExistingBuiltinAgents(t *testing.T) {
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{
+			ID:         "001",
+			Name:       "负责人",
+			BuiltIn:    true,
+			BuiltInKey: "001",
+			Enabled:    true,
+			Toolbox: domain.AgentToolboxConfig{
+				Tools: []string{"send_message"},
+			},
+		},
+	}
+
+	got := normalizeSettings(settings)
+	var main domain.AgentConfig
+	for _, agent := range got.Agents.Items {
+		if agent.ID == "001" {
+			main = agent
+			break
+		}
+	}
+	if !containsString(main.Toolbox.Tools, "send_message") || !containsString(main.Toolbox.Tools, "register_reminder") {
+		t.Fatalf("managed builtin tools should be appended without removing configured tools: %#v", main.Toolbox.Tools)
+	}
+}
+
 func TestNormalizeSettingsKeepsConfiguredToolNames(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{

@@ -90,8 +90,8 @@ func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 		"003": "测试工程师",
 		"004": "研发工程师",
 		"005": "董事长助理",
-	"006": "研究员",
-		}
+		"006": "研究员",
+	}
 	for _, config := range configs {
 		if config.Name != expected[config.ID] {
 			t.Fatalf("config %q name = %q", config.ID, config.Name)
@@ -104,6 +104,34 @@ func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 		}
 		if !containsString(config.Toolbox.Tools, "recall") {
 			t.Fatalf("config %q tools should include recall: %#v", config.ID, config.Toolbox.Tools)
+		}
+	}
+}
+
+func TestBuiltInAgentConfigsIncludeReminderToolForTeamPositions(t *testing.T) {
+	configs := BuiltInAgentConfigs()
+	for _, config := range configs {
+		if !containsString(config.Toolbox.Tools, "register_reminder") {
+			t.Fatalf("config %q tools should include register_reminder: %#v", config.ID, config.Toolbox.Tools)
+		}
+	}
+}
+
+func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
+	configs := BuiltInAgentConfigs()
+	var designer domain.AgentConfig
+	for _, config := range configs {
+		if config.ID == "002" {
+			designer = config
+			break
+		}
+	}
+	if designer.ID == "" {
+		t.Fatal("designer config not found")
+	}
+	for _, tool := range []string{"write", "edit", "todo_write"} {
+		if containsString(designer.Toolbox.Tools, tool) {
+			t.Fatalf("designer should not receive write tool %q: %#v", tool, designer.Toolbox.Tools)
 		}
 	}
 }
@@ -144,12 +172,12 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 		if dev.AgentTypes[index].InitialCount != wantInitialCount {
 			t.Fatalf("dev AgentTypes[%d].InitialCount = %d, want %d", index, dev.AgentTypes[index].InitialCount, wantInitialCount)
 		}
-	if expected == "001" || expected == "006" {
-				if dev.AgentTypes[index].MaxCount != 1 {
-					t.Fatalf("dev AgentTypes[%d].MaxCount = %d, want 1", index, dev.AgentTypes[index].MaxCount)
-				}
+		if expected == "001" || expected == "006" {
+			if dev.AgentTypes[index].MaxCount != 1 {
+				t.Fatalf("dev AgentTypes[%d].MaxCount = %d, want 1", index, dev.AgentTypes[index].MaxCount)
 			}
 		}
+	}
 	office := teams["company_office"]
 	if office.ID == "" {
 		t.Fatalf("company_office team not found")
