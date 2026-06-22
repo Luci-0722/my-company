@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
-import type { Conversation, ConversationAgent, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
+import type { Conversation, ConversationAgent, ConversationTeam, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
@@ -171,6 +171,11 @@ function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeI
   return <img alt="" className="team-agent-avatar" src={src} />;
 }
 
+function teamTemplateDisplayName(team: ConversationTeam) {
+  if (team.teamTemplateId === 'dev') return '内置团队';
+  return team.name || team.teamTemplateId;
+}
+
 function OverviewTab({
   conversation,
   items,
@@ -214,7 +219,7 @@ function OverviewTab({
         <section className="team-panel team-info-panel">
           <div className="team-panel-header">
             <strong>团队信息</strong>
-            <span className="team-template-badge">模板：{team.teamTemplateId}</span>
+            <span className="team-template-badge">模板：{teamTemplateDisplayName(team)}</span>
           </div>
           <div className="team-info-body">
             <div className="team-info-row">
