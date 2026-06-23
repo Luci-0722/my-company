@@ -404,6 +404,10 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{ID: "msg-lonely", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("James said pets, computer games, travel and pizza are all that bring me happiness in life while he was dating."), CreatedAt: now.Add(10 * time.Second)},
 		{ID: "msg-yoga-console", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Jolene put off yoga because she planned to play the console and Walking Dead with her partner."), CreatedAt: now.Add(11 * time.Second)},
 		{ID: "msg-fitness-motivation", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Evan said family motivates him, his smart watch is a visual reminder, and he has a thirst for adventure on interesting hikes."), CreatedAt: now.Add(12 * time.Second)},
+		{ID: "msg-pastries", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Andrew and his girlfriend had delicious croissants, muffins, and tarts at the cafe."), CreatedAt: now.Add(13 * time.Second)},
+		{ID: "msg-next-saturday", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Jolene planned to play Walking Dead next Saturday and complete the game with her partner."), CreatedAt: now.Add(14 * time.Second)},
+		{ID: "msg-canadian-woman", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Evan said last week on a trip to Canada he met an awesome Canadian woman and being with her makes him feel alive."), CreatedAt: now.Add(15 * time.Second)},
+		{ID: "msg-relax-cars", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin said long drives help him relax, embracing nature is calming, and fixing cars really calms me down like meditating."), CreatedAt: now.Add(16 * time.Second)},
 	} {
 		if err := rawStore.AddMessage(ctx, message); err != nil {
 			t.Fatal(err)
@@ -431,6 +435,10 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{query: "Was James feeling lonely before meeting Samantha?", want: "msg-lonely"},
 		{query: "Why did Jolene sometimes put off doing yoga?", want: "msg-yoga-console"},
 		{query: "What motivates Evan to take care of his health?", want: "msg-fitness-motivation"},
+		{query: "What kind of pastries did Andrew and his girlfriend have at the cafe?", want: "msg-pastries"},
+		{query: "When do Jolene and her partner plan to complete the game Walking Dead?", want: "msg-next-saturday"},
+		{query: "What significant event happened in Sam's life towards the end of summer 2023?", want: "msg-canadian-woman"},
+		{query: "What does Calvin do to relax?", want: "msg-relax-cars"},
 	} {
 		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
 			ID:        "call-search-locomo-inference",

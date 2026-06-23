@@ -51,6 +51,8 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 		"不要写成“某日前后那一周”或混入当前周日期",
 		"dyed my hair last week",
 		"不能把说话当天当作事件当天",
+		"2023-01-27 的 next Saturday 是 Saturday after 27 January, 2023",
+		"不要同时给多个歧义日期",
 		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题",
 		"不要把 first mention 里的 last week 自动二次前推",
 		"优先按两条消息会话日期之间的完整周数回答",
@@ -97,6 +99,8 @@ func TestMarkdownMemoryRecallPromptRequiresCounterfactualAndActivityCoverage(t *
 		"beach、mountains、forest 都要保留",
 		"遇到 play basketball in what schools、学校阶段、scholarship 这类篮球履历题",
 		"middle school、high school、college",
+		"遇到 cafe pastries、kind of pastries、糕点种类这类问题",
+		"croissants、muffins、tarts",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing counterfactual/activity coverage %q:\n%s", want, prompt)
@@ -184,6 +188,10 @@ func TestMarkdownMemoryRecallPromptHandlesLoCoMoInferenceCases(t *testing.T) {
 		"more interested in playing video games",
 		"遇到 motivates to take care of health、fitness goals、健康动力这类清单题",
 		"family、fitness tracker/smart watch/visual reminder、thirst for adventure on interesting hikes",
+		"遇到 significant event happened in life、towards the end of summer、重大事件这类宽泛时间事件题",
+		"fell in love/met a Canadian woman",
+		"遇到 relax、chill out、calms me down、放松方式这类清单题",
+		"long drives、embracing nature、fixing cars",
 		"遇到 first travel、首次旅行、第一次到某地这类题",
 		"从上一会话到该会话之间的时间区间",
 		"遇到 training course/workshop took place 这类题",

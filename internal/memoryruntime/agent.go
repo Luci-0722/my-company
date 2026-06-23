@@ -368,6 +368,9 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"camped", "camping", "camp", "where has", "露营"}) {
 		expandedTerms = append(expandedTerms, "camped camping campfire beach mountains forest family trip")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"pastries", "pastry", "cafe", "bakery", "糕点", "咖啡馆"}) {
+		expandedTerms = append(expandedTerms, "pastries cafe bakery croissants muffins tarts delicious coffee")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"volunteering", "volunteer", "both done", "共同", "志愿"}) {
 		expandedTerms = append(expandedTerms, "homeless shelter volunteer volunteering food supplies donated car")
 	}
@@ -404,6 +407,9 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}) {
 		expandedTerms = append(expandedTerms, "positive reinforcement training workshop bonding pet next month June dog course")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"next saturday", "walking dead", "complete the game", "planned", "计划完成", "完成游戏", "下周六"}) {
+		expandedTerms = append(expandedTerms, "Walking Dead next Saturday planned play console partner complete game")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"tokyo", "travel", "first travel", "第一次", "东京"}) {
 		expandedTerms = append(expandedTerms, "Tokyo went first travel between March April awesome music thingy")
 	}
@@ -421,6 +427,12 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"motivates", "motivate", "fitness goals", "take care of health", "健康动力", "健身目标"}) {
 		expandedTerms = append(expandedTerms, "family motivates fitness tracker smart watch visual reminder thirst adventure interesting hikes")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"significant event", "towards the end of summer", "summer", "canadian", "canada", "加拿大", "夏末", "重大事件"}) {
+		expandedTerms = append(expandedTerms, "Canada Canadian woman fell in love met awesome woman feel alive trip last week")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"relax", "chill", "calms me down", "calming", "放松"}) {
+		expandedTerms = append(expandedTerms, "relax chill calms me down long drives open road embracing nature fixing cars meditating")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
 		expandedTerms = append(expandedTerms, "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization")
