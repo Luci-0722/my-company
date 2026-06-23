@@ -142,3 +142,17 @@ func TestMarkdownMemoryRecallPromptRequiresMultiEvidenceSynthesis(t *testing.T) 
 		}
 	}
 }
+
+func TestMarkdownMemoryRecallPromptMapsCareerEducationFields(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"career 或 education 问题中，如果证据同时出现 continue education、counseling、mental health",
+		"应把 Psychology / mental health",
+		"counseling certification / counseling training",
+		"标明哪些是原文事实，哪些是由职业路径合理派生",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Recall prompt 缺少职业教育字段映射约束 %q:\n%s", want, prompt)
+		}
+	}
+}

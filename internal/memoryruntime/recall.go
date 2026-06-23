@@ -149,6 +149,7 @@ func markdownMemoryRecallPrompt() string {
 		"如果无法核验证据，必须写入 ## 不确定，并说明缺少哪类证据。",
 		"如果 query 或 raw evidence 使用英文人名、日期、术语或职业方向，最终答案必须保留原始英文关键词，可以在括号里补充中文解释。",
 		"遇到 multi-hop、likely、would、career、education、fields、plan 这类需要推断的问题，不能只复述最直接的一条证据；必须合并所有已找到的正向证据，把显式事实和合理派生字段都写入 ## 回忆结果。",
+		"career 或 education 问题中，如果证据同时出现 continue education、counseling、mental health，应把 Psychology / mental health 与 counseling certification / counseling training 作为可能字段写出，并标明哪些是原文事实，哪些是由职业路径合理派生。",
 		"返回必须是简短 Markdown，并包含以下小标题：",
 		"## 回忆结果",
 		"## 相关节点",
