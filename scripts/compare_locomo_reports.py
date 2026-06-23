@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-HEADING_RE = re.compile(r"^###\s+\d+\s*(.*)$")
+HEADING_RE = re.compile(r"^###\s+(\d+)\s*(.*)$")
 FIELD_RE = re.compile(r"^-\s*([^：]+)：(.*)$")
 ACCURACY_RE = re.compile(r"^-\s*总体准确率：\s*(\d+)/(\d+)\s+([0-9.]+)%")
 CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)/(\d+)\s+([0-9.]+)%$")
@@ -17,6 +17,7 @@ CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)/(\d+)\s+([0-9.]+)%$")
 
 @dataclass(frozen=True)
 class ReportItem:
+    index: int
     sample: str
     question: str
     category: str
@@ -41,6 +42,7 @@ class Report:
     passed: int
     total: int
     percent: float
+    overview: dict[str, str]
     categories: dict[str, tuple[int, int, float]]
     items: dict[tuple[str, str], ReportItem]
 
@@ -49,12 +51,14 @@ def parse_report(path: Path) -> Report:
     lines = path.read_text(encoding="utf-8").splitlines()
     passed, total, percent = 0, 0, 0.0
     categories: dict[str, tuple[int, int, float]] = {}
+    overview: dict[str, str] = {}
     items: dict[tuple[str, str], ReportItem] = {}
+    current_index = 0
     current_question = ""
     fields: dict[str, str] = {}
 
     def flush() -> None:
-        nonlocal fields, current_question
+        nonlocal fields, current_index, current_question
         if not current_question and not fields:
             return
         sample = fields.get("样本", "").strip()
@@ -65,6 +69,7 @@ def parse_report(path: Path) -> Report:
             except ValueError:
                 judge = 0
             item = ReportItem(
+                index=current_index,
                 sample=sample,
                 question=current_question.strip(),
                 category=fields.get("类型", "").strip(),
@@ -75,6 +80,7 @@ def parse_report(path: Path) -> Report:
                 error=fields.get("错误", "").strip(),
             )
             items[item.key] = item
+        current_index = 0
         current_question = ""
         fields = {}
 
@@ -89,12 +95,17 @@ def parse_report(path: Path) -> Report:
             continue
         if match := HEADING_RE.match(line):
             flush()
-            current_question = match.group(1).strip()
+            current_index = int(match.group(1))
+            current_question = match.group(2).strip()
             continue
         if match := FIELD_RE.match(line):
-            fields[match.group(1).strip()] = match.group(2).strip()
+            key = match.group(1).strip()
+            value = match.group(2).strip()
+            if not current_question:
+                overview[key] = value
+            fields[key] = value
     flush()
-    return Report(path=path, passed=passed, total=total, percent=percent, categories=categories, items=items)
+    return Report(path=path, passed=passed, total=total, percent=percent, overview=overview, categories=categories, items=items)
 
 
 def item_label(item: ReportItem) -> str:
@@ -105,6 +116,8 @@ def item_label(item: ReportItem) -> str:
 
 def render_item(item: ReportItem) -> str:
     parts = [f"- {item_label(item)}"]
+    if item.index:
+        parts.append(f"  - 切片题号：{item.index:02d}")
     if item.answer:
         parts.append(f"  - 标准答案：{item.answer}")
     if item.error:
@@ -191,6 +204,9 @@ def render_failure_backlog(report: Report) -> str:
         f"- 总体准确率：{report.passed}/{report.total} {report.percent:.2f}%",
         f"- 失败题数：{len(failing)}",
     ]
+    for key in ("sample_offset", "sample_limit", "qa_offset", "qa_limit"):
+        if value := report.overview.get(key):
+            lines.append(f"- {key}：{value}")
     lines.extend(["", "## 分类统计", ""])
     if not by_category:
         lines.append("- 无失败项")
