@@ -44,6 +44,12 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
     return "\n".join(lines).rstrip() + "\n"
 
 
+def filter_reports_by_completed_min_total(reports: list[Report], min_total: int) -> list[Report]:
+    if min_total <= 0:
+        return reports
+    return [report for report in reports if report_status(report) != "完成" or report.total >= min_total]
+
+
 def render_report_row(report: Report, previous_completed: Report | None = None) -> str:
     values = [
         str(report.path),
@@ -278,6 +284,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="汇总多份 LoCoMo Markdown 评测报告。")
     parser.add_argument("reports", type=Path, nargs="*", help="LoCoMo Markdown 评测报告路径")
     parser.add_argument("--report-glob", action="append", default=[], help="可选，按 glob 批量追加 LoCoMo 评测报告路径")
+    parser.add_argument("--completed-min-total", type=int, default=0, help="可选，过滤题数小于该值的完成报告；预检失败等非完成报告会保留")
     parser.add_argument("--failure-report", type=Path, action="append", default=[], help="可选，追加 LoCoMo 失败清单摘要")
     parser.add_argument("--failure-glob", action="append", default=[], help="可选，按 glob 批量追加 LoCoMo 失败清单摘要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
@@ -287,7 +294,8 @@ def main() -> int:
     if not report_paths:
         parser.error("至少提供一个 LoCoMo 评测报告路径或 --report-glob。")
     failure_paths = resolve_failure_report_paths(args.failure_report, args.failure_glob)
-    output = render_index([parse_report(path) for path in report_paths], failure_paths)
+    reports = filter_reports_by_completed_min_total([parse_report(path) for path in report_paths], args.completed_min_total)
+    output = render_index(reports, failure_paths)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
