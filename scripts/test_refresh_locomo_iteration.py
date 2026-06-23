@@ -74,6 +74,29 @@ class RefreshLoCoMoIterationTest(unittest.TestCase):
             self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-new", next_command)
             self.assertIn("报告：" + str(round30), failure_report.read_text(encoding="utf-8"))
 
+    def test_refresh_keeps_small_rerun_report_without_replacing_primary_focus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            round30 = root / "locomo-round-30.md"
+            rerun = root / "locomo-rerun-failures-temporal.md"
+            failure_report = root / "locomo-round-30-failures.md"
+            index = root / "locomo-index.md"
+            round30.write_text(report_markdown(99, 100, [("conv-new", "temporal", "New failure?", "new")]), encoding="utf-8")
+            rerun.write_text(report_markdown(2, 2, []), encoding="utf-8")
+
+            refresh_locomo_iteration(
+                report_paths=[round30, rerun],
+                completed_min_total=100,
+                failure_report=failure_report,
+                rerun_report=root / "locomo-rerun-failures.md",
+                index_path=index,
+            )
+
+            index_content = index.read_text(encoding="utf-8")
+            self.assertIn(str(rerun), index_content)
+            self.assertIn("| " + str(rerun) + " | 复测完成 |", index_content)
+            self.assertIn("- 最新完成报告：" + str(round30), index_content)
+
 
 def report_markdown(passed: int, total: int, failures: list[tuple[str, str, str, str]]) -> str:
     lines = [

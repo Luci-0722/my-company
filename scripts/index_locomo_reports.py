@@ -34,11 +34,15 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
         "| --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     previous_completed: Report | None = None
+    previous_primary_completed: Report | None = None
     for report in reports:
-        lines.append(render_report_row(report, previous_completed))
+        comparison_report = previous_primary_completed if is_primary_completed_report(report) else previous_completed
+        lines.append(render_report_row(report, comparison_report))
         if report_status(report) == "完成":
             previous_completed = report
-    lines.extend(render_focus_section(previous_completed))
+            if is_primary_completed_report(report):
+                previous_primary_completed = report
+    lines.extend(render_focus_section(previous_primary_completed))
     for failure_report in failure_reports or []:
         lines.extend(render_failure_focus_section(failure_report))
     return "\n".join(lines).rstrip() + "\n"
@@ -47,7 +51,7 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
 def filter_reports_by_completed_min_total(reports: list[Report], min_total: int) -> list[Report]:
     if min_total <= 0:
         return reports
-    return [report for report in reports if report_status(report) != "完成" or report.total >= min_total]
+    return [report for report in reports if report_status(report) != "完成" or report.total >= min_total or is_rerun_report(report)]
 
 
 def render_report_row(report: Report, previous_completed: Report | None = None) -> str:
@@ -71,9 +75,19 @@ def report_status(report: Report) -> str:
     notes = report.overview.get("备注", "")
     if "模型预检失败" in notes:
         return "预检失败"
+    if is_rerun_report(report) and report.total > 0:
+        return "复测完成"
     if report.total == 0:
         return "无结果"
     return "完成"
+
+
+def is_rerun_report(report: Report) -> bool:
+    return report.path.name.startswith("locomo-rerun-")
+
+
+def is_primary_completed_report(report: Report) -> bool:
+    return report_status(report) == "完成" and not is_rerun_report(report)
 
 
 def render_focus_section(report: Report | None) -> list[str]:
@@ -191,7 +205,7 @@ def parse_failure_report(path: Path) -> dict[str, object]:
 
 
 def format_delta(report: Report, previous_completed: Report | None) -> str:
-    if report_status(report) != "完成" or previous_completed is None:
+    if report_status(report) not in {"完成", "复测完成"} or previous_completed is None:
         return "-"
     return f"{report.percent - previous_completed.percent:+.2f}pp"
 
