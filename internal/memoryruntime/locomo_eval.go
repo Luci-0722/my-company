@@ -3,6 +3,8 @@ package memoryruntime
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +61,7 @@ type loCoMoEvalSummary struct {
 	RunID         string
 	GitCommit     string
 	DatasetSource string
+	DatasetSHA256 string
 	Model         string
 	SampleIDs     []string
 	QuestionRegex string
@@ -264,10 +267,10 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
-	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
 	var questionPattern *regexp.Regexp
 	if questionRegex != "" {
 		pattern, err := regexp.Compile(questionRegex)
@@ -639,18 +642,50 @@ func parseLoCoMoJudgeJSON(text string) (int, string) {
 	return 0, strings.TrimSpace(text)
 }
 
+type loCoMoDatasetLoadResult struct {
+	Dataset loCoMoDataset
+	Source  string
+	SHA256  string
+}
+
 func loadLoCoMoDataset(ctx context.Context, path string) (loCoMoDataset, error) {
+	result, err := loadLoCoMoDatasetWithMetadata(ctx, path)
+	return result.Dataset, err
+}
+
+func loadLoCoMoDatasetWithMetadata(ctx context.Context, path string) (loCoMoDatasetLoadResult, error) {
 	var data []byte
 	var err error
+	source := loCoMoDatasetSource(path)
 	if strings.TrimSpace(path) != "" {
 		data, err = os.ReadFile(path)
 	} else {
 		data, err = downloadLoCoMoDataset(ctx)
 	}
 	if err != nil {
-		return loCoMoDataset{}, err
+		return loCoMoDatasetLoadResult{}, err
 	}
-	return parseLoCoMoDataset(data)
+	dataset, err := parseLoCoMoDataset(data)
+	if err != nil {
+		return loCoMoDatasetLoadResult{}, err
+	}
+	return loCoMoDatasetLoadResult{
+		Dataset: dataset,
+		Source:  source,
+		SHA256:  loCoMoDatasetSHA256(data),
+	}, nil
+}
+
+func loCoMoDatasetSHA256(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func loCoMoDatasetSource(path string) string {
+	if strings.TrimSpace(path) != "" {
+		return strings.TrimSpace(path)
+	}
+	return loCoMoDatasetURL
 }
 
 func downloadLoCoMoDataset(ctx context.Context) ([]byte, error) {
@@ -699,6 +734,9 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	}
 	if strings.TrimSpace(summary.DatasetSource) != "" {
 		builder.WriteString("- dataset_source：" + summary.DatasetSource + "\n")
+	}
+	if strings.TrimSpace(summary.DatasetSHA256) != "" {
+		builder.WriteString("- dataset_sha256：" + summary.DatasetSHA256 + "\n")
 	}
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
 	if len(summary.SampleIDs) > 0 {

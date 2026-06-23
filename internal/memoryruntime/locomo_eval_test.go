@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -66,11 +67,48 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 	}
 }
 
+func TestLoadLoCoMoDatasetWithMetadataRecordsSourceAndHash(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locomo.json")
+	data := []byte(`[
+		{
+			"sample_id": "conv-local",
+			"conversation": {
+				"speaker_a": "Caroline",
+				"speaker_b": "Melanie",
+				"session_1_date_time": "2023-05-07",
+				"session_1": [
+					{"dia_id": "D1:1", "speaker": "Caroline", "text": "I went to the support group."}
+				]
+			},
+			"qa": [
+				{"question": "Where did Caroline go?", "answer": "support group", "evidence": ["D1:1"], "category": 1}
+			]
+		}
+	]`)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := loadLoCoMoDatasetWithMetadata(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Source != path {
+		t.Fatalf("Source = %q, want %q", result.Source, path)
+	}
+	if result.SHA256 != loCoMoDatasetSHA256(data) {
+		t.Fatalf("SHA256 = %q, want %q", result.SHA256, loCoMoDatasetSHA256(data))
+	}
+	if len(result.Dataset.Samples) != 1 || result.Dataset.Samples[0].ID != "conv-local" {
+		t.Fatalf("Dataset = %#v, want conv-local", result.Dataset)
+	}
+}
+
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
 		RunID:         "locomo-test-run",
 		GitCommit:     "abc1234",
 		DatasetSource: "testdata/locomo.json",
+		DatasetSHA256: "abc123",
 		Model:         "deepseek-v4-flash",
 		SampleIDs:     []string{"conv-44", "conv-48"},
 		QuestionRegex: "Walking Dead|pastries",
@@ -89,6 +127,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- run_id：locomo-test-run",
 		"- git_commit：abc1234",
 		"- dataset_source：testdata/locomo.json",
+		"- dataset_sha256：abc123",
 		"- 模型：deepseek-v4-flash",
 		"- sample_ids：conv-44, conv-48",
 		"- question_regex：Walking Dead|pastries",
@@ -320,10 +359,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	}
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
-	datasetSource := loCoMoDatasetSource(os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_TIMEOUT_MINUTES", 90))*time.Minute)
 	defer cancel()
-	dataset, err := loadLoCoMoDataset(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
+	datasetLoad, err := loadLoCoMoDatasetWithMetadata(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +377,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		ctx,
 		client,
 		model,
-		dataset,
-		datasetSource,
+		datasetLoad.Dataset,
+		datasetLoad.Source,
+		datasetLoad.SHA256,
 		loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
 		os.Getenv("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX"),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
@@ -360,13 +399,6 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	if failure := loCoMoEvalAccuracyFailure(summary, loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", 0)); failure != "" {
 		t.Fatal(failure)
 	}
-}
-
-func loCoMoDatasetSource(path string) string {
-	if strings.TrimSpace(path) != "" {
-		return strings.TrimSpace(path)
-	}
-	return loCoMoDatasetURL
 }
 
 func loCoMoEnvInt(name string, fallback int) int {
