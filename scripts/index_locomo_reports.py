@@ -8,7 +8,7 @@ import glob
 import re
 from pathlib import Path
 
-from compare_locomo_reports import Report, parse_report
+from compare_locomo_reports import Report, ReportItem, parse_report, render_failure_rerun_command_for_items
 
 
 CATEGORY_COLUMNS = ("multi-hop", "open-domain", "single-hop", "temporal")
@@ -16,6 +16,7 @@ TARGET_PERCENT = 100.0
 FAILURE_COUNT_RE = re.compile(r"^-\s*失败题数：\s*(\d+)\s*$")
 FAILURE_REPORT_RE = re.compile(r"^-\s*报告：\s*(.+?)\s*$")
 FAILURE_CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)\s*$")
+FAILURE_ITEM_RE = re.compile(r"^-\s*([^/\n]+?)\s*/\s*([^/\n]+?)\s*/\s*(.+?)\s*$")
 ROUND_REPORT_RE = re.compile(r"locomo-round-(\d+)\.md$")
 OVERVIEW_COLUMNS = (
     ("run_id", "run_id"),
@@ -44,8 +45,9 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
                 previous_primary_completed = report
     lines.extend(render_focus_section(previous_primary_completed))
     resolved_categories = resolved_rerun_categories(reports)
+    resolved_items = resolved_rerun_items(reports)
     for failure_report in failure_reports or []:
-        lines.extend(render_failure_focus_section(failure_report, resolved_categories))
+        lines.extend(render_failure_focus_section(failure_report, resolved_categories, resolved_items))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -102,6 +104,17 @@ def resolved_rerun_categories(reports: list[Report]) -> set[str]:
     return resolved
 
 
+def resolved_rerun_items(reports: list[Report]) -> set[tuple[str, str]]:
+    resolved: set[tuple[str, str]] = set()
+    for report in reports:
+        if report_status(report) != "复测完成":
+            continue
+        for item in report.items.values():
+            if item.passed:
+                resolved.add(item.key)
+    return resolved
+
+
 def rerun_report_category(path: Path) -> str:
     name = path.name
     prefix = "locomo-rerun-failures-"
@@ -142,9 +155,10 @@ def lowest_category(report: Report) -> tuple[str, int, int, float] | None:
     return category, passed, total, percent
 
 
-def render_failure_focus_section(path: Path, resolved_categories: set[str] | None = None) -> list[str]:
+def render_failure_focus_section(path: Path, resolved_categories: set[str] | None = None, resolved_items: set[tuple[str, str]] | None = None) -> list[str]:
     summary = parse_failure_report(path)
     resolved_categories = resolved_categories or set()
+    resolved_items = resolved_items or set()
     lines = [
         "",
         "## 当前失败焦点",
@@ -157,11 +171,21 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
         lines.append(f"- 失败题数：{summary['failure_count']}")
     categories = summary.get("categories", {})
     if categories:
-        active_categories = {name: count for name, count in categories.items() if name not in resolved_categories}
+        items = summary.get("items", [])
+        if isinstance(items, list) and items:
+            active_items = [item for item in items if isinstance(item, ReportItem) and item.key not in resolved_items and item.category not in resolved_categories]
+            active_categories = count_failure_items_by_category(active_items)
+        else:
+            active_items = []
+            active_categories = {name: count for name, count in categories.items() if name not in resolved_categories}
         if resolved_categories:
             matched = sorted(name for name in resolved_categories if name in categories)
             if matched:
                 lines.append("- 已通过复测分类：" + "，".join(matched))
+        if resolved_items and isinstance(items, list) and items:
+            matched_items = [item for item in items if isinstance(item, ReportItem) and item.key in resolved_items]
+            if matched_items:
+                lines.append(f"- 已通过复测题目：{len(matched_items)}")
         ordered_all = sorted(categories.items(), key=lambda item: (-item[1], item[0]))
         lines.append("- 失败分类：" + "，".join(f"{name} {count}" for name, count in ordered_all))
         ordered = sorted(active_categories.items(), key=lambda item: (-item[1], item[0]))
@@ -172,7 +196,17 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
         lines.append(f"- 优先复测分类：{name}（{count} 题）")
         commands = summary.get("category_commands", {})
         if isinstance(commands, dict):
-            command = commands.get(name)
+            command = ""
+            if active_items:
+                command = render_failure_rerun_command_for_items(
+                    [item for item in active_items if item.category == name],
+                    str(summary.get("message_limit", "120")),
+                    str(summary.get("min_accuracy_percent", "100")),
+                    str(summary.get("min_category_accuracy_percent", "100")),
+                    rerun_report_path_for_category(commands, name),
+                )
+            else:
+                command = commands.get(name)
             if command:
                 lines.extend(["", "### 下一步推荐复测命令", "", "```bash", str(command), "```"])
     else:
@@ -180,8 +214,23 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
     return lines
 
 
+def count_failure_items_by_category(items: list[ReportItem]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item.category or "unknown"] = counts.get(item.category or "unknown", 0) + 1
+    return counts
+
+
+def rerun_report_path_for_category(commands: dict[object, object], category: str) -> str:
+    command = str(commands.get(category, ""))
+    match = re.search(r"NOCODE_MEMORY_LOCOMO_REPORT=([^\\\s]+)", command)
+    if match:
+        return match.group(1)
+    return f"docs/memory-evaluation/locomo-rerun-failures-{category}.md"
+
+
 def parse_failure_report(path: Path) -> dict[str, object]:
-    summary: dict[str, object] = {"categories": {}, "category_commands": {}}
+    summary: dict[str, object] = {"categories": {}, "category_commands": {}, "items": []}
     in_category_stats = False
     in_category_commands = False
     command_category = ""
@@ -204,6 +253,25 @@ def parse_failure_report(path: Path) -> dict[str, object]:
             continue
         if match := FAILURE_COUNT_RE.match(line):
             summary["failure_count"] = int(match.group(1))
+            continue
+        if match := FAILURE_ITEM_RE.match(line):
+            sample = match.group(1).strip()
+            category = match.group(2).strip()
+            question = match.group(3).strip()
+            if sample and category and question:
+                items = summary["items"]
+                assert isinstance(items, list)
+                items.append(ReportItem(
+                    index=0,
+                    sample=sample,
+                    question=question,
+                    category=category,
+                    answer="",
+                    evidence="",
+                    judge=0,
+                    reason="",
+                    error="",
+                ))
             continue
         if line.strip() == "## 分类统计":
             in_category_stats = True

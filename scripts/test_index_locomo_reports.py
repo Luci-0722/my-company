@@ -7,7 +7,7 @@ import unittest
 import tempfile
 from pathlib import Path
 
-from compare_locomo_reports import Report
+from compare_locomo_reports import Report, ReportItem
 from index_locomo_reports import filter_reports_by_completed_min_total, render_index
 
 
@@ -57,21 +57,60 @@ class IndexLoCoMoReportsTest(unittest.TestCase):
             self.assertIn("NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-open-domain.md", index)
             self.assertNotIn("- 优先复测分类：temporal", index)
 
+    def test_partial_category_rerun_only_recommends_remaining_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            failure_report = Path(tmp) / "locomo-round-30-failures.md"
+            failure_report.write_text(failure_report_markdown(include_items=True), encoding="utf-8")
+            full = make_report("locomo-round-30.md", total=100, percent=96.0)
+            rerun = make_report(
+                "locomo-rerun-failures-temporal.md",
+                total=2,
+                passed=1,
+                percent=50.0,
+                items=[
+                    make_item("conv-48", "temporal", "When do Jolene and her partner plan to complete the game \"Walking Dead\"?", passed=True),
+                    make_item("conv-49", "temporal", "What significant event happened in Sam's life towards the end of summer 2023?", passed=False),
+                ],
+            )
 
-def make_report(name: str, total: int, notes: str = "", percent: float | None = None) -> Report:
+            index = render_index([full, rerun], [failure_report])
+
+            self.assertIn("- 优先复测分类：temporal（1 题）", index)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-49", index)
+            self.assertIn("What\\ significant\\ event\\ happened", index)
+            self.assertNotIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-48,conv-49", index)
+            self.assertNotIn("When\\ do\\ Jolene", index)
+
+
+def make_report(name: str, total: int, notes: str = "", percent: float | None = None, passed: int | None = None, items: list[ReportItem] | None = None) -> Report:
+    passed_count = passed if passed is not None else total
     return Report(
         path=Path("docs/memory-evaluation") / name,
-        passed=total,
+        passed=passed_count,
         total=total,
         percent=percent if percent is not None else (100.0 if total else 0.0),
         overview={"备注": notes} if notes else {},
         categories={},
-        items={},
+        items={item.key: item for item in items or []},
     )
 
 
-def failure_report_markdown() -> str:
-    return "\n".join([
+def make_item(sample: str, category: str, question: str, passed: bool) -> ReportItem:
+    return ReportItem(
+        index=0,
+        sample=sample,
+        question=question,
+        category=category,
+        answer="",
+        evidence="",
+        judge=1 if passed else 0,
+        reason="",
+        error="",
+    )
+
+
+def failure_report_markdown(include_items: bool = False) -> str:
+    lines = [
         "# LoCoMo 失败清单",
         "",
         "## 总览",
@@ -97,7 +136,18 @@ def failure_report_markdown() -> str:
         "```bash",
         "NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-temporal.md go test ./internal/memoryruntime",
         "```",
-    ])
+    ]
+    if include_items:
+        lines.extend([
+            "",
+            "## temporal",
+            "",
+            "- conv-48 / temporal / When do Jolene and her partner plan to complete the game \"Walking Dead\"?",
+            "  - 标准答案：Saturday after 27 January, 2023",
+            "- conv-49 / temporal / What significant event happened in Sam's life towards the end of summer 2023?",
+            "  - 标准答案：He fell in love with a Canadian woman",
+        ])
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
