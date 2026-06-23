@@ -56,6 +56,7 @@ type loCoMoEvalSummary struct {
 	StartedAt    time.Time
 	FinishedAt   time.Time
 	Model        string
+	SampleIDs    []string
 	SampleOffset int
 	SampleLimit  int
 	QAOffset     int
@@ -257,10 +258,10 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
-	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
-	samples := sliceLoCoMoSamples(dataset.Samples, sampleOffset, sampleLimit)
+	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
+	samples := sliceLoCoMoSamples(filterLoCoMoSamplesByID(dataset.Samples, summary.SampleIDs), sampleOffset, sampleLimit)
 	for sampleIndex, sample := range samples {
 		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleOffset+sampleIndex, qaOffset, qaLimit, messageLimit)
 		summary.Results = append(summary.Results, results...)
@@ -430,6 +431,38 @@ func sliceLoCoMoSamples(samples []loCoMoSample, offset int, limit int) []loCoMoS
 		samples = samples[:limit]
 	}
 	return samples
+}
+
+func filterLoCoMoSamplesByID(samples []loCoMoSample, sampleIDs []string) []loCoMoSample {
+	ids := normalizedLoCoMoSampleIDs(sampleIDs)
+	if len(ids) == 0 {
+		return samples
+	}
+	allowed := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		allowed[id] = true
+	}
+	filtered := make([]loCoMoSample, 0, len(samples))
+	for _, sample := range samples {
+		if allowed[sample.ID] {
+			filtered = append(filtered, sample)
+		}
+	}
+	return filtered
+}
+
+func normalizedLoCoMoSampleIDs(sampleIDs []string) []string {
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(sampleIDs))
+	for _, id := range sampleIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 func sliceLoCoMoQuestions(questions []loCoMoQA, offset int, limit int) []loCoMoQA {
@@ -607,6 +640,9 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		builder.WriteString("- 结束时间：" + summary.FinishedAt.Format(time.RFC3339) + "\n")
 	}
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
+	if len(summary.SampleIDs) > 0 {
+		builder.WriteString("- sample_ids：" + strings.Join(summary.SampleIDs, ", ") + "\n")
+	}
 	builder.WriteString("- sample_offset：" + fmt.Sprint(summary.SampleOffset) + "\n")
 	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
 	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")

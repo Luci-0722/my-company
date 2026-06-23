@@ -68,6 +68,7 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
 		Model:        "deepseek-v4-flash",
+		SampleIDs:    []string{"conv-44", "conv-48"},
 		SampleOffset: 3,
 		SampleLimit:  1,
 		QAOffset:     10,
@@ -80,6 +81,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	for _, want := range []string{
 		"# LoCoMo 长期记忆评测报告",
 		"- 模型：deepseek-v4-flash",
+		"- sample_ids：conv-44, conv-48",
 		"- sample_offset：3",
 		"- qa_offset：10",
 		"- 总体准确率：1/2 50.00%",
@@ -168,6 +170,10 @@ func TestPreflightLoCoMoModelClientSurfacesProviderError(t *testing.T) {
 
 func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
 	samples := []loCoMoSample{{ID: "s0"}, {ID: "s1"}, {ID: "s2"}, {ID: "s3"}}
+	filteredSamples := filterLoCoMoSamplesByID(samples, []string{"s3", "s1", "s1", ""})
+	if len(filteredSamples) != 2 || filteredSamples[0].ID != "s1" || filteredSamples[1].ID != "s3" {
+		t.Fatalf("filterLoCoMoSamplesByID = %#v, want dataset order s1,s3", filteredSamples)
+	}
 	slicedSamples := sliceLoCoMoSamples(samples, 1, 2)
 	if len(slicedSamples) != 2 || slicedSamples[0].ID != "s1" || slicedSamples[1].ID != "s2" {
 		t.Fatalf("sliceLoCoMoSamples = %#v, want s1,s2", slicedSamples)
@@ -310,6 +316,7 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		client,
 		model,
 		dataset,
+		loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 1),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),
@@ -339,6 +346,14 @@ func loCoMoEnvInt(name string, fallback int) int {
 		return fallback
 	}
 	return parsed
+}
+
+func loCoMoEnvList(name string) []string {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, ",")
 }
 
 func preflightLoCoMoModelClient(ctx context.Context, client llm.Client, model string) error {
