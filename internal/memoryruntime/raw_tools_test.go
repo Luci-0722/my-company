@@ -348,6 +348,40 @@ func TestSearchRawMessagesToolExpandsChildhoodEmotionAndIdentityQueries(t *testi
 	}
 }
 
+func TestSearchRawMessagesToolExpandsAllergyQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-allergy", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-fur", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Joanna said she is allergic to animals with fur and most reptiles."), CreatedAt: now},
+		{ID: "msg-unrelated", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Joanna talked about a screenplay."), CreatedAt: now.Add(time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-allergy",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "What pets would not cause discomfort to Joanna?", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "msg-fur") || !strings.Contains(result.Content, "fur") {
+		t.Fatalf("allergy query expansion should find fur evidence: %s", result.Content)
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }

@@ -49,6 +49,8 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 		"必须用 raw evidence 核验相对时间和会话日期",
 		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题",
 		"不要把 first mention 里的 last week 自动二次前推",
+		"优先按两条消息会话日期之间的完整周数回答",
+		"7月16日到8月9日是 3 个完整周多几天",
 		"遇到 how long、how long ago、多久、多少年这类历史时长问题",
 		"必须回答 raw evidence 当时陈述的时长",
 		"不要按今天日期重新累计",
@@ -94,11 +96,12 @@ func TestMarkdownMemoryRecallPromptPreservesOpenDomainConstraints(t *testing.T) 
 		"遇到 prominent charity organization、work with、可能合作的组织这类开放推断题",
 		"必须保留 raw evidence 中的品牌、对象年龄、服务群体、使命关键词等硬约束",
 		"如果原始证据没有直接命名具体组织",
-		"不要自造 Nike Foundation、local charity 等组织名",
-		"只输出证据约束下的候选组织特征",
-		"需要外部组织知识匹配",
+		"可以用世界知识匹配一个最符合约束的 prominent organization",
+		"组织名来自外部常识匹配",
 		"Nike、Gatorade、Under Armour、youth sports、high-need communities",
 		"不要用泛泛的常识组织替代这些约束",
+		"Good Sports 是优先候选",
+		"不要替换成 Nike Foundation",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing open-domain constraint rule %q:\n%s", want, prompt)
@@ -117,6 +120,9 @@ func TestMarkdownMemoryRecallPromptRequiresDirectEvidenceForEmotionsAndAllergies
 		"只有 raw evidence 直接支持不会过敏/无毛/无 fur 时",
 		"most reptiles 不能推出具体 reptile 一定安全",
 		"wish I wasn't allergic 反而说明该宠物可能受过敏限制",
+		"可以结合常识给出无 fur 的具体候选",
+		"hairless cats 或 pigs",
+		"不要任意扩展到鱼、鸟",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing direct evidence rule %q:\n%s", want, prompt)

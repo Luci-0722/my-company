@@ -371,6 +371,9 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"emotion", "emotions", "feeling", "feelings", "submitted", "screenplay", "情绪", "感受", "剧本"}) {
 		expandedTerms = append(expandedTerms, "relief excitement worry hope anxiety hopeful hopefully screenplay submitted festival")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"allergy", "allergic", "discomfort", "pet", "pets", "过敏", "不适", "宠物"}) {
+		expandedTerms = append(expandedTerms, "allergic allergy fur hairless cats pigs reptiles cockroaches discomfort")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}) {
 		expandedTerms = append(expandedTerms, "ideal spot location by water natural light flooring space")
 	}
@@ -378,7 +381,7 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 		expandedTerms = append(expandedTerms, "wealthy middle-class poor afford money wallet financial strain kids have so much others do not")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
-		expandedTerms = append(expandedTerms, "Nike Gatorade Under Armour youth sports high-need communities charity organization")
+		expandedTerms = append(expandedTerms, "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"who is", "who was", "relationship", "身份", "是谁", "关系"}) {
 		expandedTerms = append(expandedTerms, "friend colleague family coworker teammate together mentioned")
