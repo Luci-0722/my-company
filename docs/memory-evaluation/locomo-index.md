@@ -19,3 +19,23 @@
 - 失败题数：4
 - 失败分类：temporal 2，open-domain 1，single-hop 1
 - 优先复测分类：temporal（2 题）
+
+### 下一步推荐复测命令
+
+```bash
+NOCODE_MEMORY_LOCOMO_EVAL=1 \
+NOCODE_MEMORY_LOCOMO_BASE_URL=https://api.deepseek.com/v1 \
+NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
+NOCODE_MEMORY_LOCOMO_MODEL=deepseek-v4-flash \
+NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-48,conv-49 \
+NOCODE_MEMORY_LOCOMO_QUESTION_REGEX='When\ do\ Jolene\ and\ her\ partner\ plan\ to\ complete\ the\ game\ "Walking\ Dead"\?|What\ significant\ event\ happened\ in\ Sam'"'"'s\ life\ towards\ the\ end\ of\ summer\ 2023\?' \
+NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_QA_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_QA_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=120 \
+NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-temporal.md \
+NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT=100 \
+NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT=100 \
+go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m
+```

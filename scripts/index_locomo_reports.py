@@ -119,15 +119,35 @@ def render_failure_focus_section(path: Path) -> list[str]:
         lines.append("- 失败分类：" + "，".join(f"{name} {count}" for name, count in ordered))
         name, count = ordered[0]
         lines.append(f"- 优先复测分类：{name}（{count} 题）")
+        commands = summary.get("category_commands", {})
+        if isinstance(commands, dict):
+            command = commands.get(name)
+            if command:
+                lines.extend(["", "### 下一步推荐复测命令", "", "```bash", str(command), "```"])
     else:
         lines.append("- 失败分类：暂无分类统计")
     return lines
 
 
 def parse_failure_report(path: Path) -> dict[str, object]:
-    summary: dict[str, object] = {"categories": {}}
+    summary: dict[str, object] = {"categories": {}, "category_commands": {}}
     in_category_stats = False
+    in_category_commands = False
+    command_category = ""
+    command_lines: list[str] = []
+    in_command_block = False
     for line in path.read_text(encoding="utf-8").splitlines():
+        if in_command_block:
+            if line.strip() == "```":
+                commands = summary["category_commands"]
+                assert isinstance(commands, dict)
+                commands[command_category] = "\n".join(command_lines).strip()
+                command_category = ""
+                command_lines = []
+                in_command_block = False
+            else:
+                command_lines.append(line)
+            continue
         if match := FAILURE_REPORT_RE.match(line):
             summary["source_report"] = match.group(1).strip()
             continue
@@ -136,9 +156,24 @@ def parse_failure_report(path: Path) -> dict[str, object]:
             continue
         if line.strip() == "## 分类统计":
             in_category_stats = True
+            in_category_commands = False
+            continue
+        if line.strip() == "## 分类复测命令":
+            in_category_stats = False
+            in_category_commands = True
             continue
         if in_category_stats and line.startswith("## "):
             in_category_stats = False
+            continue
+        if in_category_commands and line.startswith("## "):
+            in_category_commands = False
+            continue
+        if in_category_commands and line.startswith("### "):
+            command_category = line.removeprefix("### ").strip()
+            continue
+        if in_category_commands and command_category and line.strip() == "```bash":
+            command_lines = []
+            in_command_block = True
             continue
         if in_category_stats:
             match = FAILURE_CATEGORY_RE.match(line)
