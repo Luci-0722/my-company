@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""汇总多份 LoCoMo Markdown 评测报告，生成便于纵向比较的指标表。"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from compare_locomo_reports import Report, parse_report
+
+
+CATEGORY_COLUMNS = ("multi-hop", "open-domain", "single-hop", "temporal")
+OVERVIEW_COLUMNS = (
+    ("run_id", "run_id"),
+    ("git_commit", "git_commit"),
+    ("dataset_sha256", "dataset_sha256"),
+    ("运行错误", "错误"),
+    ("平均总耗时", "平均总耗时"),
+)
+
+
+def render_index(reports: list[Report]) -> str:
+    lines = [
+        "# LoCoMo 评测索引",
+        "",
+        "| 报告 | 总体准确率 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |",
+        "| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for report in reports:
+        lines.append(render_report_row(report))
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_report_row(report: Report) -> str:
+    values = [
+        str(report.path),
+        format_ratio(report.passed, report.total, report.percent),
+    ]
+    for key, _title in OVERVIEW_COLUMNS:
+        value = report.overview.get(key, "-")
+        if key == "dataset_sha256" and value != "-":
+            value = value[:12]
+        values.append(value)
+    for category in CATEGORY_COLUMNS:
+        values.append(format_category(report, category))
+    return "| " + " | ".join(escape_table_cell(value) for value in values) + " |"
+
+
+def format_ratio(passed: int, total: int, percent: float) -> str:
+    return f"{passed}/{total} {percent:.2f}%"
+
+
+def format_category(report: Report, category: str) -> str:
+    if category not in report.categories:
+        return "-"
+    passed, total, percent = report.categories[category]
+    return format_ratio(passed, total, percent)
+
+
+def escape_table_cell(value: object) -> str:
+    return str(value).replace("|", "\\|")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="汇总多份 LoCoMo Markdown 评测报告。")
+    parser.add_argument("reports", type=Path, nargs="+", help="LoCoMo Markdown 评测报告路径")
+    parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
+    args = parser.parse_args()
+
+    output = render_index([parse_report(path) for path in args.reports])
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(output, encoding="utf-8")
+    else:
+        print(output, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
