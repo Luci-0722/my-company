@@ -1,4 +1,4 @@
-import { conversationsWithEmployeeAppearance } from './App';
+import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
 import type { Conversation, Employee } from './types/events';
 
 const conversations: Conversation[] = [
@@ -60,4 +60,10 @@ if (updatedConversations[0]?.participants[1]?.appearance !== 'style-03') {
 
 if (updatedConversations[1] !== conversations[1]) {
   throw new Error('同步员工整容结果时不应改动无关会话对象');
+}
+
+const pendingAgentSelection = agentSelectValueForConversation('', conversations[0], 'agent-b');
+
+if (pendingAgentSelection !== 'agent-b') {
+  throw new Error('跨团队打开员工聊天时，应先保留待选员工，不能短暂回落到团队第一个成员造成会话闪烁');
 }

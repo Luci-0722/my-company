@@ -41,6 +41,7 @@ import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -958,31 +959,6 @@ function workspaceOptionsFromConversations(conversations: Conversation[]): Works
   return options;
 }
 
-export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
-  const appearance = employee.appearance?.trim();
-  const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
-  if (!appearance && !customAppearanceImage) {
-    return conversations;
-  }
-  return conversations.map((conversation) => {
-    if (conversation.id !== employee.conversationId) {
-      return conversation;
-    }
-    let changed = false;
-    const participants = conversation.participants.map((participant) => {
-      if (participant.id !== employee.participantId && participant.employeeId !== employee.id) {
-        return participant;
-      }
-      if (participant.appearance === appearance && (participant.customAppearanceImage || '') === customAppearanceImage) {
-        return participant;
-      }
-      changed = true;
-      return { ...participant, appearance, customAppearanceImage };
-    });
-    return changed ? { ...conversation, participants } : conversation;
-  });
-}
-
 function isNotFoundError(caught: unknown) {
   const message = caught instanceof Error ? caught.message : String(caught);
   return message.trim() === 'not found' || message.includes('not found');
@@ -1695,6 +1671,9 @@ function App() {
       return;
     }
     pendingAgentSelection.current = preferredAgentId || null;
+    if (preferredAgentId) {
+      setActiveAgentId(preferredAgentId);
+    }
     activeIdRef.current = conversationId;
     eventSource.current?.close();
     eventSource.current = null;
@@ -2443,9 +2422,7 @@ function App() {
   }
 
   const conversationAgents = activeConversation?.participants || [];
-  const agentSelectValue = activeAgentId === GROUP_CHAT_ID && activeConversation
-    ? GROUP_CHAT_ID
-    : conversationAgents.some((agent) => agent.id === activeAgentId) ? activeAgentId : conversationAgents[0]?.id || activeAgentId;
+  const agentSelectValue = agentSelectValueForConversation(activeAgentId, activeConversation, pendingAgentSelection.current);
   useEffect(() => {
     if (activeConversation && agentSelectValue !== activeAgentId) {
       setActiveAgentId(agentSelectValue);
