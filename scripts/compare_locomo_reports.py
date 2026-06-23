@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -194,6 +195,8 @@ def render_failure_backlog(report: Report) -> str:
     by_category: dict[str, list[ReportItem]] = {}
     for item in failing:
         by_category.setdefault(item.category or "unknown", []).append(item)
+    sample_ids = unique_non_empty(item.sample for item in failing)
+    question_regex = "|".join(re.escape(item.question) for item in failing if item.question)
 
     lines = [
         "# LoCoMo 失败清单",
@@ -207,6 +210,14 @@ def render_failure_backlog(report: Report) -> str:
     for key in ("sample_offset", "sample_limit", "qa_offset", "qa_limit"):
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")
+    if failing:
+        lines.extend([
+            "",
+            "## 建议复测过滤",
+            "",
+            f"- NOCODE_MEMORY_LOCOMO_SAMPLE_IDS：{','.join(sample_ids)}",
+            f"- NOCODE_MEMORY_LOCOMO_QUESTION_REGEX：{question_regex}",
+        ])
     lines.extend(["", "## 分类统计", ""])
     if not by_category:
         lines.append("- 无失败项")
@@ -220,6 +231,18 @@ def render_failure_backlog(report: Report) -> str:
             if item.evidence:
                 lines.append(f"  - 证据：{item.evidence}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def unique_non_empty(values: Iterable[object]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for value in values:
+        value = str(value).strip()
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        out.append(value)
+    return out
 
 
 def main() -> int:
