@@ -191,7 +191,7 @@ def render_comparison(base: Report, current: Report) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_failure_backlog(report: Report) -> str:
+def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-evaluation/locomo-rerun-failures.md") -> str:
     failing = [item for item in sorted(report.items.values(), key=lambda item: (item.category, item.sample, item.question)) if not item.passed]
     by_category: dict[str, list[ReportItem]] = {}
     for item in failing:
@@ -222,7 +222,7 @@ def render_failure_backlog(report: Report) -> str:
             "## 建议复测命令",
             "",
             "```bash",
-            render_failure_rerun_command(sample_ids, question_regex, report.overview.get("message_limit", "120")),
+            render_failure_rerun_command(sample_ids, question_regex, report.overview.get("message_limit", "120"), rerun_report),
             "```",
         ])
     lines.extend(["", "## 分类统计", ""])
@@ -240,7 +240,7 @@ def render_failure_backlog(report: Report) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str) -> str:
+def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str, rerun_report: str) -> str:
     env = [
         ("NOCODE_MEMORY_LOCOMO_EVAL", "1"),
         ("NOCODE_MEMORY_LOCOMO_BASE_URL", "https://api.deepseek.com/v1"),
@@ -253,7 +253,7 @@ def render_failure_rerun_command(sample_ids: list[str], question_regex: str, mes
         ("NOCODE_MEMORY_LOCOMO_QA_OFFSET", "0"),
         ("NOCODE_MEMORY_LOCOMO_QA_LIMIT", "0"),
         ("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", message_limit or "120"),
-        ("NOCODE_MEMORY_LOCOMO_REPORT", "docs/memory-evaluation/locomo-rerun-failures.md"),
+        ("NOCODE_MEMORY_LOCOMO_REPORT", rerun_report or "docs/memory-evaluation/locomo-rerun-failures.md"),
         ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", "100"),
     ]
     parts = []
@@ -284,10 +284,11 @@ def main() -> int:
     parser.add_argument("current", type=Path, nargs="?", help="当前报告路径；使用 --failures 时不需要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
     parser.add_argument("--failures", action="store_true", help="只提取单份报告中的失败项")
+    parser.add_argument("--rerun-report", default="docs/memory-evaluation/locomo-rerun-failures.md", help="失败清单建议复测命令中的报告输出路径")
     args = parser.parse_args()
 
     if args.failures:
-        output = render_failure_backlog(parse_report(args.base))
+        output = render_failure_backlog(parse_report(args.base), args.rerun_report)
     else:
         if args.current is None:
             parser.error("对比模式需要提供 current 报告路径；提取失败清单请使用 --failures")
