@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""测试 LoCoMo 迭代刷新脚本。"""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from refresh_locomo_iteration import refresh_locomo_iteration, resolve_report_globs
+
+
+class RefreshLoCoMoIterationTest(unittest.TestCase):
+    def test_refresh_uses_latest_main_report_and_keeps_preflight_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            smoke = root / "locomo-smoke.md"
+            round30 = root / "locomo-round-30.md"
+            preflight = root / "locomo-rerun-failures-temporal.md"
+            failure_report = root / "locomo-round-30-failures.md"
+            index = root / "locomo-index.md"
+
+            smoke.write_text(report_markdown(1, 1, []), encoding="utf-8")
+            round30.write_text(report_markdown(99, 100, [("conv-x", "temporal", "When did it happen?", "Saturday")]), encoding="utf-8")
+            preflight.write_text(preflight_markdown(), encoding="utf-8")
+
+            next_command = refresh_locomo_iteration(
+                report_paths=[smoke, round30, preflight],
+                completed_min_total=100,
+                failure_report=failure_report,
+                rerun_report=root / "locomo-rerun-failures.md",
+                index_path=index,
+            )
+
+            failure_content = failure_report.read_text(encoding="utf-8")
+            index_content = index.read_text(encoding="utf-8")
+            self.assertIn("失败题数：1", failure_content)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-x", next_command)
+            self.assertIn(str(round30), index_content)
+            self.assertIn(str(preflight), index_content)
+            self.assertNotIn(str(smoke), index_content)
+            self.assertIn("最新完成报告：" + str(round30), index_content)
+
+    def test_report_glob_only_loads_eval_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            eval_report = root / "locomo-round-30.md"
+            failure_backlog = root / "locomo-round-30-failures.md"
+            eval_report.write_text(report_markdown(99, 100, []), encoding="utf-8")
+            failure_backlog.write_text("# LoCoMo 失败清单\n\n- 总体准确率：96/100 96.00%\n", encoding="utf-8")
+
+            paths = resolve_report_globs([str(root / "locomo-*.md")])
+
+            self.assertEqual(paths, [eval_report])
+
+
+def report_markdown(passed: int, total: int, failures: list[tuple[str, str, str, str]]) -> str:
+    lines = [
+        "# LoCoMo 长期记忆评测报告",
+        "",
+        "## 总览",
+        "",
+        f"- 总体准确率：{passed}/{total} {passed / total * 100:.2f}%",
+        f"- temporal：{passed}/{total} {passed / total * 100:.2f}%",
+        "",
+        "## QA 明细",
+        "",
+    ]
+    for index, (sample, category, question, answer) in enumerate(failures, start=1):
+        lines.extend([
+            f"### {index:02d} {question}",
+            "",
+            f"- 样本：{sample}",
+            f"- 类型：{category}",
+            f"- 标准答案：{answer}",
+            "- 证据：D1:1",
+            "- judge：0",
+            "- 理由：候选回答错误。",
+            "",
+        ])
+    return "\n".join(lines)
+
+
+def preflight_markdown() -> str:
+    return "\n".join([
+        "# LoCoMo 长期记忆评测报告",
+        "",
+        "## 总览",
+        "",
+        "- run_id：locomo-preflight",
+        "- 总体准确率：0/0 0.00%",
+        "- 备注：模型预检失败：Insufficient Balance",
+        "",
+    ])
+
+
+if __name__ == "__main__":
+    unittest.main()
