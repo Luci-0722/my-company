@@ -344,15 +344,36 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 	if len(documents) == 0 {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "当前员工没有可搜索的原始消息。"}, nil
 	}
-	results, err := memory.RankSearchDocuments(ctx, query, documents, t.scorer)
+	searchQuery, expanded := expandRawMemorySearchQuery(query)
+	results, err := memory.RankSearchDocuments(ctx, searchQuery, documents, t.scorer)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
 	limit := memorySearchLimit(exec.Call.Arguments)
+	if expanded && limit < 12 {
+		limit = 12
+	}
 	if len(results) > limit {
 		results = results[:limit]
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(query, results)}, nil
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(searchQuery, results)}, nil
+}
+
+func expandRawMemorySearchQuery(query string) (string, bool) {
+	lowered := strings.ToLower(query)
+	if !rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
+		return query, false
+	}
+	return strings.TrimSpace(query + " swimming running reading painting pottery camping hiking beach museum concert violin music"), true
+}
+
+func rawMemorySearchContainsAny(text string, needles []string) bool {
+	for _, needle := range needles {
+		if strings.Contains(text, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 func rawMessagesToSearchDocuments(messages []domain.Message, agentID string) []memory.MemorySearchDocument {

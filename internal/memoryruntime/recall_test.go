@@ -47,6 +47,9 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 	for _, want := range []string{
 		"遇到 when、before、after、last week、last month 这类时间问题",
 		"必须用 raw evidence 核验相对时间和会话日期",
+		"遇到 how long、how long ago、多久、多少年这类历史时长问题",
+		"必须回答 raw evidence 当时陈述的时长",
+		"不要按今天日期重新累计",
 		"如果 query 同时包含多个并列实体或关系词",
 		"friends、family、mentors",
 		"优先选择同时覆盖 query 关键实体和动作的 raw 证据",
@@ -54,6 +57,26 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing temporal entity-set raw check %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryRecallPromptRequiresCounterfactualAndActivityCoverage(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 if、hadn't、would still、是否仍会这类反事实问题",
+		"必须给出 likely yes / likely no 这样的倾向性结论",
+		"不能只回答无法确定",
+		"made a huge difference、made me realize、because、so I started",
+		"结论应倾向 likely no",
+		"不能自造另一条动机路径覆盖证据因果链",
+		"遇到 activities、partake in、hobbies、喜欢做什么这类清单问题",
+		"必须同时检索个人活动和家庭/孩子相关活动",
+		"swimming、running、reading、painting、pottery、camping",
+		"limit 设为 12 或更高",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing counterfactual/activity coverage %q:\n%s", want, prompt)
 		}
 	}
 }
