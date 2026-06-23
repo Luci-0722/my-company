@@ -89,6 +89,25 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	}
 }
 
+func TestLoCoMoEvalErrorsCollectsRuntimeFailures(t *testing.T) {
+	errors := loCoMoEvalErrors(loCoMoEvalSummary{Results: []loCoMoEvalResult{
+		{SampleID: "conv-ok", Question: loCoMoQA{Question: "ok"}, JudgeScore: 1},
+		{SampleID: "conv-fail", Question: loCoMoQA{Question: "What failed?"}, Error: "organize: status=402"},
+		{SampleID: "conv-empty", Error: "recall: timeout"},
+	}})
+	if len(errors) != 2 {
+		t.Fatalf("errors = %#v, want 2 runtime failures", errors)
+	}
+	for _, want := range []string{
+		"conv-fail What failed?: organize: status=402",
+		"conv-empty result-03: recall: timeout",
+	} {
+		if !strings.Contains(strings.Join(errors, "\n"), want) {
+			t.Fatalf("errors missing %q: %#v", want, errors)
+		}
+	}
+}
+
 func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
 	samples := []loCoMoSample{{ID: "s0"}, {ID: "s1"}, {ID: "s2"}, {ID: "s3"}}
 	slicedSamples := sliceLoCoMoSamples(samples, 1, 2)
@@ -240,6 +259,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	t.Log("\n" + report)
 	if err := writeLoCoMoEvalReport(firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-latest.md"), report); err != nil {
 		t.Fatal(err)
+	}
+	if errors := loCoMoEvalErrors(summary); len(errors) > 0 {
+		t.Fatalf("LoCoMo 评测运行失败，结果不能作为准确率使用：\n%s", strings.Join(errors, "\n"))
 	}
 }
 

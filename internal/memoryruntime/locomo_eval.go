@@ -265,6 +265,22 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	return summary
 }
 
+func loCoMoEvalErrors(summary loCoMoEvalSummary) []string {
+	errors := make([]string, 0)
+	for index, result := range summary.Results {
+		message := strings.TrimSpace(result.Error)
+		if message == "" {
+			continue
+		}
+		question := strings.TrimSpace(result.Question.Question)
+		if question == "" {
+			question = fmt.Sprintf("result-%02d", index+1)
+		}
+		errors = append(errors, fmt.Sprintf("%s %s: %s", result.SampleID, question, message))
+	}
+	return errors
+}
+
 func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
 	messages := sample.Messages
 	if messageLimit > 0 && messageLimit < len(messages) {
