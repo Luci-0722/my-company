@@ -83,6 +83,7 @@ func TestMarkdownMemoryAgentPromptRequiresRawRefsOnActivePages(t *testing.T) {
 		"不能只把 raw 证据写在 memory/current.md、index、topic 或最终返回摘要里",
 		"用户或人物对 ideal、preference、status、goal、constraint 的直接短句",
 		"后续实际方案、临时状态或执行细节不能覆盖这些原始偏好和状态线索",
+		"人物对资源差异、家庭拥有很多、别人缺少资源、自己需要帮助他人的比较性陈述",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("Memory Agent prompt 缺少 active 页面 raw 证据约束 %q:\n%s", want, prompt)

@@ -597,6 +597,7 @@ func markdownMemoryAgentPrompt() string {
 		"- active fact 必须写 raw 证据链接；没有 raw 证据只能保持 candidate 或写成不确定线索。",
 		"- active fact 或 active skill 的页面正文必须直接包含对应 raw 证据链接；不能只把 raw 证据写在 memory/current.md、index、topic 或最终返回摘要里。",
 		"- 用户或人物对 ideal、preference、status、goal、constraint 的直接短句，即使很短，也必须作为可召回事实保留；后续实际方案、临时状态或执行细节不能覆盖这些原始偏好和状态线索。",
+		"- 人物对资源差异、家庭拥有很多、别人缺少资源、自己需要帮助他人的比较性陈述，是 financial/social status 推断的重要线索，必须保留 raw 证据。",
 		"- raw 证据链接格式是 `[[raw:<message_id原文>]]`。message_id 必须逐字复制，来源只能是输入或 read_raw_messages 结果，例如 `message_id=msg-real-pref` 只能写成 `[[raw:msg-real-pref]]`。",
 		"- 禁止改写 message_id：不能把连字符改成下划线，不能改大小写，不能省略前缀，不能自造新的 raw id。",
 		"- active skill 必须链接来源 fact 或 episode，并且 `## 操作规则` 必须是可执行步骤。",

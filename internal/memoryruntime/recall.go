@@ -147,6 +147,7 @@ func markdownMemoryRecallPrompt() string {
 		"遇到 ideal、should look like、理想、应该是什么样这类理想状态问题，必须同时搜索并保留最早/最直接的理想偏好描述；后续实际选址、临时方案或可行性细节不能覆盖原始理想偏好。",
 		"遇到 financial status、wealth、middle-class、poor、财务状态、经济状况这类状态推断问题，必须同时检索富裕/中产线索和短期资金压力线索；长期阶层判断不能只用一次 car trouble、wallet strain 或 money problems 这类短期事件决定。",
 		"如果状态问题使用 might、可能、推测，且证据只能支持范围判断，答案要保留范围表达，例如 middle-class or wealthy，而不是过早收窄成唯一标签。",
+		"财务状态题中，kids have so much、others don't、家里拥有很多、别人缺少资源这类比较性资源陈述，应作为 middle-class or wealthy 的正向线索；没有直接收入/资产证据时，不要写“没有证据表明 wealthy”来排除范围答案。",
 		"message_id 必须逐字复制，不能把连字符改成下划线，不能改大小写，不能省略前缀。",
 		"## 证据 必须逐条列出 `[[raw:<message_id原文>]]`，不能只写 message_id 普通文本。",
 		"## 证据 只列能正向支持答案的 raw 证据。",

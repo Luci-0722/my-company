@@ -93,6 +93,8 @@ func TestMarkdownMemoryRecallPromptHandlesIdealAndFinancialInference(t *testing.
 		"区分长期财务阶层与短期现金流压力",
 		"答案要保留范围表达",
 		"middle-class or wealthy",
+		"kids have so much、others don't、家里拥有很多、别人缺少资源",
+		"不要写“没有证据表明 wealthy”来排除范围答案",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing ideal/financial inference rule %q:\n%s", want, prompt)
