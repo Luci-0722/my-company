@@ -11,3 +11,11 @@
 - 最新完成报告：docs/memory-evaluation/locomo-round-30.md
 - 总体差距：4.00pp 到 100%
 - 最低分类：open-domain，15/16 93.75%，差距 6.25pp
+
+## 当前失败焦点
+
+- 失败清单：docs/memory-evaluation/locomo-round-30-failures.md
+- 来源报告：docs/memory-evaluation/locomo-round-30.md
+- 失败题数：4
+- 失败分类：temporal 2，open-domain 1，single-hop 1
+- 优先复测分类：temporal（2 题）

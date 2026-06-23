@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 from compare_locomo_reports import Report, parse_report
@@ -11,6 +12,9 @@ from compare_locomo_reports import Report, parse_report
 
 CATEGORY_COLUMNS = ("multi-hop", "open-domain", "single-hop", "temporal")
 TARGET_PERCENT = 100.0
+FAILURE_COUNT_RE = re.compile(r"^-\s*失败题数：\s*(\d+)\s*$")
+FAILURE_REPORT_RE = re.compile(r"^-\s*报告：\s*(.+?)\s*$")
+FAILURE_CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)\s*$")
 OVERVIEW_COLUMNS = (
     ("run_id", "run_id"),
     ("git_commit", "git_commit"),
@@ -20,7 +24,7 @@ OVERVIEW_COLUMNS = (
 )
 
 
-def render_index(reports: list[Report]) -> str:
+def render_index(reports: list[Report], failure_reports: list[Path] | None = None) -> str:
     lines = [
         "# LoCoMo 评测索引",
         "",
@@ -33,6 +37,8 @@ def render_index(reports: list[Report]) -> str:
         if report_status(report) == "完成":
             previous_completed = report
     lines.extend(render_focus_section(previous_completed))
+    for failure_report in failure_reports or []:
+        lines.extend(render_failure_focus_section(failure_report))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -93,6 +99,54 @@ def lowest_category(report: Report) -> tuple[str, int, int, float] | None:
     return category, passed, total, percent
 
 
+def render_failure_focus_section(path: Path) -> list[str]:
+    summary = parse_failure_report(path)
+    lines = [
+        "",
+        "## 当前失败焦点",
+        "",
+        f"- 失败清单：{path}",
+    ]
+    if summary.get("source_report"):
+        lines.append(f"- 来源报告：{summary['source_report']}")
+    if summary.get("failure_count"):
+        lines.append(f"- 失败题数：{summary['failure_count']}")
+    categories = summary.get("categories", {})
+    if categories:
+        ordered = sorted(categories.items(), key=lambda item: (-item[1], item[0]))
+        lines.append("- 失败分类：" + "，".join(f"{name} {count}" for name, count in ordered))
+        name, count = ordered[0]
+        lines.append(f"- 优先复测分类：{name}（{count} 题）")
+    else:
+        lines.append("- 失败分类：暂无分类统计")
+    return lines
+
+
+def parse_failure_report(path: Path) -> dict[str, object]:
+    summary: dict[str, object] = {"categories": {}}
+    in_category_stats = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if match := FAILURE_REPORT_RE.match(line):
+            summary["source_report"] = match.group(1).strip()
+            continue
+        if match := FAILURE_COUNT_RE.match(line):
+            summary["failure_count"] = int(match.group(1))
+            continue
+        if line.strip() == "## 分类统计":
+            in_category_stats = True
+            continue
+        if in_category_stats and line.startswith("## "):
+            in_category_stats = False
+            continue
+        if in_category_stats:
+            match = FAILURE_CATEGORY_RE.match(line)
+            if match:
+                categories = summary["categories"]
+                assert isinstance(categories, dict)
+                categories[match.group(1).strip()] = int(match.group(2))
+    return summary
+
+
 def format_delta(report: Report, previous_completed: Report | None) -> str:
     if report_status(report) != "完成" or previous_completed is None:
         return "-"
@@ -126,10 +180,11 @@ def escape_table_cell(value: object) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="汇总多份 LoCoMo Markdown 评测报告。")
     parser.add_argument("reports", type=Path, nargs="+", help="LoCoMo Markdown 评测报告路径")
+    parser.add_argument("--failure-report", type=Path, action="append", default=[], help="可选，追加 LoCoMo 失败清单摘要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
     args = parser.parse_args()
 
-    output = render_index([parse_report(path) for path in args.reports])
+    output = render_index([parse_report(path) for path in args.reports], args.failure_report)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
