@@ -16,6 +16,7 @@ TARGET_PERCENT = 100.0
 FAILURE_COUNT_RE = re.compile(r"^-\s*失败题数：\s*(\d+)\s*$")
 FAILURE_REPORT_RE = re.compile(r"^-\s*报告：\s*(.+?)\s*$")
 FAILURE_CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)\s*$")
+ROUND_REPORT_RE = re.compile(r"locomo-round-(\d+)\.md$")
 OVERVIEW_COLUMNS = (
     ("run_id", "run_id"),
     ("git_commit", "git_commit"),
@@ -184,7 +185,7 @@ def resolve_report_paths(explicit_paths: list[Path], patterns: list[str]) -> lis
     for path in explicit_paths:
         add_report_path(paths, seen, path, filter_auxiliary=False)
     for pattern in patterns:
-        for match in sorted(glob.glob(pattern)):
+        for match in sorted(glob.glob(pattern), key=report_sort_key):
             add_report_path(paths, seen, Path(match), filter_auxiliary=True)
     return paths
 
@@ -202,13 +203,21 @@ def add_report_path(paths: list[Path], seen: set[Path], path: Path, filter_auxil
 
 
 def is_locomo_eval_report_path(path: Path) -> bool:
-    name = path.name
     if path.suffix.lower() != ".md":
         return False
-    excluded = ("index", "failures", "vs", "rerun")
-    if any(part in name for part in excluded):
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            first_line = handle.readline().strip()
+    except OSError:
         return False
-    return True
+    return first_line == "# LoCoMo 长期记忆评测报告"
+
+
+def report_sort_key(path_text: str) -> tuple[int, int, str]:
+    path = Path(path_text)
+    if match := ROUND_REPORT_RE.match(path.name):
+        return (0, int(match.group(1)), path_text)
+    return (1, 0, path_text)
 
 
 def main() -> int:
