@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from run_locomo_next import run_locomo_next
@@ -45,17 +48,22 @@ class RunLoCoMoNextTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             index = write_index(Path(tmp), "NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY echo run")
             calls: list[str] = []
+            stdout = io.StringIO()
+            stderr = io.StringIO()
 
-            exit_code = run_locomo_next(
-                index_path=index,
-                execute=True,
-                runner=lambda command: calls.append(command) or 0,
-                refresher=lambda: calls.append("refresh"),
-                env={},
-            )
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                exit_code = run_locomo_next(
+                    index_path=index,
+                    execute=True,
+                    runner=lambda command: calls.append(command) or 0,
+                    refresher=lambda: calls.append("refresh"),
+                    env={},
+                )
 
             self.assertEqual(exit_code, 2)
             self.assertEqual(calls, [])
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("缺少执行 LoCoMo 复测所需环境变量：DEEPSEEK_API_KEY", stderr.getvalue())
 
     def test_execute_runs_when_required_env_is_present(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

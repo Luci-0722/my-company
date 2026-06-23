@@ -27,13 +27,14 @@ def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: 
     if not command:
         print(f"未找到下一步复测命令：{index_path}")
         return 1
-    print(command)
     if not execute:
+        print(command)
         return 0
     missing = missing_required_env(command, os.environ if env is None else env)
     if missing:
         print("缺少执行 LoCoMo 复测所需环境变量：" + "、".join(missing), file=sys.stderr)
         return 2
+    print(command)
     report_path = locomo_report_path_from_command(command)
     report_mtime_before = file_mtime(report_path)
     exit_code = runner(command)
