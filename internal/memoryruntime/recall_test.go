@@ -42,6 +42,22 @@ func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 when、before、after、last week、last month 这类时间问题",
+		"必须用 raw evidence 核验相对时间和会话日期",
+		"如果 query 同时包含多个并列实体或关系词",
+		"friends、family、mentors",
+		"优先选择同时覆盖 query 关键实体和动作的 raw 证据",
+		"只覆盖部分关键词的候选不能作为最终答案",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing temporal entity-set raw check %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMemoryPromptsRequireExactRawMessageIDs(t *testing.T) {
 	prompts := map[string]string{
 		"organize": markdownMemoryAgentPrompt(),
