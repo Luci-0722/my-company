@@ -251,6 +251,40 @@ func TestPreflightLoCoMoModelClientSurfacesProviderError(t *testing.T) {
 	}
 }
 
+func TestRenderLoCoMoPreflightFailureReportKeepsRunMetadata(t *testing.T) {
+	summary := loCoMoPreflightFailureSummary(
+		"deepseek-v4-flash",
+		"testdata/locomo.json",
+		"abc123",
+		[]string{"conv-44"},
+		"Walking Dead",
+		0,
+		0,
+		10,
+		0,
+		120,
+		95,
+		90,
+		fmt.Errorf("LoCoMo 模型预检失败：status=402 body=Insufficient Balance"),
+	)
+	report := renderLoCoMoEvalReport(summary)
+	for _, want := range []string{
+		"- dataset_source：testdata/locomo.json",
+		"- dataset_sha256：abc123",
+		"- 模型：deepseek-v4-flash",
+		"- sample_ids：conv-44",
+		"- question_regex：Walking Dead",
+		"- min_accuracy_percent：95",
+		"- min_category_accuracy_percent：90",
+		"- 总体准确率：0/0 0.00%",
+		"- 备注：模型预检失败：LoCoMo 模型预检失败：status=402 body=Insufficient Balance",
+	} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("preflight failure report missing %q:\n%s", want, report)
+		}
+	}
+}
+
 func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
 	samples := []loCoMoSample{{ID: "s0"}, {ID: "s1"}, {ID: "s2"}, {ID: "s3"}}
 	filteredSamples := filterLoCoMoSamplesByID(samples, []string{"s3", "s1", "s1", ""})
@@ -398,6 +432,25 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		HTTPClient: &http.Client{Timeout: 120 * time.Second},
 	}
 	if err := preflightLoCoMoModelClient(ctx, client, model); err != nil {
+		summary := loCoMoPreflightFailureSummary(
+			model,
+			datasetLoad.Source,
+			datasetLoad.SHA256,
+			loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
+			os.Getenv("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX"),
+			loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
+			loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 1),
+			loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),
+			loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_LIMIT", 3),
+			loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 120),
+			minAccuracy,
+			minCategoryAccuracy,
+			err,
+		)
+		report := renderLoCoMoEvalReport(summary)
+		if writeErr := writeLoCoMoEvalReport(firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-latest.md"), report); writeErr != nil {
+			t.Fatalf("%v；预检失败报告写入失败：%v", err, writeErr)
+		}
 		t.Fatal(err)
 	}
 	summary := runLoCoMoMemoryEval(

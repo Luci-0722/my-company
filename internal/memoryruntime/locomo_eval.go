@@ -293,6 +293,32 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	return summary
 }
 
+func loCoMoPreflightFailureSummary(model string, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minAccuracy float64, minCategoryAccuracy float64, err error) loCoMoEvalSummary {
+	startedAt := time.Now()
+	summary := loCoMoEvalSummary{
+		StartedAt:           startedAt,
+		FinishedAt:          time.Now(),
+		RunID:               loCoMoEvalRunID(startedAt),
+		GitCommit:           currentLoCoMoGitCommit(),
+		DatasetSource:       datasetSource,
+		DatasetSHA256:       datasetSHA256,
+		Model:               model,
+		SampleIDs:           normalizedLoCoMoSampleIDs(sampleIDs),
+		QuestionRegex:       strings.TrimSpace(questionRegex),
+		SampleOffset:        sampleOffset,
+		SampleLimit:         sampleLimit,
+		QAOffset:            qaOffset,
+		QALimit:             qaLimit,
+		MessageLimit:        messageLimit,
+		MinAccuracy:         minAccuracy,
+		MinCategoryAccuracy: minCategoryAccuracy,
+	}
+	if err != nil {
+		summary.Notes = append(summary.Notes, "模型预检失败："+err.Error())
+	}
+	return summary
+}
+
 func loCoMoEvalRunID(startedAt time.Time) string {
 	if value := strings.TrimSpace(os.Getenv("NOCODE_MEMORY_LOCOMO_RUN_ID")); value != "" {
 		return value
