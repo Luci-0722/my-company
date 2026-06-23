@@ -157,6 +157,14 @@ def render_comparison(base: Report, current: Report) -> str:
             f"- 移除题目：{len(removed_items)}",
         ])
 
+    lines.extend(["", "## 运行元数据", ""])
+    for key in ("run_id", "git_commit", "模型", "sample_ids", "question_regex", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
+        base_value = base.overview.get(key, "-")
+        current_value = current.overview.get(key, "-")
+        if base_value == "-" and current_value == "-":
+            continue
+        lines.append(f"- {key}：{base_value} -> {current_value}")
+
     lines.extend(["", "## 分类变化", ""])
     category_names = sorted(set(base.categories) | set(current.categories))
     if not category_names:
