@@ -272,8 +272,10 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		messages = messages[:messageLimit]
 	}
 	evidenceIDs := map[string]bool{}
+	evidenceTexts := map[string]string{}
 	for _, message := range messages {
 		evidenceIDs[message.ID] = true
+		evidenceTexts[message.ID] = message.Text
 	}
 	questions := filterLoCoMoQAByEvidence(sample.QA, evidenceIDs)
 	if qaLimit > 0 && qaLimit < len(questions) {
@@ -357,7 +359,7 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		}
 		result.Recall = recallResult.Content
 		judgeStart := time.Now()
-		score, reason, err := judgeLoCoMoAnswer(ctx, client, model, question, recallResult.Content)
+		score, reason, err := judgeLoCoMoAnswer(ctx, client, model, question, recallResult.Content, evidenceTexts)
 		result.JudgeDurationMS = time.Since(judgeStart).Milliseconds()
 		if err != nil {
 			result.Error = "judge: " + err.Error()
@@ -389,17 +391,8 @@ func filterLoCoMoQAByEvidence(questions []loCoMoQA, evidenceIDs map[string]bool)
 	return filtered
 }
 
-func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, question loCoMoQA, recall string) (int, string, error) {
-	prompt := strings.Join([]string{
-		"你是长期记忆评测裁判。请判断候选回答是否正确回答了问题。",
-		"只输出 JSON：{\"score\":0或1,\"reason\":\"中文理由\"}。",
-		"score=1 表示候选回答语义上包含标准答案；score=0 表示缺失、错误、矛盾或无法判断。",
-		"",
-		"问题：" + question.Question,
-		"标准答案：" + question.Answer,
-		"问题类型：" + question.CategoryLabel,
-		"候选回答：\n" + recall,
-	}, "\n")
+func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, question loCoMoQA, recall string, evidenceTexts map[string]string) (int, string, error) {
+	prompt := buildLoCoMoJudgePrompt(question, recall, evidenceTexts)
 	text, err := completeLoCoMoText(ctx, client, model, []domain.Message{
 		{ID: "locomo-judge-user", Role: domain.RoleUser, Content: textContent(prompt), CreatedAt: time.Now().UTC()},
 	})
@@ -408,6 +401,36 @@ func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, que
 	}
 	score, reason := parseLoCoMoJudgeJSON(text)
 	return score, reason, nil
+}
+
+func buildLoCoMoJudgePrompt(question loCoMoQA, recall string, evidenceTexts map[string]string) string {
+	return strings.Join([]string{
+		"你是长期记忆评测裁判。请判断候选回答是否正确回答了问题。",
+		"只输出 JSON：{\"score\":0或1,\"reason\":\"中文理由\"}。",
+		"score=1 表示候选回答语义上包含标准答案；score=0 表示缺失、错误、矛盾或无法判断。",
+		"如果标准答案和证据原文明显冲突，以证据原文为准；候选回答符合证据原文时仍判 score=1，并在 reason 中写明 gold_conflict。",
+		"",
+		"问题：" + question.Question,
+		"标准答案：" + question.Answer,
+		"问题类型：" + question.CategoryLabel,
+		"证据原文：\n" + renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts),
+		"候选回答：\n" + recall,
+	}, "\n")
+}
+
+func renderLoCoMoEvidenceTexts(evidence []string, evidenceTexts map[string]string) string {
+	if len(evidence) == 0 {
+		return "无"
+	}
+	lines := make([]string, 0, len(evidence))
+	for _, id := range evidence {
+		text := strings.TrimSpace(evidenceTexts[id])
+		if text == "" {
+			text = "未提供"
+		}
+		lines = append(lines, "- "+id+"："+text)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func completeLoCoMoText(ctx context.Context, client llm.Client, model string, messages []domain.Message) (string, error) {

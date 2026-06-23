@@ -97,6 +97,32 @@ func TestFilterLoCoMoQAByEvidenceRequiresAvailableEvidence(t *testing.T) {
 	}
 }
 
+func TestBuildLoCoMoJudgePromptUsesEvidenceWhenGoldConflicts(t *testing.T) {
+	prompt := buildLoCoMoJudgePrompt(
+		loCoMoQA{
+			Question:      "When did Melanie run a charity race?",
+			Answer:        "The sunday before 25 May 2023",
+			Evidence:      []string{"D2:1"},
+			CategoryLabel: "temporal",
+		},
+		"Melanie ran the charity race on Saturday, 20 May 2023.",
+		map[string]string{
+			"D2:1": "[1:14 pm on 25 May, 2023 session_2] Melanie：I ran a charity race for mental health last Saturday.",
+		},
+	)
+	for _, want := range []string{
+		"以证据原文为准",
+		"gold_conflict",
+		"D2:1",
+		"last Saturday",
+		"The sunday before 25 May 2023",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("judge prompt missing %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestParseLoCoMoDatasetKeepsSessionWhenCaptionIsArray(t *testing.T) {
 	input := []byte(`[
 		{
