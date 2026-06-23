@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import shlex
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -24,11 +25,47 @@ def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: 
     print(command)
     if not execute:
         return 0
+    report_path = locomo_report_path_from_command(command)
+    report_mtime_before = file_mtime(report_path)
     exit_code = runner(command)
     if exit_code != 0:
+        if report_was_written(report_path, report_mtime_before):
+            refresher()
         return exit_code
     refresher()
     return 0
+
+
+def locomo_report_path_from_command(command: str) -> Path | None:
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return None
+    prefix = "NOCODE_MEMORY_LOCOMO_REPORT="
+    for part in parts:
+        if part.startswith(prefix):
+            value = part.removeprefix(prefix).strip()
+            if value:
+                return Path(value)
+    return None
+
+
+def file_mtime(path: Path | None) -> float | None:
+    if path is None:
+        return None
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def report_was_written(path: Path | None, previous_mtime: float | None) -> bool:
+    current_mtime = file_mtime(path)
+    if current_mtime is None:
+        return False
+    if previous_mtime is None:
+        return True
+    return current_mtime > previous_mtime
 
 
 def shell_runner(command: str) -> int:

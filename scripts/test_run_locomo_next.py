@@ -56,6 +56,28 @@ class RunLoCoMoNextTest(unittest.TestCase):
             self.assertEqual(exit_code, 7)
             self.assertEqual(calls, ["echo fail"])
 
+    def test_execute_refreshes_after_failure_when_report_was_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = root / "locomo-rerun.md"
+            index = write_index(root, f"NOCODE_MEMORY_LOCOMO_REPORT={report} go test ./internal/memoryruntime")
+            calls: list[str] = []
+
+            def runner(command: str) -> int:
+                calls.append(command)
+                report.write_text("# LoCoMo 长期记忆评测报告\n", encoding="utf-8")
+                return 7
+
+            exit_code = run_locomo_next(
+                index_path=index,
+                execute=True,
+                runner=runner,
+                refresher=lambda: calls.append("refresh"),
+            )
+
+            self.assertEqual(exit_code, 7)
+            self.assertEqual(calls, [f"NOCODE_MEMORY_LOCOMO_REPORT={report} go test ./internal/memoryruntime", "refresh"])
+
 
 def write_index(root: Path, command: str) -> Path:
     index = root / "locomo-index.md"
