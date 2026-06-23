@@ -98,6 +98,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- 平均 organize：3s",
 		"- 平均 recall：1500ms",
 		"- 平均 judge：400ms",
+		"- 平均总耗时：4.9s",
 		"- single-hop：1/1 100.00%",
 		"- temporal：0/1 0.00%",
 		"missing date",

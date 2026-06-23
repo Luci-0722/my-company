@@ -108,6 +108,7 @@ def parse_report(path: Path) -> Report:
                 "平均 organize",
                 "平均 recall",
                 "平均 judge",
+                "平均总耗时",
                 "备注",
             }:
                 categories[name] = (int(match.group(2)), int(match.group(3)), float(match.group(4)))
@@ -190,6 +191,7 @@ def render_comparison(base: Report, current: Report) -> str:
         "平均 organize",
         "平均 recall",
         "平均 judge",
+        "平均总耗时",
     ):
         base_value = base.overview.get(key, "-")
         current_value = current.overview.get(key, "-")
@@ -273,6 +275,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
         "平均 organize",
         "平均 recall",
         "平均 judge",
+        "平均总耗时",
     ):
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")

@@ -713,6 +713,7 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- 平均 organize：" + metrics.averageOrganize.String() + "\n")
 	builder.WriteString("- 平均 recall：" + fmt.Sprint(metrics.averageRecallMS) + "ms\n")
 	builder.WriteString("- 平均 judge：" + fmt.Sprint(metrics.averageJudgeMS) + "ms\n")
+	builder.WriteString("- 平均总耗时：" + metrics.averageTotal.String() + "\n")
 	categories := make([]string, 0, len(byCategory))
 	for category := range byCategory {
 		categories = append(categories, category)
@@ -755,6 +756,7 @@ type loCoMoEvalMetrics struct {
 	averageOrganize time.Duration
 	averageRecallMS int64
 	averageJudgeMS  int64
+	averageTotal    time.Duration
 }
 
 func loCoMoEvalMetricsForSummary(summary loCoMoEvalSummary) loCoMoEvalMetrics {
@@ -765,6 +767,7 @@ func loCoMoEvalMetricsForSummary(summary loCoMoEvalSummary) loCoMoEvalMetrics {
 	var organizeTotal time.Duration
 	var recallTotal int64
 	var judgeTotal int64
+	var totalDuration time.Duration
 	metrics := loCoMoEvalMetrics{}
 	for _, result := range summary.Results {
 		if strings.TrimSpace(result.Error) != "" {
@@ -773,10 +776,12 @@ func loCoMoEvalMetricsForSummary(summary loCoMoEvalSummary) loCoMoEvalMetrics {
 		organizeTotal += result.OrganizeDuration
 		recallTotal += result.RecallDurationMS
 		judgeTotal += result.JudgeDurationMS
+		totalDuration += result.OrganizeDuration + time.Duration(result.RecallDurationMS)*time.Millisecond + time.Duration(result.JudgeDurationMS)*time.Millisecond
 	}
 	metrics.averageOrganize = organizeTotal / time.Duration(count)
 	metrics.averageRecallMS = recallTotal / int64(count)
 	metrics.averageJudgeMS = judgeTotal / int64(count)
+	metrics.averageTotal = totalDuration / time.Duration(count)
 	return metrics
 }
 
