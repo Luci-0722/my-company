@@ -1,0 +1,572 @@
+package memoryruntime
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/memory"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+)
+
+const loCoMoDatasetURL = "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json"
+
+type loCoMoDataset struct {
+	Samples []loCoMoSample
+}
+
+type loCoMoSample struct {
+	ID       string
+	Speakers []string
+	Messages []loCoMoMessage
+	QA       []loCoMoQA
+}
+
+type loCoMoMessage struct {
+	ID      string
+	Session int
+	Date    string
+	Speaker string
+	Text    string
+}
+
+type loCoMoQA struct {
+	Question      string
+	Answer        string
+	Evidence      []string
+	Category      int
+	CategoryLabel string
+}
+
+type loCoMoEvalSummary struct {
+	StartedAt   time.Time
+	FinishedAt  time.Time
+	Model       string
+	SampleLimit int
+	QALimit     int
+	Results     []loCoMoEvalResult
+	Notes       []string
+}
+
+type loCoMoEvalResult struct {
+	SampleID         string
+	Question         loCoMoQA
+	Recall           string
+	JudgeScore       int
+	JudgeReason      string
+	OrganizeDuration time.Duration
+	RecallDurationMS int64
+	JudgeDurationMS  int64
+	Error            string
+}
+
+type rawLoCoMoSample struct {
+	SampleID     string                     `json:"sample_id"`
+	Conversation map[string]json.RawMessage `json:"conversation"`
+	QA           []rawLoCoMoQA              `json:"qa"`
+}
+
+type rawLoCoMoTurn struct {
+	DialogID string          `json:"dia_id"`
+	Speaker  string          `json:"speaker"`
+	Text     string          `json:"text"`
+	Caption  json.RawMessage `json:"blip_caption"`
+}
+
+type rawLoCoMoQA struct {
+	Question string          `json:"question"`
+	Answer   json.RawMessage `json:"answer"`
+	Evidence []string        `json:"evidence"`
+	Category int             `json:"category"`
+}
+
+func parseLoCoMoDataset(data []byte) (loCoMoDataset, error) {
+	var rawSamples []rawLoCoMoSample
+	if err := json.Unmarshal(data, &rawSamples); err != nil {
+		return loCoMoDataset{}, err
+	}
+	dataset := loCoMoDataset{Samples: make([]loCoMoSample, 0, len(rawSamples))}
+	for index, rawSample := range rawSamples {
+		sample := loCoMoSample{
+			ID:       strings.TrimSpace(rawSample.SampleID),
+			Messages: normalizeLoCoMoMessages(rawSample.Conversation),
+			QA:       normalizeLoCoMoQA(rawSample.QA),
+		}
+		if sample.ID == "" {
+			sample.ID = fmt.Sprintf("locomo-%02d", index+1)
+		}
+		sample.Speakers = loCoMoSpeakers(rawSample.Conversation)
+		dataset.Samples = append(dataset.Samples, sample)
+	}
+	return dataset, nil
+}
+
+func normalizeLoCoMoMessages(conversation map[string]json.RawMessage) []loCoMoMessage {
+	sessionNumbers := make([]int, 0)
+	for key := range conversation {
+		if number, ok := loCoMoSessionNumber(key); ok {
+			sessionNumbers = append(sessionNumbers, number)
+		}
+	}
+	sort.Ints(sessionNumbers)
+	messages := make([]loCoMoMessage, 0)
+	for _, number := range sessionNumbers {
+		date := loCoMoSessionDate(conversation, number)
+		var turns []rawLoCoMoTurn
+		if err := json.Unmarshal(conversation[fmt.Sprintf("session_%d", number)], &turns); err != nil {
+			continue
+		}
+		for _, turn := range turns {
+			text := strings.TrimSpace(turn.Text)
+			caption := normalizeLoCoMoCaption(turn.Caption)
+			if text == "" && caption != "" {
+				text = "图片内容：" + caption
+			}
+			if text == "" {
+				continue
+			}
+			if caption != "" && !strings.Contains(text, caption) {
+				text += "\n图片描述：" + caption
+			}
+			messages = append(messages, loCoMoMessage{
+				ID:      strings.TrimSpace(turn.DialogID),
+				Session: number,
+				Date:    date,
+				Speaker: strings.TrimSpace(turn.Speaker),
+				Text:    fmt.Sprintf("[%s session_%d] %s：%s", date, number, strings.TrimSpace(turn.Speaker), text),
+			})
+		}
+	}
+	return messages
+}
+
+func normalizeLoCoMoCaption(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		return strings.TrimSpace(text)
+	}
+	var texts []string
+	if err := json.Unmarshal(raw, &texts); err == nil {
+		parts := make([]string, 0, len(texts))
+		for _, item := range texts {
+			if strings.TrimSpace(item) != "" {
+				parts = append(parts, strings.TrimSpace(item))
+			}
+		}
+		return strings.Join(parts, "；")
+	}
+	return ""
+}
+
+var loCoMoSessionPattern = regexp.MustCompile(`^session_(\d+)$`)
+
+func loCoMoSessionNumber(key string) (int, bool) {
+	match := loCoMoSessionPattern.FindStringSubmatch(key)
+	if len(match) != 2 {
+		return 0, false
+	}
+	number, err := strconv.Atoi(match[1])
+	return number, err == nil
+}
+
+func loCoMoSessionDate(conversation map[string]json.RawMessage, number int) string {
+	var date string
+	if err := json.Unmarshal(conversation[fmt.Sprintf("session_%d_date_time", number)], &date); err == nil {
+		return strings.TrimSpace(date)
+	}
+	return fmt.Sprintf("session_%d", number)
+}
+
+func loCoMoSpeakers(conversation map[string]json.RawMessage) []string {
+	var speakers []string
+	for _, key := range []string{"speaker_a", "speaker_b"} {
+		var speaker string
+		if err := json.Unmarshal(conversation[key], &speaker); err == nil && strings.TrimSpace(speaker) != "" {
+			speakers = append(speakers, strings.TrimSpace(speaker))
+		}
+	}
+	return speakers
+}
+
+func normalizeLoCoMoQA(rawQuestions []rawLoCoMoQA) []loCoMoQA {
+	questions := make([]loCoMoQA, 0, len(rawQuestions))
+	for _, rawQuestion := range rawQuestions {
+		question := strings.TrimSpace(rawQuestion.Question)
+		if question == "" {
+			continue
+		}
+		questions = append(questions, loCoMoQA{
+			Question:      question,
+			Answer:        normalizeLoCoMoAnswer(rawQuestion.Answer),
+			Evidence:      append([]string(nil), rawQuestion.Evidence...),
+			Category:      rawQuestion.Category,
+			CategoryLabel: loCoMoCategoryLabel(rawQuestion.Category),
+		})
+	}
+	return questions
+}
+
+func normalizeLoCoMoAnswer(raw json.RawMessage) string {
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		return strings.TrimSpace(text)
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err == nil {
+		return strings.TrimSpace(fmt.Sprint(value))
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func loCoMoCategoryLabel(category int) string {
+	switch category {
+	case 1:
+		return "single-hop"
+	case 2:
+		return "temporal"
+	case 3:
+		return "multi-hop"
+	case 4:
+		return "open-domain"
+	default:
+		return fmt.Sprintf("category-%d", category)
+	}
+}
+
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleLimit int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+	startedAt := time.Now()
+	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleLimit: sampleLimit, QALimit: qaLimit}
+	samples := dataset.Samples
+	if sampleLimit > 0 && sampleLimit < len(samples) {
+		samples = samples[:sampleLimit]
+	}
+	for sampleIndex, sample := range samples {
+		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleIndex, qaLimit, messageLimit)
+		summary.Results = append(summary.Results, results...)
+		summary.Notes = append(summary.Notes, notes...)
+	}
+	summary.FinishedAt = time.Now()
+	return summary
+}
+
+func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
+	messages := sample.Messages
+	if messageLimit > 0 && messageLimit < len(messages) {
+		messages = messages[:messageLimit]
+	}
+	evidenceIDs := map[string]bool{}
+	for _, message := range messages {
+		evidenceIDs[message.ID] = true
+	}
+	questions := filterLoCoMoQAByEvidence(sample.QA, evidenceIDs)
+	if qaLimit > 0 && qaLimit < len(questions) {
+		questions = questions[:qaLimit]
+	}
+	if len(questions) == 0 {
+		return nil, []string{fmt.Sprintf("%s 没有 evidence 落在当前 message_limit 内的 QA", sample.ID)}
+	}
+	memoryHome, err := os.MkdirTemp("", "nocode-locomo-memory-*")
+	if err != nil {
+		return []loCoMoEvalResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+	}
+	rawStore := store.NewMemoryStore()
+	conversation := domain.Conversation{
+		ID:            domain.ID(fmt.Sprintf("conv-locomo-%02d", sampleIndex+1)),
+		Title:         "LoCoMo " + sample.ID,
+		WorkspacePath: memoryHome,
+	}
+	employee := domain.AgentConfig{
+		ID:        "agent-locomo",
+		Name:      "LoCoMo 记忆评测员工",
+		Enabled:   true,
+		ModelName: model,
+	}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		return []loCoMoEvalResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+	}
+	domainMessages := make([]domain.Message, 0, len(messages))
+	for _, input := range messages {
+		message := domain.Message{
+			ID:             domain.ID(input.ID),
+			ConversationID: conversation.ID,
+			AgentID:        employee.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(input.Text),
+			CreatedAt:      time.Now().UTC(),
+		}
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			return []loCoMoEvalResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+		}
+		domainMessages = append(domainMessages, message)
+	}
+	parent := &runtime.Runtime{
+		LLM:          client,
+		Store:        rawStore,
+		DefaultModel: model,
+		Limits:       runtime.Limits{MaxIterations: 16, MaxToolCalls: 48, Timeout: 4 * time.Minute},
+	}
+	memoryAgent := RuntimeBackedMemoryAgent{
+		Runtime:        parent,
+		MemoryRootPath: memoryHome,
+		Model:          model,
+		MaxIterations:  16,
+		MaxToolCalls:   48,
+	}
+	parent.Memory = memoryAgent
+	organizeStart := time.Now()
+	if _, err := memoryAgent.OrganizeMemory(ctx, memory.OrganizeRequest{
+		Conversation: conversation,
+		AgentConfig:  employee,
+		Run:          domain.Run{ID: domain.ID("run-locomo-organize-" + sample.ID)},
+		Messages:     domainMessages,
+	}); err != nil {
+		return []loCoMoEvalResult{{SampleID: sample.ID, Error: "organize: " + err.Error()}}, nil
+	}
+	organizeDuration := time.Since(organizeStart)
+	results := make([]loCoMoEvalResult, 0, len(questions))
+	for _, question := range questions {
+		result := loCoMoEvalResult{SampleID: sample.ID, Question: question, OrganizeDuration: organizeDuration}
+		recallStart := time.Now()
+		recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
+			Conversation: conversation,
+			AgentConfig:  employee,
+			Query:        question.Question,
+		})
+		result.RecallDurationMS = time.Since(recallStart).Milliseconds()
+		if err != nil {
+			result.Error = "recall: " + err.Error()
+			results = append(results, result)
+			continue
+		}
+		result.Recall = recallResult.Content
+		judgeStart := time.Now()
+		score, reason, err := judgeLoCoMoAnswer(ctx, client, model, question, recallResult.Content)
+		result.JudgeDurationMS = time.Since(judgeStart).Milliseconds()
+		if err != nil {
+			result.Error = "judge: " + err.Error()
+		}
+		result.JudgeScore = score
+		result.JudgeReason = reason
+		results = append(results, result)
+	}
+	return results, nil
+}
+
+func filterLoCoMoQAByEvidence(questions []loCoMoQA, evidenceIDs map[string]bool) []loCoMoQA {
+	filtered := make([]loCoMoQA, 0, len(questions))
+	for _, question := range questions {
+		if len(question.Evidence) == 0 {
+			continue
+		}
+		allAvailable := true
+		for _, evidence := range question.Evidence {
+			if !evidenceIDs[evidence] {
+				allAvailable = false
+				break
+			}
+		}
+		if allAvailable {
+			filtered = append(filtered, question)
+		}
+	}
+	return filtered
+}
+
+func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, question loCoMoQA, recall string) (int, string, error) {
+	prompt := strings.Join([]string{
+		"你是长期记忆评测裁判。请判断候选回答是否正确回答了问题。",
+		"只输出 JSON：{\"score\":0或1,\"reason\":\"中文理由\"}。",
+		"score=1 表示候选回答语义上包含标准答案；score=0 表示缺失、错误、矛盾或无法判断。",
+		"",
+		"问题：" + question.Question,
+		"标准答案：" + question.Answer,
+		"问题类型：" + question.CategoryLabel,
+		"候选回答：\n" + recall,
+	}, "\n")
+	text, err := completeLoCoMoText(ctx, client, model, []domain.Message{
+		{ID: "locomo-judge-user", Role: domain.RoleUser, Content: textContent(prompt), CreatedAt: time.Now().UTC()},
+	})
+	if err != nil {
+		return 0, "", err
+	}
+	score, reason := parseLoCoMoJudgeJSON(text)
+	return score, reason, nil
+}
+
+func completeLoCoMoText(ctx context.Context, client llm.Client, model string, messages []domain.Message) (string, error) {
+	stream, err := client.Stream(ctx, llm.Request{Model: model, Messages: messages})
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	var builder strings.Builder
+	for {
+		chunk, err := stream.Recv()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return "", err
+		}
+		if chunk.Type == llm.ChunkText {
+			builder.WriteString(chunk.Text)
+		}
+		if chunk.Type == llm.ChunkDone {
+			break
+		}
+	}
+	return strings.TrimSpace(builder.String()), nil
+}
+
+func parseLoCoMoJudgeJSON(text string) (int, string) {
+	start := strings.Index(text, "{")
+	end := strings.LastIndex(text, "}")
+	if start >= 0 && end > start {
+		text = text[start : end+1]
+	}
+	var payload struct {
+		Score  int    `json:"score"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(text), &payload); err == nil {
+		if payload.Score != 1 {
+			payload.Score = 0
+		}
+		return payload.Score, strings.TrimSpace(payload.Reason)
+	}
+	if strings.Contains(text, `"score":1`) || strings.Contains(text, "score:1") {
+		return 1, strings.TrimSpace(text)
+	}
+	return 0, strings.TrimSpace(text)
+}
+
+func loadLoCoMoDataset(ctx context.Context, path string) (loCoMoDataset, error) {
+	var data []byte
+	var err error
+	if strings.TrimSpace(path) != "" {
+		data, err = os.ReadFile(path)
+	} else {
+		data, err = downloadLoCoMoDataset(ctx)
+	}
+	if err != nil {
+		return loCoMoDataset{}, err
+	}
+	return parseLoCoMoDataset(data)
+}
+
+func downloadLoCoMoDataset(ctx context.Context) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loCoMoDatasetURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("download locomo dataset failed: %s", resp.Status)
+	}
+	return io.ReadAll(resp.Body)
+}
+
+func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
+	total, passed := 0, 0
+	byCategory := map[string]*memoryRuntimeRatioCounter{}
+	for _, result := range summary.Results {
+		total++
+		if result.JudgeScore == 1 {
+			passed++
+		}
+		category := firstNonEmpty(result.Question.CategoryLabel, "unknown")
+		counter := byCategory[category]
+		if counter == nil {
+			counter = &memoryRuntimeRatioCounter{}
+			byCategory[category] = counter
+		}
+		counter.add(result.JudgeScore == 1)
+	}
+	var builder strings.Builder
+	builder.WriteString("# LoCoMo 长期记忆评测报告\n\n")
+	builder.WriteString("## 总览\n\n")
+	if !summary.StartedAt.IsZero() {
+		builder.WriteString("- 开始时间：" + summary.StartedAt.Format(time.RFC3339) + "\n")
+	}
+	if !summary.FinishedAt.IsZero() {
+		builder.WriteString("- 结束时间：" + summary.FinishedAt.Format(time.RFC3339) + "\n")
+	}
+	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
+	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
+	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
+	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(passed, total) + "\n")
+	categories := make([]string, 0, len(byCategory))
+	for category := range byCategory {
+		categories = append(categories, category)
+	}
+	sort.Strings(categories)
+	for _, category := range categories {
+		counter := byCategory[category]
+		builder.WriteString("- " + category + "：" + formatLoCoMoRatio(counter.pass, counter.total) + "\n")
+	}
+	if len(summary.Notes) > 0 {
+		builder.WriteString("- 备注：" + strings.Join(summary.Notes, "；") + "\n")
+	}
+	builder.WriteString("\n## QA 明细\n\n")
+	for index, result := range summary.Results {
+		builder.WriteString("### " + fmt.Sprintf("%02d", index+1) + " " + result.Question.Question + "\n\n")
+		builder.WriteString("- 样本：" + result.SampleID + "\n")
+		builder.WriteString("- 类型：" + result.Question.CategoryLabel + "\n")
+		builder.WriteString("- 标准答案：" + result.Question.Answer + "\n")
+		builder.WriteString("- 证据：" + strings.Join(result.Question.Evidence, ", ") + "\n")
+		builder.WriteString("- judge：" + fmt.Sprint(result.JudgeScore) + "\n")
+		if strings.TrimSpace(result.JudgeReason) != "" {
+			builder.WriteString("- 理由：" + result.JudgeReason + "\n")
+		}
+		if result.Error != "" {
+			builder.WriteString("- 错误：" + result.Error + "\n")
+		}
+		builder.WriteString("- 耗时：organize " + result.OrganizeDuration.String() + " / recall " + fmt.Sprint(result.RecallDurationMS) + "ms / judge " + fmt.Sprint(result.JudgeDurationMS) + "ms\n")
+		if strings.TrimSpace(result.Recall) != "" {
+			builder.WriteString("\n```markdown\n")
+			builder.WriteString(memoryRuntimeLiveEvalReportSnippet(result.Recall, 1600))
+			builder.WriteString("\n```\n")
+		}
+		builder.WriteString("\n")
+	}
+	return builder.String()
+}
+
+func formatLoCoMoRatio(pass int, total int) string {
+	if total <= 0 {
+		return "0/0 0.00%"
+	}
+	return fmt.Sprintf("%d/%d %.2f%%", pass, total, float64(pass)*100/float64(total))
+}
+
+func writeLoCoMoEvalReport(path string, report string) error {
+	if strings.TrimSpace(path) == "" {
+		return nil
+	}
+	path = memoryRuntimeLiveEvalReportPath(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, bytes.TrimSpace([]byte(report)), 0o644)
+}

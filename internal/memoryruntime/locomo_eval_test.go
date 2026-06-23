@@ -1,0 +1,181 @@
+package memoryruntime
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"nocode_go/internal/llm/openai"
+)
+
+func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
+	input := []byte(`[
+		{
+			"conversation": {
+				"speaker_a": "Caroline",
+				"speaker_b": "Melanie",
+				"session_1_date_time": "2023-05-07",
+				"session_1": [
+					{"dia_id": "D1:1", "speaker": "Caroline", "text": "I went to the LGBTQ support group today."},
+					{"dia_id": "D1:2", "speaker": "Melanie", "text": "That sounds important."}
+				],
+				"session_2_date_time": "2023-05-25",
+				"session_2": [
+					{"dia_id": "D2:1", "speaker": "Melanie", "text": "I ran a charity race last Sunday."}
+				]
+			},
+			"qa": [
+				{"question": "When did Caroline go to the LGBTQ support group?", "answer": "7 May 2023", "evidence": ["D1:1"], "category": 2}
+			]
+		}
+	]`)
+	dataset, err := parseLoCoMoDataset(input)
+	if err != nil {
+		t.Fatalf("parseLoCoMoDataset() error = %v", err)
+	}
+	if len(dataset.Samples) != 1 {
+		t.Fatalf("samples = %d, want 1", len(dataset.Samples))
+	}
+	sample := dataset.Samples[0]
+	if sample.ID == "" {
+		t.Fatal("sample id should be filled when source data omits sample_id")
+	}
+	if len(sample.Messages) != 3 {
+		t.Fatalf("messages = %d, want 3", len(sample.Messages))
+	}
+	if sample.Messages[0].ID != "D1:1" || !strings.Contains(sample.Messages[0].Text, "2023-05-07") {
+		t.Fatalf("first message not normalized with dialog id/date: %#v", sample.Messages[0])
+	}
+	if sample.Messages[2].ID != "D2:1" || !strings.Contains(sample.Messages[2].Text, "last Sunday") {
+		t.Fatalf("second session message order wrong: %#v", sample.Messages[2])
+	}
+	if len(sample.QA) != 1 || sample.QA[0].CategoryLabel != "temporal" {
+		t.Fatalf("qa not normalized: %#v", sample.QA)
+	}
+	if sample.QA[0].Evidence[0] != "D1:1" {
+		t.Fatalf("evidence = %#v, want D1:1", sample.QA[0].Evidence)
+	}
+}
+
+func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
+	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
+		Model:       "deepseek-v4-flash",
+		SampleLimit: 1,
+		QALimit:     2,
+		Results: []loCoMoEvalResult{
+			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, RecallDurationMS: 1200},
+			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, RecallDurationMS: 1800, JudgeReason: "missing date"},
+		},
+	})
+	for _, want := range []string{
+		"# LoCoMo 长期记忆评测报告",
+		"- 模型：deepseek-v4-flash",
+		"- 总体准确率：1/2 50.00%",
+		"- single-hop：1/1 100.00%",
+		"- temporal：0/1 0.00%",
+		"missing date",
+	} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("report missing %q:\n%s", want, report)
+		}
+	}
+}
+
+func TestFilterLoCoMoQAByEvidenceRequiresAvailableEvidence(t *testing.T) {
+	questions := []loCoMoQA{
+		{Question: "no evidence", Evidence: nil},
+		{Question: "missing evidence", Evidence: []string{"D9:1"}},
+		{Question: "available evidence", Evidence: []string{"D1:1"}},
+	}
+	filtered := filterLoCoMoQAByEvidence(questions, map[string]bool{"D1:1": true})
+	if len(filtered) != 1 || filtered[0].Question != "available evidence" {
+		t.Fatalf("filtered = %#v, want only available evidence question", filtered)
+	}
+}
+
+func TestParseLoCoMoDatasetKeepsSessionWhenCaptionIsArray(t *testing.T) {
+	input := []byte(`[
+		{
+			"sample_id": "conv-real-shape",
+			"conversation": {
+				"speaker_a": "Caroline",
+				"speaker_b": "Melanie",
+				"session_1_date_time": "2023-05-07",
+				"session_1": [
+					{"dia_id": "D1:1", "speaker": "Caroline", "text": "I went to the support group.", "blip_caption": ["people in a room", "chairs"]}
+				]
+			},
+			"qa": [
+				{"question": "Where did Caroline go?", "answer": "support group", "evidence": ["D1:1"], "category": 1}
+			]
+		}
+	]`)
+	dataset, err := parseLoCoMoDataset(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dataset.Samples) == 0 || len(dataset.Samples[0].Messages) == 0 {
+		t.Fatalf("caption 数组不应该导致 session 被丢弃：%#v", dataset)
+	}
+	evidenceIDs := map[string]bool{}
+	for _, message := range dataset.Samples[0].Messages {
+		evidenceIDs[message.ID] = true
+	}
+	filtered := filterLoCoMoQAByEvidence(dataset.Samples[0].QA, evidenceIDs)
+	if len(filtered) == 0 {
+		t.Fatalf("带 caption 数组的消息没有进入可评测 QA，first message=%#v first qa=%#v", dataset.Samples[0].Messages[0], dataset.Samples[0].QA[0])
+	}
+}
+
+func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
+	if os.Getenv("NOCODE_MEMORY_LOCOMO_EVAL") != "1" {
+		t.Skip("设置 NOCODE_MEMORY_LOCOMO_EVAL=1 后运行 LoCoMo 真实长期记忆评测")
+	}
+	apiKey := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_API_KEY"), os.Getenv("NOCODE_MEMORY_EVAL_API_KEY"), os.Getenv("DEEPSEEK_API_KEY"))
+	if strings.TrimSpace(apiKey) == "" {
+		t.Fatal("缺少 NOCODE_MEMORY_LOCOMO_API_KEY、NOCODE_MEMORY_EVAL_API_KEY 或 DEEPSEEK_API_KEY")
+	}
+	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
+	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	dataset, err := loadLoCoMoDataset(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := openai.Client{
+		APIKey:     apiKey,
+		BaseURL:    baseURL,
+		HTTPClient: &http.Client{Timeout: 120 * time.Second},
+	}
+	summary := runLoCoMoMemoryEval(
+		ctx,
+		client,
+		model,
+		dataset,
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 1),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_LIMIT", 3),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 120),
+	)
+	report := renderLoCoMoEvalReport(summary)
+	t.Log("\n" + report)
+	if err := writeLoCoMoEvalReport(firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-latest.md"), report); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func loCoMoEnvInt(name string, fallback int) int {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
