@@ -15,6 +15,24 @@
 - NOCODE_MEMORY_LOCOMO_SAMPLE_IDS：conv-44,conv-50,conv-48,conv-49
 - NOCODE_MEMORY_LOCOMO_QUESTION_REGEX：What\ kind\ of\ pastries\ did\ Andrew\ and\ his\ girlfriend\ have\ at\ the\ cafe\?|What\ does\ Calvin\ do\ to\ relax\?|When\ do\ Jolene\ and\ her\ partner\ plan\ to\ complete\ the\ game\ "Walking\ Dead"\?|What\ significant\ event\ happened\ in\ Sam's\ life\ towards\ the\ end\ of\ summer\ 2023\?
 
+## 建议复测命令
+
+```bash
+NOCODE_MEMORY_LOCOMO_EVAL=1 \
+NOCODE_MEMORY_LOCOMO_BASE_URL=https://api.deepseek.com/v1 \
+NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
+NOCODE_MEMORY_LOCOMO_MODEL=deepseek-v4-flash \
+NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-44,conv-50,conv-48,conv-49 \
+NOCODE_MEMORY_LOCOMO_QUESTION_REGEX='What\ kind\ of\ pastries\ did\ Andrew\ and\ his\ girlfriend\ have\ at\ the\ cafe\?|What\ does\ Calvin\ do\ to\ relax\?|When\ do\ Jolene\ and\ her\ partner\ plan\ to\ complete\ the\ game\ "Walking\ Dead"\?|What\ significant\ event\ happened\ in\ Sam'"'"'s\ life\ towards\ the\ end\ of\ summer\ 2023\?' \
+NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_QA_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_QA_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures.md \
+NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT=100 \
+go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m
+```
+
 ## 分类统计
 
 - open-domain：1

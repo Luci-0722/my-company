@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -217,6 +218,12 @@ def render_failure_backlog(report: Report) -> str:
             "",
             f"- NOCODE_MEMORY_LOCOMO_SAMPLE_IDS：{','.join(sample_ids)}",
             f"- NOCODE_MEMORY_LOCOMO_QUESTION_REGEX：{question_regex}",
+            "",
+            "## 建议复测命令",
+            "",
+            "```bash",
+            render_failure_rerun_command(sample_ids, question_regex),
+            "```",
         ])
     lines.extend(["", "## 分类统计", ""])
     if not by_category:
@@ -231,6 +238,31 @@ def render_failure_backlog(report: Report) -> str:
             if item.evidence:
                 lines.append(f"  - 证据：{item.evidence}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def render_failure_rerun_command(sample_ids: list[str], question_regex: str) -> str:
+    env = [
+        ("NOCODE_MEMORY_LOCOMO_EVAL", "1"),
+        ("NOCODE_MEMORY_LOCOMO_BASE_URL", "https://api.deepseek.com/v1"),
+        ("NOCODE_MEMORY_LOCOMO_API_KEY", "$DEEPSEEK_API_KEY"),
+        ("NOCODE_MEMORY_LOCOMO_MODEL", "deepseek-v4-flash"),
+        ("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS", ",".join(sample_ids)),
+        ("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX", question_regex),
+        ("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", "0"),
+        ("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", "0"),
+        ("NOCODE_MEMORY_LOCOMO_QA_OFFSET", "0"),
+        ("NOCODE_MEMORY_LOCOMO_QA_LIMIT", "0"),
+        ("NOCODE_MEMORY_LOCOMO_REPORT", "docs/memory-evaluation/locomo-rerun-failures.md"),
+        ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", "100"),
+    ]
+    parts = []
+    for key, value in env:
+        if key == "NOCODE_MEMORY_LOCOMO_API_KEY":
+            parts.append(f"{key}={value}")
+        else:
+            parts.append(f"{key}={shlex.quote(value)}")
+    parts.append("go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m")
+    return " \\\n".join(parts)
 
 
 def unique_non_empty(values: Iterable[object]) -> list[str]:
