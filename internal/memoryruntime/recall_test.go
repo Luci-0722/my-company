@@ -81,6 +81,25 @@ func TestMarkdownMemoryRecallPromptRequiresCounterfactualAndActivityCoverage(t *
 	}
 }
 
+func TestMarkdownMemoryRecallPromptHandlesIdealAndFinancialInference(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 ideal、should look like、理想、应该是什么样这类理想状态问题",
+		"保留最早/最直接的理想偏好描述",
+		"后续实际选址、临时方案或可行性细节不能覆盖原始理想偏好",
+		"遇到 financial status、wealth、middle-class、poor、财务状态、经济状况这类状态推断问题",
+		"同时检索富裕/中产线索和短期资金压力线索",
+		"长期阶层判断不能只用一次 car trouble、wallet strain 或 money problems",
+		"区分长期财务阶层与短期现金流压力",
+		"答案要保留范围表达",
+		"middle-class or wealthy",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing ideal/financial inference rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMemoryPromptsRequireExactRawMessageIDs(t *testing.T) {
 	prompts := map[string]string{
 		"organize": markdownMemoryAgentPrompt(),

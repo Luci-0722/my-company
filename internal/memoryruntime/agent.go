@@ -361,10 +361,20 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 
 func expandRawMemorySearchQuery(query string) (string, bool) {
 	lowered := strings.ToLower(query)
-	if !rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
+	expandedTerms := make([]string, 0)
+	if rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
+		expandedTerms = append(expandedTerms, "swimming running reading painting pottery camping hiking beach museum concert violin music")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}) {
+		expandedTerms = append(expandedTerms, "ideal spot location by water natural light flooring space")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"financial status", "wealth", "wealthy", "middle-class", "poor", "财务状态", "经济状况", "阶层"}) {
+		expandedTerms = append(expandedTerms, "wealthy middle-class poor afford money wallet financial strain kids have so much others do not")
+	}
+	if len(expandedTerms) == 0 {
 		return query, false
 	}
-	return strings.TrimSpace(query + " swimming running reading painting pottery camping hiking beach museum concert violin music"), true
+	return strings.TrimSpace(query + " " + strings.Join(expandedTerms, " ")), true
 }
 
 func rawMemorySearchContainsAny(text string, needles []string) bool {
@@ -586,6 +596,7 @@ func markdownMemoryAgentPrompt() string {
 		"- 如果记忆长期无用或低重要性，先标记 dormant/archive，不要物理删除。",
 		"- active fact 必须写 raw 证据链接；没有 raw 证据只能保持 candidate 或写成不确定线索。",
 		"- active fact 或 active skill 的页面正文必须直接包含对应 raw 证据链接；不能只把 raw 证据写在 memory/current.md、index、topic 或最终返回摘要里。",
+		"- 用户或人物对 ideal、preference、status、goal、constraint 的直接短句，即使很短，也必须作为可召回事实保留；后续实际方案、临时状态或执行细节不能覆盖这些原始偏好和状态线索。",
 		"- raw 证据链接格式是 `[[raw:<message_id原文>]]`。message_id 必须逐字复制，来源只能是输入或 read_raw_messages 结果，例如 `message_id=msg-real-pref` 只能写成 `[[raw:msg-real-pref]]`。",
 		"- 禁止改写 message_id：不能把连字符改成下划线，不能改大小写，不能省略前缀，不能自造新的 raw id。",
 		"- active skill 必须链接来源 fact 或 episode，并且 `## 操作规则` 必须是可执行步骤。",

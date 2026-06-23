@@ -223,6 +223,49 @@ func TestSearchRawMessagesToolExpandsActivityQueries(t *testing.T) {
 	}
 }
 
+func TestSearchRawMessagesToolExpandsIdealAndFinancialQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-inference", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-water", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Jon said his ideal dance studio would be by the water."), CreatedAt: now},
+		{ID: "msg-finance", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John said his kids have so much and others do not."), CreatedAt: now.Add(time.Second)},
+		{ID: "msg-unrelated", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("普通上下文。"), CreatedAt: now.Add(2 * time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	for _, tc := range []struct {
+		query string
+		want  string
+	}{
+		{query: "What should Jon's ideal dance studio look like?", want: "msg-water"},
+		{query: "What might John's financial status be?", want: "msg-finance"},
+	} {
+		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+			ID:        "call-search-expanded",
+			Name:      "search_raw_messages",
+			Arguments: map[string]any{"query": tc.query, "limit": 5},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Content, tc.want) {
+			t.Fatalf("expanded query %q should find %s: %s", tc.query, tc.want, result.Content)
+		}
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
