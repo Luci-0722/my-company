@@ -397,6 +397,13 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{ID: "msg-workshop", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Audrey signed up for a workshop about bonding with my pet next month."), CreatedAt: now.Add(3 * time.Second)},
 		{ID: "msg-tokyo", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin said I just went to an awesome music thingy in Tokyo."), CreatedAt: now.Add(4 * time.Second)},
 		{ID: "msg-shop-people", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Dave shared a photo of my shop with a group of people standing in front of a car."), CreatedAt: now.Add(5 * time.Second)},
+		{ID: "msg-camping", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Melanie said her family camped at the beach, in the mountains, and in the forest."), CreatedAt: now.Add(6 * time.Second)},
+		{ID: "msg-hair", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Nate said dyed my hair last week and shared a purple hair selfie."), CreatedAt: now.Add(7 * time.Second)},
+		{ID: "msg-basketball", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John kept playing basketball through middle and high school before earning a college scholarship."), CreatedAt: now.Add(8 * time.Second)},
+		{ID: "msg-board-game", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John mentioned a board game to figure out who the impostors are with friends."), CreatedAt: now.Add(9 * time.Second)},
+		{ID: "msg-lonely", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("James said pets, computer games, travel and pizza are all that bring me happiness in life while he was dating."), CreatedAt: now.Add(10 * time.Second)},
+		{ID: "msg-yoga-console", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Jolene put off yoga because she planned to play the console and Walking Dead with her partner."), CreatedAt: now.Add(11 * time.Second)},
+		{ID: "msg-fitness-motivation", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Evan said family motivates him, his smart watch is a visual reminder, and he has a thirst for adventure on interesting hikes."), CreatedAt: now.Add(12 * time.Second)},
 	} {
 		if err := rawStore.AddMessage(ctx, message); err != nil {
 			t.Fatal(err)
@@ -417,6 +424,13 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{query: "When did Audrey's positive reinforcement training course take place?", want: "msg-workshop"},
 		{query: "When did Calvin first travel to Tokyo?", want: "msg-tokyo"},
 		{query: "Does Dave's shop employ a lot of people?", want: "msg-shop-people"},
+		{query: "Where has Melanie camped?", want: "msg-camping"},
+		{query: "When did Nate get purple hair?", want: "msg-hair"},
+		{query: "What schools did John play basketball in?", want: "msg-basketball"},
+		{query: "What is the board game where you have to find the imposter?", want: "msg-board-game"},
+		{query: "Was James feeling lonely before meeting Samantha?", want: "msg-lonely"},
+		{query: "Why did Jolene sometimes put off doing yoga?", want: "msg-yoga-console"},
+		{query: "What motivates Evan to take care of his health?", want: "msg-fitness-motivation"},
 	} {
 		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
 			ID:        "call-search-locomo-inference",

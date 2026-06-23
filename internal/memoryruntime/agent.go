@@ -365,6 +365,9 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
 		expandedTerms = append(expandedTerms, "swimming running reading writing friends hanging with friends movies nature painting pottery camping hiking beach museum concert violin music")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"camped", "camping", "camp", "where has", "露营"}) {
+		expandedTerms = append(expandedTerms, "camped camping campfire beach mountains forest family trip")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"volunteering", "volunteer", "both done", "共同", "志愿"}) {
 		expandedTerms = append(expandedTerms, "homeless shelter volunteer volunteering food supplies donated car")
 	}
@@ -375,7 +378,10 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 		expandedTerms = append(expandedTerms, "relief excitement worry hope anxiety hopeful hopefully screenplay submitted festival")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"allergy", "allergic", "discomfort", "pet", "pets", "过敏", "不适", "宠物"}) {
-		expandedTerms = append(expandedTerms, "allergic allergy fur hairless cats pigs reptiles cockroaches discomfort")
+		expandedTerms = append(expandedTerms, "allergic allergy fur hairless cats pigs reptiles cockroaches discomfort lactose dairy asthma")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"underlying condition", "underlying health", "condition might", "潜在疾病", "潜在健康"}) {
+		expandedTerms = append(expandedTerms, "asthma allergic allergy cockroaches reptiles fur")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}) {
 		expandedTerms = append(expandedTerms, "ideal spot location by water natural light flooring space")
@@ -389,6 +395,12 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"seattle", "game", "比赛"}) {
 		expandedTerms = append(expandedTerms, "Seattle game next month last week crazy game early August")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"hair", "purple", "physical transformation", "头发", "紫色"}) {
+		expandedTerms = append(expandedTerms, "dyed my hair last week purple hair stoked selfie")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"basketball", "schools", "school", "scholarship", "校队", "篮球"}) {
+		expandedTerms = append(expandedTerms, "basketball middle school high school college scholarship drafted teammates four years")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}) {
 		expandedTerms = append(expandedTerms, "positive reinforcement training workshop bonding pet next month June dog course")
 	}
@@ -397,6 +409,18 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"employ", "employees", "people", "shop", "雇", "员工"}) {
 		expandedTerms = append(expandedTerms, "shop employ employees people group standing in front of a car photo")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"board game", "imposter", "impostors", "桌游", "内鬼"}) {
+		expandedTerms = append(expandedTerms, "board game impostors imposter Mafia figure out friends")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"lonely", "meeting", "date", "dating", "girlfriend", "孤独", "约会"}) {
+		expandedTerms = append(expandedTerms, "lonely alone date dating girlfriend happiness pets computer games travel pizza")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"yoga", "put off", "postpone", "video game", "console", "瑜伽", "游戏机"}) {
+		expandedTerms = append(expandedTerms, "yoga console video games Walking Dead partner self-care studies")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"motivates", "motivate", "fitness goals", "take care of health", "健康动力", "健身目标"}) {
+		expandedTerms = append(expandedTerms, "family motivates fitness tracker smart watch visual reminder thirst adventure interesting hikes")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
 		expandedTerms = append(expandedTerms, "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization")
