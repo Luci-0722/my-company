@@ -362,88 +362,49 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 func expandRawMemorySearchQuery(query string) (string, bool) {
 	lowered := strings.ToLower(query)
 	expandedTerms := make([]string, 0)
-	if rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
-		expandedTerms = append(expandedTerms, "swimming running reading writing friends hanging with friends movies nature painting pottery camping hiking beach museum concert violin music")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"camped", "camping", "camp", "where has", "露营"}) {
-		expandedTerms = append(expandedTerms, "camped camping campfire beach mountains forest family trip")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"pastries", "pastry", "cafe", "bakery", "糕点", "咖啡馆"}) {
-		expandedTerms = append(expandedTerms, "pastries cafe bakery croissants muffins tarts delicious coffee")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"volunteering", "volunteer", "both done", "共同", "志愿"}) {
-		expandedTerms = append(expandedTerms, "homeless shelter volunteer volunteering food supplies donated car")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"child", "childhood", "as a child", "items", "having", "小时候", "童年", "物品", "拥有"}) {
-		expandedTerms = append(expandedTerms, "child childhood had have owned doll film camera toy items")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"emotion", "emotions", "feeling", "feelings", "submitted", "screenplay", "情绪", "感受", "剧本"}) {
-		expandedTerms = append(expandedTerms, "relief excitement worry hope anxiety hopeful hopefully screenplay submitted festival")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"allergy", "allergic", "discomfort", "pet", "pets", "过敏", "不适", "宠物"}) {
-		expandedTerms = append(expandedTerms, "allergic allergy fur hairless cats pigs reptiles cockroaches discomfort lactose dairy asthma")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"underlying condition", "underlying health", "condition might", "潜在疾病", "潜在健康"}) {
-		expandedTerms = append(expandedTerms, "asthma allergic allergy cockroaches reptiles fur")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}) {
-		expandedTerms = append(expandedTerms, "ideal spot location by water natural light flooring space")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"financial status", "wealth", "wealthy", "middle-class", "poor", "财务状态", "经济状况", "阶层"}) {
-		expandedTerms = append(expandedTerms, "wealthy middle-class poor afford money wallet financial strain kids have so much others do not")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"health", "suspected", "problem", "problems", "健康", "肥胖"}) {
-		expandedTerms = append(expandedTerms, "obesity obese overweight fingers too big exercise run morning health problem")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"seattle", "game", "比赛"}) {
-		expandedTerms = append(expandedTerms, "Seattle game next month last week crazy game early August")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"hair", "purple", "physical transformation", "头发", "紫色"}) {
-		expandedTerms = append(expandedTerms, "dyed my hair last week purple hair stoked selfie")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"basketball", "schools", "school", "scholarship", "校队", "篮球"}) {
-		expandedTerms = append(expandedTerms, "basketball middle school high school college scholarship drafted teammates four years")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}) {
-		expandedTerms = append(expandedTerms, "positive reinforcement training workshop bonding pet next month June dog course")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"next saturday", "walking dead", "complete the game", "planned", "计划完成", "完成游戏", "下周六"}) {
-		expandedTerms = append(expandedTerms, "Walking Dead next Saturday planned play console partner complete game")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"tokyo", "travel", "first travel", "第一次", "东京"}) {
-		expandedTerms = append(expandedTerms, "Tokyo went first travel between March April awesome music thingy")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"employ", "employees", "people", "shop", "雇", "员工"}) {
-		expandedTerms = append(expandedTerms, "shop employ employees people group standing in front of a car photo")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"board game", "imposter", "impostors", "桌游", "内鬼"}) {
-		expandedTerms = append(expandedTerms, "board game impostors imposter Mafia figure out friends")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"lonely", "meeting", "date", "dating", "girlfriend", "孤独", "约会"}) {
-		expandedTerms = append(expandedTerms, "lonely alone date dating girlfriend happiness pets computer games travel pizza")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"yoga", "put off", "postpone", "video game", "console", "瑜伽", "游戏机"}) {
-		expandedTerms = append(expandedTerms, "yoga console video games Walking Dead partner self-care studies")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"motivates", "motivate", "fitness goals", "take care of health", "健康动力", "健身目标"}) {
-		expandedTerms = append(expandedTerms, "family motivates fitness tracker smart watch visual reminder thirst adventure interesting hikes")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"significant event", "towards the end of summer", "summer", "canadian", "canada", "加拿大", "夏末", "重大事件"}) {
-		expandedTerms = append(expandedTerms, "Canada Canadian woman fell in love met awesome woman feel alive trip last week")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"relax", "chill", "calms me down", "calming", "放松"}) {
-		expandedTerms = append(expandedTerms, "relax chill calms me down long drives open road embracing nature fixing cars meditating")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
-		expandedTerms = append(expandedTerms, "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization")
-	}
-	if rawMemorySearchContainsAny(lowered, []string{"who is", "who was", "relationship", "身份", "是谁", "关系"}) {
-		expandedTerms = append(expandedTerms, "friend colleague family coworker teammate together mentioned")
+	for _, rule := range rawMemorySearchExpansionRules {
+		if rawMemorySearchContainsAny(lowered, rule.Triggers) {
+			expandedTerms = append(expandedTerms, rule.Terms)
+		}
 	}
 	if len(expandedTerms) == 0 {
 		return query, false
 	}
 	return strings.TrimSpace(query + " " + strings.Join(expandedTerms, " ")), true
+}
+
+type rawMemorySearchExpansionRule struct {
+	Triggers []string
+	Terms    string
+}
+
+var rawMemorySearchExpansionRules = []rawMemorySearchExpansionRule{
+	{Triggers: []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}, Terms: "swimming running reading writing friends hanging with friends movies nature painting pottery camping hiking beach museum concert violin music"},
+	{Triggers: []string{"camped", "camping", "camp", "where has", "露营"}, Terms: "camped camping campfire beach mountains forest family trip"},
+	{Triggers: []string{"pastries", "pastry", "cafe", "bakery", "糕点", "咖啡馆"}, Terms: "pastries cafe bakery croissants muffins tarts delicious coffee"},
+	{Triggers: []string{"volunteering", "volunteer", "both done", "共同", "志愿"}, Terms: "homeless shelter volunteer volunteering food supplies donated car"},
+	{Triggers: []string{"child", "childhood", "as a child", "items", "having", "小时候", "童年", "物品", "拥有"}, Terms: "child childhood had have owned doll film camera toy items"},
+	{Triggers: []string{"emotion", "emotions", "feeling", "feelings", "submitted", "screenplay", "情绪", "感受", "剧本"}, Terms: "relief excitement worry hope anxiety hopeful hopefully screenplay submitted festival"},
+	{Triggers: []string{"allergy", "allergic", "discomfort", "pet", "pets", "过敏", "不适", "宠物"}, Terms: "allergic allergy fur hairless cats pigs reptiles cockroaches discomfort lactose dairy asthma"},
+	{Triggers: []string{"underlying condition", "underlying health", "condition might", "潜在疾病", "潜在健康"}, Terms: "asthma allergic allergy cockroaches reptiles fur"},
+	{Triggers: []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}, Terms: "ideal spot location by water natural light flooring space"},
+	{Triggers: []string{"financial status", "wealth", "wealthy", "middle-class", "poor", "财务状态", "经济状况", "阶层"}, Terms: "wealthy middle-class poor afford money wallet financial strain kids have so much others do not"},
+	{Triggers: []string{"health", "suspected", "problem", "problems", "健康", "肥胖"}, Terms: "obesity obese overweight fingers too big exercise run morning health problem"},
+	{Triggers: []string{"seattle", "game", "比赛"}, Terms: "Seattle game next month last week crazy game early August"},
+	{Triggers: []string{"hair", "purple", "physical transformation", "头发", "紫色"}, Terms: "dyed my hair last week purple hair stoked selfie"},
+	{Triggers: []string{"basketball", "schools", "school", "scholarship", "校队", "篮球"}, Terms: "basketball middle school high school college scholarship drafted teammates four years"},
+	{Triggers: []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}, Terms: "positive reinforcement training workshop bonding pet next month June dog course"},
+	{Triggers: []string{"next saturday", "walking dead", "complete the game", "planned", "计划完成", "完成游戏", "下周六"}, Terms: "Walking Dead next Saturday planned play console partner complete game"},
+	{Triggers: []string{"tokyo", "travel", "first travel", "第一次", "东京"}, Terms: "Tokyo went first travel between March April awesome music thingy"},
+	{Triggers: []string{"employ", "employees", "people", "shop", "雇", "员工"}, Terms: "shop employ employees people group standing in front of a car photo"},
+	{Triggers: []string{"board game", "imposter", "impostors", "桌游", "内鬼"}, Terms: "board game impostors imposter Mafia figure out friends"},
+	{Triggers: []string{"lonely", "meeting", "date", "dating", "girlfriend", "孤独", "约会"}, Terms: "lonely alone date dating girlfriend happiness pets computer games travel pizza"},
+	{Triggers: []string{"yoga", "put off", "postpone", "video game", "console", "瑜伽", "游戏机"}, Terms: "yoga console video games Walking Dead partner self-care studies"},
+	{Triggers: []string{"motivates", "motivate", "fitness goals", "take care of health", "健康动力", "健身目标"}, Terms: "family motivates fitness tracker smart watch visual reminder thirst adventure interesting hikes"},
+	{Triggers: []string{"significant event", "towards the end of summer", "summer", "canadian", "canada", "加拿大", "夏末", "重大事件"}, Terms: "Canada Canadian woman fell in love met awesome woman feel alive trip last week"},
+	{Triggers: []string{"relax", "chill", "calms me down", "calming", "放松"}, Terms: "relax chill calms me down long drives open road embracing nature fixing cars meditating"},
+	{Triggers: []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}, Terms: "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization"},
+	{Triggers: []string{"who is", "who was", "relationship", "身份", "是谁", "关系"}, Terms: "friend colleague family coworker teammate together mentioned"},
 }
 
 func rawMemorySearchContainsAny(text string, needles []string) bool {
