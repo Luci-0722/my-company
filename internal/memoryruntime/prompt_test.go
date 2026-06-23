@@ -128,3 +128,17 @@ func TestMarkdownMemoryRecallPromptPreservesOriginalTerms(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownMemoryRecallPromptRequiresMultiEvidenceSynthesis(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 multi-hop、likely、would、career、education、fields、plan 这类需要推断的问题",
+		"不能只复述最直接的一条证据",
+		"必须合并所有已找到的正向证据",
+		"把显式事实和合理派生字段都写入 ## 回忆结果",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Recall prompt 缺少多证据推断约束 %q:\n%s", want, prompt)
+		}
+	}
+}
