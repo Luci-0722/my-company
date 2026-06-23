@@ -70,6 +70,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
 		RunID:         "locomo-test-run",
 		GitCommit:     "abc1234",
+		DatasetSource: "testdata/locomo.json",
 		Model:         "deepseek-v4-flash",
 		SampleIDs:     []string{"conv-44", "conv-48"},
 		QuestionRegex: "Walking Dead|pastries",
@@ -87,6 +88,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"# LoCoMo 长期记忆评测报告",
 		"- run_id：locomo-test-run",
 		"- git_commit：abc1234",
+		"- dataset_source：testdata/locomo.json",
 		"- 模型：deepseek-v4-flash",
 		"- sample_ids：conv-44, conv-48",
 		"- question_regex：Walking Dead|pastries",
@@ -318,6 +320,7 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	}
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
+	datasetSource := loCoMoDatasetSource(os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_TIMEOUT_MINUTES", 90))*time.Minute)
 	defer cancel()
 	dataset, err := loadLoCoMoDataset(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
@@ -337,6 +340,7 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		client,
 		model,
 		dataset,
+		datasetSource,
 		loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
 		os.Getenv("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX"),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
@@ -356,6 +360,13 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	if failure := loCoMoEvalAccuracyFailure(summary, loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", 0)); failure != "" {
 		t.Fatal(failure)
 	}
+}
+
+func loCoMoDatasetSource(path string) string {
+	if strings.TrimSpace(path) != "" {
+		return strings.TrimSpace(path)
+	}
+	return loCoMoDatasetURL
 }
 
 func loCoMoEnvInt(name string, fallback int) int {

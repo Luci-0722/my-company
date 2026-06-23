@@ -98,6 +98,7 @@ def parse_report(path: Path) -> Report:
                 "结束时间",
                 "run_id",
                 "git_commit",
+                "dataset_source",
                 "模型",
                 "sample_offset",
                 "sample_limit",
@@ -179,6 +180,7 @@ def render_comparison(base: Report, current: Report) -> str:
     for key in (
         "run_id",
         "git_commit",
+        "dataset_source",
         "模型",
         "sample_ids",
         "question_regex",
@@ -266,6 +268,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
     for key in (
         "run_id",
         "git_commit",
+        "dataset_source",
         "sample_offset",
         "sample_limit",
         "qa_offset",

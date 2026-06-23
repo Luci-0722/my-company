@@ -58,6 +58,7 @@ type loCoMoEvalSummary struct {
 	FinishedAt    time.Time
 	RunID         string
 	GitCommit     string
+	DatasetSource string
 	Model         string
 	SampleIDs     []string
 	QuestionRegex string
@@ -263,10 +264,10 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
-	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
 	var questionPattern *regexp.Regexp
 	if questionRegex != "" {
 		pattern, err := regexp.Compile(questionRegex)
@@ -695,6 +696,9 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	}
 	if strings.TrimSpace(summary.GitCommit) != "" {
 		builder.WriteString("- git_commit：" + summary.GitCommit + "\n")
+	}
+	if strings.TrimSpace(summary.DatasetSource) != "" {
+		builder.WriteString("- dataset_source：" + summary.DatasetSource + "\n")
 	}
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
 	if len(summary.SampleIDs) > 0 {
