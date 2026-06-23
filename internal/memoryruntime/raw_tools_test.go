@@ -454,6 +454,60 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 	}
 }
 
+func TestSearchRawMessagesToolRanksLoCoMoFailureEvidenceBeforeDistractors(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-locomo-failure-ranking", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for index, message := range []domain.Message{
+		{ID: "msg-pastries-caption", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Andrew shared a cafe photo with some pastries on the table."), CreatedAt: now},
+		{ID: "msg-pastries-specific", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Andrew and his girlfriend had delicious croissants, muffins, and tarts at the cafe."), CreatedAt: now},
+		{ID: "msg-sam-health", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Sam started a diet plan and worked out at the gym near the end of summer."), CreatedAt: now},
+		{ID: "msg-sam-canadian-woman", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Sam said last week on a trip to Canada he met an awesome Canadian woman, fell in love, and being with her makes him feel alive."), CreatedAt: now},
+		{ID: "msg-calvin-nature", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin talked about nature and music after a long trip."), CreatedAt: now},
+		{ID: "msg-calvin-fixing-cars", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin said long drives help him relax, embracing nature is calming, and fixing cars really calms me down like meditating."), CreatedAt: now},
+	} {
+		message.CreatedAt = now.Add(time.Duration(index) * time.Second)
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	for _, tc := range []struct {
+		query      string
+		wantFirst  string
+		distractor string
+	}{
+		{query: "What kind of pastries did Andrew and his girlfriend have at the cafe?", wantFirst: "msg-pastries-specific", distractor: "msg-pastries-caption"},
+		{query: "What significant event happened in Sam's life towards the end of summer 2023?", wantFirst: "msg-sam-canadian-woman", distractor: "msg-sam-health"},
+		{query: "What does Calvin do to relax?", wantFirst: "msg-calvin-fixing-cars", distractor: "msg-calvin-nature"},
+	} {
+		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+			ID:        "call-search-locomo-ranking",
+			Name:      "search_raw_messages",
+			Arguments: map[string]any{"query": tc.query, "limit": 5},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantIndex := strings.Index(result.Content, "message_id: "+tc.wantFirst)
+		distractorIndex := strings.Index(result.Content, "message_id: "+tc.distractor)
+		if wantIndex < 0 {
+			t.Fatalf("expanded query %q should find %s: %s", tc.query, tc.wantFirst, result.Content)
+		}
+		if distractorIndex >= 0 && distractorIndex < wantIndex {
+			t.Fatalf("expanded query %q should rank %s before %s: %s", tc.query, tc.wantFirst, tc.distractor, result.Content)
+		}
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
