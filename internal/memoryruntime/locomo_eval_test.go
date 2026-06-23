@@ -75,6 +75,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		SampleLimit:   1,
 		QAOffset:      10,
 		QALimit:       2,
+		MessageLimit:  120,
 		Results: []loCoMoEvalResult{
 			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, RecallDurationMS: 1200},
 			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, RecallDurationMS: 1800, JudgeReason: "missing date"},
@@ -87,6 +88,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- question_regex：Walking Dead|pastries",
 		"- sample_offset：3",
 		"- qa_offset：10",
+		"- message_limit：120",
 		"- 总体准确率：1/2 50.00%",
 		"- single-hop：1/1 100.00%",
 		"- temporal：0/1 0.00%",

@@ -62,6 +62,7 @@ type loCoMoEvalSummary struct {
 	SampleLimit   int
 	QAOffset      int
 	QALimit       int
+	MessageLimit  int
 	Results       []loCoMoEvalResult
 	Notes         []string
 }
@@ -262,7 +263,7 @@ func loCoMoCategoryLabel(category int) string {
 func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
-	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
 	var questionPattern *regexp.Regexp
 	if questionRegex != "" {
 		pattern, err := regexp.Compile(questionRegex)
@@ -675,6 +676,7 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
 	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")
 	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
+	builder.WriteString("- message_limit：" + fmt.Sprint(summary.MessageLimit) + "\n")
 	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(accuracy.Passed, accuracy.Total) + "\n")
 	categories := make([]string, 0, len(byCategory))
 	for category := range byCategory {

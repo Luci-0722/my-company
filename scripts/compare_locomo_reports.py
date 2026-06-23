@@ -92,7 +92,7 @@ def parse_report(path: Path) -> Report:
             continue
         if match := CATEGORY_RE.match(line):
             name = match.group(1).strip()
-            if name not in {"总体准确率", "开始时间", "结束时间", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "备注"}:
+            if name not in {"总体准确率", "开始时间", "结束时间", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit", "备注"}:
                 categories[name] = (int(match.group(2)), int(match.group(3)), float(match.group(4)))
             continue
         if match := HEADING_RE.match(line):
@@ -208,7 +208,7 @@ def render_failure_backlog(report: Report) -> str:
         f"- 总体准确率：{report.passed}/{report.total} {report.percent:.2f}%",
         f"- 失败题数：{len(failing)}",
     ]
-    for key in ("sample_offset", "sample_limit", "qa_offset", "qa_limit"):
+    for key in ("sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")
     if failing:
@@ -222,7 +222,7 @@ def render_failure_backlog(report: Report) -> str:
             "## 建议复测命令",
             "",
             "```bash",
-            render_failure_rerun_command(sample_ids, question_regex),
+            render_failure_rerun_command(sample_ids, question_regex, report.overview.get("message_limit", "120")),
             "```",
         ])
     lines.extend(["", "## 分类统计", ""])
@@ -240,7 +240,7 @@ def render_failure_backlog(report: Report) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_failure_rerun_command(sample_ids: list[str], question_regex: str) -> str:
+def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str) -> str:
     env = [
         ("NOCODE_MEMORY_LOCOMO_EVAL", "1"),
         ("NOCODE_MEMORY_LOCOMO_BASE_URL", "https://api.deepseek.com/v1"),
@@ -252,6 +252,7 @@ def render_failure_rerun_command(sample_ids: list[str], question_regex: str) -> 
         ("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", "0"),
         ("NOCODE_MEMORY_LOCOMO_QA_OFFSET", "0"),
         ("NOCODE_MEMORY_LOCOMO_QA_LIMIT", "0"),
+        ("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", message_limit or "120"),
         ("NOCODE_MEMORY_LOCOMO_REPORT", "docs/memory-evaluation/locomo-rerun-failures.md"),
         ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", "100"),
     ]
