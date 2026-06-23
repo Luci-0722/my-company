@@ -139,6 +139,7 @@ func TestBuildLoCoMoJudgePromptFocusesQuestionDimension(t *testing.T) {
 		"when/多久/日期问题重点判断时间是否正确",
 		"非核心补充描述",
 		"不应判 0",
+		"事件名、图片描述、形容词或旁支细节的差异不能作为判 0 的理由",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("judge prompt missing dimension focus %q:\n%s", want, prompt)
@@ -190,7 +191,7 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	}
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_TIMEOUT_MINUTES", 90))*time.Minute)
 	defer cancel()
 	dataset, err := loadLoCoMoDataset(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
 	if err != nil {

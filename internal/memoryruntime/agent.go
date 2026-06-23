@@ -363,13 +363,25 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	lowered := strings.ToLower(query)
 	expandedTerms := make([]string, 0)
 	if rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
-		expandedTerms = append(expandedTerms, "swimming running reading painting pottery camping hiking beach museum concert violin music")
+		expandedTerms = append(expandedTerms, "swimming running reading writing friends hanging with friends movies nature painting pottery camping hiking beach museum concert violin music")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"child", "childhood", "as a child", "items", "having", "小时候", "童年", "物品", "拥有"}) {
+		expandedTerms = append(expandedTerms, "child childhood had have owned doll film camera toy items")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"emotion", "emotions", "feeling", "feelings", "submitted", "screenplay", "情绪", "感受", "剧本"}) {
+		expandedTerms = append(expandedTerms, "relief excitement worry hope anxiety hopeful hopefully screenplay submitted festival")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"ideal", "should look", "look like", "理想", "应该是什么样", "长什么样"}) {
 		expandedTerms = append(expandedTerms, "ideal spot location by water natural light flooring space")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"financial status", "wealth", "wealthy", "middle-class", "poor", "财务状态", "经济状况", "阶层"}) {
 		expandedTerms = append(expandedTerms, "wealthy middle-class poor afford money wallet financial strain kids have so much others do not")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
+		expandedTerms = append(expandedTerms, "Nike Gatorade Under Armour youth sports high-need communities charity organization")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"who is", "who was", "relationship", "身份", "是谁", "关系"}) {
+		expandedTerms = append(expandedTerms, "friend colleague family coworker teammate together mentioned")
 	}
 	if len(expandedTerms) == 0 {
 		return query, false

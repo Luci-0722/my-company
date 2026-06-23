@@ -199,6 +199,7 @@ func TestSearchRawMessagesToolExpandsActivityQueries(t *testing.T) {
 	}
 	for _, message := range []domain.Message{
 		{ID: "msg-swimming", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Melanie said she was off to go swimming with the kids."), CreatedAt: now},
+		{ID: "msg-writing-friends", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Joanna said writing and hanging with friends are her hobbies."), CreatedAt: now.Add(time.Second)},
 		{ID: "msg-unrelated", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Caroline talked about adoption agencies."), CreatedAt: now.Add(time.Second)},
 	} {
 		if err := rawStore.AddMessage(ctx, message); err != nil {
@@ -220,6 +221,9 @@ func TestSearchRawMessagesToolExpandsActivityQueries(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "msg-swimming") || !strings.Contains(result.Content, "swimming") {
 		t.Fatalf("activity query expansion should find swimming message: %s", result.Content)
+	}
+	if !strings.Contains(result.Content, "msg-writing-friends") || !strings.Contains(result.Content, "hanging with friends") {
+		t.Fatalf("activity query expansion should find writing/friends message: %s", result.Content)
 	}
 }
 
@@ -254,6 +258,84 @@ func TestSearchRawMessagesToolExpandsIdealAndFinancialQueries(t *testing.T) {
 	} {
 		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
 			ID:        "call-search-expanded",
+			Name:      "search_raw_messages",
+			Arguments: map[string]any{"query": tc.query, "limit": 5},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Content, tc.want) {
+			t.Fatalf("expanded query %q should find %s: %s", tc.query, tc.want, result.Content)
+		}
+	}
+}
+
+func TestSearchRawMessagesToolExpandsCharityOrganizationQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-charity", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-sponsors", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John mentioned Nike, Gatorade, and Under Armour when discussing charity work with youth sports."), CreatedAt: now},
+		{ID: "msg-generic", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John wants to help people."), CreatedAt: now.Add(time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-charity",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "What prominent charity organization might John work with?", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "msg-sponsors") || !strings.Contains(result.Content, "Nike") {
+		t.Fatalf("charity query expansion should preserve sponsor clues: %s", result.Content)
+	}
+}
+
+func TestSearchRawMessagesToolExpandsChildhoodEmotionAndIdentityQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-missed-short-terms", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-doll", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John said he had a doll as a child."), CreatedAt: now},
+		{ID: "msg-hope", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Joanna felt relief, excitement, worry, and hopefully the screenplay would be selected."), CreatedAt: now.Add(time.Second)},
+		{ID: "msg-anthony", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Anthony and I went to a charity event together."), CreatedAt: now.Add(2 * time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	for _, tc := range []struct {
+		query string
+		want  string
+	}{
+		{query: "What items did John mention having as a child?", want: "msg-doll"},
+		{query: "What emotions is Joanna feeling about the screenplay she submitted?", want: "msg-hope"},
+		{query: "Who is Anthony?", want: "msg-anthony"},
+	} {
+		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+			ID:        "call-search-expanded-short-terms",
 			Name:      "search_raw_messages",
 			Arguments: map[string]any{"query": tc.query, "limit": 5},
 		}})

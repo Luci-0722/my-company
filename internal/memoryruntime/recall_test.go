@@ -47,6 +47,8 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 	for _, want := range []string{
 		"遇到 when、before、after、last week、last month 这类时间问题",
 		"必须用 raw evidence 核验相对时间和会话日期",
+		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题",
+		"不要把 first mention 里的 last week 自动二次前推",
 		"遇到 how long、how long ago、多久、多少年这类历史时长问题",
 		"必须回答 raw evidence 当时陈述的时长",
 		"不要按今天日期重新累计",
@@ -54,6 +56,11 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 		"friends、family、mentors",
 		"优先选择同时覆盖 query 关键实体和动作的 raw 证据",
 		"只覆盖部分关键词的候选不能作为最终答案",
+		"遇到 who is、身份、关系这类问题",
+		"不能升级成 teammate、coworker、family、friend",
+		"保留 likely / possible 和范围表达",
+		"遇到 childhood、as a child、小时候、童年拥有物品",
+		"doll、film camera、toy、had/owned",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing temporal entity-set raw check %q:\n%s", want, prompt)
@@ -72,11 +79,47 @@ func TestMarkdownMemoryRecallPromptRequiresCounterfactualAndActivityCoverage(t *
 		"不能自造另一条动机路径覆盖证据因果链",
 		"遇到 activities、partake in、hobbies、喜欢做什么这类清单问题",
 		"必须同时检索个人活动和家庭/孩子相关活动",
-		"swimming、running、reading、painting、pottery、camping",
+		"swimming、running、reading、writing、hanging with friends、painting、pottery、camping",
 		"limit 设为 12 或更高",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing counterfactual/activity coverage %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryRecallPromptPreservesOpenDomainConstraints(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 prominent charity organization、work with、可能合作的组织这类开放推断题",
+		"必须保留 raw evidence 中的品牌、对象年龄、服务群体、使命关键词等硬约束",
+		"如果原始证据没有直接命名具体组织",
+		"不要自造 Nike Foundation、local charity 等组织名",
+		"只输出证据约束下的候选组织特征",
+		"需要外部组织知识匹配",
+		"Nike、Gatorade、Under Armour、youth sports、high-need communities",
+		"不要用泛泛的常识组织替代这些约束",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing open-domain constraint rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryRecallPromptRequiresDirectEvidenceForEmotionsAndAllergies(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 screenplay、submitted、emotion、feeling、情绪这类情绪清单题",
+		"relief、excitement、worry、hope、anxiety",
+		"hopefully/hopeful",
+		"遇到 allergy、allergic、discomfort、pet、pets、过敏、不会不适这类题",
+		"区分“想要某宠物”和“该宠物不会引发不适”",
+		"只有 raw evidence 直接支持不会过敏/无毛/无 fur 时",
+		"most reptiles 不能推出具体 reptile 一定安全",
+		"wish I wasn't allergic 反而说明该宠物可能受过敏限制",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing direct evidence rule %q:\n%s", want, prompt)
 		}
 	}
 }

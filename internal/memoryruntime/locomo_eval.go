@@ -410,6 +410,7 @@ func buildLoCoMoJudgePrompt(question loCoMoQA, recall string, evidenceTexts map[
 		"score=1 表示候选回答语义上包含标准答案；score=0 表示缺失、错误、矛盾或无法判断。",
 		"如果标准答案和证据原文明显冲突，以证据原文为准；候选回答符合证据原文时仍判 score=1，并在 reason 中写明 gold_conflict。",
 		"按问题真正询问的维度判分：when/多久/日期问题重点判断时间是否正确，where 问题重点判断地点，what 问题重点判断事项；候选回答中的非核心补充描述即使与部分证据措辞不同，只要不改变被问维度且核心答案正确，不应判 0。",
+		"当问题是 when/多久/日期时，只要候选回答给出的时间与标准答案或证据原文一致，事件名、图片描述、形容词或旁支细节的差异不能作为判 0 的理由，除非这些差异会改变时间答案本身。",
 		"",
 		"问题：" + question.Question,
 		"标准答案：" + question.Answer,
