@@ -92,7 +92,24 @@ def parse_report(path: Path) -> Report:
             continue
         if match := CATEGORY_RE.match(line):
             name = match.group(1).strip()
-            if name not in {"总体准确率", "开始时间", "结束时间", "run_id", "git_commit", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit", "备注"}:
+            if name not in {
+                "总体准确率",
+                "开始时间",
+                "结束时间",
+                "run_id",
+                "git_commit",
+                "模型",
+                "sample_offset",
+                "sample_limit",
+                "qa_offset",
+                "qa_limit",
+                "message_limit",
+                "运行错误",
+                "平均 organize",
+                "平均 recall",
+                "平均 judge",
+                "备注",
+            }:
                 categories[name] = (int(match.group(2)), int(match.group(3)), float(match.group(4)))
             continue
         if match := HEADING_RE.match(line):
@@ -158,7 +175,22 @@ def render_comparison(base: Report, current: Report) -> str:
         ])
 
     lines.extend(["", "## 运行元数据", ""])
-    for key in ("run_id", "git_commit", "模型", "sample_ids", "question_regex", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
+    for key in (
+        "run_id",
+        "git_commit",
+        "模型",
+        "sample_ids",
+        "question_regex",
+        "sample_offset",
+        "sample_limit",
+        "qa_offset",
+        "qa_limit",
+        "message_limit",
+        "运行错误",
+        "平均 organize",
+        "平均 recall",
+        "平均 judge",
+    ):
         base_value = base.overview.get(key, "-")
         current_value = current.overview.get(key, "-")
         if base_value == "-" and current_value == "-":
@@ -229,7 +261,19 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
         f"- 总体准确率：{report.passed}/{report.total} {report.percent:.2f}%",
         f"- 失败题数：{len(failing)}",
     ]
-    for key in ("run_id", "git_commit", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
+    for key in (
+        "run_id",
+        "git_commit",
+        "sample_offset",
+        "sample_limit",
+        "qa_offset",
+        "qa_limit",
+        "message_limit",
+        "运行错误",
+        "平均 organize",
+        "平均 recall",
+        "平均 judge",
+    ):
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")
     if failing:
