@@ -2,7 +2,9 @@
 
 | 报告 | 状态 | 总体准确率 | 较上一完成报告 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |
 | --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| docs/memory-evaluation/locomo-round-29.md | 完成 | 90/100 90.00% | - | - | - | - | - | - | 12/16 75.00% | 16/16 100.00% | 20/24 83.33% | 42/44 95.45% |
+| docs/memory-evaluation/locomo-round-26.md | 完成 | 92/100 92.00% | - | - | - | - | - | - | 13/15 86.67% | 2/2 100.00% | 27/28 96.43% | 50/55 90.91% |
+| docs/memory-evaluation/locomo-round-27.md | 完成 | 98/100 98.00% | +6.00pp | - | - | - | - | - | 14/15 93.33% (+6.66pp) | 2/2 100.00% (+0.00pp) | 27/28 96.43% (+0.00pp) | 55/55 100.00% (+9.09pp) |
+| docs/memory-evaluation/locomo-round-29.md | 完成 | 90/100 90.00% | -8.00pp | - | - | - | - | - | 12/16 75.00% (-18.33pp) | 16/16 100.00% (+0.00pp) | 20/24 83.33% (-13.10pp) | 42/44 95.45% (-4.55pp) |
 | docs/memory-evaluation/locomo-round-30.md | 完成 | 96/100 96.00% | +6.00pp | - | - | - | - | - | 16/16 100.00% (+25.00pp) | 15/16 93.75% (-6.25pp) | 23/24 95.83% (+12.50pp) | 42/44 95.45% (+0.00pp) |
 | docs/memory-evaluation/locomo-rerun-failures-newkey.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T224733.662277000Z | ec16a14d | 79fa87e90f04 | 0 | 0s | - | - | - | - |
 | docs/memory-evaluation/locomo-rerun-failures-temporal.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T231921.843699000Z | 8304a1b4 | 79fa87e90f04 | 0 | 0s | - | - | - | - |
