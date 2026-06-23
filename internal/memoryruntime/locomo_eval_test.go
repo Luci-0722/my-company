@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -67,12 +68,13 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
-		Model:        "deepseek-v4-flash",
-		SampleIDs:    []string{"conv-44", "conv-48"},
-		SampleOffset: 3,
-		SampleLimit:  1,
-		QAOffset:     10,
-		QALimit:      2,
+		Model:         "deepseek-v4-flash",
+		SampleIDs:     []string{"conv-44", "conv-48"},
+		QuestionRegex: "Walking Dead|pastries",
+		SampleOffset:  3,
+		SampleLimit:   1,
+		QAOffset:      10,
+		QALimit:       2,
 		Results: []loCoMoEvalResult{
 			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, RecallDurationMS: 1200},
 			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, RecallDurationMS: 1800, JudgeReason: "missing date"},
@@ -82,6 +84,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"# LoCoMo 长期记忆评测报告",
 		"- 模型：deepseek-v4-flash",
 		"- sample_ids：conv-44, conv-48",
+		"- question_regex：Walking Dead|pastries",
 		"- sample_offset：3",
 		"- qa_offset：10",
 		"- 总体准确率：1/2 50.00%",
@@ -182,6 +185,10 @@ func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
 		t.Fatalf("sliceLoCoMoSamples offset past end = %#v, want empty", got)
 	}
 	questions := []loCoMoQA{{Question: "q0"}, {Question: "q1"}, {Question: "q2"}, {Question: "q3"}}
+	filteredQuestions := filterLoCoMoQuestionsByRegex(questions, regexp.MustCompile(`q[13]`))
+	if len(filteredQuestions) != 2 || filteredQuestions[0].Question != "q1" || filteredQuestions[1].Question != "q3" {
+		t.Fatalf("filterLoCoMoQuestionsByRegex = %#v, want q1,q3", filteredQuestions)
+	}
 	slicedQuestions := sliceLoCoMoQuestions(questions, 2, 1)
 	if len(slicedQuestions) != 1 || slicedQuestions[0].Question != "q2" {
 		t.Fatalf("sliceLoCoMoQuestions = %#v, want q2", slicedQuestions)
@@ -317,6 +324,7 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		model,
 		dataset,
 		loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
+		os.Getenv("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX"),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 1),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),

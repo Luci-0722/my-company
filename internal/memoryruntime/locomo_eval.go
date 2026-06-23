@@ -53,16 +53,17 @@ type loCoMoQA struct {
 }
 
 type loCoMoEvalSummary struct {
-	StartedAt    time.Time
-	FinishedAt   time.Time
-	Model        string
-	SampleIDs    []string
-	SampleOffset int
-	SampleLimit  int
-	QAOffset     int
-	QALimit      int
-	Results      []loCoMoEvalResult
-	Notes        []string
+	StartedAt     time.Time
+	FinishedAt    time.Time
+	Model         string
+	SampleIDs     []string
+	QuestionRegex string
+	SampleOffset  int
+	SampleLimit   int
+	QAOffset      int
+	QALimit       int
+	Results       []loCoMoEvalResult
+	Notes         []string
 }
 
 type loCoMoEvalResult struct {
@@ -258,12 +259,23 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
-	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
+	questionRegex = strings.TrimSpace(questionRegex)
+	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
+	var questionPattern *regexp.Regexp
+	if questionRegex != "" {
+		pattern, err := regexp.Compile(questionRegex)
+		if err != nil {
+			summary.Notes = append(summary.Notes, "question_regex 无效："+err.Error())
+			summary.FinishedAt = time.Now()
+			return summary
+		}
+		questionPattern = pattern
+	}
 	samples := sliceLoCoMoSamples(filterLoCoMoSamplesByID(dataset.Samples, summary.SampleIDs), sampleOffset, sampleLimit)
 	for sampleIndex, sample := range samples {
-		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleOffset+sampleIndex, qaOffset, qaLimit, messageLimit)
+		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit)
 		summary.Results = append(summary.Results, results...)
 		summary.Notes = append(summary.Notes, notes...)
 	}
@@ -319,7 +331,7 @@ func loCoMoEvalAccuracyFailure(summary loCoMoEvalSummary, minPercent float64) st
 	return fmt.Sprintf("LoCoMo 准确率 %.2f%% 低于最低门槛 %.2f%%（%d/%d）", accuracy.Percent(), minPercent, accuracy.Passed, accuracy.Total)
 }
 
-func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
+func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
 	messages := sample.Messages
 	if messageLimit > 0 && messageLimit < len(messages) {
 		messages = messages[:messageLimit]
@@ -330,7 +342,7 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		evidenceIDs[message.ID] = true
 		evidenceTexts[message.ID] = message.Text
 	}
-	questions := sliceLoCoMoQuestions(filterLoCoMoQAByEvidence(sample.QA, evidenceIDs), qaOffset, qaLimit)
+	questions := sliceLoCoMoQuestions(filterLoCoMoQuestionsByRegex(filterLoCoMoQAByEvidence(sample.QA, evidenceIDs), questionPattern), qaOffset, qaLimit)
 	if len(questions) == 0 {
 		return nil, []string{fmt.Sprintf("%s 没有 evidence 落在当前 message_limit 内的 QA", sample.ID)}
 	}
@@ -475,6 +487,19 @@ func sliceLoCoMoQuestions(questions []loCoMoQA, offset int, limit int) []loCoMoQ
 		questions = questions[:limit]
 	}
 	return questions
+}
+
+func filterLoCoMoQuestionsByRegex(questions []loCoMoQA, pattern *regexp.Regexp) []loCoMoQA {
+	if pattern == nil {
+		return questions
+	}
+	filtered := make([]loCoMoQA, 0, len(questions))
+	for _, question := range questions {
+		if pattern.MatchString(question.Question) {
+			filtered = append(filtered, question)
+		}
+	}
+	return filtered
 }
 
 func filterLoCoMoQAByEvidence(questions []loCoMoQA, evidenceIDs map[string]bool) []loCoMoQA {
@@ -642,6 +667,9 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
 	if len(summary.SampleIDs) > 0 {
 		builder.WriteString("- sample_ids：" + strings.Join(summary.SampleIDs, ", ") + "\n")
+	}
+	if strings.TrimSpace(summary.QuestionRegex) != "" {
+		builder.WriteString("- question_regex：" + summary.QuestionRegex + "\n")
 	}
 	builder.WriteString("- sample_offset：" + fmt.Sprint(summary.SampleOffset) + "\n")
 	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
