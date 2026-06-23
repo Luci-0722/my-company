@@ -108,6 +108,27 @@ func TestLoCoMoEvalErrorsCollectsRuntimeFailures(t *testing.T) {
 	}
 }
 
+func TestLoCoMoEvalAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
+	summary := loCoMoEvalSummary{Results: []loCoMoEvalResult{
+		{JudgeScore: 1},
+		{JudgeScore: 1},
+		{JudgeScore: 0},
+		{JudgeScore: 0},
+	}}
+	if failure := loCoMoEvalAccuracyFailure(summary, 50); failure != "" {
+		t.Fatalf("50%% threshold should pass, got %q", failure)
+	}
+	failure := loCoMoEvalAccuracyFailure(summary, 75)
+	for _, want := range []string{"50.00%", "75.00%", "2/4"} {
+		if !strings.Contains(failure, want) {
+			t.Fatalf("failure missing %q: %s", want, failure)
+		}
+	}
+	if failure := loCoMoEvalAccuracyFailure(loCoMoEvalSummary{}, 1); !strings.Contains(failure, "没有可计分结果") {
+		t.Fatalf("empty summary should fail minimum accuracy: %q", failure)
+	}
+}
+
 func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
 	samples := []loCoMoSample{{ID: "s0"}, {ID: "s1"}, {ID: "s2"}, {ID: "s3"}}
 	slicedSamples := sliceLoCoMoSamples(samples, 1, 2)
@@ -263,6 +284,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	if errors := loCoMoEvalErrors(summary); len(errors) > 0 {
 		t.Fatalf("LoCoMo 评测运行失败，结果不能作为准确率使用：\n%s", strings.Join(errors, "\n"))
 	}
+	if failure := loCoMoEvalAccuracyFailure(summary, loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", 0)); failure != "" {
+		t.Fatal(failure)
+	}
 }
 
 func loCoMoEnvInt(name string, fallback int) int {
@@ -271,6 +295,18 @@ func loCoMoEnvInt(name string, fallback int) int {
 		return fallback
 	}
 	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func loCoMoEnvFloat(name string, fallback float64) float64 {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseFloat(value, 64)
 	if err != nil {
 		return fallback
 	}

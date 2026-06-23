@@ -76,6 +76,11 @@ type loCoMoEvalResult struct {
 	Error            string
 }
 
+type loCoMoEvalAccuracy struct {
+	Passed int
+	Total  int
+}
+
 type rawLoCoMoSample struct {
 	SampleID     string                     `json:"sample_id"`
 	Conversation map[string]json.RawMessage `json:"conversation"`
@@ -279,6 +284,38 @@ func loCoMoEvalErrors(summary loCoMoEvalSummary) []string {
 		errors = append(errors, fmt.Sprintf("%s %s: %s", result.SampleID, question, message))
 	}
 	return errors
+}
+
+func loCoMoEvalAccuracyForSummary(summary loCoMoEvalSummary) loCoMoEvalAccuracy {
+	accuracy := loCoMoEvalAccuracy{}
+	for _, result := range summary.Results {
+		accuracy.Total++
+		if result.JudgeScore == 1 {
+			accuracy.Passed++
+		}
+	}
+	return accuracy
+}
+
+func (a loCoMoEvalAccuracy) Percent() float64 {
+	if a.Total <= 0 {
+		return 0
+	}
+	return float64(a.Passed) * 100 / float64(a.Total)
+}
+
+func loCoMoEvalAccuracyFailure(summary loCoMoEvalSummary, minPercent float64) string {
+	if minPercent <= 0 {
+		return ""
+	}
+	accuracy := loCoMoEvalAccuracyForSummary(summary)
+	if accuracy.Total <= 0 {
+		return fmt.Sprintf("LoCoMo 评测没有可计分结果，无法验证最低准确率 %.2f%%", minPercent)
+	}
+	if accuracy.Percent() >= minPercent {
+		return ""
+	}
+	return fmt.Sprintf("LoCoMo 准确率 %.2f%% 低于最低门槛 %.2f%%（%d/%d）", accuracy.Percent(), minPercent, accuracy.Passed, accuracy.Total)
 }
 
 func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
@@ -549,13 +586,9 @@ func downloadLoCoMoDataset(ctx context.Context) ([]byte, error) {
 }
 
 func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
-	total, passed := 0, 0
+	accuracy := loCoMoEvalAccuracyForSummary(summary)
 	byCategory := map[string]*memoryRuntimeRatioCounter{}
 	for _, result := range summary.Results {
-		total++
-		if result.JudgeScore == 1 {
-			passed++
-		}
 		category := firstNonEmpty(result.Question.CategoryLabel, "unknown")
 		counter := byCategory[category]
 		if counter == nil {
@@ -578,7 +611,7 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
 	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")
 	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
-	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(passed, total) + "\n")
+	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(accuracy.Passed, accuracy.Total) + "\n")
 	categories := make([]string, 0, len(byCategory))
 	for category := range byCategory {
 		categories = append(categories, category)
