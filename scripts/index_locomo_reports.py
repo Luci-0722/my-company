@@ -47,7 +47,7 @@ def render_report_row(report: Report, previous_completed: Report | None = None) 
             value = value[:12]
         values.append(value)
     for category in CATEGORY_COLUMNS:
-        values.append(format_category(report, category))
+        values.append(format_category(report, previous_completed, category))
     return "| " + " | ".join(escape_table_cell(value) for value in values) + " |"
 
 
@@ -70,11 +70,20 @@ def format_ratio(passed: int, total: int, percent: float) -> str:
     return f"{passed}/{total} {percent:.2f}%"
 
 
-def format_category(report: Report, category: str) -> str:
+def format_category(report: Report, previous_completed: Report | None, category: str) -> str:
     if category not in report.categories:
         return "-"
     passed, total, percent = report.categories[category]
-    return format_ratio(passed, total, percent)
+    return format_ratio(passed, total, percent) + format_category_delta(report, previous_completed, category, percent)
+
+
+def format_category_delta(report: Report, previous_completed: Report | None, category: str, percent: float) -> str:
+    if report_status(report) != "完成" or previous_completed is None:
+        return ""
+    if category not in previous_completed.categories:
+        return ""
+    _, _, previous_percent = previous_completed.categories[category]
+    return f" ({percent - previous_percent:+.2f}pp)"
 
 
 def escape_table_cell(value: object) -> str:
