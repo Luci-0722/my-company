@@ -68,6 +68,8 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
+		RunID:         "locomo-test-run",
+		GitCommit:     "abc1234",
 		Model:         "deepseek-v4-flash",
 		SampleIDs:     []string{"conv-44", "conv-48"},
 		QuestionRegex: "Walking Dead|pastries",
@@ -83,6 +85,8 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	})
 	for _, want := range []string{
 		"# LoCoMo 长期记忆评测报告",
+		"- run_id：locomo-test-run",
+		"- git_commit：abc1234",
 		"- 模型：deepseek-v4-flash",
 		"- sample_ids：conv-44, conv-48",
 		"- question_regex：Walking Dead|pastries",

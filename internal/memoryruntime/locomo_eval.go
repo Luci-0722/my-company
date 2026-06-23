@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -55,6 +56,8 @@ type loCoMoQA struct {
 type loCoMoEvalSummary struct {
 	StartedAt     time.Time
 	FinishedAt    time.Time
+	RunID         string
+	GitCommit     string
 	Model         string
 	SampleIDs     []string
 	QuestionRegex string
@@ -263,7 +266,7 @@ func loCoMoCategoryLabel(category int) string {
 func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
-	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
 	var questionPattern *regexp.Regexp
 	if questionRegex != "" {
 		pattern, err := regexp.Compile(questionRegex)
@@ -282,6 +285,27 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	}
 	summary.FinishedAt = time.Now()
 	return summary
+}
+
+func loCoMoEvalRunID(startedAt time.Time) string {
+	if value := strings.TrimSpace(os.Getenv("NOCODE_MEMORY_LOCOMO_RUN_ID")); value != "" {
+		return value
+	}
+	if startedAt.IsZero() {
+		startedAt = time.Now()
+	}
+	return "locomo-" + startedAt.UTC().Format("20060102T150405.000000000Z")
+}
+
+func currentLoCoMoGitCommit() string {
+	if value := strings.TrimSpace(os.Getenv("NOCODE_MEMORY_LOCOMO_GIT_COMMIT")); value != "" {
+		return value
+	}
+	output, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return firstNonEmpty(strings.TrimSpace(string(output)), "unknown")
 }
 
 func loCoMoEvalErrors(summary loCoMoEvalSummary) []string {
@@ -664,6 +688,12 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	}
 	if !summary.FinishedAt.IsZero() {
 		builder.WriteString("- 结束时间：" + summary.FinishedAt.Format(time.RFC3339) + "\n")
+	}
+	if strings.TrimSpace(summary.RunID) != "" {
+		builder.WriteString("- run_id：" + summary.RunID + "\n")
+	}
+	if strings.TrimSpace(summary.GitCommit) != "" {
+		builder.WriteString("- git_commit：" + summary.GitCommit + "\n")
 	}
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
 	if len(summary.SampleIDs) > 0 {

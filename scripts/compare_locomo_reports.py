@@ -92,7 +92,7 @@ def parse_report(path: Path) -> Report:
             continue
         if match := CATEGORY_RE.match(line):
             name = match.group(1).strip()
-            if name not in {"总体准确率", "开始时间", "结束时间", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit", "备注"}:
+            if name not in {"总体准确率", "开始时间", "结束时间", "run_id", "git_commit", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit", "备注"}:
                 categories[name] = (int(match.group(2)), int(match.group(3)), float(match.group(4)))
             continue
         if match := HEADING_RE.match(line):
@@ -208,7 +208,7 @@ def render_failure_backlog(report: Report) -> str:
         f"- 总体准确率：{report.passed}/{report.total} {report.percent:.2f}%",
         f"- 失败题数：{len(failing)}",
     ]
-    for key in ("sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
+    for key in ("run_id", "git_commit", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "message_limit"):
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")
     if failing:
