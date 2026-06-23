@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""对比两份 LoCoMo Markdown 评测报告，输出修复和回归摘要。"""
+"""对比 LoCoMo Markdown 评测报告，或提取单份报告的失败清单。"""
 
 from __future__ import annotations
 
@@ -176,19 +176,55 @@ def render_comparison(base: Report, current: Report) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def render_failure_backlog(report: Report) -> str:
+    failing = [item for item in sorted(report.items.values(), key=lambda item: (item.category, item.sample, item.question)) if not item.passed]
+    by_category: dict[str, list[ReportItem]] = {}
+    for item in failing:
+        by_category.setdefault(item.category or "unknown", []).append(item)
+
+    lines = [
+        "# LoCoMo 失败清单",
+        "",
+        "## 总览",
+        "",
+        f"- 报告：{report.path}",
+        f"- 总体准确率：{report.passed}/{report.total} {report.percent:.2f}%",
+        f"- 失败题数：{len(failing)}",
+    ]
+    lines.extend(["", "## 分类统计", ""])
+    if not by_category:
+        lines.append("- 无失败项")
+    for category in sorted(by_category):
+        lines.append(f"- {category}：{len(by_category[category])}")
+
+    for category in sorted(by_category):
+        lines.extend(["", f"## {category}", ""])
+        for item in by_category[category]:
+            lines.append(render_item(item))
+            if item.evidence:
+                lines.append(f"  - 证据：{item.evidence}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="对比两份 LoCoMo Markdown 评测报告。")
-    parser.add_argument("base", type=Path, help="基线报告路径")
-    parser.add_argument("current", type=Path, help="当前报告路径")
+    parser = argparse.ArgumentParser(description="对比 LoCoMo Markdown 评测报告，或提取单份报告失败清单。")
+    parser.add_argument("base", type=Path, help="基线报告路径；使用 --failures 时表示要提取的报告路径")
+    parser.add_argument("current", type=Path, nargs="?", help="当前报告路径；使用 --failures 时不需要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
+    parser.add_argument("--failures", action="store_true", help="只提取单份报告中的失败项")
     args = parser.parse_args()
 
-    comparison = render_comparison(parse_report(args.base), parse_report(args.current))
+    if args.failures:
+        output = render_failure_backlog(parse_report(args.base))
+    else:
+        if args.current is None:
+            parser.error("对比模式需要提供 current 报告路径；提取失败清单请使用 --failures")
+        output = render_comparison(parse_report(args.base), parse_report(args.current))
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(comparison, encoding="utf-8")
+        args.output.write_text(output, encoding="utf-8")
     else:
-        print(comparison, end="")
+        print(output, end="")
     return 0
 
 
