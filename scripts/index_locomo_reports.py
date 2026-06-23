@@ -180,18 +180,26 @@ def escape_table_cell(value: object) -> str:
 
 
 def resolve_report_paths(explicit_paths: list[Path], patterns: list[str]) -> list[Path]:
+    return resolve_markdown_paths(explicit_paths, patterns, is_locomo_eval_report_path, report_sort_key)
+
+
+def resolve_failure_report_paths(explicit_paths: list[Path], patterns: list[str]) -> list[Path]:
+    return resolve_markdown_paths(explicit_paths, patterns, is_locomo_failure_report_path, failure_report_sort_key)
+
+
+def resolve_markdown_paths(explicit_paths: list[Path], patterns: list[str], predicate, sort_key) -> list[Path]:
     paths: list[Path] = []
     seen: set[Path] = set()
     for path in explicit_paths:
-        add_report_path(paths, seen, path, filter_auxiliary=False)
+        add_markdown_path(paths, seen, path, predicate, filter_by_content=False)
     for pattern in patterns:
-        for match in sorted(glob.glob(pattern), key=report_sort_key):
-            add_report_path(paths, seen, Path(match), filter_auxiliary=True)
+        for match in sorted(glob.glob(pattern), key=sort_key):
+            add_markdown_path(paths, seen, Path(match), predicate, filter_by_content=True)
     return paths
 
 
-def add_report_path(paths: list[Path], seen: set[Path], path: Path, filter_auxiliary: bool) -> None:
-    if filter_auxiliary and not is_locomo_eval_report_path(path):
+def add_markdown_path(paths: list[Path], seen: set[Path], path: Path, predicate, filter_by_content: bool) -> None:
+    if filter_by_content and not predicate(path):
         return
     if path.suffix.lower() != ".md":
         return
@@ -203,14 +211,21 @@ def add_report_path(paths: list[Path], seen: set[Path], path: Path, filter_auxil
 
 
 def is_locomo_eval_report_path(path: Path) -> bool:
+    return markdown_first_line(path) == "# LoCoMo 长期记忆评测报告"
+
+
+def is_locomo_failure_report_path(path: Path) -> bool:
+    return markdown_first_line(path) == "# LoCoMo 失败清单"
+
+
+def markdown_first_line(path: Path) -> str:
     if path.suffix.lower() != ".md":
-        return False
+        return ""
     try:
         with path.open("r", encoding="utf-8") as handle:
-            first_line = handle.readline().strip()
+            return handle.readline().strip()
     except OSError:
-        return False
-    return first_line == "# LoCoMo 长期记忆评测报告"
+        return ""
 
 
 def report_sort_key(path_text: str) -> tuple[int, int, str]:
@@ -220,18 +235,24 @@ def report_sort_key(path_text: str) -> tuple[int, int, str]:
     return (1, 0, path_text)
 
 
+def failure_report_sort_key(path_text: str) -> tuple[int, str]:
+    return (0, path_text)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="汇总多份 LoCoMo Markdown 评测报告。")
     parser.add_argument("reports", type=Path, nargs="*", help="LoCoMo Markdown 评测报告路径")
     parser.add_argument("--report-glob", action="append", default=[], help="可选，按 glob 批量追加 LoCoMo 评测报告路径")
     parser.add_argument("--failure-report", type=Path, action="append", default=[], help="可选，追加 LoCoMo 失败清单摘要")
+    parser.add_argument("--failure-glob", action="append", default=[], help="可选，按 glob 批量追加 LoCoMo 失败清单摘要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
     args = parser.parse_args()
 
     report_paths = resolve_report_paths(args.reports, args.report_glob)
     if not report_paths:
         parser.error("至少提供一个 LoCoMo 评测报告路径或 --report-glob。")
-    output = render_index([parse_report(path) for path in report_paths], args.failure_report)
+    failure_paths = resolve_failure_report_paths(args.failure_report, args.failure_glob)
+    output = render_index([parse_report(path) for path in report_paths], failure_paths)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
