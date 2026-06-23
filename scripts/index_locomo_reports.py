@@ -10,6 +10,7 @@ from compare_locomo_reports import Report, parse_report
 
 
 CATEGORY_COLUMNS = ("multi-hop", "open-domain", "single-hop", "temporal")
+TARGET_PERCENT = 100.0
 OVERVIEW_COLUMNS = (
     ("run_id", "run_id"),
     ("git_commit", "git_commit"),
@@ -31,6 +32,7 @@ def render_index(reports: list[Report]) -> str:
         lines.append(render_report_row(report, previous_completed))
         if report_status(report) == "完成":
             previous_completed = report
+    lines.extend(render_focus_section(previous_completed))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -58,6 +60,37 @@ def report_status(report: Report) -> str:
     if report.total == 0:
         return "无结果"
     return "完成"
+
+
+def render_focus_section(report: Report | None) -> list[str]:
+    if report is None:
+        return ["", "## 当前优化焦点", "", "- 暂无完成状态的评测报告。"]
+    focus = lowest_category(report)
+    lines = [
+        "",
+        "## 当前优化焦点",
+        "",
+        f"- 最新完成报告：{report.path}",
+        f"- 总体差距：{TARGET_PERCENT - report.percent:.2f}pp 到 {TARGET_PERCENT:.0f}%",
+    ]
+    if focus is None:
+        lines.append("- 最低分类：暂无分类统计")
+    else:
+        category, passed, total, percent = focus
+        lines.append(f"- 最低分类：{category}，{format_ratio(passed, total, percent)}，差距 {TARGET_PERCENT - percent:.2f}pp")
+    return lines
+
+
+def lowest_category(report: Report) -> tuple[str, int, int, float] | None:
+    candidates = []
+    for category in CATEGORY_COLUMNS:
+        if category in report.categories:
+            passed, total, percent = report.categories[category]
+            candidates.append((percent, category, passed, total))
+    if not candidates:
+        return None
+    percent, category, passed, total = min(candidates)
+    return category, passed, total, percent
 
 
 def format_delta(report: Report, previous_completed: Report | None) -> str:
