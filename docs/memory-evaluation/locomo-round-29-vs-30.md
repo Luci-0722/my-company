@@ -33,6 +33,7 @@ NOCODE_MEMORY_LOCOMO_QA_LIMIT=0 \
 NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=120 \
 NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-current-failures.md \
 NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT=100 \
+NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT=100 \
 go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m
 ```
 

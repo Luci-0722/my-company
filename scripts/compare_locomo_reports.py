@@ -106,6 +106,8 @@ def parse_report(path: Path) -> Report:
                 "qa_offset",
                 "qa_limit",
                 "message_limit",
+                "min_accuracy_percent",
+                "min_category_accuracy_percent",
                 "运行错误",
                 "平均 organize",
                 "平均 recall",
@@ -191,6 +193,8 @@ def render_comparison(base: Report, current: Report) -> str:
         "qa_offset",
         "qa_limit",
         "message_limit",
+        "min_accuracy_percent",
+        "min_category_accuracy_percent",
         "运行错误",
         "平均 organize",
         "平均 recall",
@@ -212,6 +216,8 @@ def render_comparison(base: Report, current: Report) -> str:
             render_failure_rerun_command_for_items(
                 still_failing,
                 current.overview.get("message_limit", "120"),
+                current.overview.get("min_accuracy_percent", "100"),
+                current.overview.get("min_category_accuracy_percent", "100"),
                 "docs/memory-evaluation/locomo-rerun-current-failures.md",
             ),
             "```",
@@ -277,6 +283,8 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
         "qa_offset",
         "qa_limit",
         "message_limit",
+        "min_accuracy_percent",
+        "min_category_accuracy_percent",
         "运行错误",
         "平均 organize",
         "平均 recall",
@@ -296,7 +304,14 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
             "## 建议复测命令",
             "",
             "```bash",
-            render_failure_rerun_command(sample_ids, question_regex, report.overview.get("message_limit", "120"), rerun_report),
+            render_failure_rerun_command(
+                sample_ids,
+                question_regex,
+                report.overview.get("message_limit", "120"),
+                report.overview.get("min_accuracy_percent", "100"),
+                report.overview.get("min_category_accuracy_percent", "100"),
+                rerun_report,
+            ),
             "```",
         ])
     lines.extend(["", "## 分类统计", ""])
@@ -314,9 +329,9 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_failure_rerun_command_for_items(items: list[ReportItem], message_limit: str, rerun_report: str) -> str:
+def render_failure_rerun_command_for_items(items: list[ReportItem], message_limit: str, min_accuracy: str, min_category_accuracy: str, rerun_report: str) -> str:
     sample_ids, question_regex = rerun_filters_for_items(items)
-    return render_failure_rerun_command(sample_ids, question_regex, message_limit, rerun_report)
+    return render_failure_rerun_command(sample_ids, question_regex, message_limit, min_accuracy, min_category_accuracy, rerun_report)
 
 
 def rerun_filters_for_items(items: list[ReportItem]) -> tuple[list[str], str]:
@@ -325,7 +340,7 @@ def rerun_filters_for_items(items: list[ReportItem]) -> tuple[list[str], str]:
     return sample_ids, question_regex
 
 
-def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str, rerun_report: str) -> str:
+def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str, min_accuracy: str, min_category_accuracy: str, rerun_report: str) -> str:
     env = [
         ("NOCODE_MEMORY_LOCOMO_EVAL", "1"),
         ("NOCODE_MEMORY_LOCOMO_BASE_URL", "https://api.deepseek.com/v1"),
@@ -339,7 +354,8 @@ def render_failure_rerun_command(sample_ids: list[str], question_regex: str, mes
         ("NOCODE_MEMORY_LOCOMO_QA_LIMIT", "0"),
         ("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", message_limit or "120"),
         ("NOCODE_MEMORY_LOCOMO_REPORT", rerun_report or "docs/memory-evaluation/locomo-rerun-failures.md"),
-        ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", "100"),
+        ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", min_accuracy or "100"),
+        ("NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT", min_category_accuracy or "100"),
     ]
     parts = []
     for key, value in env:

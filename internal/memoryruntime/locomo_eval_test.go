@@ -105,18 +105,20 @@ func TestLoadLoCoMoDatasetWithMetadataRecordsSourceAndHash(t *testing.T) {
 
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
-		RunID:         "locomo-test-run",
-		GitCommit:     "abc1234",
-		DatasetSource: "testdata/locomo.json",
-		DatasetSHA256: "abc123",
-		Model:         "deepseek-v4-flash",
-		SampleIDs:     []string{"conv-44", "conv-48"},
-		QuestionRegex: "Walking Dead|pastries",
-		SampleOffset:  3,
-		SampleLimit:   1,
-		QAOffset:      10,
-		QALimit:       2,
-		MessageLimit:  120,
+		RunID:               "locomo-test-run",
+		GitCommit:           "abc1234",
+		DatasetSource:       "testdata/locomo.json",
+		DatasetSHA256:       "abc123",
+		Model:               "deepseek-v4-flash",
+		SampleIDs:           []string{"conv-44", "conv-48"},
+		QuestionRegex:       "Walking Dead|pastries",
+		SampleOffset:        3,
+		SampleLimit:         1,
+		QAOffset:            10,
+		QALimit:             2,
+		MessageLimit:        120,
+		MinAccuracy:         95,
+		MinCategoryAccuracy: 90,
 		Results: []loCoMoEvalResult{
 			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, OrganizeDuration: 2 * time.Second, RecallDurationMS: 1200, JudgeDurationMS: 300},
 			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, JudgeReason: "missing date", OrganizeDuration: 4 * time.Second, RecallDurationMS: 1800, JudgeDurationMS: 500, Error: "recall timeout"},
@@ -134,6 +136,8 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- sample_offset：3",
 		"- qa_offset：10",
 		"- message_limit：120",
+		"- min_accuracy_percent：95",
+		"- min_category_accuracy_percent：90",
 		"- 总体准确率：1/2 50.00%",
 		"- 运行错误：1",
 		"- 平均 organize：3s",
@@ -190,6 +194,27 @@ func TestLoCoMoEvalAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
 	}
 	if failure := loCoMoEvalAccuracyFailure(loCoMoEvalSummary{}, 0); !strings.Contains(failure, "没有可计分结果") {
 		t.Fatalf("empty summary should fail even without minimum accuracy: %q", failure)
+	}
+}
+
+func TestLoCoMoEvalCategoryAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
+	summary := loCoMoEvalSummary{Results: []loCoMoEvalResult{
+		{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1},
+		{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1},
+		{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 1},
+		{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0},
+	}}
+	if failure := loCoMoEvalCategoryAccuracyFailure(summary, 50); failure != "" {
+		t.Fatalf("50%% category threshold should pass, got %q", failure)
+	}
+	failure := loCoMoEvalCategoryAccuracyFailure(summary, 75)
+	for _, want := range []string{"temporal", "50.00%", "75.00%", "1/2"} {
+		if !strings.Contains(failure, want) {
+			t.Fatalf("category failure missing %q: %s", want, failure)
+		}
+	}
+	if failure := loCoMoEvalCategoryAccuracyFailure(summary, 0); failure != "" {
+		t.Fatalf("0%% category threshold should be disabled, got %q", failure)
 	}
 }
 
@@ -359,6 +384,8 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	}
 	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
 	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
+	minAccuracy := loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", 0)
+	minCategoryAccuracy := loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT", 0)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_TIMEOUT_MINUTES", 90))*time.Minute)
 	defer cancel()
 	datasetLoad, err := loadLoCoMoDatasetWithMetadata(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
@@ -387,6 +414,8 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_LIMIT", 3),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 120),
+		minAccuracy,
+		minCategoryAccuracy,
 	)
 	report := renderLoCoMoEvalReport(summary)
 	t.Log("\n" + report)
@@ -396,7 +425,10 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 	if errors := loCoMoEvalErrors(summary); len(errors) > 0 {
 		t.Fatalf("LoCoMo 评测运行失败，结果不能作为准确率使用：\n%s", strings.Join(errors, "\n"))
 	}
-	if failure := loCoMoEvalAccuracyFailure(summary, loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", 0)); failure != "" {
+	if failure := loCoMoEvalAccuracyFailure(summary, minAccuracy); failure != "" {
+		t.Fatal(failure)
+	}
+	if failure := loCoMoEvalCategoryAccuracyFailure(summary, minCategoryAccuracy); failure != "" {
 		t.Fatal(failure)
 	}
 }

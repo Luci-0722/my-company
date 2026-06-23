@@ -56,22 +56,24 @@ type loCoMoQA struct {
 }
 
 type loCoMoEvalSummary struct {
-	StartedAt     time.Time
-	FinishedAt    time.Time
-	RunID         string
-	GitCommit     string
-	DatasetSource string
-	DatasetSHA256 string
-	Model         string
-	SampleIDs     []string
-	QuestionRegex string
-	SampleOffset  int
-	SampleLimit   int
-	QAOffset      int
-	QALimit       int
-	MessageLimit  int
-	Results       []loCoMoEvalResult
-	Notes         []string
+	StartedAt           time.Time
+	FinishedAt          time.Time
+	RunID               string
+	GitCommit           string
+	DatasetSource       string
+	DatasetSHA256       string
+	Model               string
+	SampleIDs           []string
+	QuestionRegex       string
+	SampleOffset        int
+	SampleLimit         int
+	QAOffset            int
+	QALimit             int
+	MessageLimit        int
+	MinAccuracy         float64
+	MinCategoryAccuracy float64
+	Results             []loCoMoEvalResult
+	Notes               []string
 }
 
 type loCoMoEvalResult struct {
@@ -267,10 +269,10 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minAccuracy float64, minCategoryAccuracy float64) loCoMoEvalSummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
-	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit, MinAccuracy: minAccuracy, MinCategoryAccuracy: minCategoryAccuracy}
 	var questionPattern *regexp.Regexp
 	if questionRegex != "" {
 		pattern, err := regexp.Compile(questionRegex)
@@ -358,6 +360,34 @@ func loCoMoEvalAccuracyFailure(summary loCoMoEvalSummary, minPercent float64) st
 		return ""
 	}
 	return fmt.Sprintf("LoCoMo 准确率 %.2f%% 低于最低门槛 %.2f%%（%d/%d）", accuracy.Percent(), minPercent, accuracy.Passed, accuracy.Total)
+}
+
+func loCoMoEvalCategoryAccuracyFailure(summary loCoMoEvalSummary, minPercent float64) string {
+	if minPercent <= 0 {
+		return ""
+	}
+	byCategory := map[string]loCoMoEvalAccuracy{}
+	for _, result := range summary.Results {
+		category := firstNonEmpty(result.Question.CategoryLabel, "unknown")
+		accuracy := byCategory[category]
+		accuracy.Total++
+		if result.JudgeScore == 1 {
+			accuracy.Passed++
+		}
+		byCategory[category] = accuracy
+	}
+	categories := make([]string, 0, len(byCategory))
+	for category := range byCategory {
+		categories = append(categories, category)
+	}
+	sort.Strings(categories)
+	for _, category := range categories {
+		accuracy := byCategory[category]
+		if accuracy.Percent() < minPercent {
+			return fmt.Sprintf("LoCoMo %s 准确率 %.2f%% 低于分类最低门槛 %.2f%%（%d/%d）", category, accuracy.Percent(), minPercent, accuracy.Passed, accuracy.Total)
+		}
+	}
+	return ""
 }
 
 func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
@@ -750,6 +780,8 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")
 	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
 	builder.WriteString("- message_limit：" + fmt.Sprint(summary.MessageLimit) + "\n")
+	builder.WriteString("- min_accuracy_percent：" + formatLoCoMoFloat(summary.MinAccuracy) + "\n")
+	builder.WriteString("- min_category_accuracy_percent：" + formatLoCoMoFloat(summary.MinCategoryAccuracy) + "\n")
 	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(accuracy.Passed, accuracy.Total) + "\n")
 	builder.WriteString("- 运行错误：" + fmt.Sprint(metrics.errors) + "\n")
 	builder.WriteString("- 平均 organize：" + metrics.averageOrganize.String() + "\n")
@@ -832,6 +864,13 @@ func formatLoCoMoRatio(pass int, total int) string {
 		return "0/0 0.00%"
 	}
 	return fmt.Sprintf("%d/%d %.2f%%", pass, total, float64(pass)*100/float64(total))
+}
+
+func formatLoCoMoFloat(value float64) string {
+	if value == float64(int64(value)) {
+		return fmt.Sprintf("%.0f", value)
+	}
+	return fmt.Sprintf("%.2f", value)
 }
 
 func writeLoCoMoEvalReport(path string, report string) error {
