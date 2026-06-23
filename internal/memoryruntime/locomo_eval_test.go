@@ -123,6 +123,29 @@ func TestBuildLoCoMoJudgePromptUsesEvidenceWhenGoldConflicts(t *testing.T) {
 	}
 }
 
+func TestBuildLoCoMoJudgePromptFocusesQuestionDimension(t *testing.T) {
+	prompt := buildLoCoMoJudgePrompt(
+		loCoMoQA{
+			Question:      "When did Melanie paint a sunrise?",
+			Answer:        "2022",
+			Evidence:      []string{"D1:12"},
+			CategoryLabel: "temporal",
+		},
+		"Melanie painted it in 2022.",
+		map[string]string{"D1:12": "a photo of a painting of a sunset over a lake"},
+	)
+	for _, want := range []string{
+		"按问题真正询问的维度判分",
+		"when/多久/日期问题重点判断时间是否正确",
+		"非核心补充描述",
+		"不应判 0",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("judge prompt missing dimension focus %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestParseLoCoMoDatasetKeepsSessionWhenCaptionIsArray(t *testing.T) {
 	input := []byte(`[
 		{
