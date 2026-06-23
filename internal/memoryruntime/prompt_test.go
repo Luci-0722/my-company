@@ -116,3 +116,15 @@ func TestMarkdownMemoryRecallPromptRequiresRawWikiEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownMemoryRecallPromptPreservesOriginalTerms(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"如果 query 或 raw evidence 使用英文人名、日期、术语或职业方向",
+		"最终答案必须保留原始英文关键词",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Recall prompt 缺少原文术语保留约束 %q:\n%s", want, prompt)
+		}
+	}
+}
