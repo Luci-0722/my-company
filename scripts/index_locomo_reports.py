@@ -23,19 +23,23 @@ def render_index(reports: list[Report]) -> str:
     lines = [
         "# LoCoMo 评测索引",
         "",
-        "| 报告 | 状态 | 总体准确率 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |",
-        "| --- | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| 报告 | 状态 | 总体准确率 | 较上一完成报告 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |",
+        "| --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    previous_completed: Report | None = None
     for report in reports:
-        lines.append(render_report_row(report))
+        lines.append(render_report_row(report, previous_completed))
+        if report_status(report) == "完成":
+            previous_completed = report
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_report_row(report: Report) -> str:
+def render_report_row(report: Report, previous_completed: Report | None = None) -> str:
     values = [
         str(report.path),
         report_status(report),
         format_ratio(report.passed, report.total, report.percent),
+        format_delta(report, previous_completed),
     ]
     for key, _title in OVERVIEW_COLUMNS:
         value = report.overview.get(key, "-")
@@ -54,6 +58,12 @@ def report_status(report: Report) -> str:
     if report.total == 0:
         return "无结果"
     return "完成"
+
+
+def format_delta(report: Report, previous_completed: Report | None) -> str:
+    if report_status(report) != "完成" or previous_completed is None:
+        return "-"
+    return f"{report.percent - previous_completed.percent:+.2f}pp"
 
 
 def format_ratio(passed: int, total: int, percent: float) -> str:
