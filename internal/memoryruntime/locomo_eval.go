@@ -343,12 +343,12 @@ func (a loCoMoEvalAccuracy) Percent() float64 {
 }
 
 func loCoMoEvalAccuracyFailure(summary loCoMoEvalSummary, minPercent float64) string {
-	if minPercent <= 0 {
-		return ""
-	}
 	accuracy := loCoMoEvalAccuracyForSummary(summary)
 	if accuracy.Total <= 0 {
 		return fmt.Sprintf("LoCoMo 评测没有可计分结果，无法验证最低准确率 %.2f%%", minPercent)
+	}
+	if minPercent <= 0 {
+		return ""
 	}
 	if accuracy.Percent() >= minPercent {
 		return ""

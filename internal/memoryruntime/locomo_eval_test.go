@@ -147,6 +147,9 @@ func TestLoCoMoEvalAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
 	if failure := loCoMoEvalAccuracyFailure(loCoMoEvalSummary{}, 1); !strings.Contains(failure, "没有可计分结果") {
 		t.Fatalf("empty summary should fail minimum accuracy: %q", failure)
 	}
+	if failure := loCoMoEvalAccuracyFailure(loCoMoEvalSummary{}, 0); !strings.Contains(failure, "没有可计分结果") {
+		t.Fatalf("empty summary should fail even without minimum accuracy: %q", failure)
+	}
 }
 
 func TestPreflightLoCoMoModelClientUsesTinyPrompt(t *testing.T) {
