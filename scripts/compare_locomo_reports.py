@@ -320,6 +320,25 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
     for category in sorted(by_category):
         lines.append(f"- {category}：{len(by_category[category])}")
 
+    if by_category:
+        lines.extend(["", "## 分类复测命令", ""])
+        for category in sorted(by_category):
+            category_report = rerun_report_for_category(rerun_report, category)
+            lines.extend([
+                f"### {category}",
+                "",
+                "```bash",
+                render_failure_rerun_command_for_items(
+                    by_category[category],
+                    report.overview.get("message_limit", "120"),
+                    report.overview.get("min_accuracy_percent", "100"),
+                    report.overview.get("min_category_accuracy_percent", "100"),
+                    category_report,
+                ),
+                "```",
+                "",
+            ])
+
     for category in sorted(by_category):
         lines.extend(["", f"## {category}", ""])
         for item in by_category[category]:
@@ -332,6 +351,14 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
 def render_failure_rerun_command_for_items(items: list[ReportItem], message_limit: str, min_accuracy: str, min_category_accuracy: str, rerun_report: str) -> str:
     sample_ids, question_regex = rerun_filters_for_items(items)
     return render_failure_rerun_command(sample_ids, question_regex, message_limit, min_accuracy, min_category_accuracy, rerun_report)
+
+
+def rerun_report_for_category(rerun_report: str, category: str) -> str:
+    path = Path(rerun_report or "docs/memory-evaluation/locomo-rerun-failures.md")
+    suffix = path.suffix or ".md"
+    stem = path.stem
+    safe_category = re.sub(r"[^A-Za-z0-9_.-]+", "-", category.strip() or "unknown").strip("-") or "unknown"
+    return str(path.with_name(f"{stem}-{safe_category}{suffix}"))
 
 
 def rerun_filters_for_items(items: list[ReportItem]) -> tuple[list[str], str]:
