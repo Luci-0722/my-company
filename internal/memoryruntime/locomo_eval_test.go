@@ -63,9 +63,11 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 
 func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	report := renderLoCoMoEvalReport(loCoMoEvalSummary{
-		Model:       "deepseek-v4-flash",
-		SampleLimit: 1,
-		QALimit:     2,
+		Model:        "deepseek-v4-flash",
+		SampleOffset: 3,
+		SampleLimit:  1,
+		QAOffset:     10,
+		QALimit:      2,
 		Results: []loCoMoEvalResult{
 			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, RecallDurationMS: 1200},
 			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, RecallDurationMS: 1800, JudgeReason: "missing date"},
@@ -74,6 +76,8 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 	for _, want := range []string{
 		"# LoCoMo 长期记忆评测报告",
 		"- 模型：deepseek-v4-flash",
+		"- sample_offset：3",
+		"- qa_offset：10",
 		"- 总体准确率：1/2 50.00%",
 		"- single-hop：1/1 100.00%",
 		"- temporal：0/1 0.00%",
@@ -82,6 +86,25 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		if !strings.Contains(report, want) {
 			t.Fatalf("report missing %q:\n%s", want, report)
 		}
+	}
+}
+
+func TestSliceLoCoMoSamplesAndQuestionsUseOffsetBeforeLimit(t *testing.T) {
+	samples := []loCoMoSample{{ID: "s0"}, {ID: "s1"}, {ID: "s2"}, {ID: "s3"}}
+	slicedSamples := sliceLoCoMoSamples(samples, 1, 2)
+	if len(slicedSamples) != 2 || slicedSamples[0].ID != "s1" || slicedSamples[1].ID != "s2" {
+		t.Fatalf("sliceLoCoMoSamples = %#v, want s1,s2", slicedSamples)
+	}
+	if got := sliceLoCoMoSamples(samples, 9, 2); len(got) != 0 {
+		t.Fatalf("sliceLoCoMoSamples offset past end = %#v, want empty", got)
+	}
+	questions := []loCoMoQA{{Question: "q0"}, {Question: "q1"}, {Question: "q2"}, {Question: "q3"}}
+	slicedQuestions := sliceLoCoMoQuestions(questions, 2, 1)
+	if len(slicedQuestions) != 1 || slicedQuestions[0].Question != "q2" {
+		t.Fatalf("sliceLoCoMoQuestions = %#v, want q2", slicedQuestions)
+	}
+	if got := sliceLoCoMoQuestions(questions, 4, 1); len(got) != 0 {
+		t.Fatalf("sliceLoCoMoQuestions offset past end = %#v, want empty", got)
 	}
 }
 
@@ -207,7 +230,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		client,
 		model,
 		dataset,
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 1),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_LIMIT", 3),
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 120),
 	)

@@ -53,13 +53,15 @@ type loCoMoQA struct {
 }
 
 type loCoMoEvalSummary struct {
-	StartedAt   time.Time
-	FinishedAt  time.Time
-	Model       string
-	SampleLimit int
-	QALimit     int
-	Results     []loCoMoEvalResult
-	Notes       []string
+	StartedAt    time.Time
+	FinishedAt   time.Time
+	Model        string
+	SampleOffset int
+	SampleLimit  int
+	QAOffset     int
+	QALimit      int
+	Results      []loCoMoEvalResult
+	Notes        []string
 }
 
 type loCoMoEvalResult struct {
@@ -250,15 +252,12 @@ func loCoMoCategoryLabel(category int) string {
 	}
 }
 
-func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleLimit int, qaLimit int, messageLimit int) loCoMoEvalSummary {
+func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int) loCoMoEvalSummary {
 	startedAt := time.Now()
-	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleLimit: sampleLimit, QALimit: qaLimit}
-	samples := dataset.Samples
-	if sampleLimit > 0 && sampleLimit < len(samples) {
-		samples = samples[:sampleLimit]
-	}
+	summary := loCoMoEvalSummary{StartedAt: startedAt, Model: model, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit}
+	samples := sliceLoCoMoSamples(dataset.Samples, sampleOffset, sampleLimit)
 	for sampleIndex, sample := range samples {
-		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleIndex, qaLimit, messageLimit)
+		results, notes := runLoCoMoMemoryEvalSample(ctx, client, model, sample, sampleOffset+sampleIndex, qaOffset, qaLimit, messageLimit)
 		summary.Results = append(summary.Results, results...)
 		summary.Notes = append(summary.Notes, notes...)
 	}
@@ -266,7 +265,7 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	return summary
 }
 
-func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
+func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
 	messages := sample.Messages
 	if messageLimit > 0 && messageLimit < len(messages) {
 		messages = messages[:messageLimit]
@@ -277,10 +276,7 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		evidenceIDs[message.ID] = true
 		evidenceTexts[message.ID] = message.Text
 	}
-	questions := filterLoCoMoQAByEvidence(sample.QA, evidenceIDs)
-	if qaLimit > 0 && qaLimit < len(questions) {
-		questions = questions[:qaLimit]
-	}
+	questions := sliceLoCoMoQuestions(filterLoCoMoQAByEvidence(sample.QA, evidenceIDs), qaOffset, qaLimit)
 	if len(questions) == 0 {
 		return nil, []string{fmt.Sprintf("%s 没有 evidence 落在当前 message_limit 内的 QA", sample.ID)}
 	}
@@ -369,6 +365,30 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		results = append(results, result)
 	}
 	return results, nil
+}
+
+func sliceLoCoMoSamples(samples []loCoMoSample, offset int, limit int) []loCoMoSample {
+	if offset > 0 && offset < len(samples) {
+		samples = samples[offset:]
+	} else if offset >= len(samples) {
+		samples = nil
+	}
+	if limit > 0 && limit < len(samples) {
+		samples = samples[:limit]
+	}
+	return samples
+}
+
+func sliceLoCoMoQuestions(questions []loCoMoQA, offset int, limit int) []loCoMoQA {
+	if offset > 0 && offset < len(questions) {
+		questions = questions[offset:]
+	} else if offset >= len(questions) {
+		questions = nil
+	}
+	if limit > 0 && limit < len(questions) {
+		questions = questions[:limit]
+	}
+	return questions
 }
 
 func filterLoCoMoQAByEvidence(questions []loCoMoQA, evidenceIDs map[string]bool) []loCoMoQA {
@@ -538,7 +558,9 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		builder.WriteString("- 结束时间：" + summary.FinishedAt.Format(time.RFC3339) + "\n")
 	}
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
+	builder.WriteString("- sample_offset：" + fmt.Sprint(summary.SampleOffset) + "\n")
 	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
+	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")
 	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
 	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(passed, total) + "\n")
 	categories := make([]string, 0, len(byCategory))
