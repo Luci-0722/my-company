@@ -156,3 +156,16 @@ func TestMarkdownMemoryRecallPromptMapsCareerEducationFields(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownMemoryRecallPromptHandlesEducationFieldMisspellings(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"field、fields、pursue、edu、educaton、education",
+		"只要 raw evidence 支持 mental health 或 counseling",
+		"必须在答案中保留 Psychology / mental health",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Recall prompt 缺少教育字段拼写和上位学科约束 %q:\n%s", want, prompt)
+		}
+	}
+}
