@@ -79,8 +79,8 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		QALimit:       2,
 		MessageLimit:  120,
 		Results: []loCoMoEvalResult{
-			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, RecallDurationMS: 1200},
-			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, RecallDurationMS: 1800, JudgeReason: "missing date"},
+			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, OrganizeDuration: 2 * time.Second, RecallDurationMS: 1200, JudgeDurationMS: 300},
+			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, JudgeReason: "missing date", OrganizeDuration: 4 * time.Second, RecallDurationMS: 1800, JudgeDurationMS: 500, Error: "recall timeout"},
 		},
 	})
 	for _, want := range []string{
@@ -94,6 +94,10 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- qa_offset：10",
 		"- message_limit：120",
 		"- 总体准确率：1/2 50.00%",
+		"- 运行错误：1",
+		"- 平均 organize：3s",
+		"- 平均 recall：1500ms",
+		"- 平均 judge：400ms",
 		"- single-hop：1/1 100.00%",
 		"- temporal：0/1 0.00%",
 		"missing date",

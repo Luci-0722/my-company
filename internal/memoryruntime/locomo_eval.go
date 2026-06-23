@@ -670,6 +670,7 @@ func downloadLoCoMoDataset(ctx context.Context) ([]byte, error) {
 
 func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	accuracy := loCoMoEvalAccuracyForSummary(summary)
+	metrics := loCoMoEvalMetricsForSummary(summary)
 	byCategory := map[string]*memoryRuntimeRatioCounter{}
 	for _, result := range summary.Results {
 		category := firstNonEmpty(result.Question.CategoryLabel, "unknown")
@@ -708,6 +709,10 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
 	builder.WriteString("- message_limit：" + fmt.Sprint(summary.MessageLimit) + "\n")
 	builder.WriteString("- 总体准确率：" + formatLoCoMoRatio(accuracy.Passed, accuracy.Total) + "\n")
+	builder.WriteString("- 运行错误：" + fmt.Sprint(metrics.errors) + "\n")
+	builder.WriteString("- 平均 organize：" + metrics.averageOrganize.String() + "\n")
+	builder.WriteString("- 平均 recall：" + fmt.Sprint(metrics.averageRecallMS) + "ms\n")
+	builder.WriteString("- 平均 judge：" + fmt.Sprint(metrics.averageJudgeMS) + "ms\n")
 	categories := make([]string, 0, len(byCategory))
 	for category := range byCategory {
 		categories = append(categories, category)
@@ -743,6 +748,36 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		builder.WriteString("\n")
 	}
 	return builder.String()
+}
+
+type loCoMoEvalMetrics struct {
+	errors          int
+	averageOrganize time.Duration
+	averageRecallMS int64
+	averageJudgeMS  int64
+}
+
+func loCoMoEvalMetricsForSummary(summary loCoMoEvalSummary) loCoMoEvalMetrics {
+	count := len(summary.Results)
+	if count == 0 {
+		return loCoMoEvalMetrics{}
+	}
+	var organizeTotal time.Duration
+	var recallTotal int64
+	var judgeTotal int64
+	metrics := loCoMoEvalMetrics{}
+	for _, result := range summary.Results {
+		if strings.TrimSpace(result.Error) != "" {
+			metrics.errors++
+		}
+		organizeTotal += result.OrganizeDuration
+		recallTotal += result.RecallDurationMS
+		judgeTotal += result.JudgeDurationMS
+	}
+	metrics.averageOrganize = organizeTotal / time.Duration(count)
+	metrics.averageRecallMS = recallTotal / int64(count)
+	metrics.averageJudgeMS = judgeTotal / int64(count)
+	return metrics
 }
 
 func formatLoCoMoRatio(pass int, total int) string {
