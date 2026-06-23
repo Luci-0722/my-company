@@ -271,7 +271,10 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 16px 24px 88px;
+  padding: 16px 24px 22px;
+}
+.team-content-overview {
+  padding-bottom: 88px;
 }
 .team-panel,
 .team-files-layout,

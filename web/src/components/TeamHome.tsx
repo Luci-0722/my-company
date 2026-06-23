@@ -1033,7 +1033,7 @@ export function TeamHome({
           <button key={tab.id} className={activeTab === tab.id ? 'active' : ''} type="button" onClick={() => onActiveTabChange(tab.id)}>{tab.label}</button>
         ))}
       </nav>
-      <div className="team-content">
+      <div className={activeTab === 'overview' ? 'team-content team-content-overview' : 'team-content'}>
         {activeTab === 'overview' && (
           <OverviewTab
             conversation={conversation}
