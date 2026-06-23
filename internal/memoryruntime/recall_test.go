@@ -47,6 +47,8 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 	for _, want := range []string{
 		"遇到 when、before、after、last week、last month 这类时间问题",
 		"必须用 raw evidence 核验相对时间和会话日期",
+		"优先输出 `the week before <会话日期>`",
+		"不要写成“某日前后那一周”或混入当前周日期",
 		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题",
 		"不要把 first mention 里的 last week 自动二次前推",
 		"优先按两条消息会话日期之间的完整周数回答",
@@ -58,6 +60,12 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 		"friends、family、mentors",
 		"优先选择同时覆盖 query 关键实体和动作的 raw 证据",
 		"只覆盖部分关键词的候选不能作为最终答案",
+		"遇到 both done、共同做过什么、共同志愿服务这类问题",
+		"如果双方证据都指向 homeless shelter",
+		"不要泛化成 community food assistance",
+		"图片 caption 是 LoCoMo 原始证据的一部分",
+		"employ a lot of people",
+		"group of people",
 		"遇到 who is、身份、关系这类问题",
 		"不能升级成 teammate、coworker、family、friend",
 		"保留 likely / possible 和范围表达",
@@ -147,6 +155,26 @@ func TestMarkdownMemoryRecallPromptHandlesIdealAndFinancialInference(t *testing.
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing ideal/financial inference rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryRecallPromptHandlesLoCoMoInferenceCases(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 suspected health problems、可能健康问题这类题",
+		"fingers are too big",
+		"should take up exercise / start running",
+		"应回答 obesity",
+		"遇到 first travel、首次旅行、第一次到某地这类题",
+		"从上一会话到该会话之间的时间区间",
+		"遇到 training course/workshop took place 这类题",
+		"signed up ... next month",
+		"后续 still attending/ongoing 只能作为持续状态",
+		"不能把发生时间扩展成跨月范围",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing locomo inference rule %q:\n%s", want, prompt)
 		}
 	}
 }

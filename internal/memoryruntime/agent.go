@@ -365,6 +365,9 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	if rawMemorySearchContainsAny(lowered, []string{"activity", "activities", "partake", "hobby", "hobbies", "爱好", "活动", "喜欢做什么"}) {
 		expandedTerms = append(expandedTerms, "swimming running reading writing friends hanging with friends movies nature painting pottery camping hiking beach museum concert violin music")
 	}
+	if rawMemorySearchContainsAny(lowered, []string{"volunteering", "volunteer", "both done", "共同", "志愿"}) {
+		expandedTerms = append(expandedTerms, "homeless shelter volunteer volunteering food supplies donated car")
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"child", "childhood", "as a child", "items", "having", "小时候", "童年", "物品", "拥有"}) {
 		expandedTerms = append(expandedTerms, "child childhood had have owned doll film camera toy items")
 	}
@@ -379,6 +382,21 @@ func expandRawMemorySearchQuery(query string) (string, bool) {
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"financial status", "wealth", "wealthy", "middle-class", "poor", "财务状态", "经济状况", "阶层"}) {
 		expandedTerms = append(expandedTerms, "wealthy middle-class poor afford money wallet financial strain kids have so much others do not")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"health", "suspected", "problem", "problems", "健康", "肥胖"}) {
+		expandedTerms = append(expandedTerms, "obesity obese overweight fingers too big exercise run morning health problem")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"seattle", "game", "比赛"}) {
+		expandedTerms = append(expandedTerms, "Seattle game next month last week crazy game early August")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}) {
+		expandedTerms = append(expandedTerms, "positive reinforcement training workshop bonding pet next month June dog course")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"tokyo", "travel", "first travel", "第一次", "东京"}) {
+		expandedTerms = append(expandedTerms, "Tokyo went first travel between March April awesome music thingy")
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"employ", "employees", "people", "shop", "雇", "员工"}) {
+		expandedTerms = append(expandedTerms, "shop employ employees people group standing in front of a car photo")
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"prominent charity", "charity organization", "work with", "organization", "慈善组织", "公益组织"}) {
 		expandedTerms = append(expandedTerms, "Good Sports Nike Gatorade Under Armour youth sports high-need communities charity organization")

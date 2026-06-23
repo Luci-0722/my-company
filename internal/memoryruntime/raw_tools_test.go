@@ -382,6 +382,56 @@ func TestSearchRawMessagesToolExpandsAllergyQueries(t *testing.T) {
 	}
 }
 
+func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-locomo-inference", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-shelter", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Maria volunteered at a homeless shelter and John went to a homeless shelter to give food and supplies."), CreatedAt: now},
+		{ID: "msg-health", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John said my fingers are too big and perhaps I should take up exercise, at least start going for a run in the morning."), CreatedAt: now.Add(time.Second)},
+		{ID: "msg-seattle", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("John said Seattle is my game there next month and later said last week I had a crazy game."), CreatedAt: now.Add(2 * time.Second)},
+		{ID: "msg-workshop", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Audrey signed up for a workshop about bonding with my pet next month."), CreatedAt: now.Add(3 * time.Second)},
+		{ID: "msg-tokyo", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin said I just went to an awesome music thingy in Tokyo."), CreatedAt: now.Add(4 * time.Second)},
+		{ID: "msg-shop-people", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Dave shared a photo of my shop with a group of people standing in front of a car."), CreatedAt: now.Add(5 * time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	for _, tc := range []struct {
+		query string
+		want  string
+	}{
+		{query: "What type of volunteering have John and Maria both done?", want: "msg-shelter"},
+		{query: "What are John's suspected health problems?", want: "msg-health"},
+		{query: "When was John in Seattle for a game?", want: "msg-seattle"},
+		{query: "When did Audrey's positive reinforcement training course take place?", want: "msg-workshop"},
+		{query: "When did Calvin first travel to Tokyo?", want: "msg-tokyo"},
+		{query: "Does Dave's shop employ a lot of people?", want: "msg-shop-people"},
+	} {
+		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+			ID:        "call-search-locomo-inference",
+			Name:      "search_raw_messages",
+			Arguments: map[string]any{"query": tc.query, "limit": 5},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Content, tc.want) {
+			t.Fatalf("expanded query %q should find %s: %s", tc.query, tc.want, result.Content)
+		}
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
