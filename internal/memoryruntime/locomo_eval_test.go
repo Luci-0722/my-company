@@ -2,6 +2,8 @@ package memoryruntime
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -9,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
 	"nocode_go/internal/llm/openai"
 )
 
@@ -126,6 +130,39 @@ func TestLoCoMoEvalAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
 	}
 	if failure := loCoMoEvalAccuracyFailure(loCoMoEvalSummary{}, 1); !strings.Contains(failure, "没有可计分结果") {
 		t.Fatalf("empty summary should fail minimum accuracy: %q", failure)
+	}
+}
+
+func TestPreflightLoCoMoModelClientUsesTinyPrompt(t *testing.T) {
+	client := &scriptedClient{streams: [][]llm.Chunk{{{Type: llm.ChunkText, Text: "ok"}}}}
+	if err := preflightLoCoMoModelClient(context.Background(), client, "deepseek-v4-flash"); err != nil {
+		t.Fatalf("preflightLoCoMoModelClient() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(client.requests))
+	}
+	request := client.requests[0]
+	if request.Model != "deepseek-v4-flash" {
+		t.Fatalf("model = %q, want deepseek-v4-flash", request.Model)
+	}
+	if len(request.Messages) != 1 || request.Messages[0].Role != domain.RoleUser {
+		t.Fatalf("messages = %#v, want one user ping", request.Messages)
+	}
+	if !strings.Contains(messagePlainText(request.Messages[0]), "ping") {
+		t.Fatalf("preflight prompt should stay tiny and explicit: %#v", request.Messages[0])
+	}
+}
+
+func TestPreflightLoCoMoModelClientSurfacesProviderError(t *testing.T) {
+	client := errorLLMClient{err: fmt.Errorf(`openai request failed: status=402 body={"error":{"message":"Insufficient Balance"}}`)}
+	err := preflightLoCoMoModelClient(context.Background(), client, "deepseek-v4-flash")
+	if err == nil {
+		t.Fatal("preflightLoCoMoModelClient() should fail on provider error")
+	}
+	for _, want := range []string{"LoCoMo 模型预检失败", "status=402", "Insufficient Balance"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error missing %q: %v", want, err)
+		}
 	}
 }
 
@@ -265,6 +302,9 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		BaseURL:    baseURL,
 		HTTPClient: &http.Client{Timeout: 120 * time.Second},
 	}
+	if err := preflightLoCoMoModelClient(ctx, client, model); err != nil {
+		t.Fatal(err)
+	}
 	summary := runLoCoMoMemoryEval(
 		ctx,
 		client,
@@ -299,6 +339,32 @@ func loCoMoEnvInt(name string, fallback int) int {
 		return fallback
 	}
 	return parsed
+}
+
+func preflightLoCoMoModelClient(ctx context.Context, client llm.Client, model string) error {
+	stream, err := client.Stream(ctx, llm.Request{
+		Model: model,
+		Messages: []domain.Message{{
+			Role:    domain.RoleUser,
+			Content: textContent("ping"),
+		}},
+	})
+	if err != nil {
+		return fmt.Errorf("LoCoMo 模型预检失败：%w", err)
+	}
+	defer stream.Close()
+	if _, err := stream.Recv(); err != nil && err != io.EOF {
+		return fmt.Errorf("LoCoMo 模型预检失败：%w", err)
+	}
+	return nil
+}
+
+type errorLLMClient struct {
+	err error
+}
+
+func (c errorLLMClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return nil, c.err
 }
 
 func loCoMoEnvFloat(name string, fallback float64) float64 {
