@@ -53,6 +53,27 @@ class RefreshLoCoMoIterationTest(unittest.TestCase):
 
             self.assertEqual(paths, [eval_report])
 
+    def test_refresh_sorts_explicit_reports_before_selecting_latest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            round29 = root / "locomo-round-29.md"
+            round30 = root / "locomo-round-30.md"
+            failure_report = root / "locomo-failures.md"
+            index = root / "locomo-index.md"
+            round29.write_text(report_markdown(98, 100, [("conv-old", "temporal", "Old failure?", "old")]), encoding="utf-8")
+            round30.write_text(report_markdown(99, 100, [("conv-new", "temporal", "New failure?", "new")]), encoding="utf-8")
+
+            next_command = refresh_locomo_iteration(
+                report_paths=[round30, round29],
+                completed_min_total=100,
+                failure_report=failure_report,
+                rerun_report=root / "locomo-rerun-failures.md",
+                index_path=index,
+            )
+
+            self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-new", next_command)
+            self.assertIn("报告：" + str(round30), failure_report.read_text(encoding="utf-8"))
+
 
 def report_markdown(passed: int, total: int, failures: list[tuple[str, str, str, str]]) -> str:
     lines = [

@@ -25,6 +25,7 @@ def refresh_locomo_iteration(
     rerun_report: Path,
     index_path: Path,
 ) -> str:
+    report_paths = sorted(report_paths, key=lambda path: report_sort_key(str(path)))
     reports = filter_reports_by_completed_min_total([parse_report(path) for path in report_paths], completed_min_total)
     latest = latest_completed_report(reports)
     if latest is None:
