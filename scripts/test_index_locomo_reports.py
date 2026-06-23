@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import unittest
+import tempfile
 from pathlib import Path
 
 from compare_locomo_reports import Report
@@ -42,6 +43,20 @@ class IndexLoCoMoReportsTest(unittest.TestCase):
         self.assertIn("docs/memory-evaluation/locomo-rerun-failures-temporal.md", index)
         self.assertIn("- 最新完成报告：docs/memory-evaluation/locomo-round-30.md", index)
 
+    def test_passed_category_rerun_is_removed_from_next_failure_focus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            failure_report = Path(tmp) / "locomo-round-30-failures.md"
+            failure_report.write_text(failure_report_markdown(), encoding="utf-8")
+            full = make_report("locomo-round-30.md", total=100, percent=96.0)
+            rerun = make_report("locomo-rerun-failures-temporal.md", total=2)
+
+            index = render_index([full, rerun], [failure_report])
+
+            self.assertIn("- 已通过复测分类：temporal", index)
+            self.assertIn("- 优先复测分类：open-domain（1 题）", index)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-open-domain.md", index)
+            self.assertNotIn("- 优先复测分类：temporal", index)
+
 
 def make_report(name: str, total: int, notes: str = "", percent: float | None = None) -> Report:
     return Report(
@@ -53,6 +68,36 @@ def make_report(name: str, total: int, notes: str = "", percent: float | None = 
         categories={},
         items={},
     )
+
+
+def failure_report_markdown() -> str:
+    return "\n".join([
+        "# LoCoMo 失败清单",
+        "",
+        "## 总览",
+        "",
+        "- 报告：docs/memory-evaluation/locomo-round-30.md",
+        "- 失败题数：3",
+        "",
+        "## 分类统计",
+        "",
+        "- open-domain：1",
+        "- temporal：2",
+        "",
+        "## 分类复测命令",
+        "",
+        "### open-domain",
+        "",
+        "```bash",
+        "NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-open-domain.md go test ./internal/memoryruntime",
+        "```",
+        "",
+        "### temporal",
+        "",
+        "```bash",
+        "NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-temporal.md go test ./internal/memoryruntime",
+        "```",
+    ])
 
 
 if __name__ == "__main__":

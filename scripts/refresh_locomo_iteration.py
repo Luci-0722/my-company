@@ -40,10 +40,7 @@ def refresh_locomo_iteration(
     index_markdown = render_index(reports, [failure_report])
     index_path.write_text(index_markdown, encoding="utf-8")
 
-    command = extract_next_rerun_command(index_markdown)
-    if not command:
-        raise ValueError(f"刷新后没有从 {index_path} 提取到下一步复测命令。")
-    return command
+    return extract_next_rerun_command(index_markdown)
 
 
 def latest_completed_report(reports) -> object | None:
@@ -95,7 +92,10 @@ def main() -> int:
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1
-    print(command)
+    if command:
+        print(command)
+    else:
+        print("当前失败清单没有剩余分类复测命令；可以进入下一轮主评测。")
     return 0
 
 

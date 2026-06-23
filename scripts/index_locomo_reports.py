@@ -43,8 +43,9 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
             if is_primary_completed_report(report):
                 previous_primary_completed = report
     lines.extend(render_focus_section(previous_primary_completed))
+    resolved_categories = resolved_rerun_categories(reports)
     for failure_report in failure_reports or []:
-        lines.extend(render_failure_focus_section(failure_report))
+        lines.extend(render_failure_focus_section(failure_report, resolved_categories))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -90,6 +91,26 @@ def is_primary_completed_report(report: Report) -> bool:
     return report_status(report) == "完成" and not is_rerun_report(report)
 
 
+def resolved_rerun_categories(reports: list[Report]) -> set[str]:
+    resolved: set[str] = set()
+    for report in reports:
+        if report_status(report) != "复测完成" or report.total <= 0 or report.passed < report.total:
+            continue
+        category = rerun_report_category(report.path)
+        if category:
+            resolved.add(category)
+    return resolved
+
+
+def rerun_report_category(path: Path) -> str:
+    name = path.name
+    prefix = "locomo-rerun-failures-"
+    suffix = path.suffix
+    if not name.startswith(prefix) or not suffix:
+        return ""
+    return name[len(prefix) : -len(suffix)].strip()
+
+
 def render_focus_section(report: Report | None) -> list[str]:
     if report is None:
         return ["", "## 当前优化焦点", "", "- 暂无完成状态的评测报告。"]
@@ -121,8 +142,9 @@ def lowest_category(report: Report) -> tuple[str, int, int, float] | None:
     return category, passed, total, percent
 
 
-def render_failure_focus_section(path: Path) -> list[str]:
+def render_failure_focus_section(path: Path, resolved_categories: set[str] | None = None) -> list[str]:
     summary = parse_failure_report(path)
+    resolved_categories = resolved_categories or set()
     lines = [
         "",
         "## 当前失败焦点",
@@ -135,8 +157,17 @@ def render_failure_focus_section(path: Path) -> list[str]:
         lines.append(f"- 失败题数：{summary['failure_count']}")
     categories = summary.get("categories", {})
     if categories:
-        ordered = sorted(categories.items(), key=lambda item: (-item[1], item[0]))
-        lines.append("- 失败分类：" + "，".join(f"{name} {count}" for name, count in ordered))
+        active_categories = {name: count for name, count in categories.items() if name not in resolved_categories}
+        if resolved_categories:
+            matched = sorted(name for name in resolved_categories if name in categories)
+            if matched:
+                lines.append("- 已通过复测分类：" + "，".join(matched))
+        ordered_all = sorted(categories.items(), key=lambda item: (-item[1], item[0]))
+        lines.append("- 失败分类：" + "，".join(f"{name} {count}" for name, count in ordered_all))
+        ordered = sorted(active_categories.items(), key=lambda item: (-item[1], item[0]))
+        if not ordered:
+            lines.append("- 剩余失败分类：无")
+            return lines
         name, count = ordered[0]
         lines.append(f"- 优先复测分类：{name}（{count} 题）")
         commands = summary.get("category_commands", {})
