@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""对比两份 LoCoMo Markdown 评测报告，输出修复和回归摘要。"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+
+HEADING_RE = re.compile(r"^###\s+\d+\s*(.*)$")
+FIELD_RE = re.compile(r"^-\s*([^：]+)：(.*)$")
+ACCURACY_RE = re.compile(r"^-\s*总体准确率：\s*(\d+)/(\d+)\s+([0-9.]+)%")
+CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)/(\d+)\s+([0-9.]+)%$")
+
+
+@dataclass(frozen=True)
+class ReportItem:
+    sample: str
+    question: str
+    category: str
+    answer: str
+    evidence: str
+    judge: int
+    reason: str
+    error: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.sample, self.question)
+
+    @property
+    def passed(self) -> bool:
+        return self.judge == 1 and not self.error.strip()
+
+
+@dataclass(frozen=True)
+class Report:
+    path: Path
+    passed: int
+    total: int
+    percent: float
+    categories: dict[str, tuple[int, int, float]]
+    items: dict[tuple[str, str], ReportItem]
+
+
+def parse_report(path: Path) -> Report:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    passed, total, percent = 0, 0, 0.0
+    categories: dict[str, tuple[int, int, float]] = {}
+    items: dict[tuple[str, str], ReportItem] = {}
+    current_question = ""
+    fields: dict[str, str] = {}
+
+    def flush() -> None:
+        nonlocal fields, current_question
+        if not current_question and not fields:
+            return
+        sample = fields.get("样本", "").strip()
+        if sample:
+            judge_text = fields.get("judge", "0").strip()
+            try:
+                judge = int(judge_text)
+            except ValueError:
+                judge = 0
+            item = ReportItem(
+                sample=sample,
+                question=current_question.strip(),
+                category=fields.get("类型", "").strip(),
+                answer=fields.get("标准答案", "").strip(),
+                evidence=fields.get("证据", "").strip(),
+                judge=judge,
+                reason=fields.get("理由", "").strip(),
+                error=fields.get("错误", "").strip(),
+            )
+            items[item.key] = item
+        current_question = ""
+        fields = {}
+
+    for line in lines:
+        if match := ACCURACY_RE.match(line):
+            passed, total, percent = int(match.group(1)), int(match.group(2)), float(match.group(3))
+            continue
+        if match := CATEGORY_RE.match(line):
+            name = match.group(1).strip()
+            if name not in {"总体准确率", "开始时间", "结束时间", "模型", "sample_offset", "sample_limit", "qa_offset", "qa_limit", "备注"}:
+                categories[name] = (int(match.group(2)), int(match.group(3)), float(match.group(4)))
+            continue
+        if match := HEADING_RE.match(line):
+            flush()
+            current_question = match.group(1).strip()
+            continue
+        if match := FIELD_RE.match(line):
+            fields[match.group(1).strip()] = match.group(2).strip()
+    flush()
+    return Report(path=path, passed=passed, total=total, percent=percent, categories=categories, items=items)
+
+
+def item_label(item: ReportItem) -> str:
+    question = item.question or "无题目"
+    category = item.category or "unknown"
+    return f"{item.sample} / {category} / {question}"
+
+
+def render_item(item: ReportItem) -> str:
+    parts = [f"- {item_label(item)}"]
+    if item.answer:
+        parts.append(f"  - 标准答案：{item.answer}")
+    if item.error:
+        parts.append(f"  - 错误：{item.error}")
+    elif item.reason:
+        parts.append(f"  - 理由：{item.reason}")
+    return "\n".join(parts)
+
+
+def render_comparison(base: Report, current: Report) -> str:
+    base_keys = set(base.items)
+    current_keys = set(current.items)
+    shared_keys = sorted(base_keys & current_keys)
+    fixed = [current.items[key] for key in shared_keys if not base.items[key].passed and current.items[key].passed]
+    regressed = [current.items[key] for key in shared_keys if base.items[key].passed and not current.items[key].passed]
+    still_failing = [current.items[key] for key in sorted(current_keys) if not current.items[key].passed]
+    new_items = [current.items[key] for key in sorted(current_keys - base_keys)]
+    removed_items = [base.items[key] for key in sorted(base_keys - current_keys)]
+
+    lines = [
+        "# LoCoMo 报告对比",
+        "",
+        "## 总览",
+        "",
+        f"- 基线：{base.path}，{base.passed}/{base.total} {base.percent:.2f}%",
+        f"- 当前：{current.path}，{current.passed}/{current.total} {current.percent:.2f}%",
+        f"- 变化：{current.passed - base.passed:+d} 题，{current.percent - base.percent:+.2f} 个百分点",
+        f"- 修复：{len(fixed)}",
+        f"- 回归：{len(regressed)}",
+        f"- 当前失败：{len(still_failing)}",
+    ]
+    if new_items or removed_items:
+        lines.extend([
+            f"- 新增题目：{len(new_items)}",
+            f"- 移除题目：{len(removed_items)}",
+        ])
+
+    lines.extend(["", "## 分类变化", ""])
+    category_names = sorted(set(base.categories) | set(current.categories))
+    if not category_names:
+        lines.append("- 无分类统计")
+    for name in category_names:
+        base_category = base.categories.get(name, (0, 0, 0.0))
+        current_category = current.categories.get(name, (0, 0, 0.0))
+        lines.append(
+            f"- {name}：{base_category[0]}/{base_category[1]} {base_category[2]:.2f}% -> "
+            f"{current_category[0]}/{current_category[1]} {current_category[2]:.2f}% "
+            f"({current_category[2] - base_category[2]:+.2f}pp)"
+        )
+
+    sections = [
+        ("已修复", fixed),
+        ("回归", regressed),
+        ("当前仍失败", still_failing),
+    ]
+    if new_items:
+        sections.append(("当前新增题目", new_items))
+    if removed_items:
+        sections.append(("当前缺失题目", removed_items))
+
+    for title, entries in sections:
+        lines.extend(["", f"## {title}", ""])
+        if not entries:
+            lines.append("- 无")
+            continue
+        for item in entries:
+            lines.append(render_item(item))
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="对比两份 LoCoMo Markdown 评测报告。")
+    parser.add_argument("base", type=Path, help="基线报告路径")
+    parser.add_argument("current", type=Path, help="当前报告路径")
+    parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
+    args = parser.parse_args()
+
+    comparison = render_comparison(parse_report(args.base), parse_report(args.current))
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(comparison, encoding="utf-8")
+    else:
+        print(comparison, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
