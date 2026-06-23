@@ -17,6 +17,25 @@
 - qa_offset：10 -> 10
 - qa_limit：10 -> 10
 
+## 当前失败复测命令
+
+```bash
+NOCODE_MEMORY_LOCOMO_EVAL=1 \
+NOCODE_MEMORY_LOCOMO_BASE_URL=https://api.deepseek.com/v1 \
+NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
+NOCODE_MEMORY_LOCOMO_MODEL=deepseek-v4-flash \
+NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-44,conv-48,conv-49,conv-50 \
+NOCODE_MEMORY_LOCOMO_QUESTION_REGEX='What\ kind\ of\ pastries\ did\ Andrew\ and\ his\ girlfriend\ have\ at\ the\ cafe\?|When\ do\ Jolene\ and\ her\ partner\ plan\ to\ complete\ the\ game\ "Walking\ Dead"\?|What\ significant\ event\ happened\ in\ Sam'"'"'s\ life\ towards\ the\ end\ of\ summer\ 2023\?|What\ does\ Calvin\ do\ to\ relax\?' \
+NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_QA_OFFSET=0 \
+NOCODE_MEMORY_LOCOMO_QA_LIMIT=0 \
+NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=120 \
+NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-current-failures.md \
+NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT=100 \
+go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m
+```
+
 ## 分类变化
 
 - multi-hop：12/16 75.00% -> 16/16 100.00% (+25.00pp)

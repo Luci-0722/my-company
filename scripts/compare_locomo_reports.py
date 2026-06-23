@@ -165,6 +165,20 @@ def render_comparison(base: Report, current: Report) -> str:
             continue
         lines.append(f"- {key}：{base_value} -> {current_value}")
 
+    if still_failing:
+        lines.extend([
+            "",
+            "## 当前失败复测命令",
+            "",
+            "```bash",
+            render_failure_rerun_command_for_items(
+                still_failing,
+                current.overview.get("message_limit", "120"),
+                "docs/memory-evaluation/locomo-rerun-current-failures.md",
+            ),
+            "```",
+        ])
+
     lines.extend(["", "## 分类变化", ""])
     category_names = sorted(set(base.categories) | set(current.categories))
     if not category_names:
@@ -204,8 +218,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
     by_category: dict[str, list[ReportItem]] = {}
     for item in failing:
         by_category.setdefault(item.category or "unknown", []).append(item)
-    sample_ids = unique_non_empty(item.sample for item in failing)
-    question_regex = "|".join(re.escape(item.question) for item in failing if item.question)
+    sample_ids, question_regex = rerun_filters_for_items(failing)
 
     lines = [
         "# LoCoMo 失败清单",
@@ -246,6 +259,17 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
             if item.evidence:
                 lines.append(f"  - 证据：{item.evidence}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def render_failure_rerun_command_for_items(items: list[ReportItem], message_limit: str, rerun_report: str) -> str:
+    sample_ids, question_regex = rerun_filters_for_items(items)
+    return render_failure_rerun_command(sample_ids, question_regex, message_limit, rerun_report)
+
+
+def rerun_filters_for_items(items: list[ReportItem]) -> tuple[list[str], str]:
+    sample_ids = unique_non_empty(item.sample for item in items)
+    question_regex = "|".join(re.escape(item.question) for item in items if item.question)
+    return sample_ids, question_regex
 
 
 def render_failure_rerun_command(sample_ids: list[str], question_regex: str, message_limit: str, rerun_report: str) -> str:
