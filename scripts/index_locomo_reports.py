@@ -23,8 +23,8 @@ def render_index(reports: list[Report]) -> str:
     lines = [
         "# LoCoMo 评测索引",
         "",
-        "| 报告 | 总体准确率 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |",
-        "| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| 报告 | 状态 | 总体准确率 | run_id | git_commit | dataset_sha256 | 错误 | 平均总耗时 | multi-hop | open-domain | single-hop | temporal |",
+        "| --- | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for report in reports:
         lines.append(render_report_row(report))
@@ -34,6 +34,7 @@ def render_index(reports: list[Report]) -> str:
 def render_report_row(report: Report) -> str:
     values = [
         str(report.path),
+        report_status(report),
         format_ratio(report.passed, report.total, report.percent),
     ]
     for key, _title in OVERVIEW_COLUMNS:
@@ -44,6 +45,15 @@ def render_report_row(report: Report) -> str:
     for category in CATEGORY_COLUMNS:
         values.append(format_category(report, category))
     return "| " + " | ".join(escape_table_cell(value) for value in values) + " |"
+
+
+def report_status(report: Report) -> str:
+    notes = report.overview.get("备注", "")
+    if "模型预检失败" in notes:
+        return "预检失败"
+    if report.total == 0:
+        return "无结果"
+    return "完成"
 
 
 def format_ratio(passed: int, total: int, percent: float) -> str:
