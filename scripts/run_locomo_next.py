@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import shlex
 import subprocess
+import sys
 from collections.abc import Callable
+from collections.abc import Mapping
 from pathlib import Path
 
 from extract_locomo_next_rerun import extract_next_rerun_command
@@ -15,9 +19,10 @@ from refresh_locomo_iteration import DEFAULT_INDEX_PATH, DEFAULT_REPORT_GLOB, DE
 
 Runner = Callable[[str], int]
 Refresher = Callable[[], object]
+ENV_REFERENCE_RE = re.compile(r"(?<!\\)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 
-def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: Refresher) -> int:
+def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: Refresher, env: Mapping[str, str] | None = None) -> int:
     command = extract_next_rerun_command(index_path.read_text(encoding="utf-8"))
     if not command:
         print(f"未找到下一步复测命令：{index_path}")
@@ -25,6 +30,10 @@ def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: 
     print(command)
     if not execute:
         return 0
+    missing = missing_required_env(command, os.environ if env is None else env)
+    if missing:
+        print("缺少执行 LoCoMo 复测所需环境变量：" + "、".join(missing), file=sys.stderr)
+        return 2
     report_path = locomo_report_path_from_command(command)
     report_mtime_before = file_mtime(report_path)
     exit_code = runner(command)
@@ -34,6 +43,11 @@ def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: 
         return exit_code
     refresher()
     return 0
+
+
+def missing_required_env(command: str, env: Mapping[str, str]) -> list[str]:
+    names = sorted({left or right for left, right in ENV_REFERENCE_RE.findall(command) if left or right})
+    return [name for name in names if not env.get(name)]
 
 
 def locomo_report_path_from_command(command: str) -> Path | None:

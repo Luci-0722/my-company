@@ -41,6 +41,38 @@ class RunLoCoMoNextTest(unittest.TestCase):
             self.assertEqual(exit_code, 0)
             self.assertEqual(calls, ["echo run", "refresh"])
 
+    def test_execute_fails_before_running_when_required_env_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            index = write_index(Path(tmp), "NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY echo run")
+            calls: list[str] = []
+
+            exit_code = run_locomo_next(
+                index_path=index,
+                execute=True,
+                runner=lambda command: calls.append(command) or 0,
+                refresher=lambda: calls.append("refresh"),
+                env={},
+            )
+
+            self.assertEqual(exit_code, 2)
+            self.assertEqual(calls, [])
+
+    def test_execute_runs_when_required_env_is_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            index = write_index(Path(tmp), "NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY echo run")
+            calls: list[str] = []
+
+            exit_code = run_locomo_next(
+                index_path=index,
+                execute=True,
+                runner=lambda command: calls.append(command) or 0,
+                refresher=lambda: calls.append("refresh"),
+                env={"DEEPSEEK_API_KEY": "set"},
+            )
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(calls, ["NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY echo run", "refresh"])
+
     def test_execute_skips_refresh_after_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             index = write_index(Path(tmp), "echo fail")
