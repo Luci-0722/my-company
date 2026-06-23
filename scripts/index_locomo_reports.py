@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import re
 from pathlib import Path
 
@@ -177,14 +178,51 @@ def escape_table_cell(value: object) -> str:
     return str(value).replace("|", "\\|")
 
 
+def resolve_report_paths(explicit_paths: list[Path], patterns: list[str]) -> list[Path]:
+    paths: list[Path] = []
+    seen: set[Path] = set()
+    for path in explicit_paths:
+        add_report_path(paths, seen, path, filter_auxiliary=False)
+    for pattern in patterns:
+        for match in sorted(glob.glob(pattern)):
+            add_report_path(paths, seen, Path(match), filter_auxiliary=True)
+    return paths
+
+
+def add_report_path(paths: list[Path], seen: set[Path], path: Path, filter_auxiliary: bool) -> None:
+    if filter_auxiliary and not is_locomo_eval_report_path(path):
+        return
+    if path.suffix.lower() != ".md":
+        return
+    normalized = Path(path)
+    if normalized in seen:
+        return
+    seen.add(normalized)
+    paths.append(normalized)
+
+
+def is_locomo_eval_report_path(path: Path) -> bool:
+    name = path.name
+    if path.suffix.lower() != ".md":
+        return False
+    excluded = ("index", "failures", "vs", "rerun")
+    if any(part in name for part in excluded):
+        return False
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="汇总多份 LoCoMo Markdown 评测报告。")
-    parser.add_argument("reports", type=Path, nargs="+", help="LoCoMo Markdown 评测报告路径")
+    parser.add_argument("reports", type=Path, nargs="*", help="LoCoMo Markdown 评测报告路径")
+    parser.add_argument("--report-glob", action="append", default=[], help="可选，按 glob 批量追加 LoCoMo 评测报告路径")
     parser.add_argument("--failure-report", type=Path, action="append", default=[], help="可选，追加 LoCoMo 失败清单摘要")
     parser.add_argument("-o", "--output", type=Path, help="输出 Markdown 文件路径；不填则输出到 stdout")
     args = parser.parse_args()
 
-    output = render_index([parse_report(path) for path in args.reports], args.failure_report)
+    report_paths = resolve_report_paths(args.reports, args.report_glob)
+    if not report_paths:
+        parser.error("至少提供一个 LoCoMo 评测报告路径或 --report-glob。")
+    output = render_index([parse_report(path) for path in report_paths], args.failure_report)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
