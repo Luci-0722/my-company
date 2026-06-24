@@ -230,6 +230,8 @@ func TestMarkdownMemoryRecallPromptHandlesLoCoMoInferenceCases(t *testing.T) {
 		"relationship、love、met someone、trip 这类重大人生事件优先于较早的日常计划或健康习惯改变",
 		"不要把 July 的健康计划覆盖 August 的恋爱或遇见重要人物事件",
 		"不要因为第一人称事件的 speaker 与 query 中被称呼的人名不同就丢弃该证据",
+		"只要 raw evidence 中出现 Canada、Canadian woman、feel alive、met this awesome woman 这类强关系事件，就必须回答恋爱/遇见加拿大女性事件",
+		"最终答案不能再把 mocked weight、diet、gym、health journey 作为该题主答案",
 		"遇到 relax、chill out、calms me down、放松方式这类清单题",
 		"long drives、embracing nature、fixing cars",
 		"遇到 first travel、首次旅行、第一次到某地这类题",

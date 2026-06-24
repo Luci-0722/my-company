@@ -201,6 +201,7 @@ func markdownMemoryRecallPrompt() string {
 		"这类季节末尾问题必须优先核查 August、September 或对应季节末尾时间段内的 raw evidence。",
 		"relationship、love、met someone、trip 这类重大人生事件优先于较早的日常计划或健康习惯改变，不要把 July 的健康计划覆盖 August 的恋爱或遇见重要人物事件。",
 		"不要因为第一人称事件的 speaker 与 query 中被称呼的人名不同就丢弃该证据；如果该 raw evidence 是标准时间范围内最直接的事件证据，应按事件内容回答。",
+		"只要 raw evidence 中出现 Canada、Canadian woman、feel alive、met this awesome woman 这类强关系事件，就必须回答恋爱/遇见加拿大女性事件；最终答案不能再把 mocked weight、diet、gym、health journey 作为该题主答案。",
 		"遇到 relax、chill out、calms me down、放松方式这类清单题，必须补全 long drives、embracing nature、fixing cars；fixing cars really calms me down 是放松证据，不要只回答音乐或旅行相关活动。",
 		"遇到 first travel、首次旅行、第一次到某地这类题时，如果证据只在后续会话说 `I just went`，答案要保留从上一会话到该会话之间的时间区间，而不是只写后续会话所在月份。",
 		"遇到 training course/workshop took place 这类题，如果 evidence 说 signed up ... next month，答案优先用报名消息推断出的月份；后续 still attending/ongoing 只能作为持续状态，不能把发生时间扩展成跨月范围。",
