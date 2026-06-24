@@ -101,6 +101,11 @@ func TestMarkdownMemoryRecallPromptRequiresCounterfactualAndActivityCoverage(t *
 		"middle school、high school、college",
 		"遇到 cafe pastries、kind of pastries、糕点种类这类问题",
 		"croissants、muffins、tarts",
+		"遇到 kinds、types、ways、what does... do、有哪些、种类、方式、清单这类清单补全题",
+		"不能停在上位词或概括记忆",
+		"pastries、activities、ways、people、things、health changes",
+		"把它视为未完成答案",
+		"清单题最终答案必须覆盖所有已找到的正向具体项",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing counterfactual/activity coverage %q:\n%s", want, prompt)
