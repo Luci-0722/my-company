@@ -139,6 +139,8 @@ func markdownMemoryRecallPrompt() string {
 		"不要在 ## 不确定 中复述无关候选的内容、raw id 或排除理由。",
 		"## 不确定 只用于说明回答当前 query 所必需但缺失或无法核验的证据。",
 		"如果 Markdown 记忆图缺少线索，可以用 search_raw_messages 搜索当前员工的原始消息归档，再用 read_raw_messages 精读命中的 message_id。",
+		"search_raw_messages 返回 adjacent_message_ids 时，必须把命中的 message_id 和相邻 message_id 一起传给 read_raw_messages。",
+		"清单补全、相对时间、图片 caption 后续解释这类问题尤其要读相邻 raw，因为相邻 raw 往往包含具体项、日期换算依据或对 caption 的文字补充。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:<message_id原文>]] 对应 message_ids。",
 		"遇到 when、before、after、last week、last month 这类时间问题，必须用 raw evidence 核验相对时间和会话日期，不能只根据相似记忆页下结论。",
 		"遇到 last week 且标准问题问 when did... 时，优先输出 `the week before <会话日期>` 这种标准化表达；如果给具体范围，按会话日期前一个完整日历周表达，不要写成“某日前后那一周”或混入当前周日期。",

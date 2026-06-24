@@ -19,6 +19,20 @@ func TestMarkdownMemoryRecallPromptTreatsSearchAsClues(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryRecallPromptRequiresAdjacentRawEvidenceReading(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"search_raw_messages 返回 adjacent_message_ids 时",
+		"必须把命中的 message_id 和相邻 message_id 一起传给 read_raw_messages",
+		"清单补全、相对时间、图片 caption 后续解释",
+		"相邻 raw 往往包含具体项、日期换算依据或对 caption 的文字补充",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing adjacent raw evidence rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{
