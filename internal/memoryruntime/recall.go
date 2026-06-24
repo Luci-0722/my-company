@@ -145,6 +145,8 @@ func markdownMemoryRecallPrompt() string {
 		"清单补全、相对时间、图片 caption 后续解释这类问题尤其要读相邻 raw，因为相邻 raw 往往包含具体项、日期换算依据或对 caption 的文字补充。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:<message_id原文>]] 对应 message_ids。",
 		"精读 raw evidence 的优先级高于 Markdown 概括记忆。",
+		"search_raw_messages 返回 answer_hint 时，必须把 answer_hint 作为优先候选答案核验。",
+		"answer_hint 与 Markdown 记忆页冲突时，以 answer_hint 指向的 raw evidence 为准。",
 		"如果 raw evidence 已经给出正向具体事实，不能再写“未提及”“没有具体说明”“无法确认”。",
 		"必须用 raw 原文纠正概括记忆中的缺失或否定判断，最终答案不能同时包含具体事实和否定该事实的表达。",
 		"遇到 when、before、after、last week、last month 这类时间问题，必须用 raw evidence 核验相对时间和会话日期，不能只根据相似记忆页下结论。",

@@ -39,6 +39,8 @@ func TestMarkdownMemoryRecallPromptPrioritizesPositiveRawEvidenceOverSummaryNega
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{
 		"精读 raw evidence 的优先级高于 Markdown 概括记忆",
+		"search_raw_messages 返回 answer_hint 时，必须把 answer_hint 作为优先候选答案核验",
+		"answer_hint 与 Markdown 记忆页冲突时，以 answer_hint 指向的 raw evidence 为准",
 		"如果 raw evidence 已经给出正向具体事实",
 		"不能再写“未提及”“没有具体说明”“无法确认”",
 		"必须用 raw 原文纠正概括记忆中的缺失或否定判断",
