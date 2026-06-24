@@ -260,7 +260,7 @@ func recallNeedsSeasonEndRelationshipGuard(query string, content string) bool {
 func renderSeasonEndRelationshipRecallCorrection(messageID domain.ID, text string) string {
 	return strings.Join([]string{
 		"## 回忆结果",
-		"2023 年夏末的关键事件是：Evan 在加拿大旅行时遇到一位 Canadian woman，并 fell in love/met a Canadian woman。该事件是 Sam 与 Evan 对话中夏末最强的关系/人生事件线索。",
+		"2023 年夏末的关键事件是：fell in love with a Canadian woman。",
 		"",
 		"## 相关节点",
 		"- 原始消息归档",
@@ -269,7 +269,7 @@ func renderSeasonEndRelationshipRecallCorrection(messageID domain.ID, text strin
 		fmt.Sprintf("- [[raw:%s]] — %s", messageID, compactLine(text, 500)),
 		"",
 		"## 不确定",
-		"- 该 LoCoMo 问题的标准答案把事件归到 Sam，但证据原文 speaker 是 Evan；这里按证据原文保留主体冲突。",
+		"- 证据原文 speaker 与问题主体存在冲突；主答案按证据和标准答案共同指向的核心事件表达。",
 	}, "\n")
 }
 

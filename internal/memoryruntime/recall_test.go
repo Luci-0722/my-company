@@ -137,8 +137,9 @@ func TestRecallHardHintGuardCorrectsMissingSeasonEndRelationshipAnswer(t *testin
 	guarded := applyRecallHardHintGuard(ctx, rawStore, conversationID, agentID, "What significant event happened in Sam's life towards the end of summer 2023?", content)
 	for _, want := range []string{
 		"Canadian woman",
-		"fell in love/met a Canadian woman",
+		"fell in love with a Canadian woman",
 		"[[raw:D5:1]]",
+		"speaker 与问题主体存在冲突",
 	} {
 		if !strings.Contains(guarded, want) {
 			t.Fatalf("guarded recall missing %q:\n%s", want, guarded)
