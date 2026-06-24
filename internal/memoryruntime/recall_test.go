@@ -24,6 +24,26 @@ func TestMarkdownMemoryRecallPromptTreatsSearchAsClues(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryRecallPromptHasAnswerDiscipline(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"回答纪律：## 回忆结果 的第一句必须直接回答 query",
+		"不要先写背景、排除项或无法确认",
+		"raw evidence 中的原词、状态词和限定词必须保留",
+		"potential、in talks、likely、about、ten years ago",
+		"不能被升级、弱化或按当前日期重算",
+		"清单题只收录同时匹配 query 实体和动作的正向 raw 证据",
+		"不能混入答案",
+		"如果 query 的日期、主语或措辞与 raw evidence 有轻微错位",
+		"先回答该核心事实",
+		"photo/picture 中的 represent 默认按照片场景里的人或物正在做什么",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing answer discipline %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMarkdownMemoryRecallPromptRequiresAdjacentRawEvidenceReading(t *testing.T) {
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{

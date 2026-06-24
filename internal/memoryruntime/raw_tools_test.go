@@ -635,6 +635,58 @@ func TestSearchRawMessagesToolReturnsReadIDsForSingleHit(t *testing.T) {
 	}
 }
 
+func TestRawMemorySearchGuidancePreservesDealStatus(t *testing.T) {
+	got := rawMemorySearchQueryGuidance("What kind of deals did John sign with Nike and Gatorade?")
+	for _, want := range []string{
+		"preserve deal status and modality",
+		"signed/signed up is not the same as in talks/potential",
+		"answer each brand with its exact status",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("deal guidance missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestRawMemorySearchGuidanceFiltersRecipeActions(t *testing.T) {
+	got := rawMemorySearchQueryGuidance("What recipes has Nate made?")
+	for _, want := range []string{
+		"list only foods the target person explicitly made",
+		"cooked, whipped up",
+		"do not include foods merely discussed",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("recipe guidance missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestRawMemorySearchGuidanceAnswersWorkoutDateConflictCore(t *testing.T) {
+	got := rawMemorySearchQueryGuidance("What type of workout class did Maria start doing in December 2023?")
+	for _, want := range []string{
+		"answer the class type first",
+		"put the date conflict in uncertainty",
+		"do not stop at no record for the exact date",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("workout guidance missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestRawMemorySearchGuidanceAnswersLivingSpaceDogCategory(t *testing.T) {
+	got := rawMemorySearchQueryGuidance("What type of dog was Audrey looking to adopt based on her living space?")
+	for _, want := range []string{
+		"living-space dog questions ask for the concrete breed-size",
+		"answer the category first",
+		"note the subject mismatch",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("dog guidance missing %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestSearchRawMessagesToolGuidesSeasonEndLifeEventQueries(t *testing.T) {
 	ctx := context.Background()
 	rawStore := store.NewMemoryStore()
