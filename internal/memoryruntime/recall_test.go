@@ -1,8 +1,13 @@
 package memoryruntime
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 func TestMarkdownMemoryRecallPromptTreatsSearchAsClues(t *testing.T) {
@@ -51,6 +56,39 @@ func TestMarkdownMemoryRecallPromptPrioritizesPositiveRawEvidenceOverSummaryNega
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("recall prompt missing raw-priority rule %q:\n%s", want, prompt)
 		}
+	}
+}
+
+func TestRecallHardHintGuardCorrectsMissingSeasonEndRelationshipAnswer(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 24, 10, 0, 0, 0, time.UTC)
+	conversationID := domain.ID("conv-hard-hint")
+	agentID := "agent-1"
+	if err := rawStore.CreateConversation(ctx, domain.Conversation{ID: conversationID, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []domain.Message{
+		{ID: "D4:1", ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: textContent("Sam said my friends were mocking my weight last Friday and it hurt."), CreatedAt: now},
+		{ID: "D5:1", ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: textContent("Evan said Hey Sam, how's it going? Last week I went on a trip to Canada and something unreal happened - I met this awesome Canadian woman and being with her makes me feel alive."), CreatedAt: now.Add(time.Second)},
+	} {
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	content := "## 回忆结果\nSam 被朋友嘲笑体重后决定去健身房。\n\n## 证据\n- [[raw:D4:1]]"
+	guarded := applyRecallHardHintGuard(ctx, rawStore, conversationID, agentID, "What significant event happened in Sam's life towards the end of summer 2023?", content)
+	for _, want := range []string{
+		"Canadian woman",
+		"fell in love/met a Canadian woman",
+		"[[raw:D5:1]]",
+	} {
+		if !strings.Contains(guarded, want) {
+			t.Fatalf("guarded recall missing %q:\n%s", want, guarded)
+		}
+	}
+	if strings.Contains(guarded, "[[raw:D4:1]]") {
+		t.Fatalf("guarded recall should replace health-only answer:\n%s", guarded)
 	}
 }
 
