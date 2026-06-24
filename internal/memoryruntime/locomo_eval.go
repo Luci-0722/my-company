@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	loCoMoDatasetURL                = "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json"
+	loCoMoDatasetURL               = "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json"
 	loCoMoMemoryAgentMaxIterations = 24
 )
 
@@ -80,16 +80,17 @@ type loCoMoEvalSummary struct {
 }
 
 type loCoMoEvalResult struct {
-	SampleID         string
-	Question         loCoMoQA
-	EvidenceText     string
-	Recall           string
-	JudgeScore       int
-	JudgeReason      string
-	OrganizeDuration time.Duration
-	RecallDurationMS int64
-	JudgeDurationMS  int64
-	Error            string
+	SampleID              string
+	Question              loCoMoQA
+	EvidenceText          string
+	CandidateEvidenceText string
+	Recall                string
+	JudgeScore            int
+	JudgeReason           string
+	OrganizeDuration      time.Duration
+	RecallDurationMS      int64
+	JudgeDurationMS       int64
+	Error                 string
 }
 
 type loCoMoEvalAccuracy struct {
@@ -509,6 +510,7 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 			continue
 		}
 		result.Recall = recallResult.Content
+		result.CandidateEvidenceText = renderLoCoMoCandidateEvidenceTexts(recallResult.Content, evidenceTexts)
 		judgeStart := time.Now()
 		score, reason, err := judgeLoCoMoAnswer(ctx, client, model, question, recallResult.Content, evidenceTexts)
 		result.JudgeDurationMS = time.Since(judgeStart).Milliseconds()
@@ -629,6 +631,7 @@ func buildLoCoMoJudgePrompt(question loCoMoQA, recall string, evidenceTexts map[
 		"只输出 JSON：{\"score\":0或1,\"reason\":\"中文理由\"}。",
 		"score=1 表示候选回答语义上包含标准答案；score=0 表示缺失、错误、矛盾或无法判断。",
 		"如果标准答案和证据原文明显冲突，以证据原文为准；候选回答符合证据原文时仍判 score=1，并在 reason 中写明 gold_conflict。",
+		"候选回答中 `[[raw:...]]` 引用的原文也属于可核验证据；如果候选的额外补充被候选引用证据直接支持，且没有改变问题询问维度或覆盖标准答案，不要只因为它不在标准 evidence 列表里判 0。",
 		"如果标准答案、问题主体和证据 speaker 存在冲突，以证据原文的核心事件为准；候选回答抓住证据原文的核心事件时仍判 score=1，不能因为候选回答纠正了 speaker 或主体归因就判 0，并在 reason 中写明 gold_conflict。",
 		"按问题真正询问的维度判分：when/多久/日期问题重点判断时间是否正确，where 问题重点判断地点，what 问题重点判断事项；候选回答中的非核心补充描述即使与部分证据措辞不同，只要不改变被问维度且核心答案正确，不应判 0。",
 		"当问题是 when/多久/日期时，只要候选回答给出的时间与标准答案或证据原文一致，事件名、图片描述、形容词或旁支细节的差异不能作为判 0 的理由，除非这些差异会改变时间答案本身。",
@@ -636,9 +639,36 @@ func buildLoCoMoJudgePrompt(question loCoMoQA, recall string, evidenceTexts map[
 		"问题：" + question.Question,
 		"标准答案：" + question.Answer,
 		"问题类型：" + question.CategoryLabel,
-		"证据原文：\n" + renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts),
+		"标准证据原文：\n" + renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts),
+		"候选引用证据原文：\n" + renderLoCoMoCandidateEvidenceTexts(recall, evidenceTexts),
 		"候选回答：\n" + recall,
 	}, "\n")
+}
+
+func renderLoCoMoCandidateEvidenceTexts(recall string, evidenceTexts map[string]string) string {
+	refs := extractLoCoMoRawRefs(recall)
+	if len(refs) == 0 {
+		return "无"
+	}
+	return renderLoCoMoEvidenceTexts(refs, evidenceTexts)
+}
+
+func extractLoCoMoRawRefs(text string) []string {
+	matches := regexp.MustCompile(`\[\[raw:([^\]]+)\]\]`).FindAllStringSubmatch(text, -1)
+	refs := make([]string, 0, len(matches))
+	seen := map[string]bool{}
+	for _, match := range matches {
+		if len(match) < 2 {
+			continue
+		}
+		ref := strings.TrimSpace(match[1])
+		if ref == "" || seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		refs = append(refs, ref)
+	}
+	return refs
 }
 
 func renderLoCoMoEvidenceTexts(evidence []string, evidenceTexts map[string]string) string {
@@ -841,6 +871,14 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		if strings.TrimSpace(result.EvidenceText) != "" {
 			builder.WriteString("- 证据原文：\n")
 			for _, line := range strings.Split(result.EvidenceText, "\n") {
+				if strings.TrimSpace(line) != "" {
+					builder.WriteString("  " + line + "\n")
+				}
+			}
+		}
+		if strings.TrimSpace(result.CandidateEvidenceText) != "" && strings.TrimSpace(result.CandidateEvidenceText) != "无" {
+			builder.WriteString("- 候选引用证据原文：\n")
+			for _, line := range strings.Split(result.CandidateEvidenceText, "\n") {
 				if strings.TrimSpace(line) != "" {
 					builder.WriteString("  " + line + "\n")
 				}

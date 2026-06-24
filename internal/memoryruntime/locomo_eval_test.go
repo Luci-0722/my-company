@@ -360,6 +360,43 @@ func TestBuildLoCoMoJudgePromptUsesEvidenceWhenGoldConflicts(t *testing.T) {
 	}
 }
 
+func TestBuildLoCoMoJudgePromptIncludesCandidateRawEvidence(t *testing.T) {
+	prompt := buildLoCoMoJudgePrompt(
+		loCoMoQA{
+			Question:      "What recipes has Nate made?",
+			Answer:        "coconut milk icecream, chocolate and vanilla swirl",
+			Evidence:      []string{"D3:4", "D4:3"},
+			CategoryLabel: "single-hop",
+		},
+		"Nate made coconut milk icecream, dairy-free chocolate cake with berries, and chocolate and vanilla swirl. [[raw:D3:4]] [[raw:D3:12]] [[raw:D4:3]]",
+		map[string]string{
+			"D3:4":  "Nate：I just discovered that I can make coconut milk icecream and gave it a try.",
+			"D3:12": "Nate：Well I also made a dairy-free chocolate cake with berries on it the other day.",
+			"D4:3":  "Nate：I whipped up some chocolate and vanilla swirl.",
+		},
+	)
+	for _, want := range []string{
+		"候选回答中 `[[raw:...]]` 引用的原文也属于可核验证据",
+		"如果候选的额外补充被候选引用证据直接支持",
+		"不要只因为它不在标准 evidence 列表里判 0",
+		"标准证据原文：",
+		"候选引用证据原文：",
+		"D3:12：Nate：Well I also made a dairy-free chocolate cake with berries on it the other day.",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("judge prompt missing candidate evidence rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestExtractLoCoMoRawRefsDeduplicatesWikiLinks(t *testing.T) {
+	got := extractLoCoMoRawRefs("普通 D3:4 不算证据，[[raw:D3:4]] 和 [[raw:D3:4]] 去重，[[raw:D4:3]] 保留。")
+	want := []string{"D3:4", "D4:3"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("extractLoCoMoRawRefs = %#v, want %#v", got, want)
+	}
+}
+
 func TestBuildLoCoMoJudgePromptAcceptsEvidenceEventWhenGoldSubjectConflicts(t *testing.T) {
 	prompt := buildLoCoMoJudgePrompt(
 		loCoMoQA{
