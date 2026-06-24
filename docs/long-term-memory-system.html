@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoCode 长期记忆系统架构说明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #18202c;
+      --muted: #6f624e;
+      --line: #1b2430;
+      --paper: #fff4d8;
+      --paper-2: #f2d8a8;
+      --paper-3: #ead09c;
+      --accent: #0d6efd;
+      --green: #3f8f4a;
+      --red: #b54836;
+      --gold: #c99945;
+      --shadow: #765331;
+      --code: #2d3748;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 14px 14px, rgba(255, 246, 216, 0.8) 0 2px, transparent 3px),
+        linear-gradient(90deg, rgba(109, 82, 43, 0.12) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(109, 82, 43, 0.12) 1px, transparent 1px),
+        #dfbf88;
+      background-size: 36px 36px, 36px 36px, 36px 36px, auto;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.7;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .page {
+      width: min(1280px, calc(100vw - 48px));
+      margin: 32px auto 72px;
+    }
+
+    .hero,
+    .panel,
+    .callout,
+    .metric-card,
+    .node,
+    .code-card {
+      border: 4px solid var(--line);
+      box-shadow: 8px 8px 0 var(--shadow);
+      background: var(--paper);
+    }
+
+    .hero {
+      padding: 34px 38px;
+      margin-bottom: 28px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(32px, 5vw, 56px);
+      line-height: 1.08;
+      letter-spacing: 0;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 980px;
+      color: var(--muted);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border: 2px solid #c5a067;
+      background: #fff8e6;
+      font-weight: 800;
+      color: #5d4d39;
+    }
+
+    .grid {
+      display: grid;
+      gap: 22px;
+    }
+
+    .grid.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .panel {
+      padding: 24px;
+      margin: 22px 0;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 28px;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 18px 0 10px;
+      font-size: 20px;
+    }
+
+    p,
+    ul,
+    ol {
+      margin-top: 0;
+    }
+
+    ul,
+    ol {
+      padding-left: 1.25em;
+    }
+
+    strong {
+      font-weight: 900;
+    }
+
+    .callout {
+      padding: 18px;
+      background: #fff8e6;
+      border-width: 3px;
+      box-shadow: 5px 5px 0 var(--shadow);
+    }
+
+    .callout.good {
+      border-left: 10px solid var(--green);
+    }
+
+    .callout.warn {
+      border-left: 10px solid var(--gold);
+    }
+
+    .callout.bad {
+      border-left: 10px solid var(--red);
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .metric-card {
+      padding: 18px;
+      box-shadow: 5px 5px 0 var(--shadow);
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .metric-value {
+      margin-top: 6px;
+      font-size: 26px;
+      font-weight: 950;
+    }
+
+    .metric-note {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0 8px;
+    }
+
+    .node {
+      min-height: 112px;
+      padding: 14px;
+      background: #fff8e6;
+      border-width: 3px;
+      box-shadow: 5px 5px 0 var(--shadow);
+      position: relative;
+    }
+
+    .node::after {
+      content: "→";
+      position: absolute;
+      top: 34px;
+      right: -18px;
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--line);
+    }
+
+    .node:nth-child(4n)::after,
+    .node.no-arrow::after {
+      display: none;
+    }
+
+    .node-title {
+      font-size: 17px;
+      font-weight: 950;
+      margin-bottom: 6px;
+    }
+
+    .node-text {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .layer {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      border: 3px solid #c5a067;
+      margin: 12px 0;
+      background: #fff8e6;
+    }
+
+    .layer-name {
+      padding: 14px;
+      background: var(--paper-2);
+      border-right: 3px solid #c5a067;
+      font-weight: 950;
+    }
+
+    .layer-body {
+      padding: 14px;
+      color: #4f4334;
+      font-weight: 700;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff8e6;
+      margin: 14px 0;
+      font-size: 15px;
+    }
+
+    th,
+    td {
+      border: 2px solid #b58d55;
+      padding: 10px 12px;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--paper-2);
+      text-align: left;
+      font-weight: 950;
+    }
+
+    code,
+    pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    code {
+      padding: 1px 5px;
+      border: 1px solid #d4b176;
+      background: #fffaf0;
+      color: var(--code);
+      font-weight: 800;
+    }
+
+    pre {
+      overflow: auto;
+      padding: 16px;
+      background: #1f2937;
+      color: #f9fafb;
+      border: 3px solid var(--line);
+      box-shadow: 5px 5px 0 var(--shadow);
+      line-height: 1.55;
+    }
+
+    .code-card {
+      padding: 14px;
+      background: #fff8e6;
+      border-width: 3px;
+      box-shadow: 5px 5px 0 var(--shadow);
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .toc a {
+      display: inline-flex;
+      padding: 6px 10px;
+      border: 2px solid #c5a067;
+      background: #fff8e6;
+      color: var(--ink);
+      font-weight: 900;
+    }
+
+    @media (max-width: 920px) {
+      .page {
+        width: min(100vw - 24px, 1280px);
+      }
+
+      .grid.cols-2,
+      .grid.cols-3,
+      .metric-row,
+      .flow {
+        grid-template-columns: 1fr;
+      }
+
+      .node::after {
+        display: none;
+      }
+
+      .layer {
+        grid-template-columns: 1fr;
+      }
+
+      .layer-name {
+        border-right: 0;
+        border-bottom: 3px solid #c5a067;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <h1>NoCode 长期记忆系统架构说明</h1>
+      <p>这份文档描述当前代码中的长期记忆系统：每个员工拥有独立的 Markdown 记忆书、SQLite 原始消息证据、Memory Agent 整理与回忆、BM25 + embedding 混合搜索、上下文压缩链和前端可视化。</p>
+      <div class="meta">
+        <span class="tag">当前代码基线：5d2314c9</span>
+        <span class="tag">LoCoMo round-35：97/98 98.98%</span>
+        <span class="tag">运行错误：0</span>
+        <span class="tag">文档日期：2026-06-24</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>目录</h2>
+      <nav class="toc">
+        <a href="#goal">目标</a>
+        <a href="#architecture">总体架构</a>
+        <a href="#storage">存储模型</a>
+        <a href="#agent">Memory Agent</a>
+        <a href="#compression">上下文压缩</a>
+        <a href="#recall">Recall</a>
+        <a href="#search">搜索与向量</a>
+        <a href="#governance">治理与遗忘</a>
+        <a href="#frontend">前端可视化</a>
+        <a href="#evaluation">LoCoMo 评测</a>
+        <a href="#code-map">代码地图</a>
+      </nav>
+    </section>
+
+    <section id="goal" class="panel">
+      <h2>目标</h2>
+      <div class="grid cols-2">
+        <div class="callout good">
+          <h3>系统目标</h3>
+          <ul>
+            <li>长期记忆不是一段摘要，而是每个员工的一本个人 Markdown 记忆书。</li>
+            <li>记忆书是图结构：上层是主题索引，下层是 episode、fact、skill，底层链接 raw evidence。</li>
+            <li>主 Agent 只看到当前头脑和按需 recall 的结果，避免把全部长期记忆塞进 prompt。</li>
+            <li>原始消息归档是最高优先级证据源，所有沉淀事实都应该能回溯到 raw message。</li>
+          </ul>
+        </div>
+        <div class="callout warn">
+          <h3>边界</h3>
+          <ul>
+            <li>个人记忆按 <code>conversation_id + agent_id</code> 隔离，不做跨会话共享。</li>
+            <li><code>search_memory</code> 只是候选生成器，不直接代表事实结论。</li>
+            <li>recall 是只读回忆，不能修改记忆；run 结束后的 impact review 才负责治理。</li>
+            <li>第一版采用状态降级和 archive 索引，不物理删除 Markdown 记忆。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="panel">
+      <h2>总体架构</h2>
+      <div class="flow">
+        <div class="node">
+          <div class="node-title">1. 主 Agent run</div>
+          <div class="node-text">用户与员工对话，Runtime 保存 messages，并在模型调用前组装上下文。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">2. Raw Archive</div>
+          <div class="node-text">SQLite 归档每条原始消息，作为事实证据源。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">3. Context Manager</div>
+          <div class="node-text">达到 50% 上下文阈值后进入压缩策略链。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">4. Memory Agent organize</div>
+          <div class="node-text">整理旧上下文，更新 memory/ 记忆图，产出 current mind。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">5. 注入当前头脑</div>
+          <div class="node-text">整理结果用 user 消息包裹为 <code>&lt;memory&gt;</code> 进入主 Agent 上下文。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">6. recall(query)</div>
+          <div class="node-text">主 Agent 按需调用 recall，由只读 Memory Agent 搜索记忆图和 raw evidence。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">7. Impact Review</div>
+          <div class="node-text">run 结束后评价 recall 的影响，标记 positive、stale、misleading 等。</div>
+        </div>
+        <div class="node no-arrow">
+          <div class="node-title">8. 前端可视化</div>
+          <div class="node-text">员工管理页展示记忆历程、全部记忆文件和图谱。</div>
+        </div>
+      </div>
+
+      <div class="layer">
+        <div class="layer-name">internal/memory</div>
+        <div class="layer-body">纯记忆能力层：Markdown 图、搜索、embedding、governance、validation、路径计算，不依赖 Runtime。</div>
+      </div>
+      <div class="layer">
+        <div class="layer-name">internal/memoryruntime</div>
+        <div class="layer-body">适配层：把 Memory Agent 接入现有 Runtime，提供 organize、recall、impact review 三种模式和专用工具。</div>
+      </div>
+      <div class="layer">
+        <div class="layer-name">internal/runtime</div>
+        <div class="layer-body">运行时层：决定何时压缩、如何切窗口、如何注入 memory context、如何暴露 recall 工具。</div>
+      </div>
+      <div class="layer">
+        <div class="layer-name">internal/store</div>
+        <div class="layer-body">持久化层：messages、raw_memory_messages、memory_embedding_cache。</div>
+      </div>
+      <div class="layer">
+        <div class="layer-name">web</div>
+        <div class="layer-body">前端可视化层：员工管理页的基本信息、聊天、记忆信息、记忆文件和图谱。</div>
+      </div>
+    </section>
+
+    <section id="storage" class="panel">
+      <h2>存储模型</h2>
+      <h3>员工记忆目录</h3>
+      <p>每个员工的 Markdown 记忆书存放在会话和员工双重作用域下：</p>
+      <pre><code>~/.nocode/conversations/&lt;conversation_id&gt;/agents/&lt;agent_id&gt;/memory/</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th>路径</th>
+            <th>含义</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>current.md</code></td><td>当前头脑</td><td>短、实时、会进入主 Agent 上下文；保留当前任务和回忆线索。</td></tr>
+          <tr><td><code>index.md</code></td><td>记忆图入口</td><td>Memory Agent 的导航页，不直接全量进入主上下文。</td></tr>
+          <tr><td><code>topics/</code></td><td>主题索引</td><td>人、工作、偏好、关系、项目规则等上层记忆。</td></tr>
+          <tr><td><code>episodes/</code></td><td>事件</td><td>发生过的一段事情，包含时间、参与者、过程、结果。</td></tr>
+          <tr><td><code>facts/</code></td><td>沉淀事实</td><td>偏好、规则、长期事实，应该带 raw evidence。</td></tr>
+          <tr><td><code>skills/</code></td><td>可复用技能</td><td>可执行、可更新的经验做法，未来可升级为真正 skill。</td></tr>
+          <tr><td><code>history/</code></td><td>记忆历程</td><td>记录 organize、recall、impact review、governance。</td></tr>
+          <tr><td><code>archive/</code></td><td>低活跃或被取代索引</td><td>dormant、superseded 等不再默认召回的节点。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Raw Message 归档</h3>
+      <p>原始消息归档在 SQLite 的 <code>raw_memory_messages</code> 中。Memory Agent 通过 message id 精读原始证据，Markdown 中使用 <code>[[raw:&lt;message_id&gt;]]</code> 建立引用。</p>
+      <pre><code>CREATE TABLE IF NOT EXISTS raw_memory_messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  archived_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);</code></pre>
+
+      <div class="callout warn">
+        <h3>当前注意点</h3>
+        <p><code>ReadRawMemoryMessages</code> 按 <code>conversation_id + agent_id + message_id</code> 收口，符合个人记忆作用域。后续如果要做到 raw archive 绝对不可变，需要继续审视替代消息路径对 raw archive 的影响。</p>
+      </div>
+    </section>
+
+    <section id="agent" class="panel">
+      <h2>Memory Agent</h2>
+      <p>Memory Agent 不是独立的新执行框架，而是复用现有 Runtime 派生出的员工记忆管理员。它有三种模式。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>模式</th>
+            <th>触发点</th>
+            <th>权限与工具</th>
+            <th>输出</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>organize</td>
+            <td>上下文达到压缩阈值，旧消息被切出</td>
+            <td><code>read</code>、<code>write</code>、<code>edit</code>、<code>commit_memory_changes</code>、<code>search_raw_messages</code>、<code>read_raw_messages</code></td>
+            <td>更新 <code>memory/</code>，返回 current mind</td>
+          </tr>
+          <tr>
+            <td>recall</td>
+            <td>主 Agent 调用 <code>recall({ query })</code></td>
+            <td><code>read</code>、<code>grep</code>、<code>search_memory</code>、<code>search_raw_messages</code>、<code>read_raw_messages</code></td>
+            <td>只读回忆结果，包含相关节点和证据</td>
+          </tr>
+          <tr>
+            <td>impact_review</td>
+            <td>run 结束且本轮有 recall 记录</td>
+            <td><code>read</code>、<code>write</code>、<code>edit</code>、<code>grep</code>、<code>commit_memory_changes</code>、raw 工具</td>
+            <td>评价 recall 影响，更新 history 和治理状态</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid cols-2">
+        <div class="code-card">
+          <h3>核心接口</h3>
+          <pre><code>type Service interface {
+  OrganizeMemory(ctx, request) (OrganizeResult, error)
+  RecallMemory(ctx, request) (RecallResult, error)
+  ReviewRecallImpact(ctx, request) error
+}</code></pre>
+          <p class="small">代码：<code>internal/memory/service.go</code></p>
+        </div>
+        <div class="code-card">
+          <h3>Runtime 适配</h3>
+          <pre><code>type RuntimeBackedMemoryAgent struct {
+  Runtime        *runtime.Runtime
+  MemoryRootPath string
+  Model          string
+  MaxIterations  int
+  MaxToolCalls   int
+}</code></pre>
+          <p class="small">代码：<code>internal/memoryruntime/agent.go</code></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="compression" class="panel">
+      <h2>上下文压缩链</h2>
+      <p>压缩触发点已经放在 <code>DefaultContextManager.ModelMessages</code> 里。每次模型调用前估算 tokens，达到上下文窗口的 50% 时进入策略链。</p>
+      <div class="metric-row">
+        <div class="metric-card">
+          <div class="metric-label">触发阈值</div>
+          <div class="metric-value">50%</div>
+          <div class="metric-note"><code>defaultContextCompressionTriggerPercent = 0.50</code></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">最近窗口</div>
+          <div class="metric-value">10</div>
+          <div class="metric-note">保留最近 10 次 model call 及其工具结果</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">微压缩收益门槛</div>
+          <div class="metric-value">3000</div>
+          <div class="metric-note">节省太少则继续后续策略</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">重试</div>
+          <div class="metric-value">2</div>
+          <div class="metric-note">Memory Agent 与 LLM summary 默认最多重试 2 次</div>
+        </div>
+      </div>
+
+      <h3>默认策略链</h3>
+      <ol>
+        <li><strong>ToolResultPruneStrategy</strong>：只裁最近 10 次 model call 之前的旧工具结果，保留消息骨架。</li>
+        <li><strong>MemoryAgentStrategy</strong>：仍超阈值时调用 Memory Agent 整理旧上下文，写入长期记忆。</li>
+        <li><strong>LLMSummaryStrategy</strong>：Memory Agent 失败后做普通模型摘要，只进入当前上下文，不写长期记忆。</li>
+        <li><strong>DropOldMessagesStrategy</strong>：最后兜底，只保留最近窗口，并插入说明性 <code>&lt;memory&gt;</code> 消息。</li>
+      </ol>
+    </section>
+
+    <section id="recall" class="panel">
+      <h2>Recall 流程</h2>
+      <p>主 Agent 通过一个极简工具调用长期记忆：</p>
+      <pre><code>recall({
+  "query": "用户对长期记忆系统的设计偏好是什么？"
+})</code></pre>
+      <div class="flow">
+        <div class="node">
+          <div class="node-title">读 current/index</div>
+          <div class="node-text">先从当前头脑和索引获得粗粒度线索。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">搜 Markdown 图</div>
+          <div class="node-text">用 <code>search_memory</code> 找 topic、episode、fact、skill 候选。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">精读节点</div>
+          <div class="node-text">read 关键 Markdown 页面，沿链接逐层深入。</div>
+        </div>
+        <div class="node">
+          <div class="node-title">核查 raw evidence</div>
+          <div class="node-text">用 <code>read_raw_messages</code> 精读 message id，必要时 <code>search_raw_messages</code> 补线索。</div>
+        </div>
+      </div>
+      <div class="callout good">
+        <h3>Recall 输出规范</h3>
+        <p>输出包含 <strong>回忆结果</strong>、<strong>相关节点</strong>、<strong>证据</strong>、<strong>不确定</strong>。涉及事实时必须给 raw evidence，不能只引用搜索 snippet。</p>
+      </div>
+    </section>
+
+    <section id="search" class="panel">
+      <h2>搜索与向量化</h2>
+      <h3>search_memory</h3>
+      <p><code>search_memory</code> 扫描 <code>memory/</code> 下 Markdown 文件，加载为 <code>MemorySearchDocument</code>，再通过 BM25、embedding 和 governance 分数融合排序。</p>
+      <pre><code>type MemorySearchDocument struct {
+  Path       string
+  Content    string
+  ModifiedAt time.Time
+}</code></pre>
+
+      <table>
+        <thead>
+          <tr><th>组件</th><th>作用</th><th>代码</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Analyzer</td><td>GSE 中文分词 + 领域词典 + 代码符号 token + CJK 2-gram 兜底。</td><td><code>internal/memory/memory_analyzer.go</code></td></tr>
+          <tr><td>BM25</td><td>关键词检索，看词频、稀有度和文档长度归一。</td><td><code>bm25MemorySearchScores</code></td></tr>
+          <tr><td>Embedding</td><td>OpenAI-compatible embedding，cosine similarity 作为语义分。</td><td><code>internal/memory/embedding.go</code></td></tr>
+          <tr><td>RRF</td><td>Reciprocal Rank Fusion 融合 BM25 和向量排序。</td><td><code>reciprocalRankFusionScores</code></td></tr>
+          <tr><td>Governance</td><td>根据 active、candidate、conflicted、stale 等状态加权或过滤。</td><td><code>memorySearchGovernanceScore</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>embedding cache</h3>
+      <p>向量缓存的身份由 <code>conversation_id</code>、<code>agent_id</code>、<code>source_type</code>、<code>source_key</code>、<code>content_hash</code>、<code>model</code>、<code>dimensions</code> 共同决定。切换 provider、base URL、model、dimensions 或内容后不会复用旧向量。</p>
+      <pre><code>PRIMARY KEY (
+  conversation_id,
+  agent_id,
+  source_type,
+  source_key,
+  content_hash,
+  model,
+  dimensions
+)</code></pre>
+
+      <h3>本地 embedding fallback</h3>
+      <p>当前代码已有 sidecar 方向的本地 embedding runtime：主程序保持 <code>CGO_ENABLED=0</code>，在运行时准备 helper/runtime/model。远程 embedding 配置优先；未配置或本地未就绪时，搜索可降级到 BM25。</p>
+      <p class="small">相关代码：<code>internal/memory/local_embedding_sidecar.go</code>、<code>internal/memory/local_embedding.go</code>、<code>internal/memory/local_embedding_onnx.go</code>。</p>
+    </section>
+
+    <section id="governance" class="panel">
+      <h2>治理与遗忘</h2>
+      <p>记忆治理不是直接删除，而是通过状态、反馈和遗忘曲线控制搜索可见性。</p>
+      <table>
+        <thead>
+          <tr><th>状态</th><th>含义</th><th>搜索行为</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>active</code></td><td>当前可用记忆</td><td>加分，可召回</td></tr>
+          <tr><td><code>candidate</code></td><td>候选记忆，证据不足或未完全沉淀</td><td>少量加分</td></tr>
+          <tr><td><code>conflicted</code></td><td>存在冲突</td><td>可搜但扣分，必须提示不确定</td></tr>
+          <tr><td><code>superseded</code></td><td>被新记忆取代</td><td>默认过滤</td></tr>
+          <tr><td><code>stale</code></td><td>过期</td><td>默认过滤</td></tr>
+          <tr><td><code>misleading</code></td><td>误导性记忆</td><td>默认过滤</td></tr>
+          <tr><td><code>dormant</code></td><td>长期未回忆</td><td>默认过滤，并进入 archive 索引</td></tr>
+        </tbody>
+      </table>
+      <pre><code>retention = pow(0.5, age / RecallHalfLife)</code></pre>
+      <p>默认半衰期是 30 天，120 天未回忆且反馈分不足时可以进入 dormant。Recall Impact Review 会把 recall 影响归类为 <code>positive</code>、<code>neutral</code>、<code>stale</code>、<code>misleading</code>、<code>conflicted</code>、<code>overbroad</code>、<code>missing_context</code>。</p>
+    </section>
+
+    <section id="frontend" class="panel">
+      <h2>前端可视化</h2>
+      <p>员工管理界面已经从单纯员工表升级为公司成员详情页。左侧是成员列表和群聊，右侧分为基本信息、聊天、记忆信息。</p>
+      <div class="grid cols-3">
+        <div class="callout">
+          <h3>基本信息</h3>
+          <p>展示员工姓名、岗位、团队、模型配置、工卡照片等。会话 id 和 participant 不应暴露给普通用户。</p>
+        </div>
+        <div class="callout">
+          <h3>聊天</h3>
+          <p>优先保证对话区域高度，输入框贴近底部，群聊和私聊高度统一。</p>
+        </div>
+        <div class="callout">
+          <h3>记忆信息</h3>
+          <p>展示 memory 目录、刷新记忆、记忆历程、全部记忆文件和记忆图谱。</p>
+        </div>
+      </div>
+      <p class="small">相关代码：<code>web/src/components/EmployeeManagementPanel.tsx</code>、<code>internal/events/memory.go</code>、前端 API client。</p>
+    </section>
+
+    <section id="evaluation" class="panel">
+      <h2>LoCoMo 评测状态</h2>
+      <div class="metric-row">
+        <div class="metric-card">
+          <div class="metric-label">Round 32</div>
+          <div class="metric-value">92.86%</div>
+          <div class="metric-note">91/98</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Round 33</div>
+          <div class="metric-value">97.96%</div>
+          <div class="metric-note">96/98</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Round 34</div>
+          <div class="metric-value">98.98%</div>
+          <div class="metric-note">97/98</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Round 35</div>
+          <div class="metric-value">98.98%</div>
+          <div class="metric-note">97/98，运行错误 0</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>分类</th><th>Round 35</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>multi-hop</td><td>5/5 100.00%</td><td>多跳问题全通过。</td></tr>
+          <tr><td>single-hop</td><td>10/10 100.00%</td><td>单跳问题全通过。</td></tr>
+          <tr><td>temporal</td><td>20/20 100.00%</td><td>时间类问题全通过。</td></tr>
+          <tr><td>open-domain</td><td>57/58 98.28%</td><td>唯一失败是图片上下文中的物品细节丢失。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout bad">
+        <h3>当前唯一失败</h3>
+        <p>Round-35 第 96 题询问 Calvin 从另一位艺术家收到什么礼物。标准答案是 <strong>a gold necklace with a diamond pendant</strong>，候选回答只答了 <strong>necklace</strong>，遗漏图片描述中的 gold 和 diamond pendant。下一步应强化 raw message 的图片描述与相邻消息合并读取，而不是写单题硬编码。</p>
+      </div>
+    </section>
+
+    <section id="code-map" class="panel">
+      <h2>代码地图</h2>
+      <table>
+        <thead>
+          <tr><th>模块</th><th>文件</th><th>职责</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>记忆端口</td><td><code>internal/memory/service.go</code></td><td>定义 organize、recall、impact review 三个能力。</td></tr>
+          <tr><td>Memory Agent</td><td><code>internal/memoryruntime/agent.go</code></td><td>organize 模式、工具注册、raw message 工具。</td></tr>
+          <tr><td>Recall</td><td><code>internal/memoryruntime/recall.go</code></td><td>只读回忆 Agent、recall prompt、历史记录。</td></tr>
+          <tr><td>Impact Review</td><td><code>internal/memoryruntime/review.go</code></td><td>run 后评价 recall 影响并触发治理。</td></tr>
+          <tr><td>压缩链</td><td><code>internal/runtime/context_compressor.go</code></td><td>策略链、微压缩、Memory Agent、LLM summary、drop old。</td></tr>
+          <tr><td>触发点</td><td><code>internal/runtime/context_manager.go</code></td><td>模型调用前按 token 阈值触发压缩。</td></tr>
+          <tr><td>搜索</td><td><code>internal/memory/search.go</code></td><td>Markdown 搜索、BM25、RRF、返回元数据。</td></tr>
+          <tr><td>分词</td><td><code>internal/memory/memory_analyzer.go</code></td><td>GSE、领域词典、代码 token、CJK 兜底。</td></tr>
+          <tr><td>向量</td><td><code>internal/memory/embedding.go</code></td><td>OpenAI-compatible embedding、cosine、cache。</td></tr>
+          <tr><td>治理</td><td><code>internal/memory/governance.go</code></td><td>状态、反馈、遗忘曲线和 archive。</td></tr>
+          <tr><td>SQLite</td><td><code>internal/store/sqlite.go</code></td><td>messages、raw archive、embedding cache。</td></tr>
+          <tr><td>前端</td><td><code>web/src/components/EmployeeManagementPanel.tsx</code></td><td>员工详情、聊天、记忆文件、记忆历程、图谱。</td></tr>
+          <tr><td>评测</td><td><code>internal/memoryruntime/locomo_eval.go</code></td><td>LoCoMo 数据集、组织记忆、recall、judge、报告生成。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>下一步建议</h2>
+      <ol>
+        <li>补强图片描述类 raw evidence：当问题问物品、照片、礼物时，召回必须合并相邻文本和图片描述。</li>
+        <li>继续降低评测耗时：目前完整 LoCoMo 一轮约 30 分钟，平均单题总耗时约 1 分钟。</li>
+        <li>减少临时 guard，逐步把召回修正沉到搜索、raw evidence 读取策略和 prompt 规范。</li>
+        <li>对 <code>search_raw_messages</code> 的 query expansion 做评测驱动清理，避免变成隐性用例规则。</li>
+        <li>完善本地 embedding fallback 的发布验收，保证无远程 embedding 配置时也能稳定召回。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
