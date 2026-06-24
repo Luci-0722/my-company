@@ -627,6 +627,7 @@ func TestSearchRawMessagesToolGuidesSeasonEndLifeEventQueries(t *testing.T) {
 		"do not discard a first-person event just because the speaker differs from the named addressee",
 		"if evidence mentions Canada/Canadian woman/feel alive, answer the relationship event rather than health journey",
 		"answer_hint: met/fell in love with a Canadian woman",
+		"candidate_must_include: Canadian woman, fell in love/met",
 		"do not answer mocked weight, diet, gym, or health journey",
 	} {
 		if !strings.Contains(result.Content, want) {
