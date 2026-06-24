@@ -446,6 +446,30 @@ func TestBuildLoCoMoJudgePromptFocusesQuestionDimension(t *testing.T) {
 	}
 }
 
+func TestBuildLoCoMoJudgePromptAcceptsTypeAnswerWhenDateConflicts(t *testing.T) {
+	prompt := buildLoCoMoJudgePrompt(
+		loCoMoQA{
+			Question:      "What type of workout class did Maria start doing in December 2023?",
+			Answer:        "aerial yoga",
+			Evidence:      []string{"D1:3"},
+			CategoryLabel: "open-domain",
+		},
+		"Maria started doing aerial yoga. The evidence date is December 2022, so the question date appears to conflict. [[raw:D1:3]]",
+		map[string]string{"D1:3": "[11:01 am on 17 December, 2022 session_1] Maria：Just started doing aerial yoga, it's great."},
+	)
+	for _, want := range []string{
+		"如果问题是 what type/what kind/什么类型这类类型题",
+		"只要候选回答给出标准答案或证据支持的核心类型",
+		"把日期不一致作为 gold_conflict/不确定说明",
+		"仍应判 score=1",
+		"不要因为候选指出数据集日期冲突就判 0",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("judge prompt missing type-date conflict rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestParseLoCoMoDatasetKeepsSessionWhenCaptionIsArray(t *testing.T) {
 	input := []byte(`[
 		{

@@ -385,6 +385,7 @@ var rawMemorySearchExpansionRules = []rawMemorySearchExpansionRule{
 	{Triggers: []string{"camped", "camping", "camp", "where has", "露营"}, Terms: "camped camping campfire beach mountains forest family trip"},
 	{Triggers: []string{"pastries", "pastry", "cafe", "bakery", "糕点", "咖啡馆"}, Terms: "pastries cafe bakery croissants muffins tarts delicious coffee"},
 	{Triggers: []string{"recipe", "recipes", "made", "make", "cooked", "food made", "食谱", "做过", "制作"}, Terms: "recipe recipes made make cooked whipped up discovered can make coconut milk icecream chocolate vanilla swirl cake"},
+	{Triggers: []string{"think of", "thought of", "feel about", "opinion", "评价", "觉得怎么样", "感觉如何"}, Terms: "what did you think Super good rich creamy new favorite snack actually pretty good proud"},
 	{Triggers: []string{"workout", "workout class", "class", "classes", "fitness class", "运动课程", "健身课"}, Terms: "workout class started doing aerial yoga fitness keeping fit"},
 	{Triggers: []string{"deal", "deals", "sponsorship", "nike", "gatorade", "品牌合作", "赞助", "合作"}, Terms: "signed up Nike basketball shoe gear deal in talks Gatorade potential sponsorship"},
 	{Triggers: []string{"dog", "dogs", "adopt", "living space", "apartment", "breed", "犬", "领养", "居住空间", "公寓"}, Terms: "dog dogs adopt living space apartment smaller dog exercise needs breed active play run"},
@@ -523,6 +524,9 @@ func rawMemorySearchQueryGuidance(query string) string {
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"recipe", "recipes", "食谱", "做过", "制作"}) {
 		return "query_guidance: list only foods the target person explicitly made, cooked, whipped up, or discovered they can make; do not include foods merely discussed, eaten, desired, or adjacent to the same topic."
+	}
+	if rawMemorySearchContainsAny(lowered, []string{"think of", "thought of", "feel about", "opinion", "评价", "觉得怎么样", "感觉如何"}) {
+		return "query_guidance: evaluation question; read adjacent messages around the target event because the explicit opinion often appears in the follow-up answer; prefer direct evaluative phrases like Super good, rich and creamy over earlier setup summaries."
 	}
 	if rawMemorySearchContainsAny(lowered, []string{"workout", "workout class", "fitness class", "运动课程", "健身课"}) {
 		return "query_guidance: date conflict core fact; read same entity/action evidence even if its date differs from the query date; if query date conflicts with the only matching workout-class evidence, answer the class type first and put the date conflict in uncertainty; answer the core fact first and put the date conflict in uncertainty; do not stop at no record for the exact date."

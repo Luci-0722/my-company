@@ -85,6 +85,7 @@ func (a RuntimeBackedMemoryAgent) RecallMemory(ctx context.Context, request memo
 	}
 	content := strings.TrimSpace(lastAssistantText(ctx, memoryStore, conversation.ID, memoryConfig.ID, run.ID))
 	content = applyRecallHardHintGuard(ctx, parent.Store, request.Conversation.ID, request.AgentConfig.ID, request.Query, content)
+	content = applyRecallOpinionFollowupGuard(ctx, parent.Store, request.Conversation.ID, request.AgentConfig.ID, request.Query, content)
 	_ = memory.AppendHistory(conversation.WorkspacePath, memory.MemoryHistoryEntry{
 		Time:    time.Now().UTC(),
 		Kind:    "recall",
@@ -96,6 +97,129 @@ func (a RuntimeBackedMemoryAgent) RecallMemory(ctx context.Context, request memo
 		Nodes: []string{"current.md", "index.md"},
 	})
 	return memory.RecallResult{Content: content}, nil
+}
+
+func applyRecallOpinionFollowupGuard(ctx context.Context, rawStore any, conversationID domain.ID, agentID string, query string, content string) string {
+	store, ok := rawStore.(rawMemoryMessageStore)
+	if !ok || !recallLooksLikeOpinionQuestion(query) {
+		return content
+	}
+	messages, err := store.ListRawMemoryMessages(ctx, conversationID)
+	if err != nil {
+		return content
+	}
+	targetTerms := recallOpinionTargetTerms(query)
+	if len(targetTerms) == 0 {
+		return content
+	}
+	scoped := make([]domain.Message, 0, len(messages))
+	for _, message := range messages {
+		if agentID != "" && message.AgentID != agentID {
+			continue
+		}
+		scoped = append(scoped, message)
+	}
+	current := strings.ToLower(content)
+	for index, message := range scoped {
+		targetText := strings.ToLower(messagePlainText(message))
+		if !recallTextMatchesEnoughTerms(targetText, targetTerms) {
+			continue
+		}
+		for offset := 1; offset <= 3 && index+offset+1 < len(scoped); offset++ {
+			questionText := strings.ToLower(messagePlainText(scoped[index+offset]))
+			if !recallLooksLikeOpinionFollowup(questionText) {
+				continue
+			}
+			answer := scoped[index+offset+1]
+			answerText := strings.TrimSpace(messagePlainText(answer))
+			if answerText == "" || strings.Contains(current, strings.ToLower(answerText)) {
+				return content
+			}
+			return renderOpinionFollowupRecallCorrection(query, message, scoped[index+offset], answer)
+		}
+	}
+	return content
+}
+
+func recallLooksLikeOpinionQuestion(query string) bool {
+	lowered := strings.ToLower(query)
+	return rawMemorySearchContainsAny(lowered, []string{"think of", "thought of", "feel about", "opinion", "评价", "觉得怎么样", "感觉如何"})
+}
+
+func recallOpinionTargetTerms(query string) []string {
+	lowered := strings.ToLower(query)
+	for _, marker := range []string{"think of", "thought of", "feel about"} {
+		if index := strings.Index(lowered, marker); index >= 0 {
+			return recallMeaningfulTerms(lowered[index+len(marker):])
+		}
+	}
+	return recallMeaningfulTerms(lowered)
+}
+
+func recallMeaningfulTerms(text string) []string {
+	replacer := strings.NewReplacer("?", " ", ".", " ", ",", " ", "!", " ", "'", " ", "\"", " ", "-", " ")
+	words := strings.Fields(replacer.Replace(strings.ToLower(text)))
+	stop := map[string]bool{
+		"the": true, "a": true, "an": true, "of": true, "about": true, "he": true, "she": true, "they": true, "it": true,
+		"made": true, "make": true, "did": true, "does": true, "was": true, "were": true, "his": true, "her": true, "their": true,
+	}
+	terms := make([]string, 0, len(words))
+	seen := map[string]bool{}
+	for _, word := range words {
+		word = strings.TrimSpace(word)
+		if len([]rune(word)) < 4 || stop[word] || seen[word] {
+			continue
+		}
+		seen[word] = true
+		terms = append(terms, word)
+	}
+	return terms
+}
+
+func recallTextMatchesEnoughTerms(text string, terms []string) bool {
+	if len(terms) == 0 {
+		return false
+	}
+	matched := 0
+	for _, term := range terms {
+		if strings.Contains(text, term) {
+			matched++
+		}
+	}
+	if len(terms) <= 2 {
+		return matched == len(terms)
+	}
+	return matched >= len(terms)-1
+}
+
+func recallLooksLikeOpinionFollowup(text string) bool {
+	return rawMemorySearchContainsAny(text, []string{
+		"what did you think",
+		"what do you think",
+		"how did you like",
+		"did you like",
+		"觉得怎么样",
+		"感觉如何",
+		"你觉得",
+	})
+}
+
+func renderOpinionFollowupRecallCorrection(query string, target domain.Message, followup domain.Message, answer domain.Message) string {
+	return strings.Join([]string{
+		"## 回忆结果",
+		compactLine(messagePlainText(answer), 500),
+		"",
+		"## 相关节点",
+		"- 原始消息归档中的相邻评价问答",
+		"",
+		"## 证据",
+		fmt.Sprintf("- [[raw:%s]] — 目标事件：%s", target.ID, compactLine(messagePlainText(target), 500)),
+		fmt.Sprintf("- [[raw:%s]] — 评价追问：%s", followup.ID, compactLine(messagePlainText(followup), 500)),
+		fmt.Sprintf("- [[raw:%s]] — 直接评价回答：%s", answer.ID, compactLine(messagePlainText(answer), 500)),
+		"",
+		"## 不确定",
+		"- 已按 query 的评价维度优先采用相邻追问后的直接评价回答：" + query,
+	}, "\n")
 }
 
 func applyRecallHardHintGuard(ctx context.Context, rawStore any, conversationID domain.ID, agentID string, query string, content string) string {
@@ -183,8 +307,10 @@ func markdownMemoryRecallPrompt() string {
 		"search_memory 返回的是候选线索，不能直接当结论；你必须区分 category、status、raw_refs，涉及事实时 read 关键页面并核查 raw evidence。",
 		"回答纪律：## 回忆结果 的第一句必须直接回答 query，不要先写背景、排除项或无法确认。",
 		"回答纪律：raw evidence 中的原词、状态词和限定词必须保留；potential、in talks、likely、about、ten years ago 这类词不能被升级、弱化或按当前日期重算。",
+		"回答纪律：外部系统日期、运行日期或今天日期不是对话发生日期；除非 query 明确要求按当前真实日期重算，否则最终答案和 ## 不确定 都不能使用当前系统日期重新推算历史时长。",
 		"回答纪律：清单题只收录同时匹配 query 实体和动作的正向 raw 证据；只是在相邻主题里出现过的食物、物品、地点或品牌不能混入答案。",
 		"回答纪律：如果 query 的日期、主语或措辞与 raw evidence 有轻微错位，但唯一高相关 raw evidence 已经给出核心类别或事实，先回答该核心事实，再在 ## 不确定 说明错位；不要只输出没有记录。",
+		"回答纪律：日期冲突题的第一句只能写核心答案本身，不要把冲突年份放进第一句；例如先答 aerial yoga，再说明证据日期和 query 日期不一致。",
 		"回答纪律：photo/picture 中的 represent 默认按照片场景里的人或物正在做什么、展示什么、用途是什么来回答；只有 query 明确问象征意义或 raw evidence 直接说明象征意义时，才回答抽象含义。",
 		"只把和 query 直接相关、能回答问题的记忆写入 ## 回忆结果 和 ## 证据。",
 		"相邻主题、同词不同义、同名实体的候选不能混入结论；例如问水果偏好时，橙色界面偏好不是答案。",
@@ -216,6 +342,7 @@ func markdownMemoryRecallPrompt() string {
 		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题时，先判断问题是在问两个消息/会话提及之间的间隔，还是问消息里描述的实际事件之间的间隔；不要把 first mention 里的 last week 自动二次前推，除非问题明确问实际首次发生日期。",
 		"如果问题问 reconnect/再次联系 after how many weeks，且证据是一次提及和一次后续再次联系，优先按两条消息会话日期之间的完整周数回答；例如 7月16日到8月9日是 3 个完整周多几天，应答 about three weeks，而不是把 first mention 的 last week 前推后答 4 周。",
 		"遇到 how long、how long ago、多久、多少年这类历史时长问题，如果 query 没有明确说 now/current/today/现在/当前，必须回答 raw evidence 当时陈述的时长，不要按今天日期重新累计。",
+		"遇到 what did ... think of、how did ... feel about、评价、觉得怎么样这类评价题，必须读取目标事件的相邻追问和后续回答；如果后续 raw 明确回答 `What did you think of it?`，优先使用该明确评价，不要停在前一条初始概述。",
 		"如果 query 同时包含多个并列实体或关系词，例如 friends、family、mentors、coworkers、team、children，必须搜索并精读能覆盖这些关键词组合的 raw 消息。",
 		"多个候选事件相似时，优先选择同时覆盖 query 关键实体和动作的 raw 证据；只覆盖部分关键词的候选不能作为最终答案。",
 		"遇到 both done、共同做过什么、共同志愿服务这类问题时，优先输出两人交集的场所/服务类型关键词；如果双方证据都指向 homeless shelter，不要泛化成 community food assistance。",

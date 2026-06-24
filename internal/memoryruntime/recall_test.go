@@ -32,10 +32,14 @@ func TestMarkdownMemoryRecallPromptHasAnswerDiscipline(t *testing.T) {
 		"raw evidence 中的原词、状态词和限定词必须保留",
 		"potential、in talks、likely、about、ten years ago",
 		"不能被升级、弱化或按当前日期重算",
+		"外部系统日期、运行日期或今天日期不是对话发生日期",
+		"不能使用当前系统日期重新推算历史时长",
 		"清单题只收录同时匹配 query 实体和动作的正向 raw 证据",
 		"不能混入答案",
 		"如果 query 的日期、主语或措辞与 raw evidence 有轻微错位",
 		"先回答该核心事实",
+		"日期冲突题的第一句只能写核心答案本身",
+		"例如先答 aerial yoga",
 		"photo/picture 中的 represent 默认按照片场景里的人或物正在做什么",
 	} {
 		if !strings.Contains(prompt, want) {
@@ -145,6 +149,39 @@ func TestRecallHardHintGuardCorrectsMissingSeasonEndRelationshipAnswer(t *testin
 	}
 }
 
+func TestRecallOpinionFollowupGuardUsesAdjacentDirectAnswer(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 24, 10, 0, 0, 0, time.UTC)
+	conversationID := domain.ID("conv-opinion-followup")
+	agentID := "agent-1"
+	if err := rawStore.CreateConversation(ctx, domain.Conversation{ID: conversationID, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for index, message := range []domain.Message{
+		{ID: "D3:4", ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: textContent("Nate said I just discovered that I can make coconut milk icecream and gave it a try. It was actually pretty good, so I'm proud of myself.")},
+		{ID: "D3:5", ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: textContent("Joanna asked What did you think of it?")},
+		{ID: "D3:6", ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: textContent("Nate answered Super good! It was rich and creamy - might be my new favorite snack!")},
+	} {
+		message.CreatedAt = now.Add(time.Duration(index) * time.Second)
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	content := "## 回忆结果\nNate thought it was actually pretty good.\n\n## 证据\n- [[raw:D3:4]]"
+	guarded := applyRecallOpinionFollowupGuard(ctx, rawStore, conversationID, agentID, "What did Nate think of the coconut milk ice cream he made?", content)
+	for _, want := range []string{
+		"Super good",
+		"rich and creamy",
+		"[[raw:D3:6]]",
+		"直接评价回答",
+	} {
+		if !strings.Contains(guarded, want) {
+			t.Fatalf("guarded opinion recall missing %q:\n%s", want, guarded)
+		}
+	}
+}
+
 func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{
@@ -186,6 +223,10 @@ func TestMarkdownMemoryRecallPromptRequiresRawCheckForTemporalEntitySets(t *test
 		"遇到 how long、how long ago、多久、多少年这类历史时长问题",
 		"必须回答 raw evidence 当时陈述的时长",
 		"不要按今天日期重新累计",
+		"遇到 what did ... think of、how did ... feel about、评价、觉得怎么样这类评价题",
+		"必须读取目标事件的相邻追问和后续回答",
+		"优先使用该明确评价",
+		"不要停在前一条初始概述",
 		"如果 query 同时包含多个并列实体或关系词",
 		"friends、family、mentors",
 		"优先选择同时覆盖 query 关键实体和动作的 raw 证据",

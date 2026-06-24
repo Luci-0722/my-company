@@ -661,6 +661,20 @@ func TestRawMemorySearchGuidanceFiltersRecipeActions(t *testing.T) {
 	}
 }
 
+func TestRawMemorySearchGuidanceReadsAdjacentOpinionAnswers(t *testing.T) {
+	got := rawMemorySearchQueryGuidance("What did Nate think of the coconut milk ice cream he made?")
+	for _, want := range []string{
+		"evaluation question",
+		"read adjacent messages around the target event",
+		"explicit opinion often appears in the follow-up answer",
+		"prefer direct evaluative phrases like Super good, rich and creamy",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("opinion guidance missing %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestRawMemorySearchGuidanceAnswersWorkoutDateConflictCore(t *testing.T) {
 	got := rawMemorySearchQueryGuidance("What type of workout class did Maria start doing in December 2023?")
 	for _, want := range []string{
