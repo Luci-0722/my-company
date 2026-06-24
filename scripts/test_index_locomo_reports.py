@@ -69,6 +69,7 @@ class IndexLoCoMoReportsTest(unittest.TestCase):
 
             self.assertIn("- 已通过复测分类：temporal", index)
             self.assertIn("- 优先复测分类：open-domain（1 题）", index)
+            self.assertIn("- 失败模式：答案遗漏 2，答案不收敛 1", index)
             self.assertIn("NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-open-domain.md", index)
             self.assertNotIn("- 优先复测分类：temporal", index)
 
@@ -132,6 +133,11 @@ def failure_report_markdown(include_items: bool = False) -> str:
         "",
         "- 报告：docs/memory-evaluation/locomo-round-30.md",
         "- 失败题数：3",
+        "",
+        "## 失败模式",
+        "",
+        "- 答案遗漏：2",
+        "- 答案不收敛：1",
         "",
         "## 分类统计",
         "",

@@ -193,6 +193,10 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
         lines.append(f"- 来源报告：{summary['source_report']}")
     if summary.get("failure_count"):
         lines.append(f"- 失败题数：{summary['failure_count']}")
+    patterns = summary.get("patterns", {})
+    if isinstance(patterns, dict) and patterns:
+        ordered_patterns = sorted(patterns.items(), key=lambda item: (-int(item[1]), str(item[0])))
+        lines.append("- 失败模式：" + "，".join(f"{name} {count}" for name, count in ordered_patterns))
     categories = summary.get("categories", {})
     if categories:
         items = summary.get("items", [])
@@ -254,7 +258,8 @@ def rerun_report_path_for_category(commands: dict[object, object], category: str
 
 
 def parse_failure_report(path: Path) -> dict[str, object]:
-    summary: dict[str, object] = {"categories": {}, "category_commands": {}, "items": []}
+    summary: dict[str, object] = {"categories": {}, "patterns": {}, "category_commands": {}, "items": []}
+    in_failure_patterns = False
     in_category_stats = False
     in_category_commands = False
     command_category = ""
@@ -297,13 +302,23 @@ def parse_failure_report(path: Path) -> dict[str, object]:
                     error="",
                 ))
             continue
+        if line.strip() == "## 失败模式":
+            in_failure_patterns = True
+            in_category_stats = False
+            in_category_commands = False
+            continue
         if line.strip() == "## 分类统计":
+            in_failure_patterns = False
             in_category_stats = True
             in_category_commands = False
             continue
         if line.strip() == "## 分类复测命令":
+            in_failure_patterns = False
             in_category_stats = False
             in_category_commands = True
+            continue
+        if in_failure_patterns and line.startswith("## "):
+            in_failure_patterns = False
             continue
         if in_category_stats and line.startswith("## "):
             in_category_stats = False
@@ -318,6 +333,12 @@ def parse_failure_report(path: Path) -> dict[str, object]:
             command_lines = []
             in_command_block = True
             continue
+        if in_failure_patterns:
+            match = FAILURE_CATEGORY_RE.match(line)
+            if match:
+                patterns = summary["patterns"]
+                assert isinstance(patterns, dict)
+                patterns[match.group(1).strip()] = int(match.group(2))
         if in_category_stats:
             match = FAILURE_CATEGORY_RE.match(line)
             if match:
