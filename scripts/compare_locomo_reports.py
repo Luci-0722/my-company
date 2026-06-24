@@ -182,11 +182,32 @@ def render_item(item: ReportItem) -> str:
         parts.append(f"  - 标准答案：{item.answer}")
     if item.recall_summary:
         parts.append(f"  - 候选回忆：{item.recall_summary}")
+    if not item.passed:
+        parts.append(f"  - 错误模式：{failure_pattern(item)}")
     if item.error:
         parts.append(f"  - 错误：{item.error}")
     elif item.reason:
         parts.append(f"  - 理由：{item.reason}")
     return "\n".join(parts)
+
+
+def failure_pattern(item: ReportItem) -> str:
+    text = " ".join([item.reason, item.recall_summary, item.error]).lower()
+    if contains_any(text, ["遗漏", "缺少", "未提及", "没有说出", "missing", "omitted"]):
+        return "答案遗漏"
+    if contains_any(text, ["歧义", "无法确定", "不确定", "ambiguous", "uncertain"]):
+        return "答案不收敛"
+    if contains_any(text, ["矛盾", "相反", "contradict"]):
+        return "证据矛盾"
+    if contains_any(text, ["错误地", "描述的是", "被", "干扰", "wrong event", "distractor"]):
+        return "干扰事件"
+    if item.error.strip():
+        return "运行错误"
+    return "其他"
+
+
+def contains_any(text: str, needles: Iterable[str]) -> bool:
+    return any(needle in text for needle in needles)
 
 
 def render_comparison(base: Report, current: Report) -> str:
@@ -332,6 +353,9 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
         if value := report.overview.get(key):
             lines.append(f"- {key}：{value}")
     if failing:
+        lines.extend(["", "## 失败模式", ""])
+        for pattern, count in sorted(count_failure_patterns(failing).items(), key=lambda item: (-item[1], item[0])):
+            lines.append(f"- {pattern}：{count}")
         lines.extend([
             "",
             "## 建议复测过滤",
@@ -384,6 +408,14 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
             if item.evidence:
                 lines.append(f"  - 证据：{item.evidence}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def count_failure_patterns(items: list[ReportItem]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in items:
+        pattern = failure_pattern(item)
+        counts[pattern] = counts.get(pattern, 0) + 1
+    return counts
 
 
 def render_failure_rerun_command_for_items(items: list[ReportItem], message_limit: str, min_accuracy: str, min_category_accuracy: str, rerun_report: str) -> str:

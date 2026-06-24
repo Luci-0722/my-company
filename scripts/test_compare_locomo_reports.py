@@ -30,6 +30,17 @@ class CompareLoCoMoReportsTest(unittest.TestCase):
 
             self.assertIn("候选回忆：Andrew 只想起了 pastries，但没有说出 croissants、muffins、tarts。", backlog)
 
+    def test_failure_backlog_groups_failure_patterns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "locomo-round-30.md"
+            report.write_text(report_markdown(), encoding="utf-8")
+
+            backlog = render_failure_backlog(parse_report(report))
+
+            self.assertIn("## 失败模式", backlog)
+            self.assertIn("- 答案遗漏：1", backlog)
+            self.assertIn("错误模式：答案遗漏", backlog)
+
 
 def report_markdown() -> str:
     return "\n".join([
@@ -49,7 +60,7 @@ def report_markdown() -> str:
         "- 标准答案：croissants, muffins, and tarts",
         "- 证据：D3:17",
         "- judge：0",
-        "- 理由：候选回答没有说出具体糕点。",
+        "- 理由：候选回答遗漏了具体糕点。",
         "",
         "```markdown",
         "## 回忆结果",
