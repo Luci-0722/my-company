@@ -208,6 +208,7 @@ def render_item(item: ReportItem) -> str:
         parts.append(f"  - 候选回忆：{item.recall_summary}")
     if not item.passed:
         parts.append(f"  - 错误模式：{failure_pattern(item)}")
+        parts.append(f"  - 建议动作：{failure_item_action(item)}")
     if item.error:
         parts.append(f"  - 错误：{item.error}")
     elif item.reason:
@@ -228,6 +229,24 @@ def failure_pattern(item: ReportItem) -> str:
     if item.error.strip():
         return "运行错误"
     return "其他"
+
+
+def failure_item_action(item: ReportItem) -> str:
+    pattern = failure_pattern(item)
+    text = " ".join([item.question, item.reason, item.recall_summary, item.evidence_text]).lower()
+    if pattern == "答案遗漏":
+        if contains_any(text, ["kind", "types", "ways", "清单", "具体", "croissants", "muffins", "tarts", "fixing cars"]):
+            return "读取命中 raw 的 adjacent_message_ids，并补全证据原文中的具体项。"
+        return "扩大 raw 搜索词并逐条核对标准答案中的缺失项。"
+    if pattern == "答案不收敛":
+        return "按证据原文选择唯一答案，去掉未被问到的备选解释。"
+    if pattern == "证据矛盾":
+        return "以证据原文为准重读 raw，禁止用概括记忆否定已出现的具体事实。"
+    if pattern == "干扰事件":
+        return "收紧实体、时间范围和动作词，只保留同时匹配问题维度的证据。"
+    if pattern == "运行错误":
+        return "先修复模型调用、超时或工具错误，再重新计入准确率。"
+    return "补充失败样本的证据原文和候选回忆后再细分处理。"
 
 
 def failure_pattern_action(pattern: str) -> str:
