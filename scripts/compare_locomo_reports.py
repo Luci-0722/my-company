@@ -28,6 +28,7 @@ class ReportItem:
     judge: int
     reason: str
     error: str
+    recall_summary: str = ""
 
     @property
     def key(self) -> tuple[str, str]:
@@ -58,10 +59,12 @@ def parse_report(path: Path) -> Report:
     current_index = 0
     current_question = ""
     fields: dict[str, str] = {}
+    markdown_lines: list[str] = []
+    in_markdown_block = False
 
     def flush() -> None:
-        nonlocal fields, current_index, current_question
-        if not current_question and not fields:
+        nonlocal fields, current_index, current_question, markdown_lines
+        if not current_question and not fields and not markdown_lines:
             return
         sample = fields.get("样本", "").strip()
         if sample:
@@ -80,13 +83,25 @@ def parse_report(path: Path) -> Report:
                 judge=judge,
                 reason=fields.get("理由", "").strip(),
                 error=fields.get("错误", "").strip(),
+                recall_summary=extract_markdown_section(markdown_lines, "回忆结果"),
             )
             items[item.key] = item
         current_index = 0
         current_question = ""
         fields = {}
+        markdown_lines = []
 
     for line in lines:
+        if in_markdown_block:
+            if line.strip() == "```":
+                in_markdown_block = False
+            else:
+                markdown_lines.append(line)
+            continue
+        if current_question and line.strip() == "```markdown":
+            in_markdown_block = True
+            markdown_lines = []
+            continue
         if match := ACCURACY_RE.match(line):
             passed, total, percent = int(match.group(1)), int(match.group(2)), float(match.group(3))
             continue
@@ -138,12 +153,35 @@ def item_label(item: ReportItem) -> str:
     return f"{item.sample} / {category} / {question}"
 
 
+def extract_markdown_section(lines: list[str], title: str) -> str:
+    section_lines: list[str] = []
+    in_section = False
+    heading = "## " + title
+    for line in lines:
+        stripped = line.strip()
+        if stripped == heading:
+            in_section = True
+            continue
+        if in_section and stripped.startswith("## "):
+            break
+        if in_section:
+            section_lines.append(line)
+    return compact_markdown_text(section_lines)
+
+
+def compact_markdown_text(lines: list[str]) -> str:
+    text = " ".join(line.strip() for line in lines if line.strip())
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def render_item(item: ReportItem) -> str:
     parts = [f"- {item_label(item)}"]
     if item.index:
         parts.append(f"  - 切片题号：{item.index:02d}")
     if item.answer:
         parts.append(f"  - 标准答案：{item.answer}")
+    if item.recall_summary:
+        parts.append(f"  - 候选回忆：{item.recall_summary}")
     if item.error:
         parts.append(f"  - 错误：{item.error}")
     elif item.reason:
