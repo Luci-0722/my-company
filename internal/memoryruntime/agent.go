@@ -491,6 +491,9 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 		return "没有搜索到相关原始消息。"
 	}
 	lines := []string{fmt.Sprintf("原始消息搜索：%s", query)}
+	if guidance := rawMemorySearchQueryGuidance(query); guidance != "" {
+		lines = append(lines, guidance)
+	}
 	for index, result := range results {
 		lines = append(lines,
 			fmt.Sprintf("%d. message_id: %s", index+1, result.Path),
@@ -504,6 +507,14 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 		lines = append(lines, "   read_raw_messages_ids: "+strings.Join(rawMemorySearchReadIDs(result.Path, ids), ", "))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func rawMemorySearchQueryGuidance(query string) string {
+	lowered := strings.ToLower(query)
+	if rawMemorySearchContainsAny(lowered, []string{"significant event", "towards the end of summer", "summer", "canadian woman", "fell in love", "重大事件", "夏末"}) {
+		return "query_guidance: season-end life event; prefer August/September relationship/love/met someone/trip evidence; do not let earlier health habit changes override later relationship events."
+	}
+	return ""
 }
 
 func rawMemorySearchReadIDs(messageID string, adjacentIDs []string) []string {

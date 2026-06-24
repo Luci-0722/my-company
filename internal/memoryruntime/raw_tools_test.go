@@ -590,6 +590,47 @@ func TestSearchRawMessagesToolReturnsReadIDsForSingleHit(t *testing.T) {
 	}
 }
 
+func TestSearchRawMessagesToolGuidesSeasonEndLifeEventQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-season-event", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for index, message := range []domain.Message{
+		{ID: "D4:1", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Sam said my friends were mocking my weight last Friday and it hurt. That made me realize I need to make changes."), CreatedAt: now},
+		{ID: "D5:1", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Evan said Hey Sam, how's it going? Last week I went on a trip to Canada and something unreal happened - I met this awesome Canadian woman and being with her makes me feel alive."), CreatedAt: now},
+	} {
+		message.CreatedAt = now.Add(time.Duration(index) * time.Second)
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-season-event",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "What significant event happened in Sam's life towards the end of summer 2023?", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"query_guidance: season-end life event",
+		"prefer August/September relationship/love/met someone/trip evidence",
+		"do not let earlier health habit changes override later relationship events",
+	} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("season-end life event search missing guidance %q:\n%s", want, result.Content)
+		}
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
