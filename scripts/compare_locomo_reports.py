@@ -28,6 +28,7 @@ class ReportItem:
     judge: int
     reason: str
     error: str
+    evidence_text: str = ""
     recall_summary: str = ""
 
     @property
@@ -61,9 +62,19 @@ def parse_report(path: Path) -> Report:
     fields: dict[str, str] = {}
     markdown_lines: list[str] = []
     in_markdown_block = False
+    multiline_field = ""
+    multiline_lines: list[str] = []
+
+    def flush_multiline_field() -> None:
+        nonlocal multiline_field, multiline_lines
+        if multiline_field:
+            fields[multiline_field] = compact_markdown_text(multiline_lines)
+        multiline_field = ""
+        multiline_lines = []
 
     def flush() -> None:
         nonlocal fields, current_index, current_question, markdown_lines
+        flush_multiline_field()
         if not current_question and not fields and not markdown_lines:
             return
         sample = fields.get("样本", "").strip()
@@ -80,6 +91,7 @@ def parse_report(path: Path) -> Report:
                 category=fields.get("类型", "").strip(),
                 answer=fields.get("标准答案", "").strip(),
                 evidence=fields.get("证据", "").strip(),
+                evidence_text=fields.get("证据原文", "").strip(),
                 judge=judge,
                 reason=fields.get("理由", "").strip(),
                 error=fields.get("错误", "").strip(),
@@ -99,9 +111,15 @@ def parse_report(path: Path) -> Report:
                 markdown_lines.append(line)
             continue
         if current_question and line.strip() == "```markdown":
+            flush_multiline_field()
             in_markdown_block = True
             markdown_lines = []
             continue
+        if multiline_field and line.startswith("  "):
+            multiline_lines.append(line.strip())
+            continue
+        if multiline_field:
+            flush_multiline_field()
         if match := ACCURACY_RE.match(line):
             passed, total, percent = int(match.group(1)), int(match.group(2)), float(match.group(3))
             continue
@@ -142,7 +160,11 @@ def parse_report(path: Path) -> Report:
             value = match.group(2).strip()
             if not current_question:
                 overview[key] = value
-            fields[key] = value
+            if current_question and key == "证据原文" and value == "":
+                multiline_field = key
+                multiline_lines = []
+            else:
+                fields[key] = value
     flush()
     return Report(path=path, passed=passed, total=total, percent=percent, overview=overview, categories=categories, items=items)
 
@@ -180,6 +202,8 @@ def render_item(item: ReportItem) -> str:
         parts.append(f"  - 切片题号：{item.index:02d}")
     if item.answer:
         parts.append(f"  - 标准答案：{item.answer}")
+    if item.evidence_text:
+        parts.append(f"  - 证据原文：{item.evidence_text}")
     if item.recall_summary:
         parts.append(f"  - 候选回忆：{item.recall_summary}")
     if not item.passed:
