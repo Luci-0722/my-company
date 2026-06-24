@@ -208,6 +208,10 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
         items = summary.get("items", [])
         if isinstance(items, list) and items:
             active_items = [item for item in items if isinstance(item, ReportItem) and item.key not in resolved_items and item.category not in resolved_categories]
+            item_actions = summary.get("item_actions", {})
+            first_item_action = first_failure_item_action(active_items, item_actions if isinstance(item_actions, dict) else {})
+            if first_item_action:
+                lines.append(f"- 首要条目建议：{first_item_action}")
             active_categories = count_failure_items_by_category(active_items)
         else:
             active_items = []
@@ -255,6 +259,14 @@ def count_failure_items_by_category(items: list[ReportItem]) -> dict[str, int]:
     return counts
 
 
+def first_failure_item_action(items: list[ReportItem], actions: dict[object, object]) -> str:
+    for item in items:
+        action = str(actions.get(item.key, "")).strip()
+        if action:
+            return action
+    return ""
+
+
 def rerun_report_path_for_category(commands: dict[object, object], category: str) -> str:
     command = str(commands.get(category, ""))
     match = re.search(r"NOCODE_MEMORY_LOCOMO_REPORT=([^\\\s]+)", command)
@@ -264,7 +276,7 @@ def rerun_report_path_for_category(commands: dict[object, object], category: str
 
 
 def parse_failure_report(path: Path) -> dict[str, object]:
-    summary: dict[str, object] = {"categories": {}, "patterns": {}, "category_commands": {}, "items": []}
+    summary: dict[str, object] = {"categories": {}, "patterns": {}, "category_commands": {}, "items": [], "item_actions": {}}
     in_failure_patterns = False
     in_category_stats = False
     in_category_commands = False
@@ -272,6 +284,7 @@ def parse_failure_report(path: Path) -> dict[str, object]:
     pattern_name = ""
     command_lines: list[str] = []
     in_command_block = False
+    current_item_key: tuple[str, str] | None = None
     for line in path.read_text(encoding="utf-8").splitlines():
         if in_command_block:
             if line.strip() == "```":
@@ -297,7 +310,7 @@ def parse_failure_report(path: Path) -> dict[str, object]:
             if sample and category and question:
                 items = summary["items"]
                 assert isinstance(items, list)
-                items.append(ReportItem(
+                current_item = ReportItem(
                     index=0,
                     sample=sample,
                     question=question,
@@ -307,19 +320,29 @@ def parse_failure_report(path: Path) -> dict[str, object]:
                     judge=0,
                     reason="",
                     error="",
-                ))
+                )
+                current_item_key = current_item.key
+                items.append(current_item)
+            continue
+        if current_item_key is not None and line.startswith("  - 建议动作："):
+            item_actions = summary["item_actions"]
+            assert isinstance(item_actions, dict)
+            item_actions[current_item_key] = line.split("：", 1)[1].strip()
             continue
         if line.strip() == "## 失败模式":
+            current_item_key = None
             in_failure_patterns = True
             in_category_stats = False
             in_category_commands = False
             continue
         if line.strip() == "## 分类统计":
+            current_item_key = None
             in_failure_patterns = False
             in_category_stats = True
             in_category_commands = False
             continue
         if line.strip() == "## 分类复测命令":
+            current_item_key = None
             in_failure_patterns = False
             in_category_stats = False
             in_category_commands = True

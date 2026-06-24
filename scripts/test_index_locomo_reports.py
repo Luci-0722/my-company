@@ -93,6 +93,7 @@ class IndexLoCoMoReportsTest(unittest.TestCase):
             index = render_index([full, rerun], [failure_report])
 
             self.assertIn("- 优先复测分类：temporal（1 题）", index)
+            self.assertIn("- 首要条目建议：扩大 raw 搜索词并逐条核对标准答案中的缺失项。", index)
             self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-49", index)
             self.assertIn("What\\ significant\\ event\\ happened", index)
             self.assertNotIn("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-48,conv-49", index)
@@ -168,8 +169,10 @@ def failure_report_markdown(include_items: bool = False) -> str:
             "",
             "- conv-48 / temporal / When do Jolene and her partner plan to complete the game \"Walking Dead\"?",
             "  - 标准答案：Saturday after 27 January, 2023",
+            "  - 建议动作：按证据原文选择唯一答案，去掉未被问到的备选解释。",
             "- conv-49 / temporal / What significant event happened in Sam's life towards the end of summer 2023?",
             "  - 标准答案：He fell in love with a Canadian woman",
+            "  - 建议动作：扩大 raw 搜索词并逐条核对标准答案中的缺失项。",
         ])
     return "\n".join(lines)
 
