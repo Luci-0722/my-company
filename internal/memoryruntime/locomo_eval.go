@@ -79,6 +79,7 @@ type loCoMoEvalSummary struct {
 type loCoMoEvalResult struct {
 	SampleID         string
 	Question         loCoMoQA
+	EvidenceText     string
 	Recall           string
 	JudgeScore       int
 	JudgeReason      string
@@ -491,7 +492,7 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 	organizeDuration := time.Since(organizeStart)
 	results := make([]loCoMoEvalResult, 0, len(questions))
 	for _, question := range questions {
-		result := loCoMoEvalResult{SampleID: sample.ID, Question: question, OrganizeDuration: organizeDuration}
+		result := loCoMoEvalResult{SampleID: sample.ID, Question: question, EvidenceText: renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts), OrganizeDuration: organizeDuration}
 		recallStart := time.Now()
 		recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
 			Conversation: conversation,
@@ -833,6 +834,14 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		builder.WriteString("- 类型：" + result.Question.CategoryLabel + "\n")
 		builder.WriteString("- 标准答案：" + result.Question.Answer + "\n")
 		builder.WriteString("- 证据：" + strings.Join(result.Question.Evidence, ", ") + "\n")
+		if strings.TrimSpace(result.EvidenceText) != "" {
+			builder.WriteString("- 证据原文：\n")
+			for _, line := range strings.Split(result.EvidenceText, "\n") {
+				if strings.TrimSpace(line) != "" {
+					builder.WriteString("  " + line + "\n")
+				}
+			}
+		}
 		builder.WriteString("- judge：" + fmt.Sprint(result.JudgeScore) + "\n")
 		if strings.TrimSpace(result.JudgeReason) != "" {
 			builder.WriteString("- 理由：" + result.JudgeReason + "\n")

@@ -120,7 +120,7 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		MinAccuracy:         95,
 		MinCategoryAccuracy: 90,
 		Results: []loCoMoEvalResult{
-			{Question: loCoMoQA{CategoryLabel: "single-hop"}, JudgeScore: 1, OrganizeDuration: 2 * time.Second, RecallDurationMS: 1200, JudgeDurationMS: 300},
+			{Question: loCoMoQA{CategoryLabel: "single-hop", Evidence: []string{"D1:1"}}, EvidenceText: "- D1:1：Calvin said fixing cars calms me down.", JudgeScore: 1, OrganizeDuration: 2 * time.Second, RecallDurationMS: 1200, JudgeDurationMS: 300},
 			{Question: loCoMoQA{CategoryLabel: "temporal"}, JudgeScore: 0, JudgeReason: "missing date", OrganizeDuration: 4 * time.Second, RecallDurationMS: 1800, JudgeDurationMS: 500, Error: "recall timeout"},
 		},
 	})
@@ -146,6 +146,9 @@ func TestRenderLoCoMoEvalReportIncludesCategoryBreakdown(t *testing.T) {
 		"- 平均总耗时：4.9s",
 		"- single-hop：1/1 100.00%",
 		"- temporal：0/1 0.00%",
+		"- 证据：D1:1",
+		"证据原文：",
+		"Calvin said fixing cars calms me down.",
 		"missing date",
 	} {
 		if !strings.Contains(report, want) {
