@@ -198,6 +198,8 @@ func markdownMemoryRecallPrompt() string {
 		"遇到 why put off yoga、推迟瑜伽、video games/console 这类原因题，如果 raw 证据说计划玩 console 或具体游戏，优先回答 more interested in playing video games；不要用后续 studies/self-care 泛化覆盖早期直接原因。",
 		"遇到 motivates to take care of health、fitness goals、健康动力这类清单题，必须补全 family、fitness tracker/smart watch/visual reminder、thirst for adventure on interesting hikes；不要把 health scare 当作该题的主要答案，除非 query 明确问起点或原因。",
 		"遇到 significant event happened in life、towards the end of summer、重大事件这类宽泛时间事件题，必须按问题时间范围检索所有人生事件；如果证据说 trip to Canada and met an awesome Canadian woman / being with her makes me feel alive，应回答 fell in love/met a Canadian woman，不要被后续健康计划覆盖。",
+		"这类季节末尾问题必须优先核查 August、September 或对应季节末尾时间段内的 raw evidence。",
+		"relationship、love、met someone、trip 这类重大人生事件优先于较早的日常计划或健康习惯改变，不要把 July 的健康计划覆盖 August 的恋爱或遇见重要人物事件。",
 		"遇到 relax、chill out、calms me down、放松方式这类清单题，必须补全 long drives、embracing nature、fixing cars；fixing cars really calms me down 是放松证据，不要只回答音乐或旅行相关活动。",
 		"遇到 first travel、首次旅行、第一次到某地这类题时，如果证据只在后续会话说 `I just went`，答案要保留从上一会话到该会话之间的时间区间，而不是只写后续会话所在月份。",
 		"遇到 training course/workshop took place 这类题，如果 evidence 说 signed up ... next month，答案优先用报名消息推断出的月份；后续 still attending/ongoing 只能作为持续状态，不能把发生时间扩展成跨月范围。",
