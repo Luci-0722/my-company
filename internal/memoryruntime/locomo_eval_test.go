@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/llm/openai"
+	"nocode_go/internal/memory"
 )
 
 func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
@@ -285,6 +286,12 @@ func TestRenderLoCoMoPreflightFailureReportKeepsRunMetadata(t *testing.T) {
 		if !strings.Contains(report, want) {
 			t.Fatalf("preflight failure report missing %q:\n%s", want, report)
 		}
+	}
+}
+
+func TestLoCoMoMemoryAgentLimitUsesDedicatedLongContextBudget(t *testing.T) {
+	if loCoMoMemoryAgentMaxIterations <= memory.DefaultAgentMaxIterations {
+		t.Fatalf("LoCoMo memory agent max iterations = %d, want > default %d", loCoMoMemoryAgentMaxIterations, memory.DefaultAgentMaxIterations)
 	}
 }
 

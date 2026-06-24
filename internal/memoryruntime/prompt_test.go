@@ -50,6 +50,20 @@ func TestMarkdownMemoryAgentPromptHasShortInputQuickPath(t *testing.T) {
 	}
 }
 
+func TestMarkdownMemoryAgentPromptRequiresBatchOrganizationForLongInput(t *testing.T) {
+	prompt := markdownMemoryAgentPrompt()
+	for _, want := range []string{
+		"长上下文 batch path",
+		"不要按每条 raw message 或每个 session 单独新建页面",
+		"先归并主题，再批量 write/edit 少数高价值页面",
+		"优先在同一次工具调用中完成同一页面的完整内容",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("Memory Agent prompt 缺少长上下文批量整理约束 %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMarkdownMemoryAgentPromptSeparatesExplicitlyUnrelatedCategories(t *testing.T) {
 	prompt := markdownMemoryAgentPrompt()
 	for _, want := range []string{

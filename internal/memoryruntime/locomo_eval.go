@@ -26,7 +26,10 @@ import (
 	"nocode_go/internal/store"
 )
 
-const loCoMoDatasetURL = "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json"
+const (
+	loCoMoDatasetURL                = "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json"
+	loCoMoMemoryAgentMaxIterations = 24
+)
 
 type loCoMoDataset struct {
 	Samples []loCoMoSample
@@ -470,13 +473,13 @@ func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model str
 		LLM:          client,
 		Store:        rawStore,
 		DefaultModel: model,
-		Limits:       runtime.Limits{MaxIterations: 16, MaxToolCalls: 48, Timeout: 4 * time.Minute},
+		Limits:       runtime.Limits{MaxIterations: loCoMoMemoryAgentMaxIterations, MaxToolCalls: 48, Timeout: 4 * time.Minute},
 	}
 	memoryAgent := RuntimeBackedMemoryAgent{
 		Runtime:        parent,
 		MemoryRootPath: memoryHome,
 		Model:          model,
-		MaxIterations:  16,
+		MaxIterations:  loCoMoMemoryAgentMaxIterations,
 		MaxToolCalls:   48,
 	}
 	parent.Memory = memoryAgent
