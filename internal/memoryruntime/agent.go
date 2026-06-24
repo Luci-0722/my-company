@@ -499,9 +499,24 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 		)
 		if ids := adjacentIDs[result.Path]; len(ids) > 0 {
 			lines = append(lines, "   adjacent_message_ids: "+strings.Join(ids, ", "))
+			lines = append(lines, "   read_raw_messages_ids: "+strings.Join(rawMemorySearchReadIDs(result.Path, ids), ", "))
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func rawMemorySearchReadIDs(messageID string, adjacentIDs []string) []string {
+	seen := make(map[string]bool, len(adjacentIDs)+1)
+	out := make([]string, 0, len(adjacentIDs)+1)
+	for _, id := range append([]string{messageID}, adjacentIDs...) {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
 }
 
 func memorySearchLimit(arguments map[string]any) int {

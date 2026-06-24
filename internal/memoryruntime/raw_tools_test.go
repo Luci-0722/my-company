@@ -546,6 +546,9 @@ func TestSearchRawMessagesToolReturnsAdjacentMessageIDs(t *testing.T) {
 	if !strings.Contains(result.Content, "adjacent_message_ids: msg-before, msg-specific") {
 		t.Fatalf("search should expose adjacent same-agent raw ids: %s", result.Content)
 	}
+	if !strings.Contains(result.Content, "read_raw_messages_ids: msg-caption, msg-before, msg-specific") {
+		t.Fatalf("search should expose copyable read_raw_messages ids: %s", result.Content)
+	}
 	if strings.Contains(result.Content, "msg-other-agent") {
 		t.Fatalf("search should not expose adjacent ids from another employee: %s", result.Content)
 	}
