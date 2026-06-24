@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -356,7 +357,8 @@ func (t rawMemorySearchTool) Execute(ctx context.Context, exec tools.Execution) 
 	if len(results) > limit {
 		results = results[:limit]
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(searchQuery, results)}, nil
+	adjacentIDs := rawMemoryAdjacentMessageIDs(messages, t.agentID)
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderRawMemorySearchResults(searchQuery, results, adjacentIDs)}, nil
 }
 
 func expandRawMemorySearchQuery(query string) (string, bool) {
@@ -454,7 +456,37 @@ func renderRawMemorySearchDocument(message domain.Message) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderRawMemorySearchResults(query string, results []memory.SearchResult) string {
+func rawMemoryAdjacentMessageIDs(messages []domain.Message, agentID string) map[string][]string {
+	scoped := make([]domain.Message, 0, len(messages))
+	for _, message := range messages {
+		if agentID != "" && message.AgentID != agentID {
+			continue
+		}
+		scoped = append(scoped, message)
+	}
+	sort.SliceStable(scoped, func(i, j int) bool {
+		if scoped[i].CreatedAt.Equal(scoped[j].CreatedAt) {
+			return scoped[i].ID < scoped[j].ID
+		}
+		return scoped[i].CreatedAt.Before(scoped[j].CreatedAt)
+	})
+	out := make(map[string][]string, len(scoped))
+	for index, message := range scoped {
+		neighbors := make([]string, 0, 2)
+		if index > 0 {
+			neighbors = append(neighbors, string(scoped[index-1].ID))
+		}
+		if index+1 < len(scoped) {
+			neighbors = append(neighbors, string(scoped[index+1].ID))
+		}
+		if len(neighbors) > 0 {
+			out[string(message.ID)] = neighbors
+		}
+	}
+	return out
+}
+
+func renderRawMemorySearchResults(query string, results []memory.SearchResult, adjacentIDs map[string][]string) string {
 	if len(results) == 0 {
 		return "没有搜索到相关原始消息。"
 	}
@@ -465,6 +497,9 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult) s
 			fmt.Sprintf("   score: %.2f", result.Score),
 			"   snippet: "+result.Snippet,
 		)
+		if ids := adjacentIDs[result.Path]; len(ids) > 0 {
+			lines = append(lines, "   adjacent_message_ids: "+strings.Join(ids, ", "))
+		}
 	}
 	return strings.Join(lines, "\n")
 }

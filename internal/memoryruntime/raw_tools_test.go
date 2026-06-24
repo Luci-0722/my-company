@@ -508,6 +508,49 @@ func TestSearchRawMessagesToolRanksLoCoMoFailureEvidenceBeforeDistractors(t *tes
 	}
 }
 
+func TestSearchRawMessagesToolReturnsAdjacentMessageIDs(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-adjacent", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for index, message := range []domain.Message{
+		{ID: "msg-before", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Andrew planned to meet his girlfriend."), CreatedAt: now},
+		{ID: "msg-caption", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Andrew shared a cafe photo with some pastries on the table."), CreatedAt: now},
+		{ID: "msg-specific", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("They had delicious croissants, muffins, and tarts at the cafe."), CreatedAt: now},
+		{ID: "msg-other-agent", ConversationID: conversation.ID, AgentID: "agent-2", Role: domain.RoleUser, Content: textContent("其他员工的相邻消息不应该暴露。"), CreatedAt: now},
+	} {
+		message.CreatedAt = now.Add(time.Duration(index) * time.Second)
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-adjacent",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "cafe photo pastries on table", "limit": 3},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "message_id: msg-caption") {
+		t.Fatalf("search should find caption message: %s", result.Content)
+	}
+	if !strings.Contains(result.Content, "adjacent_message_ids: msg-before, msg-specific") {
+		t.Fatalf("search should expose adjacent same-agent raw ids: %s", result.Content)
+	}
+	if strings.Contains(result.Content, "msg-other-agent") {
+		t.Fatalf("search should not expose adjacent ids from another employee: %s", result.Content)
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
