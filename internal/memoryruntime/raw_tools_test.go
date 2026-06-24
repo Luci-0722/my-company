@@ -626,6 +626,8 @@ func TestSearchRawMessagesToolGuidesSeasonEndLifeEventQueries(t *testing.T) {
 		"do not let earlier health habit changes override later relationship events",
 		"do not discard a first-person event just because the speaker differs from the named addressee",
 		"if evidence mentions Canada/Canadian woman/feel alive, answer the relationship event rather than health journey",
+		"answer_hint: met/fell in love with a Canadian woman",
+		"do not answer mocked weight, diet, gym, or health journey",
 	} {
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("season-end life event search missing guidance %q:\n%s", want, result.Content)

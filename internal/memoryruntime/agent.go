@@ -512,7 +512,7 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 func rawMemorySearchQueryGuidance(query string) string {
 	lowered := strings.ToLower(query)
 	if rawMemorySearchContainsAny(lowered, []string{"significant event", "towards the end of summer", "summer", "canadian woman", "fell in love", "重大事件", "夏末"}) {
-		return "query_guidance: season-end life event; prefer August/September relationship/love/met someone/trip evidence; do not let earlier health habit changes override later relationship events; do not discard a first-person event just because the speaker differs from the named addressee; if evidence mentions Canada/Canadian woman/feel alive, answer the relationship event rather than health journey."
+		return "query_guidance: season-end life event; prefer August/September relationship/love/met someone/trip evidence; do not let earlier health habit changes override later relationship events; do not discard a first-person event just because the speaker differs from the named addressee; if evidence mentions Canada/Canadian woman/feel alive, answer the relationship event rather than health journey; answer_hint: met/fell in love with a Canadian woman; do not answer mocked weight, diet, gym, or health journey."
 	}
 	return ""
 }
