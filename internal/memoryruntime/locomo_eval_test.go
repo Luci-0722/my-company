@@ -222,6 +222,20 @@ func TestLoCoMoEvalCategoryAccuracyFailureEnforcesMinimumPercent(t *testing.T) {
 	}
 }
 
+func TestLoCoMoRecallContainsStandardAnswerAcceptsEquivalentDates(t *testing.T) {
+	recall := "Melanie 在 2023 年 7 月 5 日（2023 年 7 月 6 日会话的昨天）去了博物馆。"
+	if !loCoMoRecallContainsStandardAnswer("5 July 2023", recall) {
+		t.Fatalf("expected equivalent Chinese date to match standard answer")
+	}
+}
+
+func TestLoCoMoRecallContainsStandardAnswerRejectsMonthOnlyForSpecificDate(t *testing.T) {
+	recall := "Calvin 在东京的演出是 2023 年 5 月。"
+	if loCoMoRecallContainsStandardAnswer("last week of May 2023", recall) {
+		t.Fatalf("month-only recall should not match a more specific week answer")
+	}
+}
+
 func TestPreflightLoCoMoModelClientUsesTinyPrompt(t *testing.T) {
 	client := &scriptedClient{streams: [][]llm.Chunk{{{Type: llm.ChunkText, Text: "ok"}}}}
 	if err := preflightLoCoMoModelClient(context.Background(), client, "deepseek-v4-flash"); err != nil {

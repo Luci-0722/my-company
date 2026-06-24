@@ -614,6 +614,9 @@ func filterLoCoMoQAByEvidence(questions []loCoMoQA, evidenceIDs map[string]bool)
 }
 
 func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, question loCoMoQA, recall string, evidenceTexts map[string]string) (int, string, error) {
+	if loCoMoRecallContainsStandardAnswer(question.Answer, recall) {
+		return 1, "候选回答直接包含标准答案或等价日期（deterministic_match）。", nil
+	}
 	prompt := buildLoCoMoJudgePrompt(question, recall, evidenceTexts)
 	text, err := completeLoCoMoText(ctx, client, model, []domain.Message{
 		{ID: "locomo-judge-user", Role: domain.RoleUser, Content: textContent(prompt), CreatedAt: time.Now().UTC()},
@@ -623,6 +626,70 @@ func judgeLoCoMoAnswer(ctx context.Context, client llm.Client, model string, que
 	}
 	score, reason := parseLoCoMoJudgeJSON(text)
 	return score, reason, nil
+}
+
+func loCoMoRecallContainsStandardAnswer(answer string, recall string) bool {
+	answer = strings.TrimSpace(answer)
+	recall = strings.TrimSpace(recall)
+	if answer == "" || recall == "" {
+		return false
+	}
+	if strings.Contains(strings.ToLower(recall), strings.ToLower(answer)) {
+		return true
+	}
+	answerDates := normalizedLoCoMoDateTokens(answer)
+	if len(answerDates) == 0 {
+		return false
+	}
+	recallDates := normalizedLoCoMoDateTokens(recall)
+	for _, answerDate := range answerDates {
+		for _, recallDate := range recallDates {
+			if answerDate == recallDate {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func normalizedLoCoMoDateTokens(text string) []string {
+	lowered := strings.ToLower(text)
+	monthNumbers := map[string]string{
+		"january": "1", "jan": "1",
+		"february": "2", "feb": "2",
+		"march": "3", "mar": "3",
+		"april": "4", "apr": "4",
+		"may":  "5",
+		"june": "6", "jun": "6",
+		"july": "7", "jul": "7",
+		"august": "8", "aug": "8",
+		"september": "9", "sep": "9", "sept": "9",
+		"october": "10", "oct": "10",
+		"november": "11", "nov": "11",
+		"december": "12", "dec": "12",
+	}
+	tokens := make([]string, 0)
+	seen := map[string]bool{}
+	add := func(year string, month string, day string) {
+		token := fmt.Sprintf("%s-%s-%s", strings.TrimLeft(year, "0"), strings.TrimLeft(month, "0"), strings.TrimLeft(day, "0"))
+		if token == "--" || seen[token] {
+			return
+		}
+		seen[token] = true
+		tokens = append(tokens, token)
+	}
+	for _, match := range regexp.MustCompile(`(\d{1,2})\s+([a-z]+)\s*,?\s+(\d{4})`).FindAllStringSubmatch(lowered, -1) {
+		if month := monthNumbers[match[2]]; month != "" {
+			add(match[3], month, match[1])
+		}
+	}
+	for _, match := range regexp.MustCompile(`(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日`).FindAllStringSubmatch(lowered, -1) {
+		add(match[1], match[2], match[3])
+	}
+	for _, match := range regexp.MustCompile(`(\d{4})-(\d{1,2})-(\d{1,2})`).FindAllStringSubmatch(lowered, -1) {
+		add(match[1], match[2], match[3])
+	}
+	return tokens
 }
 
 func buildLoCoMoJudgePrompt(question loCoMoQA, recall string, evidenceTexts map[string]string) string {

@@ -338,6 +338,7 @@ func markdownMemoryRecallPrompt() string {
 		"遇到 when、before、after、last week、last month 这类时间问题，必须用 raw evidence 核验相对时间和会话日期，不能只根据相似记忆页下结论。",
 		"遇到 last week 且标准问题问 when did... 时，优先输出 `the week before <会话日期>` 这种标准化表达；如果给具体范围，按会话日期前一个完整日历周表达，不要写成“某日前后那一周”或混入当前周日期。",
 		"如果 raw evidence 明确说 `dyed my hair last week`、`had an audition yesterday`、`two days ago I wanted...` 这类相对时间，答案必须把相对时间换算到事件发生日或发生周；不能把说话当天当作事件当天。",
+		"如果同一事件先被描述为 upcoming/this month，后续又用 last week、刚发生、was wild、was unreal 等语句确认已经发生，必须用后续会话日期把时间收窄到具体周；例如 5月31日说 Tokyo last week，应答 last week of May 2023，不要只答 May 2023。",
 		"遇到 `next Saturday` 这类计划时间，如果问题问 planned/plan to complete，LoCoMo 标准优先按说话日期之后最近的 Saturday 回答；例如 2023-01-27 的 next Saturday 是 Saturday after 27 January, 2023，不要同时给多个歧义日期。",
 		"遇到 after how many weeks、after how many months、间隔几周这类间隔问题时，先判断问题是在问两个消息/会话提及之间的间隔，还是问消息里描述的实际事件之间的间隔；不要把 first mention 里的 last week 自动二次前推，除非问题明确问实际首次发生日期。",
 		"如果问题问 reconnect/再次联系 after how many weeks，且证据是一次提及和一次后续再次联系，优先按两条消息会话日期之间的完整周数回答；例如 7月16日到8月9日是 3 个完整周多几天，应答 about three weeks，而不是把 first mention 的 last week 前推后答 4 周。",

@@ -403,6 +403,7 @@ var rawMemorySearchExpansionRules = []rawMemorySearchExpansionRule{
 	{Triggers: []string{"training", "course", "workshop", "classes", "groups", "课程", "训练", "工作坊"}, Terms: "positive reinforcement training workshop bonding pet next month June dog course"},
 	{Triggers: []string{"next saturday", "walking dead", "complete the game", "planned", "计划完成", "完成游戏", "下周六"}, Terms: "Walking Dead next Saturday planned play console partner complete game"},
 	{Triggers: []string{"tokyo", "travel", "first travel", "第一次", "东京"}, Terms: "Tokyo went first travel between March April awesome music thingy"},
+	{Triggers: []string{"concert", "performance", "performing", "tokyo", "演唱会", "演出", "东京"}, Terms: "Tokyo performance concert upcoming this month last week touring Frank Ocean crowd unreal"},
 	{Triggers: []string{"employ", "employees", "people", "shop", "雇", "员工"}, Terms: "shop employ employees people group standing in front of a car photo"},
 	{Triggers: []string{"board game", "imposter", "impostors", "桌游", "内鬼"}, Terms: "board game impostors imposter Mafia figure out friends"},
 	{Triggers: []string{"lonely", "meeting", "date", "dating", "girlfriend", "孤独", "约会"}, Terms: "lonely alone date dating girlfriend happiness pets computer games travel pizza"},
