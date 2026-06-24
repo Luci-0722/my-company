@@ -353,6 +353,31 @@ func TestBuildLoCoMoJudgePromptUsesEvidenceWhenGoldConflicts(t *testing.T) {
 	}
 }
 
+func TestBuildLoCoMoJudgePromptAcceptsEvidenceEventWhenGoldSubjectConflicts(t *testing.T) {
+	prompt := buildLoCoMoJudgePrompt(
+		loCoMoQA{
+			Question:      "What significant event happened in Sam's life towards the end of summer 2023?",
+			Answer:        "He fell in love with a Canadian woman",
+			Evidence:      []string{"D5:1"},
+			CategoryLabel: "temporal",
+		},
+		"Evan went to Canada and met an awesome Canadian woman who made him feel alive.",
+		map[string]string{
+			"D5:1": "[7:52 pm on 7 August, 2023 session_5] Evan：Hey Sam, how's it going? Last week I went on a trip to Canada and something unreal happened - I met this awesome Canadian woman and it was like something out of a movie. She's incredible and being with her makes me feel alive.",
+		},
+	)
+	for _, want := range []string{
+		"如果标准答案、问题主体和证据 speaker 存在冲突",
+		"候选回答抓住证据原文的核心事件时仍判 score=1",
+		"不能因为候选回答纠正了 speaker 或主体归因就判 0",
+		"gold_conflict",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("judge prompt missing subject-conflict rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestBuildLoCoMoJudgePromptFocusesQuestionDimension(t *testing.T) {
 	prompt := buildLoCoMoJudgePrompt(
 		loCoMoQA{
