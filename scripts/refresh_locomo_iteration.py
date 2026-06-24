@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import argparse
 import glob
+import re
 import sys
 from pathlib import Path
 
-from compare_locomo_reports import parse_report, render_failure_backlog
+from compare_locomo_reports import parse_report, render_failure_backlog, render_full_eval_command
 from extract_locomo_next_rerun import extract_next_rerun_command
 from index_locomo_reports import filter_reports_by_completed_min_total, is_locomo_eval_report_path, render_index, report_sort_key, report_status
 
@@ -38,9 +39,13 @@ def refresh_locomo_iteration(
 
     index_path.parent.mkdir(parents=True, exist_ok=True)
     index_markdown = render_index(reports, [failure_report])
+    command = extract_next_rerun_command(index_markdown)
+    if not command:
+        command = render_next_full_eval_command(latest)
+        index_markdown = append_next_full_eval_command(index_markdown, command)
     index_path.write_text(index_markdown, encoding="utf-8")
 
-    return extract_next_rerun_command(index_markdown)
+    return command
 
 
 def latest_completed_report(reports) -> object | None:
@@ -48,6 +53,22 @@ def latest_completed_report(reports) -> object | None:
     if not completed:
         return None
     return completed[-1]
+
+
+def render_next_full_eval_command(report) -> str:
+    return render_full_eval_command(report, str(next_round_report_path(report.path)))
+
+
+def next_round_report_path(path: Path) -> Path:
+    match = re.match(r"^(.*locomo-round-)(\d+)(\.md)$", str(path))
+    if not match:
+        return path.with_name("locomo-round-next.md")
+    prefix, number, suffix = match.groups()
+    return Path(f"{prefix}{int(number) + 1:0{len(number)}d}{suffix}")
+
+
+def append_next_full_eval_command(index_markdown: str, command: str) -> str:
+    return index_markdown.rstrip() + "\n\n### 下一步推荐主评测命令\n\n```bash\n" + command + "\n```\n"
 
 
 def resolve_report_globs(patterns: list[str]) -> list[Path]:

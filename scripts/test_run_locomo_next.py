@@ -45,6 +45,21 @@ class RunLoCoMoNextTest(unittest.TestCase):
             self.assertEqual(exit_code, 0)
             self.assertEqual(calls, ["echo run", "refresh"])
 
+    def test_execute_runs_full_eval_command_when_no_rerun_command_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            index = write_index(Path(tmp), "echo full-run", heading="### 下一步推荐主评测命令")
+            calls: list[str] = []
+
+            exit_code = run_locomo_next(
+                index_path=index,
+                execute=True,
+                runner=lambda command: calls.append(command) or 0,
+                refresher=lambda: calls.append("refresh"),
+            )
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(calls, ["echo full-run", "refresh"])
+
     def test_execute_fails_before_running_when_required_env_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             index = write_index(Path(tmp), "NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY echo run")
@@ -145,13 +160,13 @@ class RunLoCoMoNextTest(unittest.TestCase):
             self.assertEqual(calls, [f"NOCODE_MEMORY_LOCOMO_REPORT={report} go test ./internal/memoryruntime", "refresh"])
 
 
-def write_index(root: Path, command: str) -> Path:
+def write_index(root: Path, command: str, heading: str = "### 下一步推荐复测命令") -> Path:
     index = root / "locomo-index.md"
     index.write_text(
         "\n".join([
             "# LoCoMo 评测索引",
             "",
-            "### 下一步推荐复测命令",
+            heading,
             "",
             "```bash",
             command,

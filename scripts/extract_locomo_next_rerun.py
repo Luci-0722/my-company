@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 LoCoMo 评测索引中提取下一步推荐复测命令。"""
+"""从 LoCoMo 评测索引中提取下一步推荐评测命令。"""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 
 
-HEADING = "### 下一步推荐复测命令"
+HEADINGS = ("### 下一步推荐复测命令", "### 下一步推荐主评测命令")
 
 
 def extract_next_rerun_command(markdown: str) -> str:
     lines = markdown.splitlines()
     for index, line in enumerate(lines):
-        if line.strip() != HEADING:
+        if line.strip() not in HEADINGS:
             continue
         fence_start = find_bash_fence(lines, index + 1)
         if fence_start < 0:
@@ -40,7 +40,7 @@ def collect_fenced_block(lines: list[str], start: int) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="从 LoCoMo 评测索引中提取下一步推荐复测命令。")
+    parser = argparse.ArgumentParser(description="从 LoCoMo 评测索引中提取下一步推荐评测命令。")
     parser.add_argument(
         "index",
         nargs="?",
@@ -52,7 +52,7 @@ def main() -> int:
 
     command = extract_next_rerun_command(args.index.read_text(encoding="utf-8"))
     if not command:
-        print(f"未找到 {HEADING} 代码块：{args.index}", file=sys.stderr)
+        print(f"未找到下一步推荐评测命令代码块：{args.index}", file=sys.stderr)
         return 1
     print(command)
     return 0

@@ -145,6 +145,31 @@ class RefreshLoCoMoIterationTest(unittest.TestCase):
             self.assertNotIn("conv-48,conv-49", command)
             self.assertNotIn("Second\\ temporal\\ failure", command)
 
+    def test_refresh_recommends_next_full_round_when_failures_are_resolved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            round30 = root / "locomo-round-30.md"
+            temporal_rerun = root / "locomo-rerun-failures-temporal.md"
+            failure_report = root / "locomo-round-30-failures.md"
+            index = root / "locomo-index.md"
+            round30.write_text(report_markdown(99, 100, [("conv-time", "temporal", "Temporal failure?", "time")]), encoding="utf-8")
+            temporal_rerun.write_text(report_markdown(1, 1, []), encoding="utf-8")
+
+            command = refresh_locomo_iteration(
+                report_paths=[round30, temporal_rerun],
+                completed_min_total=100,
+                failure_report=failure_report,
+                rerun_report=root / "locomo-rerun-failures.md",
+                index_path=index,
+            )
+
+            index_content = index.read_text(encoding="utf-8")
+            self.assertIn("NOCODE_MEMORY_LOCOMO_REPORT=" + str(root / "locomo-round-31.md"), command)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT=10", command)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_QA_LIMIT=10", command)
+            self.assertIn("### 下一步推荐主评测命令", index_content)
+            self.assertIn(command, index_content)
+
 
 def report_markdown(passed: int, total: int, failures: list[tuple[str, str, str, str]]) -> str:
     lines = [

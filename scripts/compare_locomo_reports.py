@@ -394,6 +394,31 @@ def render_failure_rerun_command(sample_ids: list[str], question_regex: str, mes
     return " \\\n".join(parts)
 
 
+def render_full_eval_command(report: Report, output_report: str) -> str:
+    env = [
+        ("NOCODE_MEMORY_LOCOMO_EVAL", "1"),
+        ("NOCODE_MEMORY_LOCOMO_BASE_URL", "https://api.deepseek.com/v1"),
+        ("NOCODE_MEMORY_LOCOMO_API_KEY", "$DEEPSEEK_API_KEY"),
+        ("NOCODE_MEMORY_LOCOMO_MODEL", report.overview.get("模型", "deepseek-v4-flash") or "deepseek-v4-flash"),
+        ("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", report.overview.get("sample_offset", "0") or "0"),
+        ("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", report.overview.get("sample_limit", "10") or "10"),
+        ("NOCODE_MEMORY_LOCOMO_QA_OFFSET", report.overview.get("qa_offset", "10") or "10"),
+        ("NOCODE_MEMORY_LOCOMO_QA_LIMIT", report.overview.get("qa_limit", "10") or "10"),
+        ("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", report.overview.get("message_limit", "120") or "120"),
+        ("NOCODE_MEMORY_LOCOMO_REPORT", output_report),
+        ("NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT", report.overview.get("min_accuracy_percent", "100") or "100"),
+        ("NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT", report.overview.get("min_category_accuracy_percent", "100") or "100"),
+    ]
+    parts = []
+    for key, value in env:
+        if key == "NOCODE_MEMORY_LOCOMO_API_KEY":
+            parts.append(f"{key}={value}")
+        else:
+            parts.append(f"{key}={shlex.quote(value)}")
+    parts.append("go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m")
+    return " \\\n".join(parts)
+
+
 def unique_non_empty(values: Iterable[object]) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
