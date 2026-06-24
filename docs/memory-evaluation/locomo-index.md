@@ -8,6 +8,7 @@
 | docs/memory-evaluation/locomo-round-30.md | 完成 | 96/100 96.00% | +6.00pp | - | - | - | - | - | 16/16 100.00% (+25.00pp) | 15/16 93.75% (-6.25pp) | 23/24 95.83% (+12.50pp) | 42/44 95.45% (+0.00pp) |
 | docs/memory-evaluation/locomo-rerun-failures-newkey.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T224733.662277000Z | ec16a14d | 79fa87e90f04 | 0 | 0s | - | - | - | - |
 | docs/memory-evaluation/locomo-rerun-failures-temporal.md | 预检失败 | 0/0 0.00% | - | locomo-20260624T010042.296311000Z | bf51de31 | 79fa87e90f04 | 0 | 0s | - | - | - | - |
+| docs/memory-evaluation/locomo-rerun-three-failures-after-guard.md | 复测完成 | 3/3 100.00% | +4.00pp | locomo-20260624T020748.084227000Z | 1a039f99 | 79fa87e90f04 | 0 | 1m9.059056694s | - | 1/1 100.00% | - | 2/2 100.00% |
 
 ## 当前运行问题
 
@@ -28,9 +29,10 @@
 - 失败题数：4
 - 失败模式：答案遗漏 2，答案不收敛 1，证据矛盾 1
 - 首要建议动作：扩展召回线索并强制补全清单项。
-- 首要条目建议：以证据原文为准重读 raw，禁止用概括记忆否定已出现的具体事实。
+- 首要条目建议：读取命中 raw 的 adjacent_message_ids，并补全证据原文中的具体项。
+- 已通过复测题目：3
 - 失败分类：temporal 2，open-domain 1，single-hop 1
-- 优先复测分类：temporal（2 题）
+- 优先复测分类：single-hop（1 题）
 
 ### 下一步推荐复测命令
 
@@ -39,14 +41,14 @@ NOCODE_MEMORY_LOCOMO_EVAL=1 \
 NOCODE_MEMORY_LOCOMO_BASE_URL=https://api.deepseek.com/v1 \
 NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
 NOCODE_MEMORY_LOCOMO_MODEL=deepseek-v4-flash \
-NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-48,conv-49 \
-NOCODE_MEMORY_LOCOMO_QUESTION_REGEX='When\ do\ Jolene\ and\ her\ partner\ plan\ to\ complete\ the\ game\ "Walking\ Dead"\?|What\ significant\ event\ happened\ in\ Sam'"'"'s\ life\ towards\ the\ end\ of\ summer\ 2023\?' \
+NOCODE_MEMORY_LOCOMO_SAMPLE_IDS=conv-50 \
+NOCODE_MEMORY_LOCOMO_QUESTION_REGEX='What\ does\ Calvin\ do\ to\ relax\?' \
 NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET=0 \
 NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT=0 \
 NOCODE_MEMORY_LOCOMO_QA_OFFSET=0 \
 NOCODE_MEMORY_LOCOMO_QA_LIMIT=0 \
 NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=120 \
-NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-temporal.md \
+NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-rerun-failures-single-hop.md \
 NOCODE_MEMORY_LOCOMO_MIN_ACCURACY_PERCENT=100 \
 NOCODE_MEMORY_LOCOMO_MIN_CATEGORY_ACCURACY_PERCENT=100 \
 go test ./internal/memoryruntime -run TestMemoryLoCoMoEvaluationWithConfiguredModel -count=1 -v -timeout=90m

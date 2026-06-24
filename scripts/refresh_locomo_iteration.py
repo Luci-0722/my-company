@@ -50,9 +50,12 @@ def refresh_locomo_iteration(
 
 def latest_completed_report(reports) -> object | None:
     completed = [report for report in reports if report_status(report) == "完成"]
-    if not completed:
-        return None
-    return completed[-1]
+    if completed:
+        return completed[-1]
+    completed_reruns = [report for report in reports if report_status(report) == "复测完成"]
+    if completed_reruns:
+        return completed_reruns[-1]
+    return None
 
 
 def render_next_full_eval_command(report) -> str:

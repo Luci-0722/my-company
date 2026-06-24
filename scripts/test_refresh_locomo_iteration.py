@@ -170,6 +170,26 @@ class RefreshLoCoMoIterationTest(unittest.TestCase):
             self.assertIn("### 下一步推荐主评测命令", index_content)
             self.assertIn(command, index_content)
 
+    def test_refresh_accepts_standalone_completed_rerun_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rerun = root / "locomo-rerun-three-failures-after-guard.md"
+            failure_report = root / "locomo-rerun-three-failures-after-guard-failures.md"
+            index = root / "locomo-index.md"
+            rerun.write_text(report_markdown(3, 3, []), encoding="utf-8")
+
+            command = refresh_locomo_iteration(
+                report_paths=[rerun],
+                completed_min_total=3,
+                failure_report=failure_report,
+                rerun_report=root / "locomo-rerun-failures.md",
+                index_path=index,
+            )
+
+            index_content = index.read_text(encoding="utf-8")
+            self.assertIn("| " + str(rerun) + " | 复测完成 | 3/3 100.00% |", index_content)
+            self.assertIn("NOCODE_MEMORY_LOCOMO_REPORT=" + str(root / "locomo-round-next.md"), command)
+
 
 def report_markdown(passed: int, total: int, failures: list[tuple[str, str, str, str]]) -> str:
     lines = [
