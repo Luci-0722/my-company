@@ -43,6 +43,21 @@ class IndexLoCoMoReportsTest(unittest.TestCase):
         self.assertIn("docs/memory-evaluation/locomo-rerun-failures-temporal.md", index)
         self.assertIn("- 最新完成报告：docs/memory-evaluation/locomo-round-30.md", index)
 
+    def test_preflight_failure_is_called_out_as_runtime_issue(self) -> None:
+        full = make_report("locomo-round-30.md", total=100, percent=96.0)
+        preflight = make_report(
+            "locomo-rerun-failures-temporal.md",
+            total=0,
+            notes="模型预检失败：LoCoMo 模型预检失败：openai request failed: status=402 body=Insufficient Balance",
+        )
+
+        index = render_index([full, preflight])
+
+        self.assertIn("## 当前运行问题", index)
+        self.assertIn("- 最近预检失败：docs/memory-evaluation/locomo-rerun-failures-temporal.md", index)
+        self.assertIn("- 性质：API 或模型配置问题，不计入 LoCoMo 准确率。", index)
+        self.assertIn("status=402 body=Insufficient Balance", index)
+
     def test_passed_category_rerun_is_removed_from_next_failure_focus(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             failure_report = Path(tmp) / "locomo-round-30-failures.md"

@@ -43,6 +43,7 @@ def render_index(reports: list[Report], failure_reports: list[Path] | None = Non
             previous_completed = report
             if is_primary_completed_report(report):
                 previous_primary_completed = report
+    lines.extend(render_runtime_issue_section(latest_preflight_failure(reports)))
     lines.extend(render_focus_section(previous_primary_completed))
     resolved_categories = resolved_rerun_categories(reports)
     resolved_items = resolved_rerun_items(reports)
@@ -91,6 +92,29 @@ def is_rerun_report(report: Report) -> bool:
 
 def is_primary_completed_report(report: Report) -> bool:
     return report_status(report) == "完成" and not is_rerun_report(report)
+
+
+def latest_preflight_failure(reports: list[Report]) -> Report | None:
+    for report in reversed(reports):
+        if report_status(report) == "预检失败":
+            return report
+    return None
+
+
+def render_runtime_issue_section(report: Report | None) -> list[str]:
+    if report is None:
+        return []
+    lines = [
+        "",
+        "## 当前运行问题",
+        "",
+        f"- 最近预检失败：{report.path}",
+        "- 性质：API 或模型配置问题，不计入 LoCoMo 准确率。",
+    ]
+    note = str(report.overview.get("备注", "")).strip()
+    if note:
+        lines.append(f"- 原因：{note}")
+    return lines
 
 
 def resolved_rerun_categories(reports: list[Report]) -> set[str]:

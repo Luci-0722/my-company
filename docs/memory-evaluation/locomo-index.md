@@ -9,6 +9,12 @@
 | docs/memory-evaluation/locomo-rerun-failures-newkey.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T224733.662277000Z | ec16a14d | 79fa87e90f04 | 0 | 0s | - | - | - | - |
 | docs/memory-evaluation/locomo-rerun-failures-temporal.md | 预检失败 | 0/0 0.00% | - | locomo-20260624T000030.982040000Z | dff0d474 | 79fa87e90f04 | 0 | 0s | - | - | - | - |
 
+## 当前运行问题
+
+- 最近预检失败：docs/memory-evaluation/locomo-rerun-failures-temporal.md
+- 性质：API 或模型配置问题，不计入 LoCoMo 准确率。
+- 原因：模型预检失败：LoCoMo 模型预检失败：openai request failed: status=402 body={"error":{"message":"Insufficient Balance","type":"unknown_error","param":null,"code":"invalid_request_error"}}
+
 ## 当前优化焦点
 
 - 最新完成报告：docs/memory-evaluation/locomo-round-30.md
