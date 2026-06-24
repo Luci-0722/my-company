@@ -2,10 +2,10 @@
 
 ## 总览
 
-- 开始时间：2026-06-24T08:32:52+08:00
-- 结束时间：2026-06-24T08:32:52+08:00
-- run_id：locomo-20260624T003252.091540000Z
-- git_commit：88ff941a
+- 开始时间：2026-06-24T08:36:57+08:00
+- 结束时间：2026-06-24T08:36:57+08:00
+- run_id：locomo-20260624T003657.223907000Z
+- git_commit：68276f0e
 - dataset_source：https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json
 - dataset_sha256：79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4
 - 模型：deepseek-v4-flash
