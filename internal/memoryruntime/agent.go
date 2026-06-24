@@ -497,10 +497,11 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 			fmt.Sprintf("   score: %.2f", result.Score),
 			"   snippet: "+result.Snippet,
 		)
-		if ids := adjacentIDs[result.Path]; len(ids) > 0 {
+		ids := adjacentIDs[result.Path]
+		if len(ids) > 0 {
 			lines = append(lines, "   adjacent_message_ids: "+strings.Join(ids, ", "))
-			lines = append(lines, "   read_raw_messages_ids: "+strings.Join(rawMemorySearchReadIDs(result.Path, ids), ", "))
 		}
+		lines = append(lines, "   read_raw_messages_ids: "+strings.Join(rawMemorySearchReadIDs(result.Path, ids), ", "))
 	}
 	return strings.Join(lines, "\n")
 }

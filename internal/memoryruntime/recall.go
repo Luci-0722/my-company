@@ -140,6 +140,8 @@ func markdownMemoryRecallPrompt() string {
 		"## 不确定 只用于说明回答当前 query 所必需但缺失或无法核验的证据。",
 		"如果 Markdown 记忆图缺少线索，可以用 search_raw_messages 搜索当前员工的原始消息归档，再用 read_raw_messages 精读命中的 message_id。",
 		"search_raw_messages 返回 adjacent_message_ids 时，必须把命中的 message_id 和相邻 message_id 一起传给 read_raw_messages。",
+		"search_raw_messages 返回 read_raw_messages_ids 时，优先直接把这组 ID 原样传给 read_raw_messages。",
+		"不要自己重新拼接或改写这组 ID。",
 		"清单补全、相对时间、图片 caption 后续解释这类问题尤其要读相邻 raw，因为相邻 raw 往往包含具体项、日期换算依据或对 caption 的文字补充。",
 		"如果需要核验证据，使用 read_raw_messages 并传入 Markdown 中的 [[raw:<message_id原文>]] 对应 message_ids。",
 		"精读 raw evidence 的优先级高于 Markdown 概括记忆。",

@@ -554,6 +554,42 @@ func TestSearchRawMessagesToolReturnsAdjacentMessageIDs(t *testing.T) {
 	}
 }
 
+func TestSearchRawMessagesToolReturnsReadIDsForSingleHit(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-single-hit", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := rawStore.AddMessage(ctx, domain.Message{
+		ID:             "msg-only",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-1",
+		Role:           domain.RoleUser,
+		Content:        textContent("Calvin said fixing cars really calms me down."),
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-single",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "fixing cars relax", "limit": 1},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Content, "read_raw_messages_ids: msg-only") {
+		t.Fatalf("single search hit should expose copyable read_raw_messages ids: %s", result.Content)
+	}
+}
+
 type fixedMemorySearchScorer struct {
 	scores map[string]float64
 }
