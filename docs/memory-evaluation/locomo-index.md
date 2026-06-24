@@ -27,6 +27,7 @@
 - 来源报告：docs/memory-evaluation/locomo-round-30.md
 - 失败题数：4
 - 失败模式：答案遗漏 2，答案不收敛 1，证据矛盾 1
+- 首要建议动作：扩展召回线索并强制补全清单项。
 - 失败分类：temporal 2，open-domain 1，single-hop 1
 - 优先复测分类：temporal（2 题）
 

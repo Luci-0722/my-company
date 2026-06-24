@@ -40,6 +40,7 @@ class CompareLoCoMoReportsTest(unittest.TestCase):
             self.assertIn("## 失败模式", backlog)
             self.assertIn("- 答案遗漏：1", backlog)
             self.assertIn("错误模式：答案遗漏", backlog)
+            self.assertIn("建议动作：扩展召回线索并强制补全清单项。", backlog)
 
 
 def report_markdown() -> str:

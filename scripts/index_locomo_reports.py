@@ -16,6 +16,7 @@ TARGET_PERCENT = 100.0
 FAILURE_COUNT_RE = re.compile(r"^-\s*失败题数：\s*(\d+)\s*$")
 FAILURE_REPORT_RE = re.compile(r"^-\s*报告：\s*(.+?)\s*$")
 FAILURE_CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)\s*$")
+FAILURE_PATTERN_ACTION_RE = re.compile(r"^\s*-\s*建议动作：\s*(.+?)\s*$")
 FAILURE_ITEM_RE = re.compile(r"^-\s*([^/\n]+?)\s*/\s*([^/\n]+?)\s*/\s*(.+?)\s*$")
 ROUND_REPORT_RE = re.compile(r"locomo-round-(\d+)\.md$")
 OVERVIEW_COLUMNS = (
@@ -197,6 +198,11 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
     if isinstance(patterns, dict) and patterns:
         ordered_patterns = sorted(patterns.items(), key=lambda item: (-int(item[1]), str(item[0])))
         lines.append("- 失败模式：" + "，".join(f"{name} {count}" for name, count in ordered_patterns))
+        actions = summary.get("pattern_actions", {})
+        if isinstance(actions, dict):
+            first_action = actions.get(ordered_patterns[0][0], "")
+            if first_action:
+                lines.append(f"- 首要建议动作：{first_action}")
     categories = summary.get("categories", {})
     if categories:
         items = summary.get("items", [])
@@ -263,6 +269,7 @@ def parse_failure_report(path: Path) -> dict[str, object]:
     in_category_stats = False
     in_category_commands = False
     command_category = ""
+    pattern_name = ""
     command_lines: list[str] = []
     in_command_block = False
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -334,11 +341,18 @@ def parse_failure_report(path: Path) -> dict[str, object]:
             in_command_block = True
             continue
         if in_failure_patterns:
+            action_match = FAILURE_PATTERN_ACTION_RE.match(line)
+            if action_match and pattern_name:
+                actions = summary.setdefault("pattern_actions", {})
+                assert isinstance(actions, dict)
+                actions[pattern_name] = action_match.group(1).strip()
+                continue
             match = FAILURE_CATEGORY_RE.match(line)
             if match:
                 patterns = summary["patterns"]
                 assert isinstance(patterns, dict)
-                patterns[match.group(1).strip()] = int(match.group(2))
+                pattern_name = match.group(1).strip()
+                patterns[pattern_name] = int(match.group(2))
         if in_category_stats:
             match = FAILURE_CATEGORY_RE.match(line)
             if match:

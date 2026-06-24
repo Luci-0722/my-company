@@ -206,6 +206,18 @@ def failure_pattern(item: ReportItem) -> str:
     return "其他"
 
 
+def failure_pattern_action(pattern: str) -> str:
+    actions = {
+        "答案遗漏": "扩展召回线索并强制补全清单项。",
+        "答案不收敛": "强化答案收敛规则，避免输出多候选或不确定表达。",
+        "证据矛盾": "优先精读正向 raw evidence，避免被概括记忆覆盖。",
+        "干扰事件": "提高实体、时间范围和事件动作的匹配约束。",
+        "运行错误": "先修复评测运行或模型调用错误。",
+        "其他": "人工检查失败条目并补充更细的模式规则。",
+    }
+    return actions.get(pattern, actions["其他"])
+
+
 def contains_any(text: str, needles: Iterable[str]) -> bool:
     return any(needle in text for needle in needles)
 
@@ -356,6 +368,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
         lines.extend(["", "## 失败模式", ""])
         for pattern, count in sorted(count_failure_patterns(failing).items(), key=lambda item: (-item[1], item[0])):
             lines.append(f"- {pattern}：{count}")
+            lines.append(f"  - 建议动作：{failure_pattern_action(pattern)}")
         lines.extend([
             "",
             "## 建议复测过滤",
