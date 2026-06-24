@@ -15,6 +15,7 @@ HEADING_RE = re.compile(r"^###\s+(\d+)\s*(.*)$")
 FIELD_RE = re.compile(r"^-\s*([^：]+)：(.*)$")
 ACCURACY_RE = re.compile(r"^-\s*总体准确率：\s*(\d+)/(\d+)\s+([0-9.]+)%")
 CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)/(\d+)\s+([0-9.]+)%$")
+FAILURE_RERUN_MESSAGE_LIMIT = "0"
 
 
 @dataclass(frozen=True)
@@ -425,7 +426,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
             render_failure_rerun_command(
                 sample_ids,
                 question_regex,
-                report.overview.get("message_limit", "120"),
+                FAILURE_RERUN_MESSAGE_LIMIT,
                 report.overview.get("min_accuracy_percent", "100"),
                 report.overview.get("min_category_accuracy_percent", "100"),
                 rerun_report,
@@ -448,7 +449,7 @@ def render_failure_backlog(report: Report, rerun_report: str = "docs/memory-eval
                 "```bash",
                 render_failure_rerun_command_for_items(
                     by_category[category],
-                    report.overview.get("message_limit", "120"),
+                    FAILURE_RERUN_MESSAGE_LIMIT,
                     report.overview.get("min_accuracy_percent", "100"),
                     report.overview.get("min_category_accuracy_percent", "100"),
                     category_report,

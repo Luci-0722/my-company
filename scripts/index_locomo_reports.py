@@ -13,6 +13,7 @@ from compare_locomo_reports import Report, ReportItem, parse_report, render_fail
 
 CATEGORY_COLUMNS = ("multi-hop", "open-domain", "single-hop", "temporal")
 TARGET_PERCENT = 100.0
+FAILURE_RERUN_MESSAGE_LIMIT = "0"
 FAILURE_COUNT_RE = re.compile(r"^-\s*失败题数：\s*(\d+)\s*$")
 FAILURE_REPORT_RE = re.compile(r"^-\s*报告：\s*(.+?)\s*$")
 FAILURE_CATEGORY_RE = re.compile(r"^-\s*([^：]+)：\s*(\d+)\s*$")
@@ -238,7 +239,7 @@ def render_failure_focus_section(path: Path, resolved_categories: set[str] | Non
             if active_items:
                 command = render_failure_rerun_command_for_items(
                     [item for item in active_items if item.category == name],
-                    str(summary.get("message_limit", "120")),
+                    FAILURE_RERUN_MESSAGE_LIMIT,
                     str(summary.get("min_accuracy_percent", "100")),
                     str(summary.get("min_category_accuracy_percent", "100")),
                     rerun_report_path_for_category(commands, name),

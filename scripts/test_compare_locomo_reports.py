@@ -55,6 +55,15 @@ class CompareLoCoMoReportsTest(unittest.TestCase):
             self.assertIn("错误模式：答案不收敛", backlog)
             self.assertIn("建议动作：按证据原文选择唯一答案，去掉未被问到的备选解释。", backlog)
 
+    def test_failure_backlog_rerun_commands_use_full_message_window(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "locomo-round-30.md"
+            report.write_text(report_markdown(), encoding="utf-8")
+
+            backlog = render_failure_backlog(parse_report(report))
+
+            self.assertIn("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=0", backlog)
+
 
 def report_markdown() -> str:
     return "\n".join([
