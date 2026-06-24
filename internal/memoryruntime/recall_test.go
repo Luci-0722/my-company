@@ -33,6 +33,21 @@ func TestMarkdownMemoryRecallPromptRequiresAdjacentRawEvidenceReading(t *testing
 	}
 }
 
+func TestMarkdownMemoryRecallPromptPrioritizesPositiveRawEvidenceOverSummaryNegation(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"精读 raw evidence 的优先级高于 Markdown 概括记忆",
+		"如果 raw evidence 已经给出正向具体事实",
+		"不能再写“未提及”“没有具体说明”“无法确认”",
+		"必须用 raw 原文纠正概括记忆中的缺失或否定判断",
+		"最终答案不能同时包含具体事实和否定该事实的表达",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing raw-priority rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMarkdownMemoryRecallPromptRequiresDirectQueryRelevance(t *testing.T) {
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{
