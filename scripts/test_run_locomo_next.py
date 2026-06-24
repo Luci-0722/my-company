@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -106,6 +107,31 @@ class RunLoCoMoNextTest(unittest.TestCase):
             def runner(command: str) -> int:
                 calls.append(command)
                 report.write_text("# LoCoMo 长期记忆评测报告\n", encoding="utf-8")
+                return 7
+
+            exit_code = run_locomo_next(
+                index_path=index,
+                execute=True,
+                runner=runner,
+                refresher=lambda: calls.append("refresh"),
+            )
+
+            self.assertEqual(exit_code, 7)
+            self.assertEqual(calls, [f"NOCODE_MEMORY_LOCOMO_REPORT={report} go test ./internal/memoryruntime", "refresh"])
+
+    def test_execute_refreshes_after_failure_when_report_content_changes_without_mtime_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = root / "locomo-rerun.md"
+            report.write_text("old report\n", encoding="utf-8")
+            old_stat = report.stat()
+            index = write_index(root, f"NOCODE_MEMORY_LOCOMO_REPORT={report} go test ./internal/memoryruntime")
+            calls: list[str] = []
+
+            def runner(command: str) -> int:
+                calls.append(command)
+                report.write_text("new report\n", encoding="utf-8")
+                os.utime(report, (old_stat.st_atime, old_stat.st_mtime))
                 return 7
 
             exit_code = run_locomo_next(

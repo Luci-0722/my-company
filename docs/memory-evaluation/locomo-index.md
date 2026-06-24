@@ -7,7 +7,7 @@
 | docs/memory-evaluation/locomo-round-29.md | 完成 | 90/100 90.00% | -8.00pp | - | - | - | - | - | 12/16 75.00% (-18.33pp) | 16/16 100.00% (+0.00pp) | 20/24 83.33% (-13.10pp) | 42/44 95.45% (-4.55pp) |
 | docs/memory-evaluation/locomo-round-30.md | 完成 | 96/100 96.00% | +6.00pp | - | - | - | - | - | 16/16 100.00% (+25.00pp) | 15/16 93.75% (-6.25pp) | 23/24 95.83% (+12.50pp) | 42/44 95.45% (+0.00pp) |
 | docs/memory-evaluation/locomo-rerun-failures-newkey.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T224733.662277000Z | ec16a14d | 79fa87e90f04 | 0 | 0s | - | - | - | - |
-| docs/memory-evaluation/locomo-rerun-failures-temporal.md | 预检失败 | 0/0 0.00% | - | locomo-20260623T231921.843699000Z | 8304a1b4 | 79fa87e90f04 | 0 | 0s | - | - | - | - |
+| docs/memory-evaluation/locomo-rerun-failures-temporal.md | 预检失败 | 0/0 0.00% | - | locomo-20260624T000030.982040000Z | dff0d474 | 79fa87e90f04 | 0 | 0s | - | - | - | - |
 
 ## 当前优化焦点
 

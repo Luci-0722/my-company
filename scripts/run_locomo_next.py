@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shlex
@@ -36,10 +37,10 @@ def run_locomo_next(index_path: Path, execute: bool, runner: Runner, refresher: 
         return 2
     print(command)
     report_path = locomo_report_path_from_command(command)
-    report_mtime_before = file_mtime(report_path)
+    report_state_before = file_state(report_path)
     exit_code = runner(command)
     if exit_code != 0:
-        if report_was_written(report_path, report_mtime_before):
+        if report_was_written(report_path, report_state_before):
             refresher()
         return exit_code
     refresher()
@@ -65,22 +66,23 @@ def locomo_report_path_from_command(command: str) -> Path | None:
     return None
 
 
-def file_mtime(path: Path | None) -> float | None:
+def file_state(path: Path | None) -> tuple[int, str] | None:
     if path is None:
         return None
     try:
-        return path.stat().st_mtime
+        data = path.read_bytes()
     except OSError:
         return None
+    return (len(data), hashlib.sha256(data).hexdigest())
 
 
-def report_was_written(path: Path | None, previous_mtime: float | None) -> bool:
-    current_mtime = file_mtime(path)
-    if current_mtime is None:
+def report_was_written(path: Path | None, previous_state: tuple[int, str] | None) -> bool:
+    current_state = file_state(path)
+    if current_state is None:
         return False
-    if previous_mtime is None:
+    if previous_state is None:
         return True
-    return current_mtime > previous_mtime
+    return current_state != previous_state
 
 
 def shell_runner(command: str) -> int:
