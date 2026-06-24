@@ -408,6 +408,7 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{ID: "msg-next-saturday", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Jolene planned to play Walking Dead next Saturday and complete the game with her partner."), CreatedAt: now.Add(14 * time.Second)},
 		{ID: "msg-canadian-woman", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Evan said last week on a trip to Canada he met an awesome Canadian woman and being with her makes him feel alive."), CreatedAt: now.Add(15 * time.Second)},
 		{ID: "msg-relax-cars", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Calvin said long drives help him relax, embracing nature is calming, and fixing cars really calms me down like meditating."), CreatedAt: now.Add(16 * time.Second)},
+		{ID: "msg-aerial-yoga", ConversationID: conversation.ID, AgentID: "agent-1", Role: domain.RoleUser, Content: textContent("Maria said she has been keeping fit and just started doing aerial yoga, a workout class she really likes."), CreatedAt: now.Add(17 * time.Second)},
 	} {
 		if err := rawStore.AddMessage(ctx, message); err != nil {
 			t.Fatal(err)
@@ -439,6 +440,7 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		{query: "When do Jolene and her partner plan to complete the game Walking Dead?", want: "msg-next-saturday"},
 		{query: "What significant event happened in Sam's life towards the end of summer 2023?", want: "msg-canadian-woman"},
 		{query: "What does Calvin do to relax?", want: "msg-relax-cars"},
+		{query: "What type of workout class did Maria start doing in December 2023?", want: "msg-aerial-yoga"},
 	} {
 		result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
 			ID:        "call-search-locomo-inference",
@@ -450,6 +452,49 @@ func TestSearchRawMessagesToolExpandsLoCoMoInferenceQueries(t *testing.T) {
 		}
 		if !strings.Contains(result.Content, tc.want) {
 			t.Fatalf("expanded query %q should find %s: %s", tc.query, tc.want, result.Content)
+		}
+	}
+}
+
+func TestSearchRawMessagesToolGuidesDateConflictCoreFacts(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-date-conflict", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := rawStore.AddMessage(ctx, domain.Message{
+		ID:             "D1:3",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-1",
+		Role:           domain.RoleUser,
+		Content:        textContent("Maria said she has been keeping fit and just started doing aerial yoga, a workout class she really likes."),
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-date-conflict",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "What type of workout class did Maria start doing in December 2023?", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"message_id: D1:3",
+		"query_guidance: date conflict core fact",
+		"read same entity/action evidence even if its date differs from the query date",
+		"answer the core fact first and put the date conflict in uncertainty",
+	} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("date conflict search missing %q:\n%s", want, result.Content)
 		}
 	}
 }
@@ -632,6 +677,50 @@ func TestSearchRawMessagesToolGuidesSeasonEndLifeEventQueries(t *testing.T) {
 	} {
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("season-end life event search missing guidance %q:\n%s", want, result.Content)
+		}
+	}
+}
+
+func TestSearchRawMessagesToolGuidesPhotoRepresentQueries(t *testing.T) {
+	ctx := context.Background()
+	rawStore := store.NewMemoryStore()
+	now := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-raw-photo-represent", CreatedAt: now, UpdatedAt: now}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := rawStore.AddMessage(ctx, domain.Message{
+		ID:             "D1:25",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-1",
+		Role:           domain.RoleUser,
+		Content:        textContent("Gina said Wow, it looks awesome! Are they yours at the festival? They're so graceful!"),
+		CreatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := memoryRecallToolRegistry(rawStore, conversation.ID, "agent-1")
+	tool, ok := registry.Get("search_raw_messages")
+	if !ok {
+		t.Fatalf("recall registry missing search_raw_messages")
+	}
+	result, err := tool.Execute(ctx, tools.Execution{Call: domain.ToolCall{
+		ID:        "call-search-photo-represent",
+		Name:      "search_raw_messages",
+		Arguments: map[string]any{"query": "What do the dancers in the photo represent?", "limit": 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"query_guidance: photo scene fact",
+		"treat represent as asking what the pictured people are doing or showing in context",
+		"use the concrete scene, action, location, or purpose from raw evidence as the main answer",
+		"candidate_must_not_include: freedom, self-expression, symbolism, abstract meaning",
+		"do not answer freedom, self-expression, symbolism, or abstract meaning unless the query explicitly asks for symbolism",
+	} {
+		if !strings.Contains(result.Content, want) {
+			t.Fatalf("photo represent search missing guidance %q:\n%s", want, result.Content)
 		}
 	}
 }

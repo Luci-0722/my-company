@@ -40,6 +40,37 @@ func TestMarkdownMemoryRecallPromptRequiresAdjacentRawEvidenceReading(t *testing
 	}
 }
 
+func TestMarkdownMemoryRecallPromptPrioritizesPhotoSceneFacts(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"遇到 photo、picture、shown in the photo、照片、图片这类问题",
+		"先回答照片或相邻对话中直接支持的场景事实、动作、地点或用途",
+		"不要优先输出 symbolism、represents、象征意义、抽象价值",
+		"只有 query 明确问象征意义或 raw evidence 直接说明象征意义时，才把抽象含义作为主答案",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing photo-scene priority rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestMarkdownMemoryRecallPromptAnswersEvidenceCoreWhenQuestionDateConflicts(t *testing.T) {
+	prompt := markdownMemoryRecallPrompt()
+	for _, want := range []string{
+		"如果 query 中的日期、年份或月份与 raw evidence 日期明显冲突",
+		"但 raw evidence 已经给出与问题动作和实体匹配的唯一核心事实",
+		"必须先输出这个证据支持的核心答案",
+		"## 回忆结果 第一句必须直接回答核心事实",
+		"不能把“没有该日期记录”放在核心答案前面",
+		"再在 ## 不确定 说明日期冲突",
+		"不能只回答没有该日期记录或无法确认",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("recall prompt missing evidence-core date-conflict rule %q:\n%s", want, prompt)
+		}
+	}
+}
+
 func TestMarkdownMemoryRecallPromptPrioritizesPositiveRawEvidenceOverSummaryNegation(t *testing.T) {
 	prompt := markdownMemoryRecallPrompt()
 	for _, want := range []string{
@@ -48,6 +79,8 @@ func TestMarkdownMemoryRecallPromptPrioritizesPositiveRawEvidenceOverSummaryNega
 		"answer_hint 与 Markdown 记忆页冲突时，以 answer_hint 指向的 raw evidence 为准",
 		"search_raw_messages 返回 candidate_must_include 时，最终答案必须包含这些关键词",
 		"否则不能结束回忆",
+		"search_raw_messages 返回 candidate_must_not_include 时，最终答案不能包含这些关键词",
+		"必须继续查找并改写为符合 query 维度的答案",
 		"如果 raw evidence 已经给出正向具体事实",
 		"不能再写“未提及”“没有具体说明”“无法确认”",
 		"必须用 raw 原文纠正概括记忆中的缺失或否定判断",

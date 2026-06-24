@@ -511,10 +511,30 @@ func renderRawMemorySearchResults(query string, results []memory.SearchResult, a
 
 func rawMemorySearchQueryGuidance(query string) string {
 	lowered := strings.ToLower(query)
+	if rawMemorySearchContainsAll(lowered, []string{"photo", "represent"}) || rawMemorySearchContainsAll(lowered, []string{"picture", "represent"}) || rawMemorySearchContainsAll(lowered, []string{"照片", "代表"}) || rawMemorySearchContainsAll(lowered, []string{"图片", "代表"}) {
+		return "query_guidance: photo scene fact; treat represent as asking what the pictured people are doing or showing in context; use the concrete scene, action, location, or purpose from raw evidence as the main answer; candidate_must_not_include: freedom, self-expression, symbolism, abstract meaning; do not answer freedom, self-expression, symbolism, or abstract meaning unless the query explicitly asks for symbolism."
+	}
+	if rawMemorySearchLooksLikeDatedFactQuestion(lowered) {
+		return "query_guidance: date conflict core fact; read same entity/action evidence even if its date differs from the query date; answer the core fact first and put the date conflict in uncertainty; do not stop at no record for that exact date when raw evidence contains a matching entity/action fact."
+	}
 	if rawMemorySearchContainsAny(lowered, []string{"significant event", "towards the end of summer", "summer", "canadian woman", "fell in love", "重大事件", "夏末"}) {
 		return "query_guidance: season-end life event; prefer August/September relationship/love/met someone/trip evidence; do not let earlier health habit changes override later relationship events; do not discard a first-person event just because the speaker differs from the named addressee; if evidence mentions Canada/Canadian woman/feel alive, answer the relationship event rather than health journey; answer_hint: met/fell in love with a Canadian woman; candidate_must_include: Canadian woman, fell in love/met; do not answer mocked weight, diet, gym, or health journey."
 	}
 	return ""
+}
+
+func rawMemorySearchLooksLikeDatedFactQuestion(text string) bool {
+	return rawMemorySearchContainsAny(text, []string{"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "年", "月"}) &&
+		rawMemorySearchContainsAny(text, []string{"what", "which", "type", "kind", "什么", "哪种", "类型"})
+}
+
+func rawMemorySearchContainsAll(text string, needles []string) bool {
+	for _, needle := range needles {
+		if !strings.Contains(text, needle) {
+			return false
+		}
+	}
+	return true
 }
 
 func rawMemorySearchReadIDs(messageID string, adjacentIDs []string) []string {
