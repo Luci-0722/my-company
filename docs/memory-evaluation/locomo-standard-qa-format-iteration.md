@@ -53,8 +53,33 @@
 - 部分题目开始出现 exact match。
 - 日期等价表达仍可能 EM=false，但 token F1 有明显改善。
 
+## 槽位约束回归
+
+来源：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-slot-rerun/locomo-standard-qa-summary.md`
+
+- 范围：`sample_offset=0`、`sample_limit=1`、`qa_limit=8`
+- EM：`5/8 62.50%`
+- Token F1：`72.32%`
+- 运行错误：`0`
+- 耗时：`go test` 约 `138.864s`
+
+进一步改进现象：
+
+- `What is Caroline's identity?` 从过宽人物描述收敛为 `transgender woman`，达到 EM。
+- temporal 类问题在前 8 题中达到 `3/4` EM。
+- 仍有 `What did Caroline research?` 这类问题被高层主题摘要误导，没有命中直接 raw quote。
+
+## 第二轮通用优化
+
+继续加强标准评测 recall query：
+
+- 优先选择 action/object words 与问题匹配的 direct raw evidence。
+- direct raw quote 与 broad topic summary 冲突时，最终答案使用 direct raw quote。
+
+这仍然是标准 QA 的通用证据优先级约束，不针对具体问题写死答案。
+
 ## 后续问题
 
 - 日期等价表达仍会影响 EM，例如 `May 7, 2023` 与 `7 May 2023` token F1=1 但 EM=false。
-- 部分答案仍偏宽，例如 identity/research 类问题会带出额外属性。
+- 部分问题仍会被高层主题摘要误导，例如 research 类问题没有命中直接原文证据。
 - 全量标准分数仍未完成，需要继续用 batch runner 分批跑完整 `locomo10`。

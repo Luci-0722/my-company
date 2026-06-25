@@ -533,6 +533,8 @@ LoCoMo-QA answer prediction protocol:
 - Use the shortest sufficient span or comma-separated list.
 - Answer only the slot asked by the question; do not add other attributes, activities, dates, motivations, or related facts even if they are true.
 - Prefer exact words from memory evidence when they directly answer the question.
+- Prefer direct raw evidence whose action/object words match the question over broad topic summaries or inferred profile memories.
+- If a broad memory conflicts with a direct raw quote, use the direct raw quote for the final answer.
 - Do not explain, translate into Chinese, add reasoning, add markdown emphasis, or include extra related facts in the first answer line.
 - Put supporting evidence only after a separate "## 证据" heading.`
 }
