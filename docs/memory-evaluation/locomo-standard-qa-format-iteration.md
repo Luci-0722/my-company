@@ -78,8 +78,31 @@
 
 这仍然是标准 QA 的通用证据优先级约束，不针对具体问题写死答案。
 
+## Direct Evidence 回归
+
+来源：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-direct-evidence-rerun/locomo-standard-qa-summary.md`
+
+对比：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-direct-evidence-rerun/compare-vs-slot-rerun.md`
+
+- 范围：`sample_offset=0`、`sample_limit=1`、`qa_limit=8`
+- EM：`5/8 62.50%`
+- Token F1：`79.17%`
+- 运行错误：`0`
+- 耗时：`go test` 约 `204.795s`
+
+改进现象：
+
+- `What did Caroline research?` 从错误的 `counseling and mental health` 修正为 `adoption agencies`，达到 EM。
+- multi-hop 教育方向题 F1 从 `0.2857` 提升到 `0.5000`。
+- 总体 EM 持平，但 Token F1 从 `72.32%` 提升到 `79.17%`。
+
+新暴露问题：
+
+- `What is Caroline's identity?` 又从 `transgender woman` 扩展为 `a trans woman from Sweden`，说明身份类问题仍可能混入来源地等附加属性。
+- 后续迭代不能只看整体 F1，需要用 JSONL 对比报告检查逐题退化。
+
 ## 后续问题
 
 - 日期等价表达仍会影响 EM，例如 `May 7, 2023` 与 `7 May 2023` token F1=1 但 EM=false。
-- 部分问题仍会被高层主题摘要误导，例如 research 类问题没有命中直接原文证据。
+- 部分 identity/type/status 类问题仍会混入来源地、年龄、职业方向等额外属性。
 - 全量标准分数仍未完成，需要继续用 batch runner 分批跑完整 `locomo10`。

@@ -148,6 +148,19 @@ python3 scripts/summarize_locomo_standard_qa.py \
 
 后续优化必须基于这类全量或分批汇总里的失败模式做泛化改进，不能只针对单个问题写死答案。
 
+## 对比优化前后
+
+每次优化后，用 JSONL 对比脚本检查整体提升、分类提升、逐题改进和逐题退化：
+
+```bash
+python3 scripts/compare_locomo_standard_qa_jsonl.py \
+  docs/memory-evaluation/locomo-standard-qa-runs/before/locomo-standard-qa-results.jsonl \
+  docs/memory-evaluation/locomo-standard-qa-runs/after/locomo-standard-qa-results.jsonl \
+  --output docs/memory-evaluation/locomo-standard-qa-runs/after/compare-vs-before.md
+```
+
+如果总体分数上升但出现逐题退化，必须在迭代记录里说明退化原因；不能只用平均分证明优化有效。
+
 ## 和内部回归评测的区别
 
 | 项目 | 标准 LoCoMo-QA | 内部回归评测 |
