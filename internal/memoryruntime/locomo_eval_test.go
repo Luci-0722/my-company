@@ -68,6 +68,33 @@ func TestParseLoCoMoDatasetBuildsMessagesAndQA(t *testing.T) {
 	}
 }
 
+func TestParseLoCoMoDatasetJoinsAnswerAlternatives(t *testing.T) {
+	input := []byte(`[
+		{
+			"sample_id": "conv-alt",
+			"conversation": {
+				"speaker_a": "A",
+				"speaker_b": "B",
+				"session_1_date_time": "2023-05-07",
+				"session_1": [
+					{"dia_id": "D1:1", "speaker": "A", "text": "I moved from Sweden."}
+				]
+			},
+			"qa": [
+				{"question": "Where did A move from?", "answer": ["Sweden", "the country of Sweden"], "evidence": ["D1:1"], "category": 1}
+			]
+		}
+	]`)
+	dataset, err := parseLoCoMoDataset(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := dataset.Samples[0].QA[0].Answer
+	if got != "Sweden；the country of Sweden" {
+		t.Fatalf("answer alternatives = %q", got)
+	}
+}
+
 func TestLoadLoCoMoDatasetWithMetadataRecordsSourceAndHash(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "locomo.json")
 	data := []byte(`[
@@ -233,6 +260,62 @@ func TestLoCoMoRecallContainsStandardAnswerRejectsMonthOnlyForSpecificDate(t *te
 	recall := "Calvin 在东京的演出是 2023 年 5 月。"
 	if loCoMoRecallContainsStandardAnswer("last week of May 2023", recall) {
 		t.Fatalf("month-only recall should not match a more specific week answer")
+	}
+}
+
+func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
+	recall := strings.Join([]string{
+		"## 回忆结果",
+		"The gold necklace with a diamond pendant.",
+		"",
+		"## 证据",
+		"- [[raw:D4:24]] 图片描述：a photo of a gold necklace with a diamond pendant",
+	}, "\n")
+	prediction := loCoMoPredictionFromRecall(recall)
+	if prediction != "The gold necklace with a diamond pendant." {
+		t.Fatalf("prediction = %q", prediction)
+	}
+	if !loCoMoStandardExactMatch(prediction, "a gold necklace with a diamond pendant") {
+		t.Fatalf("expected normalized exact match")
+	}
+	if got := loCoMoStandardF1("necklace", "a gold necklace with a diamond pendant"); got <= 0 || got >= 1 {
+		t.Fatalf("partial f1 = %.4f, want between 0 and 1", got)
+	}
+	if got := loCoMoStandardF1("Sweden", "Norway；Sweden"); got != 1 {
+		t.Fatalf("alternative gold f1 = %.4f, want 1", got)
+	}
+}
+
+func TestRenderLoCoMoStandardQAReportIncludesOfficialMetrics(t *testing.T) {
+	report := renderLoCoMoStandardQAReport(loCoMoStandardQASummary{
+		RunID:         "locomo-standard-test",
+		GitCommit:     "abc1234",
+		DatasetSource: "testdata/locomo.json",
+		DatasetSHA256: "abc123",
+		Model:         "deepseek-v4-flash",
+		SampleLimit:   0,
+		QALimit:       0,
+		MinF1:         80,
+		MinEM:         40,
+		Results: []loCoMoStandardQAResult{
+			{SampleID: "conv-a", Question: loCoMoQA{Question: "q1", Answer: "gold necklace", CategoryLabel: "open-domain", Evidence: []string{"D1:1"}}, Prediction: "gold necklace", ExactMatch: true, F1: 1, EvidenceText: "- D1:1：text", OrganizeDuration: time.Second, RecallDurationMS: 500},
+			{SampleID: "conv-b", Question: loCoMoQA{Question: "q2", Answer: "Sweden", CategoryLabel: "single-hop"}, Prediction: "Norway", ExactMatch: false, F1: 0, OrganizeDuration: 3 * time.Second, RecallDurationMS: 1500},
+		},
+	})
+	for _, want := range []string{
+		"# LoCoMo Standard QA 评测报告",
+		"- 协议：LoCoMo-QA answer prediction",
+		"- sample_limit：0",
+		"- qa_limit：0",
+		"- exact_match：1/2 50.00%",
+		"- token_f1：50.00%",
+		"- open-domain：EM 1/1 100.00% / F1 100.00%",
+		"- single-hop：EM 0/1 0.00% / F1 0.00%",
+		"- 预测答案：gold necklace",
+	} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("standard report missing %q:\n%s", want, report)
+		}
 	}
 }
 
@@ -592,6 +675,62 @@ func TestMemoryLoCoMoEvaluationWithConfiguredModel(t *testing.T) {
 		t.Fatal(failure)
 	}
 	if failure := loCoMoEvalCategoryAccuracyFailure(summary, minCategoryAccuracy); failure != "" {
+		t.Fatal(failure)
+	}
+}
+
+func TestMemoryLoCoMoStandardQAWithConfiguredModel(t *testing.T) {
+	if os.Getenv("NOCODE_MEMORY_LOCOMO_STANDARD_QA") != "1" {
+		t.Skip("设置 NOCODE_MEMORY_LOCOMO_STANDARD_QA=1 后运行标准 LoCoMo-QA 评测")
+	}
+	apiKey := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_API_KEY"), os.Getenv("NOCODE_MEMORY_EVAL_API_KEY"), os.Getenv("DEEPSEEK_API_KEY"))
+	if strings.TrimSpace(apiKey) == "" {
+		t.Fatal("缺少 NOCODE_MEMORY_LOCOMO_API_KEY、NOCODE_MEMORY_EVAL_API_KEY 或 DEEPSEEK_API_KEY")
+	}
+	model := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_MODEL"), os.Getenv("NOCODE_MEMORY_EVAL_MODEL"), "deepseek-v4-flash")
+	baseURL := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_BASE_URL"), os.Getenv("NOCODE_MEMORY_EVAL_BASE_URL"), "https://api.deepseek.com/v1")
+	minF1 := loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_F1_PERCENT", 0)
+	minEM := loCoMoEnvFloat("NOCODE_MEMORY_LOCOMO_MIN_EM_PERCENT", 0)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_TIMEOUT_MINUTES", 180))*time.Minute)
+	defer cancel()
+	datasetLoad, err := loadLoCoMoDatasetWithMetadata(ctx, os.Getenv("NOCODE_MEMORY_LOCOMO_DATASET"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := openai.Client{
+		APIKey:     apiKey,
+		BaseURL:    baseURL,
+		HTTPClient: &http.Client{Timeout: 120 * time.Second},
+	}
+	if err := preflightLoCoMoModelClient(ctx, client, model); err != nil {
+		t.Fatal(err)
+	}
+	summary := runLoCoMoStandardQA(
+		ctx,
+		client,
+		model,
+		datasetLoad.Dataset,
+		datasetLoad.Source,
+		datasetLoad.SHA256,
+		loCoMoEnvList("NOCODE_MEMORY_LOCOMO_SAMPLE_IDS"),
+		os.Getenv("NOCODE_MEMORY_LOCOMO_QUESTION_REGEX"),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET", 0),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT", 0),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_OFFSET", 0),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_QA_LIMIT", 0),
+		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 0),
+		minF1,
+		minEM,
+	)
+	report := renderLoCoMoStandardQAReport(summary)
+	t.Log("\n" + report)
+	if err := writeLoCoMoEvalReport(firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-standard-qa-latest.md"), report); err != nil {
+		t.Fatal(err)
+	}
+	if errors := loCoMoStandardQAErrors(summary); len(errors) > 0 {
+		t.Fatalf("LoCoMo standard QA 评测运行失败，结果不能作为标准分数使用：\n%s", strings.Join(errors, "\n"))
+	}
+	if failure := loCoMoStandardQAFailure(summary); failure != "" {
 		t.Fatal(failure)
 	}
 }

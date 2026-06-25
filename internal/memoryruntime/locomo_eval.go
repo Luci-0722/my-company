@@ -98,6 +98,49 @@ type loCoMoEvalAccuracy struct {
 	Total  int
 }
 
+type loCoMoStandardQASummary struct {
+	StartedAt     time.Time
+	FinishedAt    time.Time
+	RunID         string
+	GitCommit     string
+	DatasetSource string
+	DatasetSHA256 string
+	Model         string
+	SampleIDs     []string
+	QuestionRegex string
+	SampleOffset  int
+	SampleLimit   int
+	QAOffset      int
+	QALimit       int
+	MessageLimit  int
+	MinF1         float64
+	MinEM         float64
+	Results       []loCoMoStandardQAResult
+	Notes         []string
+}
+
+type loCoMoStandardQAResult struct {
+	SampleID         string
+	Question         loCoMoQA
+	Prediction       string
+	Recall           string
+	ExactMatch       bool
+	F1               float64
+	EvidenceText     string
+	OrganizeDuration time.Duration
+	RecallDurationMS int64
+	Error            string
+}
+
+type loCoMoStandardQAMetrics struct {
+	Total           int
+	ExactMatches    int
+	F1Sum           float64
+	Errors          int
+	AverageOrganize time.Duration
+	AverageRecallMS int64
+}
+
 type rawLoCoMoSample struct {
 	SampleID     string                     `json:"sample_id"`
 	Conversation map[string]json.RawMessage `json:"conversation"`
@@ -252,6 +295,16 @@ func normalizeLoCoMoAnswer(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &text); err == nil {
 		return strings.TrimSpace(text)
 	}
+	var texts []string
+	if err := json.Unmarshal(raw, &texts); err == nil {
+		parts := make([]string, 0, len(texts))
+		for _, item := range texts {
+			if strings.TrimSpace(item) != "" {
+				parts = append(parts, strings.TrimSpace(item))
+			}
+		}
+		return strings.Join(parts, "；")
+	}
 	var value any
 	if err := json.Unmarshal(raw, &value); err == nil {
 		return strings.TrimSpace(fmt.Sprint(value))
@@ -296,6 +349,127 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	}
 	summary.FinishedAt = time.Now()
 	return summary
+}
+
+func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minF1 float64, minEM float64) loCoMoStandardQASummary {
+	startedAt := time.Now()
+	questionRegex = strings.TrimSpace(questionRegex)
+	summary := loCoMoStandardQASummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit, MinF1: minF1, MinEM: minEM}
+	var questionPattern *regexp.Regexp
+	if questionRegex != "" {
+		pattern, err := regexp.Compile(questionRegex)
+		if err != nil {
+			summary.Notes = append(summary.Notes, "question_regex 无效："+err.Error())
+			summary.FinishedAt = time.Now()
+			return summary
+		}
+		questionPattern = pattern
+	}
+	samples := sliceLoCoMoSamples(filterLoCoMoSamplesByID(dataset.Samples, summary.SampleIDs), sampleOffset, sampleLimit)
+	for sampleIndex, sample := range samples {
+		results, notes := runLoCoMoStandardQASample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit)
+		summary.Results = append(summary.Results, results...)
+		summary.Notes = append(summary.Notes, notes...)
+	}
+	summary.FinishedAt = time.Now()
+	return summary
+}
+
+func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoStandardQAResult, []string) {
+	messages := sample.Messages
+	if messageLimit > 0 && messageLimit < len(messages) {
+		messages = messages[:messageLimit]
+	}
+	evidenceIDs := map[string]bool{}
+	evidenceTexts := map[string]string{}
+	for _, message := range messages {
+		evidenceIDs[message.ID] = true
+		evidenceTexts[message.ID] = message.Text
+	}
+	questions := sliceLoCoMoQuestions(filterLoCoMoQuestionsByRegex(filterLoCoMoQAByEvidence(sample.QA, evidenceIDs), questionPattern), qaOffset, qaLimit)
+	if len(questions) == 0 {
+		return nil, []string{fmt.Sprintf("%s 没有 evidence 落在当前 message_limit 内的 QA", sample.ID)}
+	}
+	memoryHome, err := os.MkdirTemp("", "nocode-locomo-standard-qa-*")
+	if err != nil {
+		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+	}
+	rawStore := store.NewMemoryStore()
+	conversation := domain.Conversation{
+		ID:            domain.ID(fmt.Sprintf("conv-locomo-standard-%02d", sampleIndex+1)),
+		Title:         "LoCoMo Standard QA " + sample.ID,
+		WorkspacePath: memoryHome,
+	}
+	employee := domain.AgentConfig{
+		ID:        "agent-locomo",
+		Name:      "LoCoMo 标准 QA 员工",
+		Enabled:   true,
+		ModelName: model,
+	}
+	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
+		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+	}
+	domainMessages := make([]domain.Message, 0, len(messages))
+	for _, input := range messages {
+		message := domain.Message{
+			ID:             domain.ID(input.ID),
+			ConversationID: conversation.ID,
+			AgentID:        employee.ID,
+			Role:           domain.RoleUser,
+			Content:        textContent(input.Text),
+			CreatedAt:      time.Now().UTC(),
+		}
+		if err := rawStore.AddMessage(ctx, message); err != nil {
+			return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+		}
+		domainMessages = append(domainMessages, message)
+	}
+	parent := &runtime.Runtime{
+		LLM:          client,
+		Store:        rawStore,
+		DefaultModel: model,
+		Limits:       runtime.Limits{MaxIterations: loCoMoMemoryAgentMaxIterations, MaxToolCalls: 48, Timeout: 4 * time.Minute},
+	}
+	memoryAgent := RuntimeBackedMemoryAgent{
+		Runtime:        parent,
+		MemoryRootPath: memoryHome,
+		Model:          model,
+		MaxIterations:  loCoMoMemoryAgentMaxIterations,
+		MaxToolCalls:   48,
+	}
+	parent.Memory = memoryAgent
+	organizeStart := time.Now()
+	if _, err := memoryAgent.OrganizeMemory(ctx, memory.OrganizeRequest{
+		Conversation: conversation,
+		AgentConfig:  employee,
+		Run:          domain.Run{ID: domain.ID("run-locomo-standard-organize-" + sample.ID)},
+		Messages:     domainMessages,
+	}); err != nil {
+		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: "organize: " + err.Error()}}, nil
+	}
+	organizeDuration := time.Since(organizeStart)
+	results := make([]loCoMoStandardQAResult, 0, len(questions))
+	for _, question := range questions {
+		result := loCoMoStandardQAResult{SampleID: sample.ID, Question: question, EvidenceText: renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts), OrganizeDuration: organizeDuration}
+		recallStart := time.Now()
+		recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
+			Conversation: conversation,
+			AgentConfig:  employee,
+			Query:        question.Question + "\n请在 `## 回忆结果` 第一行给出最短答案；后续证据可以放在证据区。",
+		})
+		result.RecallDurationMS = time.Since(recallStart).Milliseconds()
+		if err != nil {
+			result.Error = "recall: " + err.Error()
+			results = append(results, result)
+			continue
+		}
+		result.Recall = recallResult.Content
+		result.Prediction = loCoMoPredictionFromRecall(recallResult.Content)
+		result.ExactMatch = loCoMoStandardExactMatch(result.Prediction, question.Answer)
+		result.F1 = loCoMoStandardF1(result.Prediction, question.Answer)
+		results = append(results, result)
+	}
+	return results, nil
 }
 
 func loCoMoPreflightFailureSummary(model string, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minAccuracy float64, minCategoryAccuracy float64, err error) loCoMoEvalSummary {
@@ -346,6 +520,22 @@ func currentLoCoMoGitCommit() string {
 }
 
 func loCoMoEvalErrors(summary loCoMoEvalSummary) []string {
+	errors := make([]string, 0)
+	for index, result := range summary.Results {
+		message := strings.TrimSpace(result.Error)
+		if message == "" {
+			continue
+		}
+		question := strings.TrimSpace(result.Question.Question)
+		if question == "" {
+			question = fmt.Sprintf("result-%02d", index+1)
+		}
+		errors = append(errors, fmt.Sprintf("%s %s: %s", result.SampleID, question, message))
+	}
+	return errors
+}
+
+func loCoMoStandardQAErrors(summary loCoMoStandardQASummary) []string {
 	errors := make([]string, 0)
 	for index, result := range summary.Results {
 		message := strings.TrimSpace(result.Error)
@@ -419,6 +609,186 @@ func loCoMoEvalCategoryAccuracyFailure(summary loCoMoEvalSummary, minPercent flo
 		}
 	}
 	return ""
+}
+
+func loCoMoStandardQAFailure(summary loCoMoStandardQASummary) string {
+	metrics := loCoMoStandardQAMetricsForSummary(summary)
+	if metrics.Total <= 0 {
+		return fmt.Sprintf("LoCoMo standard QA 没有可计分结果，无法验证最低 F1 %.2f%%", summary.MinF1)
+	}
+	if summary.MinF1 > 0 && metrics.F1Percent() < summary.MinF1 {
+		return fmt.Sprintf("LoCoMo standard QA F1 %.2f%% 低于最低门槛 %.2f%%", metrics.F1Percent(), summary.MinF1)
+	}
+	if summary.MinEM > 0 && metrics.EMPercent() < summary.MinEM {
+		return fmt.Sprintf("LoCoMo standard QA EM %.2f%% 低于最低门槛 %.2f%%", metrics.EMPercent(), summary.MinEM)
+	}
+	return ""
+}
+
+func loCoMoStandardQAMetricsForSummary(summary loCoMoStandardQASummary) loCoMoStandardQAMetrics {
+	metrics := loCoMoStandardQAMetrics{Total: len(summary.Results)}
+	if metrics.Total == 0 {
+		return metrics
+	}
+	var organizeTotal time.Duration
+	var recallTotal int64
+	for _, result := range summary.Results {
+		if strings.TrimSpace(result.Error) != "" {
+			metrics.Errors++
+		}
+		if result.ExactMatch {
+			metrics.ExactMatches++
+		}
+		metrics.F1Sum += result.F1
+		organizeTotal += result.OrganizeDuration
+		recallTotal += result.RecallDurationMS
+	}
+	metrics.AverageOrganize = organizeTotal / time.Duration(metrics.Total)
+	metrics.AverageRecallMS = recallTotal / int64(metrics.Total)
+	return metrics
+}
+
+func (m loCoMoStandardQAMetrics) F1Percent() float64 {
+	if m.Total <= 0 {
+		return 0
+	}
+	return m.F1Sum * 100 / float64(m.Total)
+}
+
+func (m loCoMoStandardQAMetrics) EMPercent() float64 {
+	if m.Total <= 0 {
+		return 0
+	}
+	return float64(m.ExactMatches) * 100 / float64(m.Total)
+}
+
+func loCoMoPredictionFromRecall(recall string) string {
+	recall = strings.TrimSpace(recall)
+	if recall == "" {
+		return ""
+	}
+	lines := strings.Split(recall, "\n")
+	inAnswer := false
+	answerLines := make([]string, 0)
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "## ") {
+			if inAnswer {
+				break
+			}
+			inAnswer = strings.TrimSpace(strings.TrimPrefix(trimmed, "## ")) == "回忆结果"
+			continue
+		}
+		if inAnswer && trimmed != "" {
+			answerLines = append(answerLines, trimmed)
+		}
+	}
+	if len(answerLines) == 0 {
+		return firstNonEmpty(firstNonEmptyLine(lines...), recall)
+	}
+	return cleanLoCoMoPrediction(strings.Join(answerLines, " "))
+}
+
+func firstNonEmptyLine(lines ...string) string {
+	for _, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+func cleanLoCoMoPrediction(text string) string {
+	text = strings.TrimSpace(text)
+	text = strings.TrimPrefix(text, "- ")
+	text = strings.TrimPrefix(text, "* ")
+	text = strings.TrimSpace(text)
+	text = regexp.MustCompile(`\[\[raw:[^\]]+\]\]`).ReplaceAllString(text, "")
+	text = regexp.MustCompile("`([^`]+)`").ReplaceAllString(text, "$1")
+	return strings.TrimSpace(text)
+}
+
+func loCoMoStandardExactMatch(prediction string, gold string) bool {
+	prediction = strings.Join(loCoMoStandardAnswerTokens(prediction), " ")
+	if prediction == "" {
+		return false
+	}
+	for _, candidate := range loCoMoGoldAnswerCandidates(gold) {
+		if prediction == strings.Join(loCoMoStandardAnswerTokens(candidate), " ") {
+			return true
+		}
+	}
+	return false
+}
+
+func loCoMoStandardF1(prediction string, gold string) float64 {
+	predictionTokens := loCoMoStandardAnswerTokens(prediction)
+	if len(predictionTokens) == 0 {
+		return 0
+	}
+	best := 0.0
+	for _, candidate := range loCoMoGoldAnswerCandidates(gold) {
+		score := loCoMoTokenF1(predictionTokens, loCoMoStandardAnswerTokens(candidate))
+		if score > best {
+			best = score
+		}
+	}
+	return best
+}
+
+func loCoMoGoldAnswerCandidates(gold string) []string {
+	parts := strings.FieldsFunc(gold, func(r rune) bool {
+		return r == '；' || r == ';' || r == '\n'
+	})
+	candidates := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if strings.TrimSpace(part) != "" {
+			candidates = append(candidates, strings.TrimSpace(part))
+		}
+	}
+	if len(candidates) == 0 && strings.TrimSpace(gold) != "" {
+		candidates = append(candidates, strings.TrimSpace(gold))
+	}
+	return candidates
+}
+
+func loCoMoStandardAnswerTokens(text string) []string {
+	text = strings.ToLower(text)
+	text = regexp.MustCompile(`\[\[raw:[^\]]+\]\]`).ReplaceAllString(text, " ")
+	text = strings.ReplaceAll(text, "&", " and ")
+	text = regexp.MustCompile(`[^\p{L}\p{N}]+`).ReplaceAllString(text, " ")
+	words := strings.Fields(text)
+	tokens := make([]string, 0, len(words))
+	for _, word := range words {
+		if word == "a" || word == "an" || word == "the" {
+			continue
+		}
+		tokens = append(tokens, word)
+	}
+	return tokens
+}
+
+func loCoMoTokenF1(predictionTokens []string, goldTokens []string) float64 {
+	if len(predictionTokens) == 0 || len(goldTokens) == 0 {
+		return 0
+	}
+	goldCounts := make(map[string]int, len(goldTokens))
+	for _, token := range goldTokens {
+		goldCounts[token]++
+	}
+	common := 0
+	for _, token := range predictionTokens {
+		if goldCounts[token] > 0 {
+			common++
+			goldCounts[token]--
+		}
+	}
+	if common == 0 {
+		return 0
+	}
+	precision := float64(common) / float64(len(predictionTokens))
+	recall := float64(common) / float64(len(goldTokens))
+	return 2 * precision * recall / (precision + recall)
 }
 
 func runLoCoMoMemoryEvalSample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoEvalResult, []string) {
@@ -963,6 +1333,118 @@ func renderLoCoMoEvalReport(summary loCoMoEvalSummary) string {
 		if strings.TrimSpace(result.Recall) != "" {
 			builder.WriteString("\n```markdown\n")
 			builder.WriteString(memoryRuntimeLiveEvalReportSnippet(result.Recall, 1600))
+			builder.WriteString("\n```\n")
+		}
+		builder.WriteString("\n")
+	}
+	return builder.String()
+}
+
+func renderLoCoMoStandardQAReport(summary loCoMoStandardQASummary) string {
+	metrics := loCoMoStandardQAMetricsForSummary(summary)
+	byCategory := map[string]*loCoMoStandardQAMetrics{}
+	for _, result := range summary.Results {
+		category := firstNonEmpty(result.Question.CategoryLabel, "unknown")
+		counter := byCategory[category]
+		if counter == nil {
+			counter = &loCoMoStandardQAMetrics{}
+			byCategory[category] = counter
+		}
+		counter.Total++
+		if strings.TrimSpace(result.Error) != "" {
+			counter.Errors++
+		}
+		if result.ExactMatch {
+			counter.ExactMatches++
+		}
+		counter.F1Sum += result.F1
+		counter.AverageOrganize += result.OrganizeDuration
+		counter.AverageRecallMS += result.RecallDurationMS
+	}
+	categories := make([]string, 0, len(byCategory))
+	for category := range byCategory {
+		categories = append(categories, category)
+	}
+	sort.Strings(categories)
+	var builder strings.Builder
+	builder.WriteString("# LoCoMo Standard QA 评测报告\n\n")
+	builder.WriteString("## 总览\n\n")
+	if !summary.StartedAt.IsZero() {
+		builder.WriteString("- 开始时间：" + summary.StartedAt.Format(time.RFC3339) + "\n")
+	}
+	if !summary.FinishedAt.IsZero() {
+		builder.WriteString("- 结束时间：" + summary.FinishedAt.Format(time.RFC3339) + "\n")
+	}
+	if strings.TrimSpace(summary.RunID) != "" {
+		builder.WriteString("- run_id：" + summary.RunID + "\n")
+	}
+	if strings.TrimSpace(summary.GitCommit) != "" {
+		builder.WriteString("- git_commit：" + summary.GitCommit + "\n")
+	}
+	if strings.TrimSpace(summary.DatasetSource) != "" {
+		builder.WriteString("- dataset_source：" + summary.DatasetSource + "\n")
+	}
+	if strings.TrimSpace(summary.DatasetSHA256) != "" {
+		builder.WriteString("- dataset_sha256：" + summary.DatasetSHA256 + "\n")
+	}
+	builder.WriteString("- 协议：LoCoMo-QA answer prediction，主指标为 normalized exact match 和 token F1；不使用 LLM judge。\n")
+	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
+	if len(summary.SampleIDs) > 0 {
+		builder.WriteString("- sample_ids：" + strings.Join(summary.SampleIDs, ", ") + "\n")
+	}
+	if strings.TrimSpace(summary.QuestionRegex) != "" {
+		builder.WriteString("- question_regex：" + summary.QuestionRegex + "\n")
+	}
+	builder.WriteString("- sample_offset：" + fmt.Sprint(summary.SampleOffset) + "\n")
+	builder.WriteString("- sample_limit：" + fmt.Sprint(summary.SampleLimit) + "\n")
+	builder.WriteString("- qa_offset：" + fmt.Sprint(summary.QAOffset) + "\n")
+	builder.WriteString("- qa_limit：" + fmt.Sprint(summary.QALimit) + "\n")
+	builder.WriteString("- message_limit：" + fmt.Sprint(summary.MessageLimit) + "\n")
+	builder.WriteString("- min_f1_percent：" + formatLoCoMoFloat(summary.MinF1) + "\n")
+	builder.WriteString("- min_em_percent：" + formatLoCoMoFloat(summary.MinEM) + "\n")
+	builder.WriteString("- exact_match：" + formatLoCoMoRatio(metrics.ExactMatches, metrics.Total) + "\n")
+	builder.WriteString("- token_f1：" + fmt.Sprintf("%.2f%%", metrics.F1Percent()) + "\n")
+	builder.WriteString("- 运行错误：" + fmt.Sprint(metrics.Errors) + "\n")
+	builder.WriteString("- 平均 organize：" + metrics.AverageOrganize.String() + "\n")
+	builder.WriteString("- 平均 recall：" + fmt.Sprint(metrics.AverageRecallMS) + "ms\n")
+	for _, category := range categories {
+		counter := byCategory[category]
+		averageOrganize := time.Duration(0)
+		averageRecall := int64(0)
+		if counter.Total > 0 {
+			averageOrganize = counter.AverageOrganize / time.Duration(counter.Total)
+			averageRecall = counter.AverageRecallMS / int64(counter.Total)
+		}
+		builder.WriteString(fmt.Sprintf("- %s：EM %s / F1 %.2f%% / recall %dms / organize %s\n", category, formatLoCoMoRatio(counter.ExactMatches, counter.Total), counter.F1Percent(), averageRecall, averageOrganize))
+	}
+	if len(summary.Notes) > 0 {
+		builder.WriteString("- 备注：" + strings.Join(summary.Notes, "；") + "\n")
+	}
+	builder.WriteString("\n## QA 明细\n\n")
+	for index, result := range summary.Results {
+		builder.WriteString("### " + fmt.Sprintf("%02d", index+1) + " " + result.Question.Question + "\n\n")
+		builder.WriteString("- 样本：" + result.SampleID + "\n")
+		builder.WriteString("- 类型：" + result.Question.CategoryLabel + "\n")
+		builder.WriteString("- 标准答案：" + result.Question.Answer + "\n")
+		builder.WriteString("- 预测答案：" + firstNonEmpty(result.Prediction, "空") + "\n")
+		builder.WriteString("- exact_match：" + fmt.Sprint(result.ExactMatch) + "\n")
+		builder.WriteString("- token_f1：" + fmt.Sprintf("%.4f", result.F1) + "\n")
+		builder.WriteString("- 证据：" + strings.Join(result.Question.Evidence, ", ") + "\n")
+		if strings.TrimSpace(result.EvidenceText) != "" {
+			builder.WriteString("- 证据原文：\n")
+			for _, line := range strings.Split(result.EvidenceText, "\n") {
+				if strings.TrimSpace(line) != "" {
+					builder.WriteString("  " + line + "\n")
+				}
+			}
+		}
+		if result.Error != "" {
+			builder.WriteString("- 错误：" + result.Error + "\n")
+		}
+		builder.WriteString("- 耗时：organize " + result.OrganizeDuration.String() + " / recall " + fmt.Sprint(result.RecallDurationMS) + "ms\n")
+		if strings.TrimSpace(result.Recall) != "" {
+			builder.WriteString("\n```markdown\n")
+			builder.WriteString(memoryRuntimeLiveEvalReportSnippet(result.Recall, 1200))
 			builder.WriteString("\n```\n")
 		}
 		builder.WriteString("\n")
