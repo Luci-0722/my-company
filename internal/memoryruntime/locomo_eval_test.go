@@ -280,11 +280,29 @@ func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	if !loCoMoStandardExactMatch(prediction, "a gold necklace with a diamond pendant") {
 		t.Fatalf("expected normalized exact match")
 	}
-	if got := loCoMoStandardF1("necklace", "a gold necklace with a diamond pendant"); got <= 0 || got >= 1 {
+	if got := loCoMoStandardF1("necklace", loCoMoQA{Answer: "a gold necklace with a diamond pendant", Category: 2}); got <= 0 || got >= 1 {
 		t.Fatalf("partial f1 = %.4f, want between 0 and 1", got)
 	}
-	if got := loCoMoStandardF1("Sweden", "Norway；Sweden"); got != 1 {
-		t.Fatalf("alternative gold f1 = %.4f, want 1", got)
+	if got := loCoMoStandardF1("Norway", loCoMoQA{Answer: "Norway；Sweden", Category: 3}); got != 1 {
+		t.Fatalf("category 3 first gold f1 = %.4f, want 1", got)
+	}
+}
+
+func TestLoCoMoStandardF1UsesOfficialCategoryRules(t *testing.T) {
+	if got := loCoMoStandardF1("dancing", loCoMoQA{Answer: "by dancing", Category: 4}); got <= 0 || got >= 1 {
+		t.Fatalf("category 4 phrase f1 = %.4f, want partial score", got)
+	}
+	if got := loCoMoStandardF1("adopting", loCoMoQA{Answer: "adoption", Category: 2}); got != 1 {
+		t.Fatalf("porter stem f1 = %.4f, want 1", got)
+	}
+	if got := loCoMoStandardF1("pottery, painting, swimming", loCoMoQA{Answer: "Pottery, painting, camping, museum, swimming, hiking", Category: 1}); got <= 0.45 || got >= 0.55 {
+		t.Fatalf("category 1 multi-answer f1 = %.4f, want around 0.5", got)
+	}
+	if got := loCoMoStandardF1("I don't know", loCoMoQA{Answer: "unknown", Category: 5}); got != 1 {
+		t.Fatalf("category 5 refusal f1 = %.4f, want 1", got)
+	}
+	if got := loCoMoStandardF1("some answer", loCoMoQA{Answer: "unknown", Category: 5}); got != 0 {
+		t.Fatalf("category 5 non-refusal f1 = %.4f, want 0", got)
 	}
 }
 
@@ -395,7 +413,7 @@ func TestRenderLoCoMoStandardQAReportIncludesOfficialMetrics(t *testing.T) {
 		"- sample_limit：0",
 		"- qa_limit：0",
 		"- exact_match：1/2 50.00%",
-		"- token_f1：50.00%",
+		"- official_f1：50.00%",
 		"- open-domain：EM 1/1 100.00% / F1 100.00%",
 		"- single-hop：EM 0/1 0.00% / F1 0.00%",
 		"- 预测答案：gold necklace",

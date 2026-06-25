@@ -33,7 +33,11 @@ def ratio(pass_count: int, total: int) -> str:
 def average_f1(rows: list[dict[str, Any]]) -> float:
     if not rows:
         return 0.0
-    return sum(float(row.get("token_f1") or 0) for row in rows) * 100 / len(rows)
+    return sum(row_f1(row) for row in rows) * 100 / len(rows)
+
+
+def row_f1(row: dict[str, Any]) -> float:
+    return float(row.get("official_f1", row.get("token_f1") or 0) or 0)
 
 
 def render_summary(rows: list[dict[str, Any]], max_failures: int) -> str:
@@ -50,7 +54,7 @@ def render_summary(rows: list[dict[str, Any]], max_failures: int) -> str:
         "",
         f"- 总题数：{len(rows)}",
         f"- exact_match：{ratio(exact_matches, len(rows))}",
-        f"- token_f1：{average_f1(rows):.2f}%",
+        f"- official_f1：{average_f1(rows):.2f}%",
         f"- 运行错误：{len(errors)}",
     ]
     if rows:
@@ -73,7 +77,7 @@ def render_summary(rows: list[dict[str, Any]], max_failures: int) -> str:
         rows,
         key=lambda row: (
             1 if str(row.get("error") or "").strip() else 0,
-            float(row.get("token_f1") or 0),
+            row_f1(row),
             str(row.get("sample_id") or ""),
             str(row.get("question") or ""),
         ),
@@ -96,7 +100,7 @@ def render_summary(rows: list[dict[str, Any]], max_failures: int) -> str:
                 f"- 标准答案：{row.get('answer') or ''}",
                 f"- 预测答案：{row.get('prediction') or '空'}",
                 f"- exact_match：{bool(row.get('exact_match'))}",
-                f"- token_f1：{float(row.get('token_f1') or 0):.4f}",
+                f"- official_f1：{row_f1(row):.4f}",
             ]
         )
         error = str(row.get("error") or "").strip()

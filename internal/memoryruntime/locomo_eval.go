@@ -24,6 +24,8 @@ import (
 	"nocode_go/internal/memory"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+
+	"github.com/kljensen/snowball/english"
 )
 
 const (
@@ -162,6 +164,7 @@ type loCoMoStandardQAJSONLResult struct {
 	Answer             string   `json:"answer"`
 	Prediction         string   `json:"prediction"`
 	ExactMatch         bool     `json:"exact_match"`
+	OfficialF1         float64  `json:"official_f1"`
 	TokenF1            float64  `json:"token_f1"`
 	Category           int      `json:"category"`
 	CategoryLabel      string   `json:"category_label"`
@@ -353,6 +356,8 @@ func loCoMoCategoryLabel(category int) string {
 		return "multi-hop"
 	case 4:
 		return "open-domain"
+	case 5:
+		return "unanswerable"
 	default:
 		return fmt.Sprintf("category-%d", category)
 	}
@@ -518,7 +523,7 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		result.Recall = recallResult.Content
 		result.Prediction = loCoMoPredictionFromRecall(recallResult.Content)
 		result.ExactMatch = loCoMoStandardExactMatch(result.Prediction, question.Answer)
-		result.F1 = loCoMoStandardF1(result.Prediction, question.Answer)
+		result.F1 = loCoMoStandardF1(result.Prediction, question)
 		emit(result)
 	}
 	return results, notes
@@ -790,19 +795,42 @@ func loCoMoStandardExactMatch(prediction string, gold string) bool {
 	return false
 }
 
-func loCoMoStandardF1(prediction string, gold string) float64 {
-	predictionTokens := loCoMoStandardAnswerTokens(prediction)
-	if len(predictionTokens) == 0 {
-		return 0
-	}
-	best := 0.0
-	for _, candidate := range loCoMoGoldAnswerCandidates(gold) {
-		score := loCoMoTokenF1(predictionTokens, loCoMoStandardAnswerTokens(candidate))
-		if score > best {
-			best = score
+func loCoMoStandardF1(prediction string, question loCoMoQA) float64 {
+	switch question.Category {
+	case 1:
+		goldAnswers := splitLoCoMoCommaAnswers(question.Answer)
+		if len(goldAnswers) == 0 {
+			return 0
 		}
+		predictions := splitLoCoMoCommaAnswers(prediction)
+		if len(predictions) == 0 {
+			predictions = []string{prediction}
+		}
+		total := 0.0
+		for _, gold := range goldAnswers {
+			best := 0.0
+			for _, item := range predictions {
+				if score := loCoMoOfficialTokenF1(item, gold); score > best {
+					best = score
+				}
+			}
+			total += best
+		}
+		return total / float64(len(goldAnswers))
+	case 3:
+		candidates := loCoMoGoldAnswerCandidates(question.Answer)
+		if len(candidates) == 0 {
+			return 0
+		}
+		return loCoMoOfficialTokenF1(prediction, candidates[0])
+	case 5:
+		if strings.Contains(strings.ToLower(prediction), "i don't know") || strings.Contains(strings.ToLower(prediction), "i do not know") {
+			return 1
+		}
+		return 0
+	default:
+		return loCoMoOfficialTokenF1(prediction, question.Answer)
 	}
-	return best
 }
 
 func loCoMoGoldAnswerCandidates(gold string) []string {
@@ -819,6 +847,33 @@ func loCoMoGoldAnswerCandidates(gold string) []string {
 		candidates = append(candidates, strings.TrimSpace(gold))
 	}
 	return candidates
+}
+
+func splitLoCoMoCommaAnswers(text string) []string {
+	parts := strings.Split(text, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if strings.TrimSpace(part) != "" {
+			out = append(out, strings.TrimSpace(part))
+		}
+	}
+	return out
+}
+
+func loCoMoOfficialTokenF1(prediction string, gold string) float64 {
+	return loCoMoTokenF1(loCoMoOfficialAnswerTokens(prediction), loCoMoOfficialAnswerTokens(gold))
+}
+
+func loCoMoOfficialAnswerTokens(text string) []string {
+	tokens := loCoMoStandardAnswerTokens(text)
+	out := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		if token == "and" {
+			continue
+		}
+		out = append(out, english.Stem(token, false))
+	}
+	return out
 }
 
 func loCoMoStandardAnswerTokens(text string) []string {
@@ -1456,7 +1511,7 @@ func renderLoCoMoStandardQAReport(summary loCoMoStandardQASummary) string {
 	if strings.TrimSpace(summary.DatasetSHA256) != "" {
 		builder.WriteString("- dataset_sha256：" + summary.DatasetSHA256 + "\n")
 	}
-	builder.WriteString("- 协议：LoCoMo-QA answer prediction，主指标为 normalized exact match 和 token F1；不使用 LLM judge。\n")
+	builder.WriteString("- 协议：LoCoMo-QA answer prediction，主指标为官方 F1；exact match 仅作辅助；不使用 LLM judge。\n")
 	builder.WriteString("- 模型：" + firstNonEmpty(summary.Model, "未指定") + "\n")
 	if len(summary.SampleIDs) > 0 {
 		builder.WriteString("- sample_ids：" + strings.Join(summary.SampleIDs, ", ") + "\n")
@@ -1472,7 +1527,7 @@ func renderLoCoMoStandardQAReport(summary loCoMoStandardQASummary) string {
 	builder.WriteString("- min_f1_percent：" + formatLoCoMoFloat(summary.MinF1) + "\n")
 	builder.WriteString("- min_em_percent：" + formatLoCoMoFloat(summary.MinEM) + "\n")
 	builder.WriteString("- exact_match：" + formatLoCoMoRatio(metrics.ExactMatches, metrics.Total) + "\n")
-	builder.WriteString("- token_f1：" + fmt.Sprintf("%.2f%%", metrics.F1Percent()) + "\n")
+	builder.WriteString("- official_f1：" + fmt.Sprintf("%.2f%%", metrics.F1Percent()) + "\n")
 	builder.WriteString("- 运行错误：" + fmt.Sprint(metrics.Errors) + "\n")
 	builder.WriteString("- 平均 organize：" + metrics.AverageOrganize.String() + "\n")
 	builder.WriteString("- 平均 recall：" + fmt.Sprint(metrics.AverageRecallMS) + "ms\n")
@@ -1497,7 +1552,7 @@ func renderLoCoMoStandardQAReport(summary loCoMoStandardQASummary) string {
 		builder.WriteString("- 标准答案：" + result.Question.Answer + "\n")
 		builder.WriteString("- 预测答案：" + firstNonEmpty(result.Prediction, "空") + "\n")
 		builder.WriteString("- exact_match：" + fmt.Sprint(result.ExactMatch) + "\n")
-		builder.WriteString("- token_f1：" + fmt.Sprintf("%.4f", result.F1) + "\n")
+		builder.WriteString("- official_f1：" + fmt.Sprintf("%.4f", result.F1) + "\n")
 		builder.WriteString("- 证据：" + strings.Join(result.Question.Evidence, ", ") + "\n")
 		if strings.TrimSpace(result.EvidenceText) != "" {
 			builder.WriteString("- 证据原文：\n")
@@ -1634,6 +1689,7 @@ func appendLoCoMoStandardQAJSONL(path string, summary loCoMoStandardQASummary, r
 			Answer:             result.Question.Answer,
 			Prediction:         result.Prediction,
 			ExactMatch:         result.ExactMatch,
+			OfficialF1:         result.F1,
 			TokenF1:            result.F1,
 			Category:           result.Question.Category,
 			CategoryLabel:      result.Question.CategoryLabel,

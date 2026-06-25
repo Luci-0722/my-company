@@ -55,21 +55,33 @@ gold necklace with a diamond pendant
 
 主指标：
 
-- Normalized Exact Match，简称 EM
-- Token F1
+- Official F1：对齐官方 `task_eval/evaluation.py` 的 QA 评分逻辑。
 
-归一化方式：
+辅助指标：
+
+- Normalized Exact Match，简称 EM，用于观察答案字符串是否完全归一化匹配，不作为官方主分数。
+
+基础归一化方式：
 
 - 转小写
 - 删除标点
 - 删除英文冠词 `a`、`an`、`the`
 - 压缩空白
-- 多个 gold answer 取最大 F1
+- 去掉 `and`
+- 英文词做轻量 stem
 
-## 辅助指标
+不同 category 的 F1 计算：
+
+- category 1：gold answer 和 prediction 都按逗号拆分；每个 gold answer 取 prediction 片段里的最高 F1 后求平均。
+- category 2/4：直接计算 prediction 和 gold answer 的 F1。
+- category 3：只取 `;` 分隔的第一个 gold answer 计算 F1。
+- category 5：prediction 包含 `I don't know` 或 `I do not know` 才记 1，否则记 0。
+
+## 工程指标
 
 报告还记录：
 
+- normalized EM
 - category EM/F1
 - 运行错误数
 - 平均 organize 耗时
@@ -166,7 +178,8 @@ python3 scripts/compare_locomo_standard_qa_jsonl.py \
 | 项目 | 标准 LoCoMo-QA | 内部回归评测 |
 | --- | --- | --- |
 | 入口 | `NOCODE_MEMORY_LOCOMO_STANDARD_QA=1` | `NOCODE_MEMORY_LOCOMO_EVAL=1` |
-| 主指标 | EM / Token F1 | LLM judge 0/1 accuracy |
+| 主指标 | Official F1 | LLM judge 0/1 accuracy |
+| 辅助指标 | normalized EM | 分类准确率 |
 | 默认范围 | 全量 QA | 可配置子集 |
 | LLM judge | 不使用 | 使用 |
 | 用途 | 对外可比较的 QA 分数 | 内部定位失败与迭代 |

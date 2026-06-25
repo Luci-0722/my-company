@@ -41,7 +41,11 @@ def index_rows(rows: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, An
 def average_f1(rows: list[dict[str, Any]]) -> float:
     if not rows:
         return 0.0
-    return sum(float(row.get("token_f1") or 0) for row in rows) * 100 / len(rows)
+    return sum(row_f1(row) for row in rows) * 100 / len(rows)
+
+
+def row_f1(row: dict[str, Any]) -> float:
+    return float(row.get("official_f1", row.get("token_f1") or 0) or 0)
 
 
 def em_percent(rows: list[dict[str, Any]]) -> float:
@@ -57,8 +61,8 @@ def ratio(pass_count: int, total: int) -> str:
 
 
 def render_row_change(label: str, before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    before_f1 = float(before.get("token_f1") or 0)
-    after_f1 = float(after.get("token_f1") or 0)
+    before_f1 = row_f1(before)
+    after_f1 = row_f1(after)
     before_em = bool(before.get("exact_match"))
     after_em = bool(after.get("exact_match"))
     sample_id, question = row_key(after)
@@ -104,10 +108,10 @@ def render_comparison(before_rows: list[dict[str, Any]], after_rows: list[dict[s
         f"- 可对比题数：{len(common_keys)}",
         f"- before EM：{ratio(before_em, len(before_common))}",
         f"- after EM：{ratio(after_em, len(after_common))}",
-        f"- before Token F1：{average_f1(before_common):.2f}%",
-        f"- after Token F1：{average_f1(after_common):.2f}%",
+        f"- before Official F1：{average_f1(before_common):.2f}%",
+        f"- after Official F1：{average_f1(after_common):.2f}%",
         f"- EM delta：{em_percent(after_common) - em_percent(before_common):+.2f}pp",
-        f"- Token F1 delta：{average_f1(after_common) - average_f1(before_common):+.2f}pp",
+        f"- Official F1 delta：{average_f1(after_common) - average_f1(before_common):+.2f}pp",
     ]
 
     before_categories = category_summary(before_common)
@@ -125,8 +129,8 @@ def render_comparison(before_rows: list[dict[str, Any]], after_rows: list[dict[s
     for key in common_keys:
         before = before_index[key]
         after = after_index[key]
-        before_score = float(before.get("token_f1") or 0)
-        after_score = float(after.get("token_f1") or 0)
+        before_score = row_f1(before)
+        after_score = row_f1(after)
         before_em_score = 1.0 if bool(before.get("exact_match")) else 0.0
         after_em_score = 1.0 if bool(after.get("exact_match")) else 0.0
         delta = (after_em_score - before_em_score) + (after_score - before_score)
