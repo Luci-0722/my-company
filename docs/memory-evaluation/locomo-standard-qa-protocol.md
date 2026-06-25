@@ -127,12 +127,11 @@ go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredMo
 ```bash
 NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
 python3 scripts/run_locomo_standard_qa_batches.py \
-  --run-name locomo-standard-qa-iter-sample0-8 \
-  --sample-offset 0 \
-  --sample-count 1 \
-  --batch-size 1 \
-  --qa-limit 8
+  --run-name locomo-standard-qa-devset-v1 \
+  --manifest docs/memory-evaluation/locomo-standard-qa-devset-v1.json
 ```
+
+`docs/memory-evaluation/locomo-standard-qa-devset-v1.json` 是固定工程开发集，覆盖多个 sample 和多类 question。它只用于比较迭代前后变化，不能替代全量标准分数。
 
 ## 分批运行全量评测
 

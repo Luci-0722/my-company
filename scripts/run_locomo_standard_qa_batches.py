@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -57,8 +59,63 @@ def batch_ranges(sample_offset: int, sample_count: int, batch_size: int) -> list
     return ranges
 
 
-def batch_paths(output_dir: Path, offset: int, limit: int) -> tuple[Path, Path]:
+def safe_name(value: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9_.-]+", "-", value.strip())
+    return value.strip("-") or "batch"
+
+
+def load_manifest(path: Path) -> list[dict[str, int | str]]:
+    with path.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    slices = data.get("slices") if isinstance(data, dict) else data
+    if not isinstance(slices, list) or not slices:
+        raise SystemExit("--manifest 必须是非空 JSON 数组，或包含 slices 数组的 JSON 对象")
+    batches: list[dict[str, int | str]] = []
+    for index, item in enumerate(slices, start=1):
+        if not isinstance(item, dict):
+            raise SystemExit(f"manifest 第 {index} 项不是对象")
+        sample_offset = int(item.get("sample_offset", item.get("sampleOffset", 0)))
+        sample_limit = int(item.get("sample_limit", item.get("sampleLimit", 1)))
+        qa_offset = int(item.get("qa_offset", item.get("qaOffset", 0)))
+        qa_limit = int(item.get("qa_limit", item.get("qaLimit", 0)))
+        if sample_offset < 0 or sample_limit <= 0 or qa_offset < 0 or qa_limit < 0:
+            raise SystemExit(f"manifest 第 {index} 项范围不合法")
+        batches.append(
+            {
+                "label": str(item.get("label") or f"slice-{index:02d}"),
+                "sample_offset": sample_offset,
+                "sample_limit": sample_limit,
+                "qa_offset": qa_offset,
+                "qa_limit": qa_limit,
+            }
+        )
+    return batches
+
+
+def default_batches(sample_offset: int, sample_count: int, batch_size: int, qa_offset: int, qa_limit: int) -> list[dict[str, int | str]]:
+    return [
+        {
+            "label": f"sample-{offset:02d}",
+            "sample_offset": offset,
+            "sample_limit": limit,
+            "qa_offset": qa_offset,
+            "qa_limit": qa_limit,
+        }
+        for offset, limit in batch_ranges(sample_offset, sample_count, batch_size)
+    ]
+
+
+def batch_paths(output_dir: Path, batch: dict[str, int | str]) -> tuple[Path, Path]:
+    offset = int(batch["sample_offset"])
+    limit = int(batch["sample_limit"])
+    qa_offset = int(batch["qa_offset"])
+    qa_limit = int(batch["qa_limit"])
     name = f"batch-sample-{offset:02d}-limit-{limit:02d}"
+    if qa_offset > 0 or qa_limit > 0:
+        name += f"-qa-{qa_offset:03d}-limit-{qa_limit:03d}"
+    label = safe_name(str(batch.get("label") or ""))
+    if label and label != f"sample-{offset:02d}":
+        name += "-" + label
     return output_dir / f"{name}.md", output_dir / f"{name}.jsonl"
 
 
@@ -106,6 +163,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=1, help="每批 sample 数")
     parser.add_argument("--qa-offset", type=int, default=0, help="QA offset；标准全量保持 0")
     parser.add_argument("--qa-limit", type=int, default=0, help="QA limit；标准全量保持 0")
+    parser.add_argument("--manifest", type=Path, help="可选，按 JSON manifest 固定运行多个 sample/QA 切片")
     parser.add_argument("--message-limit", type=int, default=0, help="message limit；标准全量保持 0")
     parser.add_argument("--timeout-minutes", type=int, default=180, help="单批 go test 超时时间")
     parser.add_argument("--model", default=os.environ.get("NOCODE_MEMORY_LOCOMO_MODEL", "deepseek-v4-flash"))
@@ -124,12 +182,25 @@ def main() -> None:
     if not api_key and not args.dry_run:
         raise SystemExit("缺少 NOCODE_MEMORY_LOCOMO_API_KEY 或 DEEPSEEK_API_KEY")
 
+    if args.manifest:
+        manifest_path = (repo_root / args.manifest).resolve() if not args.manifest.is_absolute() else args.manifest
+        batches = load_manifest(manifest_path)
+    else:
+        batches = default_batches(args.sample_offset, args.sample_count, args.batch_size, args.qa_offset, args.qa_limit)
     batch_jsonls: list[Path] = []
-    for offset, limit in batch_ranges(args.sample_offset, args.sample_count, args.batch_size):
-        report_path, jsonl_path = batch_paths(run_dir, offset, limit)
+    for batch in batches:
+        sample_offset = int(batch["sample_offset"])
+        sample_limit = int(batch["sample_limit"])
+        qa_offset = int(batch["qa_offset"])
+        qa_limit = int(batch["qa_limit"])
+        report_path, jsonl_path = batch_paths(run_dir, batch)
         batch_jsonls.append(jsonl_path)
         if args.resume and jsonl_path.exists() and jsonl_path.stat().st_size > 0:
-            print(f"skip existing batch: offset={offset} limit={limit} jsonl={jsonl_path}")
+            print(
+                "skip existing batch: "
+                f"sample_offset={sample_offset} sample_limit={sample_limit} "
+                f"qa_offset={qa_offset} qa_limit={qa_limit} jsonl={jsonl_path}"
+            )
             continue
         if jsonl_path.exists() and not args.resume:
             jsonl_path.unlink()
@@ -140,10 +211,10 @@ def main() -> None:
                 "NOCODE_MEMORY_LOCOMO_BASE_URL": args.base_url,
                 "NOCODE_MEMORY_LOCOMO_API_KEY": api_key or "$DEEPSEEK_API_KEY",
                 "NOCODE_MEMORY_LOCOMO_MODEL": args.model,
-                "NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET": str(offset),
-                "NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT": str(limit),
-                "NOCODE_MEMORY_LOCOMO_QA_OFFSET": str(args.qa_offset),
-                "NOCODE_MEMORY_LOCOMO_QA_LIMIT": str(args.qa_limit),
+                "NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET": str(sample_offset),
+                "NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT": str(sample_limit),
+                "NOCODE_MEMORY_LOCOMO_QA_OFFSET": str(qa_offset),
+                "NOCODE_MEMORY_LOCOMO_QA_LIMIT": str(qa_limit),
                 "NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT": str(args.message_limit),
                 "NOCODE_MEMORY_LOCOMO_REPORT": str(report_path),
                 "NOCODE_MEMORY_LOCOMO_RESULTS_JSONL": str(jsonl_path),
@@ -152,7 +223,10 @@ def main() -> None:
         )
         display_env = env.copy()
         display_env["NOCODE_MEMORY_LOCOMO_API_KEY"] = "$DEEPSEEK_API_KEY"
-        print(f"\n# batch offset={offset} limit={limit}")
+        print(
+            f"\n# batch sample_offset={sample_offset} sample_limit={sample_limit} "
+            f"qa_offset={qa_offset} qa_limit={qa_limit} label={batch.get('label')}"
+        )
         print(render_command(display_env, args.timeout_minutes))
         if args.dry_run:
             continue

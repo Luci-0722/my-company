@@ -1,0 +1,48 @@
+{
+  "name": "locomo-standard-qa-devset-v1",
+  "description": "固定工程开发集，只用于比较长期记忆策略迭代，不作为 LoCoMo 标准全量分数。",
+  "slices": [
+    {
+      "label": "sample0-head-mixed",
+      "sample_offset": 0,
+      "sample_limit": 1,
+      "qa_offset": 0,
+      "qa_limit": 4
+    },
+    {
+      "label": "sample2-open-domain",
+      "sample_offset": 2,
+      "sample_limit": 1,
+      "qa_offset": 65,
+      "qa_limit": 4
+    },
+    {
+      "label": "sample4-unanswerable",
+      "sample_offset": 4,
+      "sample_limit": 1,
+      "qa_offset": 178,
+      "qa_limit": 4
+    },
+    {
+      "label": "sample6-head-mixed",
+      "sample_offset": 6,
+      "sample_limit": 1,
+      "qa_offset": 0,
+      "qa_limit": 4
+    },
+    {
+      "label": "sample8-open-domain",
+      "sample_offset": 8,
+      "sample_limit": 1,
+      "qa_offset": 83,
+      "qa_limit": 4
+    },
+    {
+      "label": "sample9-unanswerable",
+      "sample_offset": 9,
+      "sample_limit": 1,
+      "qa_offset": 158,
+      "qa_limit": 4
+    }
+  ]
+}
