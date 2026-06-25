@@ -87,10 +87,13 @@ NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
 NOCODE_MEMORY_LOCOMO_BASE_URL=https://api.deepseek.com/v1 \
 NOCODE_MEMORY_LOCOMO_MODEL=deepseek-v4-flash \
 NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-standard-qa-latest.md \
+NOCODE_MEMORY_LOCOMO_RESULTS_JSONL=docs/memory-evaluation/locomo-standard-qa-latest.jsonl \
 go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredModel -count=1 -timeout=180m
 ```
 
-评测会按样本增量刷新 `NOCODE_MEMORY_LOCOMO_REPORT` 指向的 markdown 报告。全量评测耗时较长时，可以直接打开报告查看已完成样本；如果运行中断，已经完成的样本结果不会丢失。
+评测会按样本增量刷新 `NOCODE_MEMORY_LOCOMO_REPORT` 指向的 markdown 报告。配置 `NOCODE_MEMORY_LOCOMO_RESULTS_JSONL` 后，每完成一道 QA 会追加一行机器可读结果，方便后续聚合、筛选失败样本和比较优化前后差异。
+
+全量评测耗时较长时，可以直接打开 markdown 报告查看已完成样本；如果运行中断，已经写入 JSONL 的逐题结果不会丢失。
 
 分批评测可使用：
 

@@ -2,6 +2,7 @@ package memoryruntime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -287,9 +288,15 @@ func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	}
 }
 
-func TestWriteLoCoMoStandardQAProgressReportWritesPartialSummary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "locomo-standard-progress.md")
-	err := writeLoCoMoStandardQAProgressReport(path, loCoMoStandardQASummary{
+func TestLoCoMoStandardQAProgressWriterWritesMarkdownAndJSONL(t *testing.T) {
+	tempDir := t.TempDir()
+	reportPath := filepath.Join(tempDir, "locomo-standard-progress.md")
+	jsonlPath := filepath.Join(tempDir, "locomo-standard-progress.jsonl")
+	writer := &loCoMoStandardQAProgressWriter{options: loCoMoStandardQAProgressOptions{
+		ReportPath:       reportPath,
+		ResultsJSONLPath: jsonlPath,
+	}}
+	summary := loCoMoStandardQASummary{
 		RunID: "locomo-progress",
 		Model: "deepseek-v4-flash",
 		Results: []loCoMoStandardQAResult{{
@@ -303,11 +310,15 @@ func TestWriteLoCoMoStandardQAProgressReportWritesPartialSummary(t *testing.T) {
 			ExactMatch: true,
 			F1:         1,
 		}},
-	})
-	if err != nil {
-		t.Fatalf("writeLoCoMoStandardQAProgressReport() error = %v", err)
 	}
-	data, err := os.ReadFile(path)
+	err := writer.Flush(summary)
+	if err != nil {
+		t.Fatalf("Flush() error = %v", err)
+	}
+	if err := writer.Flush(summary); err != nil {
+		t.Fatalf("second Flush() error = %v", err)
+	}
+	data, err := os.ReadFile(reportPath)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
@@ -321,6 +332,21 @@ func TestWriteLoCoMoStandardQAProgressReportWritesPartialSummary(t *testing.T) {
 		if !strings.Contains(report, want) {
 			t.Fatalf("progress report missing %q:\n%s", want, report)
 		}
+	}
+	jsonlData, err := os.ReadFile(jsonlPath)
+	if err != nil {
+		t.Fatalf("ReadFile(jsonl) error = %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(jsonlData)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("jsonl lines = %d, want 1:\n%s", len(lines), string(jsonlData))
+	}
+	var row loCoMoStandardQAJSONLResult
+	if err := json.Unmarshal([]byte(lines[0]), &row); err != nil {
+		t.Fatalf("jsonl row unmarshal error = %v", err)
+	}
+	if row.RunID != "locomo-progress" || row.Question != "What did Calvin receive?" || !row.ExactMatch || row.TokenF1 != 1 {
+		t.Fatalf("unexpected jsonl row: %+v", row)
 	}
 }
 
@@ -760,7 +786,10 @@ func TestMemoryLoCoMoStandardQAWithConfiguredModel(t *testing.T) {
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 0),
 		minF1,
 		minEM,
-		reportPath,
+		loCoMoStandardQAProgressOptions{
+			ReportPath:       reportPath,
+			ResultsJSONLPath: os.Getenv("NOCODE_MEMORY_LOCOMO_RESULTS_JSONL"),
+		},
 	)
 	report := renderLoCoMoStandardQAReport(summary)
 	t.Log("\n" + report)

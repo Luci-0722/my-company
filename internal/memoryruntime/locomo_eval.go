@@ -141,6 +141,37 @@ type loCoMoStandardQAMetrics struct {
 	AverageRecallMS int64
 }
 
+type loCoMoStandardQAProgressOptions struct {
+	ReportPath       string
+	ResultsJSONLPath string
+}
+
+type loCoMoStandardQAProgressWriter struct {
+	options loCoMoStandardQAProgressOptions
+	written int
+}
+
+type loCoMoStandardQAJSONLResult struct {
+	RunID              string   `json:"run_id"`
+	GitCommit          string   `json:"git_commit"`
+	DatasetSource      string   `json:"dataset_source"`
+	DatasetSHA256      string   `json:"dataset_sha256"`
+	Model              string   `json:"model"`
+	SampleID           string   `json:"sample_id"`
+	Question           string   `json:"question"`
+	Answer             string   `json:"answer"`
+	Prediction         string   `json:"prediction"`
+	ExactMatch         bool     `json:"exact_match"`
+	TokenF1            float64  `json:"token_f1"`
+	Category           int      `json:"category"`
+	CategoryLabel      string   `json:"category_label"`
+	Evidence           []string `json:"evidence"`
+	Error              string   `json:"error,omitempty"`
+	OrganizeDurationMS int64    `json:"organize_duration_ms"`
+	RecallDurationMS   int64    `json:"recall_duration_ms"`
+	FinishedAt         string   `json:"finished_at"`
+}
+
 type rawLoCoMoSample struct {
 	SampleID     string                     `json:"sample_id"`
 	Conversation map[string]json.RawMessage `json:"conversation"`
@@ -351,7 +382,7 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	return summary
 }
 
-func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minF1 float64, minEM float64, progressReportPath string) loCoMoStandardQASummary {
+func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minF1 float64, minEM float64, progressOptions loCoMoStandardQAProgressOptions) loCoMoStandardQASummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
 	summary := loCoMoStandardQASummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit, MinF1: minF1, MinEM: minEM}
@@ -366,11 +397,12 @@ func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, d
 		questionPattern = pattern
 	}
 	samples := sliceLoCoMoSamples(filterLoCoMoSamplesByID(dataset.Samples, summary.SampleIDs), sampleOffset, sampleLimit)
+	progress := &loCoMoStandardQAProgressWriter{options: progressOptions}
 	for sampleIndex, sample := range samples {
 		results, notes := runLoCoMoStandardQASample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit)
 		summary.Results = append(summary.Results, results...)
 		summary.Notes = append(summary.Notes, notes...)
-		if err := writeLoCoMoStandardQAProgressReport(progressReportPath, summary); err != nil {
+		if err := progress.Flush(summary); err != nil {
 			summary.Notes = append(summary.Notes, "标准 QA 进度报告写入失败："+err.Error())
 		}
 	}
@@ -1514,11 +1546,72 @@ func writeLoCoMoEvalReport(path string, report string) error {
 	return os.WriteFile(path, bytes.TrimSpace([]byte(report)), 0o644)
 }
 
-func writeLoCoMoStandardQAProgressReport(path string, summary loCoMoStandardQASummary) error {
-	if strings.TrimSpace(path) == "" {
+func (w *loCoMoStandardQAProgressWriter) Flush(summary loCoMoStandardQASummary) error {
+	if w == nil {
 		return nil
 	}
 	progress := summary
 	progress.FinishedAt = time.Now()
-	return writeLoCoMoEvalReport(path, renderLoCoMoStandardQAReport(progress))
+	if err := writeLoCoMoEvalReport(w.options.ReportPath, renderLoCoMoStandardQAReport(progress)); err != nil {
+		return err
+	}
+	if strings.TrimSpace(w.options.ResultsJSONLPath) == "" || w.written >= len(progress.Results) {
+		return nil
+	}
+	if err := appendLoCoMoStandardQAJSONL(w.options.ResultsJSONLPath, progress, progress.Results[w.written:]); err != nil {
+		return err
+	}
+	w.written = len(progress.Results)
+	return nil
+}
+
+func writeLoCoMoStandardQAProgressReport(path string, summary loCoMoStandardQASummary) error {
+	writer := &loCoMoStandardQAProgressWriter{options: loCoMoStandardQAProgressOptions{ReportPath: path}}
+	return writer.Flush(summary)
+}
+
+func appendLoCoMoStandardQAJSONL(path string, summary loCoMoStandardQASummary, results []loCoMoStandardQAResult) error {
+	if strings.TrimSpace(path) == "" || len(results) == 0 {
+		return nil
+	}
+	path = memoryRuntimeLiveEvalReportPath(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	encoder := json.NewEncoder(file)
+	finishedAt := summary.FinishedAt
+	if finishedAt.IsZero() {
+		finishedAt = time.Now()
+	}
+	for _, result := range results {
+		row := loCoMoStandardQAJSONLResult{
+			RunID:              summary.RunID,
+			GitCommit:          summary.GitCommit,
+			DatasetSource:      summary.DatasetSource,
+			DatasetSHA256:      summary.DatasetSHA256,
+			Model:              summary.Model,
+			SampleID:           result.SampleID,
+			Question:           result.Question.Question,
+			Answer:             result.Question.Answer,
+			Prediction:         result.Prediction,
+			ExactMatch:         result.ExactMatch,
+			TokenF1:            result.F1,
+			Category:           result.Question.Category,
+			CategoryLabel:      result.Question.CategoryLabel,
+			Evidence:           append([]string(nil), result.Question.Evidence...),
+			Error:              result.Error,
+			OrganizeDurationMS: result.OrganizeDuration.Milliseconds(),
+			RecallDurationMS:   result.RecallDurationMS,
+			FinishedAt:         finishedAt.Format(time.RFC3339),
+		}
+		if err := encoder.Encode(row); err != nil {
+			return err
+		}
+	}
+	return nil
 }
