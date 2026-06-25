@@ -104,6 +104,25 @@ go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredMo
 
 分批结果只能用于工程排查；完整标准分数必须使用全量默认范围。
 
+## 汇总 JSONL 结果
+
+真实评测结束后，用下面命令从逐题 JSONL 生成稳定汇总：
+
+```bash
+python3 scripts/summarize_locomo_standard_qa.py \
+  docs/memory-evaluation/locomo-standard-qa-latest.jsonl \
+  --output docs/memory-evaluation/locomo-standard-qa-summary.md
+```
+
+汇总报告包含：
+
+- overall EM/F1
+- category EM/F1
+- 运行错误数
+- 低分与失败样本列表
+
+后续优化必须基于这类全量或分批汇总里的失败模式做泛化改进，不能只针对单个问题写死答案。
+
 ## 和内部回归评测的区别
 
 | 项目 | 标准 LoCoMo-QA | 内部回归评测 |
