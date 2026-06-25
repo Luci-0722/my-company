@@ -104,6 +104,31 @@ go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredMo
 
 分批结果只能用于工程排查；完整标准分数必须使用全量默认范围。
 
+## 分批运行全量评测
+
+推荐用脚本分批跑完整 `locomo10`，每批写独立报告，最后合并 JSONL 并生成汇总：
+
+```bash
+NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
+python3 scripts/run_locomo_standard_qa_batches.py \
+  --sample-count 10 \
+  --batch-size 1 \
+  --run-name locomo-standard-qa-baseline
+```
+
+脚本会为每个 batch 设置标准评测环境变量：
+
+- `NOCODE_MEMORY_LOCOMO_STANDARD_QA=1`
+- `NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET`
+- `NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT`
+- `NOCODE_MEMORY_LOCOMO_QA_OFFSET=0`
+- `NOCODE_MEMORY_LOCOMO_QA_LIMIT=0`
+- `NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT=0`
+
+输出目录默认是 `docs/memory-evaluation/locomo-standard-qa-runs/<run-name>/`。如果中途失败，修复后可以加 `--resume` 跳过已经生成 JSONL 的 batch。
+
+提交报告前先用 `--dry-run` 检查命令；dry-run 会把 API key 显示成 `$DEEPSEEK_API_KEY`，不会打印真实密钥。
+
 ## 汇总 JSONL 结果
 
 真实评测结束后，用下面命令从逐题 JSONL 生成稳定汇总：
