@@ -119,8 +119,25 @@
 
 结论：这条 prompt 约束虽然修复一个局部 answer span 问题，但造成更重要的证据定位退化，暂不采纳。
 
+## Sample 1 泛化 smoke
+
+来源：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-sample1-smoke/locomo-standard-qa-summary.md`
+
+- 范围：`sample_offset=1`、`sample_limit=1`、`qa_limit=8`
+- EM：`1/8 12.50%`
+- Token F1：`65.65%`
+- 运行错误：`0`
+- 耗时：`go test` 约 `148.123s`
+
+观察：
+
+- temporal 题经常语义正确但 EM=false，例如 `January 19, 2023` 对 `19 January, 2023`，Token F1=1。
+- open-domain/single-hop 题仍有 answer span 过宽，例如同时加入未被 gold 覆盖的附加事实。
+- 这说明后续不能只围绕 `conv-26` 调 prompt，需要逐步扩大 batch 并用 JSONL 对比工具检查跨样本泛化。
+
 ## 后续问题
 
 - 日期等价表达仍会影响 EM，例如 `May 7, 2023` 与 `7 May 2023` token F1=1 但 EM=false。
 - 部分 identity/type/status 类问题仍会混入来源地、年龄、职业方向等额外属性。
+- open-domain/commonality 类问题会输出合理但过宽的解释，F1 可部分体现，EM 很难完全匹配。
 - 全量标准分数仍未完成，需要继续用 batch runner 分批跑完整 `locomo10`。
