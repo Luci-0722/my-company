@@ -2,7 +2,7 @@
 
 ## 背景
 
-标准 LoCoMo-QA 评测使用 answer prediction 协议，主指标是 normalized exact match 和 token F1，不使用 LLM judge。
+标准 LoCoMo-QA 评测使用 answer prediction 协议，主指标是对齐官方 `task_eval/evaluation.py` 的 Official F1，不使用 LLM judge。Normalized exact match 只作为辅助指标。
 
 2026-06-25 用 `deepseek-v4-flash` 跑 `conv-26` 小批次时发现：Memory Agent 能召回大量相关事实，但 `## 回忆结果` 第一行经常输出中文完整句、解释、markdown 强调和过宽事实列表，导致标准 EM/F1 明显偏低。
 
@@ -12,7 +12,7 @@
 
 - 范围：`sample_offset=0`、`sample_limit=1`，中断前已完成 73 题
 - EM：`1/73 1.37%`
-- Token F1：`25.38%`
+- 当时记录的 Token F1：`25.38%`
 - 运行错误：`0`
 
 典型失败模式：
@@ -43,7 +43,7 @@
 
 - 范围：`sample_offset=0`、`sample_limit=1`、`qa_limit=8`
 - EM：`1/8 12.50%`
-- Token F1：`51.58%`
+- 当时记录的 Token F1：`51.58%`
 - 运行错误：`0`
 - 耗时：`go test` 约 `196.914s`
 
@@ -59,7 +59,7 @@
 
 - 范围：`sample_offset=0`、`sample_limit=1`、`qa_limit=8`
 - EM：`5/8 62.50%`
-- Token F1：`72.32%`
+- 当时记录的 Token F1：`72.32%`
 - 运行错误：`0`
 - 耗时：`go test` 约 `138.864s`
 
@@ -86,7 +86,7 @@
 
 - 范围：`sample_offset=0`、`sample_limit=1`、`qa_limit=8`
 - EM：`5/8 62.50%`
-- Token F1：`79.17%`
+- 当时记录的 Token F1：`79.17%`
 - 运行错误：`0`
 - 耗时：`go test` 约 `204.795s`
 
@@ -94,7 +94,7 @@
 
 - `What did Caroline research?` 从错误的 `counseling and mental health` 修正为 `adoption agencies`，达到 EM。
 - multi-hop 教育方向题 F1 从 `0.2857` 提升到 `0.5000`。
-- 总体 EM 持平，但 Token F1 从 `72.32%` 提升到 `79.17%`。
+- 总体 EM 持平，但当时记录的 Token F1 从 `72.32%` 提升到 `79.17%`。
 
 新暴露问题：
 
@@ -112,12 +112,43 @@
 结果：
 
 - EM：`5/8 62.50%`，与 direct-evidence 持平。
-- Token F1：`75.45%`，比 direct-evidence 的 `79.17%` 下降 `3.72pp`。
+- 当时记录的 Token F1：`75.45%`，比 direct-evidence 的 `79.17%` 下降 `3.72pp`。
 - `What is Caroline's identity?` 从 `a trans woman from Sweden` 改回 `transgender woman`，达到 EM。
 - 但 `What did Caroline research?` 从 `adoption agencies` 退化为 `counseling and mental health, and adoption`。
 - multi-hop 教育方向题 F1 从 `0.5000` 退化为 `0.2857`。
 
 结论：这条 prompt 约束虽然修复一个局部 answer span 问题，但造成更重要的证据定位退化，暂不采纳。
+
+## 固定开发集与不可回答协议修复
+
+来源：
+
+- baseline：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-devset-v1-baseline/locomo-standard-qa-summary.md`
+- after：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-devset-v1-unknown-rule/locomo-standard-qa-summary.md`
+
+范围：`docs/memory-evaluation/locomo-standard-qa-devset-v1.json`，共 24 题，跨 6 个 sample，覆盖 mixed、open-domain 和 unanswerable 切片。
+
+发现：
+
+- category 5 的官方规则要求不可回答题输出 `I don't know` 才得分。
+- 当前 recall prompt 没有明确这个 answer prediction 契约，模型会输出 `No record ...` 或解释句，导致 unanswerable 8 题全为 0。
+
+通用优化：
+
+- 在标准 LoCoMo-QA recall query 中加入规则：如果没有直接证据回答被问槽位，`## 回忆结果` 第一行必须精确输出 `I don't know`。
+- 这是官方评测协议对齐，不针对任何具体问题、人物或答案写死。
+
+结果：
+
+- Official F1：`50.26% -> 79.24%`，提升 `+28.98pp`。
+- EM：`25.00% -> 20.83%`，下降 `-4.17pp`。EM 不是主指标，主要下降来自答案措辞随机变化。
+- unanswerable Official F1：`0.00% -> 87.50%`。
+- 运行错误：`0 -> 0`。
+
+已知退化：
+
+- 少数 open-domain / multi-hop 题出现更宽答案或措辞变化，例如 John local politics 和 Caroline education。
+- 这些退化不是 `I don't know` 规则的直接目标，但说明后续仍需要加强 answer span 收敛和 subject-object 关系校验。
 
 ## Sample 1 泛化 smoke
 

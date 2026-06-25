@@ -540,6 +540,7 @@ LoCoMo-QA answer prediction protocol:
 - Prefer exact words from memory evidence when they directly answer the question.
 - Prefer direct raw evidence whose action/object words match the question over broad topic summaries or inferred profile memories.
 - If a broad memory conflicts with a direct raw quote, use the direct raw quote for the final answer.
+- If there is no direct evidence for the requested slot, the first answer line must be exactly: I don't know
 - Do not explain, translate into Chinese, add reasoning, add markdown emphasis, or include extra related facts in the first answer line.
 - Put supporting evidence only after a separate "## 证据" heading.`
 }

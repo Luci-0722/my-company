@@ -318,6 +318,7 @@ func TestLoCoMoStandardQARecallQueryRequiresEnglishShortAnswer(t *testing.T) {
 		"direct raw evidence",
 		"broad topic summaries",
 		"direct raw quote",
+		"I don't know",
 		"Do not explain",
 		"translate into Chinese",
 		"markdown emphasis",
