@@ -399,18 +399,32 @@ func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, d
 	samples := sliceLoCoMoSamples(filterLoCoMoSamplesByID(dataset.Samples, summary.SampleIDs), sampleOffset, sampleLimit)
 	progress := &loCoMoStandardQAProgressWriter{options: progressOptions}
 	for sampleIndex, sample := range samples {
-		results, notes := runLoCoMoStandardQASample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit)
-		summary.Results = append(summary.Results, results...)
-		summary.Notes = append(summary.Notes, notes...)
-		if err := progress.Flush(summary); err != nil {
-			summary.Notes = append(summary.Notes, "标准 QA 进度报告写入失败："+err.Error())
+		resultCountBeforeSample := len(summary.Results)
+		results, notes := runLoCoMoStandardQASample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit, func(result loCoMoStandardQAResult) error {
+			summary.Results = append(summary.Results, result)
+			return progress.Flush(summary)
+		})
+		if len(results) > 0 && len(summary.Results) == resultCountBeforeSample {
+			summary.Results = append(summary.Results, results...)
 		}
+		summary.Notes = append(summary.Notes, notes...)
 	}
 	summary.FinishedAt = time.Now()
 	return summary
 }
 
-func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int) ([]loCoMoStandardQAResult, []string) {
+func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model string, sample loCoMoSample, sampleIndex int, questionPattern *regexp.Regexp, qaOffset int, qaLimit int, messageLimit int, onResult func(loCoMoStandardQAResult) error) ([]loCoMoStandardQAResult, []string) {
+	results := make([]loCoMoStandardQAResult, 0)
+	notes := make([]string, 0)
+	emit := func(result loCoMoStandardQAResult) {
+		results = append(results, result)
+		if onResult == nil {
+			return
+		}
+		if err := onResult(result); err != nil {
+			notes = append(notes, "标准 QA 进度报告写入失败："+err.Error())
+		}
+	}
 	messages := sample.Messages
 	if messageLimit > 0 && messageLimit < len(messages) {
 		messages = messages[:messageLimit]
@@ -427,7 +441,8 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 	}
 	memoryHome, err := os.MkdirTemp("", "nocode-locomo-standard-qa-*")
 	if err != nil {
-		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+		emit(loCoMoStandardQAResult{SampleID: sample.ID, Error: err.Error()})
+		return results, notes
 	}
 	rawStore := store.NewMemoryStore()
 	conversation := domain.Conversation{
@@ -442,7 +457,8 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		ModelName: model,
 	}
 	if err := rawStore.CreateConversation(ctx, conversation); err != nil {
-		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+		emit(loCoMoStandardQAResult{SampleID: sample.ID, Error: err.Error()})
+		return results, notes
 	}
 	domainMessages := make([]domain.Message, 0, len(messages))
 	for _, input := range messages {
@@ -455,7 +471,8 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 			CreatedAt:      time.Now().UTC(),
 		}
 		if err := rawStore.AddMessage(ctx, message); err != nil {
-			return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: err.Error()}}, nil
+			emit(loCoMoStandardQAResult{SampleID: sample.ID, Error: err.Error()})
+			return results, notes
 		}
 		domainMessages = append(domainMessages, message)
 	}
@@ -480,10 +497,10 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		Run:          domain.Run{ID: domain.ID("run-locomo-standard-organize-" + sample.ID)},
 		Messages:     domainMessages,
 	}); err != nil {
-		return []loCoMoStandardQAResult{{SampleID: sample.ID, Error: "organize: " + err.Error()}}, nil
+		emit(loCoMoStandardQAResult{SampleID: sample.ID, Error: "organize: " + err.Error()})
+		return results, notes
 	}
 	organizeDuration := time.Since(organizeStart)
-	results := make([]loCoMoStandardQAResult, 0, len(questions))
 	for _, question := range questions {
 		result := loCoMoStandardQAResult{SampleID: sample.ID, Question: question, EvidenceText: renderLoCoMoEvidenceTexts(question.Evidence, evidenceTexts), OrganizeDuration: organizeDuration}
 		recallStart := time.Now()
@@ -495,16 +512,16 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		result.RecallDurationMS = time.Since(recallStart).Milliseconds()
 		if err != nil {
 			result.Error = "recall: " + err.Error()
-			results = append(results, result)
+			emit(result)
 			continue
 		}
 		result.Recall = recallResult.Content
 		result.Prediction = loCoMoPredictionFromRecall(recallResult.Content)
 		result.ExactMatch = loCoMoStandardExactMatch(result.Prediction, question.Answer)
 		result.F1 = loCoMoStandardF1(result.Prediction, question.Answer)
-		results = append(results, result)
+		emit(result)
 	}
-	return results, nil
+	return results, notes
 }
 
 func loCoMoPreflightFailureSummary(model string, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minAccuracy float64, minCategoryAccuracy float64, err error) loCoMoEvalSummary {
