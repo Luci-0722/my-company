@@ -38,7 +38,7 @@
 
 评测仍通过当前 Memory Agent 链路组织记忆并执行 recall。
 
-标准 QA 只取 recall 输出里的 `## 回忆结果` 第一条非空行作为 answer prediction：
+标准 QA 只取 recall 输出里的 `## 回忆结果` 第一条非空行作为 answer prediction。该行必须是英文短答案，只回答问题询问的槽位，不附加解释、markdown 强调或其它相关事实：
 
 ```md
 ## 回忆结果

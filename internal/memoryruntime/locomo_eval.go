@@ -507,7 +507,7 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		recallResult, err := memoryAgent.RecallMemory(ctx, memory.RecallRequest{
 			Conversation: conversation,
 			AgentConfig:  employee,
-			Query:        question.Question + "\n请在 `## 回忆结果` 第一行给出最短答案；后续证据可以放在证据区。",
+			Query:        loCoMoStandardQARecallQuery(question.Question),
 		})
 		result.RecallDurationMS = time.Since(recallStart).Milliseconds()
 		if err != nil {
@@ -522,6 +522,19 @@ func runLoCoMoStandardQASample(ctx context.Context, client llm.Client, model str
 		emit(result)
 	}
 	return results, notes
+}
+
+func loCoMoStandardQARecallQuery(question string) string {
+	return strings.TrimSpace(question) + `
+
+LoCoMo-QA answer prediction protocol:
+- In the "## 回忆结果" section, the first non-empty line must be the final answer only.
+- Write the final answer in English, matching the wording style of the question when possible.
+- Use the shortest sufficient span or comma-separated list.
+- Answer only the slot asked by the question; do not add other attributes, activities, dates, motivations, or related facts even if they are true.
+- Prefer exact words from memory evidence when they directly answer the question.
+- Do not explain, translate into Chinese, add reasoning, add markdown emphasis, or include extra related facts in the first answer line.
+- Put supporting evidence only after a separate "## 证据" heading.`
 }
 
 func loCoMoPreflightFailureSummary(model string, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minAccuracy float64, minCategoryAccuracy float64, err error) loCoMoEvalSummary {
@@ -757,6 +770,8 @@ func cleanLoCoMoPrediction(text string) string {
 	text = strings.TrimSpace(text)
 	text = regexp.MustCompile(`\[\[raw:[^\]]+\]\]`).ReplaceAllString(text, "")
 	text = regexp.MustCompile("`([^`]+)`").ReplaceAllString(text, "$1")
+	text = strings.ReplaceAll(text, "**", "")
+	text = strings.ReplaceAll(text, "__", "")
 	return strings.TrimSpace(text)
 }
 

@@ -267,7 +267,7 @@ func TestLoCoMoRecallContainsStandardAnswerRejectsMonthOnlyForSpecificDate(t *te
 func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	recall := strings.Join([]string{
 		"## 回忆结果",
-		"The gold necklace with a diamond pendant.",
+		"**The gold necklace with a diamond pendant.**",
 		"This answer comes from the image caption.",
 		"",
 		"## 证据",
@@ -285,6 +285,26 @@ func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	}
 	if got := loCoMoStandardF1("Sweden", "Norway；Sweden"); got != 1 {
 		t.Fatalf("alternative gold f1 = %.4f, want 1", got)
+	}
+}
+
+func TestLoCoMoStandardQARecallQueryRequiresEnglishShortAnswer(t *testing.T) {
+	query := loCoMoStandardQARecallQuery("When did Melanie go to the museum?")
+	for _, want := range []string{
+		"When did Melanie go to the museum?",
+		"LoCoMo-QA answer prediction protocol",
+		"final answer in English",
+		"shortest sufficient span",
+		"Answer only the slot asked",
+		"Prefer exact words from memory evidence",
+		"Do not explain",
+		"translate into Chinese",
+		"markdown emphasis",
+		"extra related facts",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("query missing %q:\n%s", want, query)
+		}
 	}
 }
 
