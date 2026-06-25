@@ -8,6 +8,7 @@
 - 默认 URL：`https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json`
 - 报告必须记录 `dataset_source` 和 `dataset_sha256`
 - 允许通过 `NOCODE_MEMORY_LOCOMO_DATASET` 指向本地冻结文件
+- 当前 `locomo10` 包含 10 个对话、1986 道 QA。各 sample 的 QA 数量分别是 `199, 105, 193, 260, 242, 158, 190, 239, 196, 204`。
 
 ## 任务范围
 
@@ -33,6 +34,11 @@
 其中 `0` 表示不裁剪。
 
 如果使用 `sample_ids`、`question_regex`、`offset` 或 `limit`，报告只能称为子集评测，不能称为完整标准分数。
+
+当前 Memory Agent 路径会对每道 QA 执行 recall。完整 `locomo10` 的 1986 道题成本和耗时都很高，不适合作为每次 prompt 或策略调整后的内循环。推荐把评测分成两层：
+
+1. 工程迭代抽样：固定 sample 和 QA 范围，快速比较改动前后 Official F1、失败模式和退化样本。
+2. 标准全量评测：抽样集稳定提升后，再用 `--resume` 按 sample 分批跑完整 `locomo10`，只有这个结果可以作为对外标准分数。
 
 ## 模型输出
 
@@ -68,7 +74,7 @@ gold necklace with a diamond pendant
 - 删除英文冠词 `a`、`an`、`the`
 - 压缩空白
 - 去掉 `and`
-- 英文词做轻量 stem
+- 英文词做 Porter/Snowball stem
 
 不同 category 的 F1 计算：
 
@@ -115,6 +121,18 @@ go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredMo
 - `NOCODE_MEMORY_LOCOMO_QA_LIMIT`
 
 分批结果只能用于工程排查；完整标准分数必须使用全量默认范围。
+
+工程迭代抽样示例：
+
+```bash
+NOCODE_MEMORY_LOCOMO_API_KEY=$DEEPSEEK_API_KEY \
+python3 scripts/run_locomo_standard_qa_batches.py \
+  --run-name locomo-standard-qa-iter-sample0-8 \
+  --sample-offset 0 \
+  --sample-count 1 \
+  --batch-size 1 \
+  --qa-limit 8
+```
 
 ## 分批运行全量评测
 
