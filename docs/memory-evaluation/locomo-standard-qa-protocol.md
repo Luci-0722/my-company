@@ -38,7 +38,7 @@
 
 评测仍通过当前 Memory Agent 链路组织记忆并执行 recall。
 
-标准 QA 只取 recall 输出里的 `## 回忆结果` 作为 answer prediction：
+标准 QA 只取 recall 输出里的 `## 回忆结果` 第一条非空行作为 answer prediction：
 
 ```md
 ## 回忆结果
@@ -46,6 +46,8 @@ gold necklace with a diamond pendant
 ```
 
 后续 `## 证据`、`## 不确定` 等内容只用于人工排查，不进入主指标。
+
+这样做是为了让标准指标只评价短答案本身，避免解释文字、证据引用或不确定性说明污染 EM/F1。
 
 ## 主指标
 
@@ -88,6 +90,17 @@ NOCODE_MEMORY_LOCOMO_REPORT=docs/memory-evaluation/locomo-standard-qa-latest.md 
 go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredModel -count=1 -timeout=180m
 ```
 
+评测会按样本增量刷新 `NOCODE_MEMORY_LOCOMO_REPORT` 指向的 markdown 报告。全量评测耗时较长时，可以直接打开报告查看已完成样本；如果运行中断，已经完成的样本结果不会丢失。
+
+分批评测可使用：
+
+- `NOCODE_MEMORY_LOCOMO_SAMPLE_OFFSET`
+- `NOCODE_MEMORY_LOCOMO_SAMPLE_LIMIT`
+- `NOCODE_MEMORY_LOCOMO_QA_OFFSET`
+- `NOCODE_MEMORY_LOCOMO_QA_LIMIT`
+
+分批结果只能用于工程排查；完整标准分数必须使用全量默认范围。
+
 ## 和内部回归评测的区别
 
 | 项目 | 标准 LoCoMo-QA | 内部回归评测 |
@@ -105,4 +118,3 @@ go test ./internal/memoryruntime -run TestMemoryLoCoMoStandardQAWithConfiguredMo
 - 允许做泛化优化，例如更好地读取相邻 raw message、图片描述、列表项、日期表达。
 - 每次优化必须记录失败模式和泛化理由。
 - 标准分数必须基于固定协议重新跑出，不能把内部回归分数当标准分数。
-

@@ -267,6 +267,7 @@ func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	recall := strings.Join([]string{
 		"## 回忆结果",
 		"The gold necklace with a diamond pendant.",
+		"This answer comes from the image caption.",
 		"",
 		"## 证据",
 		"- [[raw:D4:24]] 图片描述：a photo of a gold necklace with a diamond pendant",
@@ -283,6 +284,43 @@ func TestLoCoMoStandardQAMetricsUseExtractedAnswerSection(t *testing.T) {
 	}
 	if got := loCoMoStandardF1("Sweden", "Norway；Sweden"); got != 1 {
 		t.Fatalf("alternative gold f1 = %.4f, want 1", got)
+	}
+}
+
+func TestWriteLoCoMoStandardQAProgressReportWritesPartialSummary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locomo-standard-progress.md")
+	err := writeLoCoMoStandardQAProgressReport(path, loCoMoStandardQASummary{
+		RunID: "locomo-progress",
+		Model: "deepseek-v4-flash",
+		Results: []loCoMoStandardQAResult{{
+			SampleID: "conv-a",
+			Question: loCoMoQA{
+				Question:      "What did Calvin receive?",
+				Answer:        "gold necklace",
+				CategoryLabel: "single-hop",
+			},
+			Prediction: "gold necklace",
+			ExactMatch: true,
+			F1:         1,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("writeLoCoMoStandardQAProgressReport() error = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	report := string(data)
+	for _, want := range []string{
+		"# LoCoMo Standard QA 评测报告",
+		"- run_id：locomo-progress",
+		"- exact_match：1/1 100.00%",
+		"### 01 What did Calvin receive?",
+	} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("progress report missing %q:\n%s", want, report)
+		}
 	}
 }
 
@@ -705,6 +743,7 @@ func TestMemoryLoCoMoStandardQAWithConfiguredModel(t *testing.T) {
 	if err := preflightLoCoMoModelClient(ctx, client, model); err != nil {
 		t.Fatal(err)
 	}
+	reportPath := firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-standard-qa-latest.md")
 	summary := runLoCoMoStandardQA(
 		ctx,
 		client,
@@ -721,10 +760,11 @@ func TestMemoryLoCoMoStandardQAWithConfiguredModel(t *testing.T) {
 		loCoMoEnvInt("NOCODE_MEMORY_LOCOMO_MESSAGE_LIMIT", 0),
 		minF1,
 		minEM,
+		reportPath,
 	)
 	report := renderLoCoMoStandardQAReport(summary)
 	t.Log("\n" + report)
-	if err := writeLoCoMoEvalReport(firstNonEmpty(os.Getenv("NOCODE_MEMORY_LOCOMO_REPORT"), "docs/memory-evaluation/locomo-standard-qa-latest.md"), report); err != nil {
+	if err := writeLoCoMoEvalReport(reportPath, report); err != nil {
 		t.Fatal(err)
 	}
 	if errors := loCoMoStandardQAErrors(summary); len(errors) > 0 {

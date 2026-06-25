@@ -351,7 +351,7 @@ func runLoCoMoMemoryEval(ctx context.Context, client llm.Client, model string, d
 	return summary
 }
 
-func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minF1 float64, minEM float64) loCoMoStandardQASummary {
+func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, dataset loCoMoDataset, datasetSource string, datasetSHA256 string, sampleIDs []string, questionRegex string, sampleOffset int, sampleLimit int, qaOffset int, qaLimit int, messageLimit int, minF1 float64, minEM float64, progressReportPath string) loCoMoStandardQASummary {
 	startedAt := time.Now()
 	questionRegex = strings.TrimSpace(questionRegex)
 	summary := loCoMoStandardQASummary{StartedAt: startedAt, RunID: loCoMoEvalRunID(startedAt), GitCommit: currentLoCoMoGitCommit(), DatasetSource: datasetSource, DatasetSHA256: datasetSHA256, Model: model, SampleIDs: normalizedLoCoMoSampleIDs(sampleIDs), QuestionRegex: questionRegex, SampleOffset: sampleOffset, SampleLimit: sampleLimit, QAOffset: qaOffset, QALimit: qaLimit, MessageLimit: messageLimit, MinF1: minF1, MinEM: minEM}
@@ -370,6 +370,9 @@ func runLoCoMoStandardQA(ctx context.Context, client llm.Client, model string, d
 		results, notes := runLoCoMoStandardQASample(ctx, client, model, sample, sampleOffset+sampleIndex, questionPattern, qaOffset, qaLimit, messageLimit)
 		summary.Results = append(summary.Results, results...)
 		summary.Notes = append(summary.Notes, notes...)
+		if err := writeLoCoMoStandardQAProgressReport(progressReportPath, summary); err != nil {
+			summary.Notes = append(summary.Notes, "标准 QA 进度报告写入失败："+err.Error())
+		}
 	}
 	summary.FinishedAt = time.Now()
 	return summary
@@ -686,7 +689,7 @@ func loCoMoPredictionFromRecall(recall string) string {
 	if len(answerLines) == 0 {
 		return firstNonEmpty(firstNonEmptyLine(lines...), recall)
 	}
-	return cleanLoCoMoPrediction(strings.Join(answerLines, " "))
+	return cleanLoCoMoPrediction(answerLines[0])
 }
 
 func firstNonEmptyLine(lines ...string) string {
@@ -1509,4 +1512,13 @@ func writeLoCoMoEvalReport(path string, report string) error {
 		return err
 	}
 	return os.WriteFile(path, bytes.TrimSpace([]byte(report)), 0o644)
+}
+
+func writeLoCoMoStandardQAProgressReport(path string, summary loCoMoStandardQASummary) error {
+	if strings.TrimSpace(path) == "" {
+		return nil
+	}
+	progress := summary
+	progress.FinishedAt = time.Now()
+	return writeLoCoMoEvalReport(path, renderLoCoMoStandardQAReport(progress))
 }
