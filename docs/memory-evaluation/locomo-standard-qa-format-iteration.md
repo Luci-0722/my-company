@@ -101,6 +101,24 @@
 - `What is Caroline's identity?` 又从 `transgender woman` 扩展为 `a trans woman from Sweden`，说明身份类问题仍可能混入来源地等附加属性。
 - 后续迭代不能只看整体 F1，需要用 JSONL 对比报告检查逐题退化。
 
+## Span 约束负向实验
+
+来源：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-span-rerun/locomo-standard-qa-summary.md`
+
+对比：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-span-rerun/compare-vs-direct-evidence-rerun.md`
+
+尝试加入 identity/status/type 类问题只输出 label/status phrase 的更强约束。
+
+结果：
+
+- EM：`5/8 62.50%`，与 direct-evidence 持平。
+- Token F1：`75.45%`，比 direct-evidence 的 `79.17%` 下降 `3.72pp`。
+- `What is Caroline's identity?` 从 `a trans woman from Sweden` 改回 `transgender woman`，达到 EM。
+- 但 `What did Caroline research?` 从 `adoption agencies` 退化为 `counseling and mental health, and adoption`。
+- multi-hop 教育方向题 F1 从 `0.5000` 退化为 `0.2857`。
+
+结论：这条 prompt 约束虽然修复一个局部 answer span 问题，但造成更重要的证据定位退化，暂不采纳。
+
 ## 后续问题
 
 - 日期等价表达仍会影响 EM，例如 `May 7, 2023` 与 `7 May 2023` token F1=1 但 EM=false。
