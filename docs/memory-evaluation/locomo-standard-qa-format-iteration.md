@@ -150,6 +150,41 @@
 - 少数 open-domain / multi-hop 题出现更宽答案或措辞变化，例如 John local politics 和 Caroline education。
 - 这些退化不是 `I don't know` 规则的直接目标，但说明后续仍需要加强 answer span 收敛和 subject-object 关系校验。
 
+## 布尔、时间和主体绑定规则
+
+来源：
+
+- before：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-devset-v1-unknown-rule/locomo-standard-qa-summary.md`
+- after：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-devset-v1-subject-binding-rule/locomo-standard-qa-summary.md`
+
+发现：
+
+- Yes/No 题会输出解释句，甚至出现 `Yes, James has pets; John does not.` 这种逻辑上应答 `No` 的复合回答。
+- When 题会输出 `last year (...)` 这类相对时间，明明可以由 session 日期推导出年份。
+- 主体不匹配时会拿别人的事实回答，例如问 Calvin 的 shop，却返回 Dave 的 car shop。
+- 部分答案带括号限定或后续结果，污染标准 answer span。
+
+通用优化：
+
+- Yes/No 问题第一行只能是 `Yes` 或 `No`；`both/all/every` 问题只有所有主体都有直接证据时才回答 `Yes`。
+- When 问题优先输出可推导出的绝对日期、月份或年份，不在第一行输出相对时间解释。
+- 主体绑定必须精确，问题问 A 时不能用 B 的同类事实回答。
+- 答案 span 不加 `(suspected)`、`(inferred)` 等括号限定；原因题只回答原因，不附加后续结果。
+
+结果：
+
+- Official F1：`79.24% -> 90.20%`，提升 `+10.97pp`。
+- EM：`20.83% -> 33.33%`，提升 `+12.50pp`。
+- single-hop Official F1：`53.33% -> 92.22%`。
+- temporal Official F1：`73.33% -> 100.00%`。
+- unanswerable Official F1：`87.50% -> 100.00%`。
+- 运行错误：`0 -> 0`。
+
+仍需关注：
+
+- multi-hop Official F1 从 `66.67%` 下降到 `41.67%`，主要是复杂推断答案仍容易带解释或丢失一个槽位。
+- 下一轮应针对 multi-hop 的“多个必要槽位完整性”和“推断答案不加解释”做泛化约束。
+
 ## Sample 1 泛化 smoke
 
 来源：`docs/memory-evaluation/locomo-standard-qa-runs/locomo-standard-qa-sample1-smoke/locomo-standard-qa-summary.md`

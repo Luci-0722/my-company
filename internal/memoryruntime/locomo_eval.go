@@ -537,6 +537,10 @@ LoCoMo-QA answer prediction protocol:
 - Write the final answer in English, matching the wording style of the question when possible.
 - Use the shortest sufficient span or comma-separated list.
 - Answer only the slot asked by the question; do not add other attributes, activities, dates, motivations, or related facts even if they are true.
+- For yes/no questions, the first answer line must be exactly Yes or No. If the question asks whether both/all/every named subject satisfies a condition, answer Yes only when direct evidence supports every required subject; otherwise answer No.
+- For "when" questions, prefer the most specific absolute date, month, or year that can be derived from evidence and session dates. Do not include relative phrases such as "last year" or explanatory parentheses in the first answer line.
+- Keep the subject binding exact. If the question asks about one named person, do not answer with a fact that belongs to another person; if only another person's matching fact is found, answer I don't know.
+- Keep the answer span clean: do not add parenthetical qualifiers such as "(suspected)" or "(inferred)" unless the question explicitly asks for uncertainty. For "why" or "what sparked" questions, answer only the cause, not the later consequence or goal.
 - Prefer exact words from memory evidence when they directly answer the question.
 - Prefer direct raw evidence whose action/object words match the question over broad topic summaries or inferred profile memories.
 - If a broad memory conflicts with a direct raw quote, use the direct raw quote for the final answer.
