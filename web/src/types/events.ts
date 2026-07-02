@@ -27,6 +27,32 @@ export type PendingPermission = {
   };
 };
 
+export type ChairmanTodoStatus = 'pending' | 'in_progress' | 'blocked' | 'completed' | 'archived';
+
+export type ChairmanTodoPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export type ChairmanTodoSource = 'user' | 'tool';
+
+export type ChairmanTodo = {
+  id: string;
+  title: string;
+  detail?: string;
+  status: ChairmanTodoStatus;
+  priority: ChairmanTodoPriority;
+  assigneeEmployeeId?: string;
+  relatedConversationId?: string;
+  relatedEmployeeId?: string;
+  tags?: string[];
+  source: ChairmanTodoSource;
+  sourceAgentId?: string;
+  sourceEmployeeId?: string;
+  dueAt?: string;
+  completedAt?: string;
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Conversation = {
   id: string;
   groupId?: string;

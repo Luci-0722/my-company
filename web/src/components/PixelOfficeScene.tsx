@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, type ChairmanTodoFilters } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -97,6 +97,8 @@ export function PixelOfficeScene({
   decorationTheme,
   chairmanOfficeStyle,
   projectOfficeStyle,
+  chairmanTodos,
+  chairmanTodosLoading,
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -105,6 +107,9 @@ export function PixelOfficeScene({
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
+  onCreateChairmanTodo,
+  onUpdateChairmanTodo,
+  onArchiveChairmanTodo,
   onSubmitToAgent,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -113,6 +118,18 @@ export function PixelOfficeScene({
   const [, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
+  const [chairmanTodoSavingId, setChairmanTodoSavingId] = useState<string | null>(null);
+  const [chairmanTodoEditingId, setChairmanTodoEditingId] = useState<string | null>(null);
+  const [chairmanTodoError, setChairmanTodoError] = useState('');
+  const [chairmanTodoDraft, setChairmanTodoDraft] = useState({
+    title: '',
+    detail: '',
+    priority: 'normal',
+    assigneeEmployeeId: '',
+    dueAt: '',
+    tags: '',
+  });
   const [teamListOpen, setTeamListOpen] = useState(false);
   const [officeNavigatorOpen, setOfficeNavigatorOpen] = useState(false);
   const [officeNavigatorSelectedId, setOfficeNavigatorSelectedId] = useState<string | null>(null);
@@ -169,7 +186,8 @@ export function PixelOfficeScene({
       usesSeatedWorkstation: actorUsesSeatedWorkstation(detailDatum),
     })
     : [];
-  const task = currentTask(conversation, items);
+  const taskFallback = currentTask(conversation, items);
+  const task = chairmanTodoBoardSummary(chairmanTodos, taskFallback);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const officeNavigatorItems = useMemo(() => pixelOfficeNavigatorItems({
     companyOfficeConversation,
@@ -222,9 +240,13 @@ export function PixelOfficeScene({
       position: officeLayout[amenity.instanceId] ?? amenity.position,
     }));
   }, [officeKind, officeLayout]);
-  const taskItems = items
-    .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
-    .slice(-4);
+  const visibleChairmanTodos = useMemo(
+    () => chairmanTodoVisibleItems(chairmanTodos, chairmanTodoFilters),
+    [chairmanTodos, chairmanTodoFilters],
+  );
+  const chairmanTodoAssignees = useMemo(() => (
+    Array.from(new Set(chairmanTodos.map((todo) => todo.assigneeEmployeeId?.trim()).filter(Boolean) as string[])).sort()
+  ), [chairmanTodos]);
   const officeVoiceAssistant = useMemo(() => {
     const companyAssistant = companyOfficeConversation?.participants.find((agent) => agent.role === 'executive_assistant' || agent.type === 'executive_assistant') || assistantFollower;
     if (companyAssistant) {
@@ -597,6 +619,87 @@ export function PixelOfficeScene({
     }
   }
 
+  function chairmanTodoDueAtValue() {
+    if (!chairmanTodoDraft.dueAt) return undefined;
+    const date = new Date(chairmanTodoDraft.dueAt);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
+
+  function resetChairmanTodoDraft() {
+    setChairmanTodoEditingId(null);
+    setChairmanTodoDraft({ title: '', detail: '', priority: 'normal', assigneeEmployeeId: '', dueAt: '', tags: '' });
+  }
+
+  function editChairmanTodo(todoId: string) {
+    const todo = chairmanTodos.find((item) => item.id === todoId);
+    if (!todo) return;
+    setChairmanTodoEditingId(todo.id);
+    setChairmanTodoDraft({
+      title: todo.title,
+      detail: todo.detail || '',
+      priority: todo.priority || 'normal',
+      assigneeEmployeeId: todo.assigneeEmployeeId || '',
+      dueAt: todo.dueAt ? new Date(todo.dueAt).toISOString().slice(0, 16) : '',
+      tags: (todo.tags || []).join('，'),
+    });
+  }
+
+  async function submitChairmanTodo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = chairmanTodoDraft.title.trim();
+    if (!title) {
+      setChairmanTodoError('待办标题不能为空。');
+      return;
+    }
+    const savingId = chairmanTodoEditingId || '__new__';
+    setChairmanTodoSavingId(savingId);
+    setChairmanTodoError('');
+    try {
+      const input = {
+        title,
+        detail: chairmanTodoDraft.detail.trim(),
+        priority: chairmanTodoDraft.priority as 'low' | 'normal' | 'high' | 'urgent',
+        assigneeEmployeeId: chairmanTodoDraft.assigneeEmployeeId.trim(),
+        tags: chairmanTodoDraft.tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
+        dueAt: chairmanTodoDueAtValue(),
+      };
+      if (chairmanTodoEditingId) {
+        await onUpdateChairmanTodo(chairmanTodoEditingId, input);
+      } else {
+        await onCreateChairmanTodo(input);
+      }
+      resetChairmanTodoDraft();
+    } catch {
+      setChairmanTodoError('待办保存失败，请稍后再试。');
+    } finally {
+      setChairmanTodoSavingId(null);
+    }
+  }
+
+  async function updateChairmanTodoStatus(todoId: string, status: 'pending' | 'completed') {
+    setChairmanTodoSavingId(todoId);
+    setChairmanTodoError('');
+    try {
+      await onUpdateChairmanTodo(todoId, { status });
+    } catch {
+      setChairmanTodoError('待办状态更新失败，请稍后再试。');
+    } finally {
+      setChairmanTodoSavingId(null);
+    }
+  }
+
+  async function archiveChairmanTodo(todoId: string) {
+    setChairmanTodoSavingId(todoId);
+    setChairmanTodoError('');
+    try {
+      await onArchiveChairmanTodo(todoId);
+    } catch {
+      setChairmanTodoError('待办归档失败，请稍后再试。');
+    } finally {
+      setChairmanTodoSavingId(null);
+    }
+  }
+
   function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     event.stopPropagation();
     if (event.key === 'Escape') {
@@ -933,14 +1036,148 @@ export function PixelOfficeScene({
       {taskBoardOpen && (
         <aside className="pixel-office-task-panel">
           <button type="button" aria-label="关闭任务板" onClick={() => setTaskBoardOpen(false)}>×</button>
-          <strong>当前任务</strong>
-          <p>{task}</p>
-          <ul>
-            {(taskItems.length > 0 ? taskItems : ['等待新的任务']).map((item, index) => (
-              <li key={`${item}-${index}`}>{item}</li>
+          <strong>董事长待办</strong>
+          <p>{chairmanTodosLoading ? '正在读取待办...' : task}</p>
+          <div className="pixel-office-task-filters">
+            <select
+              aria-label="筛选待办状态"
+              value={chairmanTodoFilters.status}
+              onChange={(event) => setChairmanTodoFilters((current) => ({ ...current, status: event.target.value as ChairmanTodoFilters['status'] }))}
+            >
+              <option value="all">全部状态</option>
+              <option value="pending">待处理</option>
+              <option value="in_progress">处理中</option>
+              <option value="blocked">受阻</option>
+              <option value="completed">已完成</option>
+            </select>
+            <select
+              aria-label="筛选待办优先级"
+              value={chairmanTodoFilters.priority}
+              onChange={(event) => setChairmanTodoFilters((current) => ({ ...current, priority: event.target.value as ChairmanTodoFilters['priority'] }))}
+            >
+              <option value="all">全部优先级</option>
+              <option value="urgent">紧急</option>
+              <option value="high">高</option>
+              <option value="normal">普通</option>
+              <option value="low">低</option>
+            </select>
+            <select
+              aria-label="筛选负责人"
+              value={chairmanTodoFilters.assigneeEmployeeId}
+              onChange={(event) => setChairmanTodoFilters((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}
+            >
+              <option value="">全部负责人</option>
+              {chairmanTodoAssignees.map((employeeId) => (
+                <option key={employeeId} value={employeeId}>{employeeId}</option>
+              ))}
+            </select>
+          </div>
+          <ul className="pixel-office-task-list">
+            {visibleChairmanTodos.length === 0 && (
+              <li className="empty">暂无匹配待办</li>
+            )}
+            {visibleChairmanTodos.map((todo) => (
+              <li key={todo.id} className={`priority-${todo.priority} status-${todo.status}`}>
+                <div>
+                  <strong>{todo.title}</strong>
+                  <span>{todo.detail || '没有补充说明'}</span>
+                  <em>
+                    {todo.priority === 'urgent' ? '紧急' : todo.priority === 'high' ? '高优先级' : todo.priority === 'low' ? '低优先级' : '普通优先级'}
+                    {todo.assigneeEmployeeId ? ` · 负责人 ${todo.assigneeEmployeeId}` : ''}
+                    {todo.dueAt ? ` · 截止 ${new Date(todo.dueAt).toLocaleString('zh-CN', { hour12: false })}` : ''}
+                  </em>
+                </div>
+                <div className="pixel-office-task-actions">
+                  <button type="button" onClick={() => editChairmanTodo(todo.id)} disabled={chairmanTodoSavingId === todo.id}>编辑</button>
+                  {todo.status === 'completed' ? (
+                    <button type="button" onClick={() => updateChairmanTodoStatus(todo.id, 'pending')} disabled={chairmanTodoSavingId === todo.id}>重开</button>
+                  ) : (
+                    <button type="button" onClick={() => updateChairmanTodoStatus(todo.id, 'completed')} disabled={chairmanTodoSavingId === todo.id}>完成</button>
+                  )}
+                  <button type="button" onClick={() => archiveChairmanTodo(todo.id)} disabled={chairmanTodoSavingId === todo.id}>归档</button>
+                </div>
+              </li>
             ))}
           </ul>
+          <form className="pixel-office-task-form" onSubmit={submitChairmanTodo}>
+            <strong>{chairmanTodoEditingId ? '编辑待办' : '新增待办'}</strong>
+            <input
+              value={chairmanTodoDraft.title}
+              onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, title: event.target.value }))}
+              placeholder="新增待办标题"
+              aria-label="新增待办标题"
+            />
+            <textarea
+              value={chairmanTodoDraft.detail}
+              onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, detail: event.target.value }))}
+              placeholder="补充说明"
+              aria-label="待办补充说明"
+            />
+            <div>
+              <select
+                value={chairmanTodoDraft.priority}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, priority: event.target.value }))}
+                aria-label="待办优先级"
+              >
+                <option value="normal">普通</option>
+                <option value="high">高</option>
+                <option value="urgent">紧急</option>
+                <option value="low">低</option>
+              </select>
+              <input
+                value={chairmanTodoDraft.assigneeEmployeeId}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}
+                placeholder="负责人工号"
+                aria-label="待办负责人工号"
+              />
+            </div>
+            <div>
+              <input
+                type="datetime-local"
+                value={chairmanTodoDraft.dueAt}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, dueAt: event.target.value }))}
+                aria-label="待办截止时间"
+              />
+              <input
+                value={chairmanTodoDraft.tags}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, tags: event.target.value }))}
+                placeholder="标签，用逗号分隔"
+                aria-label="待办标签"
+              />
+            </div>
+            <button type="submit" disabled={chairmanTodoSavingId === (chairmanTodoEditingId || '__new__')}>
+              {chairmanTodoSavingId === (chairmanTodoEditingId || '__new__') ? '保存中...' : chairmanTodoEditingId ? '保存修改' : '新增待办'}
+            </button>
+            {chairmanTodoEditingId && (
+              <button type="button" onClick={resetChairmanTodoDraft} disabled={chairmanTodoSavingId === chairmanTodoEditingId}>
+                取消编辑
+              </button>
+            )}
+          </form>
         </aside>
+      )}
+      {chairmanTodoError && (
+        <div className="prompt-editor-backdrop">
+          <section className="config-editor-dialog settings-notice-dialog" aria-label="待办操作失败">
+            <div className="prompt-editor-header">
+              <div>
+                <h3>待办操作失败</h3>
+                <span>董事长待办</span>
+              </div>
+              <button className="ghost-button" type="button" onClick={() => setChairmanTodoError('')}>
+                关闭
+              </button>
+            </div>
+            <div className="config-editor-body settings-notice-body">
+              <p>{chairmanTodoError}</p>
+            </div>
+            <div className="prompt-editor-actions">
+              <button className="primary-button" type="button" onClick={() => setChairmanTodoError('')}>
+                知道了
+              </button>
+            </div>
+          </section>
+        </div>
       )}
       {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && (
         <aside className="pixel-office-dialogue-hint" aria-live="polite">
