@@ -19,17 +19,18 @@ import (
 
 // Server 承载 NoCode Go 后端的 HTTP API。
 type Server struct {
-	store        store.Store
-	events       *events.MemoryBus
-	permissions  *permissions.InteractiveService
-	runtime      *runtime.Runtime
-	inbox        runtime.AgentInbox
-	gateway      *gateway.Service
-	notices      notices.Service
-	staticFiles  fs.FS
-	weixinPoller *channels.Poller
-	mu           sync.Mutex
-	runCancels   map[domain.ID]context.CancelFunc
+	store             store.Store
+	events            *events.MemoryBus
+	permissions       *permissions.InteractiveService
+	runtime           *runtime.Runtime
+	inbox             runtime.AgentInbox
+	gateway           *gateway.Service
+	notices           notices.Service
+	speechTranscriber speechTranscriber
+	staticFiles       fs.FS
+	weixinPoller      *channels.Poller
+	mu                sync.Mutex
+	runCancels        map[domain.ID]context.CancelFunc
 
 	launchDesktopPet func(context.Context, string) error
 }

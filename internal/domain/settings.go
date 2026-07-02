@@ -10,13 +10,14 @@ import (
 
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
-	Model    ModelSettings   `json:"model" yaml:"model"`
-	Company  CompanySettings `json:"company" yaml:"company"`
-	Proxy    ProxySettings   `json:"proxy" yaml:"proxy"`
-	MCP      McpSettings     `json:"mcp" yaml:"mcp"`
-	Channels ChannelSettings `json:"channels" yaml:"channels"`
-	Agents   AgentSettings   `json:"agents" yaml:"agents"`
-	Teams    TeamSettings    `json:"teams" yaml:"teams"`
+	Model         ModelSettings         `json:"model" yaml:"model"`
+	Transcription TranscriptionSettings `json:"transcription" yaml:"transcription"`
+	Company       CompanySettings       `json:"company" yaml:"company"`
+	Proxy         ProxySettings         `json:"proxy" yaml:"proxy"`
+	MCP           McpSettings           `json:"mcp" yaml:"mcp"`
+	Channels      ChannelSettings       `json:"channels" yaml:"channels"`
+	Agents        AgentSettings         `json:"agents" yaml:"agents"`
+	Teams         TeamSettings          `json:"teams" yaml:"teams"`
 }
 
 // CompanySettings 保存公司级游戏状态。
@@ -225,6 +226,15 @@ type ProviderSettings struct {
 	Enabled          bool     `json:"enabled" yaml:"enabled"`
 }
 
+// TranscriptionSettings 保存语音转文字模型配置。
+type TranscriptionSettings struct {
+	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	WorkspaceID      string `json:"workspaceId" yaml:"workspaceId"`
+	Model            string `json:"model" yaml:"model"`
+	Endpoint         string `json:"endpoint" yaml:"endpoint"`
+}
+
 // EmbeddingSettings 保存长期记忆向量化模型配置。
 type EmbeddingSettings struct {
 	ProviderName     string             `json:"providerName" yaml:"providerName"`
@@ -393,6 +403,9 @@ func DefaultSettings() Settings {
 			Temperature:     0.7,
 			MaxOutputTokens: 16384,
 			Providers:       []ProviderSettings{},
+		},
+		Transcription: TranscriptionSettings{
+			Model: "paraformer-realtime-v2",
 		},
 		Company: CompanySettings{
 			DecorationTheme:     "classic",

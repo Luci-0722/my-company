@@ -1,8 +1,9 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { listSkills } from '../api/client';
+import { listSkills, transcribeAudio } from '../api/client';
 import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
+import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 
 type Props = {
   disabled: boolean;
@@ -186,15 +187,18 @@ export function Composer({
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
+  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextUsageTriggerRef = useRef<HTMLDivElement | null>(null);
   const contextUsagePopoverRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const voiceSessionRef = useRef<VoiceRecordingSession | null>(null);
   const contextUsagePopoverId = useId();
   const text = draft.text;
   const attachments = draft.attachments;
+  const voiceBusy = voiceState !== 'idle';
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -266,6 +270,11 @@ export function Composer({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [previewAttachment]);
+
+  useEffect(() => () => {
+    voiceSessionRef.current?.cancel();
+    voiceSessionRef.current = null;
+  }, []);
 
   useEffect(() => {
     setActiveSkillIndex((current) => Math.min(current, Math.max(pickerItems.length - 1, 0)));
@@ -424,7 +433,7 @@ export function Composer({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const value = text.trim();
-    if ((!value && attachments.length === 0) || disabled) {
+    if ((!value && attachments.length === 0) || disabled || voiceBusy) {
       return;
     }
     const submittedText = value;
@@ -436,6 +445,44 @@ export function Composer({
       await onSubmit(submittedText, submittedAttachments);
     } catch (caught) {
       setDraft({ text: submittedText, attachments: submittedAttachments });
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if (disabled || voiceState === 'transcribing') {
+      return;
+    }
+    if (voiceState === 'recording') {
+      const session = voiceSessionRef.current;
+      if (!session) {
+        setVoiceState('idle');
+        return;
+      }
+      voiceSessionRef.current = null;
+      setVoiceState('transcribing');
+      setError('');
+      closeSkillPicker();
+      try {
+        const audio = await session.stop();
+        await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
+          await onSubmit(voiceText, []);
+        });
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      } finally {
+        setVoiceState('idle');
+      }
+      return;
+    }
+    try {
+      setError('');
+      closeSkillPicker();
+      voiceSessionRef.current = await startWavVoiceRecording();
+      setVoiceState('recording');
+    } catch (caught) {
+      voiceSessionRef.current = null;
+      setVoiceState('idle');
       setError(caught instanceof Error ? caught.message : String(caught));
     }
   }
@@ -695,11 +742,21 @@ export function Composer({
           placeholder="要求后续变更"
           ref={textareaRef}
           rows={3}
-          disabled={disabled}
+          disabled={disabled || voiceBusy}
         />
         <div className="composer-toolbar" aria-label="当前会话配置">
-          <button className="composer-add-image" disabled={disabled || running} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
+          <button className="composer-add-image" disabled={disabled || running || voiceBusy} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
             +
+          </button>
+          <button
+            className={`composer-voice ${voiceState === 'recording' ? 'recording' : ''}`}
+            disabled={disabled || voiceState === 'transcribing'}
+            onClick={toggleVoiceRecording}
+            type="button"
+            title={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送'}
+            aria-label={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送'}
+          >
+            <span />
           </button>
           <div className="composer-permission-control">
             <button
@@ -774,7 +831,7 @@ export function Composer({
             <button
               className="composer-stop"
               type="button"
-              disabled={disabled}
+              disabled={disabled || voiceBusy}
               onClick={onCancel}
               title="停止运行"
               aria-label="停止运行"
@@ -785,7 +842,7 @@ export function Composer({
           <button
             className="composer-send"
             type="submit"
-            disabled={disabled || (!text.trim() && attachments.length === 0)}
+            disabled={disabled || voiceBusy || (!text.trim() && attachments.length === 0)}
             title={running ? '追加要求' : '发送'}
             aria-label={running ? '追加要求' : '发送'}
           >

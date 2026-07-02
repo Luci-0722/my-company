@@ -536,6 +536,16 @@ export async function createMessage(
   });
 }
 
+export async function transcribeAudio(audio: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('audio', audio, 'voice.wav');
+  const payload = await request<{ text: string }>('/api/audio/transcriptions', {
+    method: 'POST',
+    body: form,
+  });
+  return payload.text;
+}
+
 export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',

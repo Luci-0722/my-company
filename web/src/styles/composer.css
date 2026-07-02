@@ -776,11 +776,19 @@
   display: none;
 }
 
-.composer-add-image {
+.composer-add-image,
+.composer-voice {
   width: 44px;
   padding: 0;
+}
+
+.composer-add-image {
   font-size: 26px;
   line-height: 1;
+}
+
+.composer-voice {
+  position: relative;
 }
 
 .composer-attachments {

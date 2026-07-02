@@ -210,6 +210,7 @@
 
 .composer button,
 .composer-add-image,
+.composer-voice,
 .composer-send,
 .composer-stop {
   display: inline-grid;
@@ -248,6 +249,67 @@ button.composer-add-image::after {
 }
 
 button.composer-add-image:hover {
+  background: transparent;
+  color: #18181b;
+}
+
+button.composer-voice {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  color: #8c8c83;
+  padding: 0;
+}
+
+button.composer-voice span {
+  position: relative;
+  width: 16px;
+  height: 23px;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+}
+
+button.composer-voice span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  width: 3px;
+  height: 8px;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
+button.composer-voice span::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -15px;
+  width: 18px;
+  height: 3px;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
+button.composer-voice.recording {
+  color: #b23a2e;
+}
+
+button.composer-voice.recording span {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+button.composer-voice.recording span::before,
+button.composer-voice.recording span::after {
+  display: none;
+}
+
+button.composer-voice:not(:disabled):hover {
   background: transparent;
   color: #18181b;
 }
@@ -745,6 +807,7 @@ button.composer-send:not(:disabled):hover {
 }
 
 .composer-send:disabled,
+.composer-voice:disabled,
 .composer-stop:disabled {
   opacity: 0.48;
 }

@@ -1001,6 +1001,7 @@
 }
 .employee-chat-panel .composer button,
 .employee-chat-panel button.composer-add-image,
+.employee-chat-panel button.composer-voice,
 .employee-chat-panel button.composer-send,
 .employee-chat-panel button.composer-stop {
   width: 36px;
@@ -2809,6 +2810,7 @@
   color: var(--office-ui-muted);
 }
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-add-image,
+.employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-voice,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-send,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-stop,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer .composer-permission-trigger,

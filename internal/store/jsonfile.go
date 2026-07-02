@@ -949,6 +949,10 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Model.Providers == nil {
 		settings.Model.Providers = []domain.ProviderSettings{}
 	}
+	if strings.TrimSpace(settings.Transcription.Model) == "" {
+		settings.Transcription.Model = defaults.Transcription.Model
+	}
+	settings.Transcription.APIKeyConfigured = strings.TrimSpace(settings.Transcription.APIKey) != ""
 	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
 		settings.Company.Owner.Title = defaults.Company.Owner.Title
 	}
