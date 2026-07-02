@@ -73,6 +73,10 @@ function isOfficeVoiceSpaceKey(event: Pick<globalThis.KeyboardEvent, 'key'>) {
   return event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
 }
 
+function officeTTSLog(stage: string, values: Record<string, unknown> = {}) {
+  console.info('[office-tts]', stage, values);
+}
+
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) {
     return null;
@@ -404,7 +408,15 @@ export function PixelOfficeScene({
     let cancelled = false;
     setOfficeSpeechState('loading');
     let streamStarted = false;
+    const startedAt = performance.now();
+    officeTTSLog('start', {
+      messageKey: speech.key,
+      textChars: speech.text.length,
+      assistantId: assistant.id,
+    });
+    const elapsed = () => Math.round(performance.now() - startedAt);
     const playFallbackBlob = async () => {
+      officeTTSLog('fallback.request', { elapsedMs: elapsed() });
       const blob = await synthesizeSpeech(splitSpeechTextForRealtime(speech.text, 120).join(' '), assistant.id);
       if (cancelled) return;
       stopOfficeSpeechAudio();
@@ -424,6 +436,7 @@ export function PixelOfficeScene({
         }
       };
       setOfficeSpeechState('playing');
+      officeTTSLog('fallback.play', { elapsedMs: elapsed(), blobBytes: blob.size });
       await audio.play();
     };
     (async () => {
@@ -431,38 +444,76 @@ export function PixelOfficeScene({
         stopOfficeSpeechAudio();
         setOfficeSpeechState('loading');
         const speechParts = splitSpeechTextForRealtime(speech.text);
+        officeTTSLog('split', {
+          elapsedMs: elapsed(),
+          parts: speechParts.length,
+          firstPartChars: speechParts[0]?.length || 0,
+        });
         if (speechParts.length === 0) {
           stopOfficeSpeechAudio();
           return;
         }
+        officeTTSLog('stream.request.first', { elapsedMs: elapsed() });
         const firstStream = await streamSpeech(speechParts[0], assistant.id);
+        officeTTSLog('stream.response.first', {
+          elapsedMs: elapsed(),
+          sampleRate: firstStream.sampleRate,
+        });
         if (cancelled) return;
+        officeTTSLog('player.create.start', { elapsedMs: elapsed() });
         const player = await createStreamingPcmPlayer(firstStream.sampleRate);
+        officeTTSLog('player.create.done', { elapsedMs: elapsed() });
         if (cancelled) {
           await player.stop();
           return;
         }
         officeSpeechPlayerRef.current = player;
+        let chunkCount = 0;
+        let byteCount = 0;
         const playPart = async (stream: ReadableStream<Uint8Array>) => {
           await readPcmStream(stream, async (chunk) => {
             if (cancelled) return;
+            chunkCount += 1;
+            byteCount += chunk.byteLength;
             streamStarted = true;
             setOfficeSpeechState('playing');
+            if (chunkCount === 1) {
+              officeTTSLog('stream.firstChunk', {
+                elapsedMs: elapsed(),
+                chunkBytes: chunk.byteLength,
+              });
+            }
             await player.push(chunk);
           });
         };
         await playPart(firstStream.stream);
-        for (const part of speechParts.slice(1)) {
+        for (const [index, part] of speechParts.slice(1).entries()) {
           if (cancelled) return;
+          officeTTSLog('stream.request.next', {
+            elapsedMs: elapsed(),
+            partIndex: index + 2,
+            partChars: part.length,
+          });
           const nextStream = await streamSpeech(part, assistant.id);
           await playPart(nextStream.stream);
         }
+        officeTTSLog('stream.done', {
+          elapsedMs: elapsed(),
+          chunks: chunkCount,
+          bytes: byteCount,
+        });
         await player.waitUntilIdle();
         if (!cancelled && officeSpeechPlayerRef.current === player) {
+          officeTTSLog('playback.done', { elapsedMs: elapsed() });
           stopOfficeSpeechAudio();
         }
       } catch (caught) {
         if (cancelled) return;
+        officeTTSLog('error', {
+          elapsedMs: elapsed(),
+          streamStarted,
+          message: caught instanceof Error ? caught.message : String(caught || ''),
+        });
         if (!streamStarted) {
           try {
             await playFallbackBlob();
