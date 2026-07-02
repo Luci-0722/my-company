@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 func TestWebFetchToolStripsHTML(t *testing.T) {
@@ -109,6 +110,99 @@ func TestBuiltinsIncludeWebAndTodoTools(t *testing.T) {
 	for _, name := range []string{"web_search", "web_fetch", "todo_read", "todo_write"} {
 		if _, ok := registry.Get(name); !ok {
 			t.Fatalf("expected builtin tool %q", name)
+		}
+	}
+}
+
+func TestChairmanTodoToolsShareStoreState(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	ctx := context.Background()
+	createResult, err := ChairmanTodoCreateTool{}.Execute(ctx, Execution{
+		Store: memStore,
+		Call: domain.ToolCall{
+			ID:   "call-create-chairman-todo",
+			Name: "chairman_todo_create",
+			Arguments: map[string]any{
+				"title":                "确认发布窗口",
+				"detail":               "研发团队等待董事长确认发布时间",
+				"priority":             "urgent",
+				"assignee_employee_id": "005",
+				"tags":                 []any{"发布", "决策"},
+			},
+		},
+		AgentConfig: domain.AgentConfig{ID: "agent-005"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if createResult.IsError || !strings.Contains(createResult.Content, "已加入董事长待办") {
+		t.Fatalf("create result = %#v", createResult)
+	}
+	todos, err := memStore.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 1 {
+		t.Fatalf("todos = %#v", todos)
+	}
+
+	updateResult, err := ChairmanTodoUpdateTool{}.Execute(ctx, Execution{
+		Store: memStore,
+		Call: domain.ToolCall{
+			ID:   "call-update-chairman-todo",
+			Name: "chairman_todo_update",
+			Arguments: map[string]any{
+				"id":     string(todos[0].ID),
+				"status": "completed",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updateResult.IsError || !strings.Contains(updateResult.Content, "已更新董事长待办") {
+		t.Fatalf("update result = %#v", updateResult)
+	}
+
+	listResult, err := ChairmanTodoListTool{}.Execute(ctx, Execution{
+		Store: memStore,
+		Call:  domain.ToolCall{ID: "call-list-chairman-todo", Name: "chairman_todo_list", Arguments: map[string]any{}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listResult.IsError || !strings.Contains(listResult.Content, "确认发布窗口") || !strings.Contains(listResult.Content, "completed") {
+		t.Fatalf("list result = %#v", listResult)
+	}
+
+	archiveResult, err := ChairmanTodoArchiveTool{}.Execute(ctx, Execution{
+		Store: memStore,
+		Call: domain.ToolCall{
+			ID:        "call-archive-chairman-todo",
+			Name:      "chairman_todo_archive",
+			Arguments: map[string]any{"id": string(todos[0].ID)},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if archiveResult.IsError || !strings.Contains(archiveResult.Content, "已归档董事长待办") {
+		t.Fatalf("archive result = %#v", archiveResult)
+	}
+	visible, err := memStore.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(visible) != 0 {
+		t.Fatalf("archived todo should be hidden by default: %#v", visible)
+	}
+}
+
+func TestBuiltinsIncludeChairmanTodoTools(t *testing.T) {
+	registry := NewStaticRegistry(Builtins()...)
+	for _, name := range []string{"chairman_todo_list", "chairman_todo_create", "chairman_todo_update", "chairman_todo_archive"} {
+		if _, ok := registry.Get(name); !ok {
+			t.Fatalf("expected builtin chairman todo tool %q", name)
 		}
 	}
 }

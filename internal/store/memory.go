@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type MemoryStore struct {
 	reminders     map[domain.ID]domain.Reminder
 	runs          map[domain.ID]domain.Run
 	notices       map[domain.ID]domain.MessageNotice
+	chairmanTodos map[domain.ID]domain.ChairmanTodo
 	events        map[domain.ID][]domain.Event
 	selfReviews   map[domain.ID][]string
 	embeddings    map[string]memoryEmbeddingCacheEntry
@@ -41,6 +43,7 @@ func NewMemoryStore() *MemoryStore {
 		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
 		runs:          make(map[domain.ID]domain.Run),
 		notices:       make(map[domain.ID]domain.MessageNotice),
+		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
 		events:        make(map[domain.ID][]domain.Event),
 		selfReviews:   make(map[domain.ID][]string),
 		embeddings:    make(map[string]memoryEmbeddingCacheEntry),
@@ -526,6 +529,87 @@ func (s *MemoryStore) MarkMessageNoticesRead(ctx context.Context, filter domain.
 		count++
 	}
 	return count, nil
+}
+
+// CreateChairmanTodo 持久化一条董事长待办。
+func (s *MemoryStore) CreateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.chairmanTodos[todo.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.chairmanTodos[todo.ID] = todo
+	return nil
+}
+
+// GetChairmanTodo 根据 ID 读取董事长待办。
+func (s *MemoryStore) GetChairmanTodo(ctx context.Context, id domain.ID) (domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ChairmanTodo{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	todo, ok := s.chairmanTodos[id]
+	if !ok {
+		return domain.ChairmanTodo{}, ErrNotFound
+	}
+	return todo, nil
+}
+
+// ListChairmanTodos 按过滤条件返回董事长待办。
+func (s *MemoryStore) ListChairmanTodos(ctx context.Context, filter domain.ChairmanTodoFilter) ([]domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	todos := make([]domain.ChairmanTodo, 0, len(s.chairmanTodos))
+	for _, todo := range s.chairmanTodos {
+		if !chairmanTodoMatchesFilter(todo, filter) {
+			continue
+		}
+		todos = append(todos, todo)
+	}
+	sort.Slice(todos, func(i, j int) bool {
+		if todos[i].CreatedAt.Equal(todos[j].CreatedAt) {
+			return todos[i].ID < todos[j].ID
+		}
+		return todos[i].CreatedAt.Before(todos[j].CreatedAt)
+	})
+	return todos, nil
+}
+
+// UpdateChairmanTodo 持久化董事长待办变更。
+func (s *MemoryStore) UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.chairmanTodos[todo.ID]; !ok {
+		return ErrNotFound
+	}
+	s.chairmanTodos[todo.ID] = todo
+	return nil
+}
+
+func chairmanTodoMatchesFilter(todo domain.ChairmanTodo, filter domain.ChairmanTodoFilter) bool {
+	if !filter.IncludeArchived && todo.Status == domain.ChairmanTodoStatusArchived {
+		return false
+	}
+	if filter.Status != "" && todo.Status != filter.Status {
+		return false
+	}
+	if filter.Priority != "" && todo.Priority != filter.Priority {
+		return false
+	}
+	if filter.AssigneeEmployeeID != "" && todo.AssigneeEmployeeID != filter.AssigneeEmployeeID {
+		return false
+	}
+	return true
 }
 
 // AppendEvent 向事件日志追加一个事件。

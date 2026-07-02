@@ -28,6 +28,7 @@ type Toolbox struct {
 var groups = []ToolGroup{
 	{ID: "team", Name: "团队协作", Description: "团队成员之间传话、读取消息、查看岗位和员工。"},
 	{ID: "reminder_task", Name: "提醒与任务", Description: "注册定时提醒，维护待办清单和执行步骤。"},
+	{ID: "chairman_todo", Name: "董事长待办", Description: "读取、创建、更新和归档全局董事长待办事项。"},
 	{ID: "memory", Name: "记忆检索", Description: "读取长期记忆，找回历史偏好和项目背景。"},
 	{ID: "workspace_read", Name: "代码阅读", Description: "读取文件、查找文件和搜索代码内容。"},
 	{ID: "workspace_write", Name: "代码修改", Description: "创建文件、编辑文件和写入工作区内容。"},
@@ -46,6 +47,10 @@ var toolMetas = []ToolMeta{
 	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建一次定时提醒，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task", Required: true},
 	{Name: "todo_read", DisplayName: "读取待办", Description: "查看当前任务清单和执行进度。", GroupID: "reminder_task"},
 	{Name: "todo_write", DisplayName: "更新待办", Description: "创建、更新或完成待办项，维护任务执行状态。", GroupID: "reminder_task"},
+	{Name: "chairman_todo_list", DisplayName: "查看董事长待办", Description: "查看全局董事长待办列表，支持按状态、优先级和负责人筛选。", GroupID: "chairman_todo"},
+	{Name: "chairman_todo_create", DisplayName: "新增董事长待办", Description: "新增需要董事长确认、跟进或拍板的全局待办事项。", GroupID: "chairman_todo"},
+	{Name: "chairman_todo_update", DisplayName: "更新董事长待办", Description: "更新董事长待办的标题、详情、状态、优先级、负责人和关联信息。", GroupID: "chairman_todo"},
+	{Name: "chairman_todo_archive", DisplayName: "归档董事长待办", Description: "归档已不需要默认展示的董事长待办事项。", GroupID: "chairman_todo"},
 	{Name: "recall", DisplayName: "检索记忆", Description: "检索长期记忆中的用户偏好、项目背景和历史结论。", GroupID: "memory"},
 	{Name: "read", DisplayName: "读取文件", Description: "读取工作区文件内容，适合查看代码、配置和文档。", GroupID: "workspace_read"},
 	{Name: "glob", DisplayName: "查找文件", Description: "按文件名或路径模式查找工作区文件。", GroupID: "workspace_read"},

@@ -79,6 +79,104 @@ func TestSQLiteStoreCachesMemoryEmbeddingsByHashModelAndDimensions(t *testing.T)
 	}
 }
 
+func TestSQLiteStorePersistsChairmanTodos(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "state.db")
+	store, err := NewSQLiteStoreWithConfig(dbPath, filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	dueAt := now.Add(24 * time.Hour)
+	todo := domain.ChairmanTodo{
+		ID:                    "todo-1",
+		Title:                 "确认发布计划",
+		Detail:                "需要董事长拍板是否今天发布",
+		Status:                domain.ChairmanTodoStatusPending,
+		Priority:              domain.ChairmanTodoPriorityUrgent,
+		AssigneeEmployeeID:    "005",
+		RelatedConversationID: "conv-1",
+		RelatedEmployeeID:     "003",
+		Tags:                  []string{"发布", "决策"},
+		Source:                domain.ChairmanTodoSourceTool,
+		SourceAgentID:         "agent-005",
+		SourceEmployeeID:      "005",
+		DueAt:                 &dueAt,
+		CreatedAt:             now,
+		UpdatedAt:             now,
+	}
+	if err := store.CreateChairmanTodo(ctx, todo); err != nil {
+		t.Fatalf("CreateChairmanTodo() error = %v", err)
+	}
+	completedAt := now.Add(time.Hour)
+	todo.Status = domain.ChairmanTodoStatusCompleted
+	todo.CompletedAt = &completedAt
+	todo.UpdatedAt = completedAt
+	if err := store.UpdateChairmanTodo(ctx, todo); err != nil {
+		t.Fatalf("UpdateChairmanTodo() error = %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	reloaded, err := NewSQLiteStoreWithConfig(dbPath, filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("reload NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	defer reloaded.Close()
+	todos, err := reloaded.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{})
+	if err != nil {
+		t.Fatalf("ListChairmanTodos() error = %v", err)
+	}
+	if len(todos) != 1 {
+		t.Fatalf("len(todos) = %d", len(todos))
+	}
+	got := todos[0]
+	if got.ID != todo.ID || got.Title != todo.Title || got.Status != domain.ChairmanTodoStatusCompleted || got.Priority != domain.ChairmanTodoPriorityUrgent {
+		t.Fatalf("todo = %#v", got)
+	}
+	if len(got.Tags) != 2 || got.Tags[0] != "发布" || got.Tags[1] != "决策" {
+		t.Fatalf("tags = %#v", got.Tags)
+	}
+	if got.DueAt == nil || !got.DueAt.Equal(dueAt) || got.CompletedAt == nil || !got.CompletedAt.Equal(completedAt) {
+		t.Fatalf("times due=%v completed=%v", got.DueAt, got.CompletedAt)
+	}
+}
+
+func TestSQLiteStoreChairmanTodoFilterHidesArchivedByDefault(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	for _, todo := range []domain.ChairmanTodo{
+		{ID: "todo-active", Title: "活跃待办", Status: domain.ChairmanTodoStatusPending, Priority: domain.ChairmanTodoPriorityNormal, Source: domain.ChairmanTodoSourceUser, CreatedAt: now, UpdatedAt: now},
+		{ID: "todo-archived", Title: "已归档待办", Status: domain.ChairmanTodoStatusArchived, Priority: domain.ChairmanTodoPriorityNormal, Source: domain.ChairmanTodoSourceUser, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := store.CreateChairmanTodo(ctx, todo); err != nil {
+			t.Fatalf("CreateChairmanTodo(%s) error = %v", todo.ID, err)
+		}
+	}
+	visible, err := store.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{})
+	if err != nil {
+		t.Fatalf("ListChairmanTodos() error = %v", err)
+	}
+	if len(visible) != 1 || visible[0].ID != "todo-active" {
+		t.Fatalf("visible = %#v", visible)
+	}
+	archived, err := store.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{IncludeArchived: true, Status: domain.ChairmanTodoStatusArchived})
+	if err != nil {
+		t.Fatalf("ListChairmanTodos(archived) error = %v", err)
+	}
+	if len(archived) != 1 || archived[0].ID != "todo-archived" {
+		t.Fatalf("archived = %#v", archived)
+	}
+}
+
 func TestSQLiteStoreReplaceMessagesFromClearsRawArchive(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

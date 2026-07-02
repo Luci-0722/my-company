@@ -5,6 +5,7 @@ description: 研究员岗位，负责技术调研、架构方案设计、跨模�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - workspace_write

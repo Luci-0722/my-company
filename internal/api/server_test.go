@@ -39,6 +39,88 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestChairmanTodoAPICreateUpdateArchiveAndList(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	create := performJSON(t, handler, http.MethodPost, "/api/chairman-todos", map[string]any{
+		"title":              "确认预算",
+		"detail":             "需要董事长确认 Q3 预算上限",
+		"priority":           "urgent",
+		"assigneeEmployeeId": "005",
+		"tags":               []string{"预算", "决策"},
+	})
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create status = %d body=%s", create.Code, create.Body.String())
+	}
+	var created struct {
+		Todo domain.ChairmanTodo `json:"todo"`
+	}
+	decodeBody(t, create, &created)
+	if created.Todo.ID == "" || created.Todo.Title != "确认预算" || created.Todo.Source != domain.ChairmanTodoSourceUser {
+		t.Fatalf("created todo = %#v", created.Todo)
+	}
+
+	update := performJSON(t, handler, http.MethodPatch, "/api/chairman-todos/"+string(created.Todo.ID), map[string]any{
+		"status":   "completed",
+		"priority": "high",
+		"detail":   "董事长已确认预算上限",
+	})
+	if update.Code != http.StatusOK {
+		t.Fatalf("update status = %d body=%s", update.Code, update.Body.String())
+	}
+	var updated struct {
+		Todo domain.ChairmanTodo `json:"todo"`
+	}
+	decodeBody(t, update, &updated)
+	if updated.Todo.Status != domain.ChairmanTodoStatusCompleted || updated.Todo.CompletedAt == nil || updated.Todo.Priority != domain.ChairmanTodoPriorityHigh {
+		t.Fatalf("updated todo = %#v", updated.Todo)
+	}
+
+	remove := performJSON(t, handler, http.MethodDelete, "/api/chairman-todos/"+string(created.Todo.ID), nil)
+	if remove.Code != http.StatusOK {
+		t.Fatalf("delete status = %d body=%s", remove.Code, remove.Body.String())
+	}
+	var archivedBody struct {
+		Todo domain.ChairmanTodo `json:"todo"`
+	}
+	decodeBody(t, remove, &archivedBody)
+	if archivedBody.Todo.Status != domain.ChairmanTodoStatusArchived || archivedBody.Todo.ArchivedAt == nil {
+		t.Fatalf("archived todo = %#v", archivedBody.Todo)
+	}
+
+	list := performJSON(t, handler, http.MethodGet, "/api/chairman-todos", nil)
+	if list.Code != http.StatusOK {
+		t.Fatalf("list status = %d body=%s", list.Code, list.Body.String())
+	}
+	var listed struct {
+		Todos []domain.ChairmanTodo `json:"todos"`
+	}
+	decodeBody(t, list, &listed)
+	if len(listed.Todos) != 0 {
+		t.Fatalf("default list should hide archived todos: %#v", listed.Todos)
+	}
+}
+
+func TestChairmanTodoAPIRejectsInvalidInput(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	empty := performJSON(t, handler, http.MethodPost, "/api/chairman-todos", map[string]any{
+		"title": "   ",
+	})
+	if empty.Code != http.StatusBadRequest {
+		t.Fatalf("empty title status = %d body=%s", empty.Code, empty.Body.String())
+	}
+	invalid := performJSON(t, handler, http.MethodPost, "/api/chairman-todos", map[string]any{
+		"title":    "确认计划",
+		"status":   "done",
+		"priority": "soon",
+	})
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid enum status = %d body=%s", invalid.Code, invalid.Body.String())
+	}
+}
+
 func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	server := newTestServer()
 	ctx := context.Background()

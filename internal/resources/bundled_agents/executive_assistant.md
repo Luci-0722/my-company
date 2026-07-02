@@ -5,6 +5,7 @@ description: 公司级董事长助理，负责提醒董事长、整理公司状�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - workspace_write

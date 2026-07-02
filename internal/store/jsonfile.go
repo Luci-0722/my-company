@@ -22,14 +22,15 @@ import (
 )
 
 const (
-	conversationFile = "conversation.json"
-	employeesFile    = "employees.json"
-	noticesFile      = "message_notices.json"
-	messagesFile     = "messages.json"
-	agentInboxFile   = "agent_inbox.json"
-	runsFile         = "runs.json"
-	eventsFile       = "events.json"
-	selfReviewFile   = "self-review.md"
+	conversationFile  = "conversation.json"
+	employeesFile     = "employees.json"
+	noticesFile       = "message_notices.json"
+	chairmanTodosFile = "chairman_todos.json"
+	messagesFile      = "messages.json"
+	agentInboxFile    = "agent_inbox.json"
+	runsFile          = "runs.json"
+	eventsFile        = "events.json"
+	selfReviewFile    = "self-review.md"
 )
 
 // JSONFileStore 将配置写入 YAML，将会话状态按工作区和会话 ID 拆分保存。
@@ -44,6 +45,7 @@ type JSONFileStore struct {
 type jsonState struct {
 	Employees      map[domain.ID]domain.Employee
 	MessageNotices map[domain.ID]domain.MessageNotice
+	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
 	Conversations  map[domain.ID]domain.Conversation
 	Messages       map[domain.ID][]domain.Message
 	AgentInbox     map[domain.ID]domain.AgentInboxMessage
@@ -509,6 +511,70 @@ func (s *JSONFileStore) MarkMessageNoticesRead(ctx context.Context, filter domai
 	return count, s.saveNoticesLocked()
 }
 
+// CreateChairmanTodo 持久化一条董事长待办。
+func (s *JSONFileStore) CreateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.ChairmanTodos[todo.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.ChairmanTodos[todo.ID] = todo
+	return s.saveChairmanTodosLocked()
+}
+
+// GetChairmanTodo 根据 ID 读取董事长待办。
+func (s *JSONFileStore) GetChairmanTodo(ctx context.Context, id domain.ID) (domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ChairmanTodo{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	todo, ok := s.state.ChairmanTodos[id]
+	if !ok {
+		return domain.ChairmanTodo{}, ErrNotFound
+	}
+	return todo, nil
+}
+
+// ListChairmanTodos 按过滤条件返回董事长待办。
+func (s *JSONFileStore) ListChairmanTodos(ctx context.Context, filter domain.ChairmanTodoFilter) ([]domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	todos := make([]domain.ChairmanTodo, 0, len(s.state.ChairmanTodos))
+	for _, todo := range s.state.ChairmanTodos {
+		if chairmanTodoMatchesFilter(todo, filter) {
+			todos = append(todos, todo)
+		}
+	}
+	sort.Slice(todos, func(i, j int) bool {
+		if todos[i].CreatedAt.Equal(todos[j].CreatedAt) {
+			return todos[i].ID < todos[j].ID
+		}
+		return todos[i].CreatedAt.Before(todos[j].CreatedAt)
+	})
+	return todos, nil
+}
+
+// UpdateChairmanTodo 持久化董事长待办变更。
+func (s *JSONFileStore) UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.ChairmanTodos[todo.ID]; !ok {
+		return ErrNotFound
+	}
+	s.state.ChairmanTodos[todo.ID] = todo
+	return s.saveChairmanTodosLocked()
+}
+
 // AppendEvent 向事件日志追加一个事件。
 func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) error {
 	if err := ctx.Err(); err != nil {
@@ -623,6 +689,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadNotices(); err != nil {
 		return err
 	}
+	if err := s.loadChairmanTodos(); err != nil {
+		return err
+	}
 	return s.loadConversations()
 }
 
@@ -679,6 +748,22 @@ func (s *JSONFileStore) loadNotices() error {
 	for _, notice := range notices {
 		if notice.ID != "" {
 			s.state.MessageNotices[notice.ID] = notice
+		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadChairmanTodos() error {
+	if s.path == "" {
+		return nil
+	}
+	var todos []domain.ChairmanTodo
+	if err := readOptionalJSON(filepath.Join(s.path, chairmanTodosFile), &todos); err != nil {
+		return err
+	}
+	for _, todo := range todos {
+		if todo.ID != "" {
+			s.state.ChairmanTodos[todo.ID] = todo
 		}
 	}
 	return nil
@@ -781,6 +866,26 @@ func (s *JSONFileStore) saveNoticesLocked() error {
 	}
 	sortMessageNotices(notices)
 	return writeJSON(filepath.Join(s.path, noticesFile), notices)
+}
+
+func (s *JSONFileStore) saveChairmanTodosLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	todos := make([]domain.ChairmanTodo, 0, len(s.state.ChairmanTodos))
+	for _, todo := range s.state.ChairmanTodos {
+		todos = append(todos, todo)
+	}
+	sort.Slice(todos, func(i, j int) bool {
+		if todos[i].CreatedAt.Equal(todos[j].CreatedAt) {
+			return todos[i].ID < todos[j].ID
+		}
+		return todos[i].CreatedAt.Before(todos[j].CreatedAt)
+	})
+	return writeJSON(filepath.Join(s.path, chairmanTodosFile), todos)
 }
 
 func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
@@ -908,6 +1013,7 @@ func newJSONState() jsonState {
 	return jsonState{
 		Employees:      make(map[domain.ID]domain.Employee),
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
+		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
 		Conversations:  make(map[domain.ID]domain.Conversation),
 		Messages:       make(map[domain.ID][]domain.Message),
 		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),
