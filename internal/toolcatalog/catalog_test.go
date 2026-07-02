@@ -50,6 +50,24 @@ func TestExpandToolsKeepsWildcardWhenNothingIsDisabled(t *testing.T) {
 	}
 }
 
+func TestLocalPerceptionGroupExpandsCaptureTools(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"local_perception"}})
+	for _, want := range []string{"capture_screen", "capture_camera"} {
+		if !contains(tools, want) {
+			t.Fatalf("local_perception tools = %#v, want %q", tools, want)
+		}
+	}
+}
+
+func TestLocalPerceptionToolsAreOptional(t *testing.T) {
+	tools := ExpandTools(Toolbox{})
+	for _, unexpected := range []string{"capture_screen", "capture_camera"} {
+		if contains(tools, unexpected) {
+			t.Fatalf("default tools = %#v, should not include %q", tools, unexpected)
+		}
+	}
+}
+
 func contains(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {

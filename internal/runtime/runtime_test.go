@@ -711,6 +711,58 @@ func TestRunExecutesToolAndContinues(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunPassesTransientToolImageToNextModelRequestWithoutPersistingImage(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:   "tool-1",
+					Name: "capture_screen",
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{
+				{Type: llm.ChunkText, Text: "我看到了截图"},
+				{Type: llm.ChunkDone},
+			},
+		},
+	}
+	runtime := Runtime{
+		LLM:    client,
+		Tools:  tools.NewStaticRegistry(transientImageTool{}),
+		Store:  store,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 2 {
+		t.Fatalf("len(requests) = %d, want 2", len(client.requests))
+	}
+	if !requestHasImageURL(client.requests[1], "data:image/png;base64,test-image") {
+		t.Fatalf("second request should include transient image: %#v", client.requests[1].Messages)
+	}
+
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	for _, message := range messages {
+		for _, block := range message.Content {
+			if block.Type == domain.ContentImageURL || strings.Contains(block.Text, "data:image/png;base64") || strings.Contains(block.ImageURL, "data:image/png;base64") {
+				t.Fatalf("persisted message should not contain image data: %#v", message)
+			}
+		}
+		if message.ToolResult != nil && message.ToolResult.TransientImageURL != "" {
+			t.Fatalf("persisted tool result should not keep transient image: %#v", message.ToolResult)
+		}
+	}
+}
+
 func TestRunKeepsInitialModelAcrossToolIterations(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -2029,6 +2081,17 @@ func toolResultTextExists(messages []domain.Message, text string) bool {
 	return false
 }
 
+func requestHasImageURL(req llm.Request, imageURL string) bool {
+	for _, message := range req.Messages {
+		for _, block := range message.Content {
+			if block.Type == domain.ContentImageURL && block.ImageURL == imageURL {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func nestedPayload(t *testing.T, event domain.Event) map[string]any {
 	t.Helper()
 	outer, ok := event.Payload.(map[string]any)
@@ -2142,6 +2205,26 @@ func (t blockingTool) Execute(ctx context.Context, exec tools.Execution) (domain
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
 		Content:    t.name + " done",
+	}, nil
+}
+
+type transientImageTool struct{}
+
+func (transientImageTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           "capture_screen",
+		Description:    "测试用截图工具",
+		PermissionMode: tools.PermissionReadonly,
+		Parameters:     map[string]any{"type": "object"},
+	}
+}
+
+func (transientImageTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	return domain.ToolResult{
+		ToolCallID:        exec.Call.ID,
+		Name:              exec.Call.Name,
+		Content:           "已截取当前屏幕，尺寸 1x1，图片已交给模型分析。",
+		TransientImageURL: "data:image/png;base64,test-image",
 	}, nil
 }
 

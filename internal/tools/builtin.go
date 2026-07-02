@@ -26,6 +26,8 @@ func Builtins() []Tool {
 		BashTool{},
 		WebSearchTool{},
 		WebFetchTool{},
+		CaptureScreenTool{},
+		CaptureCameraTool{},
 		TodoReadTool{},
 		TodoWriteTool{},
 		InvokeSkillTool{},

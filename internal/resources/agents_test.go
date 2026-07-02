@@ -136,6 +136,20 @@ func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
 	}
 }
 
+func TestBuiltInAgentConfigsDoNotEnableLocalPerceptionByDefault(t *testing.T) {
+	configs := BuiltInAgentConfigs()
+	for _, config := range configs {
+		for _, tool := range []string{"capture_screen", "capture_camera"} {
+			if containsString(config.Toolbox.Tools, tool) {
+				t.Fatalf("config %q should not enable local perception tool %q by default: %#v", config.ID, tool, config.Toolbox.Tools)
+			}
+		}
+		if containsString(config.Toolbox.ToolGroups, "local_perception") {
+			t.Fatalf("config %q should not enable local perception group by default: %#v", config.ID, config.Toolbox.ToolGroups)
+		}
+	}
+}
+
 func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	configs := BuiltInTeamConfigs()
 	if len(configs) != 2 {

@@ -918,13 +918,15 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		if result.ToolCallID == "" {
 			result = toolError(item.Call, "工具调用未返回结果")
 		}
+		persistedResult := result
+		persistedResult.TransientImageURL = ""
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: state.Conversation.ID,
 			AgentID:        state.AgentConfig.ID,
 			Role:           domain.RoleTool,
-			Content:        textContent(result.Content),
-			ToolResult:     &result,
+			Content:        textContent(persistedResult.Content),
+			ToolResult:     &persistedResult,
 			RunID:          state.Run.ID,
 			CreatedAt:      time.Now().UTC(),
 		}
@@ -932,6 +934,9 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			return err
 		}
 		state.Messages = append(state.Messages, message)
+		if transient := transientImageMessage(state, item.Call, result); transient.ID != "" {
+			state.Messages = append(state.Messages, transient)
+		}
 		r.addMessageToTokenLedger(ctx, state, message)
 
 		eventType := domain.EventToolCompleted
@@ -959,6 +964,31 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		return cancelErr
 	}
 	return nil
+}
+
+func transientImageMessage(state *domain.AgentState, call domain.ToolCall, result domain.ToolResult) domain.Message {
+	if result.IsError || strings.TrimSpace(result.TransientImageURL) == "" {
+		return domain.Message{}
+	}
+	toolName := result.Name
+	if toolName == "" {
+		toolName = call.Name
+	}
+	return domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		Role:           domain.RoleUser,
+		Content: []domain.ContentBlock{
+			{
+				Type: domain.ContentText,
+				Text: fmt.Sprintf("工具 %s 刚采集到一张图片，请基于图片回答用户；如果当前模型不支持图片输入，请说明：当前模型不支持图片输入，无法分析截图内容。", toolName),
+			},
+			{Type: domain.ContentImageURL, ImageURL: result.TransientImageURL},
+		},
+		RunID:     state.Run.ID,
+		CreatedAt: time.Now().UTC(),
+	}
 }
 
 func durableContext(ctx context.Context) context.Context {

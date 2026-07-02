@@ -34,6 +34,7 @@ var groups = []ToolGroup{
 	{ID: "command", Name: "命令执行", Description: "运行构建、测试、脚本和其他命令行任务。"},
 	{ID: "web", Name: "网页检索", Description: "搜索网页和读取网页内容。"},
 	{ID: "skill", Name: "技能调用", Description: "调用已安装技能处理专项任务。"},
+	{ID: "local_perception", Name: "本机感知", Description: "按需截取当前屏幕或摄像头单帧，帮助 Agent 理解本机可见环境。"},
 	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
 }
 
@@ -56,6 +57,8 @@ var toolMetas = []ToolMeta{
 	{Name: "web_search", DisplayName: "网页搜索", Description: "搜索互联网信息，用于查找资料、文档和最新信息。", GroupID: "web"},
 	{Name: "web_fetch", DisplayName: "读取网页", Description: "读取指定网页内容，用于分析外部资料和文档。", GroupID: "web"},
 	{Name: "invoke_skill", DisplayName: "调用技能", Description: "调用本地已安装技能完成特定领域任务。", GroupID: "skill"},
+	{Name: "capture_screen", DisplayName: "截取屏幕", Description: "截取当前 macOS 屏幕单帧，图片只交给本轮模型分析。", GroupID: "local_perception"},
+	{Name: "capture_camera", DisplayName: "摄像头抓拍", Description: "通过 macOS 摄像头抓拍单帧，图片只交给本轮模型分析。", GroupID: "local_perception"},
 }
 
 // Groups 返回所有内置工具组。
