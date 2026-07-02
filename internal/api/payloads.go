@@ -277,6 +277,33 @@ func transcriptionSettingsPayload(settings domain.TranscriptionSettings) map[str
 	}
 }
 
+func textToSpeechSettingsPayload(settings domain.TextToSpeechSettings) map[string]any {
+	defaults := domain.DefaultSettings().TextToSpeech
+	if strings.TrimSpace(settings.Model) == "" {
+		settings.Model = defaults.Model
+	}
+	if strings.TrimSpace(settings.Voice) == "" {
+		settings.Voice = defaults.Voice
+	}
+	if strings.TrimSpace(settings.Language) == "" {
+		settings.Language = defaults.Language
+	}
+	if strings.TrimSpace(settings.Instructions) == "" {
+		settings.Instructions = defaults.Instructions
+	}
+	return map[string]any{
+		"apiKey":           "",
+		"apiKeyConfigured": settings.APIKeyConfigured || strings.TrimSpace(settings.APIKey) != "",
+		"workspaceId":      settings.WorkspaceID,
+		"model":            settings.Model,
+		"voice":            settings.Voice,
+		"language":         settings.Language,
+		"instructions":     settings.Instructions,
+		"endpoint":         settings.Endpoint,
+		"enabled":          settings.Enabled,
+	}
+}
+
 func mergeProvider(providers []domain.ProviderSettings, previousName string, next domain.ProviderSettings) []domain.ProviderSettings {
 	out := make([]domain.ProviderSettings, 0, len(providers)+1)
 	found := false

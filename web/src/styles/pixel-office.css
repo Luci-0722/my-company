@@ -436,6 +436,14 @@ to {
   background: var(--office-ui-hover);
   box-shadow: 0 0 0 3px rgb(244 201 106 / 22%);
 }
+.pixel-office-voice-status.loading span {
+  background: #4f91a2;
+  box-shadow: 0 0 0 3px rgb(79 145 162 / 22%);
+}
+.pixel-office-voice-status.playing span {
+  background: var(--office-ui-accent);
+  box-shadow: 0 0 0 3px rgb(63 143 100 / 22%);
+}
 .pixel-office-voice-status strong {
   grid-area: title;
   overflow: hidden;

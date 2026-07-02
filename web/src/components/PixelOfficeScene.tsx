@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { transcribeAudio } from '../api/client';
+import { loadTextToSpeechSettings, synthesizeSpeech, transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
@@ -21,6 +21,7 @@ import {
   currentTask,
   groupConversationsByProject,
   isTextEditingElement,
+  latestAgentSpeechEvent,
   officeAgentsWithAssistantFollower,
   officeSubmitConversationId,
   officeDisplayRole,
@@ -124,6 +125,8 @@ export function PixelOfficeScene({
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
   const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [officeSpeechState, setOfficeSpeechState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [officeSpeechEnabled, setOfficeSpeechEnabled] = useState(true);
   const [officeVoiceError, setOfficeVoiceError] = useState('');
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
@@ -156,6 +159,9 @@ export function PixelOfficeScene({
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
   const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
+  const officeSpeechPlayedKeysRef = useRef(new Set<string>());
+  const officeSpeechAudioRef = useRef<HTMLAudioElement | null>(null);
+  const officeSpeechObjectUrlRef = useRef('');
   const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
   const officeVoiceSpaceDownRef = useRef(false);
   const officeVoiceStopRequestedRef = useRef(false);
@@ -240,6 +246,35 @@ export function PixelOfficeScene({
   useEffect(() => {
     officeVoiceStateRef.current = officeVoiceState;
   }, [officeVoiceState]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadTextToSpeechSettings()
+      .then((settings) => {
+        if (!cancelled) {
+          setOfficeSpeechEnabled(settings.enabled);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOfficeSpeechEnabled(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const stopOfficeSpeechAudio = useCallback(() => {
+    officeSpeechAudioRef.current?.pause();
+    officeSpeechAudioRef.current = null;
+    if (officeSpeechObjectUrlRef.current) {
+      URL.revokeObjectURL(officeSpeechObjectUrlRef.current);
+      officeSpeechObjectUrlRef.current = '';
+    }
+    setOfficeSpeechState('idle');
+  }, []);
+
   function renderDockButton(
     key: string,
     tabOrAction: TeamHomeTab | (() => void),
@@ -336,12 +371,65 @@ export function PixelOfficeScene({
     officeVoiceStopRequestedRef.current = false;
     officeVoiceStateRef.current = 'idle';
     setOfficeVoiceState('idle');
+    stopOfficeSpeechAudio();
+    officeSpeechPlayedKeysRef.current = new Set();
+    if (officeVoiceAssistant?.id) {
+      const existingSpeech = latestAgentSpeechEvent(items, officeVoiceAssistant.id);
+      if (existingSpeech.key) {
+        officeSpeechPlayedKeysRef.current.add(existingSpeech.key);
+      }
+    }
     setOfficeVoiceError('');
     setChatOpen(false);
     setOfficeNavigatorOpen(false);
     setTaskBoardOpen(false);
     setTeamListOpen(false);
-  }, [conversation?.id]);
+  }, [conversation?.id, officeVoiceAssistant?.id, stopOfficeSpeechAudio]);
+
+  useEffect(() => {
+    if (!officeSpeechEnabled) return;
+    const assistant = officeVoiceAssistant;
+    if (!assistant?.id) return;
+    const speech = latestAgentSpeechEvent(items, assistant.id);
+    if (!speech.key || officeSpeechPlayedKeysRef.current.has(speech.key)) {
+      return;
+    }
+    officeSpeechPlayedKeysRef.current.add(speech.key);
+    let cancelled = false;
+    setOfficeSpeechState('loading');
+    synthesizeSpeech(speech.text, assistant.id)
+      .then((blob) => {
+        if (cancelled) return;
+        stopOfficeSpeechAudio();
+        const objectUrl = URL.createObjectURL(blob);
+        const audio = new Audio(objectUrl);
+        officeSpeechObjectUrlRef.current = objectUrl;
+        officeSpeechAudioRef.current = audio;
+        audio.onended = () => {
+          if (officeSpeechAudioRef.current === audio) {
+            stopOfficeSpeechAudio();
+          }
+        };
+        audio.onerror = () => {
+          if (officeSpeechAudioRef.current === audio) {
+            stopOfficeSpeechAudio();
+            setOfficeVoiceError('秘书语音播放失败，请稍后再试。');
+          }
+        };
+        setOfficeSpeechState('playing');
+        return audio.play();
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        stopOfficeSpeechAudio();
+        setOfficeVoiceError(officeVoiceUserFacingError(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [items, officeSpeechEnabled, officeVoiceAssistant?.id, stopOfficeSpeechAudio]);
+
+  useEffect(() => stopOfficeSpeechAudio, [stopOfficeSpeechAudio]);
 
   const openAgentChat = useCallback((agentId: string) => {
     const targetDatum = data.find((item) => item.agent.id === agentId);
@@ -770,12 +858,19 @@ export function PixelOfficeScene({
           <em>{officeVoiceState === 'recording' ? '松开空格后发送给秘书' : '识别完成后自动发送给秘书'}</em>
         </aside>
       )}
+      {officeVoiceState === 'idle' && officeSpeechState !== 'idle' && (
+        <aside className={`pixel-office-voice-status ${officeSpeechState}`} aria-live="polite">
+          <span aria-hidden="true" />
+          <strong>{officeSpeechState === 'loading' ? '正在生成秘书语音' : '秘书正在播报'}</strong>
+          <em>{officeSpeechState === 'loading' ? '稍等片刻' : '新的秘书回复已转成语音'}</em>
+        </aside>
+      )}
       {officeVoiceError && (
         <div className="prompt-editor-backdrop">
-          <section className="config-editor-dialog settings-notice-dialog" aria-label="语音发送失败">
+          <section className="config-editor-dialog settings-notice-dialog" aria-label="语音功能失败">
             <div className="prompt-editor-header">
               <div>
-                <h3>语音发送失败</h3>
+                <h3>语音功能失败</h3>
                 <span>办公室语音</span>
               </div>
               <button className="ghost-button" type="button" onClick={() => setOfficeVoiceError('')}>

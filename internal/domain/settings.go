@@ -12,6 +12,7 @@ import (
 type Settings struct {
 	Model         ModelSettings         `json:"model" yaml:"model"`
 	Transcription TranscriptionSettings `json:"transcription" yaml:"transcription"`
+	TextToSpeech  TextToSpeechSettings  `json:"textToSpeech" yaml:"textToSpeech"`
 	Company       CompanySettings       `json:"company" yaml:"company"`
 	Proxy         ProxySettings         `json:"proxy" yaml:"proxy"`
 	MCP           McpSettings           `json:"mcp" yaml:"mcp"`
@@ -235,6 +236,19 @@ type TranscriptionSettings struct {
 	Endpoint         string `json:"endpoint" yaml:"endpoint"`
 }
 
+// TextToSpeechSettings 保存文字转语音模型配置。
+type TextToSpeechSettings struct {
+	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	WorkspaceID      string `json:"workspaceId" yaml:"workspaceId"`
+	Model            string `json:"model" yaml:"model"`
+	Voice            string `json:"voice" yaml:"voice"`
+	Language         string `json:"language" yaml:"language"`
+	Instructions     string `json:"instructions" yaml:"instructions"`
+	Endpoint         string `json:"endpoint" yaml:"endpoint"`
+	Enabled          bool   `json:"enabled" yaml:"enabled"`
+}
+
 // EmbeddingSettings 保存长期记忆向量化模型配置。
 type EmbeddingSettings struct {
 	ProviderName     string             `json:"providerName" yaml:"providerName"`
@@ -406,6 +420,13 @@ func DefaultSettings() Settings {
 		},
 		Transcription: TranscriptionSettings{
 			Model: "paraformer-realtime-v2",
+		},
+		TextToSpeech: TextToSpeechSettings{
+			Model:        "qwen3-tts-flash",
+			Voice:        "Cherry",
+			Language:     "Chinese",
+			Instructions: "用冷静、干练、略带秘书感的语气朗读。",
+			Enabled:      true,
 		},
 		Company: CompanySettings{
 			DecorationTheme:     "classic",

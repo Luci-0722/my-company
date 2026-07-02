@@ -51,6 +51,23 @@ type compatSaveTranscriptionSettingsRequest struct {
 	Endpoint    string `json:"endpoint"`
 }
 
+type compatSaveTextToSpeechSettingsRequest struct {
+	APIKey       string `json:"api_key"`
+	WorkspaceID  string `json:"workspace_id"`
+	Model        string `json:"model"`
+	Voice        string `json:"voice"`
+	Language     string `json:"language"`
+	Instructions string `json:"instructions"`
+	Endpoint     string `json:"endpoint"`
+	Enabled      bool   `json:"enabled"`
+}
+
+type audioSpeechRequest struct {
+	Text         string `json:"text"`
+	AgentID      string `json:"agent_id"`
+	Instructions string `json:"instructions"`
+}
+
 type compatFetchModelsRequest struct {
 	ProviderName string `json:"provider_name"`
 	BaseURL      string `json:"base_url"`

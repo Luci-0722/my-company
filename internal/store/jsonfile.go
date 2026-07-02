@@ -953,6 +953,19 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 		settings.Transcription.Model = defaults.Transcription.Model
 	}
 	settings.Transcription.APIKeyConfigured = strings.TrimSpace(settings.Transcription.APIKey) != ""
+	if strings.TrimSpace(settings.TextToSpeech.Model) == "" {
+		settings.TextToSpeech.Model = defaults.TextToSpeech.Model
+	}
+	if strings.TrimSpace(settings.TextToSpeech.Voice) == "" {
+		settings.TextToSpeech.Voice = defaults.TextToSpeech.Voice
+	}
+	if strings.TrimSpace(settings.TextToSpeech.Language) == "" {
+		settings.TextToSpeech.Language = defaults.TextToSpeech.Language
+	}
+	if strings.TrimSpace(settings.TextToSpeech.Instructions) == "" {
+		settings.TextToSpeech.Instructions = defaults.TextToSpeech.Instructions
+	}
+	settings.TextToSpeech.APIKeyConfigured = strings.TrimSpace(settings.TextToSpeech.APIKey) != ""
 	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
 		settings.Company.Owner.Title = defaults.Company.Owner.Title
 	}

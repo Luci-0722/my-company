@@ -1,0 +1,196 @@
+package speech
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const (
+	defaultQwenTTSModel    = "qwen3-tts-flash"
+	defaultQwenTTSVoice    = "Cherry"
+	defaultQwenTTSLanguage = "Chinese"
+	defaultQwenTTSTimeout  = 30 * time.Second
+)
+
+// SynthesisRequest 描述一次短文本语音合成请求。
+type SynthesisRequest struct {
+	Text         string
+	AgentID      string
+	Instructions string
+}
+
+// SynthesisResponse 保存语音合成后的音频内容。
+type SynthesisResponse struct {
+	Audio       []byte
+	ContentType string
+}
+
+// QwenTTSSynthesizer 通过阿里百炼 Qwen TTS 生成短音频。
+type QwenTTSSynthesizer struct {
+	Endpoint     string
+	APIKey       string
+	WorkspaceID  string
+	Model        string
+	Voice        string
+	Language     string
+	Instructions string
+	Timeout      time.Duration
+	UserAgent    string
+	HTTPClient   *http.Client
+}
+
+// Synthesize 将文本合成为音频字节。
+func (s QwenTTSSynthesizer) Synthesize(ctx context.Context, req SynthesisRequest) (SynthesisResponse, error) {
+	apiKey := strings.TrimSpace(s.APIKey)
+	endpoint := strings.TrimRight(strings.TrimSpace(s.Endpoint), "/")
+	workspaceID := strings.TrimSpace(s.WorkspaceID)
+	if apiKey == "" || (endpoint == "" && workspaceID == "") {
+		return SynthesisResponse{}, fmt.Errorf("请先配置阿里语音合成 API Key 和 Workspace ID")
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return SynthesisResponse{}, fmt.Errorf("请输入要朗读的文字")
+	}
+	if endpoint == "" {
+		endpoint = fmt.Sprintf("https://%s.cn-beijing.maas.aliyuncs.com/api/v1", workspaceID)
+	}
+
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = defaultQwenTTSTimeout
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	audioURL, err := s.requestAudioURL(callCtx, endpoint, apiKey, text, firstNonEmpty(req.Instructions, s.Instructions))
+	if err != nil {
+		return SynthesisResponse{}, err
+	}
+	return s.downloadAudio(callCtx, audioURL)
+}
+
+func (s QwenTTSSynthesizer) requestAudioURL(ctx context.Context, endpoint string, apiKey string, text string, instructions string) (string, error) {
+	payload := map[string]any{
+		"model": s.model(),
+		"input": map[string]any{
+			"text":          text,
+			"voice":         s.voice(),
+			"language_type": s.language(),
+		},
+	}
+	if trimmed := strings.TrimSpace(instructions); trimmed != "" {
+		payload["input"].(map[string]any)["instructions"] = trimmed
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("生成语音合成请求失败")
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/services/aigc/multimodal-generation/generation", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("生成语音合成请求失败")
+	}
+	request.Header.Set("Authorization", "Bearer "+apiKey)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("User-Agent", s.userAgent())
+
+	response, err := s.httpClient().Do(request)
+	if err != nil {
+		return "", fmt.Errorf("连接阿里语音合成服务失败")
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return "", fmt.Errorf("阿里语音合成服务返回失败")
+	}
+
+	var result qwenTTSResponse
+	if err := json.NewDecoder(io.LimitReader(response.Body, 2*1024*1024)).Decode(&result); err != nil {
+		return "", fmt.Errorf("解析阿里语音合成结果失败")
+	}
+	if result.Output.Audio.URL == "" {
+		return "", fmt.Errorf("阿里语音合成没有返回音频")
+	}
+	return result.Output.Audio.URL, nil
+}
+
+func (s QwenTTSSynthesizer) downloadAudio(ctx context.Context, audioURL string) (SynthesisResponse, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, audioURL, nil)
+	if err != nil {
+		return SynthesisResponse{}, fmt.Errorf("读取语音合成音频失败")
+	}
+	request.Header.Set("User-Agent", s.userAgent())
+	response, err := s.httpClient().Do(request)
+	if err != nil {
+		return SynthesisResponse{}, fmt.Errorf("下载语音合成音频失败")
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return SynthesisResponse{}, fmt.Errorf("下载语音合成音频失败")
+	}
+	audio, err := io.ReadAll(io.LimitReader(response.Body, 16*1024*1024))
+	if err != nil || len(audio) == 0 {
+		return SynthesisResponse{}, fmt.Errorf("读取语音合成音频失败")
+	}
+	contentType := strings.TrimSpace(response.Header.Get("Content-Type"))
+	if contentType == "" {
+		contentType = "audio/mpeg"
+	}
+	return SynthesisResponse{Audio: audio, ContentType: contentType}, nil
+}
+
+func (s QwenTTSSynthesizer) model() string {
+	if model := strings.TrimSpace(s.Model); model != "" {
+		return model
+	}
+	return defaultQwenTTSModel
+}
+
+func (s QwenTTSSynthesizer) voice() string {
+	if voice := strings.TrimSpace(s.Voice); voice != "" {
+		return voice
+	}
+	return defaultQwenTTSVoice
+}
+
+func (s QwenTTSSynthesizer) language() string {
+	if language := strings.TrimSpace(s.Language); language != "" {
+		return language
+	}
+	return defaultQwenTTSLanguage
+}
+
+func (s QwenTTSSynthesizer) userAgent() string {
+	if userAgent := strings.TrimSpace(s.UserAgent); userAgent != "" {
+		return userAgent
+	}
+	return "nocode-go"
+}
+
+func (s QwenTTSSynthesizer) httpClient() *http.Client {
+	if s.HTTPClient != nil {
+		return s.HTTPClient
+	}
+	return http.DefaultClient
+}
+
+type qwenTTSResponse struct {
+	Output struct {
+		Audio struct {
+			URL string `json:"url"`
+		} `json:"audio"`
+	} `json:"output"`
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}

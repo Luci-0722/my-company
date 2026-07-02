@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -546,6 +546,30 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
+export async function synthesizeSpeech(text: string, agentId = '', instructions = ''): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/api/audio/speech`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      text,
+      agent_id: agentId,
+      instructions,
+    }),
+  });
+  if (!response.ok) {
+    const raw = await response.text();
+    let message = raw || `Request failed: ${response.status}`;
+    try {
+      const payload = JSON.parse(raw) as { error?: string };
+      message = payload.error || message;
+    } catch {
+      // 音频接口失败时优先使用后端中文文案。
+    }
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
 export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
@@ -638,6 +662,11 @@ export async function loadTranscriptionSettings(): Promise<TranscriptionSettings
   return payload.settings;
 }
 
+export async function loadTextToSpeechSettings(): Promise<TextToSpeechSettings> {
+  const payload = await request<{ settings: TextToSpeechSettings }>('/api/settings/speech');
+  return payload.settings;
+}
+
 export async function saveTranscriptionSettings(settings: TranscriptionSettings): Promise<TranscriptionSettings> {
   const payload = await request<{ settings: TranscriptionSettings }>('/api/settings/transcription', {
     method: 'PUT',
@@ -646,6 +675,23 @@ export async function saveTranscriptionSettings(settings: TranscriptionSettings)
       workspace_id: settings.workspaceId,
       model: settings.model,
       endpoint: settings.endpoint,
+    }),
+  });
+  return payload.settings;
+}
+
+export async function saveTextToSpeechSettings(settings: TextToSpeechSettings): Promise<TextToSpeechSettings> {
+  const payload = await request<{ settings: TextToSpeechSettings }>('/api/settings/speech', {
+    method: 'PUT',
+    body: JSON.stringify({
+      api_key: settings.apiKey,
+      workspace_id: settings.workspaceId,
+      model: settings.model,
+      voice: settings.voice,
+      language: settings.language,
+      instructions: settings.instructions,
+      endpoint: settings.endpoint,
+      enabled: settings.enabled,
     }),
   });
   return payload.settings;

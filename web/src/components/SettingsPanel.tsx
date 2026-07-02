@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTranscriptionSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance } from '../api/client';
+import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
@@ -26,6 +26,11 @@ const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mo
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v4';
 const DEFAULT_TRANSCRIPTION_MODEL = 'paraformer-realtime-v2';
 const DEFAULT_TRANSCRIPTION_ENDPOINT = 'wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference';
+const DEFAULT_TTS_MODEL = 'qwen3-tts-flash';
+const DEFAULT_TTS_VOICE = 'Cherry';
+const DEFAULT_TTS_LANGUAGE = 'Chinese';
+const DEFAULT_TTS_ENDPOINT = 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1';
+const DEFAULT_TTS_INSTRUCTIONS = '用冷静、干练、略带秘书感的语气朗读。';
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -90,6 +95,20 @@ function transcriptionDraftFromSettings(settings?: Partial<TranscriptionSettings
   };
 }
 
+function textToSpeechDraftFromSettings(settings?: Partial<TextToSpeechSettings>): TextToSpeechSettings {
+  return {
+    apiKey: settings?.apiKey || '',
+    apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+    workspaceId: settings?.workspaceId || '',
+    model: settings?.model || DEFAULT_TTS_MODEL,
+    voice: settings?.voice || DEFAULT_TTS_VOICE,
+    language: settings?.language || DEFAULT_TTS_LANGUAGE,
+    instructions: settings?.instructions || DEFAULT_TTS_INSTRUCTIONS,
+    endpoint: settings?.endpoint || '',
+    enabled: settings?.enabled ?? true,
+  };
+}
+
 type Props = {
   chatFontSize: number;
   onChatFontSizeChange: (size: number) => void;
@@ -111,7 +130,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
-  const [modelConfigTab, setModelConfigTab] = useState<'chat' | 'embedding' | 'transcription'>('chat');
+  const [modelConfigTab, setModelConfigTab] = useState<'chat' | 'embedding' | 'transcription' | 'speech'>('chat');
   const [defaultProviderName, setDefaultProviderName] = useState('');
   const [defaultModel, setDefaultModel] = useState('');
   const [defaultReasoningEffort, setDefaultReasoningEffort] = useState('');
@@ -132,6 +151,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [embeddingModelMenuOpen, setEmbeddingModelMenuOpen] = useState(false);
   const [transcription, setTranscription] = useState<TranscriptionSettings>(transcriptionDraftFromSettings());
   const [showTranscriptionApiKey, setShowTranscriptionApiKey] = useState(false);
+  const [textToSpeech, setTextToSpeech] = useState<TextToSpeechSettings>(textToSpeechDraftFromSettings());
+  const [showTextToSpeechApiKey, setShowTextToSpeechApiKey] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
@@ -208,6 +229,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [error, setError] = useState('');
   const savedModelRef = useRef('');
   const savedTranscriptionRef = useRef('');
+  const savedTextToSpeechRef = useRef('');
   const savedProxyRef = useRef('');
   const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
@@ -217,6 +239,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const skillImportFileRef = useRef<HTMLInputElement>(null);
   const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
   const transcriptionDirty = savedTranscriptionRef.current !== '' && savedTranscriptionRef.current !== currentTranscriptionSnapshot();
+  const textToSpeechDirty = savedTextToSpeechRef.current !== '' && savedTextToSpeechRef.current !== currentTextToSpeechSnapshot();
   const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
@@ -230,7 +253,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     })
     : false;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
-  const settingsDirty = modelDirty || transcriptionDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
+  const settingsDirty = modelDirty || transcriptionDirty || textToSpeechDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
@@ -307,6 +330,24 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function currentTranscriptionSnapshot() {
     return transcriptionSnapshot(transcription);
+  }
+
+  function textToSpeechSnapshot(value: TextToSpeechSettings) {
+    return JSON.stringify({
+      apiKey: value.apiKey,
+      apiKeyConfigured: value.apiKeyConfigured || Boolean(value.apiKey.trim()),
+      workspaceId: value.workspaceId.trim(),
+      model: (value.model || DEFAULT_TTS_MODEL).trim(),
+      voice: (value.voice || DEFAULT_TTS_VOICE).trim(),
+      language: (value.language || DEFAULT_TTS_LANGUAGE).trim(),
+      instructions: (value.instructions || DEFAULT_TTS_INSTRUCTIONS).trim(),
+      endpoint: value.endpoint.trim(),
+      enabled: value.enabled,
+    });
+  }
+
+  function currentTextToSpeechSnapshot() {
+    return textToSpeechSnapshot(textToSpeech);
   }
 
   function currentProxySnapshot() {
@@ -525,6 +566,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       workspaceId: transcription.workspaceId.trim(),
       model: modelName,
       endpoint: transcription.endpoint.trim(),
+    };
+  }
+
+  function textToSpeechForSave(): TextToSpeechSettings {
+    return {
+      apiKey: textToSpeech.apiKey.trim(),
+      apiKeyConfigured: textToSpeech.apiKeyConfigured || Boolean(textToSpeech.apiKey.trim()),
+      workspaceId: textToSpeech.workspaceId.trim(),
+      model: textToSpeech.model.trim() || DEFAULT_TTS_MODEL,
+      voice: textToSpeech.voice.trim() || DEFAULT_TTS_VOICE,
+      language: textToSpeech.language.trim() || DEFAULT_TTS_LANGUAGE,
+      instructions: textToSpeech.instructions.trim() || DEFAULT_TTS_INSTRUCTIONS,
+      endpoint: textToSpeech.endpoint.trim(),
+      enabled: textToSpeech.enabled,
     };
   }
 
@@ -890,6 +945,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedTranscriptionRef.current = transcriptionSnapshot(nextTranscription);
       })
       .catch((caught) => setError(`加载语音转文字配置失败：${userFacingError(caught, '语音转文字配置暂时无法加载。')}`));
+    loadTextToSpeechSettings()
+      .then((settings) => {
+        const nextTextToSpeech = textToSpeechDraftFromSettings(settings);
+        setTextToSpeech(nextTextToSpeech);
+        setShowTextToSpeechApiKey(false);
+        savedTextToSpeechRef.current = textToSpeechSnapshot(nextTextToSpeech);
+      })
+      .catch((caught) => setError(`加载语音合成配置失败：${userFacingError(caught, '语音合成配置暂时无法加载。')}`));
     loadProxySettings()
       .then((proxy) => {
         setProxyHttp(proxy.http);
@@ -1068,8 +1131,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const nextProviderModels = nextProviderDrafts.find((provider) => provider.name === savedProviderName)?.models || providerModels;
       const nextEmbedding = embeddingForSave();
       const nextTranscription = transcriptionForSave();
+      const nextTextToSpeech = textToSpeechForSave();
       const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens, nextEmbedding);
       const savedTranscription = transcriptionDraftFromSettings(await saveTranscriptionSettings(nextTranscription));
+      const savedTextToSpeech = textToSpeechDraftFromSettings(await saveTextToSpeechSettings(nextTextToSpeech));
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
@@ -1087,6 +1152,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setShowEmbeddingApiKey(false);
       setTranscription(savedTranscription);
       setShowTranscriptionApiKey(false);
+      setTextToSpeech(savedTextToSpeech);
+      setShowTextToSpeechApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
       setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
@@ -1119,6 +1186,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         embeddingApiKeyConfigured: savedEmbedding.apiKeyConfigured,
       });
       savedTranscriptionRef.current = transcriptionSnapshot(savedTranscription);
+      savedTextToSpeechRef.current = textToSpeechSnapshot(savedTextToSpeech);
       onSaved(settings);
       setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
@@ -2058,7 +2126,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         );
       case 'model':
         return (
-          <button className={'primary-button' + (modelDirty || transcriptionDirty ? ' dirty' : '')} type="submit" disabled={saving}>
+          <button className={'primary-button' + (modelDirty || transcriptionDirty || textToSpeechDirty ? ' dirty' : '')} type="submit" disabled={saving}>
             {saving ? '保存中...' : '保存模型配置'}
           </button>
         );
@@ -2297,12 +2365,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'model' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">模型配置</h3>
-                <p className="settings-section-desc">分别配置对话模型、长期记忆向量化模型和语音转文字模型。</p>
+                <p className="settings-section-desc">分别配置对话模型、长期记忆向量化模型、语音转文字和秘书语音合成模型。</p>
 
                 <nav className="model-config-tabs" aria-label="模型配置类型">
                   <button type="button" className={modelConfigTab === 'chat' ? 'active' : ''} onClick={() => setModelConfigTab('chat')}>对话模型</button>
                   <button type="button" className={modelConfigTab === 'embedding' ? 'active' : ''} onClick={() => setModelConfigTab('embedding')}>向量化模型</button>
                   <button type="button" className={modelConfigTab === 'transcription' ? 'active' : ''} onClick={() => setModelConfigTab('transcription')}>语音转文字</button>
+                  <button type="button" className={modelConfigTab === 'speech' ? 'active' : ''} onClick={() => setModelConfigTab('speech')}>语音合成</button>
                 </nav>
 
                 {modelConfigTab === 'chat' && (
@@ -2855,6 +2924,127 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           placeholder={DEFAULT_TRANSCRIPTION_ENDPOINT}
                           autoComplete="url"
                         />
+                      </label>
+                    </div>
+                  </>
+                )}
+
+                {modelConfigTab === 'speech' && (
+                  <>
+                    <section className="model-default-section" aria-label="语音合成模型">
+                      <div>
+                        <h4>阿里 Qwen TTS</h4>
+                        <p>秘书回复会使用这里的模型合成语音；API Key 和 Workspace ID 留空时复用语音转文字配置。</p>
+                      </div>
+                      <div className="model-default-controls transcription-default-controls">
+                        <label className="field">
+                          <span>Workspace ID</span>
+                          <input
+                            name="tts_workspace_id"
+                            value={textToSpeech.workspaceId}
+                            onChange={(event) => setTextToSpeech((current) => ({ ...current, workspaceId: event.target.value }))}
+                            placeholder="留空则复用语音转文字 Workspace ID"
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="field">
+                          <span>模型</span>
+                          <input
+                            name="tts_model"
+                            value={textToSpeech.model}
+                            onChange={(event) => setTextToSpeech((current) => ({ ...current, model: event.target.value }))}
+                            placeholder={DEFAULT_TTS_MODEL}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="field">
+                          <span>音色</span>
+                          <input
+                            name="tts_voice"
+                            value={textToSpeech.voice}
+                            onChange={(event) => setTextToSpeech((current) => ({ ...current, voice: event.target.value }))}
+                            placeholder={DEFAULT_TTS_VOICE}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="field">
+                          <span>语言</span>
+                          <input
+                            name="tts_language"
+                            value={textToSpeech.language}
+                            onChange={(event) => setTextToSpeech((current) => ({ ...current, language: event.target.value }))}
+                            placeholder={DEFAULT_TTS_LANGUAGE}
+                            autoComplete="off"
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <div className="provider-editor transcription-settings-editor">
+                      <label className="field">
+                        <span>API Key</span>
+                        <div className="secret-input-wrap">
+                          <input
+                            name="tts_api_key"
+                            value={textToSpeech.apiKey}
+                            onChange={(event) => setTextToSpeech((current) => ({ ...current, apiKey: event.target.value }))}
+                            placeholder={textToSpeech.apiKeyConfigured ? '已配置，留空则沿用' : '留空则复用语音转文字 API Key'}
+                            autoComplete="current-password"
+                            type={showTextToSpeechApiKey ? 'text' : 'password'}
+                          />
+                          <button
+                            className="secret-toggle-button"
+                            type="button"
+                            onClick={() => setShowTextToSpeechApiKey((current) => !current)}
+                            aria-label={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
+                            title={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
+                          >
+                            {showTextToSpeechApiKey ? (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 3l18 18" />
+                                <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                              </svg>
+                            ) : (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            )}
+                          </button>
+                        </div>
+                      </label>
+
+                      <label className="field">
+                        <span>HTTP 地址</span>
+                        <input
+                          name="tts_endpoint"
+                          value={textToSpeech.endpoint}
+                          onChange={(event) => setTextToSpeech((current) => ({ ...current, endpoint: event.target.value }))}
+                          placeholder={DEFAULT_TTS_ENDPOINT}
+                          autoComplete="url"
+                        />
+                      </label>
+
+                      <label className="field">
+                        <span>朗读风格</span>
+                        <textarea
+                          name="tts_instructions"
+                          value={textToSpeech.instructions}
+                          onChange={(event) => setTextToSpeech((current) => ({ ...current, instructions: event.target.value }))}
+                          placeholder={DEFAULT_TTS_INSTRUCTIONS}
+                          rows={3}
+                        />
+                      </label>
+
+                      <label className="settings-checkbox-line">
+                        <input
+                          type="checkbox"
+                          checked={textToSpeech.enabled}
+                          onChange={(event) => setTextToSpeech((current) => ({ ...current, enabled: event.target.checked }))}
+                        />
+                        <span>秘书回复后自动播放语音</span>
                       </label>
                     </div>
                   </>

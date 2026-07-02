@@ -56,6 +56,15 @@ func (s *Server) handleCompatTranscriptionSettings(w http.ResponseWriter, r *htt
 	writeJSON(w, http.StatusOK, map[string]any{"settings": transcriptionSettingsPayload(settings.Transcription)})
 }
 
+func (s *Server) handleCompatTextToSpeechSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": textToSpeechSettingsPayload(settings.TextToSpeech)})
+}
+
 func (s *Server) handleCompatSaveTranscriptionSettings(w http.ResponseWriter, r *http.Request) {
 	var req compatSaveTranscriptionSettingsRequest
 	if err := readJSON(r, &req); err != nil {
@@ -84,6 +93,50 @@ func (s *Server) handleCompatSaveTranscriptionSettings(w http.ResponseWriter, r 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": transcriptionSettingsPayload(settings.Transcription)})
+}
+
+func (s *Server) handleCompatSaveTextToSpeechSettings(w http.ResponseWriter, r *http.Request) {
+	var req compatSaveTextToSpeechSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	defaults := domain.DefaultSettings().TextToSpeech
+	next := domain.TextToSpeechSettings{
+		APIKey:       strings.TrimSpace(req.APIKey),
+		WorkspaceID:  strings.TrimSpace(req.WorkspaceID),
+		Model:        strings.TrimSpace(req.Model),
+		Voice:        strings.TrimSpace(req.Voice),
+		Language:     strings.TrimSpace(req.Language),
+		Instructions: strings.TrimSpace(req.Instructions),
+		Endpoint:     strings.TrimSpace(req.Endpoint),
+		Enabled:      req.Enabled,
+	}
+	if next.Model == "" {
+		next.Model = defaults.Model
+	}
+	if next.Voice == "" {
+		next.Voice = defaults.Voice
+	}
+	if next.Language == "" {
+		next.Language = defaults.Language
+	}
+	if next.Instructions == "" {
+		next.Instructions = defaults.Instructions
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if next.APIKey == "" {
+			next.APIKey = strings.TrimSpace(settings.TextToSpeech.APIKey)
+		}
+		next.APIKeyConfigured = next.APIKey != ""
+		settings.TextToSpeech = next
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": textToSpeechSettingsPayload(settings.TextToSpeech)})
 }
 
 func (s *Server) handleCompanySettings(w http.ResponseWriter, r *http.Request) {

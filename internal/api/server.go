@@ -27,6 +27,7 @@ type Server struct {
 	gateway           *gateway.Service
 	notices           notices.Service
 	speechTranscriber speechTranscriber
+	speechSynthesizer speechSynthesizer
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
 	mu                sync.Mutex

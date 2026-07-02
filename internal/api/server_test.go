@@ -1807,6 +1807,50 @@ func TestCompatSettingsPersist(t *testing.T) {
 		t.Fatalf("transcription settings were not preserved: %#v", settings.Transcription)
 	}
 
+	speechResponse := performJSON(t, handler, http.MethodPut, "/api/settings/speech", map[string]any{
+		"api_key":      "tts-secret",
+		"workspace_id": "dashscope-workspace",
+		"model":        "qwen3-tts-flash",
+		"voice":        "Cherry",
+		"language":     "Chinese",
+		"instructions": "冷静、干练地朗读。",
+		"endpoint":     "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
+		"enabled":      true,
+	})
+	if speechResponse.Code != http.StatusOK {
+		t.Fatalf("save speech settings status = %d body=%s", speechResponse.Code, speechResponse.Body.String())
+	}
+	var speechBody struct {
+		Settings map[string]any `json:"settings"`
+	}
+	decodeBody(t, speechResponse, &speechBody)
+	if speechBody.Settings["apiKey"] != "" || speechBody.Settings["apiKeyConfigured"] != true {
+		t.Fatalf("speech payload leaked key or missing configured flag: %#v", speechBody.Settings)
+	}
+	if speechBody.Settings["model"] != "qwen3-tts-flash" || speechBody.Settings["voice"] != "Cherry" {
+		t.Fatalf("speech payload = %#v", speechBody.Settings)
+	}
+
+	preserveSpeechResponse := performJSON(t, handler, http.MethodPut, "/api/settings/speech", map[string]any{
+		"workspace_id": "dashscope-workspace-3",
+		"model":        "qwen3-tts-flash",
+		"voice":        "Cherry",
+		"language":     "Chinese",
+		"instructions": "稳重地朗读。",
+		"endpoint":     "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
+		"enabled":      true,
+	})
+	if preserveSpeechResponse.Code != http.StatusOK {
+		t.Fatalf("preserve speech key status = %d body=%s", preserveSpeechResponse.Code, preserveSpeechResponse.Body.String())
+	}
+	settings, err = server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.TextToSpeech.APIKey != "tts-secret" || settings.TextToSpeech.WorkspaceID != "dashscope-workspace-3" {
+		t.Fatalf("speech settings were not preserved: %#v", settings.TextToSpeech)
+	}
+
 	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{
 		"http":     "http://127.0.0.1:8080",
 		"https":    "http://127.0.0.1:8081",

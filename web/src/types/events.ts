@@ -298,6 +298,18 @@ export type TranscriptionSettings = {
   endpoint: string;
 };
 
+export type TextToSpeechSettings = {
+  apiKey: string;
+  apiKeyConfigured: boolean;
+  workspaceId: string;
+  model: string;
+  voice: string;
+  language: string;
+  instructions: string;
+  endpoint: string;
+  enabled: boolean;
+};
+
 export type ModelSettings = {
   providerName: string;
   baseUrl: string;
