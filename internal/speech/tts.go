@@ -3,6 +3,7 @@ package speech
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -68,14 +69,17 @@ func (s QwenTTSSynthesizer) Synthesize(ctx context.Context, req SynthesisRequest
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	audioURL, err := s.requestAudioURL(callCtx, endpoint, apiKey, text, firstNonEmpty(req.Instructions, s.Instructions))
+	audio, audioURL, err := s.requestAudio(callCtx, endpoint, apiKey, text, firstNonEmpty(req.Instructions, s.Instructions))
 	if err != nil {
 		return SynthesisResponse{}, err
+	}
+	if len(audio.Audio) > 0 {
+		return audio, nil
 	}
 	return s.downloadAudio(callCtx, audioURL)
 }
 
-func (s QwenTTSSynthesizer) requestAudioURL(ctx context.Context, endpoint string, apiKey string, text string, instructions string) (string, error) {
+func (s QwenTTSSynthesizer) requestAudio(ctx context.Context, endpoint string, apiKey string, text string, instructions string) (SynthesisResponse, string, error) {
 	payload := map[string]any{
 		"model": s.model(),
 		"input": map[string]any{
@@ -89,33 +93,48 @@ func (s QwenTTSSynthesizer) requestAudioURL(ctx context.Context, endpoint string
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", fmt.Errorf("生成语音合成请求失败")
+		return SynthesisResponse{}, "", fmt.Errorf("生成语音合成请求失败")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/services/aigc/multimodal-generation/generation", bytes.NewReader(body))
 	if err != nil {
-		return "", fmt.Errorf("生成语音合成请求失败")
+		return SynthesisResponse{}, "", fmt.Errorf("生成语音合成请求失败")
 	}
 	request.Header.Set("Authorization", "Bearer "+apiKey)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", s.userAgent())
+	request.Header.Set("X-DashScope-SSE", "enable")
 
 	response, err := s.httpClient().Do(request)
 	if err != nil {
-		return "", fmt.Errorf("连接阿里语音合成服务失败")
+		return SynthesisResponse{}, "", fmt.Errorf("连接阿里语音合成服务失败")
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("阿里语音合成服务返回失败")
+		return SynthesisResponse{}, "", fmt.Errorf("阿里语音合成服务返回失败")
 	}
 
+	data, err := io.ReadAll(io.LimitReader(response.Body, 16*1024*1024))
+	if err != nil {
+		return SynthesisResponse{}, "", fmt.Errorf("读取阿里语音合成结果失败")
+	}
+	if bytes.Contains(data, []byte("data:")) {
+		return parseQwenTTSStream(data)
+	}
 	var result qwenTTSResponse
-	if err := json.NewDecoder(io.LimitReader(response.Body, 2*1024*1024)).Decode(&result); err != nil {
-		return "", fmt.Errorf("解析阿里语音合成结果失败")
+	if err := json.Unmarshal(data, &result); err != nil {
+		return SynthesisResponse{}, "", fmt.Errorf("解析阿里语音合成结果失败")
+	}
+	if result.Output.Audio.Data != "" {
+		audio, err := base64.StdEncoding.DecodeString(result.Output.Audio.Data)
+		if err != nil || len(audio) == 0 {
+			return SynthesisResponse{}, "", fmt.Errorf("解析阿里语音合成音频失败")
+		}
+		return SynthesisResponse{Audio: audio, ContentType: "audio/wav"}, "", nil
 	}
 	if result.Output.Audio.URL == "" {
-		return "", fmt.Errorf("阿里语音合成没有返回音频")
+		return SynthesisResponse{}, "", fmt.Errorf("阿里语音合成没有返回音频")
 	}
-	return result.Output.Audio.URL, nil
+	return SynthesisResponse{}, result.Output.Audio.URL, nil
 }
 
 func (s QwenTTSSynthesizer) downloadAudio(ctx context.Context, audioURL string) (SynthesisResponse, error) {
@@ -181,9 +200,46 @@ func (s QwenTTSSynthesizer) httpClient() *http.Client {
 type qwenTTSResponse struct {
 	Output struct {
 		Audio struct {
-			URL string `json:"url"`
+			Data string `json:"data"`
+			URL  string `json:"url"`
 		} `json:"audio"`
 	} `json:"output"`
+}
+
+func parseQwenTTSStream(data []byte) (SynthesisResponse, string, error) {
+	var audio bytes.Buffer
+	audioURL := ""
+	for _, rawLine := range bytes.Split(data, []byte("\n")) {
+		line := bytes.TrimSpace(rawLine)
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		payload := strings.TrimSpace(string(bytes.TrimPrefix(line, []byte("data:"))))
+		if payload == "" || payload == "[DONE]" {
+			continue
+		}
+		var result qwenTTSResponse
+		if err := json.Unmarshal([]byte(payload), &result); err != nil {
+			return SynthesisResponse{}, "", fmt.Errorf("解析阿里语音合成结果失败")
+		}
+		if result.Output.Audio.Data != "" {
+			chunk, err := base64.StdEncoding.DecodeString(result.Output.Audio.Data)
+			if err != nil {
+				return SynthesisResponse{}, "", fmt.Errorf("解析阿里语音合成音频失败")
+			}
+			audio.Write(chunk)
+		}
+		if result.Output.Audio.URL != "" {
+			audioURL = result.Output.Audio.URL
+		}
+	}
+	if audio.Len() > 0 {
+		return SynthesisResponse{Audio: audio.Bytes(), ContentType: "audio/wav"}, "", nil
+	}
+	if audioURL != "" {
+		return SynthesisResponse{}, audioURL, nil
+	}
+	return SynthesisResponse{}, "", fmt.Errorf("阿里语音合成没有返回音频")
 }
 
 func firstNonEmpty(values ...string) string {

@@ -2,6 +2,7 @@ package speech
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -73,6 +74,67 @@ func TestQwenTTSSynthesizerRequestsAudioAndDownloadsResult(t *testing.T) {
 		t.Fatalf("request = %#v", gotRequest)
 	}
 	if string(audio.Audio) != string(audioBytes) || audio.ContentType != "audio/mpeg" {
+		t.Fatalf("audio = %#v", audio)
+	}
+}
+
+func TestQwenTTSSynthesizerUsesStreamingAudioChunks(t *testing.T) {
+	audioBytes := []byte("fake-stream-audio")
+	var gotSSEHeader string
+	var downloadRequested bool
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/services/aigc/multimodal-generation/generation":
+			gotSSEHeader = r.Header.Get("X-DashScope-SSE")
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: "))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status_code": 200,
+				"output": map[string]any{
+					"finish_reason": nil,
+					"audio": map[string]any{
+						"data": base64.StdEncoding.EncodeToString(audioBytes[:5]),
+					},
+				},
+			})
+			_, _ = w.Write([]byte("\n"))
+			_, _ = w.Write([]byte("data: "))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status_code": 200,
+				"output": map[string]any{
+					"finish_reason": "stop",
+					"audio": map[string]any{
+						"data": base64.StdEncoding.EncodeToString(audioBytes[5:]),
+					},
+				},
+			})
+			_, _ = w.Write([]byte("\n\n"))
+		case "/audio/result.mp3":
+			downloadRequested = true
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	synthesizer := QwenTTSSynthesizer{
+		Endpoint: server.URL + "/api/v1",
+		APIKey:   "test-key",
+		Timeout:  time.Second,
+	}
+	audio, err := synthesizer.Synthesize(context.Background(), SynthesisRequest{Text: "请播报这句话"})
+	if err != nil {
+		t.Fatalf("Synthesize() error = %v", err)
+	}
+	if gotSSEHeader != "enable" {
+		t.Fatalf("X-DashScope-SSE = %q", gotSSEHeader)
+	}
+	if downloadRequested {
+		t.Fatalf("streaming audio chunks should not require URL download")
+	}
+	if string(audio.Audio) != string(audioBytes) || audio.ContentType != "audio/wav" {
 		t.Fatalf("audio = %#v", audio)
 	}
 }
