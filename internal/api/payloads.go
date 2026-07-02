@@ -264,6 +264,19 @@ func embeddingSettingsPayload(settings domain.EmbeddingSettings) map[string]any 
 	}
 }
 
+func transcriptionSettingsPayload(settings domain.TranscriptionSettings) map[string]any {
+	if strings.TrimSpace(settings.Model) == "" {
+		settings.Model = domain.DefaultSettings().Transcription.Model
+	}
+	return map[string]any{
+		"apiKey":           "",
+		"apiKeyConfigured": settings.APIKeyConfigured || strings.TrimSpace(settings.APIKey) != "",
+		"workspaceId":      settings.WorkspaceID,
+		"model":            settings.Model,
+		"endpoint":         settings.Endpoint,
+	}
+}
+
 func mergeProvider(providers []domain.ProviderSettings, previousName string, next domain.ProviderSettings) []domain.ProviderSettings {
 	out := make([]domain.ProviderSettings, 0, len(providers)+1)
 	found := false

@@ -1772,6 +1772,41 @@ func TestCompatSettingsPersist(t *testing.T) {
 		t.Fatalf("embedding providers were not preserved: %#v", settings.Model.Embedding.Providers)
 	}
 
+	transcriptionResponse := performJSON(t, handler, http.MethodPut, "/api/settings/transcription", map[string]any{
+		"api_key":      "speech-secret",
+		"workspace_id": "dashscope-workspace",
+		"model":        "paraformer-realtime-v2",
+		"endpoint":     "wss://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+	})
+	if transcriptionResponse.Code != http.StatusOK {
+		t.Fatalf("save transcription settings status = %d body=%s", transcriptionResponse.Code, transcriptionResponse.Body.String())
+	}
+	var transcriptionBody struct {
+		Settings map[string]any `json:"settings"`
+	}
+	decodeBody(t, transcriptionResponse, &transcriptionBody)
+	if transcriptionBody.Settings["apiKey"] != "" || transcriptionBody.Settings["apiKeyConfigured"] != true {
+		t.Fatalf("transcription payload leaked key or missing configured flag: %#v", transcriptionBody.Settings)
+	}
+	if transcriptionBody.Settings["workspaceId"] != "dashscope-workspace" || transcriptionBody.Settings["model"] != "paraformer-realtime-v2" {
+		t.Fatalf("transcription payload = %#v", transcriptionBody.Settings)
+	}
+
+	preserveTranscriptionResponse := performJSON(t, handler, http.MethodPut, "/api/settings/transcription", map[string]any{
+		"workspace_id": "dashscope-workspace-2",
+		"model":        "paraformer-realtime-v2",
+	})
+	if preserveTranscriptionResponse.Code != http.StatusOK {
+		t.Fatalf("preserve transcription key status = %d body=%s", preserveTranscriptionResponse.Code, preserveTranscriptionResponse.Body.String())
+	}
+	settings, err = server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Transcription.APIKey != "speech-secret" || settings.Transcription.WorkspaceID != "dashscope-workspace-2" {
+		t.Fatalf("transcription settings were not preserved: %#v", settings.Transcription)
+	}
+
 	proxyResponse := performJSON(t, handler, http.MethodPut, "/api/settings/proxy", map[string]any{
 		"http":     "http://127.0.0.1:8080",
 		"https":    "http://127.0.0.1:8081",

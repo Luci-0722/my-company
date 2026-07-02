@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, ToolOption, ToolPermissionMode, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -630,6 +630,24 @@ export function openConversationEvents(conversationId: string, after = 0): Event
 
 export async function loadModelSettings(): Promise<ModelSettings> {
   const payload = await request<{ settings: ModelSettings }>('/api/settings/model');
+  return payload.settings;
+}
+
+export async function loadTranscriptionSettings(): Promise<TranscriptionSettings> {
+  const payload = await request<{ settings: TranscriptionSettings }>('/api/settings/transcription');
+  return payload.settings;
+}
+
+export async function saveTranscriptionSettings(settings: TranscriptionSettings): Promise<TranscriptionSettings> {
+  const payload = await request<{ settings: TranscriptionSettings }>('/api/settings/transcription', {
+    method: 'PUT',
+    body: JSON.stringify({
+      api_key: settings.apiKey,
+      workspace_id: settings.workspaceId,
+      model: settings.model,
+      endpoint: settings.endpoint,
+    }),
+  });
   return payload.settings;
 }
 

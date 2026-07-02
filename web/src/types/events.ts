@@ -290,6 +290,14 @@ export type EmbeddingSettings = {
   providers: ProviderSettings[];
 };
 
+export type TranscriptionSettings = {
+  apiKey: string;
+  apiKeyConfigured: boolean;
+  workspaceId: string;
+  model: string;
+  endpoint: string;
+};
+
 export type ModelSettings = {
   providerName: string;
   baseUrl: string;

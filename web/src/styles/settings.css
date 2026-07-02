@@ -1036,6 +1036,10 @@
   align-items: end;
 }
 
+.transcription-default-controls {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
 .provider-settings-layout {
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr);
@@ -2504,6 +2508,7 @@
   .model-picker-row,
   .model-default-section,
   .model-default-controls,
+  .transcription-default-controls,
   .company-info-section {
     grid-template-columns: 1fr;
   }

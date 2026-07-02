@@ -47,6 +47,45 @@ func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
+func (s *Server) handleCompatTranscriptionSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": transcriptionSettingsPayload(settings.Transcription)})
+}
+
+func (s *Server) handleCompatSaveTranscriptionSettings(w http.ResponseWriter, r *http.Request) {
+	var req compatSaveTranscriptionSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	next := domain.TranscriptionSettings{
+		APIKey:      strings.TrimSpace(req.APIKey),
+		WorkspaceID: strings.TrimSpace(req.WorkspaceID),
+		Model:       strings.TrimSpace(req.Model),
+		Endpoint:    strings.TrimSpace(req.Endpoint),
+	}
+	if next.Model == "" {
+		next.Model = domain.DefaultSettings().Transcription.Model
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if next.APIKey == "" {
+			next.APIKey = strings.TrimSpace(settings.Transcription.APIKey)
+		}
+		next.APIKeyConfigured = next.APIKey != ""
+		settings.Transcription = next
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": transcriptionSettingsPayload(settings.Transcription)})
+}
+
 func (s *Server) handleCompanySettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.store.GetSettings(r.Context())
 	if err != nil {

@@ -45,6 +45,8 @@ func (s *Server) registerPermissionRoutes(mux *http.ServeMux) {
 func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/model", s.handleCompatModelSettings)
 	mux.HandleFunc("PUT /api/settings/model", s.handleCompatSaveModelSettings)
+	mux.HandleFunc("GET /api/settings/transcription", s.handleCompatTranscriptionSettings)
+	mux.HandleFunc("PUT /api/settings/transcription", s.handleCompatSaveTranscriptionSettings)
 	mux.HandleFunc("GET /api/settings/company", s.handleCompanySettings)
 	mux.HandleFunc("PUT /api/settings/company", s.handleSaveCompanySettings)
 	mux.HandleFunc("PATCH /api/settings/company/owner/appearance", s.handleUpdateCompanyOwnerAppearance)

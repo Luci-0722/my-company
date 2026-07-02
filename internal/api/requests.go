@@ -44,6 +44,13 @@ type compatSaveModelSettingsRequest struct {
 	Embedding              *domain.EmbeddingSettings `json:"embedding"`
 }
 
+type compatSaveTranscriptionSettingsRequest struct {
+	APIKey      string `json:"api_key"`
+	WorkspaceID string `json:"workspace_id"`
+	Model       string `json:"model"`
+	Endpoint    string `json:"endpoint"`
+}
+
 type compatFetchModelsRequest struct {
 	ProviderName string `json:"provider_name"`
 	BaseURL      string `json:"base_url"`
