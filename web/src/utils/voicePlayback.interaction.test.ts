@@ -44,6 +44,11 @@ if (speechParts.length < 2 || speechParts[0] !== '第一句很短。') {
   throw new Error(`秘书语音应按句子拆分并优先播放第一句，实际 ${JSON.stringify(speechParts)}`);
 }
 
+const shortOpeningSpeechParts = splitSpeechTextForRealtime('好嘞，讲个短的。有个程序员养了一只猫，猫每天趴在他键盘上睡觉。');
+if (shortOpeningSpeechParts[0] !== '好嘞，讲个短的。') {
+  throw new Error(`秘书语音不能把过短开头单独拆成一段，实际 ${JSON.stringify(shortOpeningSpeechParts)}`);
+}
+
 const longSpeechParts = splitSpeechTextForRealtime('这是一段没有标点但是很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长的秘书回复');
 if (longSpeechParts.length < 2 || longSpeechParts[0].length > 54) {
   throw new Error(`无标点长文本也应按长度切片，实际 ${JSON.stringify(longSpeechParts)}`);
@@ -80,4 +85,48 @@ const playerResult = await Promise.race([
 (globalThis as unknown as { window: unknown }).window = originalWindow;
 if (playerResult !== 'resolved') {
   throw new Error('实时播放器不能等待浏览器自动播放解锁，否则会一直显示正在生成');
+}
+
+const scheduledSamples: number[][] = [];
+(globalThis as unknown as { window: unknown }).window = {
+  AudioContext: class {
+    state = 'running';
+    currentTime = 0;
+    destination = {};
+
+    resume() {
+      return Promise.resolve();
+    }
+
+    close() {
+      return Promise.resolve();
+    }
+
+    createBuffer(_channels: number, length: number, sampleRate: number) {
+      return {
+        duration: length / sampleRate,
+        copyToChannel(samples: Float32Array) {
+          scheduledSamples.push(Array.from(samples));
+        },
+      };
+    }
+
+    createBufferSource() {
+      return {
+        buffer: null,
+        onended: null,
+        connect() {},
+        start() {},
+        stop() {},
+      };
+    }
+  } as unknown as typeof AudioContext,
+};
+const oddChunkPlayer = await createStreamingPcmPlayer(1000);
+await oddChunkPlayer.push(new Uint8Array([0x01]).buffer);
+await oddChunkPlayer.push(new Uint8Array([0x00, 0x02, 0x00]).buffer);
+await oddChunkPlayer.stop();
+(globalThis as unknown as { window: unknown }).window = originalWindow;
+if (scheduledSamples.length !== 1 || scheduledSamples[0].length !== 2) {
+  throw new Error(`PCM16 播放器必须跨 chunk 保留半个采样点，实际 ${JSON.stringify(scheduledSamples)}`);
 }

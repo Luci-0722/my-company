@@ -24,7 +24,9 @@ export function splitSpeechTextForRealtime(text: string, maxChars = 54): string[
   let current = '';
   for (const char of normalized) {
     current += char;
-    if ('。！？!?；;，,'.includes(char) || current.length >= maxChars) {
+    const isStrongBreak = '。！？!?'.includes(char);
+    const isWeakBreak = '；;，,'.includes(char) && current.length >= 10;
+    if (isStrongBreak || isWeakBreak || current.length >= maxChars) {
       pushSpeechPart(parts, current, maxChars);
       current = '';
     }
@@ -85,6 +87,7 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
   }
   let nextStartTime = context.currentTime + 0.04;
   let stopped = false;
+  let pcmRemainder: Uint8Array | null = null;
   const sources = new Set<AudioBufferSourceNode>();
 
   return {
@@ -92,7 +95,22 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
       if (stopped || chunk.byteLength === 0) {
         return;
       }
-      const samples = pcm16ChunkToFloat32(chunk);
+      let bytes = new Uint8Array(chunk);
+      if (pcmRemainder) {
+        const combined = new Uint8Array(pcmRemainder.byteLength + bytes.byteLength);
+        combined.set(pcmRemainder);
+        combined.set(bytes, pcmRemainder.byteLength);
+        bytes = combined;
+        pcmRemainder = null;
+      }
+      if (bytes.byteLength % 2 === 1) {
+        pcmRemainder = bytes.slice(bytes.byteLength - 1);
+        bytes = bytes.slice(0, bytes.byteLength - 1);
+      }
+      if (bytes.byteLength === 0) {
+        return;
+      }
+      const samples = pcm16ChunkToFloat32(bytes.buffer);
       if (samples.length === 0) {
         return;
       }
@@ -116,6 +134,7 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
     },
     async stop() {
       stopped = true;
+      pcmRemainder = null;
       for (const source of sources) {
         try {
           source.stop();

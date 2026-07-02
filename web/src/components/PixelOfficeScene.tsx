@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { loadTextToSpeechSettings, streamSpeech, synthesizeSpeech, transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
-import { createStreamingPcmPlayer, readPcmStream, splitSpeechTextForRealtime, type StreamingPcmPlayer } from '../utils/voicePlayback';
+import { createStreamingPcmPlayer, readPcmStream, type StreamingPcmPlayer } from '../utils/voicePlayback';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
@@ -424,7 +424,7 @@ export function PixelOfficeScene({
     const elapsed = () => Math.round(performance.now() - startedAt);
     const playFallbackBlob = async () => {
       officeTTSLog('fallback.request', { elapsedMs: elapsed() });
-      const blob = await synthesizeSpeech(splitSpeechTextForRealtime(officeSpeechText, 120).join(' '), officeVoiceAssistantId);
+      const blob = await synthesizeSpeech(officeSpeechText, officeVoiceAssistantId);
       if (cancelled) return;
       stopOfficeSpeechAudio();
       const objectUrl = URL.createObjectURL(blob);
@@ -450,25 +450,15 @@ export function PixelOfficeScene({
       try {
         stopOfficeSpeechAudio();
         setOfficeSpeechState('loading');
-        const speechParts = splitSpeechTextForRealtime(officeSpeechText);
-        officeTTSLog('split', {
-          elapsedMs: elapsed(),
-          parts: speechParts.length,
-          firstPartChars: speechParts[0]?.length || 0,
-        });
-        if (speechParts.length === 0) {
-          stopOfficeSpeechAudio();
-          return;
-        }
         officeTTSLog('stream.request.first', { elapsedMs: elapsed() });
-        const firstStream = await streamSpeech(speechParts[0], officeVoiceAssistantId);
+        const speechStream = await streamSpeech(officeSpeechText, officeVoiceAssistantId);
         officeTTSLog('stream.response.first', {
           elapsedMs: elapsed(),
-          sampleRate: firstStream.sampleRate,
+          sampleRate: speechStream.sampleRate,
         });
         if (cancelled) return;
         officeTTSLog('player.create.start', { elapsedMs: elapsed() });
-        const player = await createStreamingPcmPlayer(firstStream.sampleRate);
+        const player = await createStreamingPcmPlayer(speechStream.sampleRate);
         officeTTSLog('player.create.done', { elapsedMs: elapsed() });
         if (cancelled) {
           await player.stop();
@@ -493,17 +483,7 @@ export function PixelOfficeScene({
             await player.push(chunk);
           });
         };
-        await playPart(firstStream.stream);
-        for (const [index, part] of speechParts.slice(1).entries()) {
-          if (cancelled) return;
-          officeTTSLog('stream.request.next', {
-            elapsedMs: elapsed(),
-            partIndex: index + 2,
-            partChars: part.length,
-          });
-          const nextStream = await streamSpeech(part, officeVoiceAssistantId);
-          await playPart(nextStream.stream);
-        }
+        await playPart(speechStream.stream);
         officeTTSLog('stream.done', {
           elapsedMs: elapsed(),
           chunks: chunkCount,
