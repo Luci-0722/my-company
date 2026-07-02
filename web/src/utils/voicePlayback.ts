@@ -4,10 +4,6 @@ type WebkitAudioWindow = Window & {
   webkitAudioContext?: AudioContextConstructor;
 };
 
-function voicePlaybackLog(stage: string, values: Record<string, unknown> = {}) {
-  console.info('[office-tts]', `playback.${stage}`, values);
-}
-
 export type StreamingPcmPlayer = {
   push: (chunk: ArrayBuffer) => Promise<void>;
   waitUntilIdle: () => Promise<void>;
@@ -84,11 +80,8 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
     throw new Error('当前浏览器不支持实时语音播放');
   }
   const context = new AudioContextClass({ sampleRate });
-  voicePlaybackLog('context.created', { sampleRate, state: context.state });
   if (context.state === 'suspended') {
-    void context.resume()
-      .then(() => voicePlaybackLog('context.resume.resolved', { state: context.state }))
-      .catch((caught) => voicePlaybackLog('context.resume.failed', { message: caught instanceof Error ? caught.message : String(caught || '') }));
+    void context.resume().catch(() => undefined);
   }
   let nextStartTime = context.currentTime + 0.04;
   let stopped = false;
@@ -104,10 +97,7 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
         return;
       }
       if (context.state === 'suspended') {
-        voicePlaybackLog('context.resume.requested-on-push', { samples: samples.length });
-        void context.resume()
-          .then(() => voicePlaybackLog('context.resume.resolved-on-push', { state: context.state }))
-          .catch((caught) => voicePlaybackLog('context.resume.failed-on-push', { message: caught instanceof Error ? caught.message : String(caught || '') }));
+        void context.resume().catch(() => undefined);
       }
       const buffer = context.createBuffer(1, samples.length, sampleRate);
       buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
@@ -119,11 +109,6 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
       const startAt = Math.max(context.currentTime + 0.015, nextStartTime);
       source.start(startAt);
       nextStartTime = startAt + buffer.duration;
-      voicePlaybackLog('chunk.scheduled', {
-        samples: samples.length,
-        durationMs: Math.round(buffer.duration * 1000),
-        contextState: context.state,
-      });
     },
     async waitUntilIdle() {
       const delayMs = Math.max(0, (nextStartTime - context.currentTime) * 1000) + 80;
