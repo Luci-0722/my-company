@@ -1,4 +1,4 @@
-import { pcm16ChunkToFloat32, readPcmStream } from './voicePlayback';
+import { createStreamingPcmPlayer, pcm16ChunkToFloat32, readPcmStream, splitSpeechTextForRealtime } from './voicePlayback';
 
 const pcm = new ArrayBuffer(8);
 const view = new DataView(pcm);
@@ -37,4 +37,47 @@ await readPcmStream(stream, async (chunk) => {
 });
 if (JSON.stringify(chunks) !== JSON.stringify([[1, 2], [3, 4, 5]])) {
   throw new Error(`流式播放应逐块处理响应，实际 ${JSON.stringify(chunks)}`);
+}
+
+const speechParts = splitSpeechTextForRealtime('第一句很短。第二句也很短！第三句会继续排队播放，但不应该挡住第一句。');
+if (speechParts.length < 2 || speechParts[0] !== '第一句很短。') {
+  throw new Error(`秘书语音应按句子拆分并优先播放第一句，实际 ${JSON.stringify(speechParts)}`);
+}
+
+const longSpeechParts = splitSpeechTextForRealtime('这是一段没有标点但是很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长的秘书回复');
+if (longSpeechParts.length < 2 || longSpeechParts[0].length > 54) {
+  throw new Error(`无标点长文本也应按长度切片，实际 ${JSON.stringify(longSpeechParts)}`);
+}
+
+const originalWindow = globalThis.window;
+(globalThis as unknown as { window: unknown }).window = {
+  AudioContext: class {
+    state = 'suspended';
+    currentTime = 0;
+    destination = {};
+
+    resume() {
+      return new Promise<void>(() => undefined);
+    }
+
+    close() {
+      return Promise.resolve();
+    }
+
+    createBuffer() {
+      throw new Error('本测试不应创建音频 buffer');
+    }
+
+    createBufferSource() {
+      throw new Error('本测试不应创建音频 source');
+    }
+  } as unknown as typeof AudioContext,
+};
+const playerResult = await Promise.race([
+  createStreamingPcmPlayer(24000).then(() => 'resolved'),
+  new Promise((resolve) => setTimeout(() => resolve('timeout'), 30)),
+]);
+(globalThis as unknown as { window: unknown }).window = originalWindow;
+if (playerResult !== 'resolved') {
+  throw new Error('实时播放器不能等待浏览器自动播放解锁，否则会一直显示正在生成');
 }

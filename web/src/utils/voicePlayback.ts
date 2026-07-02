@@ -10,6 +10,40 @@ export type StreamingPcmPlayer = {
   stop: () => Promise<void>;
 };
 
+export function splitSpeechTextForRealtime(text: string, maxChars = 54): string[] {
+  const normalized = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[#>*_\-[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) {
+    return [];
+  }
+  const parts: string[] = [];
+  let current = '';
+  for (const char of normalized) {
+    current += char;
+    if ('。！？!?；;，,'.includes(char) || current.length >= maxChars) {
+      pushSpeechPart(parts, current, maxChars);
+      current = '';
+    }
+  }
+  pushSpeechPart(parts, current, maxChars);
+  return parts;
+}
+
+function pushSpeechPart(parts: string[], raw: string, maxChars: number) {
+  let text = raw.trim();
+  while (text.length > maxChars) {
+    parts.push(text.slice(0, maxChars));
+    text = text.slice(maxChars).trim();
+  }
+  if (text) {
+    parts.push(text);
+  }
+}
+
 export async function readPcmStream(stream: ReadableStream<Uint8Array>, onChunk: (chunk: ArrayBuffer) => Promise<void> | void): Promise<void> {
   const reader = stream.getReader();
   try {
@@ -47,7 +81,7 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
   }
   const context = new AudioContextClass({ sampleRate });
   if (context.state === 'suspended') {
-    await context.resume();
+    void context.resume().catch(() => undefined);
   }
   let nextStartTime = context.currentTime + 0.04;
   let stopped = false;
@@ -61,6 +95,9 @@ export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<Stre
       const samples = pcm16ChunkToFloat32(chunk);
       if (samples.length === 0) {
         return;
+      }
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => undefined);
       }
       const buffer = context.createBuffer(1, samples.length, sampleRate);
       buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);

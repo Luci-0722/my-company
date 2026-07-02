@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { loadTextToSpeechSettings, streamSpeech, synthesizeSpeech, transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
-import { createStreamingPcmPlayer, readPcmStream, type StreamingPcmPlayer } from '../utils/voicePlayback';
+import { createStreamingPcmPlayer, readPcmStream, splitSpeechTextForRealtime, type StreamingPcmPlayer } from '../utils/voicePlayback';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
@@ -405,7 +405,7 @@ export function PixelOfficeScene({
     setOfficeSpeechState('loading');
     let streamStarted = false;
     const playFallbackBlob = async () => {
-      const blob = await synthesizeSpeech(speech.text, assistant.id);
+      const blob = await synthesizeSpeech(splitSpeechTextForRealtime(speech.text, 120).join(' '), assistant.id);
       if (cancelled) return;
       stopOfficeSpeechAudio();
       const objectUrl = URL.createObjectURL(blob);
@@ -430,20 +430,33 @@ export function PixelOfficeScene({
       try {
         stopOfficeSpeechAudio();
         setOfficeSpeechState('loading');
-        const { stream, sampleRate } = await streamSpeech(speech.text, assistant.id);
+        const speechParts = splitSpeechTextForRealtime(speech.text);
+        if (speechParts.length === 0) {
+          stopOfficeSpeechAudio();
+          return;
+        }
+        const firstStream = await streamSpeech(speechParts[0], assistant.id);
         if (cancelled) return;
-        const player = await createStreamingPcmPlayer(sampleRate);
+        const player = await createStreamingPcmPlayer(firstStream.sampleRate);
         if (cancelled) {
           await player.stop();
           return;
         }
         officeSpeechPlayerRef.current = player;
-        await readPcmStream(stream, async (chunk) => {
+        const playPart = async (stream: ReadableStream<Uint8Array>) => {
+          await readPcmStream(stream, async (chunk) => {
+            if (cancelled) return;
+            streamStarted = true;
+            setOfficeSpeechState('playing');
+            await player.push(chunk);
+          });
+        };
+        await playPart(firstStream.stream);
+        for (const part of speechParts.slice(1)) {
           if (cancelled) return;
-          streamStarted = true;
-          setOfficeSpeechState('playing');
-          await player.push(chunk);
-        });
+          const nextStream = await streamSpeech(part, assistant.id);
+          await playPart(nextStream.stream);
+        }
         await player.waitUntilIdle();
         if (!cancelled && officeSpeechPlayerRef.current === player) {
           stopOfficeSpeechAudio();
