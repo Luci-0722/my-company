@@ -402,6 +402,60 @@ to {
   cursor: not-allowed;
   opacity: 0.56;
 }
+.pixel-office-voice-status {
+  position: absolute;
+  bottom: 194px;
+  left: 50%;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto);
+  grid-template-areas:
+    "dot title"
+    "dot detail";
+  align-items: center;
+  column-gap: 10px;
+  width: min(330px, calc(100vw - 36px));
+  border: 3px solid var(--office-ui-border);
+  background: linear-gradient(180deg, #1f2a39 0%, #121924 100%);
+  box-shadow: 5px 5px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 10%);
+  color: #fff7df;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 10px 14px;
+  transform: translateX(-50%);
+}
+.pixel-office-voice-status span {
+  grid-area: dot;
+  width: 14px;
+  height: 14px;
+  border: 3px solid #fff1cc;
+  background: #d94b3d;
+  box-shadow: 0 0 0 3px rgb(217 75 61 / 22%);
+  animation: office-voice-pulse 900ms steps(2, end) infinite;
+}
+.pixel-office-voice-status.transcribing span {
+  background: var(--office-ui-hover);
+  box-shadow: 0 0 0 3px rgb(244 201 106 / 22%);
+}
+.pixel-office-voice-status strong {
+  grid-area: title;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pixel-office-voice-status em {
+  grid-area: detail;
+  overflow: hidden;
+  color: #e6d7b9;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pixel-office-company-card,
 .pixel-office-furnishing-panel,
 .pixel-office-team-panel {
@@ -412,6 +466,16 @@ to {
   color: var(--office-ui-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   box-shadow: 6px 6px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 20%);
+}
+
+@keyframes office-voice-pulse {
+0%,
+100% {
+    transform: scale(1);
+  }
+50% {
+    transform: scale(1.18);
+  }
 }
 .pixel-office-quick-actions {
   position: absolute;

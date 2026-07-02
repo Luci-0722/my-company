@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { officeDialogueShortcutAction, officeDockShortcutAction } from '../utils/keyboardShortcuts';
+import { transcribeAudio } from '../api/client';
+import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
+import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
 import {
@@ -51,6 +53,22 @@ function officeClockText(date: Date) {
     minute: '2-digit',
     hour12: false,
   }).format(date);
+}
+
+function officeVoiceUserFacingError(caught: unknown) {
+  const raw = caught instanceof Error ? caught.message : String(caught || '');
+  const message = raw.replace(/^Error:\s*/i, '').trim();
+  if (!message || message.includes('<!doctype') || message.includes('<html')) {
+    return '语音发送失败，请稍后再试。';
+  }
+  if (message === 'Failed to fetch') {
+    return '无法连接到本地服务，请确认应用后端正在运行。';
+  }
+  return message;
+}
+
+function isOfficeVoiceSpaceKey(event: Pick<globalThis.KeyboardEvent, 'key'>) {
+  return event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
 }
 
 function NoticeBadge({ count }: { count: number }) {
@@ -105,6 +123,8 @@ export function PixelOfficeScene({
   const [dialogueText, setDialogueText] = useState('');
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
+  const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [officeVoiceError, setOfficeVoiceError] = useState('');
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
   const [sceneEnteredAt, setSceneEnteredAt] = useState(() => new Date());
@@ -135,6 +155,10 @@ export function PixelOfficeScene({
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
+  const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
+  const officeVoiceSpaceDownRef = useRef(false);
+  const officeVoiceStopRequestedRef = useRef(false);
   const officeNavigatorButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
   const chatAgentSpriteSrc = agentChatSpriteSrc(chatDatum, chatDatumIndex);
@@ -201,6 +225,21 @@ export function PixelOfficeScene({
   const taskItems = items
     .flatMap((item) => (item.kind === 'message' && item.role === 'user' ? [compactText(item.content, 34)] : []))
     .slice(-4);
+  const officeVoiceAssistant = useMemo(() => {
+    const companyAssistant = companyOfficeConversation?.participants.find((agent) => agent.role === 'executive_assistant' || agent.type === 'executive_assistant') || assistantFollower;
+    if (companyAssistant) {
+      return companyAssistant;
+    }
+    if (conversation?.kind === 'company') {
+      return conversation.participants.find((agent) => agent.role === 'executive_assistant' || agent.type === 'executive_assistant') || conversation.participants[0] || null;
+    }
+    return null;
+  }, [assistantFollower, companyOfficeConversation, conversation]);
+  const officeVoiceConversationId = companyOfficeConversation?.id || (conversation?.kind === 'company' ? conversation.id : undefined);
+
+  useEffect(() => {
+    officeVoiceStateRef.current = officeVoiceState;
+  }, [officeVoiceState]);
   function renderDockButton(
     key: string,
     tabOrAction: TeamHomeTab | (() => void),
@@ -291,6 +330,13 @@ export function PixelOfficeScene({
     setDialogueInputAgentId(null);
     setDialogueText('');
     setDialogueError('');
+    officeVoiceSessionRef.current?.cancel();
+    officeVoiceSessionRef.current = null;
+    officeVoiceSpaceDownRef.current = false;
+    officeVoiceStopRequestedRef.current = false;
+    officeVoiceStateRef.current = 'idle';
+    setOfficeVoiceState('idle');
+    setOfficeVoiceError('');
     setChatOpen(false);
     setOfficeNavigatorOpen(false);
     setTaskBoardOpen(false);
@@ -321,6 +367,115 @@ export function PixelOfficeScene({
     setChatOpen(false);
     onOpenCompanyChat(activeConversationId, 'group');
   }, [activeConversationId, onOpenCompanyChat]);
+
+  const finishOfficeVoiceRecording = useCallback(async () => {
+    const session = officeVoiceSessionRef.current;
+    if (!session) {
+      return;
+    }
+    officeVoiceSessionRef.current = null;
+    officeVoiceStateRef.current = 'transcribing';
+    setOfficeVoiceState('transcribing');
+    setOfficeVoiceError('');
+    try {
+      const assistant = officeVoiceAssistant;
+      if (!assistant) {
+        throw new Error('还没有可接收语音的秘书。');
+      }
+      const audio = await session.stop();
+      const submitConversationId = officeSubmitConversationId(
+        conversation?.id,
+        officeVoiceConversationId,
+        assistant.id,
+        assistant.id,
+      );
+      await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
+        await onSubmitToAgent(assistant.id, voiceText, [], submitConversationId);
+      });
+    } catch (caught) {
+      setOfficeVoiceError(officeVoiceUserFacingError(caught));
+    } finally {
+      officeVoiceStateRef.current = 'idle';
+      setOfficeVoiceState('idle');
+      officeVoiceStopRequestedRef.current = false;
+      officeVoiceSpaceDownRef.current = false;
+    }
+  }, [conversation?.id, officeVoiceAssistant, officeVoiceConversationId, onSubmitToAgent]);
+
+  const startOfficeVoiceRecording = useCallback(async () => {
+    if (officeVoiceStateRef.current !== 'idle') {
+      return;
+    }
+    if (!officeVoiceAssistant) {
+      setOfficeVoiceError('还没有可接收语音的秘书。');
+      officeVoiceSpaceDownRef.current = false;
+      officeVoiceStopRequestedRef.current = false;
+      return;
+    }
+    officeVoiceStateRef.current = 'recording';
+    setOfficeVoiceState('recording');
+    setOfficeVoiceError('');
+    try {
+      const session = await startWavVoiceRecording();
+      officeVoiceSessionRef.current = session;
+      if (officeVoiceStopRequestedRef.current) {
+        await finishOfficeVoiceRecording();
+      }
+    } catch (caught) {
+      officeVoiceSessionRef.current = null;
+      officeVoiceSpaceDownRef.current = false;
+      officeVoiceStopRequestedRef.current = false;
+      officeVoiceStateRef.current = 'idle';
+      setOfficeVoiceState('idle');
+      setOfficeVoiceError(officeVoiceUserFacingError(caught));
+    }
+  }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
+
+  useEffect(() => {
+    const voiceShortcutBlocked = () => Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || teamListOpen || dialogueInputAgentId);
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      const action = officeVoiceShortcutAction(event, {
+        isTextEditing: isTextEditingElement(document.activeElement),
+        blockedByOverlay: voiceShortcutBlocked(),
+      });
+      if (action !== 'start') {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (officeVoiceSpaceDownRef.current || officeVoiceStateRef.current !== 'idle') {
+        return;
+      }
+      officeVoiceSpaceDownRef.current = true;
+      officeVoiceStopRequestedRef.current = false;
+      startOfficeVoiceRecording().catch(() => undefined);
+    };
+    const handleKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (!isOfficeVoiceSpaceKey(event) || !officeVoiceSpaceDownRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      officeVoiceSpaceDownRef.current = false;
+      officeVoiceStopRequestedRef.current = true;
+      if (officeVoiceSessionRef.current) {
+        finishOfficeVoiceRecording().catch(() => undefined);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+    };
+  }, [chatOpen, dialogueInputAgentId, finishOfficeVoiceRecording, officeNavigatorOpen, startOfficeVoiceRecording, taskBoardOpen, teamListOpen]);
+
+  useEffect(() => () => {
+    officeVoiceSessionRef.current?.cancel();
+    officeVoiceSessionRef.current = null;
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -608,6 +763,36 @@ export function PixelOfficeScene({
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}
       </nav>
+      {officeVoiceState !== 'idle' && (
+        <aside className={`pixel-office-voice-status ${officeVoiceState}`} aria-live="polite">
+          <span aria-hidden="true" />
+          <strong>{officeVoiceState === 'recording' ? '正在接收语音' : '正在转写语音'}</strong>
+          <em>{officeVoiceState === 'recording' ? '松开空格后发送给秘书' : '识别完成后自动发送给秘书'}</em>
+        </aside>
+      )}
+      {officeVoiceError && (
+        <div className="prompt-editor-backdrop">
+          <section className="config-editor-dialog settings-notice-dialog" aria-label="语音发送失败">
+            <div className="prompt-editor-header">
+              <div>
+                <h3>语音发送失败</h3>
+                <span>办公室语音</span>
+              </div>
+              <button className="ghost-button" type="button" onClick={() => setOfficeVoiceError('')}>
+                关闭
+              </button>
+            </div>
+            <div className="config-editor-body settings-notice-body">
+              <p>{officeVoiceError}</p>
+            </div>
+            <div className="prompt-editor-actions">
+              <button className="primary-button" type="button" onClick={() => setOfficeVoiceError('')}>
+                知道了
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {teamListOpen && (
         <aside className="pixel-office-team-panel" aria-label="团队列表">
           <header>

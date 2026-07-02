@@ -1,4 +1,4 @@
-import { officeDialogueShortcutAction, officeDockShortcutAction, shouldCloseSettings } from './keyboardShortcuts';
+import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, shouldCloseSettings } from './keyboardShortcuts';
 
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'quick-dialogue') {
   throw new Error('Enter 应打开办公室快速聊天输入框');
@@ -42,6 +42,30 @@ if (officeDockShortcutAction({ key: 'g', altKey: true, shiftKey: false, metaKey:
 
 if (officeDockShortcutAction({ key: 'g', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: true }) !== 'none') {
   throw new Error('输入法组合中不应触发办公室入口快捷键');
+}
+
+if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: false }) !== 'start') {
+  throw new Error('办公室场景按住空格应开始语音输入');
+}
+
+if (officeVoiceShortcutAction({ key: 'Spacebar', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: false }) !== 'start') {
+  throw new Error('旧浏览器 Spacebar 键值也应开始语音输入');
+}
+
+if (officeVoiceShortcutAction({ key: ' ', repeat: true, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: false }) !== 'none') {
+  throw new Error('按住空格的重复 keydown 不应反复开始录音');
+}
+
+if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: true, blockedByOverlay: false }) !== 'none') {
+  throw new Error('正在输入文本时空格应保留给文本输入');
+}
+
+if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: true, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: false }) !== 'none') {
+  throw new Error('带修饰键的空格不应触发办公室语音输入');
+}
+
+if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: true }) !== 'none') {
+  throw new Error('聊天层或导航弹窗打开时空格不应触发办公室语音输入');
 }
 
 if (shouldCloseSettings(false, () => false) !== true) {
