@@ -1,3 +1,5 @@
+//go:build !nocode_dev
+
 package web
 
 import (
