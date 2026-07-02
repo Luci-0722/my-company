@@ -210,7 +210,7 @@ start_backend() {
   rm -f "$BACKEND_PID_FILE"
   ensure_port_free "$BACKEND_PORT" "后端"
   echo "启动后端: http://$HOST:$BACKEND_PORT"
-  spawn_detached "$BACKEND_PID_FILE" "$BACKEND_LOG" env "NOCODE_HOST=$HOST" "NOCODE_PORT=$BACKEND_PORT" go run ./cmd/nocode
+  spawn_detached "$BACKEND_PID_FILE" "$BACKEND_LOG" env "NOCODE_HOST=$HOST" "NOCODE_PORT=$BACKEND_PORT" go run -tags nocode_dev ./cmd/nocode
 }
 
 start_frontend() {

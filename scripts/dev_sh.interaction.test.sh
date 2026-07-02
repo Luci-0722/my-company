@@ -75,6 +75,10 @@ done
 
 cat > "$TMP_DIR/bin/go" <<'SH'
 #!/usr/bin/env bash
+if [[ "$*" != "run -tags nocode_dev ./cmd/nocode" ]]; then
+  echo "unexpected go args: $*" >&2
+  exit 64
+fi
 python3 - <<'PY'
 import json
 import os
@@ -133,7 +137,7 @@ target.write_text(text)
 target.chmod(0o755)
 PY
 
-PATH="$TMP_DIR/bin:$PATH" NOCODE_PORT="$BACKEND_PORT" WEB_PORT="$FRONTEND_PORT" "$TMP_DIR/dev.sh" restart
+PATH="$TMP_DIR/bin:$PATH" DEV_HTTP_ATTEMPTS=20 NOCODE_PORT="$BACKEND_PORT" WEB_PORT="$FRONTEND_PORT" "$TMP_DIR/dev.sh" restart
 DUMMY_PID=""
 curl -fsS "http://127.0.0.1:$BACKEND_PORT/health" >/dev/null
 curl -fsS "http://127.0.0.1:$FRONTEND_PORT/" >/dev/null
