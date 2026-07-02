@@ -247,6 +247,15 @@ export function PixelOfficeScene({
     }
     return null;
   }, [assistantFollower, companyOfficeConversation, conversation]);
+  const officeVoiceAssistantId = officeVoiceAssistant?.id || '';
+  const officeSpeechEvent = useMemo(() => {
+    if (!officeVoiceAssistantId) {
+      return { key: '', text: '' };
+    }
+    return latestAgentSpeechEvent(items, officeVoiceAssistantId);
+  }, [items, officeVoiceAssistantId]);
+  const officeSpeechKey = officeSpeechEvent.key;
+  const officeSpeechText = officeSpeechEvent.text;
   const officeVoiceConversationId = companyOfficeConversation?.id || (conversation?.kind === 'company' ? conversation.id : undefined);
 
   useEffect(() => {
@@ -398,26 +407,24 @@ export function PixelOfficeScene({
 
   useEffect(() => {
     if (!officeSpeechEnabled) return;
-    const assistant = officeVoiceAssistant;
-    if (!assistant?.id) return;
-    const speech = latestAgentSpeechEvent(items, assistant.id);
-    if (!speech.key || officeSpeechPlayedKeysRef.current.has(speech.key)) {
+    if (!officeVoiceAssistantId) return;
+    if (!officeSpeechKey || !officeSpeechText || officeSpeechPlayedKeysRef.current.has(officeSpeechKey)) {
       return;
     }
-    officeSpeechPlayedKeysRef.current.add(speech.key);
+    officeSpeechPlayedKeysRef.current.add(officeSpeechKey);
     let cancelled = false;
     setOfficeSpeechState('loading');
     let streamStarted = false;
     const startedAt = performance.now();
     officeTTSLog('start', {
-      messageKey: speech.key,
-      textChars: speech.text.length,
-      assistantId: assistant.id,
+      messageKey: officeSpeechKey,
+      textChars: officeSpeechText.length,
+      assistantId: officeVoiceAssistantId,
     });
     const elapsed = () => Math.round(performance.now() - startedAt);
     const playFallbackBlob = async () => {
       officeTTSLog('fallback.request', { elapsedMs: elapsed() });
-      const blob = await synthesizeSpeech(splitSpeechTextForRealtime(speech.text, 120).join(' '), assistant.id);
+      const blob = await synthesizeSpeech(splitSpeechTextForRealtime(officeSpeechText, 120).join(' '), officeVoiceAssistantId);
       if (cancelled) return;
       stopOfficeSpeechAudio();
       const objectUrl = URL.createObjectURL(blob);
@@ -443,7 +450,7 @@ export function PixelOfficeScene({
       try {
         stopOfficeSpeechAudio();
         setOfficeSpeechState('loading');
-        const speechParts = splitSpeechTextForRealtime(speech.text);
+        const speechParts = splitSpeechTextForRealtime(officeSpeechText);
         officeTTSLog('split', {
           elapsedMs: elapsed(),
           parts: speechParts.length,
@@ -454,7 +461,7 @@ export function PixelOfficeScene({
           return;
         }
         officeTTSLog('stream.request.first', { elapsedMs: elapsed() });
-        const firstStream = await streamSpeech(speechParts[0], assistant.id);
+        const firstStream = await streamSpeech(speechParts[0], officeVoiceAssistantId);
         officeTTSLog('stream.response.first', {
           elapsedMs: elapsed(),
           sampleRate: firstStream.sampleRate,
@@ -494,7 +501,7 @@ export function PixelOfficeScene({
             partIndex: index + 2,
             partChars: part.length,
           });
-          const nextStream = await streamSpeech(part, assistant.id);
+          const nextStream = await streamSpeech(part, officeVoiceAssistantId);
           await playPart(nextStream.stream);
         }
         officeTTSLog('stream.done', {
@@ -532,7 +539,7 @@ export function PixelOfficeScene({
     return () => {
       cancelled = true;
     };
-  }, [items, officeSpeechEnabled, officeVoiceAssistant?.id, stopOfficeSpeechAudio]);
+  }, [officeSpeechEnabled, officeSpeechKey, officeSpeechText, officeVoiceAssistantId, stopOfficeSpeechAudio]);
 
   useEffect(() => stopOfficeSpeechAudio, [stopOfficeSpeechAudio]);
 
