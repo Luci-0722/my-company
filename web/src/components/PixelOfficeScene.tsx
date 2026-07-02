@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { loadTextToSpeechSettings, synthesizeSpeech, transcribeAudio } from '../api/client';
+import { loadTextToSpeechSettings, streamSpeech, synthesizeSpeech, transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
+import { createStreamingPcmPlayer, readPcmStream, type StreamingPcmPlayer } from '../utils/voicePlayback';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
@@ -161,6 +162,7 @@ export function PixelOfficeScene({
   const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
   const officeSpeechPlayedKeysRef = useRef(new Set<string>());
   const officeSpeechAudioRef = useRef<HTMLAudioElement | null>(null);
+  const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechObjectUrlRef = useRef('');
   const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
   const officeVoiceSpaceDownRef = useRef(false);
@@ -268,6 +270,10 @@ export function PixelOfficeScene({
   const stopOfficeSpeechAudio = useCallback(() => {
     officeSpeechAudioRef.current?.pause();
     officeSpeechAudioRef.current = null;
+    if (officeSpeechPlayerRef.current) {
+      void officeSpeechPlayerRef.current.stop();
+      officeSpeechPlayerRef.current = null;
+    }
     if (officeSpeechObjectUrlRef.current) {
       URL.revokeObjectURL(officeSpeechObjectUrlRef.current);
       officeSpeechObjectUrlRef.current = '';
@@ -397,33 +403,68 @@ export function PixelOfficeScene({
     officeSpeechPlayedKeysRef.current.add(speech.key);
     let cancelled = false;
     setOfficeSpeechState('loading');
-    synthesizeSpeech(speech.text, assistant.id)
-      .then((blob) => {
-        if (cancelled) return;
+    let streamStarted = false;
+    const playFallbackBlob = async () => {
+      const blob = await synthesizeSpeech(speech.text, assistant.id);
+      if (cancelled) return;
+      stopOfficeSpeechAudio();
+      const objectUrl = URL.createObjectURL(blob);
+      const audio = new Audio(objectUrl);
+      officeSpeechObjectUrlRef.current = objectUrl;
+      officeSpeechAudioRef.current = audio;
+      audio.onended = () => {
+        if (officeSpeechAudioRef.current === audio) {
+          stopOfficeSpeechAudio();
+        }
+      };
+      audio.onerror = () => {
+        if (officeSpeechAudioRef.current === audio) {
+          stopOfficeSpeechAudio();
+          setOfficeVoiceError('秘书语音播放失败，请稍后再试。');
+        }
+      };
+      setOfficeSpeechState('playing');
+      await audio.play();
+    };
+    (async () => {
+      try {
         stopOfficeSpeechAudio();
-        const objectUrl = URL.createObjectURL(blob);
-        const audio = new Audio(objectUrl);
-        officeSpeechObjectUrlRef.current = objectUrl;
-        officeSpeechAudioRef.current = audio;
-        audio.onended = () => {
-          if (officeSpeechAudioRef.current === audio) {
-            stopOfficeSpeechAudio();
-          }
-        };
-        audio.onerror = () => {
-          if (officeSpeechAudioRef.current === audio) {
-            stopOfficeSpeechAudio();
-            setOfficeVoiceError('秘书语音播放失败，请稍后再试。');
-          }
-        };
-        setOfficeSpeechState('playing');
-        return audio.play();
-      })
-      .catch((caught) => {
+        setOfficeSpeechState('loading');
+        const { stream, sampleRate } = await streamSpeech(speech.text, assistant.id);
         if (cancelled) return;
+        const player = await createStreamingPcmPlayer(sampleRate);
+        if (cancelled) {
+          await player.stop();
+          return;
+        }
+        officeSpeechPlayerRef.current = player;
+        await readPcmStream(stream, async (chunk) => {
+          if (cancelled) return;
+          streamStarted = true;
+          setOfficeSpeechState('playing');
+          await player.push(chunk);
+        });
+        await player.waitUntilIdle();
+        if (!cancelled && officeSpeechPlayerRef.current === player) {
+          stopOfficeSpeechAudio();
+        }
+      } catch (caught) {
+        if (cancelled) return;
+        if (!streamStarted) {
+          try {
+            await playFallbackBlob();
+            return;
+          } catch (fallbackCaught) {
+            if (cancelled) return;
+            stopOfficeSpeechAudio();
+            setOfficeVoiceError(officeVoiceUserFacingError(fallbackCaught));
+            return;
+          }
+        }
         stopOfficeSpeechAudio();
         setOfficeVoiceError(officeVoiceUserFacingError(caught));
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

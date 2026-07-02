@@ -8,8 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 )
 
 const (
@@ -31,6 +35,8 @@ type SynthesisResponse struct {
 	Audio       []byte
 	ContentType string
 }
+
+type AudioChunkHandler func(chunk []byte) error
 
 // QwenTTSSynthesizer 通过阿里百炼 Qwen TTS 生成短音频。
 type QwenTTSSynthesizer struct {
@@ -77,6 +83,60 @@ func (s QwenTTSSynthesizer) Synthesize(ctx context.Context, req SynthesisRequest
 		return audio, nil
 	}
 	return s.downloadAudio(callCtx, audioURL)
+}
+
+// Stream 通过 Qwen-TTS Realtime WebSocket 按片段返回 24k 单声道 PCM 音频。
+func (s QwenTTSSynthesizer) Stream(ctx context.Context, req SynthesisRequest, handle AudioChunkHandler) error {
+	apiKey := strings.TrimSpace(s.APIKey)
+	endpoint := s.realtimeEndpoint()
+	if apiKey == "" || endpoint == "" {
+		return fmt.Errorf("请先配置阿里语音合成 API Key 和 Workspace ID")
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return fmt.Errorf("请输入要朗读的文字")
+	}
+	if handle == nil {
+		return fmt.Errorf("语音播放暂时不可用，请稍后重试")
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = defaultQwenTTSTimeout
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+apiKey)
+	headers.Set("User-Agent", s.userAgent())
+	conn, _, err := websocket.Dial(callCtx, endpoint, &websocket.DialOptions{HTTPHeader: headers})
+	if err != nil {
+		return fmt.Errorf("连接阿里实时语音合成服务失败")
+	}
+	defer conn.Close(websocket.StatusNormalClosure, "")
+
+	if err := waitQwenRealtimeEvent(callCtx, conn, "session.created"); err != nil {
+		return err
+	}
+	if err := wsjson.Write(callCtx, conn, qwenRealtimeUpdateSession(s.voice(), s.language(), realtimeInstructions(s.realtimeModel(), firstNonEmpty(req.Instructions, s.Instructions)))); err != nil {
+		return fmt.Errorf("配置阿里实时语音合成会话失败")
+	}
+	if err := waitQwenRealtimeEvent(callCtx, conn, "session.updated"); err != nil {
+		return err
+	}
+	if err := wsjson.Write(callCtx, conn, map[string]any{"type": "input_text_buffer.append", "text": text}); err != nil {
+		return fmt.Errorf("发送语音合成文本失败")
+	}
+	if err := wsjson.Write(callCtx, conn, map[string]any{"type": "input_text_buffer.commit"}); err != nil {
+		return fmt.Errorf("提交语音合成文本失败")
+	}
+	if err := collectQwenRealtimeAudio(callCtx, conn, handle); err != nil {
+		return err
+	}
+	if err := wsjson.Write(callCtx, conn, map[string]any{"type": "session.finish"}); err != nil {
+		return fmt.Errorf("结束实时语音合成会话失败")
+	}
+	return waitQwenRealtimeEvent(callCtx, conn, "session.finished")
 }
 
 func (s QwenTTSSynthesizer) requestAudio(ctx context.Context, endpoint string, apiKey string, text string, instructions string) (SynthesisResponse, string, error) {
@@ -183,6 +243,33 @@ func (s QwenTTSSynthesizer) language() string {
 	return defaultQwenTTSLanguage
 }
 
+func (s QwenTTSSynthesizer) realtimeEndpoint() string {
+	endpoint := strings.TrimSpace(s.Endpoint)
+	if strings.HasPrefix(endpoint, "ws://") || strings.HasPrefix(endpoint, "wss://") {
+		if strings.Contains(endpoint, "model=") {
+			return endpoint
+		}
+		separator := "?"
+		if strings.Contains(endpoint, "?") {
+			separator = "&"
+		}
+		return endpoint + separator + "model=" + url.QueryEscape(s.realtimeModel())
+	}
+	workspaceID := strings.TrimSpace(s.WorkspaceID)
+	if workspaceID == "" {
+		return ""
+	}
+	return fmt.Sprintf("wss://%s.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=%s", workspaceID, url.QueryEscape(s.realtimeModel()))
+}
+
+func (s QwenTTSSynthesizer) realtimeModel() string {
+	model := s.model()
+	if strings.HasSuffix(model, "-realtime") {
+		return model
+	}
+	return model + "-realtime"
+}
+
 func (s QwenTTSSynthesizer) userAgent() string {
 	if userAgent := strings.TrimSpace(s.UserAgent); userAgent != "" {
 		return userAgent
@@ -204,6 +291,81 @@ type qwenTTSResponse struct {
 			URL  string `json:"url"`
 		} `json:"audio"`
 	} `json:"output"`
+}
+
+type qwenRealtimeEvent struct {
+	Type  string `json:"type"`
+	Delta string `json:"delta"`
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func qwenRealtimeUpdateSession(voice string, language string, instructions string) map[string]any {
+	session := map[string]any{
+		"mode":            "commit",
+		"voice":           voice,
+		"language_type":   language,
+		"response_format": "pcm",
+		"sample_rate":     24000,
+	}
+	if strings.TrimSpace(instructions) != "" {
+		session["instructions"] = strings.TrimSpace(instructions)
+	}
+	return map[string]any{
+		"type":    "session.update",
+		"session": session,
+	}
+}
+
+func realtimeInstructions(model string, instructions string) string {
+	if strings.Contains(model, "instruct") {
+		return instructions
+	}
+	return ""
+}
+
+func waitQwenRealtimeEvent(ctx context.Context, conn *websocket.Conn, eventType string) error {
+	for {
+		var event qwenRealtimeEvent
+		if err := wsjson.Read(ctx, conn, &event); err != nil {
+			return fmt.Errorf("读取阿里实时语音合成结果失败")
+		}
+		if event.Type == "error" {
+			return fmt.Errorf("阿里实时语音合成任务失败")
+		}
+		if event.Type == eventType {
+			return nil
+		}
+	}
+}
+
+func collectQwenRealtimeAudio(ctx context.Context, conn *websocket.Conn, handle AudioChunkHandler) error {
+	gotAudio := false
+	for {
+		var event qwenRealtimeEvent
+		if err := wsjson.Read(ctx, conn, &event); err != nil {
+			return fmt.Errorf("读取阿里实时语音合成结果失败")
+		}
+		switch event.Type {
+		case "error":
+			return fmt.Errorf("阿里实时语音合成任务失败")
+		case "response.audio.delta":
+			chunk, err := base64.StdEncoding.DecodeString(event.Delta)
+			if err != nil || len(chunk) == 0 {
+				return fmt.Errorf("解析阿里实时语音合成音频失败")
+			}
+			gotAudio = true
+			if err := handle(chunk); err != nil {
+				return err
+			}
+		case "response.done":
+			if !gotAudio {
+				return fmt.Errorf("阿里实时语音合成没有返回音频")
+			}
+			return nil
+		}
+	}
 }
 
 func parseQwenTTSStream(data []byte) (SynthesisResponse, string, error) {

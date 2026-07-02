@@ -24,6 +24,10 @@ type speechSynthesizer interface {
 	Synthesize(ctx context.Context, request speech.SynthesisRequest) (speech.SynthesisResponse, error)
 }
 
+type speechStreamSynthesizer interface {
+	Stream(ctx context.Context, request speech.SynthesisRequest, handle speech.AudioChunkHandler) error
+}
+
 func (s *Server) handleAudioTranscription(w http.ResponseWriter, r *http.Request) {
 	audio, filename, err := readTranscriptionAudio(w, r)
 	if err != nil {
@@ -81,6 +85,54 @@ func (s *Server) handleAudioSpeech(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(audio.Audio)
+}
+
+func (s *Server) handleAudioSpeechStream(w http.ResponseWriter, r *http.Request) {
+	var req audioSpeechRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入要朗读的文字"))
+		return
+	}
+	synthesizer, err := s.audioSynthesizer(r.Context())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	streamer, ok := synthesizer.(speechStreamSynthesizer)
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("语音实时播放暂时不可用"))
+		return
+	}
+	flusher, _ := w.(http.Flusher)
+	w.Header().Set("Content-Type", "audio/pcm")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Audio-Sample-Rate", "24000")
+	w.Header().Set("X-Audio-Channels", "1")
+	w.WriteHeader(http.StatusOK)
+	err = streamer.Stream(r.Context(), speech.SynthesisRequest{
+		Text:         text,
+		AgentID:      strings.TrimSpace(req.AgentID),
+		Instructions: strings.TrimSpace(req.Instructions),
+	}, func(chunk []byte) error {
+		if len(chunk) == 0 {
+			return nil
+		}
+		if _, err := w.Write(chunk); err != nil {
+			return err
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	})
+	if err != nil {
+		return
+	}
 }
 
 func readTranscriptionAudio(w http.ResponseWriter, r *http.Request) ([]byte, string, error) {

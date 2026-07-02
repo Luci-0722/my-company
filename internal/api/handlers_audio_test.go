@@ -21,8 +21,10 @@ type fakeSpeechTranscriber struct {
 type fakeSpeechSynthesizer struct {
 	request     speech.SynthesisRequest
 	audio       speech.SynthesisResponse
+	chunks      [][]byte
 	err         error
 	synthesizeN int
+	streamN     int
 }
 
 func (f *fakeSpeechTranscriber) Transcribe(ctx context.Context, request speech.TranscriptionRequest) (string, error) {
@@ -40,6 +42,20 @@ func (f *fakeSpeechSynthesizer) Synthesize(ctx context.Context, request speech.S
 		return speech.SynthesisResponse{}, f.err
 	}
 	return f.audio, nil
+}
+
+func (f *fakeSpeechSynthesizer) Stream(ctx context.Context, request speech.SynthesisRequest, handle speech.AudioChunkHandler) error {
+	f.request = request
+	f.streamN++
+	if f.err != nil {
+		return f.err
+	}
+	for _, chunk := range f.chunks {
+		if err := handle(chunk); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func TestAudioTranscriptionEndpointReturnsText(t *testing.T) {
@@ -134,6 +150,35 @@ func TestAudioSpeechEndpointRequiresConfiguration(t *testing.T) {
 	}
 	if !bytes.Contains(response.Body.Bytes(), []byte("请先配置阿里语音合成")) {
 		t.Fatalf("body = %s", response.Body.String())
+	}
+}
+
+func TestAudioSpeechStreamEndpointStreamsPCMChunks(t *testing.T) {
+	server := newTestServer()
+	fake := &fakeSpeechSynthesizer{
+		chunks: [][]byte{{1, 2, 3, 4}, {5, 6}},
+	}
+	server.speechSynthesizer = fake
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/audio/speech/stream", map[string]any{
+		"text":     "路总，会议已经安排好了。",
+		"agent_id": "assistant-1",
+	})
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if got := response.Header().Get("Content-Type"); got != "audio/pcm" {
+		t.Fatalf("content type = %q", got)
+	}
+	if got := response.Header().Get("X-Audio-Sample-Rate"); got != "24000" {
+		t.Fatalf("sample rate = %q", got)
+	}
+	if string(response.Body.Bytes()) != string([]byte{1, 2, 3, 4, 5, 6}) {
+		t.Fatalf("body = %v", response.Body.Bytes())
+	}
+	if fake.streamN != 1 || fake.request.AgentID != "assistant-1" {
+		t.Fatalf("stream request = %#v streamN=%d", fake.request, fake.streamN)
 	}
 }
 
