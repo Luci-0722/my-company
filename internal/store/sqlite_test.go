@@ -79,6 +79,27 @@ func TestSQLiteStoreCachesMemoryEmbeddingsByHashModelAndDimensions(t *testing.T)
 	}
 }
 
+func TestSQLiteStoreListChairmanTodosEmptyReturnsNonNilSlice(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := NewSQLiteStoreWithConfig(filepath.Join(dir, "state.db"), filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	}
+	defer store.Close()
+
+	todos, err := store.ListChairmanTodos(ctx, domain.ChairmanTodoFilter{})
+	if err != nil {
+		t.Fatalf("ListChairmanTodos() error = %v", err)
+	}
+	if todos == nil {
+		t.Fatalf("ListChairmanTodos() returned nil slice, want empty slice")
+	}
+	if len(todos) != 0 {
+		t.Fatalf("len(todos) = %d, want 0", len(todos))
+	}
+}
+
 func TestSQLiteStorePersistsChairmanTodos(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

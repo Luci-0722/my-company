@@ -930,7 +930,7 @@ func (s *SQLiteStore) ListChairmanTodos(ctx context.Context, filter domain.Chair
 		return nil, err
 	}
 	defer rows.Close()
-	var todos []domain.ChairmanTodo
+	todos := make([]domain.ChairmanTodo, 0)
 	for rows.Next() {
 		var value string
 		if err := rows.Scan(&value); err != nil {

@@ -109,6 +109,10 @@ export type ChairmanTodoInput = {
 
 export type ChairmanTodoUpdate = Partial<ChairmanTodoInput>;
 
+export function chairmanTodoListFromPayload(payload: { todos?: ChairmanTodo[] | null }): ChairmanTodo[] {
+  return Array.isArray(payload.todos) ? payload.todos : [];
+}
+
 export async function listChairmanTodos(params: { status?: ChairmanTodoStatus | 'all'; priority?: ChairmanTodoPriority | 'all'; assigneeEmployeeId?: string; includeArchived?: boolean } = {}): Promise<ChairmanTodo[]> {
   const query = new URLSearchParams();
   if (params.status && params.status !== 'all') query.set('status', params.status);
@@ -116,8 +120,8 @@ export async function listChairmanTodos(params: { status?: ChairmanTodoStatus | 
   if (params.assigneeEmployeeId?.trim()) query.set('assigneeEmployeeId', params.assigneeEmployeeId.trim());
   if (params.includeArchived) query.set('includeArchived', 'true');
   const suffix = query.toString() ? `?${query.toString()}` : '';
-  const payload = await request<{ todos: ChairmanTodo[] }>(`/api/chairman-todos${suffix}`);
-  return payload.todos;
+  const payload = await request<{ todos: ChairmanTodo[] | null }>(`/api/chairman-todos${suffix}`);
+  return chairmanTodoListFromPayload(payload);
 }
 
 export async function createChairmanTodo(input: ChairmanTodoInput): Promise<ChairmanTodo> {
