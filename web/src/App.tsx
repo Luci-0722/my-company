@@ -10,6 +10,7 @@ import {
   approvePermission,
   listConversations,
   loadCompanySettings,
+  loadTextToSpeechSettings,
   loadAgentSettings,
   loadModelSettings,
   loadMessageNoticeSummary,
@@ -23,10 +24,12 @@ import {
   rejectPermission,
   renameConversation,
   saveCompanySettings,
+  saveTextToSpeechSettings,
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
+import { OfficeSpeechToggle } from './components/OfficeSpeechToggle';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
 import { InterfaceSoundEffects } from './components/InterfaceSoundEffects';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
@@ -3074,6 +3077,12 @@ function App() {
   const appOverlays = (
     <>
       <InterfaceSoundEffects />
+      <OfficeSpeechToggle
+        loadSettings={loadTextToSpeechSettings}
+        saveSettings={saveTextToSpeechSettings}
+        onDisabled={stopPushedOfficeSpeech}
+        onError={setError}
+      />
       <BackgroundMusic scene={musicScene} />
       <NewConversationDialog
         open={newConversationOpen}
