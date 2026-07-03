@@ -1,6 +1,7 @@
 package speech
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"net/http"
@@ -29,6 +30,10 @@ type qwenRealtimeClientEvent struct {
 type qwenRealtimeServerEvent struct {
 	Type  string `json:"type"`
 	Delta string `json:"delta,omitempty"`
+	Error struct {
+		Message string `json:"message,omitempty"`
+		Code    string `json:"code,omitempty"`
+	} `json:"error,omitempty"`
 }
 
 func TestQwenTTSSynthesizerStreamsRealtimeAudioChunks(t *testing.T) {
@@ -111,6 +116,104 @@ func TestQwenTTSSynthesizerRealtimeEndpointFromWorkspace(t *testing.T) {
 	endpoint := QwenTTSSynthesizer{WorkspaceID: "workspace-1", Model: "qwen3-tts-flash"}.realtimeEndpoint()
 	if endpoint != "wss://workspace-1.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen3-tts-flash-realtime" {
 		t.Fatalf("endpoint = %q", endpoint)
+	}
+}
+
+func TestQwenTTSSynthesizerReturnsRealtimeErrorMessage(t *testing.T) {
+	firstChunk := []byte{1, 2, 3, 4}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Errorf("Accept() error = %v", err)
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+
+		_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "session.created"})
+		for {
+			var event qwenRealtimeClientEvent
+			if err := wsjson.Read(r.Context(), conn, &event); err != nil {
+				return
+			}
+			switch event.Type {
+			case "session.update":
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "session.updated"})
+			case "input_text_buffer.commit":
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "response.audio.delta", Delta: base64.StdEncoding.EncodeToString(firstChunk)})
+				errorEvent := qwenRealtimeServerEvent{Type: "error"}
+				errorEvent.Error.Code = "InvalidParameter"
+				errorEvent.Error.Message = "text exceeds realtime synthesis limit"
+				_ = wsjson.Write(r.Context(), conn, errorEvent)
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	synthesizer := QwenTTSSynthesizer{
+		Endpoint: "ws" + strings.TrimPrefix(server.URL, "http") + "?model=qwen3-tts-flash-realtime",
+		APIKey:   "test-key",
+		Timeout:  time.Second,
+	}
+	var chunks [][]byte
+	err := synthesizer.Stream(context.Background(), SynthesisRequest{Text: "请播报这一段较长文本。"}, func(chunk []byte) error {
+		chunks = append(chunks, append([]byte(nil), chunk...))
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "text exceeds realtime synthesis limit") || !strings.Contains(err.Error(), "InvalidParameter") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(chunks) != 1 || !slices.Equal(chunks[0], firstChunk) {
+		t.Fatalf("chunks = %#v", chunks)
+	}
+}
+
+func TestQwenTTSSynthesizerAcceptsLargeRealtimeAudioDelta(t *testing.T) {
+	largeChunk := bytes.Repeat([]byte{7}, 40*1024)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Errorf("Accept() error = %v", err)
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+
+		_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "session.created"})
+		for {
+			var event qwenRealtimeClientEvent
+			if err := wsjson.Read(r.Context(), conn, &event); err != nil {
+				t.Errorf("Read() error = %v", err)
+				return
+			}
+			switch event.Type {
+			case "session.update":
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "session.updated"})
+			case "input_text_buffer.commit":
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "response.audio.delta", Delta: base64.StdEncoding.EncodeToString(largeChunk)})
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "response.done"})
+			case "session.finish":
+				_ = wsjson.Write(r.Context(), conn, qwenRealtimeServerEvent{Type: "session.finished"})
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	synthesizer := QwenTTSSynthesizer{
+		Endpoint: "ws" + strings.TrimPrefix(server.URL, "http") + "?model=qwen3-tts-flash-realtime",
+		APIKey:   "test-key",
+		Timeout:  time.Second,
+	}
+	var chunks [][]byte
+	err := synthesizer.Stream(context.Background(), SynthesisRequest{Text: "这是一段会生成较大音频片段的测试文本。"}, func(chunk []byte) error {
+		chunks = append(chunks, append([]byte(nil), chunk...))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Stream() error = %v", err)
+	}
+	if len(chunks) != 1 || !slices.Equal(chunks[0], largeChunk) {
+		t.Fatalf("chunks = %#v", chunks)
 	}
 }
 

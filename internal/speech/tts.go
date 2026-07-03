@@ -19,6 +19,7 @@ const (
 	defaultQwenTTSVoice    = "Cherry"
 	defaultQwenTTSLanguage = "Chinese"
 	defaultQwenTTSTimeout  = 30 * time.Second
+	qwenRealtimeReadLimit  = 4 << 20
 )
 
 // SynthesisRequest 描述一次短文本语音合成请求。
@@ -78,13 +79,15 @@ func (s QwenTTSSynthesizer) Stream(ctx context.Context, req SynthesisRequest, ha
 	headers.Set("User-Agent", s.userAgent())
 	conn, _, err := websocket.Dial(callCtx, endpoint, &websocket.DialOptions{HTTPHeader: headers})
 	if err != nil {
-		logger.Warn("实时语音合成连接失败", "duration_ms", time.Since(start).Milliseconds())
+		logger.Warn("实时语音合成连接失败", "duration_ms", time.Since(start).Milliseconds(), "error", err)
 		return fmt.Errorf("连接阿里实时语音合成服务失败")
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "")
+	// 阿里实时 TTS 会把较长音频片段放在单条 JSON delta 中，默认 32KB 上限不够。
+	conn.SetReadLimit(qwenRealtimeReadLimit)
 
 	if err := waitQwenRealtimeEvent(callCtx, conn, "session.created"); err != nil {
-		logger.Warn("实时语音合成等待会话创建失败", "duration_ms", time.Since(start).Milliseconds())
+		logger.Warn("实时语音合成等待会话创建失败", "duration_ms", time.Since(start).Milliseconds(), "error", err)
 		return err
 	}
 	logger.Info("实时语音合成会话已创建", "duration_ms", time.Since(start).Milliseconds())
@@ -92,7 +95,7 @@ func (s QwenTTSSynthesizer) Stream(ctx context.Context, req SynthesisRequest, ha
 		return fmt.Errorf("配置阿里实时语音合成会话失败")
 	}
 	if err := waitQwenRealtimeEvent(callCtx, conn, "session.updated"); err != nil {
-		logger.Warn("实时语音合成等待会话更新失败", "duration_ms", time.Since(start).Milliseconds())
+		logger.Warn("实时语音合成等待会话更新失败", "duration_ms", time.Since(start).Milliseconds(), "error", err)
 		return err
 	}
 	logger.Info("实时语音合成会话已更新", "duration_ms", time.Since(start).Milliseconds())
@@ -104,14 +107,14 @@ func (s QwenTTSSynthesizer) Stream(ctx context.Context, req SynthesisRequest, ha
 	}
 	logger.Info("实时语音合成文本已提交", "duration_ms", time.Since(start).Milliseconds())
 	if err := collectQwenRealtimeAudio(callCtx, conn, handle, logger, start); err != nil {
-		logger.Warn("实时语音合成音频接收失败", "duration_ms", time.Since(start).Milliseconds())
+		logger.Warn("实时语音合成音频接收失败", "duration_ms", time.Since(start).Milliseconds(), "error", err)
 		return err
 	}
 	if err := wsjson.Write(callCtx, conn, map[string]any{"type": "session.finish"}); err != nil {
 		return fmt.Errorf("结束实时语音合成会话失败")
 	}
 	if err := waitQwenRealtimeEvent(callCtx, conn, "session.finished"); err != nil {
-		logger.Warn("实时语音合成等待会话结束失败", "duration_ms", time.Since(start).Milliseconds())
+		logger.Warn("实时语音合成等待会话结束失败", "duration_ms", time.Since(start).Milliseconds(), "error", err)
 		return err
 	}
 	logger.Info("实时语音合成完成", "duration_ms", time.Since(start).Milliseconds())
@@ -178,6 +181,9 @@ type qwenRealtimeEvent struct {
 	Delta string `json:"delta"`
 	Error struct {
 		Message string `json:"message"`
+		Code    string `json:"code"`
+		Type    string `json:"type"`
+		Param   string `json:"param"`
 	} `json:"error"`
 }
 
@@ -209,15 +215,35 @@ func waitQwenRealtimeEvent(ctx context.Context, conn *websocket.Conn, eventType 
 	for {
 		var event qwenRealtimeEvent
 		if err := wsjson.Read(ctx, conn, &event); err != nil {
-			return fmt.Errorf("读取阿里实时语音合成结果失败")
+			return fmt.Errorf("读取阿里实时语音合成结果失败: %w", err)
 		}
 		if event.Type == "error" {
-			return fmt.Errorf("阿里实时语音合成任务失败")
+			return event.err()
 		}
 		if event.Type == eventType {
 			return nil
 		}
 	}
+}
+
+func (e qwenRealtimeEvent) err() error {
+	parts := []string{}
+	if code := strings.TrimSpace(e.Error.Code); code != "" {
+		parts = append(parts, code)
+	}
+	if message := strings.TrimSpace(e.Error.Message); message != "" {
+		parts = append(parts, message)
+	}
+	if eventType := strings.TrimSpace(e.Error.Type); eventType != "" {
+		parts = append(parts, eventType)
+	}
+	if param := strings.TrimSpace(e.Error.Param); param != "" {
+		parts = append(parts, param)
+	}
+	if len(parts) == 0 {
+		return fmt.Errorf("阿里实时语音合成任务失败")
+	}
+	return fmt.Errorf("阿里实时语音合成任务失败: %s", strings.Join(parts, " | "))
 }
 
 func collectQwenRealtimeAudio(ctx context.Context, conn *websocket.Conn, handle AudioChunkHandler, logger *slog.Logger, start time.Time) error {
@@ -227,11 +253,11 @@ func collectQwenRealtimeAudio(ctx context.Context, conn *websocket.Conn, handle 
 	for {
 		var event qwenRealtimeEvent
 		if err := wsjson.Read(ctx, conn, &event); err != nil {
-			return fmt.Errorf("读取阿里实时语音合成结果失败")
+			return fmt.Errorf("读取阿里实时语音合成结果失败: %w", err)
 		}
 		switch event.Type {
 		case "error":
-			return fmt.Errorf("阿里实时语音合成任务失败")
+			return event.err()
 		case "response.audio.delta":
 			chunk, err := base64.StdEncoding.DecodeString(event.Delta)
 			if err != nil || len(chunk) == 0 {
