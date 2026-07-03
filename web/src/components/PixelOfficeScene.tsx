@@ -4,7 +4,7 @@ import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShor
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, type ChairmanTodoFilters } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, shouldShowChairmanTodoBoard, type ChairmanTodoFilters } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -125,6 +125,7 @@ export function PixelOfficeScene({
   const [chairmanTodoDraft, setChairmanTodoDraft] = useState({
     title: '',
     detail: '',
+    status: 'pending',
     priority: 'normal',
     assigneeEmployeeId: '',
     dueAt: '',
@@ -186,8 +187,11 @@ export function PixelOfficeScene({
       usesSeatedWorkstation: actorUsesSeatedWorkstation(detailDatum),
     })
     : [];
-  const taskFallback = currentTask(conversation, items);
-  const task = chairmanTodoBoardSummary(chairmanTodos, taskFallback);
+  const task = currentTask(conversation, items);
+  const showChairmanTodoDrawer = shouldShowChairmanTodoBoard(officeKind);
+  const activeChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'completed' && todo.status !== 'archived').length;
+  const urgentChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'archived' && todo.priority === 'urgent').length;
+  const chairmanTodoHeadline = chairmanTodoBoardSummary(chairmanTodos, activeChairmanTodoCount ? '请选择一条待办' : '暂无待办');
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const officeNavigatorItems = useMemo(() => pixelOfficeNavigatorItems({
     companyOfficeConversation,
@@ -627,7 +631,7 @@ export function PixelOfficeScene({
 
   function resetChairmanTodoDraft() {
     setChairmanTodoEditingId(null);
-    setChairmanTodoDraft({ title: '', detail: '', priority: 'normal', assigneeEmployeeId: '', dueAt: '', tags: '' });
+    setChairmanTodoDraft({ title: '', detail: '', status: 'pending', priority: 'normal', assigneeEmployeeId: '', dueAt: '', tags: '' });
   }
 
   function editChairmanTodo(todoId: string) {
@@ -637,6 +641,7 @@ export function PixelOfficeScene({
     setChairmanTodoDraft({
       title: todo.title,
       detail: todo.detail || '',
+      status: todo.status === 'archived' ? 'pending' : todo.status || 'pending',
       priority: todo.priority || 'normal',
       assigneeEmployeeId: todo.assigneeEmployeeId || '',
       dueAt: todo.dueAt ? new Date(todo.dueAt).toISOString().slice(0, 16) : '',
@@ -658,6 +663,7 @@ export function PixelOfficeScene({
       const input = {
         title,
         detail: chairmanTodoDraft.detail.trim(),
+        status: chairmanTodoDraft.status as 'pending' | 'in_progress' | 'blocked' | 'completed',
         priority: chairmanTodoDraft.priority as 'low' | 'normal' | 'high' | 'urgent',
         assigneeEmployeeId: chairmanTodoDraft.assigneeEmployeeId.trim(),
         tags: chairmanTodoDraft.tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
@@ -740,7 +746,7 @@ export function PixelOfficeScene({
       onDialogueTargetChange: setDialogueTargetAgentId,
       onOpenDialogueInput: handleOpenDialogueInput,
       onOpenAgentChat: openAgentChat,
-      onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onOpenTaskBoard: () => undefined,
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
@@ -797,7 +803,7 @@ export function PixelOfficeScene({
       onDialogueTargetChange: setDialogueTargetAgentId,
       onOpenDialogueInput: handleOpenDialogueInput,
       onOpenAgentChat: openAgentChat,
-      onOpenTaskBoard: () => setTaskBoardOpen(true),
+      onOpenTaskBoard: () => undefined,
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
@@ -1033,11 +1039,34 @@ export function PixelOfficeScene({
           </section>
         </aside>
       )}
-      {taskBoardOpen && (
-        <aside className="pixel-office-task-panel">
-          <button type="button" aria-label="关闭任务板" onClick={() => setTaskBoardOpen(false)}>×</button>
-          <strong>董事长待办</strong>
-          <p>{chairmanTodosLoading ? '正在读取待办...' : task}</p>
+      {showChairmanTodoDrawer && (
+        <aside className={`pixel-office-todo-drawer${taskBoardOpen ? ' open' : ''}`} aria-label="董事长待办边缘列表">
+          <button
+            type="button"
+            className="pixel-office-todo-handle"
+            aria-expanded={taskBoardOpen}
+            aria-label={taskBoardOpen ? '收起董事长待办' : '展开董事长待办'}
+            onClick={() => setTaskBoardOpen((open) => !open)}
+          >
+            <span>{activeChairmanTodoCount}</span>
+            <strong>待办</strong>
+          </button>
+          {taskBoardOpen && (
+            <section className="pixel-office-task-panel">
+          <header className="pixel-office-task-header">
+            <div>
+              <span>董事长待办</span>
+              <strong>{activeChairmanTodoCount} 项待处理</strong>
+            </div>
+            <button type="button" aria-label="收起董事长待办" onClick={() => setTaskBoardOpen(false)}>×</button>
+          </header>
+          <p>
+            {chairmanTodosLoading
+              ? '正在读取待办...'
+              : urgentChairmanTodoCount > 0
+                ? `紧急 ${urgentChairmanTodoCount} 项 · 当前：${chairmanTodoHeadline}`
+                : chairmanTodoHeadline}
+          </p>
           <div className="pixel-office-task-filters">
             <select
               aria-label="筛选待办状态"
@@ -1082,6 +1111,8 @@ export function PixelOfficeScene({
                   <strong>{todo.title}</strong>
                   <span>{todo.detail || '没有补充说明'}</span>
                   <em>
+                    {todo.status === 'completed' ? '已完成' : todo.status === 'in_progress' ? '处理中' : todo.status === 'blocked' ? '受阻' : '待处理'}
+                    {' · '}
                     {todo.priority === 'urgent' ? '紧急' : todo.priority === 'high' ? '高优先级' : todo.priority === 'low' ? '低优先级' : '普通优先级'}
                     {todo.assigneeEmployeeId ? ` · 负责人 ${todo.assigneeEmployeeId}` : ''}
                     {todo.dueAt ? ` · 截止 ${new Date(todo.dueAt).toLocaleString('zh-CN', { hour12: false })}` : ''}
@@ -1114,6 +1145,16 @@ export function PixelOfficeScene({
               aria-label="待办补充说明"
             />
             <div>
+              <select
+                value={chairmanTodoDraft.status}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, status: event.target.value }))}
+                aria-label="待办状态"
+              >
+                <option value="pending">待处理</option>
+                <option value="in_progress">处理中</option>
+                <option value="blocked">受阻</option>
+                <option value="completed">已完成</option>
+              </select>
               <select
                 value={chairmanTodoDraft.priority}
                 onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, priority: event.target.value }))}
@@ -1154,6 +1195,8 @@ export function PixelOfficeScene({
               </button>
             )}
           </form>
+            </section>
+          )}
         </aside>
       )}
       {chairmanTodoError && (
