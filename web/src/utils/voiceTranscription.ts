@@ -9,6 +9,11 @@ export type VoiceRecordingSession = {
   cancel: () => void;
 };
 
+export function isEmptyVoiceInputError(caught: unknown) {
+  const message = caught instanceof Error ? caught.message : String(caught || '');
+  return message.includes('没有识别到语音内容') || message.includes('没有录到语音内容');
+}
+
 export async function submitTranscribedVoice(
   audio: Blob,
   transcribe: (audio: Blob) => Promise<string>,

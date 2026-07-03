@@ -1,4 +1,4 @@
-import { submitTranscribedVoice, wavBlobFromFloat32Chunks } from './voiceTranscription';
+import { isEmptyVoiceInputError, submitTranscribedVoice, wavBlobFromFloat32Chunks } from './voiceTranscription';
 
 const wav = wavBlobFromFloat32Chunks([new Float32Array([0, 0.5, -0.5])], 48000);
 if (wav.type !== 'audio/wav') {
@@ -37,4 +37,11 @@ try {
 }
 if (!emptyRejected) {
   throw new Error('空转写结果应给出中文错误');
+}
+
+if (!isEmptyVoiceInputError(new Error('没有识别到语音内容')) || !isEmptyVoiceInputError(new Error('没有录到语音内容'))) {
+  throw new Error('空语音错误应被识别为轻量提醒');
+}
+if (isEmptyVoiceInputError(new Error('请允许 NoCode 使用麦克风后再发送语音'))) {
+  throw new Error('麦克风授权失败仍应按错误弹窗处理');
 }
