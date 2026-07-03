@@ -1160,82 +1160,82 @@ export function PixelOfficeScene({
           </ul>
             </section>
           )}
-          {taskBoardOpen && chairmanTodoEditorOpen && (
-            <div className="pixel-office-task-editor-backdrop" role="presentation">
-              <form className="pixel-office-task-form pixel-office-task-editor" onSubmit={submitChairmanTodo}>
-                <header>
-                  <div>
-                    <span>董事长待办</span>
-                    <strong>{chairmanTodoEditingId ? '编辑待办' : '新增待办'}</strong>
-                  </div>
-                  <button type="button" aria-label="关闭待办编辑" onClick={closeChairmanTodoEditor}>×</button>
-                </header>
-                <input
-                  value={chairmanTodoDraft.title}
-                  onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, title: event.target.value }))}
-                  placeholder="新增待办标题"
-                  aria-label="新增待办标题"
-                />
-                <textarea
-                  value={chairmanTodoDraft.detail}
-                  onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, detail: event.target.value }))}
-                  placeholder="补充说明"
-                  aria-label="待办补充说明"
-                />
-                <div>
-                  <select
-                    value={chairmanTodoDraft.status}
-                    onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, status: event.target.value }))}
-                    aria-label="待办状态"
-                  >
-                    <option value="pending">待处理</option>
-                    <option value="in_progress">处理中</option>
-                    <option value="blocked">受阻</option>
-                    <option value="completed">已完成</option>
-                  </select>
-                  <select
-                    value={chairmanTodoDraft.priority}
-                    onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, priority: event.target.value }))}
-                    aria-label="待办优先级"
-                  >
-                    <option value="normal">普通</option>
-                    <option value="high">高</option>
-                    <option value="urgent">紧急</option>
-                    <option value="low">低</option>
-                  </select>
-                  <input
-                    value={chairmanTodoDraft.assigneeEmployeeId}
-                    onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}
-                    placeholder="负责人工号"
-                    aria-label="待办负责人工号"
-                  />
-                </div>
-                <div>
-                  <input
-                    type="datetime-local"
-                    value={chairmanTodoDraft.dueAt}
-                    onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, dueAt: event.target.value }))}
-                    aria-label="待办截止时间"
-                  />
-                  <input
-                    value={chairmanTodoDraft.tags}
-                    onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, tags: event.target.value }))}
-                    placeholder="标签，用逗号分隔"
-                    aria-label="待办标签"
-                  />
-                </div>
-                <div className="pixel-office-task-editor-actions">
-                  <button type="submit" disabled={chairmanTodoSavingId === (chairmanTodoEditingId || '__new__')}>
-                    {chairmanTodoSavingId === (chairmanTodoEditingId || '__new__') ? '保存中...' : chairmanTodoEditingId ? '保存修改' : '新增待办'}
-                  </button>
-                  <button type="button" onClick={closeChairmanTodoEditor} disabled={chairmanTodoSavingId === (chairmanTodoEditingId || '__new__')}>
-                    取消
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
         </aside>
+      )}
+      {showChairmanTodoDrawer && taskBoardOpen && chairmanTodoEditorOpen && (
+        <div className="pixel-office-task-editor-backdrop" role="presentation">
+          <form className="pixel-office-task-form pixel-office-task-editor" onSubmit={submitChairmanTodo}>
+            <header>
+              <div>
+                <span>董事长待办</span>
+                <strong>{chairmanTodoEditingId ? '编辑待办' : '新增待办'}</strong>
+              </div>
+              <button type="button" aria-label="关闭待办编辑" onClick={closeChairmanTodoEditor}>×</button>
+            </header>
+            <input
+              value={chairmanTodoDraft.title}
+              onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, title: event.target.value }))}
+              placeholder="新增待办标题"
+              aria-label="新增待办标题"
+            />
+            <textarea
+              value={chairmanTodoDraft.detail}
+              onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, detail: event.target.value }))}
+              placeholder="补充说明"
+              aria-label="待办补充说明"
+            />
+            <div>
+              <select
+                value={chairmanTodoDraft.status}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, status: event.target.value }))}
+                aria-label="待办状态"
+              >
+                <option value="pending">待处理</option>
+                <option value="in_progress">处理中</option>
+                <option value="blocked">受阻</option>
+                <option value="completed">已完成</option>
+              </select>
+              <select
+                value={chairmanTodoDraft.priority}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, priority: event.target.value }))}
+                aria-label="待办优先级"
+              >
+                <option value="normal">普通</option>
+                <option value="high">高</option>
+                <option value="urgent">紧急</option>
+                <option value="low">低</option>
+              </select>
+              <input
+                value={chairmanTodoDraft.assigneeEmployeeId}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}
+                placeholder="负责人工号"
+                aria-label="待办负责人工号"
+              />
+            </div>
+            <div>
+              <input
+                type="datetime-local"
+                value={chairmanTodoDraft.dueAt}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, dueAt: event.target.value }))}
+                aria-label="待办截止时间"
+              />
+              <input
+                value={chairmanTodoDraft.tags}
+                onChange={(event) => setChairmanTodoDraft((current) => ({ ...current, tags: event.target.value }))}
+                placeholder="标签，用逗号分隔"
+                aria-label="待办标签"
+              />
+            </div>
+            <div className="pixel-office-task-editor-actions">
+              <button type="submit" disabled={chairmanTodoSavingId === (chairmanTodoEditingId || '__new__')}>
+                {chairmanTodoSavingId === (chairmanTodoEditingId || '__new__') ? '保存中...' : chairmanTodoEditingId ? '保存修改' : '新增待办'}
+              </button>
+              <button type="button" onClick={closeChairmanTodoEditor} disabled={chairmanTodoSavingId === (chairmanTodoEditingId || '__new__')}>
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
       )}
       {chairmanTodoError && (
         <div className="prompt-editor-backdrop">
