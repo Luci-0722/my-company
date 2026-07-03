@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { loadTextToSpeechSettings, streamSpeech, synthesizeSpeech, transcribeAudio } from '../api/client';
+import { transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
-import { createStreamingPcmPlayer, readPcmStream, type StreamingPcmPlayer } from '../utils/voicePlayback';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
@@ -22,7 +21,6 @@ import {
   currentTask,
   groupConversationsByProject,
   isTextEditingElement,
-  latestAgentSpeechEvent,
   officeAgentsWithAssistantFollower,
   officeSubmitConversationId,
   officeDisplayRole,
@@ -73,10 +71,6 @@ function isOfficeVoiceSpaceKey(event: Pick<globalThis.KeyboardEvent, 'key'>) {
   return event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
 }
 
-function officeTTSLog(stage: string, values: Record<string, unknown> = {}) {
-  console.info('[office-tts]', stage, values);
-}
-
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) {
     return null;
@@ -103,6 +97,7 @@ export function PixelOfficeScene({
   decorationTheme,
   chairmanOfficeStyle,
   projectOfficeStyle,
+  officeSpeechState = 'idle',
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -130,8 +125,6 @@ export function PixelOfficeScene({
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
   const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
-  const [officeSpeechState, setOfficeSpeechState] = useState<'idle' | 'loading' | 'playing'>('idle');
-  const [officeSpeechEnabled, setOfficeSpeechEnabled] = useState(true);
   const [officeVoiceError, setOfficeVoiceError] = useState('');
   const [sceneReady, setSceneReady] = useState(false);
   const [officeLayout, setOfficeLayout] = useState<OfficeLayout>(() => readOfficeLayout(conversation?.id));
@@ -164,10 +157,6 @@ export function PixelOfficeScene({
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
   const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
-  const officeSpeechPlayedKeysRef = useRef(new Set<string>());
-  const officeSpeechAudioRef = useRef<HTMLAudioElement | null>(null);
-  const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
-  const officeSpeechObjectUrlRef = useRef('');
   const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
   const officeVoiceSpaceDownRef = useRef(false);
   const officeVoiceStopRequestedRef = useRef(false);
@@ -247,52 +236,11 @@ export function PixelOfficeScene({
     }
     return null;
   }, [assistantFollower, companyOfficeConversation, conversation]);
-  const officeVoiceAssistantId = officeVoiceAssistant?.id || '';
-  const officeSpeechEvent = useMemo(() => {
-    if (!officeVoiceAssistantId) {
-      return { key: '', text: '' };
-    }
-    return latestAgentSpeechEvent(items, officeVoiceAssistantId);
-  }, [items, officeVoiceAssistantId]);
-  const officeSpeechKey = officeSpeechEvent.key;
-  const officeSpeechText = officeSpeechEvent.text;
   const officeVoiceConversationId = companyOfficeConversation?.id || (conversation?.kind === 'company' ? conversation.id : undefined);
 
   useEffect(() => {
     officeVoiceStateRef.current = officeVoiceState;
   }, [officeVoiceState]);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadTextToSpeechSettings()
-      .then((settings) => {
-        if (!cancelled) {
-          setOfficeSpeechEnabled(settings.enabled);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setOfficeSpeechEnabled(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const stopOfficeSpeechAudio = useCallback(() => {
-    officeSpeechAudioRef.current?.pause();
-    officeSpeechAudioRef.current = null;
-    if (officeSpeechPlayerRef.current) {
-      void officeSpeechPlayerRef.current.stop();
-      officeSpeechPlayerRef.current = null;
-    }
-    if (officeSpeechObjectUrlRef.current) {
-      URL.revokeObjectURL(officeSpeechObjectUrlRef.current);
-      officeSpeechObjectUrlRef.current = '';
-    }
-    setOfficeSpeechState('idle');
-  }, []);
 
   function renderDockButton(
     key: string,
@@ -390,138 +338,12 @@ export function PixelOfficeScene({
     officeVoiceStopRequestedRef.current = false;
     officeVoiceStateRef.current = 'idle';
     setOfficeVoiceState('idle');
-    stopOfficeSpeechAudio();
-    officeSpeechPlayedKeysRef.current = new Set();
-    if (officeVoiceAssistant?.id) {
-      const existingSpeech = latestAgentSpeechEvent(items, officeVoiceAssistant.id);
-      if (existingSpeech.key) {
-        officeSpeechPlayedKeysRef.current.add(existingSpeech.key);
-      }
-    }
     setOfficeVoiceError('');
     setChatOpen(false);
     setOfficeNavigatorOpen(false);
     setTaskBoardOpen(false);
     setTeamListOpen(false);
-  }, [conversation?.id, officeVoiceAssistant?.id, stopOfficeSpeechAudio]);
-
-  useEffect(() => {
-    if (!officeSpeechEnabled) return;
-    if (!officeVoiceAssistantId) return;
-    if (!officeSpeechKey || !officeSpeechText || officeSpeechPlayedKeysRef.current.has(officeSpeechKey)) {
-      return;
-    }
-    officeSpeechPlayedKeysRef.current.add(officeSpeechKey);
-    let cancelled = false;
-    setOfficeSpeechState('loading');
-    let streamStarted = false;
-    const startedAt = performance.now();
-    officeTTSLog('start', {
-      messageKey: officeSpeechKey,
-      textChars: officeSpeechText.length,
-      assistantId: officeVoiceAssistantId,
-    });
-    const elapsed = () => Math.round(performance.now() - startedAt);
-    const playFallbackBlob = async () => {
-      officeTTSLog('fallback.request', { elapsedMs: elapsed() });
-      const blob = await synthesizeSpeech(officeSpeechText, officeVoiceAssistantId);
-      if (cancelled) return;
-      stopOfficeSpeechAudio();
-      const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
-      officeSpeechObjectUrlRef.current = objectUrl;
-      officeSpeechAudioRef.current = audio;
-      audio.onended = () => {
-        if (officeSpeechAudioRef.current === audio) {
-          stopOfficeSpeechAudio();
-        }
-      };
-      audio.onerror = () => {
-        if (officeSpeechAudioRef.current === audio) {
-          stopOfficeSpeechAudio();
-          setOfficeVoiceError('秘书语音播放失败，请稍后再试。');
-        }
-      };
-      setOfficeSpeechState('playing');
-      officeTTSLog('fallback.play', { elapsedMs: elapsed(), blobBytes: blob.size });
-      await audio.play();
-    };
-    (async () => {
-      try {
-        stopOfficeSpeechAudio();
-        setOfficeSpeechState('loading');
-        officeTTSLog('stream.request.first', { elapsedMs: elapsed() });
-        const speechStream = await streamSpeech(officeSpeechText, officeVoiceAssistantId);
-        officeTTSLog('stream.response.first', {
-          elapsedMs: elapsed(),
-          sampleRate: speechStream.sampleRate,
-        });
-        if (cancelled) return;
-        officeTTSLog('player.create.start', { elapsedMs: elapsed() });
-        const player = await createStreamingPcmPlayer(speechStream.sampleRate);
-        officeTTSLog('player.create.done', { elapsedMs: elapsed() });
-        if (cancelled) {
-          await player.stop();
-          return;
-        }
-        officeSpeechPlayerRef.current = player;
-        let chunkCount = 0;
-        let byteCount = 0;
-        const playPart = async (stream: ReadableStream<Uint8Array>) => {
-          await readPcmStream(stream, async (chunk) => {
-            if (cancelled) return;
-            chunkCount += 1;
-            byteCount += chunk.byteLength;
-            streamStarted = true;
-            setOfficeSpeechState('playing');
-            if (chunkCount === 1) {
-              officeTTSLog('stream.firstChunk', {
-                elapsedMs: elapsed(),
-                chunkBytes: chunk.byteLength,
-              });
-            }
-            await player.push(chunk);
-          });
-        };
-        await playPart(speechStream.stream);
-        officeTTSLog('stream.done', {
-          elapsedMs: elapsed(),
-          chunks: chunkCount,
-          bytes: byteCount,
-        });
-        await player.waitUntilIdle();
-        if (!cancelled && officeSpeechPlayerRef.current === player) {
-          officeTTSLog('playback.done', { elapsedMs: elapsed() });
-          stopOfficeSpeechAudio();
-        }
-      } catch (caught) {
-        if (cancelled) return;
-        officeTTSLog('error', {
-          elapsedMs: elapsed(),
-          streamStarted,
-          message: caught instanceof Error ? caught.message : String(caught || ''),
-        });
-        if (!streamStarted) {
-          try {
-            await playFallbackBlob();
-            return;
-          } catch (fallbackCaught) {
-            if (cancelled) return;
-            stopOfficeSpeechAudio();
-            setOfficeVoiceError(officeVoiceUserFacingError(fallbackCaught));
-            return;
-          }
-        }
-        stopOfficeSpeechAudio();
-        setOfficeVoiceError(officeVoiceUserFacingError(caught));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [officeSpeechEnabled, officeSpeechKey, officeSpeechText, officeVoiceAssistantId, stopOfficeSpeechAudio]);
-
-  useEffect(() => stopOfficeSpeechAudio, [stopOfficeSpeechAudio]);
+  }, [conversation?.id]);
 
   const openAgentChat = useCallback((agentId: string) => {
     const targetDatum = data.find((item) => item.agent.id === agentId);

@@ -508,6 +508,14 @@ const (
 	EventMessageAdded EventType = "message.added"
 	// EventRunRetrying 表示模型调用失败后准备重试。
 	EventRunRetrying EventType = "run.retrying"
+	// EventSpeechAudioStart 表示后端开始推送一条 assistant 回复的语音流。
+	EventSpeechAudioStart EventType = "speech.audio.start"
+	// EventSpeechAudioChunk 表示后端推送一段 base64 PCM 语音数据。
+	EventSpeechAudioChunk EventType = "speech.audio.chunk"
+	// EventSpeechAudioDone 表示后端已经完成一条回复的语音推送。
+	EventSpeechAudioDone EventType = "speech.audio.done"
+	// EventSpeechAudioError 表示后端语音推送失败。
+	EventSpeechAudioError EventType = "speech.audio.error"
 	// EventSelfReviewStarted 表示会话自审开始。
 	EventSelfReviewStarted EventType = "self_review.started"
 	// EventSelfReviewDelta 表示会话自审文本增量。

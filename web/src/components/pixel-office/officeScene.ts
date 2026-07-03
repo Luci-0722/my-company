@@ -146,6 +146,7 @@ export type Props = {
   decorationTheme: string;
   chairmanOfficeStyle: OfficeBackgroundStyle;
   projectOfficeStyle: OfficeBackgroundStyle;
+  officeSpeechState?: 'idle' | 'loading' | 'playing';
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;

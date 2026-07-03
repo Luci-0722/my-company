@@ -62,12 +62,6 @@ type compatSaveTextToSpeechSettingsRequest struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-type audioSpeechRequest struct {
-	Text         string `json:"text"`
-	AgentID      string `json:"agent_id"`
-	Instructions string `json:"instructions"`
-}
-
 type compatFetchModelsRequest struct {
 	ProviderName string `json:"provider_name"`
 	BaseURL      string `json:"base_url"`

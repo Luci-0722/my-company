@@ -46,6 +46,7 @@ import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
+import { base64PcmToArrayBuffer, createStreamingPcmPlayer, type StreamingPcmPlayer } from './utils/voicePlayback';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -60,6 +61,25 @@ type OfficeChatTarget = {
   conversationId: string;
   agentId: string;
 };
+
+type OfficeSpeechState = 'idle' | 'loading' | 'playing';
+
+type PushedSpeechBuffer = {
+  messageId: string;
+  sampleRate: number;
+  chunks: ArrayBuffer[];
+  done: boolean;
+  waiters: Array<() => void>;
+};
+
+type SpeechAudioEvent = Extract<AgentEvent, { type: 'speech.audio.start' | 'speech.audio.chunk' | 'speech.audio.done' | 'speech.audio.error' }>;
+
+function isSpeechAudioEvent(event: AgentEvent): event is SpeechAudioEvent {
+  return event.type === 'speech.audio.start'
+    || event.type === 'speech.audio.chunk'
+    || event.type === 'speech.audio.done'
+    || event.type === 'speech.audio.error';
+}
 
 function readInitialChatFontSize() {
   const stored = Number(localStorage.getItem('nocode-chat-font-size'));
@@ -663,6 +683,10 @@ const RUN_EVENT_NAMES = [
   'runtime.auto_compact_failed',
   'runtime.token_usage',
   'run.retrying',
+  'speech.audio.start',
+  'speech.audio.chunk',
+  'speech.audio.done',
+  'speech.audio.error',
   'self_review.started',
   'self_review.delta',
   'self_review.completed',
@@ -1026,6 +1050,7 @@ function App() {
   const [officeAssistantItems, setOfficeAssistantItems] = useState<TimelineItem[]>([]);
   const [officeAssistantRunningRunByAgent, setOfficeAssistantRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeAssistantReloadTick, setOfficeAssistantReloadTick] = useState(0);
+  const [officeSpeechState, setOfficeSpeechState] = useState<OfficeSpeechState>('idle');
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1043,8 +1068,15 @@ function App() {
   const eventSourceConversationId = useRef<string | null>(null);
   const officeChatEventSource = useRef<EventSource | null>(null);
   const officeChatEventSourceConversationId = useRef<string | null>(null);
+  const sessionViewRef = useRef<'office' | 'workspace'>(sessionView);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
+  const officeSpeechBuffersRef = useRef(new Map<string, PushedSpeechBuffer>());
+  const officeSpeechQueueRef = useRef<string[]>([]);
+  const officeSpeechActiveRef = useRef('');
+  const officeSpeechPlayedRef = useRef(new Set<string>());
+  const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
+  const officeSpeechStopVersionRef = useRef(0);
   const composerQueueRef = useRef<ComposerQueueState>({});
   const sendingComposerQueueIds = useRef<Set<string>>(new Set());
   const pendingAgentSelection = useRef<string | null>(null);
@@ -1389,6 +1421,13 @@ function App() {
       localStorage.removeItem('activeConversationId');
     }
   }, [activeId]);
+
+  useEffect(() => {
+    sessionViewRef.current = sessionView;
+    if (sessionView !== 'office') {
+      stopPushedOfficeSpeech();
+    }
+  }, [sessionView]);
 
   useEffect(() => {
     activeAgentIdRef.current = activeAgentId;
@@ -1754,6 +1793,138 @@ function App() {
     });
   };
 
+  function wakePushedSpeech(buffer: PushedSpeechBuffer) {
+    const waiters = buffer.waiters.splice(0);
+    waiters.forEach((wake) => wake());
+  }
+
+  function waitForPushedSpeech(buffer: PushedSpeechBuffer) {
+    return new Promise<void>((resolve) => buffer.waiters.push(resolve));
+  }
+
+  function stopPushedOfficeSpeech() {
+    officeSpeechStopVersionRef.current += 1;
+    officeSpeechBuffersRef.current.forEach((buffer) => {
+      buffer.done = true;
+      wakePushedSpeech(buffer);
+    });
+    officeSpeechBuffersRef.current.clear();
+    officeSpeechQueueRef.current = [];
+    officeSpeechActiveRef.current = '';
+    if (officeSpeechPlayerRef.current) {
+      void officeSpeechPlayerRef.current.stop();
+      officeSpeechPlayerRef.current = null;
+    }
+    setOfficeSpeechState('idle');
+  }
+
+  async function drainPushedOfficeSpeechQueue() {
+    if (officeSpeechActiveRef.current) {
+      return;
+    }
+    const messageId = officeSpeechQueueRef.current.shift();
+    if (!messageId) {
+      setOfficeSpeechState('idle');
+      return;
+    }
+    const buffer = officeSpeechBuffersRef.current.get(messageId);
+    if (!buffer || officeSpeechPlayedRef.current.has(messageId)) {
+      void drainPushedOfficeSpeechQueue();
+      return;
+    }
+    officeSpeechActiveRef.current = messageId;
+    const stopVersion = officeSpeechStopVersionRef.current;
+    try {
+      setOfficeSpeechState('loading');
+      const player = await createStreamingPcmPlayer(buffer.sampleRate);
+      if (officeSpeechStopVersionRef.current !== stopVersion || sessionViewRef.current !== 'office') {
+        await player.stop();
+        return;
+      }
+      officeSpeechPlayerRef.current = player;
+      setOfficeSpeechState('playing');
+      for (;;) {
+        if (officeSpeechStopVersionRef.current !== stopVersion) {
+          break;
+        }
+        while (buffer.chunks.length > 0) {
+          const chunk = buffer.chunks.shift();
+          if (chunk) {
+            await player.push(chunk);
+          }
+        }
+        if (buffer.done) {
+          break;
+        }
+        await waitForPushedSpeech(buffer);
+      }
+      if (officeSpeechStopVersionRef.current === stopVersion) {
+        await player.waitUntilIdle();
+      }
+      await player.stop();
+      if (officeSpeechPlayerRef.current === player) {
+        officeSpeechPlayerRef.current = null;
+      }
+      officeSpeechPlayedRef.current.add(messageId);
+    } catch (caught) {
+      setError(errorMessage(caught) || '秘书语音播放失败，请稍后再试。');
+    } finally {
+      officeSpeechBuffersRef.current.delete(messageId);
+      officeSpeechActiveRef.current = '';
+      if (officeSpeechQueueRef.current.length > 0) {
+        void drainPushedOfficeSpeechQueue();
+      } else {
+        setOfficeSpeechState('idle');
+      }
+    }
+  }
+
+  function handlePushedSpeechEvent(event: AgentEvent) {
+    if (!isSpeechAudioEvent(event) || sessionViewRef.current !== 'office') {
+      return false;
+    }
+    if (event.type === 'speech.audio.start') {
+      if (officeSpeechPlayedRef.current.has(event.messageId) || officeSpeechBuffersRef.current.has(event.messageId)) {
+        return true;
+      }
+      officeSpeechBuffersRef.current.set(event.messageId, {
+        messageId: event.messageId,
+        sampleRate: Number(event.sampleRate || 24000) || 24000,
+        chunks: [],
+        done: false,
+        waiters: [],
+      });
+      officeSpeechQueueRef.current.push(event.messageId);
+      setOfficeSpeechState((current) => (current === 'idle' ? 'loading' : current));
+      void drainPushedOfficeSpeechQueue();
+      return true;
+    }
+    if (event.type === 'speech.audio.error') {
+      const buffer = officeSpeechBuffersRef.current.get(event.messageId);
+      if (buffer) {
+        buffer.done = true;
+        wakePushedSpeech(buffer);
+      }
+      setError(event.error || '秘书语音生成失败，请稍后再试。');
+      return true;
+    }
+    const buffer = officeSpeechBuffersRef.current.get(event.messageId);
+    if (!buffer) {
+      return true;
+    }
+    if (event.type === 'speech.audio.chunk') {
+      buffer.chunks.push(base64PcmToArrayBuffer(event.audio));
+      wakePushedSpeech(buffer);
+      return true;
+    }
+    if (event.type === 'speech.audio.done') {
+      buffer.done = true;
+      wakePushedSpeech(buffer);
+      return true;
+    }
+    return true;
+  }
+
   function applyConversationEventToTimeline(
     event: AgentEvent,
     conversationId: string | null,
@@ -2023,6 +2194,9 @@ function App() {
   }
 
   function applyEvent(event: AgentEvent, conversationId: string | null = eventSourceConversationId.current) {
+    if (handlePushedSpeechEvent(event)) {
+      return;
+    }
     if (conversationId !== activeIdRef.current) {
       return;
     }
@@ -2039,6 +2213,9 @@ function App() {
   }
 
   function applyOfficeChatEvent(event: AgentEvent, conversationId: string | null = officeChatEventSourceConversationId.current) {
+    if (handlePushedSpeechEvent(event)) {
+      return;
+    }
     if (conversationId !== officeChatEventSourceConversationId.current) {
       return;
     }
@@ -3062,6 +3239,7 @@ function App() {
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
+          officeSpeechState={officeSpeechState}
           chatPanel={companyMemberChatPanel}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}

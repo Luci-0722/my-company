@@ -76,6 +76,15 @@ export function pcm16ChunkToFloat32(chunk: ArrayBuffer): Float32Array {
   return samples;
 }
 
+export function base64PcmToArrayBuffer(audio: string): ArrayBuffer {
+  const binary = atob(audio);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+}
+
 export async function createStreamingPcmPlayer(sampleRate = 24000): Promise<StreamingPcmPlayer> {
   const AudioContextClass = window.AudioContext || (window as WebkitAudioWindow).webkitAudioContext;
   if (!AudioContextClass) {

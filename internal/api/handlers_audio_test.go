@@ -3,12 +3,15 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/speech"
 )
 
@@ -19,12 +22,10 @@ type fakeSpeechTranscriber struct {
 }
 
 type fakeSpeechSynthesizer struct {
-	request     speech.SynthesisRequest
-	audio       speech.SynthesisResponse
-	chunks      [][]byte
-	err         error
-	synthesizeN int
-	streamN     int
+	request speech.SynthesisRequest
+	chunks  [][]byte
+	err     error
+	streamN int
 }
 
 func (f *fakeSpeechTranscriber) Transcribe(ctx context.Context, request speech.TranscriptionRequest) (string, error) {
@@ -33,15 +34,6 @@ func (f *fakeSpeechTranscriber) Transcribe(ctx context.Context, request speech.T
 		return "", f.err
 	}
 	return f.text, nil
-}
-
-func (f *fakeSpeechSynthesizer) Synthesize(ctx context.Context, request speech.SynthesisRequest) (speech.SynthesisResponse, error) {
-	f.request = request
-	f.synthesizeN++
-	if f.err != nil {
-		return speech.SynthesisResponse{}, f.err
-	}
-	return f.audio, nil
 }
 
 func (f *fakeSpeechSynthesizer) Stream(ctx context.Context, request speech.SynthesisRequest, handle speech.AudioChunkHandler) error {
@@ -109,76 +101,81 @@ func TestAudioTranscriptionEndpointRequiresConfiguration(t *testing.T) {
 	}
 }
 
-func TestAudioSpeechEndpointReturnsAudio(t *testing.T) {
+func TestPushRunSpeechAudioPublishesLiveOnlyAudioEvents(t *testing.T) {
 	server := newTestServer()
-	fake := &fakeSpeechSynthesizer{
-		audio: speech.SynthesisResponse{Audio: []byte("fake-audio"), ContentType: "audio/mpeg"},
+	server.speechSynthesizer = &fakeSpeechSynthesizer{
+		chunks: [][]byte{{1, 2, 3}, {4, 5}},
 	}
-	server.speechSynthesizer = fake
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "conv-speech-push",
+		Title:     "语音推送测试",
+		ThreadID:  "thread-speech-push",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{
+		ID:             "run-speech-push",
+		ConversationID: conversation.ID,
+		AgentID:        "assistant-1",
+		Status:         domain.RunCompleted,
+		CreatedAt:      now,
+		StartedAt:      now,
+		FinishedAt:     now,
+	}
+	if err := server.store.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	message := domain.Message{
+		ID:             "msg-speech-push",
+		ConversationID: conversation.ID,
+		AgentID:        "assistant-1",
+		Role:           domain.RoleAssistant,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "路总，最新安排已经完成。"}},
+		RunID:          run.ID,
+		CreatedAt:      now,
+	}
+	if err := server.store.AddMessage(ctx, message); err != nil {
+		t.Fatal(err)
+	}
+	ch, cancel := server.events.SubscribeConversation(conversation.ID)
+	defer cancel()
 
-	response := performJSON(t, server.Routes(), http.MethodPost, "/api/audio/speech", map[string]any{
-		"text":         "路总，会议已经安排好了。",
-		"agent_id":     "assistant-1",
-		"instructions": "冷静、干练地朗读。",
-	})
+	if err := server.pushRunSpeechAudio(ctx, run.ID); err != nil {
+		t.Fatalf("pushRunSpeechAudio() error = %v", err)
+	}
 
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	events := make([]domain.Event, 0, 4)
+	for len(events) < 4 {
+		select {
+		case event := <-ch:
+			events = append(events, event)
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for speech events, got %#v", events)
+		}
 	}
-	if got := response.Header().Get("Content-Type"); got != "audio/mpeg" {
-		t.Fatalf("content type = %q", got)
+	if events[0].Type != domain.EventSpeechAudioStart || events[1].Type != domain.EventSpeechAudioChunk || events[2].Type != domain.EventSpeechAudioChunk || events[3].Type != domain.EventSpeechAudioDone {
+		t.Fatalf("speech event sequence = %#v", events)
 	}
-	if response.Body.String() != "fake-audio" {
-		t.Fatalf("body = %q", response.Body.String())
+	chunkPayload, ok := events[1].Payload.(map[string]any)
+	if !ok || chunkPayload["audio"] != base64.StdEncoding.EncodeToString([]byte{1, 2, 3}) {
+		t.Fatalf("chunk payload = %#v", events[1].Payload)
 	}
-	if fake.synthesizeN != 1 {
-		t.Fatalf("synthesizeN = %d", fake.synthesizeN)
+	if storedLiveEvents := server.events.Events(); len(storedLiveEvents) != 0 {
+		t.Fatalf("speech audio events must not be retained in memory bus: %#v", storedLiveEvents)
 	}
-	if fake.request.Text != "路总，会议已经安排好了。" || fake.request.AgentID != "assistant-1" || fake.request.Instructions != "冷静、干练地朗读。" {
-		t.Fatalf("request = %#v", fake.request)
+	persisted, err := server.store.ListRunEvents(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestAudioSpeechEndpointRequiresConfiguration(t *testing.T) {
-	server := newTestServer()
-	response := performJSON(t, server.Routes(), http.MethodPost, "/api/audio/speech", map[string]any{
-		"text": "请朗读这句话",
-	})
-
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
-	}
-	if !bytes.Contains(response.Body.Bytes(), []byte("请先配置阿里语音合成")) {
-		t.Fatalf("body = %s", response.Body.String())
-	}
-}
-
-func TestAudioSpeechStreamEndpointStreamsPCMChunks(t *testing.T) {
-	server := newTestServer()
-	fake := &fakeSpeechSynthesizer{
-		chunks: [][]byte{{1, 2, 3, 4}, {5, 6}},
-	}
-	server.speechSynthesizer = fake
-
-	response := performJSON(t, server.Routes(), http.MethodPost, "/api/audio/speech/stream", map[string]any{
-		"text":     "路总，会议已经安排好了。",
-		"agent_id": "assistant-1",
-	})
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
-	}
-	if got := response.Header().Get("Content-Type"); got != "audio/pcm" {
-		t.Fatalf("content type = %q", got)
-	}
-	if got := response.Header().Get("X-Audio-Sample-Rate"); got != "24000" {
-		t.Fatalf("sample rate = %q", got)
-	}
-	if string(response.Body.Bytes()) != string([]byte{1, 2, 3, 4, 5, 6}) {
-		t.Fatalf("body = %v", response.Body.Bytes())
-	}
-	if fake.streamN != 1 || fake.request.AgentID != "assistant-1" {
-		t.Fatalf("stream request = %#v streamN=%d", fake.request, fake.streamN)
+	for _, event := range persisted {
+		if event.Type == domain.EventSpeechAudioStart || event.Type == domain.EventSpeechAudioChunk || event.Type == domain.EventSpeechAudioDone {
+			t.Fatalf("speech audio event must not be persisted: %#v", persisted)
+		}
 	}
 }
 

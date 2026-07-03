@@ -29,6 +29,18 @@ func (b *MemoryBus) Publish(ctx context.Context, event domain.Event) error {
 	return b.AppendEvent(ctx, event)
 }
 
+// PublishLive 只向当前订阅者发布事件，不写入内存事件列表。
+func (b *MemoryBus) PublishLive(ctx context.Context, event domain.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.mu.RLock()
+	subscribers := b.subscribersForEventLocked(event)
+	b.mu.RUnlock()
+	publishToSubscribers(event, subscribers)
+	return nil
+}
+
 // AppendEvent 向事件日志追加一个事件。
 func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 	if err := ctx.Err(); err != nil {
@@ -36,6 +48,14 @@ func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 	}
 	b.mu.Lock()
 	b.events = append(b.events, event)
+	subscribers := b.subscribersForEventLocked(event)
+	b.mu.Unlock()
+
+	publishToSubscribers(event, subscribers)
+	return nil
+}
+
+func (b *MemoryBus) subscribersForEventLocked(event domain.Event) []chan domain.Event {
 	subscribers := make([]chan domain.Event, 0, len(b.runSubscribers[event.RunID])+len(b.conversationSubscribers[event.ConversationID]))
 	for subscriber := range b.runSubscribers[event.RunID] {
 		subscribers = append(subscribers, subscriber)
@@ -45,8 +65,10 @@ func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 			subscribers = append(subscribers, subscriber)
 		}
 	}
-	b.mu.Unlock()
+	return subscribers
+}
 
+func publishToSubscribers(event domain.Event, subscribers []chan domain.Event) {
 	for _, subscriber := range subscribers {
 		select {
 		case subscriber <- event:
@@ -58,7 +80,6 @@ func (b *MemoryBus) AppendEvent(ctx context.Context, event domain.Event) error {
 			)
 		}
 	}
-	return nil
 }
 
 // ListRunEvents 按追加顺序返回某个 run 的事件。

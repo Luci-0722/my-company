@@ -77,8 +77,6 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/desktop-pet/reply", s.handleDesktopPetReply)
 	mux.HandleFunc("GET /api/desktop-pet/events", s.handleDesktopPetEvents)
 	mux.HandleFunc("POST /api/audio/transcriptions", s.handleAudioTranscription)
-	mux.HandleFunc("POST /api/audio/speech", s.handleAudioSpeech)
-	mux.HandleFunc("POST /api/audio/speech/stream", s.handleAudioSpeechStream)
 	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
 	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
 	mux.HandleFunc("GET /api/skills", s.handleCompatSkills)

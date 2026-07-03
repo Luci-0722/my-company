@@ -98,7 +98,12 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 	s.setRunCancel(input.RunID, cancel)
 	go func() {
 		defer s.clearRunCancel(input.RunID)
-		_, _ = s.runtime.Run(runCtx, input)
+		run, err := s.runtime.Run(runCtx, input)
+		if err == nil && run.Status == domain.RunCompleted {
+			go func(runID domain.ID) {
+				_ = s.pushRunSpeechAudio(context.Background(), runID)
+			}(run.ID)
+		}
 	}()
 }
 

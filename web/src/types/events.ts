@@ -487,6 +487,10 @@ export type AgentEvent = AgentEventBase & (
   | { type: 'runtime.auto_compact_failed'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.token_usage'; runId: string; conversationId?: string; payload: TokenUsagePayload }
   | { type: 'run.retrying'; runId: string; conversationId?: string; message: string; attempt: number; maxRetries: number; delay: number }
+  | { type: 'speech.audio.start'; runId: string; conversationId?: string; messageId: string; agentId?: string; sampleRate: number; channels: number }
+  | { type: 'speech.audio.chunk'; runId: string; conversationId?: string; messageId: string; agentId?: string; audio: string; index: number }
+  | { type: 'speech.audio.done'; runId: string; conversationId?: string; messageId: string; agentId?: string; chunks: number }
+  | { type: 'speech.audio.error'; runId: string; conversationId?: string; messageId: string; agentId?: string; error: string }
   | { type: 'self_review.started'; runId: string; conversationId?: string; message?: string }
   | { type: 'self_review.delta'; runId: string; conversationId?: string; text: string }
   | { type: 'self_review.completed'; runId: string; conversationId?: string; text: string; path?: string }

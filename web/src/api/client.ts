@@ -546,58 +546,6 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
-export async function synthesizeSpeech(text: string, agentId = '', instructions = ''): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/api/audio/speech`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      agent_id: agentId,
-      instructions,
-    }),
-  });
-  if (!response.ok) {
-    const raw = await response.text();
-    let message = raw || `Request failed: ${response.status}`;
-    try {
-      const payload = JSON.parse(raw) as { error?: string };
-      message = payload.error || message;
-    } catch {
-      // 音频接口失败时优先使用后端中文文案。
-    }
-    throw new Error(message);
-  }
-  return response.blob();
-}
-
-export async function streamSpeech(text: string, agentId = '', instructions = ''): Promise<{ stream: ReadableStream<Uint8Array>; sampleRate: number }> {
-  const response = await fetch(`${API_BASE}/api/audio/speech/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      agent_id: agentId,
-      instructions,
-    }),
-  });
-  if (!response.ok) {
-    const raw = await response.text();
-    let message = raw || `Request failed: ${response.status}`;
-    try {
-      const payload = JSON.parse(raw) as { error?: string };
-      message = payload.error || message;
-    } catch {
-      // 流式接口失败时使用后端中文文案。
-    }
-    throw new Error(message);
-  }
-  if (!response.body) {
-    throw new Error('当前浏览器不支持实时语音播放');
-  }
-  const sampleRate = Number(response.headers.get('X-Audio-Sample-Rate') || '24000') || 24000;
-  return { stream: response.body, sampleRate };
-}
-
 export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',

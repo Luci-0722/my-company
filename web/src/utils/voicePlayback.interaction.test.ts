@@ -1,4 +1,4 @@
-import { createStreamingPcmPlayer, pcm16ChunkToFloat32, readPcmStream, splitSpeechTextForRealtime } from './voicePlayback';
+import { base64PcmToArrayBuffer, createStreamingPcmPlayer, pcm16ChunkToFloat32, readPcmStream, splitSpeechTextForRealtime } from './voicePlayback';
 
 const pcm = new ArrayBuffer(8);
 const view = new DataView(pcm);
@@ -22,6 +22,11 @@ if (samples[2] !== -1) {
 }
 if (Math.abs(samples[3] - 0.5) > 0.0001) {
   throw new Error(`半幅 PCM 应接近 0.5，实际 ${samples[3]}`);
+}
+
+const decodedPcm = new Uint8Array(base64PcmToArrayBuffer('AQIDBA=='));
+if (JSON.stringify(Array.from(decodedPcm)) !== JSON.stringify([1, 2, 3, 4])) {
+  throw new Error(`后端推送的 base64 PCM 应解码为原始字节，实际 ${JSON.stringify(Array.from(decodedPcm))}`);
 }
 
 const stream = new ReadableStream<Uint8Array>({
