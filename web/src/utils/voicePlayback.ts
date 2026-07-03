@@ -10,6 +10,12 @@ export type StreamingPcmPlayer = {
   stop: () => Promise<void>;
 };
 
+export type OfficeSpeechPlaybackMode = 'queue' | 'interrupt';
+
+export function normalizeOfficeSpeechPlaybackMode(value: unknown): OfficeSpeechPlaybackMode {
+  return value === 'interrupt' ? 'interrupt' : 'queue';
+}
+
 export function splitSpeechTextForRealtime(text: string, maxChars = 54): string[] {
   const normalized = text
     .replace(/```[\s\S]*?```/g, ' ')

@@ -1,7 +1,7 @@
 import { SETTINGS_NAV_ITEMS } from './SettingsNav';
 
-if (SETTINGS_NAV_ITEMS.length !== 9) {
-  throw new Error('设置侧栏必须包含 9 个导航选项');
+if (SETTINGS_NAV_ITEMS.length !== 10) {
+  throw new Error('设置侧栏必须包含 10 个导航选项');
 }
 
 if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label !== '公司信息') {
@@ -10,6 +10,10 @@ if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label
 
 if (SETTINGS_NAV_ITEMS[1]?.tab !== 'appearance' || SETTINGS_NAV_ITEMS[1]?.label !== '公司形象') {
   throw new Error('公司形象栏目只应保留装修、字体和桌宠设置');
+}
+
+if (SETTINGS_NAV_ITEMS[3]?.tab !== 'speech' || SETTINGS_NAV_ITEMS[3]?.label !== '语音设置') {
+  throw new Error('语音设置必须作为独立栏目放在模型配置之后');
 }
 
 for (const item of SETTINGS_NAV_ITEMS) {

@@ -46,7 +46,7 @@ import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
-import { base64PcmToArrayBuffer, createStreamingPcmPlayer, type StreamingPcmPlayer } from './utils/voicePlayback';
+import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, type StreamingPcmPlayer } from './utils/voicePlayback';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -1884,6 +1884,10 @@ function App() {
       return false;
     }
     if (event.type === 'speech.audio.start') {
+      const playbackMode = normalizeOfficeSpeechPlaybackMode(event.playbackMode);
+      if (playbackMode === 'interrupt') {
+        stopPushedOfficeSpeech();
+      }
       if (officeSpeechPlayedRef.current.has(event.messageId) || officeSpeechBuffersRef.current.has(event.messageId)) {
         return true;
       }

@@ -107,6 +107,12 @@ func TestPushRunSpeechAudioPublishesLiveOnlyAudioEvents(t *testing.T) {
 		chunks: [][]byte{{1, 2, 3}, {4, 5}},
 	}
 	ctx := context.Background()
+	if _, err := server.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		settings.TextToSpeech.PlaybackMode = domain.TextToSpeechPlaybackInterrupt
+		return settings, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID:        "conv-speech-push",
@@ -160,6 +166,10 @@ func TestPushRunSpeechAudioPublishesLiveOnlyAudioEvents(t *testing.T) {
 	}
 	if events[0].Type != domain.EventSpeechAudioStart || events[1].Type != domain.EventSpeechAudioChunk || events[2].Type != domain.EventSpeechAudioChunk || events[3].Type != domain.EventSpeechAudioDone {
 		t.Fatalf("speech event sequence = %#v", events)
+	}
+	startPayload, ok := events[0].Payload.(map[string]any)
+	if !ok || startPayload["playbackMode"] != string(domain.TextToSpeechPlaybackInterrupt) {
+		t.Fatalf("start payload = %#v", events[0].Payload)
 	}
 	chunkPayload, ok := events[1].Payload.(map[string]any)
 	if !ok || chunkPayload["audio"] != base64.StdEncoding.EncodeToString([]byte{1, 2, 3}) {

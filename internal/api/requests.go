@@ -60,6 +60,7 @@ type compatSaveTextToSpeechSettingsRequest struct {
 	Instructions string `json:"instructions"`
 	Endpoint     string `json:"endpoint"`
 	Enabled      bool   `json:"enabled"`
+	PlaybackMode string `json:"playback_mode"`
 }
 
 type compatFetchModelsRequest struct {

@@ -1,4 +1,4 @@
-import { base64PcmToArrayBuffer, createStreamingPcmPlayer, pcm16ChunkToFloat32, readPcmStream, splitSpeechTextForRealtime } from './voicePlayback';
+import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, pcm16ChunkToFloat32, readPcmStream, splitSpeechTextForRealtime } from './voicePlayback';
 
 const pcm = new ArrayBuffer(8);
 const view = new DataView(pcm);
@@ -27,6 +27,13 @@ if (Math.abs(samples[3] - 0.5) > 0.0001) {
 const decodedPcm = new Uint8Array(base64PcmToArrayBuffer('AQIDBA=='));
 if (JSON.stringify(Array.from(decodedPcm)) !== JSON.stringify([1, 2, 3, 4])) {
   throw new Error(`后端推送的 base64 PCM 应解码为原始字节，实际 ${JSON.stringify(Array.from(decodedPcm))}`);
+}
+
+if (normalizeOfficeSpeechPlaybackMode('interrupt') !== 'interrupt') {
+  throw new Error('秘书语音应支持打断当前播报');
+}
+if (normalizeOfficeSpeechPlaybackMode('queue') !== 'queue' || normalizeOfficeSpeechPlaybackMode('unknown') !== 'queue') {
+  throw new Error('秘书语音默认应使用排队播报');
 }
 
 const stream = new ReadableStream<Uint8Array>({

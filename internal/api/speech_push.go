@@ -32,9 +32,11 @@ func (s *Server) pushRunSpeechAudio(ctx context.Context, runID domain.ID) error 
 	if err != nil {
 		return s.publishSpeechAudioError(ctx, run, message, err)
 	}
+	playbackMode := s.textToSpeechPlaybackMode(ctx)
 	if err := s.publishSpeechAudio(ctx, domain.EventSpeechAudioStart, run, message, map[string]any{
-		"sampleRate": pushedSpeechSampleRate,
-		"channels":   1,
+		"sampleRate":   pushedSpeechSampleRate,
+		"channels":     1,
+		"playbackMode": string(playbackMode),
 	}); err != nil {
 		return err
 	}
@@ -103,4 +105,15 @@ func (s *Server) textToSpeechPushEnabled(ctx context.Context) bool {
 	workspaceID := firstNonEmpty(os.Getenv("NOCODE_TTS_WORKSPACE_ID"), config.WorkspaceID, os.Getenv("NOCODE_TRANSCRIPTION_WORKSPACE_ID"), settings.Transcription.WorkspaceID)
 	endpoint := firstNonEmpty(os.Getenv("NOCODE_TTS_ENDPOINT"), config.Endpoint)
 	return strings.TrimSpace(apiKey) != "" && (strings.TrimSpace(workspaceID) != "" || strings.TrimSpace(endpoint) != "")
+}
+
+func (s *Server) textToSpeechPlaybackMode(ctx context.Context) domain.TextToSpeechPlaybackMode {
+	if s == nil || s.store == nil {
+		return domain.TextToSpeechPlaybackQueue
+	}
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return domain.TextToSpeechPlaybackQueue
+	}
+	return domain.NormalizeTextToSpeechPlaybackMode(settings.TextToSpeech.PlaybackMode)
 }

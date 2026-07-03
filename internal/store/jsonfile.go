@@ -965,6 +965,7 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if strings.TrimSpace(settings.TextToSpeech.Instructions) == "" {
 		settings.TextToSpeech.Instructions = defaults.TextToSpeech.Instructions
 	}
+	settings.TextToSpeech.PlaybackMode = domain.NormalizeTextToSpeechPlaybackMode(settings.TextToSpeech.PlaybackMode)
 	settings.TextToSpeech.APIKeyConfigured = strings.TrimSpace(settings.TextToSpeech.APIKey) != ""
 	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
 		settings.Company.Owner.Title = defaults.Company.Owner.Title
