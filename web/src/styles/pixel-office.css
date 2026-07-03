@@ -1769,7 +1769,7 @@ to {
 }
 .pixel-office-task-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin: -14px -14px 0;
@@ -1778,13 +1778,15 @@ to {
   color: var(--office-ui-accent-text);
   padding: 10px 12px;
 }
-.pixel-office-task-header div {
+.pixel-office-task-header > div:first-child {
   display: grid;
   gap: 2px;
 }
 .pixel-office-task-header-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
   gap: 8px;
 }
 .pixel-office-task-header span {
@@ -1802,6 +1804,7 @@ to {
   background: var(--office-ui-panel);
   color: var(--office-ui-text);
   padding: 0 10px;
+  white-space: nowrap;
 }
 .pixel-office-task-header button[aria-label] {
   width: 30px;
