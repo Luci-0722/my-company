@@ -1,4 +1,4 @@
-import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
+import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
 import type { Conversation, Employee } from './types/events';
 
 const conversations: Conversation[] = [
@@ -66,4 +66,12 @@ const pendingAgentSelection = agentSelectValueForConversation('', conversations[
 
 if (pendingAgentSelection !== 'agent-b') {
   throw new Error('跨团队打开员工聊天时，应先保留待选员工，不能短暂回落到团队第一个成员造成会话闪烁');
+}
+
+if (officeSpeechFailureNotice(new Error('Error: 文字转语音失败，请稍后重试。')) !== '文字转语音失败，请稍后重试。') {
+  throw new Error('秘书语音失败提示应使用轻量中文文案，不应保留 Error 前缀');
+}
+
+if (officeSpeechFailureNotice('<!doctype html>bad gateway') !== '文字转语音失败，请稍后重试。') {
+  throw new Error('秘书语音失败提示不应暴露后端 HTML 响应');
 }

@@ -49,7 +49,7 @@ import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
-import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
+import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -1061,6 +1061,7 @@ function App() {
   const [officeAssistantRunningRunByAgent, setOfficeAssistantRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeAssistantReloadTick, setOfficeAssistantReloadTick] = useState(0);
   const [officeSpeechState, setOfficeSpeechState] = useState<OfficeSpeechState>('idle');
+  const [officeSpeechNotice, setOfficeSpeechNotice] = useState('');
   const [officeSpeechSettings, setOfficeSpeechSettings] = useState<TextToSpeechSettings | null>(null);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
@@ -1112,6 +1113,12 @@ function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!officeSpeechNotice) return;
+    const timeoutId = window.setTimeout(() => setOfficeSpeechNotice(''), 3600);
+    return () => window.clearTimeout(timeoutId);
+  }, [officeSpeechNotice]);
   const composerQueueRef = useRef<ComposerQueueState>({});
   const sendingComposerQueueIds = useRef<Set<string>>(new Set());
   const pendingAgentSelection = useRef<string | null>(null);
@@ -1927,7 +1934,7 @@ function App() {
       }
       officeSpeechPlayedRef.current.add(messageId);
     } catch (caught) {
-      setError(errorMessage(caught) || '秘书语音播放失败，请稍后再试。');
+      setOfficeSpeechNotice(officeSpeechFailureNotice(caught, '秘书语音播放失败，请稍后再试。'));
     } finally {
       officeSpeechBuffersRef.current.delete(messageId);
       officeSpeechActiveRef.current = '';
@@ -1944,6 +1951,7 @@ function App() {
       return false;
     }
     if (event.type === 'speech.audio.start') {
+      setOfficeSpeechNotice('');
       const playbackMode = normalizeOfficeSpeechPlaybackMode(event.playbackMode);
       if (playbackMode === 'interrupt') {
         stopPushedOfficeSpeech();
@@ -1969,7 +1977,7 @@ function App() {
         buffer.done = true;
         wakePushedSpeech(buffer);
       }
-      setError(event.error || '秘书语音生成失败，请稍后再试。');
+      setOfficeSpeechNotice(officeSpeechFailureNotice(event.error, '文字转语音失败，请稍后重试。'));
       return true;
     }
     const buffer = officeSpeechBuffersRef.current.get(event.messageId);
@@ -3314,6 +3322,7 @@ function App() {
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
           officeSpeechState={officeSpeechState}
+          officeSpeechNotice={officeSpeechNotice}
           voiceInputMode={officeSpeechSettings?.voiceInputMode || 'manual'}
           chairmanTodos={chairmanTodos}
           chairmanTodosLoading={chairmanTodosLoading}

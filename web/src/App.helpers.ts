@@ -44,3 +44,12 @@ export function conversationsWithEmployeeAppearance(conversations: Conversation[
     return changed ? { ...conversation, participants } : conversation;
   });
 }
+
+export function officeSpeechFailureNotice(caught: unknown, fallback = '文字转语音失败，请稍后重试。') {
+  const raw = caught instanceof Error ? caught.message : String(caught || '');
+  const message = raw.replace(/^Error:\s*/i, '').trim();
+  if (!message || message.includes('<!doctype') || message.includes('<html') || message === 'Failed to fetch') {
+    return fallback;
+  }
+  return message;
+}

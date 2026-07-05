@@ -100,6 +100,7 @@ export function PixelOfficeScene({
   chairmanOfficeStyle,
   projectOfficeStyle,
   officeSpeechState = 'idle',
+  officeSpeechNotice = '',
   voiceInputMode = 'manual',
   chairmanTodos,
   chairmanTodosLoading,
@@ -1071,7 +1072,14 @@ export function PixelOfficeScene({
           <em>{officeVoiceNotice}</em>
         </aside>
       )}
-      {officeVoiceState === 'idle' && !officeVoiceNotice && officeSpeechState !== 'idle' && (
+      {officeVoiceState === 'idle' && !officeVoiceNotice && officeSpeechNotice && (
+        <aside className="pixel-office-voice-status notice" aria-live="polite">
+          <span aria-hidden="true" />
+          <strong>语音播报失败</strong>
+          <em>{officeSpeechNotice}</em>
+        </aside>
+      )}
+      {officeVoiceState === 'idle' && !officeVoiceNotice && !officeSpeechNotice && officeSpeechState !== 'idle' && (
         <aside className={`pixel-office-voice-status ${officeSpeechState}`} aria-live="polite">
           <span aria-hidden="true" />
           <strong>{officeSpeechState === 'loading' ? '正在生成秘书语音' : '秘书正在播报'}</strong>
