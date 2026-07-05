@@ -2889,9 +2889,11 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 
 	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
 		"toolbox_override": map[string]any{
-			"tools":      []string{"read", "send_message", "read"},
-			"skills":     []string{"find-skills", ""},
-			"mcpServers": []string{"github", "gmail"},
+			"toolGroups":    []string{"local_perception", "workspace_read", "local_perception"},
+			"tools":         []string{"read", "send_message", "read"},
+			"disabledTools": []string{"write", ""},
+			"skills":        []string{"find-skills", ""},
+			"mcpServers":    []string{"github", "gmail"},
 		},
 	})
 	if response.Code != http.StatusOK {
@@ -2905,8 +2907,14 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if reloaded.ToolboxOverride == nil {
 		t.Fatalf("toolbox override should be saved")
 	}
+	if got := strings.Join(reloaded.ToolboxOverride.ToolGroups, ","); got != "local_perception,workspace_read" {
+		t.Fatalf("tool groups = %q", got)
+	}
 	if got := strings.Join(reloaded.ToolboxOverride.Tools, ","); got != "read,send_message" {
 		t.Fatalf("tools = %q", got)
+	}
+	if got := strings.Join(reloaded.ToolboxOverride.DisabledTools, ","); got != "write" {
+		t.Fatalf("disabled tools = %q", got)
 	}
 	if got := strings.Join(reloaded.ToolboxOverride.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q", got)

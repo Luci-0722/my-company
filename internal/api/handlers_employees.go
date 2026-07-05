@@ -543,9 +543,11 @@ func (s *Server) enqueueEmployeeGenderChangeMemory(ctx context.Context, employee
 
 func normalizeEmployeeToolboxOverride(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {
 	return domain.AgentToolboxConfig{
-		Tools:      uniqueTrimmedStrings(toolbox.Tools),
-		Skills:     uniqueTrimmedStrings(toolbox.Skills),
-		MCPServers: uniqueTrimmedStrings(toolbox.MCPServers),
+		ToolGroups:    uniqueTrimmedStrings(toolbox.ToolGroups),
+		Tools:         uniqueTrimmedStrings(toolbox.Tools),
+		DisabledTools: uniqueTrimmedStrings(toolbox.DisabledTools),
+		Skills:        uniqueTrimmedStrings(toolbox.Skills),
+		MCPServers:    uniqueTrimmedStrings(toolbox.MCPServers),
 	}
 }
 
