@@ -161,7 +161,8 @@ export class PauseVoiceSegmenter {
 
     this.recordingChunks.push(chunk);
     this.recordingMs += durationMs;
-    if (level <= this.options.silenceThreshold) {
+    const pauseThreshold = Math.max(this.options.silenceThreshold, this.options.speechThreshold);
+    if (level < pauseThreshold) {
       this.silenceMs += durationMs;
     } else {
       this.silenceMs = 0;

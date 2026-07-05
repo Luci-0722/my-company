@@ -554,6 +554,11 @@ export function PixelOfficeScene({
     if (voiceInputMode !== 'always_on' || !officeVoiceAssistant) {
       officeAutoVoiceSessionRef.current?.cancel();
       officeAutoVoiceSessionRef.current = null;
+      if (officeAutoVoiceRecordingRef.current) {
+        officeVoiceStateRef.current = 'idle';
+        setOfficeVoiceState('idle');
+        setOfficeVoiceSource('manual');
+      }
       officeAutoVoiceRecordingRef.current = false;
       return;
     }
@@ -607,6 +612,11 @@ export function PixelOfficeScene({
       active = false;
       officeAutoVoiceSessionRef.current?.cancel();
       officeAutoVoiceSessionRef.current = null;
+      if (officeAutoVoiceRecordingRef.current) {
+        officeVoiceStateRef.current = 'idle';
+        setOfficeVoiceState('idle');
+        setOfficeVoiceSource('manual');
+      }
       officeAutoVoiceRecordingRef.current = false;
     };
   }, [officeVoiceAssistant, officeVoiceBlockedByOverlay, submitOfficeVoiceAudio, voiceInputMode]);

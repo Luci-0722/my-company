@@ -70,3 +70,22 @@ const segment = events.find((event) => event.type === 'speechEnd');
 if (!segment || segment.chunks.length < 4) {
   throw new Error(`停顿检测应在说话后静音自动输出包含预录音的片段，实际事件 ${JSON.stringify(events)}`);
 }
+
+const noisyPauseSegmenter = new PauseVoiceSegmenter({
+  speechStartMs: 80,
+  silenceEndMs: 120,
+  speechThreshold: 0.03,
+  silenceThreshold: 0.015,
+  preRollMs: 40,
+  maxDurationMs: 2000,
+});
+const noisyPauseEvents = [
+  ...noisyPauseSegmenter.push(new Float32Array(40).fill(0.08), sampleRate),
+  ...noisyPauseSegmenter.push(new Float32Array(40).fill(0.08), sampleRate),
+  ...noisyPauseSegmenter.push(new Float32Array(40).fill(0.02), sampleRate),
+  ...noisyPauseSegmenter.push(new Float32Array(40).fill(0.02), sampleRate),
+  ...noisyPauseSegmenter.push(new Float32Array(40).fill(0.02), sampleRate),
+];
+if (!noisyPauseEvents.some((event) => event.type === 'speechEnd')) {
+  throw new Error(`常开收音不能要求绝对静音，低于说话阈值的停顿也应自动结束，实际事件 ${JSON.stringify(noisyPauseEvents)}`);
+}
