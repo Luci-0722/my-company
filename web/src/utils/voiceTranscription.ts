@@ -9,6 +9,10 @@ export type VoiceRecordingSession = {
   cancel: () => void;
 };
 
+export type VoiceRecordingOptions = {
+  onLevel?: (level: number) => void;
+};
+
 export type PauseVoiceSegmentEvent =
   | { type: 'speechStart' }
   | { type: 'speechEnd'; chunks: Float32Array[] };
@@ -53,7 +57,7 @@ export async function submitTranscribedVoice(
   return text;
 }
 
-export async function startWavVoiceRecording(): Promise<VoiceRecordingSession> {
+export async function startWavVoiceRecording(options: VoiceRecordingOptions = {}): Promise<VoiceRecordingSession> {
   const mediaDevices = navigator.mediaDevices;
   if (!mediaDevices?.getUserMedia) {
     throw new Error('当前浏览器不支持麦克风录音');
@@ -82,7 +86,9 @@ export async function startWavVoiceRecording(): Promise<VoiceRecordingSession> {
     if (stopped) {
       return;
     }
-    chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    const input = event.inputBuffer.getChannelData(0);
+    options.onLevel?.(voiceInputMeterLevel(input));
+    chunks.push(new Float32Array(input));
   };
   source.connect(processor);
   processor.connect(mute);
@@ -208,6 +214,7 @@ export async function startAlwaysOnVoiceDetection(options: {
   onSegment: (audio: Blob) => Promise<void> | void;
   shouldSuspend?: () => boolean;
   onError?: (error: unknown) => void;
+  onLevel?: (level: number) => void;
 }): Promise<AlwaysOnVoiceSession> {
   const mediaDevices = navigator.mediaDevices;
   if (!mediaDevices?.getUserMedia) {
@@ -246,9 +253,11 @@ export async function startAlwaysOnVoiceDetection(options: {
     }
     if (submitting || options.shouldSuspend?.()) {
       segmenter.reset();
+      options.onLevel?.(0);
       return;
     }
     const input = event.inputBuffer.getChannelData(0);
+    options.onLevel?.(voiceInputMeterLevel(input));
     const events = segmenter.push(input, context.sampleRate || 48000);
     for (const item of events) {
       if (item.type === 'speechStart') {
@@ -311,6 +320,13 @@ function rms(samples: Float32Array) {
     sum += sample * sample;
   }
   return Math.sqrt(sum / samples.length);
+}
+
+export function voiceInputMeterLevel(samples: Float32Array) {
+  if (samples.length === 0) {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, rms(samples) * 8));
 }
 
 function resampleFloat32(input: Float32Array, inputSampleRate: number, outputSampleRate: number) {

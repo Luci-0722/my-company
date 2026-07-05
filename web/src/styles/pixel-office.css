@@ -423,6 +423,12 @@ to {
   padding: 10px 14px;
   transform: translateX(-50%);
 }
+.pixel-office-voice-status.recording {
+  grid-template-columns: 18px 48px minmax(0, auto);
+  grid-template-areas:
+    "dot meter title"
+    "dot meter detail";
+}
 .pixel-office-voice-status span {
   grid-area: dot;
   width: 14px;
@@ -431,6 +437,25 @@ to {
   background: #d94b3d;
   box-shadow: 0 0 0 3px rgb(217 75 61 / 22%);
   animation: office-voice-pulse 900ms steps(2, end) infinite;
+}
+.pixel-office-voice-meter {
+  grid-area: meter;
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 2px;
+}
+.pixel-office-voice-meter i {
+  display: block;
+  width: 5px;
+  height: 18px;
+  border: 2px solid rgb(255 241 204 / 92%);
+  background: #f4c96a;
+  box-shadow: 0 0 0 2px rgb(244 201 106 / 14%);
+  transform-origin: center;
+  transition: transform 80ms linear, background 80ms linear;
 }
 .pixel-office-voice-status.transcribing span {
   background: var(--office-ui-hover);

@@ -71,6 +71,8 @@ function isOfficeVoiceSpaceKey(event: Pick<globalThis.KeyboardEvent, 'key'>) {
   return event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
 }
 
+const OFFICE_VOICE_METER_BARS = [0.42, 0.7, 1, 0.74, 0.48] as const;
+
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) {
     return null;
@@ -146,6 +148,7 @@ export function PixelOfficeScene({
   const [dialogueError, setDialogueError] = useState('');
   const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [officeVoiceSource, setOfficeVoiceSource] = useState<'manual' | 'always_on'>('manual');
+  const [officeVoiceLevel, setOfficeVoiceLevel] = useState(0);
   const [officeVoiceError, setOfficeVoiceError] = useState('');
   const [officeVoiceNotice, setOfficeVoiceNotice] = useState('');
   const [sceneReady, setSceneReady] = useState(false);
@@ -183,6 +186,8 @@ export function PixelOfficeScene({
   const officeAutoVoiceRecordingRef = useRef(false);
   const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
   const officeSpeechStateRef = useRef(officeSpeechState);
+  const submitOfficeVoiceAudioRef = useRef<((audio: Blob, emptyNotice: string) => Promise<void>) | null>(null);
+  const officeVoiceBlockedByOverlayRef = useRef<(() => boolean) | null>(null);
   const officeVoiceSpaceDownRef = useRef(false);
   const officeVoiceStopRequestedRef = useRef(false);
   const officeNavigatorButtonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -270,6 +275,7 @@ export function PixelOfficeScene({
     return null;
   }, [assistantFollower, companyOfficeConversation, conversation]);
   const officeVoiceConversationId = companyOfficeConversation?.id || (conversation?.kind === 'company' ? conversation.id : undefined);
+  const officeVoiceAssistantId = officeVoiceAssistant?.id || '';
 
   useEffect(() => {
     officeVoiceStateRef.current = officeVoiceState;
@@ -382,6 +388,7 @@ export function PixelOfficeScene({
     officeVoiceStateRef.current = 'idle';
     setOfficeVoiceState('idle');
     setOfficeVoiceSource('manual');
+    setOfficeVoiceLevel(0);
     setOfficeVoiceError('');
     setOfficeVoiceNotice('');
     setChatOpen(false);
@@ -415,9 +422,14 @@ export function PixelOfficeScene({
     onOpenCompanyChat(activeConversationId, 'group');
   }, [activeConversationId, onOpenCompanyChat]);
 
+  const updateOfficeVoiceLevel = useCallback((level: number) => {
+    setOfficeVoiceLevel((current) => (Math.abs(current - level) < 0.04 ? current : level));
+  }, []);
+
   const submitOfficeVoiceAudio = useCallback(async (audio: Blob, emptyNotice: string) => {
     officeVoiceStateRef.current = 'transcribing';
     setOfficeVoiceState('transcribing');
+    setOfficeVoiceLevel(0);
     setOfficeVoiceError('');
     setOfficeVoiceNotice('');
     try {
@@ -444,6 +456,7 @@ export function PixelOfficeScene({
       officeVoiceStateRef.current = 'idle';
       setOfficeVoiceState('idle');
       setOfficeVoiceSource('manual');
+      setOfficeVoiceLevel(0);
       officeVoiceStopRequestedRef.current = false;
       officeVoiceSpaceDownRef.current = false;
     }
@@ -467,6 +480,7 @@ export function PixelOfficeScene({
       officeVoiceStateRef.current = 'idle';
       setOfficeVoiceState('idle');
       setOfficeVoiceSource('manual');
+      setOfficeVoiceLevel(0);
       officeVoiceStopRequestedRef.current = false;
       officeVoiceSpaceDownRef.current = false;
     }
@@ -486,10 +500,11 @@ export function PixelOfficeScene({
     officeVoiceStateRef.current = 'recording';
     setOfficeVoiceSource('manual');
     setOfficeVoiceState('recording');
+    setOfficeVoiceLevel(0);
     setOfficeVoiceError('');
     setOfficeVoiceNotice('');
     try {
-      const session = await startWavVoiceRecording();
+      const session = await startWavVoiceRecording({ onLevel: updateOfficeVoiceLevel });
       officeVoiceSessionRef.current = session;
       if (officeVoiceStopRequestedRef.current) {
         await finishOfficeVoiceRecording();
@@ -501,6 +516,7 @@ export function PixelOfficeScene({
       officeVoiceStateRef.current = 'idle';
       setOfficeVoiceState('idle');
       setOfficeVoiceSource('manual');
+      setOfficeVoiceLevel(0);
       setOfficeVoiceNotice('');
       setOfficeVoiceError(officeVoiceUserFacingError(caught));
     }
@@ -509,6 +525,14 @@ export function PixelOfficeScene({
   const officeVoiceBlockedByOverlay = useCallback(() => (
     Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || teamListOpen || dialogueInputAgentId)
   ), [chatOpen, dialogueInputAgentId, officeNavigatorOpen, taskBoardOpen, teamListOpen]);
+
+  useEffect(() => {
+    officeVoiceBlockedByOverlayRef.current = officeVoiceBlockedByOverlay;
+  }, [officeVoiceBlockedByOverlay]);
+
+  useEffect(() => {
+    submitOfficeVoiceAudioRef.current = submitOfficeVoiceAudio;
+  }, [submitOfficeVoiceAudio]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -551,13 +575,14 @@ export function PixelOfficeScene({
   }, [finishOfficeVoiceRecording, officeVoiceBlockedByOverlay, startOfficeVoiceRecording]);
 
   useEffect(() => {
-    if (voiceInputMode !== 'always_on' || !officeVoiceAssistant) {
+    if (voiceInputMode !== 'always_on' || !officeVoiceAssistantId) {
       officeAutoVoiceSessionRef.current?.cancel();
       officeAutoVoiceSessionRef.current = null;
       if (officeAutoVoiceRecordingRef.current) {
         officeVoiceStateRef.current = 'idle';
         setOfficeVoiceState('idle');
         setOfficeVoiceSource('manual');
+        setOfficeVoiceLevel(0);
       }
       officeAutoVoiceRecordingRef.current = false;
       return;
@@ -566,7 +591,7 @@ export function PixelOfficeScene({
     let active = true;
     startAlwaysOnVoiceDetection({
       shouldSuspend: () => (
-        officeVoiceBlockedByOverlay()
+        Boolean(officeVoiceBlockedByOverlayRef.current?.())
         || officeVoiceSpaceDownRef.current
         || officeSpeechStateRef.current !== 'idle'
         || (officeVoiceStateRef.current !== 'idle' && !officeAutoVoiceRecordingRef.current)
@@ -577,13 +602,14 @@ export function PixelOfficeScene({
         officeVoiceStateRef.current = 'recording';
         setOfficeVoiceSource('always_on');
         setOfficeVoiceState('recording');
+        setOfficeVoiceLevel(0);
         setOfficeVoiceError('');
         setOfficeVoiceNotice('');
       },
       onSegment: async (audio) => {
         if (!active) return;
         try {
-          await submitOfficeVoiceAudio(audio, '可以再说一次');
+          await submitOfficeVoiceAudioRef.current?.(audio, '可以再说一次');
         } finally {
           officeAutoVoiceRecordingRef.current = false;
         }
@@ -595,7 +621,9 @@ export function PixelOfficeScene({
         officeVoiceStateRef.current = 'idle';
         setOfficeVoiceState('idle');
         setOfficeVoiceSource('manual');
+        setOfficeVoiceLevel(0);
       },
+      onLevel: updateOfficeVoiceLevel,
     })
       .then((session) => {
         if (!active) {
@@ -616,10 +644,11 @@ export function PixelOfficeScene({
         officeVoiceStateRef.current = 'idle';
         setOfficeVoiceState('idle');
         setOfficeVoiceSource('manual');
+        setOfficeVoiceLevel(0);
       }
       officeAutoVoiceRecordingRef.current = false;
     };
-  }, [officeVoiceAssistant, officeVoiceBlockedByOverlay, submitOfficeVoiceAudio, voiceInputMode]);
+  }, [officeVoiceAssistantId, updateOfficeVoiceLevel, voiceInputMode]);
 
   useEffect(() => () => {
     officeVoiceSessionRef.current?.cancel();
@@ -1024,6 +1053,13 @@ export function PixelOfficeScene({
       {officeVoiceState !== 'idle' && (
         <aside className={`pixel-office-voice-status ${officeVoiceState}`} aria-live="polite">
           <span aria-hidden="true" />
+          {officeVoiceState === 'recording' && (
+            <div className="pixel-office-voice-meter" aria-hidden="true">
+              {OFFICE_VOICE_METER_BARS.map((bar, index) => (
+                <i key={index} style={{ transform: `scaleY(${0.18 + officeVoiceLevel * bar})` }} />
+              ))}
+            </div>
+          )}
           <strong>{officeVoiceState === 'recording' ? '正在接收语音' : '正在转写语音'}</strong>
           <em>{officeVoiceState === 'recording' ? (officeVoiceSource === 'always_on' ? '停顿后自动发送给秘书' : '松开空格后发送给秘书') : '识别完成后自动发送给秘书'}</em>
         </aside>

@@ -1,4 +1,4 @@
-import { PauseVoiceSegmenter, isEmptyVoiceInputError, submitTranscribedVoice, wavBlobFromFloat32Chunks } from './voiceTranscription';
+import { PauseVoiceSegmenter, isEmptyVoiceInputError, submitTranscribedVoice, voiceInputMeterLevel, wavBlobFromFloat32Chunks } from './voiceTranscription';
 
 const wav = wavBlobFromFloat32Chunks([new Float32Array([0, 0.5, -0.5])], 48000);
 if (wav.type !== 'audio/wav') {
@@ -88,4 +88,14 @@ const noisyPauseEvents = [
 ];
 if (!noisyPauseEvents.some((event) => event.type === 'speechEnd')) {
   throw new Error(`常开收音不能要求绝对静音，低于说话阈值的停顿也应自动结束，实际事件 ${JSON.stringify(noisyPauseEvents)}`);
+}
+
+const silentLevel = voiceInputMeterLevel(new Float32Array([0, 0, 0]));
+const speakingLevel = voiceInputMeterLevel(new Float32Array([0.06, -0.06, 0.06]));
+const louderLevel = voiceInputMeterLevel(new Float32Array([0.25, -0.25, 0.25]));
+if (silentLevel !== 0) {
+  throw new Error(`静音波纹强度应为 0，实际 ${silentLevel}`);
+}
+if (!(speakingLevel > silentLevel && louderLevel > speakingLevel && louderLevel <= 1)) {
+  throw new Error(`波纹强度应随输入音量增加并限制在 1 内，实际 ${JSON.stringify({ silentLevel, speakingLevel, louderLevel })}`);
 }
