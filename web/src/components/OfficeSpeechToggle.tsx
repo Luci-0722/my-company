@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { TextToSpeechPlaybackMode, TextToSpeechSettings, TextToSpeechVoiceInputMode } from '../types/events';
 import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel } from '../utils/officeSpeechSettings';
 
@@ -14,8 +14,6 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
   const [settings, setSettings] = useState<TextToSpeechSettings | null>(externalSettings || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const controlRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (externalSettings) {
@@ -37,17 +35,6 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
       active = false;
     };
   }, [externalSettings, loadSettings]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!controlRef.current?.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', handlePointerDown);
-    return () => window.removeEventListener('pointerdown', handlePointerDown);
-  }, [menuOpen]);
 
   const enabled = settings?.enabled ?? false;
   const busy = loading || saving;
@@ -114,8 +101,7 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
       'office-speech-control',
       enabled ? 'is-enabled' : 'is-disabled',
       busy ? 'is-busy' : '',
-      menuOpen ? 'is-open' : '',
-    ].filter(Boolean).join(' ')} ref={controlRef}>
+    ].filter(Boolean).join(' ')}>
       <button
         type="button"
         className="office-speech-toggle"
@@ -137,18 +123,7 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
           )}
         </svg>
       </button>
-      <button
-        type="button"
-        className="office-speech-menu-button"
-        aria-expanded={menuOpen}
-        aria-label="设置秘书语音模式"
-        title="设置秘书语音模式"
-        disabled={busy}
-        onClick={() => setMenuOpen((current) => !current)}
-      >
-        <span aria-hidden="true">•••</span>
-      </button>
-      {menuOpen && settings && (
+      {settings && (
         <section className="office-speech-popover" aria-label="秘书语音模式">
           <label className="office-speech-popover-toggle">
             <input type="checkbox" checked={enabled} onChange={toggleSpeech} disabled={busy} />

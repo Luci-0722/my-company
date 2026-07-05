@@ -86,60 +86,42 @@ textarea {
   right: 18px;
   bottom: 74px;
   z-index: 46;
-  display: inline-flex;
+  display: block;
   color: #1f2933;
 }
 
-.office-speech-toggle,
-.office-speech-menu-button {
+.office-speech-toggle {
   display: grid;
+  width: 42px;
   height: 42px;
   place-items: center;
   border: 2px solid rgb(31 41 51 / 86%);
+  border-radius: 10px;
   background: #f8ead3;
   box-shadow: 0 4px 0 rgb(31 41 51 / 18%), 0 12px 24px rgb(31 41 51 / 18%);
   color: #1f2933;
   cursor: pointer;
 }
 
-.office-speech-toggle {
-  width: 42px;
-  border-radius: 10px 0 0 10px;
-}
-
-.office-speech-menu-button {
-  width: 24px;
-  border-left: 0;
-  border-radius: 0 10px 10px 0;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0;
-}
-
 .office-speech-toggle:hover,
-.office-speech-toggle:focus-visible,
-.office-speech-menu-button:hover,
-.office-speech-menu-button:focus-visible {
+.office-speech-toggle:focus-visible {
   transform: translateY(-1px);
   background: #fff4dd;
 }
 
-.office-speech-control.is-enabled .office-speech-toggle,
-.office-speech-control.is-enabled .office-speech-menu-button {
+.office-speech-control.is-enabled .office-speech-toggle {
   border-color: #2f7c57;
   background: #dff0dc;
   color: #215a3d;
 }
 
-.office-speech-control.is-disabled .office-speech-toggle,
-.office-speech-control.is-disabled .office-speech-menu-button {
+.office-speech-control.is-disabled .office-speech-toggle {
   border-color: #6d5c48;
   background: #ead8b8;
   color: #544637;
 }
 
-.office-speech-control.is-busy .office-speech-toggle,
-.office-speech-control.is-busy .office-speech-menu-button {
+.office-speech-control.is-busy .office-speech-toggle {
   cursor: progress;
   opacity: 0.72;
 }
@@ -174,16 +156,21 @@ textarea {
 .office-speech-popover {
   position: absolute;
   right: 0;
-  bottom: 52px;
-  display: grid;
+  bottom: 42px;
+  display: none;
   width: 220px;
   gap: 12px;
-  border: 3px solid #1f2933;
+  border: 2px solid rgb(31 41 51 / 82%);
   border-radius: 8px;
-  background: #fff0d7;
-  box-shadow: 0 6px 0 rgb(31 41 51 / 18%), 0 18px 36px rgb(31 41 51 / 24%);
+  background: rgb(255 248 235 / 96%);
+  box-shadow: 0 14px 32px rgb(31 41 51 / 22%);
   color: #1f2933;
   padding: 12px;
+}
+
+.office-speech-control:hover .office-speech-popover,
+.office-speech-control:has(:focus-visible) .office-speech-popover {
+  display: grid;
 }
 
 .office-speech-popover-toggle {
