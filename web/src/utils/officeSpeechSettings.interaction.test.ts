@@ -1,5 +1,5 @@
 import type { TextToSpeechSettings } from '../types/events';
-import { officeSpeechSettingsWithEnabled, officeSpeechToggleAriaLabel } from './officeSpeechSettings';
+import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel } from './officeSpeechSettings';
 
 const baseSettings: TextToSpeechSettings = {
   apiKey: '',
@@ -12,6 +12,7 @@ const baseSettings: TextToSpeechSettings = {
   endpoint: 'https://llm-voice-space.cn-beijing.maas.aliyuncs.com/api/v1',
   enabled: true,
   playbackMode: 'interrupt',
+  voiceInputMode: 'manual',
 };
 
 const disabled = officeSpeechSettingsWithEnabled(baseSettings, false);
@@ -37,4 +38,18 @@ if (officeSpeechToggleAriaLabel(false) !== '开启秘书语音播报') {
 }
 if (officeSpeechToggleAriaLabel(true, true) !== '正在保存秘书语音播报设置') {
   throw new Error('保存中按钮文案必须说明正在保存秘书语音播报设置');
+}
+
+const alwaysOn = officeSpeechSettingsWithVoiceInputMode(baseSettings, 'always_on');
+if (alwaysOn.voiceInputMode !== 'always_on') {
+  throw new Error('喇叭菜单切到常开时必须保存麦克风常开模式');
+}
+if (alwaysOn.enabled !== baseSettings.enabled || alwaysOn.playbackMode !== baseSettings.playbackMode) {
+  throw new Error('切换麦克风常开模式不能覆盖播报开关或播放方式');
+}
+if (officeSpeechVoiceInputModeLabel('manual') !== '按空格') {
+  throw new Error('手动收音模式应显示为空格入口');
+}
+if (officeSpeechVoiceInputModeLabel('always_on') !== '常开') {
+  throw new Error('常开收音模式应显示为常开');
 }

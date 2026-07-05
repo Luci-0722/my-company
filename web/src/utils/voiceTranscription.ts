@@ -9,6 +9,32 @@ export type VoiceRecordingSession = {
   cancel: () => void;
 };
 
+export type PauseVoiceSegmentEvent =
+  | { type: 'speechStart' }
+  | { type: 'speechEnd'; chunks: Float32Array[] };
+
+export type PauseVoiceSegmenterOptions = {
+  speechStartMs?: number;
+  silenceEndMs?: number;
+  speechThreshold?: number;
+  silenceThreshold?: number;
+  preRollMs?: number;
+  maxDurationMs?: number;
+};
+
+export type AlwaysOnVoiceSession = {
+  cancel: () => void;
+};
+
+const DEFAULT_PAUSE_VOICE_OPTIONS = {
+  speechStartMs: 180,
+  silenceEndMs: 900,
+  speechThreshold: 0.02,
+  silenceThreshold: 0.012,
+  preRollMs: 300,
+  maxDurationMs: 20000,
+};
+
 export function isEmptyVoiceInputError(caught: unknown) {
   const message = caught instanceof Error ? caught.message : String(caught || '');
   return message.includes('没有识别到语音内容') || message.includes('没有录到语音内容');
@@ -90,6 +116,176 @@ export async function startWavVoiceRecording(): Promise<VoiceRecordingSession> {
   };
 }
 
+export class PauseVoiceSegmenter {
+  private readonly options: Required<PauseVoiceSegmenterOptions>;
+  private preRollChunks: Array<{ chunk: Float32Array; durationMs: number }> = [];
+  private preRollMs = 0;
+  private voiceStartMs = 0;
+  private silenceMs = 0;
+  private recordingMs = 0;
+  private recording = false;
+  private recordingChunks: Float32Array[] = [];
+
+  constructor(options: PauseVoiceSegmenterOptions = {}) {
+    this.options = {
+      ...DEFAULT_PAUSE_VOICE_OPTIONS,
+      ...options,
+    };
+  }
+
+  push(samples: Float32Array, sampleRate: number): PauseVoiceSegmentEvent[] {
+    if (samples.length === 0 || sampleRate <= 0) {
+      return [];
+    }
+    const chunk = new Float32Array(samples);
+    const durationMs = (chunk.length / sampleRate) * 1000;
+    const level = rms(chunk);
+    const events: PauseVoiceSegmentEvent[] = [];
+
+    if (!this.recording) {
+      this.pushPreRoll(chunk, durationMs);
+      if (level >= this.options.speechThreshold) {
+        this.voiceStartMs += durationMs;
+      } else {
+        this.voiceStartMs = 0;
+      }
+      if (this.voiceStartMs >= this.options.speechStartMs) {
+        this.recording = true;
+        this.recordingChunks = this.preRollChunks.map((item) => new Float32Array(item.chunk));
+        this.recordingMs = this.preRollMs;
+        this.silenceMs = 0;
+        events.push({ type: 'speechStart' });
+      }
+      return events;
+    }
+
+    this.recordingChunks.push(chunk);
+    this.recordingMs += durationMs;
+    if (level <= this.options.silenceThreshold) {
+      this.silenceMs += durationMs;
+    } else {
+      this.silenceMs = 0;
+    }
+    if (this.silenceMs >= this.options.silenceEndMs || this.recordingMs >= this.options.maxDurationMs) {
+      events.push({ type: 'speechEnd', chunks: this.recordingChunks.map((item) => new Float32Array(item)) });
+      this.resetRecording();
+    }
+    return events;
+  }
+
+  reset() {
+    this.preRollChunks = [];
+    this.preRollMs = 0;
+    this.voiceStartMs = 0;
+    this.resetRecording();
+  }
+
+  private pushPreRoll(chunk: Float32Array, durationMs: number) {
+    this.preRollChunks.push({ chunk, durationMs });
+    this.preRollMs += durationMs;
+    while (this.preRollMs > this.options.preRollMs && this.preRollChunks.length > 1) {
+      const removed = this.preRollChunks.shift();
+      if (removed) {
+        this.preRollMs -= removed.durationMs;
+      }
+    }
+  }
+
+  private resetRecording() {
+    this.recording = false;
+    this.recordingChunks = [];
+    this.recordingMs = 0;
+    this.silenceMs = 0;
+    this.voiceStartMs = 0;
+    this.preRollChunks = [];
+    this.preRollMs = 0;
+  }
+}
+
+export async function startAlwaysOnVoiceDetection(options: {
+  onSpeechStart?: () => void;
+  onSegment: (audio: Blob) => Promise<void> | void;
+  shouldSuspend?: () => boolean;
+  onError?: (error: unknown) => void;
+}): Promise<AlwaysOnVoiceSession> {
+  const mediaDevices = navigator.mediaDevices;
+  if (!mediaDevices?.getUserMedia) {
+    throw new Error('当前浏览器不支持麦克风录音');
+  }
+  const AudioContextClass = window.AudioContext || (window as WebkitAudioWindow).webkitAudioContext;
+  if (!AudioContextClass) {
+    throw new Error('当前浏览器不支持语音录制');
+  }
+
+  let stream: MediaStream;
+  try {
+    stream = await mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch {
+    throw new Error('请允许 NoCode 使用麦克风后再使用常开语音');
+  }
+
+  const context = new AudioContextClass();
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(2048, 1, 1);
+  const mute = context.createGain();
+  const segmenter = new PauseVoiceSegmenter();
+  let stopped = false;
+  let submitting = false;
+
+  mute.gain.value = 0;
+  processor.onaudioprocess = (event) => {
+    if (stopped) {
+      return;
+    }
+    if (submitting || options.shouldSuspend?.()) {
+      segmenter.reset();
+      return;
+    }
+    const input = event.inputBuffer.getChannelData(0);
+    const events = segmenter.push(input, context.sampleRate || 48000);
+    for (const item of events) {
+      if (item.type === 'speechStart') {
+        options.onSpeechStart?.();
+        continue;
+      }
+      submitting = true;
+      const audio = wavBlobFromFloat32Chunks(item.chunks, context.sampleRate || 48000);
+      Promise.resolve(options.onSegment(audio))
+        .catch((error) => options.onError?.(error))
+        .finally(() => {
+          submitting = false;
+        });
+    }
+  };
+  source.connect(processor);
+  processor.connect(mute);
+  mute.connect(context.destination);
+
+  function cleanup() {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    source.disconnect();
+    processor.disconnect();
+    mute.disconnect();
+    stream.getTracks().forEach((track) => track.stop());
+  }
+
+  return {
+    cancel() {
+      cleanup();
+      void context.close().catch(() => undefined);
+    },
+  };
+}
+
 export function wavBlobFromFloat32Chunks(chunks: Float32Array[], inputSampleRate: number): Blob {
   const merged = mergeFloat32Chunks(chunks);
   const samples = resampleFloat32(merged, inputSampleRate, 16000);
@@ -106,6 +302,14 @@ function mergeFloat32Chunks(chunks: Float32Array[]) {
     offset += chunk.length;
   }
   return merged;
+}
+
+function rms(samples: Float32Array) {
+  let sum = 0;
+  for (const sample of samples) {
+    sum += sample * sample;
+  }
+  return Math.sqrt(sum / samples.length);
 }
 
 function resampleFloat32(input: Float32Array, inputSampleRate: number, outputSampleRate: number) {

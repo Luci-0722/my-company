@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { transcribeAudio } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
-import { isEmptyVoiceInputError, startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
+import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, shouldShowChairmanTodoBoard, type ChairmanTodoFilters } from './PixelOfficeScene.helpers';
 import {
@@ -98,6 +98,7 @@ export function PixelOfficeScene({
   chairmanOfficeStyle,
   projectOfficeStyle,
   officeSpeechState = 'idle',
+  voiceInputMode = 'manual',
   chairmanTodos,
   chairmanTodosLoading,
   chatPanel,
@@ -144,6 +145,7 @@ export function PixelOfficeScene({
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
   const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [officeVoiceSource, setOfficeVoiceSource] = useState<'manual' | 'always_on'>('manual');
   const [officeVoiceError, setOfficeVoiceError] = useState('');
   const [officeVoiceNotice, setOfficeVoiceNotice] = useState('');
   const [sceneReady, setSceneReady] = useState(false);
@@ -177,7 +179,10 @@ export function PixelOfficeScene({
   const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
   const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
+  const officeAutoVoiceSessionRef = useRef<AlwaysOnVoiceSession | null>(null);
+  const officeAutoVoiceRecordingRef = useRef(false);
   const officeVoiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
+  const officeSpeechStateRef = useRef(officeSpeechState);
   const officeVoiceSpaceDownRef = useRef(false);
   const officeVoiceStopRequestedRef = useRef(false);
   const officeNavigatorButtonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -269,6 +274,10 @@ export function PixelOfficeScene({
   useEffect(() => {
     officeVoiceStateRef.current = officeVoiceState;
   }, [officeVoiceState]);
+
+  useEffect(() => {
+    officeSpeechStateRef.current = officeSpeechState;
+  }, [officeSpeechState]);
 
   useEffect(() => {
     if (!officeVoiceNotice) return;
@@ -372,6 +381,7 @@ export function PixelOfficeScene({
     officeVoiceStopRequestedRef.current = false;
     officeVoiceStateRef.current = 'idle';
     setOfficeVoiceState('idle');
+    setOfficeVoiceSource('manual');
     setOfficeVoiceError('');
     setOfficeVoiceNotice('');
     setChatOpen(false);
@@ -405,12 +415,7 @@ export function PixelOfficeScene({
     onOpenCompanyChat(activeConversationId, 'group');
   }, [activeConversationId, onOpenCompanyChat]);
 
-  const finishOfficeVoiceRecording = useCallback(async () => {
-    const session = officeVoiceSessionRef.current;
-    if (!session) {
-      return;
-    }
-    officeVoiceSessionRef.current = null;
+  const submitOfficeVoiceAudio = useCallback(async (audio: Blob, emptyNotice: string) => {
     officeVoiceStateRef.current = 'transcribing';
     setOfficeVoiceState('transcribing');
     setOfficeVoiceError('');
@@ -420,7 +425,6 @@ export function PixelOfficeScene({
       if (!assistant) {
         throw new Error('还没有可接收语音的秘书。');
       }
-      const audio = await session.stop();
       const submitConversationId = officeSubmitConversationId(
         conversation?.id,
         officeVoiceConversationId,
@@ -432,17 +436,41 @@ export function PixelOfficeScene({
       });
     } catch (caught) {
       if (isEmptyVoiceInputError(caught)) {
-        setOfficeVoiceNotice('可以再按住空格说一次');
+        setOfficeVoiceNotice(emptyNotice);
       } else {
         setOfficeVoiceError(officeVoiceUserFacingError(caught));
       }
     } finally {
       officeVoiceStateRef.current = 'idle';
       setOfficeVoiceState('idle');
+      setOfficeVoiceSource('manual');
       officeVoiceStopRequestedRef.current = false;
       officeVoiceSpaceDownRef.current = false;
     }
   }, [conversation?.id, officeVoiceAssistant, officeVoiceConversationId, onSubmitToAgent]);
+
+  const finishOfficeVoiceRecording = useCallback(async () => {
+    const session = officeVoiceSessionRef.current;
+    if (!session) {
+      return;
+    }
+    officeVoiceSessionRef.current = null;
+    try {
+      const audio = await session.stop();
+      await submitOfficeVoiceAudio(audio, '可以再按住空格说一次');
+    } catch (caught) {
+      if (isEmptyVoiceInputError(caught)) {
+        setOfficeVoiceNotice('可以再按住空格说一次');
+      } else {
+        setOfficeVoiceError(officeVoiceUserFacingError(caught));
+      }
+      officeVoiceStateRef.current = 'idle';
+      setOfficeVoiceState('idle');
+      setOfficeVoiceSource('manual');
+      officeVoiceStopRequestedRef.current = false;
+      officeVoiceSpaceDownRef.current = false;
+    }
+  }, [submitOfficeVoiceAudio]);
 
   const startOfficeVoiceRecording = useCallback(async () => {
     if (officeVoiceStateRef.current !== 'idle') {
@@ -456,6 +484,7 @@ export function PixelOfficeScene({
       return;
     }
     officeVoiceStateRef.current = 'recording';
+    setOfficeVoiceSource('manual');
     setOfficeVoiceState('recording');
     setOfficeVoiceError('');
     setOfficeVoiceNotice('');
@@ -471,17 +500,21 @@ export function PixelOfficeScene({
       officeVoiceStopRequestedRef.current = false;
       officeVoiceStateRef.current = 'idle';
       setOfficeVoiceState('idle');
+      setOfficeVoiceSource('manual');
       setOfficeVoiceNotice('');
       setOfficeVoiceError(officeVoiceUserFacingError(caught));
     }
   }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
 
+  const officeVoiceBlockedByOverlay = useCallback(() => (
+    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || teamListOpen || dialogueInputAgentId)
+  ), [chatOpen, dialogueInputAgentId, officeNavigatorOpen, taskBoardOpen, teamListOpen]);
+
   useEffect(() => {
-    const voiceShortcutBlocked = () => Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || teamListOpen || dialogueInputAgentId);
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const action = officeVoiceShortcutAction(event, {
         isTextEditing: isTextEditingElement(document.activeElement),
-        blockedByOverlay: voiceShortcutBlocked(),
+        blockedByOverlay: officeVoiceBlockedByOverlay(),
       });
       if (action !== 'start') {
         return;
@@ -515,11 +548,74 @@ export function PixelOfficeScene({
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp, true);
     };
-  }, [chatOpen, dialogueInputAgentId, finishOfficeVoiceRecording, officeNavigatorOpen, startOfficeVoiceRecording, taskBoardOpen, teamListOpen]);
+  }, [finishOfficeVoiceRecording, officeVoiceBlockedByOverlay, startOfficeVoiceRecording]);
+
+  useEffect(() => {
+    if (voiceInputMode !== 'always_on' || !officeVoiceAssistant) {
+      officeAutoVoiceSessionRef.current?.cancel();
+      officeAutoVoiceSessionRef.current = null;
+      officeAutoVoiceRecordingRef.current = false;
+      return;
+    }
+
+    let active = true;
+    startAlwaysOnVoiceDetection({
+      shouldSuspend: () => (
+        officeVoiceBlockedByOverlay()
+        || officeVoiceSpaceDownRef.current
+        || officeSpeechStateRef.current !== 'idle'
+        || (officeVoiceStateRef.current !== 'idle' && !officeAutoVoiceRecordingRef.current)
+      ),
+      onSpeechStart: () => {
+        if (!active || officeVoiceStateRef.current !== 'idle') return;
+        officeAutoVoiceRecordingRef.current = true;
+        officeVoiceStateRef.current = 'recording';
+        setOfficeVoiceSource('always_on');
+        setOfficeVoiceState('recording');
+        setOfficeVoiceError('');
+        setOfficeVoiceNotice('');
+      },
+      onSegment: async (audio) => {
+        if (!active) return;
+        try {
+          await submitOfficeVoiceAudio(audio, '可以再说一次');
+        } finally {
+          officeAutoVoiceRecordingRef.current = false;
+        }
+      },
+      onError: (caught) => {
+        if (!active) return;
+        officeAutoVoiceRecordingRef.current = false;
+        setOfficeVoiceError(officeVoiceUserFacingError(caught));
+        officeVoiceStateRef.current = 'idle';
+        setOfficeVoiceState('idle');
+        setOfficeVoiceSource('manual');
+      },
+    })
+      .then((session) => {
+        if (!active) {
+          session.cancel();
+          return;
+        }
+        officeAutoVoiceSessionRef.current = session;
+      })
+      .catch((caught) => {
+        if (active) setOfficeVoiceError(officeVoiceUserFacingError(caught));
+      });
+
+    return () => {
+      active = false;
+      officeAutoVoiceSessionRef.current?.cancel();
+      officeAutoVoiceSessionRef.current = null;
+      officeAutoVoiceRecordingRef.current = false;
+    };
+  }, [officeVoiceAssistant, officeVoiceBlockedByOverlay, submitOfficeVoiceAudio, voiceInputMode]);
 
   useEffect(() => () => {
     officeVoiceSessionRef.current?.cancel();
     officeVoiceSessionRef.current = null;
+    officeAutoVoiceSessionRef.current?.cancel();
+    officeAutoVoiceSessionRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -919,7 +1015,7 @@ export function PixelOfficeScene({
         <aside className={`pixel-office-voice-status ${officeVoiceState}`} aria-live="polite">
           <span aria-hidden="true" />
           <strong>{officeVoiceState === 'recording' ? '正在接收语音' : '正在转写语音'}</strong>
-          <em>{officeVoiceState === 'recording' ? '松开空格后发送给秘书' : '识别完成后自动发送给秘书'}</em>
+          <em>{officeVoiceState === 'recording' ? (officeVoiceSource === 'always_on' ? '停顿后自动发送给秘书' : '松开空格后发送给秘书') : '识别完成后自动发送给秘书'}</em>
         </aside>
       )}
       {officeVoiceState === 'idle' && officeVoiceNotice && (

@@ -160,6 +160,7 @@ export type Props = {
   chairmanOfficeStyle: OfficeBackgroundStyle;
   projectOfficeStyle: OfficeBackgroundStyle;
   officeSpeechState?: 'idle' | 'loading' | 'playing';
+  voiceInputMode?: 'manual' | 'always_on';
   chairmanTodos: ChairmanTodo[];
   chairmanTodosLoading: boolean;
   chatPanel: ReactNode;

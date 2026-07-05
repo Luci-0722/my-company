@@ -292,6 +292,7 @@ func textToSpeechSettingsPayload(settings domain.TextToSpeechSettings) map[strin
 		settings.Instructions = defaults.Instructions
 	}
 	settings.PlaybackMode = domain.NormalizeTextToSpeechPlaybackMode(settings.PlaybackMode)
+	settings.VoiceInputMode = domain.NormalizeTextToSpeechVoiceInputMode(settings.VoiceInputMode)
 	return map[string]any{
 		"apiKey":           "",
 		"apiKeyConfigured": settings.APIKeyConfigured || strings.TrimSpace(settings.APIKey) != "",
@@ -303,6 +304,7 @@ func textToSpeechSettingsPayload(settings domain.TextToSpeechSettings) map[strin
 		"endpoint":         settings.Endpoint,
 		"enabled":          settings.Enabled,
 		"playbackMode":     settings.PlaybackMode,
+		"voiceInputMode":   settings.VoiceInputMode,
 	}
 }
 

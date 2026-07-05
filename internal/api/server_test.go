@@ -1890,15 +1890,16 @@ func TestCompatSettingsPersist(t *testing.T) {
 	}
 
 	speechResponse := performJSON(t, handler, http.MethodPut, "/api/settings/speech", map[string]any{
-		"api_key":       "tts-secret",
-		"workspace_id":  "dashscope-workspace",
-		"model":         "qwen3-tts-flash",
-		"voice":         "Cherry",
-		"language":      "Chinese",
-		"instructions":  "冷静、干练地朗读。",
-		"endpoint":      "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
-		"enabled":       true,
-		"playback_mode": "interrupt",
+		"api_key":          "tts-secret",
+		"workspace_id":     "dashscope-workspace",
+		"model":            "qwen3-tts-flash",
+		"voice":            "Cherry",
+		"language":         "Chinese",
+		"instructions":     "冷静、干练地朗读。",
+		"endpoint":         "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
+		"enabled":          true,
+		"playback_mode":    "interrupt",
+		"voice_input_mode": "always_on",
 	})
 	if speechResponse.Code != http.StatusOK {
 		t.Fatalf("save speech settings status = %d body=%s", speechResponse.Code, speechResponse.Body.String())
@@ -1913,16 +1914,20 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if speechBody.Settings["model"] != "qwen3-tts-flash" || speechBody.Settings["voice"] != "Cherry" || speechBody.Settings["playbackMode"] != "interrupt" {
 		t.Fatalf("speech payload = %#v", speechBody.Settings)
 	}
+	if speechBody.Settings["voiceInputMode"] != "always_on" {
+		t.Fatalf("speech voice input mode = %#v", speechBody.Settings)
+	}
 
 	preserveSpeechResponse := performJSON(t, handler, http.MethodPut, "/api/settings/speech", map[string]any{
-		"workspace_id":  "dashscope-workspace-3",
-		"model":         "qwen3-tts-flash",
-		"voice":         "Cherry",
-		"language":      "Chinese",
-		"instructions":  "稳重地朗读。",
-		"endpoint":      "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
-		"enabled":       true,
-		"playback_mode": "interrupt",
+		"workspace_id":     "dashscope-workspace-3",
+		"model":            "qwen3-tts-flash",
+		"voice":            "Cherry",
+		"language":         "Chinese",
+		"instructions":     "稳重地朗读。",
+		"endpoint":         "https://dashscope-workspace.cn-beijing.maas.aliyuncs.com/api/v1",
+		"enabled":          true,
+		"playback_mode":    "interrupt",
+		"voice_input_mode": "manual",
 	})
 	if preserveSpeechResponse.Code != http.StatusOK {
 		t.Fatalf("preserve speech key status = %d body=%s", preserveSpeechResponse.Code, preserveSpeechResponse.Body.String())
@@ -1931,7 +1936,7 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.TextToSpeech.APIKey != "tts-secret" || settings.TextToSpeech.WorkspaceID != "dashscope-workspace-3" || settings.TextToSpeech.PlaybackMode != "interrupt" {
+	if settings.TextToSpeech.APIKey != "tts-secret" || settings.TextToSpeech.WorkspaceID != "dashscope-workspace-3" || settings.TextToSpeech.PlaybackMode != "interrupt" || settings.TextToSpeech.VoiceInputMode != "manual" {
 		t.Fatalf("speech settings were not preserved: %#v", settings.TextToSpeech)
 	}
 

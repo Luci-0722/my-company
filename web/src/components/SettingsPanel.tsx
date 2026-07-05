@@ -32,6 +32,7 @@ const DEFAULT_TTS_LANGUAGE = 'Chinese';
 const DEFAULT_TTS_ENDPOINT = 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1';
 const DEFAULT_TTS_INSTRUCTIONS = '用冷静、干练、略带秘书感的语气朗读。';
 const DEFAULT_TTS_PLAYBACK_MODE: TextToSpeechSettings['playbackMode'] = 'queue';
+const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'manual';
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -108,11 +109,16 @@ function textToSpeechDraftFromSettings(settings?: Partial<TextToSpeechSettings>)
     endpoint: settings?.endpoint || '',
     enabled: settings?.enabled ?? true,
     playbackMode: normalizeTextToSpeechPlaybackMode(settings?.playbackMode),
+    voiceInputMode: normalizeTextToSpeechVoiceInputMode(settings?.voiceInputMode),
   };
 }
 
 function normalizeTextToSpeechPlaybackMode(value: string | undefined): TextToSpeechSettings['playbackMode'] {
   return value === 'interrupt' ? 'interrupt' : DEFAULT_TTS_PLAYBACK_MODE;
+}
+
+function normalizeTextToSpeechVoiceInputMode(value: string | undefined): TextToSpeechSettings['voiceInputMode'] {
+  return value === 'always_on' ? 'always_on' : DEFAULT_TTS_VOICE_INPUT_MODE;
 }
 
 type Props = {
@@ -124,10 +130,11 @@ type Props = {
   onCompanySaved: (settings: CompanySettings) => void;
   onAgentsSaved: (settings: AgentSettings) => void;
   onTeamsSaved: (settings: TeamSettings) => void;
+  onTextToSpeechSaved?: (settings: TextToSpeechSettings) => void;
   workspacePath: string;
 };
 
-export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onCompanySaved, onAgentsSaved, onTeamsSaved, workspacePath }: Props) {
+export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, initialTab, onSaved, onCompanySaved, onAgentsSaved, onTeamsSaved, onTextToSpeechSaved, workspacePath }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [providers, setProviders] = useState<ProviderSettings[]>([]);
   const [persistedProviderNames, setPersistedProviderNames] = useState<string[]>([]);
@@ -350,6 +357,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       endpoint: value.endpoint.trim(),
       enabled: value.enabled,
       playbackMode: normalizeTextToSpeechPlaybackMode(value.playbackMode),
+      voiceInputMode: normalizeTextToSpeechVoiceInputMode(value.voiceInputMode),
     });
   }
 
@@ -588,6 +596,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       endpoint: textToSpeech.endpoint.trim(),
       enabled: textToSpeech.enabled,
       playbackMode: normalizeTextToSpeechPlaybackMode(textToSpeech.playbackMode),
+      voiceInputMode: normalizeTextToSpeechVoiceInputMode(textToSpeech.voiceInputMode),
     };
   }
 
@@ -1869,6 +1878,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setTextToSpeech(savedTextToSpeech);
       setShowTextToSpeechApiKey(false);
       savedTextToSpeechRef.current = textToSpeechSnapshot(savedTextToSpeech);
+      onTextToSpeechSaved?.(savedTextToSpeech);
       setMessage('语音设置已保存');
     } catch (caught) {
       setError(userFacingError(caught, '语音设置暂时保存失败，请稍后再试。'));
@@ -2523,6 +2533,27 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         打断当前
                       </button>
                     </div>
+                  </div>
+
+                  <div className="field">
+                    <span>收音模式</span>
+                    <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="办公室语音收音模式">
+                      <button
+                        type="button"
+                        className={textToSpeech.voiceInputMode === 'manual' ? 'active' : ''}
+                        onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'manual' }))}
+                      >
+                        按空格
+                      </button>
+                      <button
+                        type="button"
+                        className={textToSpeech.voiceInputMode === 'always_on' ? 'active' : ''}
+                        onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'always_on' }))}
+                      >
+                        常开
+                      </button>
+                    </div>
+                    <p className="field-hint">常开只影响办公室自动收音，按空格录音仍然保留。</p>
                   </div>
 
                   <label className="settings-checkbox-line">

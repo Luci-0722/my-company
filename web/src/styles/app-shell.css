@@ -86,42 +86,60 @@ textarea {
   right: 18px;
   bottom: 74px;
   z-index: 46;
-  display: block;
+  display: inline-flex;
   color: #1f2933;
 }
 
-.office-speech-toggle {
+.office-speech-toggle,
+.office-speech-menu-button {
   display: grid;
-  width: 42px;
   height: 42px;
   place-items: center;
   border: 2px solid rgb(31 41 51 / 86%);
-  border-radius: 10px;
   background: #f8ead3;
   box-shadow: 0 4px 0 rgb(31 41 51 / 18%), 0 12px 24px rgb(31 41 51 / 18%);
   color: #1f2933;
   cursor: pointer;
 }
 
+.office-speech-toggle {
+  width: 42px;
+  border-radius: 10px 0 0 10px;
+}
+
+.office-speech-menu-button {
+  width: 24px;
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+
 .office-speech-toggle:hover,
-.office-speech-toggle:focus-visible {
+.office-speech-toggle:focus-visible,
+.office-speech-menu-button:hover,
+.office-speech-menu-button:focus-visible {
   transform: translateY(-1px);
   background: #fff4dd;
 }
 
-.office-speech-control.is-enabled .office-speech-toggle {
+.office-speech-control.is-enabled .office-speech-toggle,
+.office-speech-control.is-enabled .office-speech-menu-button {
   border-color: #2f7c57;
   background: #dff0dc;
   color: #215a3d;
 }
 
-.office-speech-control.is-disabled .office-speech-toggle {
+.office-speech-control.is-disabled .office-speech-toggle,
+.office-speech-control.is-disabled .office-speech-menu-button {
   border-color: #6d5c48;
   background: #ead8b8;
   color: #544637;
 }
 
-.office-speech-control.is-busy .office-speech-toggle {
+.office-speech-control.is-busy .office-speech-toggle,
+.office-speech-control.is-busy .office-speech-menu-button {
   cursor: progress;
   opacity: 0.72;
 }
@@ -151,6 +169,78 @@ textarea {
 
 .office-speech-slash {
   color: #9f3f31;
+}
+
+.office-speech-popover {
+  position: absolute;
+  right: 0;
+  bottom: 52px;
+  display: grid;
+  width: 220px;
+  gap: 12px;
+  border: 3px solid #1f2933;
+  border-radius: 8px;
+  background: #fff0d7;
+  box-shadow: 0 6px 0 rgb(31 41 51 / 18%), 0 18px 36px rgb(31 41 51 / 24%);
+  color: #1f2933;
+  padding: 12px;
+}
+
+.office-speech-popover-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.office-speech-popover-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #2f7c57;
+}
+
+.office-speech-popover-group {
+  display: grid;
+  gap: 6px;
+}
+
+.office-speech-popover-group strong {
+  color: #485160;
+  font-size: 12px;
+}
+
+.office-speech-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  border: 2px solid #1f2933;
+  border-radius: 7px;
+  background: #dfc69f;
+  padding: 4px;
+}
+
+.office-speech-segmented button {
+  min-width: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #5a4b3c;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 6px 8px;
+}
+
+.office-speech-segmented button:hover,
+.office-speech-segmented button:focus-visible {
+  background: #f8ead3;
+  outline: 0;
+}
+
+.office-speech-segmented button.active {
+  background: #1f2933;
+  color: #ffffff;
 }
 
 .background-music-toggle {

@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react';
-import type { TextToSpeechSettings } from '../types/events';
-import { officeSpeechSettingsWithEnabled, officeSpeechToggleAriaLabel } from '../utils/officeSpeechSettings';
+import { useEffect, useRef, useState } from 'react';
+import type { TextToSpeechPlaybackMode, TextToSpeechSettings, TextToSpeechVoiceInputMode } from '../types/events';
+import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel } from '../utils/officeSpeechSettings';
 
 type Props = {
+  settings?: TextToSpeechSettings | null;
   loadSettings: () => Promise<TextToSpeechSettings>;
   saveSettings: (settings: TextToSpeechSettings) => Promise<TextToSpeechSettings>;
   onDisabled?: () => void;
   onError?: (message: string) => void;
 };
 
-export function OfficeSpeechToggle({ loadSettings, saveSettings, onDisabled, onError }: Props) {
-  const [settings, setSettings] = useState<TextToSpeechSettings | null>(null);
+export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, saveSettings, onDisabled, onError }: Props) {
+  const [settings, setSettings] = useState<TextToSpeechSettings | null>(externalSettings || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const controlRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (externalSettings) {
+      setSettings(externalSettings);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     loadSettings()
@@ -28,29 +36,42 @@ export function OfficeSpeechToggle({ loadSettings, saveSettings, onDisabled, onE
     return () => {
       active = false;
     };
-  }, [loadSettings]);
+  }, [externalSettings, loadSettings]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!controlRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [menuOpen]);
 
   const enabled = settings?.enabled ?? false;
   const busy = loading || saving;
   const label = loading ? '正在读取秘书语音播报设置' : officeSpeechToggleAriaLabel(enabled, saving);
 
-  async function toggleSpeech() {
-    if (busy) return;
+  async function ensureSettings() {
     let current = settings;
-    if (!current) {
-      setLoading(true);
-      try {
-        current = await loadSettings();
-        setSettings(current);
-      } catch {
-        onError?.('语音播报开关暂时无法读取，请稍后再试。');
-        return;
-      } finally {
-        setLoading(false);
-      }
+    if (current) {
+      return current;
     }
+    setLoading(true);
+    try {
+      current = await loadSettings();
+      setSettings(current);
+      return current;
+    } catch {
+      onError?.('语音播报设置暂时无法读取，请稍后再试。');
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }
 
-    const next = officeSpeechSettingsWithEnabled(current, !current.enabled);
+  async function saveNextSettings(next: TextToSpeechSettings, previous: TextToSpeechSettings) {
     setSettings(next);
     if (!next.enabled) {
       onDisabled?.();
@@ -59,11 +80,33 @@ export function OfficeSpeechToggle({ loadSettings, saveSettings, onDisabled, onE
     try {
       setSettings(await saveSettings(next));
     } catch {
-      setSettings(current);
-      onError?.('语音播报开关暂时保存失败，请稍后再试。');
+      setSettings(previous);
+      onError?.('语音播报设置暂时保存失败，请稍后再试。');
     } finally {
       setSaving(false);
     }
+  }
+
+  async function toggleSpeech() {
+    if (busy) return;
+    const current = await ensureSettings();
+    if (!current) return;
+    const next = officeSpeechSettingsWithEnabled(current, !current.enabled);
+    await saveNextSettings(next, current);
+  }
+
+  async function setPlaybackMode(playbackMode: TextToSpeechPlaybackMode) {
+    if (busy || settings?.playbackMode === playbackMode) return;
+    const current = await ensureSettings();
+    if (!current) return;
+    await saveNextSettings({ ...current, playbackMode }, current);
+  }
+
+  async function setVoiceInputMode(voiceInputMode: TextToSpeechVoiceInputMode) {
+    if (busy || settings?.voiceInputMode === voiceInputMode) return;
+    const current = await ensureSettings();
+    if (!current) return;
+    await saveNextSettings(officeSpeechSettingsWithVoiceInputMode(current, voiceInputMode), current);
   }
 
   return (
@@ -71,7 +114,8 @@ export function OfficeSpeechToggle({ loadSettings, saveSettings, onDisabled, onE
       'office-speech-control',
       enabled ? 'is-enabled' : 'is-disabled',
       busy ? 'is-busy' : '',
-    ].filter(Boolean).join(' ')}>
+      menuOpen ? 'is-open' : '',
+    ].filter(Boolean).join(' ')} ref={controlRef}>
       <button
         type="button"
         className="office-speech-toggle"
@@ -93,6 +137,47 @@ export function OfficeSpeechToggle({ loadSettings, saveSettings, onDisabled, onE
           )}
         </svg>
       </button>
+      <button
+        type="button"
+        className="office-speech-menu-button"
+        aria-expanded={menuOpen}
+        aria-label="设置秘书语音模式"
+        title="设置秘书语音模式"
+        disabled={busy}
+        onClick={() => setMenuOpen((current) => !current)}
+      >
+        <span aria-hidden="true">•••</span>
+      </button>
+      {menuOpen && settings && (
+        <section className="office-speech-popover" aria-label="秘书语音模式">
+          <label className="office-speech-popover-toggle">
+            <input type="checkbox" checked={enabled} onChange={toggleSpeech} disabled={busy} />
+            <span>自动播放秘书语音</span>
+          </label>
+          <div className="office-speech-popover-group">
+            <strong>播放方式</strong>
+            <div className="office-speech-segmented">
+              <button type="button" className={settings.playbackMode === 'queue' ? 'active' : ''} onClick={() => setPlaybackMode('queue')} disabled={busy}>
+                排队
+              </button>
+              <button type="button" className={settings.playbackMode === 'interrupt' ? 'active' : ''} onClick={() => setPlaybackMode('interrupt')} disabled={busy}>
+                打断
+              </button>
+            </div>
+          </div>
+          <div className="office-speech-popover-group">
+            <strong>收音模式</strong>
+            <div className="office-speech-segmented">
+              <button type="button" className={settings.voiceInputMode === 'manual' ? 'active' : ''} onClick={() => setVoiceInputMode('manual')} disabled={busy}>
+                {officeSpeechVoiceInputModeLabel('manual')}
+              </button>
+              <button type="button" className={settings.voiceInputMode === 'always_on' ? 'active' : ''} onClick={() => setVoiceInputMode('always_on')} disabled={busy}>
+                {officeSpeechVoiceInputModeLabel('always_on')}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

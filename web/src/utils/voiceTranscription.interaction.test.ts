@@ -1,4 +1,4 @@
-import { isEmptyVoiceInputError, submitTranscribedVoice, wavBlobFromFloat32Chunks } from './voiceTranscription';
+import { PauseVoiceSegmenter, isEmptyVoiceInputError, submitTranscribedVoice, wavBlobFromFloat32Chunks } from './voiceTranscription';
 
 const wav = wavBlobFromFloat32Chunks([new Float32Array([0, 0.5, -0.5])], 48000);
 if (wav.type !== 'audio/wav') {
@@ -44,4 +44,29 @@ if (!isEmptyVoiceInputError(new Error('没有识别到语音内容')) || !isEmpt
 }
 if (isEmptyVoiceInputError(new Error('请允许 NoCode 使用麦克风后再发送语音'))) {
   throw new Error('麦克风授权失败仍应按错误弹窗处理');
+}
+
+const segmenter = new PauseVoiceSegmenter({
+  speechStartMs: 80,
+  silenceEndMs: 120,
+  speechThreshold: 0.03,
+  silenceThreshold: 0.015,
+  preRollMs: 40,
+  maxDurationMs: 2000,
+});
+const sampleRate = 1000;
+const events = [
+  ...segmenter.push(new Float32Array(40).fill(0), sampleRate),
+  ...segmenter.push(new Float32Array(40).fill(0.08), sampleRate),
+  ...segmenter.push(new Float32Array(40).fill(0.08), sampleRate),
+  ...segmenter.push(new Float32Array(40).fill(0), sampleRate),
+  ...segmenter.push(new Float32Array(40).fill(0), sampleRate),
+  ...segmenter.push(new Float32Array(40).fill(0), sampleRate),
+];
+if (events.filter((event) => event.type === 'speechStart').length !== 1) {
+  throw new Error(`停顿检测应在连续语音后触发开始，实际事件 ${JSON.stringify(events)}`);
+}
+const segment = events.find((event) => event.type === 'speechEnd');
+if (!segment || segment.chunks.length < 4) {
+  throw new Error(`停顿检测应在说话后静音自动输出包含预录音的片段，实际事件 ${JSON.stringify(events)}`);
 }

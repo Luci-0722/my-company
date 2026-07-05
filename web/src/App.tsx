@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
   archiveChairmanTodo,
@@ -47,7 +47,7 @@ import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
@@ -1061,6 +1061,7 @@ function App() {
   const [officeAssistantRunningRunByAgent, setOfficeAssistantRunningRunByAgent] = useState<Record<string, string>>({});
   const [officeAssistantReloadTick, setOfficeAssistantReloadTick] = useState(0);
   const [officeSpeechState, setOfficeSpeechState] = useState<OfficeSpeechState>('idle');
+  const [officeSpeechSettings, setOfficeSpeechSettings] = useState<TextToSpeechSettings | null>(null);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1087,6 +1088,30 @@ function App() {
   const officeSpeechPlayedRef = useRef(new Set<string>());
   const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechStopVersionRef = useRef(0);
+
+  const loadOfficeSpeechSettings = useCallback(async () => {
+    const settings = await loadTextToSpeechSettings();
+    setOfficeSpeechSettings(settings);
+    return settings;
+  }, []);
+
+  const saveOfficeSpeechSettings = useCallback(async (settings: TextToSpeechSettings) => {
+    const saved = await saveTextToSpeechSettings(settings);
+    setOfficeSpeechSettings(saved);
+    return saved;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadTextToSpeechSettings()
+      .then((settings) => {
+        if (active) setOfficeSpeechSettings(settings);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const composerQueueRef = useRef<ComposerQueueState>({});
   const sendingComposerQueueIds = useRef<Set<string>>(new Set());
   const pendingAgentSelection = useRef<string | null>(null);
@@ -2926,6 +2951,7 @@ function App() {
         setTeamOptions(visibleTeams);
         setDefaultTeamTemplateId(visibleTeams.some((team) => team.id === settings.defaultTeamTemplateId) ? settings.defaultTeamTemplateId : visibleTeams[0]?.id || '');
       }}
+      onTextToSpeechSaved={setOfficeSpeechSettings}
       workspacePath={defaultConversationWorkspacePath}
     />
   );
@@ -3112,8 +3138,9 @@ function App() {
     <>
       <InterfaceSoundEffects />
       <OfficeSpeechToggle
-        loadSettings={loadTextToSpeechSettings}
-        saveSettings={saveTextToSpeechSettings}
+        settings={officeSpeechSettings}
+        loadSettings={loadOfficeSpeechSettings}
+        saveSettings={saveOfficeSpeechSettings}
         onDisabled={stopPushedOfficeSpeech}
         onError={setError}
       />
@@ -3287,6 +3314,7 @@ function App() {
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
           officeSpeechState={officeSpeechState}
+          voiceInputMode={officeSpeechSettings?.voiceInputMode || 'manual'}
           chairmanTodos={chairmanTodos}
           chairmanTodosLoading={chairmanTodosLoading}
           chatPanel={companyMemberChatPanel}

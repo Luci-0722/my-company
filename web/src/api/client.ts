@@ -721,6 +721,7 @@ export async function saveTextToSpeechSettings(settings: TextToSpeechSettings): 
       endpoint: settings.endpoint,
       enabled: settings.enabled,
       playback_mode: settings.playbackMode,
+      voice_input_mode: settings.voiceInputMode,
     }),
   });
   return payload.settings;

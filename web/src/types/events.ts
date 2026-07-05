@@ -335,9 +335,11 @@ export type TextToSpeechSettings = {
   endpoint: string;
   enabled: boolean;
   playbackMode: TextToSpeechPlaybackMode;
+  voiceInputMode: TextToSpeechVoiceInputMode;
 };
 
 export type TextToSpeechPlaybackMode = 'queue' | 'interrupt';
+export type TextToSpeechVoiceInputMode = 'manual' | 'always_on';
 
 export type ModelSettings = {
   providerName: string;

@@ -52,15 +52,16 @@ type compatSaveTranscriptionSettingsRequest struct {
 }
 
 type compatSaveTextToSpeechSettingsRequest struct {
-	APIKey       string `json:"api_key"`
-	WorkspaceID  string `json:"workspace_id"`
-	Model        string `json:"model"`
-	Voice        string `json:"voice"`
-	Language     string `json:"language"`
-	Instructions string `json:"instructions"`
-	Endpoint     string `json:"endpoint"`
-	Enabled      bool   `json:"enabled"`
-	PlaybackMode string `json:"playback_mode"`
+	APIKey         string `json:"api_key"`
+	WorkspaceID    string `json:"workspace_id"`
+	Model          string `json:"model"`
+	Voice          string `json:"voice"`
+	Language       string `json:"language"`
+	Instructions   string `json:"instructions"`
+	Endpoint       string `json:"endpoint"`
+	Enabled        bool   `json:"enabled"`
+	PlaybackMode   string `json:"playback_mode"`
+	VoiceInputMode string `json:"voice_input_mode"`
 }
 
 type compatFetchModelsRequest struct {
