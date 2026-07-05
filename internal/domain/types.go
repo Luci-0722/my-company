@@ -460,6 +460,8 @@ type ToolResult struct {
 	Name string `json:"name"`
 	// Content 是发送回模型的文本结果。
 	Content string `json:"content"`
+	// TransientImageURL 保存只供当前 run 继续模型调用使用的临时图片，不持久化。
+	TransientImageURL string `json:"-"`
 	// IsError 标记该结果是否为工具级失败。
 	IsError bool `json:"isError,omitempty"`
 }
