@@ -63,6 +63,15 @@ type Store interface {
 	// MarkMessageNoticesRead 将匹配的提醒标记为已读。
 	MarkMessageNoticesRead(ctx context.Context, filter domain.MessageNoticeFilter, readAt time.Time) (int, error)
 
+	// CreateChairmanTodo 持久化一条董事长待办。
+	CreateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error
+	// GetChairmanTodo 根据 ID 读取董事长待办。
+	GetChairmanTodo(ctx context.Context, id domain.ID) (domain.ChairmanTodo, error)
+	// ListChairmanTodos 按过滤条件返回董事长待办。
+	ListChairmanTodos(ctx context.Context, filter domain.ChairmanTodoFilter) ([]domain.ChairmanTodo, error)
+	// UpdateChairmanTodo 持久化董事长待办变更。
+	UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error
+
 	// AppendEvent 向事件日志追加一个事件。
 	AppendEvent(ctx context.Context, event domain.Event) error
 	// ListRunEvents 按追加顺序返回某个 run 的事件。

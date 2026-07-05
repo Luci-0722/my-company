@@ -1,3 +1,5 @@
+import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus } from '../types/events';
+
 export type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
 
 export type PixelOfficeDockEntry = {
@@ -17,6 +19,31 @@ export type PixelOfficeNavigatorProjectGroup = {
   projectName: string;
   conversations: Array<{ id: string }>;
 };
+
+export type ChairmanTodoFilters = {
+  status: ChairmanTodoStatus | 'all';
+  priority: ChairmanTodoPriority | 'all';
+  assigneeEmployeeId: string;
+};
+
+export function shouldShowChairmanTodoBoard(officeKind: 'team' | 'company') {
+  return officeKind === 'company';
+}
+
+export function chairmanTodoVisibleItems(todos: ChairmanTodo[], filters: ChairmanTodoFilters) {
+  return todos.filter((todo) => {
+    if (todo.status === 'archived') return false;
+    if (filters.status !== 'all' && todo.status !== filters.status) return false;
+    if (filters.priority !== 'all' && todo.priority !== filters.priority) return false;
+    if (filters.assigneeEmployeeId.trim() && todo.assigneeEmployeeId !== filters.assigneeEmployeeId.trim()) return false;
+    return true;
+  });
+}
+
+export function chairmanTodoBoardSummary(todos: ChairmanTodo[], fallback: string) {
+  const firstActive = todos.find((todo) => todo.status !== 'completed' && todo.status !== 'archived') || todos.find((todo) => todo.status !== 'archived');
+  return firstActive?.title?.trim() || fallback;
+}
 
 export function pixelOfficeDetailActionLabels({
   isUser,

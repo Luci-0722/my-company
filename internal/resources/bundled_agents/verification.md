@@ -5,6 +5,7 @@ description: 测试岗位，用于检查任务结果是否满足要求、编写�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - workspace_write

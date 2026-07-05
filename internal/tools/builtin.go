@@ -28,6 +28,10 @@ func Builtins() []Tool {
 		WebFetchTool{},
 		TodoReadTool{},
 		TodoWriteTool{},
+		ChairmanTodoListTool{},
+		ChairmanTodoCreateTool{},
+		ChairmanTodoUpdateTool{},
+		ChairmanTodoArchiveTool{},
 		InvokeSkillTool{},
 		RegisterReminderTool{},
 	}

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
+  archiveChairmanTodo,
+  createChairmanTodo,
   createConversation,
   createMessage,
   createPendingInput,
@@ -9,6 +11,7 @@ import {
   generateAssistantProfile,
   approvePermission,
   listConversations,
+  listChairmanTodos,
   loadCompanySettings,
   loadTextToSpeechSettings,
   loadAgentSettings,
@@ -25,6 +28,7 @@ import {
   renameConversation,
   saveCompanySettings,
   saveTextToSpeechSettings,
+  updateChairmanTodo,
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
@@ -43,7 +47,8 @@ import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
-import type { AgentEvent, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
@@ -1029,6 +1034,8 @@ function App() {
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [chairmanTodos, setChairmanTodos] = useState<ChairmanTodo[]>([]);
+  const [chairmanTodosLoading, setChairmanTodosLoading] = useState(false);
   const [companyDraftName, setCompanyDraftName] = useState('');
   const [ownerDraftName, setOwnerDraftName] = useState('');
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState<string>(DEFAULT_CHAIRMAN_APPEARANCE);
@@ -1234,6 +1241,30 @@ function App() {
     }
   }
 
+  async function refreshChairmanTodos() {
+    setChairmanTodosLoading(true);
+    try {
+      setChairmanTodos(await listChairmanTodos());
+    } finally {
+      setChairmanTodosLoading(false);
+    }
+  }
+
+  async function addChairmanTodo(input: ChairmanTodoFormInput) {
+    const todo = await createChairmanTodo(input);
+    setChairmanTodos((current) => [...current.filter((item) => item.id !== todo.id), todo]);
+  }
+
+  async function saveChairmanTodo(id: string, input: Partial<ChairmanTodoFormInput>) {
+    const todo = await updateChairmanTodo(id, input);
+    setChairmanTodos((current) => current.map((item) => (item.id === todo.id ? todo : item)));
+  }
+
+  async function removeChairmanTodo(id: string) {
+    const todo = await archiveChairmanTodo(id);
+    setChairmanTodos((current) => current.filter((item) => item.id !== todo.id));
+  }
+
   function handleEmployeeUpdated(employee: Employee) {
     const appearance = employee.appearance?.trim();
     const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
@@ -1326,6 +1357,7 @@ function App() {
   useEffect(() => {
     refreshConversations().catch((caught) => setError(errorMessage(caught)));
     refreshWorkspaceOptions().catch((caught) => setError(errorMessage(caught)));
+    refreshChairmanTodos().catch((caught) => setError(errorMessage(caught)));
     refreshMessageNotices().catch(() => undefined);
     loadAgentSettings()
       .then((settings) => {
@@ -2169,6 +2201,7 @@ function App() {
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
+      refreshChairmanTodos().catch(() => undefined);
       target.setTimelineItems((current) => [
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
@@ -2192,6 +2225,7 @@ function App() {
         target.setTimelineItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
       }
       refreshConversations().catch(() => undefined);
+      refreshChairmanTodos().catch(() => undefined);
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
@@ -3253,6 +3287,8 @@ function App() {
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
           officeSpeechState={officeSpeechState}
+          chairmanTodos={chairmanTodos}
+          chairmanTodosLoading={chairmanTodosLoading}
           chatPanel={companyMemberChatPanel}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
@@ -3261,6 +3297,9 @@ function App() {
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}
+          onCreateChairmanTodo={addChairmanTodo}
+          onUpdateChairmanTodo={saveChairmanTodo}
+          onArchiveChairmanTodo={removeChairmanTodo}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}

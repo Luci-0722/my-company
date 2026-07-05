@@ -1,4 +1,5 @@
-import { pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
+import type { ChairmanTodo } from '../types/events';
 
 const normalActions = pixelOfficeDetailActionLabels({
   isUser: false,
@@ -87,4 +88,59 @@ if (pixelOfficeNavigatorKeyAction({
   defaultPrevented: true,
 }) !== null) {
   throw new Error('门口导航关闭时不应接管已被其他模块处理的 Enter');
+}
+
+if (!shouldShowChairmanTodoBoard('company')) {
+  throw new Error('董事长待办板应显示在董事长办公室');
+}
+
+if (shouldShowChairmanTodoBoard('team')) {
+  throw new Error('团队办公室不应继续显示董事长待办板，避免和项目任务板混淆');
+}
+
+const chairmanTodos: ChairmanTodo[] = [
+  {
+    id: 'todo-a',
+    title: '确认预算',
+    detail: '确认 Q3 预算',
+    status: 'pending',
+    priority: 'urgent',
+    assigneeEmployeeId: '005',
+    relatedConversationId: 'conv-a',
+    relatedEmployeeId: '003',
+    tags: ['预算'],
+    source: 'user',
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'todo-b',
+    title: '复盘发布',
+    detail: '',
+    status: 'completed',
+    priority: 'normal',
+    assigneeEmployeeId: '001',
+    tags: [],
+    source: 'tool',
+    createdAt: '',
+    updatedAt: '',
+  },
+];
+
+const filteredTodos = chairmanTodoVisibleItems(chairmanTodos, {
+  status: 'pending',
+  priority: 'urgent',
+  assigneeEmployeeId: '005',
+});
+
+if (filteredTodos.length !== 1 || filteredTodos[0].id !== 'todo-a') {
+  throw new Error('董事长待办面板应支持按状态、优先级和负责人筛选');
+}
+
+if (chairmanTodoBoardSummary(chairmanTodos, '最近用户消息') !== '确认预算') {
+  throw new Error('董事长待办板摘要应优先展示真实待办，而不是最近用户消息');
+}
+
+if (chairmanTodoBoardSummary([], '最近用户消息') !== '最近用户消息') {
+  throw new Error('没有真实待办时才允许回落到当前任务文案');
 }

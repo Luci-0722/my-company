@@ -5,6 +5,7 @@ description: 设计岗位，用于梳理任务方案、拆解步骤、识别风�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - command

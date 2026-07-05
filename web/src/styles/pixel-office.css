@@ -1667,7 +1667,8 @@ to {
   gap: 8px;
 }
 .pixel-office-menu-actions button,
-.pixel-office-task-panel button {
+.pixel-office-task-panel button,
+.pixel-office-task-editor button {
   border: 2px solid var(--office-ui-border);
   background: var(--office-ui-frame);
   color: var(--office-ui-accent-text);
@@ -1680,7 +1681,9 @@ to {
 .pixel-office-menu-actions button:hover,
 .pixel-office-menu-actions button:focus-visible,
 .pixel-office-task-panel button:hover,
-.pixel-office-task-panel button:focus-visible {
+.pixel-office-task-panel button:focus-visible,
+.pixel-office-task-editor button:hover,
+.pixel-office-task-editor button:focus-visible {
   background: var(--office-ui-hover);
   color: var(--office-ui-text);
   border-color: var(--office-ui-border);
@@ -1709,31 +1712,116 @@ to {
   font-size: 12px;
   line-height: 1.35;
 }
+.pixel-office-todo-drawer {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 36;
+  transform: translateY(-50%);
+  color: var(--office-ui-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  pointer-events: none;
+}
+.pixel-office-todo-handle {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  width: 42px;
+  min-height: 132px;
+  border: 4px solid var(--office-ui-border);
+  border-right: 0;
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  box-shadow: -5px 5px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 38%);
+  cursor: pointer;
+  font-family: inherit;
+  pointer-events: auto;
+}
+.pixel-office-todo-handle span {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  border: 2px solid var(--office-ui-border);
+  background: #c95642;
+  color: #fff8dc;
+  font-size: 12px;
+  font-weight: 950;
+  line-height: 1;
+}
+.pixel-office-todo-handle strong {
+  writing-mode: vertical-rl;
+  color: var(--office-ui-accent-text);
+  font-size: 14px;
+  font-weight: 950;
+  letter-spacing: 0;
+}
+.pixel-office-todo-handle:hover,
+.pixel-office-todo-handle:focus-visible,
+.pixel-office-todo-drawer.open .pixel-office-todo-handle {
+  background: var(--office-ui-hover);
+  color: var(--office-ui-text);
+  outline: 0;
+}
 .pixel-office-task-panel {
   position: absolute;
-  left: 24px;
-  bottom: 24px;
-  z-index: 3;
+  top: 50%;
+  right: 54px;
   display: grid;
-  width: min(360px, calc(100vw - 48px));
+  width: min(470px, calc(100vw - 92px));
+  max-height: min(780px, calc(100vh - 40px));
+  overflow: auto;
   gap: 10px;
   border: 4px solid var(--office-ui-border);
   background: var(--office-ui-panel);
   color: var(--office-ui-text);
-  box-shadow: 7px 7px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 42%);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  box-shadow: -7px 7px 0 var(--office-ui-shadow), 0 18px 48px rgb(0 0 0 / 24%), inset 0 0 0 2px rgb(255 255 255 / 42%);
   padding: 14px;
+  pointer-events: auto;
+  transform: translateY(-50%);
 }
-.pixel-office-task-panel > button {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 28px;
-  min-height: 28px;
+.pixel-office-task-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -14px -14px 0;
+  border-bottom: 3px solid var(--office-ui-border);
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  padding: 10px 12px;
 }
-.pixel-office-task-panel strong {
+.pixel-office-task-header > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+.pixel-office-task-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.pixel-office-task-header span {
+  color: color-mix(in srgb, var(--office-ui-accent-text) 82%, transparent);
+  font-size: 11px;
+  font-weight: 900;
+}
+.pixel-office-task-header strong {
+  color: var(--office-ui-accent-text);
+  font-size: 17px;
+  font-weight: 950;
+}
+.pixel-office-task-header button {
+  min-height: 30px;
+  background: var(--office-ui-panel);
   color: var(--office-ui-text);
-  font-size: 18px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.pixel-office-task-header button[aria-label] {
+  width: 30px;
+  padding: 0;
 }
 .pixel-office-task-panel p {
   margin: 0;
@@ -1742,13 +1830,208 @@ to {
   line-height: 1.45;
 }
 .pixel-office-task-panel ul {
+  list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  padding: 0 0 0 18px;
+  padding: 0;
   color: var(--office-ui-muted);
   font-size: 12px;
   line-height: 1.45;
+}
+.pixel-office-task-filters,
+.pixel-office-task-form {
+  display: grid;
+  gap: 8px;
+}
+.pixel-office-task-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pixel-office-task-panel select,
+.pixel-office-task-panel input,
+.pixel-office-task-panel textarea {
+  min-width: 0;
+  border: 2px solid var(--office-ui-border);
+  background: rgb(255 255 255 / 82%);
+  color: #1f2933;
+  font: 700 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 7px 8px;
+}
+.pixel-office-task-panel textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+.pixel-office-task-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  display: grid;
+  place-items: center;
+  background: rgb(9 16 22 / 42%);
+  pointer-events: auto;
+}
+.pixel-office-task-editor {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(720px, calc(100vh - 48px));
+  overflow: auto;
+  border: 4px solid var(--office-ui-border);
+  background: var(--office-ui-panel);
+  box-shadow: 8px 8px 0 var(--office-ui-shadow), 0 18px 48px rgb(0 0 0 / 28%), inset 0 0 0 2px rgb(255 255 255 / 42%);
+  color: var(--office-ui-text);
+  padding: 14px;
+}
+.pixel-office-task-editor header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -14px -14px 12px;
+  border-bottom: 3px solid var(--office-ui-border);
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  padding: 10px 12px;
+}
+.pixel-office-task-editor header div {
+  display: grid;
+  gap: 2px;
+}
+.pixel-office-task-editor header span {
+  color: color-mix(in srgb, var(--office-ui-accent-text) 82%, transparent);
+  font-size: 11px;
+  font-weight: 900;
+}
+.pixel-office-task-editor header strong {
+  color: var(--office-ui-accent-text);
+  font-size: 17px;
+  font-weight: 950;
+}
+.pixel-office-task-editor header button {
+  width: 30px;
+  min-height: 30px;
+  background: var(--office-ui-panel);
+  color: var(--office-ui-text);
+  padding: 0;
+}
+.pixel-office-task-editor select,
+.pixel-office-task-editor input,
+.pixel-office-task-editor textarea {
+  min-width: 0;
+  border: 2px solid var(--office-ui-border);
+  background: rgb(255 255 255 / 88%);
+  color: #1f2933;
+  font: 700 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 9px 10px;
+}
+.pixel-office-task-editor textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+.pixel-office-task-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  border: 2px solid var(--office-ui-line);
+  background: rgb(255 255 255 / 64%);
+  color: #1f2933;
+  padding: 9px;
+}
+.pixel-office-task-list li.empty {
+  display: block;
+  color: var(--office-ui-muted);
+}
+.pixel-office-task-list li.priority-urgent,
+.pixel-office-task-list li.priority-high {
+  border-color: #c95642;
+  box-shadow: inset 5px 0 0 #c95642;
+}
+.pixel-office-task-list li.status-completed {
+  opacity: 0.72;
+}
+.pixel-office-task-list li strong {
+  display: block;
+  color: #1f2933;
+  font-size: 13px;
+}
+.pixel-office-task-list li span,
+.pixel-office-task-list li em {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.pixel-office-task-list li span {
+  color: #40515f;
+  margin-top: 3px;
+}
+.pixel-office-task-list li em {
+  color: #657482;
+  font-style: normal;
+  margin-top: 4px;
+}
+.pixel-office-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.pixel-office-task-actions button {
+  min-height: 28px;
+  padding: 0 8px;
+}
+.pixel-office-task-form {
+  display: grid;
+  gap: 8px;
+}
+.pixel-office-task-form > strong {
+  font-size: 13px;
+}
+.pixel-office-task-form > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pixel-office-task-editor-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .pixel-office-todo-drawer {
+    top: auto;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    transform: none;
+  }
+  .pixel-office-todo-handle {
+    width: 100%;
+    min-height: 42px;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    border-right: 4px solid var(--office-ui-border);
+  }
+  .pixel-office-todo-handle strong {
+    writing-mode: horizontal-tb;
+  }
+  .pixel-office-task-panel {
+    right: 0;
+    bottom: 58px;
+    top: auto;
+    width: 100%;
+    max-height: min(70vh, 620px);
+    transform: none;
+  }
+  .pixel-office-task-filters,
+  .pixel-office-task-form > div,
+  .pixel-office-task-editor-actions,
+  .pixel-office-task-list li {
+    grid-template-columns: 1fr;
+  }
+  .pixel-office-task-actions {
+    justify-content: stretch;
+  }
+  .pixel-office-task-actions button {
+    flex: 1;
+  }
 }
 .pixel-office-chat-overlay {
   position: fixed;

@@ -117,6 +117,17 @@ func TestBuiltInAgentConfigsIncludeReminderToolForTeamPositions(t *testing.T) {
 	}
 }
 
+func TestBuiltInAgentConfigsIncludeChairmanTodoTools(t *testing.T) {
+	configs := BuiltInAgentConfigs()
+	for _, config := range configs {
+		for _, tool := range []string{"chairman_todo_list", "chairman_todo_create", "chairman_todo_update", "chairman_todo_archive"} {
+			if !containsString(config.Toolbox.Tools, tool) {
+				t.Fatalf("config %q tools should include %s: %#v", config.ID, tool, config.Toolbox.Tools)
+			}
+		}
+	}
+}
+
 func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
 	configs := BuiltInAgentConfigs()
 	var designer domain.AgentConfig

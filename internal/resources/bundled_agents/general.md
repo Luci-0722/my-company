@@ -5,6 +5,7 @@ description: 研发工程师岗位，负责核心功能实现、模块开发、�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - workspace_write

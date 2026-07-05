@@ -5,6 +5,7 @@ description: 负责人岗位，负责理解用户需求、组织团队协作、�
 toolGroups:
   - team
   - reminder_task
+  - chairman_todo
   - memory
   - workspace_read
   - workspace_write

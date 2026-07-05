@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -93,6 +93,58 @@ export async function generateAssistantProfile(workspacePath: string): Promise<{
     method: 'POST',
     body: JSON.stringify({ workspace_path: workspacePath }),
   });
+}
+
+export type ChairmanTodoInput = {
+  title: string;
+  detail?: string;
+  status?: ChairmanTodoStatus;
+  priority?: ChairmanTodoPriority;
+  assigneeEmployeeId?: string;
+  relatedConversationId?: string;
+  relatedEmployeeId?: string;
+  tags?: string[];
+  dueAt?: string;
+};
+
+export type ChairmanTodoUpdate = Partial<ChairmanTodoInput>;
+
+export function chairmanTodoListFromPayload(payload: { todos?: ChairmanTodo[] | null }): ChairmanTodo[] {
+  return Array.isArray(payload.todos) ? payload.todos : [];
+}
+
+export async function listChairmanTodos(params: { status?: ChairmanTodoStatus | 'all'; priority?: ChairmanTodoPriority | 'all'; assigneeEmployeeId?: string; includeArchived?: boolean } = {}): Promise<ChairmanTodo[]> {
+  const query = new URLSearchParams();
+  if (params.status && params.status !== 'all') query.set('status', params.status);
+  if (params.priority && params.priority !== 'all') query.set('priority', params.priority);
+  if (params.assigneeEmployeeId?.trim()) query.set('assigneeEmployeeId', params.assigneeEmployeeId.trim());
+  if (params.includeArchived) query.set('includeArchived', 'true');
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  const payload = await request<{ todos: ChairmanTodo[] | null }>(`/api/chairman-todos${suffix}`);
+  return chairmanTodoListFromPayload(payload);
+}
+
+export async function createChairmanTodo(input: ChairmanTodoInput): Promise<ChairmanTodo> {
+  const payload = await request<{ todo: ChairmanTodo }>('/api/chairman-todos', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return payload.todo;
+}
+
+export async function updateChairmanTodo(id: string, input: ChairmanTodoUpdate): Promise<ChairmanTodo> {
+  const payload = await request<{ todo: ChairmanTodo }>(`/api/chairman-todos/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return payload.todo;
+}
+
+export async function archiveChairmanTodo(id: string): Promise<ChairmanTodo> {
+  const payload = await request<{ todo: ChairmanTodo }>(`/api/chairman-todos/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return payload.todo;
 }
 
 export async function updateCompanyOfficeWorkspace(conversationId: string, workspacePath: string): Promise<Conversation> {

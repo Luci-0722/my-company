@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
+import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import { OFFICE_BACKGROUND_STYLES, type OfficeBackgroundStyle } from '../../utils/officeBackgroundStyles';
 import {
@@ -18,6 +18,7 @@ import characterAnimationManifestJson from './characterAnimationManifest.generat
 import type { CharacterAnimationManifest } from './characterAnimationManifest';
 import { mergeCharacterAnimationManifest } from './characterAnimationManifest';
 import { characterActionFromPose, characterAnimationDefinition, frameKeyAtTime } from './officeSpriteAnimations';
+import { shouldShowChairmanTodoBoard } from '../PixelOfficeScene.helpers';
 
 export type AgentOfficeStatus = 'running' | 'selected' | 'working' | 'idle';
 export type WorkstationState = 'idle' | 'selected' | 'working' | 'thinking' | 'sleeping' | 'loafing' | 'coffee' | 'daze' | 'tidying';
@@ -129,6 +130,18 @@ export type MailEvent = {
 
 export type OfficeTimePeriod = 'morning' | 'noon' | 'evening' | 'night';
 
+export type ChairmanTodoFormInput = {
+  title: string;
+  detail?: string;
+  status?: ChairmanTodoStatus;
+  priority?: ChairmanTodoPriority;
+  assigneeEmployeeId?: string;
+  relatedConversationId?: string;
+  relatedEmployeeId?: string;
+  tags?: string[];
+  dueAt?: string;
+};
+
 export type Props = {
   conversation: Conversation | null;
   conversations: Conversation[];
@@ -147,6 +160,8 @@ export type Props = {
   chairmanOfficeStyle: OfficeBackgroundStyle;
   projectOfficeStyle: OfficeBackgroundStyle;
   officeSpeechState?: 'idle' | 'loading' | 'playing';
+  chairmanTodos: ChairmanTodo[];
+  chairmanTodosLoading: boolean;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
@@ -155,6 +170,9 @@ export type Props = {
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;
+  onCreateChairmanTodo: (input: ChairmanTodoFormInput) => Promise<void>;
+  onUpdateChairmanTodo: (id: string, input: Partial<ChairmanTodoFormInput>) => Promise<void>;
+  onArchiveChairmanTodo: (id: string) => Promise<void>;
   onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
 };
 
@@ -2075,7 +2093,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private syncTaskBoard() {
-    if (this.officeKind === 'company') {
+    if (!shouldShowChairmanTodoBoard(this.officeKind)) {
       this.clearTaskBoard();
       return;
     }

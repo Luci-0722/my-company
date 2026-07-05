@@ -179,6 +179,15 @@ func (s *SQLiteStore) init() error {
 			agent_id TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS chairman_todos (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			priority TEXT NOT NULL,
+			assignee_employee_id TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS events (
 			id TEXT PRIMARY KEY,
 			run_id TEXT NOT NULL,
@@ -208,6 +217,8 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_status ON chairman_todos(status, priority, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_assignee ON chairman_todos(assignee_employee_id, status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_memory_embedding_cache_source ON memory_embedding_cache(conversation_id, agent_id, source_type, source_key)`,
 	}
@@ -854,6 +865,98 @@ func (s *SQLiteStore) MarkMessageNoticesRead(ctx context.Context, filter domain.
 		return 0, err
 	}
 	return count, nil
+}
+
+// CreateChairmanTodo 持久化一条董事长待办。
+func (s *SQLiteStore) CreateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(todo)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO chairman_todos(id, value_json, status, priority, assignee_employee_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		todo.ID, value, todo.Status, todo.Priority, todo.AssigneeEmployeeID, timeString(todo.CreatedAt), timeString(todo.UpdatedAt))
+	return err
+}
+
+// GetChairmanTodo 根据 ID 读取董事长待办。
+func (s *SQLiteStore) GetChairmanTodo(ctx context.Context, id domain.ID) (domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ChairmanTodo{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM chairman_todos WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.ChairmanTodo{}, sqliteNotFound(err)
+	}
+	var todo domain.ChairmanTodo
+	if err := json.Unmarshal([]byte(value), &todo); err != nil {
+		return domain.ChairmanTodo{}, err
+	}
+	return todo, nil
+}
+
+// ListChairmanTodos 按过滤条件返回董事长待办。
+func (s *SQLiteStore) ListChairmanTodos(ctx context.Context, filter domain.ChairmanTodoFilter) ([]domain.ChairmanTodo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	query := `SELECT value_json FROM chairman_todos`
+	var clauses []string
+	var args []any
+	if !filter.IncludeArchived {
+		clauses = append(clauses, `status <> ?`)
+		args = append(args, domain.ChairmanTodoStatusArchived)
+	}
+	if filter.Status != "" {
+		clauses = append(clauses, `status = ?`)
+		args = append(args, filter.Status)
+	}
+	if filter.Priority != "" {
+		clauses = append(clauses, `priority = ?`)
+		args = append(args, filter.Priority)
+	}
+	if filter.AssigneeEmployeeID != "" {
+		clauses = append(clauses, `assignee_employee_id = ?`)
+		args = append(args, filter.AssigneeEmployeeID)
+	}
+	if len(clauses) > 0 {
+		query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	}
+	query += ` ORDER BY created_at, id`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	todos := make([]domain.ChairmanTodo, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var todo domain.ChairmanTodo
+		if err := json.Unmarshal([]byte(value), &todo); err != nil {
+			return nil, err
+		}
+		todos = append(todos, todo)
+	}
+	return todos, rows.Err()
+}
+
+// UpdateChairmanTodo 持久化董事长待办变更。
+func (s *SQLiteStore) UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(todo)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE chairman_todos SET value_json = ?, status = ?, priority = ?, assignee_employee_id = ?, updated_at = ? WHERE id = ?`,
+		value, todo.Status, todo.Priority, todo.AssigneeEmployeeID, timeString(todo.UpdatedAt), todo.ID)
+	return sqliteRequireAffected(result, err)
 }
 
 func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error {
