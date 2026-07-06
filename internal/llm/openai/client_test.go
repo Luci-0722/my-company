@@ -176,6 +176,62 @@ func TestStreamRetriesWithoutImageInputWhenProviderRejectsImageURL(t *testing.T)
 	}
 }
 
+func TestStreamRetriesWithoutImageInputWhenProviderOnlyAllowsTextContent(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasImageURL := strings.Contains(string(data), `"image_url"`)
+		switch requests {
+		case 1:
+			if !hasImageURL {
+				t.Fatalf("first request should include image_url: %s", string(data))
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":"1210","message":"messages.content.type 参数非法，取值范围 ['text']"}}`))
+		case 2:
+			if hasImageURL {
+				t.Fatalf("retry request should omit image_url: %s", string(data))
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		default:
+			t.Fatalf("unexpected request count %d", requests)
+		}
+	}))
+	defer server.Close()
+
+	stream, err := (Client{APIKey: "key", BaseURL: server.URL}).Stream(t.Context(), llm.Request{
+		Model: "chat",
+		Messages: []domain.Message{{
+			Role: domain.RoleUser,
+			Content: []domain.ContentBlock{
+				{Type: domain.ContentText, Text: "看图"},
+				{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+
+	chunk, err := stream.Recv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chunk.Type != llm.ChunkText || chunk.Text != "ok" {
+		t.Fatalf("chunk = %#v", chunk)
+	}
+	if requests != 2 {
+		t.Fatalf("requests = %d", requests)
+	}
+}
+
 func toString(value any) string {
 	if text, ok := value.(string); ok {
 		return text

@@ -92,7 +92,10 @@ func (c Client) shouldRetryWithoutImageInput(status int, body string, req llm.Re
 		return false
 	}
 	lowered := strings.ToLower(body)
-	return strings.Contains(lowered, "image_url") || strings.Contains(lowered, "image input") || strings.Contains(lowered, "multimodal")
+	return strings.Contains(lowered, "image_url") ||
+		strings.Contains(lowered, "image input") ||
+		strings.Contains(lowered, "multimodal") ||
+		(strings.Contains(lowered, "messages.content.type") && strings.Contains(lowered, "text"))
 }
 
 func requestHasImageInput(req llm.Request) bool {
