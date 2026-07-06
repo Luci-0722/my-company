@@ -102,6 +102,7 @@ func (CaptureCameraTool) Execute(ctx context.Context, exec Execution) (domain.To
 		"-loglevel", "error",
 		"-y",
 		"-f", "avfoundation",
+		"-framerate", "30",
 		"-i", device,
 		"-frames:v", "1",
 		outputPath,
