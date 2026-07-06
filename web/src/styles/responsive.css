@@ -154,6 +154,7 @@
 
 .tool-args,
 .tool-result,
+.tool-preview-image,
 .diff-view {
   background: color-mix(in srgb, var(--canvas) 82%, var(--surface));
   color: var(--text-soft);

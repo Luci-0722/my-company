@@ -477,6 +477,17 @@
   background: #f7f7f4;
 }
 
+.tool-preview-image {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  margin-top: 6px;
+  border: 1px solid #ddddd6;
+  border-radius: 6px;
+  background: #f7f7f4;
+  object-fit: contain;
+}
+
 .tool-details {
   margin-top: 12px;
 }

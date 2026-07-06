@@ -484,6 +484,8 @@ const (
 	EventToolPermissionRequired EventType = "tool.permission_required"
 	// EventToolCompleted 在工具成功完成后发出。
 	EventToolCompleted EventType = "tool.completed"
+	// EventToolImage 在工具产生临时图片预览时发出，只用于实时前端展示，不持久化。
+	EventToolImage EventType = "tool.image"
 	// EventToolFailed 在工具返回错误或执行失败后发出。
 	EventToolFailed EventType = "tool.failed"
 	// EventToolCancelled 在活动工具被取消时发出。

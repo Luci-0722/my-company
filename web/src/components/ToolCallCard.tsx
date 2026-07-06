@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import type { TimelineItem } from '../types/events';
 
 type Props = {
@@ -51,17 +51,27 @@ export function ToolCallCard({ item }: Props) {
           <span className={`tool-status ${item.status}`}>{toolStatusLabel(item.status)}</span>
         </div>
       </div>
-      {expanded && (
-        <div className="tool-details">
-          <div className="tool-section-title">参数</div>
-          <pre className="tool-args">{JSON.stringify(item.arguments, null, 2)}</pre>
-          {item.resultSummary && (
-            <>
-              <div className="tool-section-title">结果</div>
-              <pre className="tool-result">{item.resultSummary}</pre>
-            </>
-          )}
-        </div>
+      {expanded && <ToolCallDetails item={item} />}
+    </div>
+  );
+}
+
+export function ToolCallDetails({ item }: Props) {
+  return (
+    <div className="tool-details">
+      <div className="tool-section-title">参数</div>
+      <pre className="tool-args">{JSON.stringify(item.arguments, null, 2)}</pre>
+      {item.resultSummary && (
+        <>
+          <div className="tool-section-title">结果</div>
+          <pre className="tool-result">{item.resultSummary}</pre>
+        </>
+      )}
+      {item.previewImageUrl && (
+        <>
+          <div className="tool-section-title">预览</div>
+          <img alt={`${item.name} 工具结果预览`} className="tool-preview-image" src={item.previewImageUrl} />
+        </>
       )}
     </div>
   );

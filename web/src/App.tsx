@@ -47,6 +47,7 @@ import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
+import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
 import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
@@ -635,29 +636,6 @@ export function appendRunRetryingStatus(
   return next;
 }
 
-function findToolItemIndex(items: TimelineItem[], toolCallId: string | undefined, name?: string, runId?: string) {
-  const matchesScope = (candidate: TimelineItem) => {
-    return candidate.kind === 'tool' && (!runId || !candidate.runId || candidate.runId === runId);
-  };
-
-  if (toolCallId) {
-    const directIndex = items.findIndex(
-      (candidate) => candidate.kind === 'tool' && candidate.toolCallId === toolCallId && matchesScope(candidate),
-    );
-    if (directIndex >= 0) {
-      return directIndex;
-    }
-  }
-
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const candidate = items[index];
-    if (candidate.kind === 'tool' && candidate.status === 'running' && (!name || candidate.name === name) && matchesScope(candidate)) {
-      return index;
-    }
-  }
-  return -1;
-}
-
 function settleRunningToolsForRun(items: TimelineItem[], runId: string, status: 'completed' | 'failed' | 'cancelled', resultSummary: string) {
   return items.map((item) =>
     item.kind === 'tool' && item.status === 'running' && item.runId === runId
@@ -682,6 +660,7 @@ const RUN_EVENT_NAMES = [
   'assistant.completed',
   'tool.started',
   'tool.completed',
+  'tool.image',
   'tool.cancelled',
   'file.changed',
   'agent.message_delivered',
@@ -801,6 +780,14 @@ function replayConversation(
       if (item && item.kind === 'tool') {
         item.status = event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError);
         item.resultSummary = event.resultSummary;
+      }
+      return;
+    }
+    if (event.type === 'tool.image') {
+      assistantId = null;
+      const nextItems = applyToolImagePreview(items, event);
+      if (nextItems !== items) {
+        items.splice(0, items.length, ...nextItems);
       }
       return;
     }
@@ -2104,6 +2091,12 @@ function App() {
           })
           .catch(() => undefined);
       }
+      return;
+    }
+
+    if (event.type === 'tool.image') {
+      clearAssistantItemId(event.runId);
+      target.setTimelineItems((current) => applyToolImagePreview(current, event));
       return;
     }
 

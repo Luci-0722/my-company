@@ -714,7 +714,10 @@ func TestRunExecutesToolAndContinues(t *testing.T) {
 func TestRunPassesTransientToolImageToNextModelRequestWithoutPersistingImage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
 	conversation, userMessage := seedConversation(t, ctx, store)
+	ch, cancel := bus.SubscribeConversation(conversation.ID)
+	defer cancel()
 	client := &scriptedClient{
 		streams: [][]llm.Chunk{
 			{
@@ -731,13 +734,16 @@ func TestRunPassesTransientToolImageToNextModelRequestWithoutPersistingImage(t *
 		},
 	}
 	runtime := Runtime{
-		LLM:    client,
-		Tools:  tools.NewStaticRegistry(transientImageTool{}),
-		Store:  store,
-		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+		LLM:      client,
+		Tools:    tools.NewStaticRegistry(transientImageTool{}),
+		Store:    store,
+		Events:   bus,
+		EventLog: store,
+		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
 	}
 
-	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	if len(client.requests) != 2 {
@@ -759,6 +765,45 @@ func TestRunPassesTransientToolImageToNextModelRequestWithoutPersistingImage(t *
 		}
 		if message.ToolResult != nil && message.ToolResult.TransientImageURL != "" {
 			t.Fatalf("persisted tool result should not keep transient image: %#v", message.ToolResult)
+		}
+	}
+	var imageEvent domain.Event
+	for imageEvent.Type == "" {
+		select {
+		case event := <-ch:
+			if event.Type == domain.EventToolImage {
+				imageEvent = event
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for live tool image event")
+		}
+	}
+	payload, ok := imageEvent.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("tool image payload = %#v", imageEvent.Payload)
+	}
+	if payload["toolCallId"] != domain.ID("tool-1") || payload["name"] != "capture_screen" || payload["imageUrl"] != "data:image/png;base64,test-image" {
+		t.Fatalf("tool image payload = %#v", payload)
+	}
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventToolImage {
+			t.Fatalf("tool image event should be live-only, events = %#v", bus.Events())
+		}
+		if event.Type == domain.EventToolCompleted {
+			if payload, ok := event.Payload.(map[string]any); ok {
+				if _, hasImage := payload["imageUrl"]; hasImage {
+					t.Fatalf("tool.completed must not expose imageUrl: %#v", payload)
+				}
+			}
+		}
+	}
+	persistedEvents, err := store.ListRunEvents(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range persistedEvents {
+		if event.Type == domain.EventToolImage {
+			t.Fatalf("tool image event should not be persisted: %#v", persistedEvents)
 		}
 	}
 }
