@@ -17,13 +17,13 @@ const registerReminderToolName = "register_reminder"
 func (RegisterReminderTool) Spec() Spec {
 	return Spec{
 		Name:           registerReminderToolName,
-		Description:    "注册一次定时提醒，到指定时间后系统自动向目标员工发送提醒消息。如果目标员工当前不在线，消息会触发他上线，不需要等他主动查看。",
+		Description:    "注册一次定时提醒，到指定时间后系统自动向目标员工发送提醒消息。如果目标员工当前不在线，消息会触发他上线，不需要等他主动查看。遇到“几分钟后、今天下午、明天早上、下周”等相对时间时，调用 register_reminder 前必须先用当前可用的只读方式确认当前时间和时区；如果可用 bash，推荐运行 date -Iseconds 或等价命令。无法确认当前时间且用户只给了相对时间时，不要调用 register_reminder，应先向用户确认具体绝对时间。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"message":            map[string]any{"type": "string", "description": "提醒消息的内容，到点后会发送给目标员工"},
-				"remind_at":          map[string]any{"type": "string", "description": "提醒时间，ISO 8601 格式，例如 2026-06-22T14:00:00+08:00"},
+				"remind_at":          map[string]any{"type": "string", "description": "提醒时间。必须是基于已确认当前时间和时区换算出的 RFC3339 / ISO 8601 绝对时间，例如 2026-06-22T14:00:00+08:00。"},
 				"target_employee_id": map[string]any{"type": "string", "description": "目标员工工号（如 0001）。不填时默认通知当前会话的负责人"},
 			},
 			"required": []string{"message", "remind_at"},

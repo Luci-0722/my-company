@@ -55,6 +55,40 @@ func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
 	}
 }
 
+func TestRegisterReminderSpecRequiresCurrentTimeForRelativeReminders(t *testing.T) {
+	spec := RegisterReminderTool{}.Spec()
+	for _, want := range []string{
+		"相对时间",
+		"当前时间和时区",
+		"date -Iseconds",
+		"无法确认当前时间",
+		"不要调用 register_reminder",
+	} {
+		if !strings.Contains(spec.Description, want) {
+			t.Fatalf("register_reminder description missing %q:\n%s", want, spec.Description)
+		}
+	}
+	properties, ok := spec.Parameters["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties schema = %#v", spec.Parameters["properties"])
+	}
+	remindAt, ok := properties["remind_at"].(map[string]any)
+	if !ok {
+		t.Fatalf("remind_at schema = %#v", properties["remind_at"])
+	}
+	description, _ := remindAt["description"].(string)
+	for _, want := range []string{
+		"已确认当前时间",
+		"RFC3339",
+		"ISO 8601",
+		"绝对时间",
+	} {
+		if !strings.Contains(description, want) {
+			t.Fatalf("remind_at description missing %q:\n%s", want, description)
+		}
+	}
+}
+
 func TestRegisterReminderErrorReturnsToolMetadata(t *testing.T) {
 	ctx := context.Background()
 	exec := Execution{Call: domain.ToolCall{ID: "call-reminder", Name: registerReminderToolName, Arguments: map[string]any{
