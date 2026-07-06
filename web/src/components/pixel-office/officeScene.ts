@@ -180,6 +180,8 @@ export type Props = {
   onPauseReminder: (id: string) => Promise<void>;
   onResumeReminder: (id: string) => Promise<void>;
   onCancelReminder: (id: string) => Promise<void>;
+  onArchiveReminder: (id: string) => Promise<void>;
+  onRefreshReminders: () => Promise<void>;
   onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
 };
 

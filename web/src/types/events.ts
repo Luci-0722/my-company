@@ -55,7 +55,7 @@ export type ChairmanTodo = {
 
 export type ReminderScheduleType = 'once' | 'interval';
 
-export type ReminderTaskStatus = 'active' | 'paused' | 'cancelled' | 'completed';
+export type ReminderTaskStatus = 'active' | 'paused' | 'cancelled' | 'completed' | 'archived';
 
 export type ReminderTask = {
   id: string;

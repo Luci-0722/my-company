@@ -182,8 +182,12 @@ if (reminderTaskActionLabels(reminderTasks[1]).join(',') !== 'resume,cancel') {
   throw new Error('暂停的提醒任务应提供恢复和取消操作');
 }
 
-if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'completed' }).length !== 0) {
-  throw new Error('已完成提醒任务不应展示管理按钮');
+if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'completed' }).join(',') !== 'archive') {
+  throw new Error('已完成提醒任务应展示关闭操作');
+}
+
+if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'cancelled' }).join(',') !== 'archive') {
+  throw new Error('已取消提醒任务应展示关闭操作');
 }
 
 if (reminderTaskScheduleLabel(reminderTasks[0]) !== '间隔 5 分钟') {
@@ -192,4 +196,8 @@ if (reminderTaskScheduleLabel(reminderTasks[0]) !== '间隔 5 分钟') {
 
 if (reminderTaskBoardSummary(reminderTasks, '暂无提醒') !== '检查发布进度') {
   throw new Error('提醒任务摘要应优先展示运行中的提醒内容');
+}
+
+if (reminderTaskBoardSummary([{ ...reminderTasks[0], status: 'completed' }], '暂无提醒') !== '检查发布进度') {
+  throw new Error('只有已结束提醒时，摘要也应展示真实提醒内容');
 }

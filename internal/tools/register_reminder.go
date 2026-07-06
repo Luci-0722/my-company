@@ -105,6 +105,9 @@ type PauseReminderTool struct{}
 // ResumeReminderTool 恢复提醒任务。
 type ResumeReminderTool struct{}
 
+// ArchiveReminderTool 关闭已结束的提醒任务。
+type ArchiveReminderTool struct{}
+
 func (ListRemindersTool) Spec() Spec {
 	return Spec{
 		Name:           "list_reminders",
@@ -114,6 +117,7 @@ func (ListRemindersTool) Spec() Spec {
 			"status":             map[string]any{"type": "string", "description": "可选：active、paused、cancelled、completed"},
 			"target_employee_id": map[string]any{"type": "string", "description": "可选：目标员工工号"},
 			"conversation_id":    map[string]any{"type": "string", "description": "可选：会话 ID；不填则不按会话过滤"},
+			"include_archived":   map[string]any{"type": "boolean", "description": "是否包含已关闭/已归档的提醒任务。默认不包含。"},
 		}, nil),
 	}
 }
@@ -127,6 +131,7 @@ func (ListRemindersTool) Execute(ctx context.Context, exec Execution) (domain.To
 		ConversationID:   domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "conversation_id", "conversationId"))),
 		TargetEmployeeID: domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id", "targetEmployeeId"))),
 	}
+	filter.IncludeArchived, _ = boolArgAny(exec.Call.Arguments, "include_archived", "includeArchived")
 	tasks, err := exec.Store.ListReminderTasks(ctx, filter)
 	if err != nil {
 		return reminderResult(exec, fmt.Sprintf("读取提醒任务失败: %v", err), true), nil
@@ -179,6 +184,29 @@ func (ResumeReminderTool) Execute(ctx context.Context, exec Execution) (domain.T
 		return reminderResult(exec, fmt.Sprintf("恢复提醒任务失败: %v", err), true), nil
 	}
 	return reminderResult(exec, fmt.Sprintf("已恢复提醒任务：%s，下次提醒时间：%s", task.ID, formatReminderTime(task.NextRemindAt)), false), nil
+}
+
+func (ArchiveReminderTool) Spec() Spec {
+	return reminderActionSpec("archive_reminder", "关闭一条已完成或已取消的提醒任务。关闭后默认列表不再显示它。")
+}
+
+func (ArchiveReminderTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ToolResult{}, err
+	}
+	task, err := reminderTaskByID(ctx, exec)
+	if err != nil {
+		return reminderResult(exec, err.Error(), true), nil
+	}
+	if task.Status != domain.ReminderTaskStatusCompleted && task.Status != domain.ReminderTaskStatusCancelled {
+		return reminderResult(exec, "只能关闭已完成或已取消的提醒任务；运行中或已暂停的提醒请先取消。", true), nil
+	}
+	task.Status = domain.ReminderTaskStatusArchived
+	task.UpdatedAt = time.Now().UTC()
+	if err := exec.Store.UpdateReminderTask(ctx, task); err != nil {
+		return reminderResult(exec, fmt.Sprintf("关闭提醒任务失败: %v", err), true), nil
+	}
+	return reminderResult(exec, fmt.Sprintf("已关闭提醒任务：%s。它不会再默认显示。", task.ID), false), nil
 }
 
 type reminderTarget struct {

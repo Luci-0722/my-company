@@ -120,6 +120,8 @@ export function PixelOfficeScene({
   onPauseReminder,
   onResumeReminder,
   onCancelReminder,
+  onArchiveReminder,
+  onRefreshReminders,
   onSubmitToAgent,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -213,6 +215,7 @@ export function PixelOfficeScene({
   const activeChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'completed' && todo.status !== 'archived').length;
   const urgentChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'archived' && todo.priority === 'urgent').length;
   const activeReminderTaskCount = reminderTasks.filter((task) => task.status === 'active' || task.status === 'paused').length;
+  const visibleReminderTaskCount = reminderTasks.length;
   const chairmanTodoHeadline = chairmanTodoBoardSummary(chairmanTodos, activeChairmanTodoCount ? '请选择一条待办' : '暂无待办');
   const reminderTaskHeadline = reminderTaskBoardSummary(reminderTasks, activeReminderTaskCount ? '请选择一条提醒' : '暂无提醒');
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
@@ -840,6 +843,7 @@ export function PixelOfficeScene({
     }
     closeChairmanTodoDrawer();
     setReminderBoardOpen(true);
+    onRefreshReminders().catch(() => setChairmanTodoError('提醒任务刷新失败，请稍后再试。'));
   }
 
   function editChairmanTodo(todoId: string) {
@@ -923,6 +927,8 @@ export function PixelOfficeScene({
         await onPauseReminder(taskId);
       } else if (action === 'resume') {
         await onResumeReminder(taskId);
+      } else if (action === 'archive') {
+        await onArchiveReminder(taskId);
       } else {
         await onCancelReminder(taskId);
       }
@@ -1401,7 +1407,7 @@ export function PixelOfficeScene({
             aria-label={reminderBoardOpen ? '收起定时提醒' : '展开定时提醒'}
             onClick={toggleReminderDrawer}
           >
-            <span>{activeReminderTaskCount}</span>
+            <span>{visibleReminderTaskCount}</span>
             <strong>定时</strong>
           </button>
           {reminderBoardOpen && (
@@ -1409,9 +1415,12 @@ export function PixelOfficeScene({
               <header className="pixel-office-task-header">
                 <div>
                   <span>定时提醒</span>
-                  <strong>{activeReminderTaskCount} 项可管理</strong>
+                  <strong>{visibleReminderTaskCount} 项提醒</strong>
                 </div>
                 <div className="pixel-office-task-header-actions">
+                  <button type="button" onClick={() => onRefreshReminders().catch(() => setChairmanTodoError('提醒任务刷新失败，请稍后再试。'))} disabled={reminderTasksLoading}>
+                    {reminderTasksLoading ? '刷新中...' : '刷新'}
+                  </button>
                   <button type="button" aria-label="收起定时提醒" onClick={closeReminderDrawer}>×</button>
                 </div>
               </header>
@@ -1448,7 +1457,7 @@ export function PixelOfficeScene({
                           onClick={() => updateReminderTask(task.id, action)}
                           disabled={reminderTaskSavingId === task.id}
                         >
-                          {action === 'pause' ? '暂停' : action === 'resume' ? '恢复' : '取消'}
+                          {action === 'pause' ? '暂停' : action === 'resume' ? '恢复' : action === 'archive' ? '关闭' : '取消'}
                         </button>
                       ))}
                     </div>

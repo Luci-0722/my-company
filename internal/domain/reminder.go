@@ -38,6 +38,7 @@ const (
 	ReminderTaskStatusPaused    ReminderTaskStatus = "paused"
 	ReminderTaskStatusCancelled ReminderTaskStatus = "cancelled"
 	ReminderTaskStatusCompleted ReminderTaskStatus = "completed"
+	ReminderTaskStatusArchived  ReminderTaskStatus = "archived"
 )
 
 // ReminderTask 是可管理的提醒调度任务。
@@ -63,4 +64,5 @@ type ReminderTaskFilter struct {
 	ConversationID   ID
 	TargetAgentID    string
 	TargetEmployeeID ID
+	IncludeArchived  bool
 }

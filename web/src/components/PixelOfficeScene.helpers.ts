@@ -45,11 +45,12 @@ export function chairmanTodoBoardSummary(todos: ChairmanTodo[], fallback: string
   return firstActive?.title?.trim() || fallback;
 }
 
-export type ReminderTaskAction = 'pause' | 'resume' | 'cancel';
+export type ReminderTaskAction = 'pause' | 'resume' | 'cancel' | 'archive';
 
 export function reminderTaskActionLabels(task: ReminderTask): ReminderTaskAction[] {
   if (task.status === 'active') return ['pause', 'cancel'];
   if (task.status === 'paused') return ['resume', 'cancel'];
+  if (task.status === 'completed' || task.status === 'cancelled') return ['archive'];
   return [];
 }
 
@@ -59,6 +60,7 @@ export function reminderTaskStatusLabel(status: ReminderTask['status']) {
     case 'paused': return '已暂停';
     case 'cancelled': return '已取消';
     case 'completed': return '已完成';
+    case 'archived': return '已关闭';
     default: return status;
   }
 }
@@ -77,7 +79,7 @@ export function reminderTaskIntervalLabel(seconds: number) {
 }
 
 export function reminderTaskBoardSummary(tasks: ReminderTask[], fallback: string) {
-  const nextActive = tasks.find((task) => task.status === 'active') || tasks.find((task) => task.status === 'paused');
+  const nextActive = tasks.find((task) => task.status === 'active') || tasks.find((task) => task.status === 'paused') || tasks.find((task) => task.status !== 'archived');
   return nextActive?.message?.trim() || fallback;
 }
 

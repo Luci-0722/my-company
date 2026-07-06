@@ -222,6 +222,48 @@ func TestReminderManagementToolsUpdateTaskStatus(t *testing.T) {
 	if cancelled.Status != domain.ReminderTaskStatusCancelled {
 		t.Fatalf("cancelled task status = %s", cancelled.Status)
 	}
+	archiveResult, err := ArchiveReminderTool{}.Execute(ctx, withCall(exec, "call-archive", "archive_reminder", map[string]any{"id": string(task.ID)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if archiveResult.IsError {
+		t.Fatalf("archive result = %#v", archiveResult)
+	}
+	archived, err := mem.GetReminderTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if archived.Status != domain.ReminderTaskStatusArchived {
+		t.Fatalf("archived task status = %s", archived.Status)
+	}
+	defaultList, err := ListRemindersTool{}.Execute(ctx, withCall(exec, "call-list-reminders", "list_reminders", map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(defaultList.Content, string(task.ID)) {
+		t.Fatalf("default reminder list should hide archived task: %q", defaultList.Content)
+	}
+	withArchived, err := ListRemindersTool{}.Execute(ctx, withCall(exec, "call-list-archived-reminders", "list_reminders", map[string]any{"include_archived": true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(withArchived.Content, string(task.ID)) || !strings.Contains(withArchived.Content, "archived") {
+		t.Fatalf("include archived reminder list = %q", withArchived.Content)
+	}
+
+	activeTask := task
+	activeTask.ID = "remtask-active-archive"
+	activeTask.Status = domain.ReminderTaskStatusActive
+	if err := mem.CreateReminderTask(ctx, activeTask); err != nil {
+		t.Fatal(err)
+	}
+	activeArchive, err := ArchiveReminderTool{}.Execute(ctx, withCall(exec, "call-archive-active", "archive_reminder", map[string]any{"id": string(activeTask.ID)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !activeArchive.IsError || !strings.Contains(activeArchive.Content, "只能关闭已完成或已取消") {
+		t.Fatalf("active archive result = %#v", activeArchive)
+	}
 }
 
 func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {

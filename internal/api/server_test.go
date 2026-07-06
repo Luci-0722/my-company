@@ -202,6 +202,53 @@ func TestReminderAPIListAndActions(t *testing.T) {
 	if cancelled.Reminder.Status != domain.ReminderTaskStatusCancelled {
 		t.Fatalf("cancelled reminder = %#v", cancelled.Reminder)
 	}
+
+	archive := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/archive", nil)
+	if archive.Code != http.StatusOK {
+		t.Fatalf("archive status = %d body=%s", archive.Code, archive.Body.String())
+	}
+	var archived struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, archive, &archived)
+	if archived.Reminder.Status != domain.ReminderTaskStatusArchived {
+		t.Fatalf("archived reminder = %#v", archived.Reminder)
+	}
+
+	defaultList := performJSON(t, handler, http.MethodGet, "/api/reminders", nil)
+	if defaultList.Code != http.StatusOK {
+		t.Fatalf("default list status = %d body=%s", defaultList.Code, defaultList.Body.String())
+	}
+	var defaultListed struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, defaultList, &defaultListed)
+	if len(defaultListed.Reminders) != 0 {
+		t.Fatalf("default list should hide archived reminders: %#v", defaultListed.Reminders)
+	}
+
+	includeArchived := performJSON(t, handler, http.MethodGet, "/api/reminders?includeArchived=true", nil)
+	if includeArchived.Code != http.StatusOK {
+		t.Fatalf("include archived status = %d body=%s", includeArchived.Code, includeArchived.Body.String())
+	}
+	var withArchived struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, includeArchived, &withArchived)
+	if len(withArchived.Reminders) != 1 || withArchived.Reminders[0].Status != domain.ReminderTaskStatusArchived {
+		t.Fatalf("include archived reminders = %#v", withArchived.Reminders)
+	}
+
+	activeTask := task
+	activeTask.ID = "remtask-active-archive"
+	activeTask.Status = domain.ReminderTaskStatusActive
+	if err := server.store.CreateReminderTask(ctx, activeTask); err != nil {
+		t.Fatal(err)
+	}
+	activeArchive := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(activeTask.ID)+"/archive", nil)
+	if activeArchive.Code != http.StatusBadRequest {
+		t.Fatalf("active archive status = %d body=%s", activeArchive.Code, activeArchive.Body.String())
+	}
 }
 
 func TestAddPendingInputUsesRequestedAgent(t *testing.T) {

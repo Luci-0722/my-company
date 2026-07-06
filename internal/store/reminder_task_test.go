@@ -93,6 +93,25 @@ func TestReminderTaskStoreImplementations(t *testing.T) {
 			if len(due) != 0 {
 				t.Fatalf("paused task should not be due: %#v", due)
 			}
+			task.Status = domain.ReminderTaskStatusArchived
+			task.UpdatedAt = now.Add(2 * time.Minute)
+			if err := tt.store.UpdateReminderTask(ctx, task); err != nil {
+				t.Fatalf("archive UpdateReminderTask() error = %v", err)
+			}
+			defaultList, err := tt.store.ListReminderTasks(ctx, domain.ReminderTaskFilter{})
+			if err != nil {
+				t.Fatalf("default ListReminderTasks() error = %v", err)
+			}
+			if len(defaultList) != 0 {
+				t.Fatalf("default list should hide archived tasks: %#v", defaultList)
+			}
+			archivedList, err := tt.store.ListReminderTasks(ctx, domain.ReminderTaskFilter{IncludeArchived: true})
+			if err != nil {
+				t.Fatalf("include archived ListReminderTasks() error = %v", err)
+			}
+			if len(archivedList) != 1 || archivedList[0].Status != domain.ReminderTaskStatusArchived {
+				t.Fatalf("include archived list = %#v", archivedList)
+			}
 		})
 	}
 }

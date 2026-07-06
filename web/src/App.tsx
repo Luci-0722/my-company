@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
   archiveChairmanTodo,
+  archiveReminderTask,
   cancelReminderTask,
   createChairmanTodo,
   createConversation,
@@ -1325,6 +1326,11 @@ function App() {
   async function cancelReminder(id: string) {
     const task = await cancelReminderTask(id);
     setReminderTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+  }
+
+  async function archiveReminder(id: string) {
+    const task = await archiveReminderTask(id);
+    setReminderTasks((current) => current.filter((item) => item.id !== task.id));
   }
 
   function handleEmployeeUpdated(employee: Employee) {
@@ -3387,6 +3393,8 @@ function App() {
           onPauseReminder={pauseReminder}
           onResumeReminder={resumeReminder}
           onCancelReminder={cancelReminder}
+          onArchiveReminder={archiveReminder}
+          onRefreshReminders={refreshReminderTasks}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}

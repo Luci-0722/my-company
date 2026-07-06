@@ -694,6 +694,9 @@ func chairmanTodoMatchesFilter(todo domain.ChairmanTodo, filter domain.ChairmanT
 }
 
 func reminderTaskMatchesFilter(task domain.ReminderTask, filter domain.ReminderTaskFilter) bool {
+	if !filter.IncludeArchived && task.Status == domain.ReminderTaskStatusArchived {
+		return false
+	}
 	if filter.Status != "" && task.Status != filter.Status {
 		return false
 	}

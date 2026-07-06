@@ -1013,6 +1013,10 @@ func (s *SQLiteStore) ListReminderTasks(ctx context.Context, filter domain.Remin
 	query := `SELECT value_json FROM reminder_tasks`
 	var clauses []string
 	var args []any
+	if !filter.IncludeArchived {
+		clauses = append(clauses, `status <> ?`)
+		args = append(args, domain.ReminderTaskStatusArchived)
+	}
 	if filter.Status != "" {
 		clauses = append(clauses, `status = ?`)
 		args = append(args, filter.Status)

@@ -16,6 +16,7 @@ func (s *Server) handleListReminders(w http.ResponseWriter, r *http.Request) {
 		ConversationID:   domain.ID(strings.TrimSpace(r.URL.Query().Get("conversationId"))),
 		TargetAgentID:    strings.TrimSpace(r.URL.Query().Get("targetAgentId")),
 		TargetEmployeeID: domain.ID(strings.TrimSpace(r.URL.Query().Get("targetEmployeeId"))),
+		IncludeArchived:  r.URL.Query().Get("includeArchived") == "true",
 	}
 	tasks, err := s.store.ListReminderTasks(r.Context(), filter)
 	if err != nil {
@@ -38,6 +39,8 @@ func (s *Server) handleReminderAction(w http.ResponseWriter, r *http.Request) {
 		s.updateReminderStatus(w, r, domain.ID(id), domain.ReminderTaskStatusCancelled)
 	case "resume":
 		s.resumeReminder(w, r, domain.ID(id))
+	case "archive":
+		s.archiveReminder(w, r, domain.ID(id))
 	default:
 		writeError(w, http.StatusNotFound, errors.New("提醒任务操作不存在"))
 	}
@@ -78,6 +81,25 @@ func (s *Server) resumeReminder(w http.ResponseWriter, r *http.Request, id domai
 		}
 	}
 	task.UpdatedAt = now
+	if err := s.store.UpdateReminderTask(r.Context(), task); err != nil {
+		writeReminderError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reminder": task})
+}
+
+func (s *Server) archiveReminder(w http.ResponseWriter, r *http.Request, id domain.ID) {
+	task, err := s.store.GetReminderTask(r.Context(), id)
+	if err != nil {
+		writeReminderError(w, err)
+		return
+	}
+	if task.Status != domain.ReminderTaskStatusCompleted && task.Status != domain.ReminderTaskStatusCancelled {
+		writeError(w, http.StatusBadRequest, errors.New("只能关闭已完成或已取消的提醒任务"))
+		return
+	}
+	task.Status = domain.ReminderTaskStatusArchived
+	task.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateReminderTask(r.Context(), task); err != nil {
 		writeReminderError(w, err)
 		return

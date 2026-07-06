@@ -40,6 +40,7 @@ func Builtins() []Tool {
 		CancelReminderTool{},
 		PauseReminderTool{},
 		ResumeReminderTool{},
+		ArchiveReminderTool{},
 	}
 }
 

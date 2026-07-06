@@ -50,6 +50,7 @@ var toolMetas = []ToolMeta{
 	{Name: "cancel_reminder", DisplayName: "取消提醒", Description: "取消提醒任务，取消后不会再触发。", GroupID: "reminder_task"},
 	{Name: "pause_reminder", DisplayName: "暂停提醒", Description: "暂停提醒任务，暂停期间不会触发。", GroupID: "reminder_task"},
 	{Name: "resume_reminder", DisplayName: "恢复提醒", Description: "恢复已暂停的提醒任务，不补发暂停期间错过的提醒。", GroupID: "reminder_task"},
+	{Name: "archive_reminder", DisplayName: "关闭提醒", Description: "关闭已完成或已取消的提醒任务，关闭后默认不再显示。", GroupID: "reminder_task"},
 	{Name: "todo_read", DisplayName: "读取待办", Description: "查看当前任务清单和执行进度。", GroupID: "reminder_task"},
 	{Name: "todo_write", DisplayName: "更新待办", Description: "创建、更新或完成待办项，维护任务执行状态。", GroupID: "reminder_task"},
 	{Name: "chairman_todo_list", DisplayName: "查看董事长待办", Description: "查看全局董事长待办列表，支持按状态、优先级和负责人筛选。", GroupID: "chairman_todo"},
