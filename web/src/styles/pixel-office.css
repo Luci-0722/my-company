@@ -1747,6 +1747,9 @@ to {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   pointer-events: none;
 }
+.pixel-office-reminder-drawer {
+  top: calc(50% + 154px);
+}
 .pixel-office-todo-handle {
   display: grid;
   place-items: center;
@@ -1973,6 +1976,13 @@ to {
 .pixel-office-task-list li.status-completed {
   opacity: 0.72;
 }
+.pixel-office-task-list li.status-paused,
+.pixel-office-task-list li.status-cancelled {
+  opacity: 0.74;
+}
+.pixel-office-task-list li.status-active {
+  box-shadow: inset 5px 0 0 #2f8f6b;
+}
 .pixel-office-task-list li strong {
   display: block;
   color: #1f2933;
@@ -2026,6 +2036,9 @@ to {
     bottom: 14px;
     left: 14px;
     transform: none;
+  }
+  .pixel-office-reminder-drawer {
+    bottom: 66px;
   }
   .pixel-office-todo-handle {
     width: 100%;

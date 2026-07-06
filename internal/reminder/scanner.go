@@ -33,23 +33,54 @@ func (s *Scanner) loop(ctx context.Context) {
 			slog.Debug("reminder scanner stopped")
 			return
 		case now := <-ticker.C:
-			reminders, err := s.Store.ListDueReminders(ctx, now)
-			if err != nil {
-				slog.Warn("列出到期提醒失败", "error", err)
-				continue
-			}
-			for _, r := range reminders {
-				msg := fmt.Sprintf("🔔 定时提醒：%s", r.Message)
-				if s.SendMessage != nil {
-					if err := s.SendMessage(ctx, r.ConversationID, r.AgentID, msg); err != nil {
-						slog.Warn("发送提醒消息失败", "reminder_id", r.ID, "error", err)
-						continue
-					}
-				}
-				if err := s.Store.MarkReminderSent(ctx, r.ID); err != nil {
-					slog.Warn("标记提醒已发送失败", "reminder_id", r.ID, "error", err)
-				}
-			}
+			s.ProcessDue(ctx, now)
 		}
 	}
+}
+
+// ProcessDue 扫描并处理到期的 active 提醒任务。
+func (s *Scanner) ProcessDue(ctx context.Context, now time.Time) {
+	tasks, err := s.Store.ListDueReminderTasks(ctx, now)
+	if err != nil {
+		slog.Warn("列出到期提醒任务失败", "error", err)
+		return
+	}
+	for _, task := range tasks {
+		msg := fmt.Sprintf("🔔 定时提醒：%s", task.Message)
+		if s.SendMessage != nil {
+			if err := s.SendMessage(ctx, task.ConversationID, task.TargetAgentID, msg); err != nil {
+				slog.Warn("发送提醒任务消息失败", "reminder_task_id", task.ID, "error", err)
+				continue
+			}
+		}
+		triggeredAt := now.UTC()
+		task.LastTriggeredAt = &triggeredAt
+		task.TriggerCount++
+		task.UpdatedAt = triggeredAt
+		switch task.ScheduleType {
+		case domain.ReminderScheduleInterval:
+			task.NextRemindAt = nextIntervalReminderTime(task.NextRemindAt, task.IntervalSeconds, triggeredAt)
+			task.Status = domain.ReminderTaskStatusActive
+		default:
+			task.Status = domain.ReminderTaskStatusCompleted
+		}
+		if err := s.Store.UpdateReminderTask(ctx, task); err != nil {
+			slog.Warn("更新提醒任务失败", "reminder_task_id", task.ID, "error", err)
+		}
+	}
+}
+
+func nextIntervalReminderTime(previous time.Time, intervalSeconds int, now time.Time) time.Time {
+	if intervalSeconds <= 0 {
+		return now
+	}
+	interval := time.Duration(intervalSeconds) * time.Second
+	next := previous
+	if next.IsZero() {
+		next = now
+	}
+	for !next.After(now) {
+		next = next.Add(interval)
+	}
+	return next
 }

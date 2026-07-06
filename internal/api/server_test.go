@@ -121,6 +121,136 @@ func TestChairmanTodoAPIRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestReminderAPIListAndActions(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	task := domain.ReminderTask{
+		ID:               "remtask-api",
+		ConversationID:   "conv-api",
+		TargetAgentID:    "agent-api",
+		TargetEmployeeID: "emp-api",
+		Message:          "检查 API",
+		ScheduleType:     domain.ReminderScheduleInterval,
+		NextRemindAt:     now.Add(time.Hour),
+		IntervalSeconds:  300,
+		Status:           domain.ReminderTaskStatusActive,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	if err := server.store.CreateReminderTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+
+	empty := performJSON(t, handler, http.MethodGet, "/api/reminders?status=completed", nil)
+	if empty.Code != http.StatusOK {
+		t.Fatalf("empty list status = %d body=%s", empty.Code, empty.Body.String())
+	}
+	var emptyBody struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, empty, &emptyBody)
+	if len(emptyBody.Reminders) != 0 {
+		t.Fatalf("empty reminders = %#v", emptyBody.Reminders)
+	}
+
+	list := performJSON(t, handler, http.MethodGet, "/api/reminders", nil)
+	if list.Code != http.StatusOK {
+		t.Fatalf("list status = %d body=%s", list.Code, list.Body.String())
+	}
+	var listed struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, list, &listed)
+	if len(listed.Reminders) != 1 || listed.Reminders[0].ID != task.ID {
+		t.Fatalf("listed reminders = %#v", listed.Reminders)
+	}
+
+	pause := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/pause", nil)
+	if pause.Code != http.StatusOK {
+		t.Fatalf("pause status = %d body=%s", pause.Code, pause.Body.String())
+	}
+	var paused struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, pause, &paused)
+	if paused.Reminder.Status != domain.ReminderTaskStatusPaused {
+		t.Fatalf("paused reminder = %#v", paused.Reminder)
+	}
+
+	resume := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/resume", nil)
+	if resume.Code != http.StatusOK {
+		t.Fatalf("resume status = %d body=%s", resume.Code, resume.Body.String())
+	}
+	var resumed struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, resume, &resumed)
+	if resumed.Reminder.Status != domain.ReminderTaskStatusActive {
+		t.Fatalf("resumed reminder = %#v", resumed.Reminder)
+	}
+
+	cancel := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/cancel", nil)
+	if cancel.Code != http.StatusOK {
+		t.Fatalf("cancel status = %d body=%s", cancel.Code, cancel.Body.String())
+	}
+	var cancelled struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, cancel, &cancelled)
+	if cancelled.Reminder.Status != domain.ReminderTaskStatusCancelled {
+		t.Fatalf("cancelled reminder = %#v", cancelled.Reminder)
+	}
+
+	archive := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/archive", nil)
+	if archive.Code != http.StatusOK {
+		t.Fatalf("archive status = %d body=%s", archive.Code, archive.Body.String())
+	}
+	var archived struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, archive, &archived)
+	if archived.Reminder.Status != domain.ReminderTaskStatusArchived {
+		t.Fatalf("archived reminder = %#v", archived.Reminder)
+	}
+
+	defaultList := performJSON(t, handler, http.MethodGet, "/api/reminders", nil)
+	if defaultList.Code != http.StatusOK {
+		t.Fatalf("default list status = %d body=%s", defaultList.Code, defaultList.Body.String())
+	}
+	var defaultListed struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, defaultList, &defaultListed)
+	if len(defaultListed.Reminders) != 0 {
+		t.Fatalf("default list should hide archived reminders: %#v", defaultListed.Reminders)
+	}
+
+	includeArchived := performJSON(t, handler, http.MethodGet, "/api/reminders?includeArchived=true", nil)
+	if includeArchived.Code != http.StatusOK {
+		t.Fatalf("include archived status = %d body=%s", includeArchived.Code, includeArchived.Body.String())
+	}
+	var withArchived struct {
+		Reminders []domain.ReminderTask `json:"reminders"`
+	}
+	decodeBody(t, includeArchived, &withArchived)
+	if len(withArchived.Reminders) != 1 || withArchived.Reminders[0].Status != domain.ReminderTaskStatusArchived {
+		t.Fatalf("include archived reminders = %#v", withArchived.Reminders)
+	}
+
+	activeTask := task
+	activeTask.ID = "remtask-active-archive"
+	activeTask.Status = domain.ReminderTaskStatusActive
+	if err := server.store.CreateReminderTask(ctx, activeTask); err != nil {
+		t.Fatal(err)
+	}
+	activeArchive := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(activeTask.ID)+"/archive", nil)
+	if activeArchive.Code != http.StatusBadRequest {
+		t.Fatalf("active archive status = %d body=%s", activeArchive.Code, activeArchive.Body.String())
+	}
+}
+
 func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	server := newTestServer()
 	ctx := context.Background()

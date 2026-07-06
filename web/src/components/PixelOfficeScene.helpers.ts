@@ -1,4 +1,4 @@
-import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus } from '../types/events';
+import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ReminderTask } from '../types/events';
 
 export type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
 
@@ -43,6 +43,44 @@ export function chairmanTodoVisibleItems(todos: ChairmanTodo[], filters: Chairma
 export function chairmanTodoBoardSummary(todos: ChairmanTodo[], fallback: string) {
   const firstActive = todos.find((todo) => todo.status !== 'completed' && todo.status !== 'archived') || todos.find((todo) => todo.status !== 'archived');
   return firstActive?.title?.trim() || fallback;
+}
+
+export type ReminderTaskAction = 'pause' | 'resume' | 'cancel' | 'archive';
+
+export function reminderTaskActionLabels(task: ReminderTask): ReminderTaskAction[] {
+  if (task.status === 'active') return ['pause', 'cancel'];
+  if (task.status === 'paused') return ['resume', 'cancel'];
+  if (task.status === 'completed' || task.status === 'cancelled') return ['archive'];
+  return [];
+}
+
+export function reminderTaskStatusLabel(status: ReminderTask['status']) {
+  switch (status) {
+    case 'active': return '运行中';
+    case 'paused': return '已暂停';
+    case 'cancelled': return '已取消';
+    case 'completed': return '已完成';
+    case 'archived': return '已关闭';
+    default: return status;
+  }
+}
+
+export function reminderTaskScheduleLabel(task: ReminderTask) {
+  return task.scheduleType === 'interval'
+    ? `间隔 ${reminderTaskIntervalLabel(task.intervalSeconds || 0)}`
+    : '一次性';
+}
+
+export function reminderTaskIntervalLabel(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '未设置';
+  if (seconds % 3600 === 0) return `${seconds / 3600} 小时`;
+  if (seconds % 60 === 0) return `${seconds / 60} 分钟`;
+  return `${seconds} 秒`;
+}
+
+export function reminderTaskBoardSummary(tasks: ReminderTask[], fallback: string) {
+  const nextActive = tasks.find((task) => task.status === 'active') || tasks.find((task) => task.status === 'paused') || tasks.find((task) => task.status !== 'archived');
+  return nextActive?.message?.trim() || fallback;
 }
 
 export function pixelOfficeDetailActionLabels({

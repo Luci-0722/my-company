@@ -19,6 +19,7 @@ type MemoryStore struct {
 	messages      map[domain.ID][]domain.Message
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
 	reminders     map[domain.ID]domain.Reminder
+	reminderTasks map[domain.ID]domain.ReminderTask
 	runs          map[domain.ID]domain.Run
 	notices       map[domain.ID]domain.MessageNotice
 	chairmanTodos map[domain.ID]domain.ChairmanTodo
@@ -41,6 +42,7 @@ func NewMemoryStore() *MemoryStore {
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
 		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
+		reminderTasks: make(map[domain.ID]domain.ReminderTask),
 		runs:          make(map[domain.ID]domain.Run),
 		notices:       make(map[domain.ID]domain.MessageNotice),
 		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
@@ -596,6 +598,85 @@ func (s *MemoryStore) UpdateChairmanTodo(ctx context.Context, todo domain.Chairm
 	return nil
 }
 
+// CreateReminderTask 持久化一条提醒调度任务。
+func (s *MemoryStore) CreateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reminderTasks == nil {
+		s.reminderTasks = make(map[domain.ID]domain.ReminderTask)
+	}
+	if _, ok := s.reminderTasks[task.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.reminderTasks[task.ID] = task
+	return nil
+}
+
+// GetReminderTask 根据 ID 读取提醒调度任务。
+func (s *MemoryStore) GetReminderTask(ctx context.Context, id domain.ID) (domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ReminderTask{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	task, ok := s.reminderTasks[id]
+	if !ok {
+		return domain.ReminderTask{}, ErrNotFound
+	}
+	return task, nil
+}
+
+// ListReminderTasks 按过滤条件返回提醒调度任务。
+func (s *MemoryStore) ListReminderTasks(ctx context.Context, filter domain.ReminderTaskFilter) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tasks := make([]domain.ReminderTask, 0, len(s.reminderTasks))
+	for _, task := range s.reminderTasks {
+		if reminderTaskMatchesFilter(task, filter) {
+			tasks = append(tasks, task)
+		}
+	}
+	sortReminderTasks(tasks)
+	return tasks, nil
+}
+
+// ListDueReminderTasks 返回已到期且仍处于 active 状态的提醒调度任务。
+func (s *MemoryStore) ListDueReminderTasks(ctx context.Context, before time.Time) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tasks := make([]domain.ReminderTask, 0)
+	for _, task := range s.reminderTasks {
+		if task.Status == domain.ReminderTaskStatusActive && !task.NextRemindAt.After(before) {
+			tasks = append(tasks, task)
+		}
+	}
+	sortReminderTasks(tasks)
+	return tasks, nil
+}
+
+// UpdateReminderTask 持久化提醒调度任务变更。
+func (s *MemoryStore) UpdateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.reminderTasks[task.ID]; !ok {
+		return ErrNotFound
+	}
+	s.reminderTasks[task.ID] = task
+	return nil
+}
+
 func chairmanTodoMatchesFilter(todo domain.ChairmanTodo, filter domain.ChairmanTodoFilter) bool {
 	if !filter.IncludeArchived && todo.Status == domain.ChairmanTodoStatusArchived {
 		return false
@@ -610,6 +691,34 @@ func chairmanTodoMatchesFilter(todo domain.ChairmanTodo, filter domain.ChairmanT
 		return false
 	}
 	return true
+}
+
+func reminderTaskMatchesFilter(task domain.ReminderTask, filter domain.ReminderTaskFilter) bool {
+	if !filter.IncludeArchived && task.Status == domain.ReminderTaskStatusArchived {
+		return false
+	}
+	if filter.Status != "" && task.Status != filter.Status {
+		return false
+	}
+	if filter.ConversationID != "" && task.ConversationID != filter.ConversationID {
+		return false
+	}
+	if filter.TargetAgentID != "" && task.TargetAgentID != filter.TargetAgentID {
+		return false
+	}
+	if filter.TargetEmployeeID != "" && task.TargetEmployeeID != filter.TargetEmployeeID {
+		return false
+	}
+	return true
+}
+
+func sortReminderTasks(tasks []domain.ReminderTask) {
+	sort.Slice(tasks, func(i, j int) bool {
+		if tasks[i].NextRemindAt.Equal(tasks[j].NextRemindAt) {
+			return tasks[i].ID < tasks[j].ID
+		}
+		return tasks[i].NextRemindAt.Before(tasks[j].NextRemindAt)
+	})
 }
 
 // AppendEvent 向事件日志追加一个事件。

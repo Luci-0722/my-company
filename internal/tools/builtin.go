@@ -36,6 +36,11 @@ func Builtins() []Tool {
 		ChairmanTodoArchiveTool{},
 		InvokeSkillTool{},
 		RegisterReminderTool{},
+		ListRemindersTool{},
+		CancelReminderTool{},
+		PauseReminderTool{},
+		ResumeReminderTool{},
+		ArchiveReminderTool{},
 	}
 }
 

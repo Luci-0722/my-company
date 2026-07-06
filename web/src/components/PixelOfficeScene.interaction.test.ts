@@ -1,5 +1,5 @@
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
-import type { ChairmanTodo } from '../types/events';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
+import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const normalActions = pixelOfficeDetailActionLabels({
   isUser: false,
@@ -143,4 +143,61 @@ if (chairmanTodoBoardSummary(chairmanTodos, '最近用户消息') !== '确认预
 
 if (chairmanTodoBoardSummary([], '最近用户消息') !== '最近用户消息') {
   throw new Error('没有真实待办时才允许回落到当前任务文案');
+}
+
+const reminderTasks: ReminderTask[] = [
+  {
+    id: 'remtask-a',
+    conversationId: 'conv-a',
+    targetAgentId: 'agent-a',
+    targetEmployeeId: '005',
+    message: '检查发布进度',
+    scheduleType: 'interval',
+    nextRemindAt: '2026-07-06T10:00:00Z',
+    intervalSeconds: 300,
+    status: 'active',
+    triggerCount: 0,
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'remtask-b',
+    conversationId: 'conv-b',
+    targetAgentId: 'agent-b',
+    message: '一次性确认',
+    scheduleType: 'once',
+    nextRemindAt: '2026-07-06T11:00:00Z',
+    status: 'paused',
+    triggerCount: 0,
+    createdAt: '',
+    updatedAt: '',
+  },
+];
+
+if (reminderTaskActionLabels(reminderTasks[0]).join(',') !== 'pause,cancel') {
+  throw new Error('运行中的提醒任务应提供暂停和取消操作');
+}
+
+if (reminderTaskActionLabels(reminderTasks[1]).join(',') !== 'resume,cancel') {
+  throw new Error('暂停的提醒任务应提供恢复和取消操作');
+}
+
+if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'completed' }).join(',') !== 'archive') {
+  throw new Error('已完成提醒任务应展示关闭操作');
+}
+
+if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'cancelled' }).join(',') !== 'archive') {
+  throw new Error('已取消提醒任务应展示关闭操作');
+}
+
+if (reminderTaskScheduleLabel(reminderTasks[0]) !== '间隔 5 分钟') {
+  throw new Error('间隔提醒任务应显示友好的间隔文案');
+}
+
+if (reminderTaskBoardSummary(reminderTasks, '暂无提醒') !== '检查发布进度') {
+  throw new Error('提醒任务摘要应优先展示运行中的提醒内容');
+}
+
+if (reminderTaskBoardSummary([{ ...reminderTasks[0], status: 'completed' }], '暂无提醒') !== '检查发布进度') {
+  throw new Error('只有已结束提醒时，摘要也应展示真实提醒内容');
 }
