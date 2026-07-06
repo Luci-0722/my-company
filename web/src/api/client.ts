@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -145,6 +145,40 @@ export async function archiveChairmanTodo(id: string): Promise<ChairmanTodo> {
     method: 'DELETE',
   });
   return payload.todo;
+}
+
+export function reminderTaskListFromPayload(payload: { reminders?: ReminderTask[] | null }): ReminderTask[] {
+  return Array.isArray(payload.reminders) ? payload.reminders : [];
+}
+
+export async function listReminderTasks(params: { status?: ReminderTaskStatus | 'all'; conversationId?: string; targetAgentId?: string; targetEmployeeId?: string } = {}): Promise<ReminderTask[]> {
+  const query = new URLSearchParams();
+  if (params.status && params.status !== 'all') query.set('status', params.status);
+  if (params.conversationId?.trim()) query.set('conversationId', params.conversationId.trim());
+  if (params.targetAgentId?.trim()) query.set('targetAgentId', params.targetAgentId.trim());
+  if (params.targetEmployeeId?.trim()) query.set('targetEmployeeId', params.targetEmployeeId.trim());
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  const payload = await request<{ reminders: ReminderTask[] | null }>(`/api/reminders${suffix}`);
+  return reminderTaskListFromPayload(payload);
+}
+
+async function updateReminderTaskAction(id: string, action: 'cancel' | 'pause' | 'resume'): Promise<ReminderTask> {
+  const payload = await request<{ reminder: ReminderTask }>(`/api/reminders/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+  });
+  return payload.reminder;
+}
+
+export function cancelReminderTask(id: string): Promise<ReminderTask> {
+  return updateReminderTaskAction(id, 'cancel');
+}
+
+export function pauseReminderTask(id: string): Promise<ReminderTask> {
+  return updateReminderTaskAction(id, 'pause');
+}
+
+export function resumeReminderTask(id: string): Promise<ReminderTask> {
+  return updateReminderTaskAction(id, 'resume');
 }
 
 export async function updateCompanyOfficeWorkspace(conversationId: string, workspacePath: string): Promise<Conversation> {

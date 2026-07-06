@@ -1973,6 +1973,13 @@ to {
 .pixel-office-task-list li.status-completed {
   opacity: 0.72;
 }
+.pixel-office-task-list li.status-paused,
+.pixel-office-task-list li.status-cancelled {
+  opacity: 0.74;
+}
+.pixel-office-task-list li.status-active {
+  box-shadow: inset 5px 0 0 #2f8f6b;
+}
 .pixel-office-task-list li strong {
   display: block;
   color: #1f2933;
@@ -2001,6 +2008,26 @@ to {
 .pixel-office-task-actions button {
   min-height: 28px;
   padding: 0 8px;
+}
+.pixel-office-reminder-section {
+  border-top: 2px solid rgb(91 107 123 / 24%);
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.pixel-office-reminder-section-header {
+  display: grid;
+  gap: 2px;
+}
+.pixel-office-reminder-section-header strong {
+  color: #1f2933;
+  font-size: 13px;
+}
+.pixel-office-reminder-section-header span {
+  color: var(--office-ui-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .pixel-office-task-form {
   display: grid;

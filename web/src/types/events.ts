@@ -53,6 +53,26 @@ export type ChairmanTodo = {
   updatedAt: string;
 };
 
+export type ReminderScheduleType = 'once' | 'interval';
+
+export type ReminderTaskStatus = 'active' | 'paused' | 'cancelled' | 'completed';
+
+export type ReminderTask = {
+  id: string;
+  conversationId: string;
+  targetAgentId: string;
+  targetEmployeeId?: string;
+  message: string;
+  scheduleType: ReminderScheduleType;
+  nextRemindAt: string;
+  intervalSeconds?: number;
+  status: ReminderTaskStatus;
+  lastTriggeredAt?: string;
+  triggerCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Conversation = {
   id: string;
   groupId?: string;

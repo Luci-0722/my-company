@@ -34,6 +34,9 @@ func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
 	if err := mem.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
 	exec := Execution{
 		Conversation: conversation,
 		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
@@ -50,8 +53,18 @@ func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
 	if result.ToolCallID != "call-reminder" || result.Name != registerReminderToolName || result.IsError {
 		t.Fatalf("reminder result metadata = %#v", result)
 	}
-	if !strings.Contains(result.Content, "提醒已注册") {
+	if !strings.Contains(result.Content, "提醒任务已注册") {
 		t.Fatalf("reminder result content = %q", result.Content)
+	}
+	tasks, err := mem.ListReminderTasks(ctx, domain.ReminderTaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 {
+		t.Fatalf("reminder tasks = %#v", tasks)
+	}
+	if tasks[0].ScheduleType != domain.ReminderScheduleOnce || tasks[0].Status != domain.ReminderTaskStatusActive || tasks[0].TargetEmployeeID != "emp-main" {
+		t.Fatalf("created reminder task = %#v", tasks[0])
 	}
 }
 
@@ -104,6 +117,110 @@ func TestRegisterReminderErrorReturnsToolMetadata(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "参数 message 不能为空") {
 		t.Fatalf("reminder error content = %q", result.Content)
+	}
+}
+
+func TestRegisterReminderCreatesIntervalTask(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "001", Name: "Main", IsLeader: true, JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	result, err := RegisterReminderTool{}.Execute(ctx, withCall(exec, "call-reminder-interval", registerReminderToolName, map[string]any{
+		"message":          "每 5 分钟提醒",
+		"schedule_type":    "interval",
+		"interval_seconds": 300,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("reminder result = %#v", result)
+	}
+	tasks, err := mem.ListReminderTasks(ctx, domain.ReminderTaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 {
+		t.Fatalf("reminder tasks = %#v", tasks)
+	}
+	if tasks[0].ScheduleType != domain.ReminderScheduleInterval || tasks[0].IntervalSeconds != 300 {
+		t.Fatalf("interval task = %#v", tasks[0])
+	}
+	if !tasks[0].NextRemindAt.After(now) {
+		t.Fatalf("next remind at = %s, want after %s", tasks[0].NextRemindAt, now)
+	}
+}
+
+func TestReminderManagementToolsUpdateTaskStatus(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	task := domain.ReminderTask{
+		ID:              "remtask-test",
+		ConversationID:  "conv-1",
+		TargetAgentID:   "main",
+		Message:         "提醒",
+		ScheduleType:    domain.ReminderScheduleInterval,
+		NextRemindAt:    now.Add(time.Hour),
+		IntervalSeconds: 300,
+		Status:          domain.ReminderTaskStatusActive,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if err := mem.CreateReminderTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{Store: mem}
+	pauseResult, err := PauseReminderTool{}.Execute(ctx, withCall(exec, "call-pause", "pause_reminder", map[string]any{"id": string(task.ID)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pauseResult.IsError {
+		t.Fatalf("pause result = %#v", pauseResult)
+	}
+	paused, err := mem.GetReminderTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paused.Status != domain.ReminderTaskStatusPaused {
+		t.Fatalf("paused task status = %s", paused.Status)
+	}
+	resumeResult, err := ResumeReminderTool{}.Execute(ctx, withCall(exec, "call-resume", "resume_reminder", map[string]any{"id": string(task.ID)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumeResult.IsError {
+		t.Fatalf("resume result = %#v", resumeResult)
+	}
+	resumed, err := mem.GetReminderTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed.Status != domain.ReminderTaskStatusActive {
+		t.Fatalf("resumed task status = %s", resumed.Status)
+	}
+	cancelResult, err := CancelReminderTool{}.Execute(ctx, withCall(exec, "call-cancel", "cancel_reminder", map[string]any{"id": string(task.ID)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelResult.IsError {
+		t.Fatalf("cancel result = %#v", cancelResult)
+	}
+	cancelled, err := mem.GetReminderTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.Status != domain.ReminderTaskStatusCancelled {
+		t.Fatalf("cancelled task status = %s", cancelled.Status)
 	}
 }
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, TimelineItem } from '../../types/events';
+import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, ReminderTask, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import { OFFICE_BACKGROUND_STYLES, type OfficeBackgroundStyle } from '../../utils/officeBackgroundStyles';
 import {
@@ -164,6 +164,8 @@ export type Props = {
   voiceInputMode?: 'manual' | 'always_on';
   chairmanTodos: ChairmanTodo[];
   chairmanTodosLoading: boolean;
+  reminderTasks: ReminderTask[];
+  reminderTasksLoading: boolean;
   chatPanel: ReactNode;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
@@ -175,6 +177,9 @@ export type Props = {
   onCreateChairmanTodo: (input: ChairmanTodoFormInput) => Promise<void>;
   onUpdateChairmanTodo: (id: string, input: Partial<ChairmanTodoFormInput>) => Promise<void>;
   onArchiveChairmanTodo: (id: string) => Promise<void>;
+  onPauseReminder: (id: string) => Promise<void>;
+  onResumeReminder: (id: string) => Promise<void>;
+  onCancelReminder: (id: string) => Promise<void>;
   onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
 };
 

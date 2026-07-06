@@ -26,6 +26,7 @@ const (
 	employeesFile     = "employees.json"
 	noticesFile       = "message_notices.json"
 	chairmanTodosFile = "chairman_todos.json"
+	reminderTasksFile = "reminder_tasks.json"
 	messagesFile      = "messages.json"
 	agentInboxFile    = "agent_inbox.json"
 	runsFile          = "runs.json"
@@ -46,6 +47,7 @@ type jsonState struct {
 	Employees      map[domain.ID]domain.Employee
 	MessageNotices map[domain.ID]domain.MessageNotice
 	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
+	ReminderTasks  map[domain.ID]domain.ReminderTask
 	Conversations  map[domain.ID]domain.Conversation
 	Messages       map[domain.ID][]domain.Message
 	AgentInbox     map[domain.ID]domain.AgentInboxMessage
@@ -575,6 +577,82 @@ func (s *JSONFileStore) UpdateChairmanTodo(ctx context.Context, todo domain.Chai
 	return s.saveChairmanTodosLocked()
 }
 
+// CreateReminderTask 持久化一条提醒调度任务。
+func (s *JSONFileStore) CreateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.ReminderTasks[task.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.ReminderTasks[task.ID] = task
+	return s.saveReminderTasksLocked()
+}
+
+// GetReminderTask 根据 ID 读取提醒调度任务。
+func (s *JSONFileStore) GetReminderTask(ctx context.Context, id domain.ID) (domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ReminderTask{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	task, ok := s.state.ReminderTasks[id]
+	if !ok {
+		return domain.ReminderTask{}, ErrNotFound
+	}
+	return task, nil
+}
+
+// ListReminderTasks 按过滤条件返回提醒调度任务。
+func (s *JSONFileStore) ListReminderTasks(ctx context.Context, filter domain.ReminderTaskFilter) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tasks := make([]domain.ReminderTask, 0, len(s.state.ReminderTasks))
+	for _, task := range s.state.ReminderTasks {
+		if reminderTaskMatchesFilter(task, filter) {
+			tasks = append(tasks, task)
+		}
+	}
+	sortReminderTasks(tasks)
+	return tasks, nil
+}
+
+// ListDueReminderTasks 返回已到期且仍处于 active 状态的提醒调度任务。
+func (s *JSONFileStore) ListDueReminderTasks(ctx context.Context, before time.Time) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tasks := make([]domain.ReminderTask, 0)
+	for _, task := range s.state.ReminderTasks {
+		if task.Status == domain.ReminderTaskStatusActive && !task.NextRemindAt.After(before) {
+			tasks = append(tasks, task)
+		}
+	}
+	sortReminderTasks(tasks)
+	return tasks, nil
+}
+
+// UpdateReminderTask 持久化提醒调度任务变更。
+func (s *JSONFileStore) UpdateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.ReminderTasks[task.ID]; !ok {
+		return ErrNotFound
+	}
+	s.state.ReminderTasks[task.ID] = task
+	return s.saveReminderTasksLocked()
+}
+
 // AppendEvent 向事件日志追加一个事件。
 func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) error {
 	if err := ctx.Err(); err != nil {
@@ -692,6 +770,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadChairmanTodos(); err != nil {
 		return err
 	}
+	if err := s.loadReminderTasks(); err != nil {
+		return err
+	}
 	return s.loadConversations()
 }
 
@@ -764,6 +845,22 @@ func (s *JSONFileStore) loadChairmanTodos() error {
 	for _, todo := range todos {
 		if todo.ID != "" {
 			s.state.ChairmanTodos[todo.ID] = todo
+		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadReminderTasks() error {
+	if s.path == "" {
+		return nil
+	}
+	var tasks []domain.ReminderTask
+	if err := readOptionalJSON(filepath.Join(s.path, reminderTasksFile), &tasks); err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		if task.ID != "" {
+			s.state.ReminderTasks[task.ID] = task
 		}
 	}
 	return nil
@@ -886,6 +983,21 @@ func (s *JSONFileStore) saveChairmanTodosLocked() error {
 		return todos[i].CreatedAt.Before(todos[j].CreatedAt)
 	})
 	return writeJSON(filepath.Join(s.path, chairmanTodosFile), todos)
+}
+
+func (s *JSONFileStore) saveReminderTasksLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	tasks := make([]domain.ReminderTask, 0, len(s.state.ReminderTasks))
+	for _, task := range s.state.ReminderTasks {
+		tasks = append(tasks, task)
+	}
+	sortReminderTasks(tasks)
+	return writeJSON(filepath.Join(s.path, reminderTasksFile), tasks)
 }
 
 func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
@@ -1014,6 +1126,7 @@ func newJSONState() jsonState {
 		Employees:      make(map[domain.ID]domain.Employee),
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
 		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
+		ReminderTasks:  make(map[domain.ID]domain.ReminderTask),
 		Conversations:  make(map[domain.ID]domain.Conversation),
 		Messages:       make(map[domain.ID][]domain.Message),
 		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),

@@ -188,6 +188,18 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS reminder_tasks (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			schedule_type TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			target_agent_id TEXT NOT NULL,
+			target_employee_id TEXT NOT NULL,
+			next_remind_at TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS events (
 			id TEXT PRIMARY KEY,
 			run_id TEXT NOT NULL,
@@ -219,6 +231,8 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_status ON chairman_todos(status, priority, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_assignee ON chairman_todos(assignee_employee_id, status, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_due ON reminder_tasks(status, next_remind_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_target ON reminder_tasks(conversation_id, target_agent_id, target_employee_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_memory_embedding_cache_source ON memory_embedding_cache(conversation_id, agent_id, source_type, source_key)`,
 	}
@@ -957,6 +971,118 @@ func (s *SQLiteStore) UpdateChairmanTodo(ctx context.Context, todo domain.Chairm
 	result, err := s.db.ExecContext(ctx, `UPDATE chairman_todos SET value_json = ?, status = ?, priority = ?, assignee_employee_id = ?, updated_at = ? WHERE id = ?`,
 		value, todo.Status, todo.Priority, todo.AssigneeEmployeeID, timeString(todo.UpdatedAt), todo.ID)
 	return sqliteRequireAffected(result, err)
+}
+
+// CreateReminderTask 持久化一条提醒调度任务。
+func (s *SQLiteStore) CreateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(task)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO reminder_tasks(id, value_json, status, schedule_type, conversation_id, target_agent_id, target_employee_id, next_remind_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		task.ID, value, task.Status, task.ScheduleType, task.ConversationID, task.TargetAgentID, task.TargetEmployeeID,
+		timeString(task.NextRemindAt), timeString(task.CreatedAt), timeString(task.UpdatedAt))
+	return err
+}
+
+// GetReminderTask 根据 ID 读取提醒调度任务。
+func (s *SQLiteStore) GetReminderTask(ctx context.Context, id domain.ID) (domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ReminderTask{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM reminder_tasks WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.ReminderTask{}, sqliteNotFound(err)
+	}
+	var task domain.ReminderTask
+	if err := json.Unmarshal([]byte(value), &task); err != nil {
+		return domain.ReminderTask{}, err
+	}
+	return task, nil
+}
+
+// ListReminderTasks 按过滤条件返回提醒调度任务。
+func (s *SQLiteStore) ListReminderTasks(ctx context.Context, filter domain.ReminderTaskFilter) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	query := `SELECT value_json FROM reminder_tasks`
+	var clauses []string
+	var args []any
+	if filter.Status != "" {
+		clauses = append(clauses, `status = ?`)
+		args = append(args, filter.Status)
+	}
+	if filter.ConversationID != "" {
+		clauses = append(clauses, `conversation_id = ?`)
+		args = append(args, filter.ConversationID)
+	}
+	if filter.TargetAgentID != "" {
+		clauses = append(clauses, `target_agent_id = ?`)
+		args = append(args, filter.TargetAgentID)
+	}
+	if filter.TargetEmployeeID != "" {
+		clauses = append(clauses, `target_employee_id = ?`)
+		args = append(args, filter.TargetEmployeeID)
+	}
+	if len(clauses) > 0 {
+		query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	}
+	query += ` ORDER BY next_remind_at, id`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanReminderTasks(rows)
+}
+
+// ListDueReminderTasks 返回已到期且仍处于 active 状态的提醒调度任务。
+func (s *SQLiteStore) ListDueReminderTasks(ctx context.Context, before time.Time) ([]domain.ReminderTask, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM reminder_tasks WHERE status = ? AND next_remind_at <= ? ORDER BY next_remind_at, id`,
+		domain.ReminderTaskStatusActive, timeString(before))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanReminderTasks(rows)
+}
+
+// UpdateReminderTask 持久化提醒调度任务变更。
+func (s *SQLiteStore) UpdateReminderTask(ctx context.Context, task domain.ReminderTask) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(task)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE reminder_tasks SET value_json = ?, status = ?, schedule_type = ?, conversation_id = ?, target_agent_id = ?, target_employee_id = ?, next_remind_at = ?, updated_at = ? WHERE id = ?`,
+		value, task.Status, task.ScheduleType, task.ConversationID, task.TargetAgentID, task.TargetEmployeeID, timeString(task.NextRemindAt), timeString(task.UpdatedAt), task.ID)
+	return sqliteRequireAffected(result, err)
+}
+
+func scanReminderTasks(rows *sql.Rows) ([]domain.ReminderTask, error) {
+	tasks := make([]domain.ReminderTask, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var task domain.ReminderTask
+		if err := json.Unmarshal([]byte(value), &task); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, rows.Err()
 }
 
 func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error {

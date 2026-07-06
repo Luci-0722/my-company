@@ -1,5 +1,5 @@
-import { chairmanTodoListFromPayload } from './client';
-import type { ChairmanTodo } from '../types/events';
+import { chairmanTodoListFromPayload, reminderTaskListFromPayload } from './client';
+import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 if (chairmanTodoListFromPayload({ todos: null }).length !== 0) {
   throw new Error('董事长待办接口返回 null 时，前端应按空列表处理');
@@ -24,4 +24,27 @@ const todos: ChairmanTodo[] = [{
 
 if (chairmanTodoListFromPayload({ todos }) !== todos) {
   throw new Error('董事长待办接口返回数组时，前端应保留原数组');
+}
+
+if (reminderTaskListFromPayload({ reminders: null }).length !== 0) {
+  throw new Error('提醒任务接口返回 null 时，前端应按空列表处理');
+}
+
+const reminders: ReminderTask[] = [{
+  id: 'remtask-1',
+  conversationId: 'conv-1',
+  targetAgentId: 'agent-1',
+  targetEmployeeId: '0001',
+  message: '检查进度',
+  scheduleType: 'interval',
+  nextRemindAt: '2026-07-06T10:00:00Z',
+  intervalSeconds: 300,
+  status: 'active',
+  triggerCount: 0,
+  createdAt: '2026-07-06T09:00:00Z',
+  updatedAt: '2026-07-06T09:00:00Z',
+}];
+
+if (reminderTaskListFromPayload({ reminders }) !== reminders) {
+  throw new Error('提醒任务接口返回数组时，前端应保留原数组');
 }

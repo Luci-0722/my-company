@@ -4,7 +4,7 @@ import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShor
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, shouldShowChairmanTodoBoard, type ChairmanTodoFilters } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type ReminderTaskAction } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -104,6 +104,8 @@ export function PixelOfficeScene({
   voiceInputMode = 'manual',
   chairmanTodos,
   chairmanTodosLoading,
+  reminderTasks,
+  reminderTasksLoading,
   chatPanel,
   onSelectAgent,
   onCreateConversation,
@@ -115,6 +117,9 @@ export function PixelOfficeScene({
   onCreateChairmanTodo,
   onUpdateChairmanTodo,
   onArchiveChairmanTodo,
+  onPauseReminder,
+  onResumeReminder,
+  onCancelReminder,
   onSubmitToAgent,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -125,6 +130,7 @@ export function PixelOfficeScene({
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
   const [chairmanTodoSavingId, setChairmanTodoSavingId] = useState<string | null>(null);
+  const [reminderTaskSavingId, setReminderTaskSavingId] = useState<string | null>(null);
   const [chairmanTodoEditingId, setChairmanTodoEditingId] = useState<string | null>(null);
   const [chairmanTodoEditorOpen, setChairmanTodoEditorOpen] = useState(false);
   const [chairmanTodoError, setChairmanTodoError] = useState('');
@@ -205,7 +211,9 @@ export function PixelOfficeScene({
   const showChairmanTodoDrawer = shouldShowChairmanTodoBoard(officeKind);
   const activeChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'completed' && todo.status !== 'archived').length;
   const urgentChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'archived' && todo.priority === 'urgent').length;
+  const activeReminderTaskCount = reminderTasks.filter((task) => task.status === 'active' || task.status === 'paused').length;
   const chairmanTodoHeadline = chairmanTodoBoardSummary(chairmanTodos, activeChairmanTodoCount ? '请选择一条待办' : '暂无待办');
+  const reminderTaskHeadline = reminderTaskBoardSummary(reminderTasks, activeReminderTaskCount ? '请选择一条提醒' : '暂无提醒');
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const officeNavigatorItems = useMemo(() => pixelOfficeNavigatorItems({
     companyOfficeConversation,
@@ -885,6 +893,24 @@ export function PixelOfficeScene({
     }
   }
 
+  async function updateReminderTask(taskId: string, action: ReminderTaskAction) {
+    setReminderTaskSavingId(taskId);
+    setChairmanTodoError('');
+    try {
+      if (action === 'pause') {
+        await onPauseReminder(taskId);
+      } else if (action === 'resume') {
+        await onResumeReminder(taskId);
+      } else {
+        await onCancelReminder(taskId);
+      }
+    } catch {
+      setChairmanTodoError('提醒任务更新失败，请稍后再试。');
+    } finally {
+      setReminderTaskSavingId(null);
+    }
+  }
+
   function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     event.stopPropagation();
     if (event.key === 'Escape') {
@@ -1340,6 +1366,53 @@ export function PixelOfficeScene({
               </li>
             ))}
           </ul>
+          <div className="pixel-office-reminder-section">
+            <div className="pixel-office-reminder-section-header">
+              <strong>提醒任务</strong>
+              <span>
+                {reminderTasksLoading
+                  ? '正在读取...'
+                  : activeReminderTaskCount > 0
+                    ? `${activeReminderTaskCount} 项可管理 · 当前：${reminderTaskHeadline}`
+                    : reminderTaskHeadline}
+              </span>
+            </div>
+            <ul className="pixel-office-task-list pixel-office-reminder-list">
+              {reminderTasks.length === 0 && (
+                <li className="empty">暂无提醒任务</li>
+              )}
+              {reminderTasks.map((task) => (
+                <li key={task.id} className={`status-${task.status}`}>
+                  <div>
+                    <strong>{task.message || '未命名提醒'}</strong>
+                    <span>
+                      {reminderTaskStatusLabel(task.status)}
+                      {' · '}
+                      {reminderTaskScheduleLabel(task)}
+                      {' · '}
+                      下次 {task.nextRemindAt ? new Date(task.nextRemindAt).toLocaleString('zh-CN', { hour12: false }) : '未设置'}
+                    </span>
+                    <em>
+                      {task.targetEmployeeId ? `目标员工 ${task.targetEmployeeId}` : `目标 Agent ${task.targetAgentId}`}
+                      {task.triggerCount > 0 ? ` · 已触发 ${task.triggerCount} 次` : ''}
+                    </em>
+                  </div>
+                  <div className="pixel-office-task-actions">
+                    {reminderTaskActionLabels(task).map((action) => (
+                      <button
+                        key={action}
+                        type="button"
+                        onClick={() => updateReminderTask(task.id, action)}
+                        disabled={reminderTaskSavingId === task.id}
+                      >
+                        {action === 'pause' ? '暂停' : action === 'resume' ? '恢复' : '取消'}
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
             </section>
           )}
         </aside>

@@ -72,6 +72,17 @@ type Store interface {
 	// UpdateChairmanTodo 持久化董事长待办变更。
 	UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error
 
+	// CreateReminderTask 持久化一条提醒调度任务。
+	CreateReminderTask(ctx context.Context, task domain.ReminderTask) error
+	// GetReminderTask 根据 ID 读取提醒调度任务。
+	GetReminderTask(ctx context.Context, id domain.ID) (domain.ReminderTask, error)
+	// ListReminderTasks 按过滤条件返回提醒调度任务。
+	ListReminderTasks(ctx context.Context, filter domain.ReminderTaskFilter) ([]domain.ReminderTask, error)
+	// ListDueReminderTasks 返回已到期且仍处于 active 状态的提醒调度任务。
+	ListDueReminderTasks(ctx context.Context, before time.Time) ([]domain.ReminderTask, error)
+	// UpdateReminderTask 持久化提醒调度任务变更。
+	UpdateReminderTask(ctx context.Context, task domain.ReminderTask) error
+
 	// AppendEvent 向事件日志追加一个事件。
 	AppendEvent(ctx context.Context, event domain.Event) error
 	// ListRunEvents 按追加顺序返回某个 run 的事件。

@@ -76,6 +76,8 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/chairman-todos", s.handleCreateChairmanTodo)
 	mux.HandleFunc("PATCH /api/chairman-todos/", s.handleChairmanTodoAction)
 	mux.HandleFunc("DELETE /api/chairman-todos/", s.handleChairmanTodoAction)
+	mux.HandleFunc("GET /api/reminders", s.handleListReminders)
+	mux.HandleFunc("POST /api/reminders/", s.handleReminderAction)
 	mux.HandleFunc("GET /api/desktop-pet/overview", s.handleDesktopPetOverview)
 	mux.HandleFunc("POST /api/desktop-pet/open", s.handleDesktopPetOpen)
 	mux.HandleFunc("POST /api/desktop-pet/reply", s.handleDesktopPetReply)

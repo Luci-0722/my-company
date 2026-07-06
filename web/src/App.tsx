@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
   archiveChairmanTodo,
+  cancelReminderTask,
   createChairmanTodo,
   createConversation,
   createMessage,
@@ -12,6 +13,7 @@ import {
   approvePermission,
   listConversations,
   listChairmanTodos,
+  listReminderTasks,
   loadCompanySettings,
   loadTextToSpeechSettings,
   loadAgentSettings,
@@ -24,8 +26,10 @@ import {
   markMessageNoticesRead,
   openConversationEvents,
   pickWorkspaceDirectory,
+  pauseReminderTask,
   rejectPermission,
   renameConversation,
+  resumeReminderTask,
   saveCompanySettings,
   saveTextToSpeechSettings,
   updateChairmanTodo,
@@ -47,7 +51,7 @@ import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
@@ -1036,6 +1040,8 @@ function App() {
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [chairmanTodos, setChairmanTodos] = useState<ChairmanTodo[]>([]);
   const [chairmanTodosLoading, setChairmanTodosLoading] = useState(false);
+  const [reminderTasks, setReminderTasks] = useState<ReminderTask[]>([]);
+  const [reminderTasksLoading, setReminderTasksLoading] = useState(false);
   const [companyDraftName, setCompanyDraftName] = useState('');
   const [ownerDraftName, setOwnerDraftName] = useState('');
   const [ownerDraftAppearance, setOwnerDraftAppearance] = useState<string>(DEFAULT_CHAIRMAN_APPEARANCE);
@@ -1282,6 +1288,15 @@ function App() {
     }
   }
 
+  async function refreshReminderTasks() {
+    setReminderTasksLoading(true);
+    try {
+      setReminderTasks(await listReminderTasks());
+    } finally {
+      setReminderTasksLoading(false);
+    }
+  }
+
   async function addChairmanTodo(input: ChairmanTodoFormInput) {
     const todo = await createChairmanTodo(input);
     setChairmanTodos((current) => [...current.filter((item) => item.id !== todo.id), todo]);
@@ -1295,6 +1310,21 @@ function App() {
   async function removeChairmanTodo(id: string) {
     const todo = await archiveChairmanTodo(id);
     setChairmanTodos((current) => current.filter((item) => item.id !== todo.id));
+  }
+
+  async function pauseReminder(id: string) {
+    const task = await pauseReminderTask(id);
+    setReminderTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+  }
+
+  async function resumeReminder(id: string) {
+    const task = await resumeReminderTask(id);
+    setReminderTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+  }
+
+  async function cancelReminder(id: string) {
+    const task = await cancelReminderTask(id);
+    setReminderTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
   }
 
   function handleEmployeeUpdated(employee: Employee) {
@@ -1390,6 +1420,7 @@ function App() {
     refreshConversations().catch((caught) => setError(errorMessage(caught)));
     refreshWorkspaceOptions().catch((caught) => setError(errorMessage(caught)));
     refreshChairmanTodos().catch((caught) => setError(errorMessage(caught)));
+    refreshReminderTasks().catch((caught) => setError(errorMessage(caught)));
     refreshMessageNotices().catch(() => undefined);
     loadAgentSettings()
       .then((settings) => {
@@ -2235,6 +2266,7 @@ function App() {
       target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
       refreshChairmanTodos().catch(() => undefined);
+      refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => [
         ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
@@ -2259,6 +2291,7 @@ function App() {
       }
       refreshConversations().catch(() => undefined);
       refreshChairmanTodos().catch(() => undefined);
+      refreshReminderTasks().catch(() => undefined);
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
@@ -3338,6 +3371,8 @@ function App() {
           voiceInputMode={officeSpeechSettings?.voiceInputMode || 'manual'}
           chairmanTodos={chairmanTodos}
           chairmanTodosLoading={chairmanTodosLoading}
+          reminderTasks={reminderTasks}
+          reminderTasksLoading={reminderTasksLoading}
           chatPanel={companyMemberChatPanel}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
@@ -3349,6 +3384,9 @@ function App() {
           onCreateChairmanTodo={addChairmanTodo}
           onUpdateChairmanTodo={saveChairmanTodo}
           onArchiveChairmanTodo={removeChairmanTodo}
+          onPauseReminder={pauseReminder}
+          onResumeReminder={resumeReminder}
+          onCancelReminder={cancelReminder}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />
         {appOverlays}
