@@ -69,6 +69,38 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	}
 }
 
+func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
+		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runID, err := service.DeliverSystemMessageToAgent(ctx, conversation.ID, "general-1", "定时提醒：整理日报")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runID == "" {
+		t.Fatal("system message should start target run")
+	}
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")
+	if len(queued) != 1 || queued[0].AgentID != "general-1" || queued[0].Role != domain.RoleUser {
+		t.Fatalf("queued = %#v", queued)
+	}
+	content := queued[0].Content[0].Text
+	if !strings.HasPrefix(content, "<system message> 定时提醒：整理日报") {
+		t.Fatalf("content = %q", content)
+	}
+	if strings.Contains(content, "agent_message_notice") || strings.Contains(content, "read_message") || strings.Contains(content, `来自 ""`) {
+		t.Fatalf("system reminder should not use read_message notice shell: %q", content)
+	}
+}
+
 func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

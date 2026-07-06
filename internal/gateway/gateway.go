@@ -86,6 +86,37 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 	return UserMessageResult{Message: message, RunID: runID}, nil
 }
 
+// DeliverSystemMessageToAgent 将系统内部通知直接投递给目标 Agent。
+func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
+	if s == nil || s.Store == nil {
+		return "", fmt.Errorf("missing conversation gateway")
+	}
+	targetAgentID = strings.TrimSpace(targetAgentID)
+	content = strings.TrimSpace(content)
+	if targetAgentID == "" {
+		return "", fmt.Errorf("target_agent_id is required")
+	}
+	if content == "" {
+		return "", fmt.Errorf("content is required")
+	}
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
+		return "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
+	}
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        targetAgentID,
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: renderSystemMessage(content)}},
+		CreatedAt:      time.Now().UTC(),
+	}
+	return s.deliverToAgent(ctx, conversation, targetAgentID, message, "", "")
+}
+
 func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
 	if len(conversation.Participants) == 0 {
 		return UserMessageResult{}, fmt.Errorf("group has no recipients")
@@ -887,6 +918,14 @@ func cloneMetadata(metadata map[string]any) map[string]any {
 		out[key] = value
 	}
 	return out
+}
+
+func renderSystemMessage(content string) string {
+	content = strings.TrimSpace(content)
+	if strings.HasPrefix(content, "<system message>") {
+		return content
+	}
+	return "<system message> " + content
 }
 
 func contentBlocksText(blocks []domain.ContentBlock) string {

@@ -228,6 +228,48 @@ func TestV1AddPendingInputUsesRequestedAgent(t *testing.T) {
 	}
 }
 
+func TestDeliverReminderUsesDirectSystemMessage(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-reminder-direct",
+		Title:    "提醒团队",
+		ThreadID: "thread-reminder-direct",
+		Participants: []domain.ConversationAgent{
+			{ID: "main", Type: "001", Name: "负责人", JoinedAt: now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	server.gateway.StartRun = func(runID domain.ID, input runtime.RunInput) {
+		if err := server.store.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := server.DeliverReminder(ctx, conversation.ID, "main", "定时提醒：检查日报"); err != nil {
+		t.Fatal(err)
+	}
+	drained, err := server.store.DrainAgentInboxMessages(ctx, conversation.ID, "main", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drained) != 1 {
+		t.Fatalf("drained = %#v", drained)
+	}
+	content := drained[0].Content
+	if !strings.HasPrefix(content, "<system message> 定时提醒：检查日报") {
+		t.Fatalf("content = %q", content)
+	}
+	if strings.Contains(content, "agent_message_notice") || strings.Contains(content, "read_message") || strings.Contains(content, `来自 ""`) {
+		t.Fatalf("reminder should be direct system message: %q", content)
+	}
+}
+
 func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	response := httptest.NewRecorder()
 
