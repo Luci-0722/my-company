@@ -1747,6 +1747,9 @@ to {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   pointer-events: none;
 }
+.pixel-office-reminder-drawer {
+  top: calc(50% + 154px);
+}
 .pixel-office-todo-handle {
   display: grid;
   place-items: center;
@@ -2009,26 +2012,6 @@ to {
   min-height: 28px;
   padding: 0 8px;
 }
-.pixel-office-reminder-section {
-  border-top: 2px solid rgb(91 107 123 / 24%);
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-}
-.pixel-office-reminder-section-header {
-  display: grid;
-  gap: 2px;
-}
-.pixel-office-reminder-section-header strong {
-  color: #1f2933;
-  font-size: 13px;
-}
-.pixel-office-reminder-section-header span {
-  color: var(--office-ui-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
 .pixel-office-task-form {
   display: grid;
   gap: 8px;
@@ -2053,6 +2036,9 @@ to {
     bottom: 14px;
     left: 14px;
     transform: none;
+  }
+  .pixel-office-reminder-drawer {
+    bottom: 66px;
   }
   .pixel-office-todo-handle {
     width: 100%;

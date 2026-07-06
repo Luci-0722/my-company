@@ -128,6 +128,7 @@ export function PixelOfficeScene({
   const [, setHoveredAgentId] = useState<string | null>(null);
   const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [reminderBoardOpen, setReminderBoardOpen] = useState(false);
   const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
   const [chairmanTodoSavingId, setChairmanTodoSavingId] = useState<string | null>(null);
   const [reminderTaskSavingId, setReminderTaskSavingId] = useState<string | null>(null);
@@ -532,8 +533,8 @@ export function PixelOfficeScene({
   }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
 
   const officeVoiceBlockedByOverlay = useCallback(() => (
-    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || teamListOpen || dialogueInputAgentId)
-  ), [chatOpen, dialogueInputAgentId, officeNavigatorOpen, taskBoardOpen, teamListOpen]);
+    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId)
+  ), [chatOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   useEffect(() => {
     officeVoiceBlockedByOverlayRef.current = officeVoiceBlockedByOverlay;
@@ -714,6 +715,11 @@ export function PixelOfficeScene({
           setTaskBoardOpen(false);
           return;
         }
+        if (reminderBoardOpen) {
+          event.preventDefault();
+          setReminderBoardOpen(false);
+          return;
+        }
         if (teamListOpen) {
           event.preventDefault();
           setTeamListOpen(false);
@@ -728,12 +734,14 @@ export function PixelOfficeScene({
           setChatOpen(false);
           setOfficeNavigatorOpen(false);
           setTaskBoardOpen(false);
+          setReminderBoardOpen(false);
           setTeamListOpen((current) => !current);
           return;
         }
         setChatOpen(false);
         setOfficeNavigatorOpen(false);
         setTaskBoardOpen(false);
+        setReminderBoardOpen(false);
         setTeamListOpen(false);
         if (dockAction === 'return-office') {
           if (companyOfficeConversation) {
@@ -761,7 +769,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, companyOfficeConversation, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, companyOfficeConversation, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || dialogueTargetAgentId;
@@ -817,7 +825,21 @@ export function PixelOfficeScene({
       closeChairmanTodoDrawer();
       return;
     }
+    setReminderBoardOpen(false);
     setTaskBoardOpen(true);
+  }
+
+  function closeReminderDrawer() {
+    setReminderBoardOpen(false);
+  }
+
+  function toggleReminderDrawer() {
+    if (reminderBoardOpen) {
+      closeReminderDrawer();
+      return;
+    }
+    closeChairmanTodoDrawer();
+    setReminderBoardOpen(true);
   }
 
   function editChairmanTodo(todoId: string) {
@@ -1366,53 +1388,73 @@ export function PixelOfficeScene({
               </li>
             ))}
           </ul>
-          <div className="pixel-office-reminder-section">
-            <div className="pixel-office-reminder-section-header">
-              <strong>提醒任务</strong>
-              <span>
+            </section>
+          )}
+        </aside>
+      )}
+      {showChairmanTodoDrawer && (
+        <aside className={`pixel-office-todo-drawer pixel-office-reminder-drawer${reminderBoardOpen ? ' open' : ''}`} aria-label="定时提醒边缘列表">
+          <button
+            type="button"
+            className="pixel-office-todo-handle"
+            aria-expanded={reminderBoardOpen}
+            aria-label={reminderBoardOpen ? '收起定时提醒' : '展开定时提醒'}
+            onClick={toggleReminderDrawer}
+          >
+            <span>{activeReminderTaskCount}</span>
+            <strong>定时</strong>
+          </button>
+          {reminderBoardOpen && (
+            <section className="pixel-office-task-panel">
+              <header className="pixel-office-task-header">
+                <div>
+                  <span>定时提醒</span>
+                  <strong>{activeReminderTaskCount} 项可管理</strong>
+                </div>
+                <div className="pixel-office-task-header-actions">
+                  <button type="button" aria-label="收起定时提醒" onClick={closeReminderDrawer}>×</button>
+                </div>
+              </header>
+              <p>
                 {reminderTasksLoading
-                  ? '正在读取...'
-                  : activeReminderTaskCount > 0
-                    ? `${activeReminderTaskCount} 项可管理 · 当前：${reminderTaskHeadline}`
-                    : reminderTaskHeadline}
-              </span>
-            </div>
-            <ul className="pixel-office-task-list pixel-office-reminder-list">
-              {reminderTasks.length === 0 && (
-                <li className="empty">暂无提醒任务</li>
-              )}
-              {reminderTasks.map((task) => (
-                <li key={task.id} className={`status-${task.status}`}>
-                  <div>
-                    <strong>{task.message || '未命名提醒'}</strong>
-                    <span>
-                      {reminderTaskStatusLabel(task.status)}
-                      {' · '}
-                      {reminderTaskScheduleLabel(task)}
-                      {' · '}
-                      下次 {task.nextRemindAt ? new Date(task.nextRemindAt).toLocaleString('zh-CN', { hour12: false }) : '未设置'}
-                    </span>
-                    <em>
-                      {task.targetEmployeeId ? `目标员工 ${task.targetEmployeeId}` : `目标 Agent ${task.targetAgentId}`}
-                      {task.triggerCount > 0 ? ` · 已触发 ${task.triggerCount} 次` : ''}
-                    </em>
-                  </div>
-                  <div className="pixel-office-task-actions">
-                    {reminderTaskActionLabels(task).map((action) => (
-                      <button
-                        key={action}
-                        type="button"
-                        onClick={() => updateReminderTask(task.id, action)}
-                        disabled={reminderTaskSavingId === task.id}
-                      >
-                        {action === 'pause' ? '暂停' : action === 'resume' ? '恢复' : '取消'}
-                      </button>
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+                  ? '正在读取提醒...'
+                  : reminderTaskHeadline}
+              </p>
+              <ul className="pixel-office-task-list pixel-office-reminder-list">
+                {reminderTasks.length === 0 && (
+                  <li className="empty">暂无提醒任务</li>
+                )}
+                {reminderTasks.map((task) => (
+                  <li key={task.id} className={`status-${task.status}`}>
+                    <div>
+                      <strong>{task.message || '未命名提醒'}</strong>
+                      <span>
+                        {reminderTaskStatusLabel(task.status)}
+                        {' · '}
+                        {reminderTaskScheduleLabel(task)}
+                        {' · '}
+                        下次 {task.nextRemindAt ? new Date(task.nextRemindAt).toLocaleString('zh-CN', { hour12: false }) : '未设置'}
+                      </span>
+                      <em>
+                        {task.targetEmployeeId ? `目标员工 ${task.targetEmployeeId}` : `目标 Agent ${task.targetAgentId}`}
+                        {task.triggerCount > 0 ? ` · 已触发 ${task.triggerCount} 次` : ''}
+                      </em>
+                    </div>
+                    <div className="pixel-office-task-actions">
+                      {reminderTaskActionLabels(task).map((action) => (
+                        <button
+                          key={action}
+                          type="button"
+                          onClick={() => updateReminderTask(task.id, action)}
+                          disabled={reminderTaskSavingId === task.id}
+                        >
+                          {action === 'pause' ? '暂停' : action === 'resume' ? '恢复' : '取消'}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </aside>
