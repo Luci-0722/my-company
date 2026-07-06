@@ -760,6 +760,7 @@ export function Composer({
           >
             <span />
           </button>
+          {speechControl}
           <div className="composer-permission-control">
             <button
               className={`composer-permission-trigger permission-${activePermission.value}`}
@@ -828,7 +829,6 @@ export function Composer({
               {contextUsagePopover}
             </div>
           )}
-          {speechControl}
           <div className="composer-spacer" />
           {running && (
             <button
