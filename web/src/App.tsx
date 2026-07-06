@@ -2931,6 +2931,18 @@ function App() {
         onRejectPermission={rejectToolPermission}
         onSendQueuedNow={sendQueuedMessageNow}
         onRemoveQueuedMessage={removeQueuedComposerMessage}
+        speechControl={(
+          <OfficeSpeechToggle
+            settings={officeSpeechSettings}
+            loadSettings={loadOfficeSpeechSettings}
+            saveSettings={saveOfficeSpeechSettings}
+            onDisabled={stopPushedOfficeSpeech}
+            onError={setError}
+            variant="toolbar"
+            labelText="员工会话播报"
+            enabledCopy="自动播放员工会话"
+          />
+        )}
         onCancel={interruptOfficeChatRun}
         onSubmit={submitOfficeChat}
       />

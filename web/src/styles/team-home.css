@@ -1002,6 +1002,7 @@
 .employee-chat-panel .composer button,
 .employee-chat-panel button.composer-add-image,
 .employee-chat-panel button.composer-voice,
+.employee-chat-panel .composer .office-speech-toggle,
 .employee-chat-panel button.composer-send,
 .employee-chat-panel button.composer-stop {
   width: 36px;
@@ -1021,6 +1022,11 @@
 }
 .employee-chat-panel .composer .composer-permission-option strong {
   white-space: nowrap;
+}
+.employee-chat-panel .composer .office-speech-popover button {
+  width: auto;
+  height: auto;
+  min-height: 30px;
 }
 .employee-chat-panel .context-usage-trigger {
   height: 36px;
@@ -2811,6 +2817,7 @@
 }
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-add-image,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-voice,
+.employee-management-page[data-decoration-theme] .employee-chat-panel .composer .office-speech-toggle,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-send,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-stop,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer .composer-permission-trigger,

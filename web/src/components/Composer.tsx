@@ -1,4 +1,4 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
 import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
@@ -19,6 +19,7 @@ type Props = {
   onRejectPermission: (permissionId: string) => void;
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
+  speechControl?: ReactNode;
   onCancel: () => void;
   onSubmit: (text: string, attachments: ImageAttachment[]) => Promise<void>;
 };
@@ -173,6 +174,7 @@ export function Composer({
   onRejectPermission,
   onSendQueuedNow,
   onRemoveQueuedMessage,
+  speechControl,
   onCancel,
   onSubmit,
 }: Props) {
@@ -826,6 +828,7 @@ export function Composer({
               {contextUsagePopover}
             </div>
           )}
+          {speechControl}
           <div className="composer-spacer" />
           {running && (
             <button

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TextToSpeechPlaybackMode, TextToSpeechSettings, TextToSpeechVoiceInputMode } from '../types/events';
-import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel } from '../utils/officeSpeechSettings';
+import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechVoiceInputModeLabel } from '../utils/officeSpeechSettings';
 
 type Props = {
   settings?: TextToSpeechSettings | null;
@@ -8,9 +8,21 @@ type Props = {
   saveSettings: (settings: TextToSpeechSettings) => Promise<TextToSpeechSettings>;
   onDisabled?: () => void;
   onError?: (message: string) => void;
+  variant?: 'floating' | 'toolbar';
+  labelText?: string;
+  enabledCopy?: string;
 };
 
-export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, saveSettings, onDisabled, onError }: Props) {
+export function OfficeSpeechToggle({
+  settings: externalSettings,
+  loadSettings,
+  saveSettings,
+  onDisabled,
+  onError,
+  variant = 'floating',
+  labelText = '秘书语音播报',
+  enabledCopy = '自动播放秘书语音',
+}: Props) {
   const [settings, setSettings] = useState<TextToSpeechSettings | null>(externalSettings || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -38,7 +50,11 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
 
   const enabled = settings?.enabled ?? false;
   const busy = loading || saving;
-  const label = loading ? '正在读取秘书语音播报设置' : officeSpeechToggleAriaLabel(enabled, saving);
+  const label = loading
+    ? `正在读取${labelText}设置`
+    : saving
+      ? `正在保存${labelText}设置`
+      : `${enabled ? '关闭' : '开启'}${labelText}`;
 
   async function ensureSettings() {
     let current = settings;
@@ -99,6 +115,7 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
   return (
     <div className={[
       'office-speech-control',
+      `is-${variant}`,
       enabled ? 'is-enabled' : 'is-disabled',
       busy ? 'is-busy' : '',
     ].filter(Boolean).join(' ')}>
@@ -124,10 +141,10 @@ export function OfficeSpeechToggle({ settings: externalSettings, loadSettings, s
         </svg>
       </button>
       {settings && (
-        <section className="office-speech-popover" aria-label="秘书语音模式">
+        <section className="office-speech-popover" aria-label={labelText}>
           <label className="office-speech-popover-toggle">
             <input type="checkbox" checked={enabled} onChange={toggleSpeech} disabled={busy} />
-            <span>自动播放秘书语音</span>
+            <span>{enabledCopy}</span>
           </label>
           <div className="office-speech-popover-group">
             <strong>播放方式</strong>

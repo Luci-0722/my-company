@@ -90,6 +90,14 @@ textarea {
   color: #1f2933;
 }
 
+.office-speech-control.is-toolbar {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  z-index: 2;
+  display: inline-block;
+}
+
 .office-speech-toggle {
   display: grid;
   width: 42px;
@@ -168,7 +176,13 @@ textarea {
   padding: 12px;
 }
 
+.office-speech-control.is-toolbar .office-speech-popover {
+  right: auto;
+  left: 0;
+}
+
 .office-speech-control:hover .office-speech-popover,
+.office-speech-control:focus-within .office-speech-popover,
 .office-speech-control:has(:focus-visible) .office-speech-popover {
   display: grid;
 }

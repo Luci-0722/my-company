@@ -265,7 +265,7 @@ button.composer-voice {
 button.composer-voice span {
   position: relative;
   width: 16px;
-  height: 23px;
+  height: 19px;
   border: 3px solid currentColor;
   border-radius: 10px;
 }
@@ -274,7 +274,7 @@ button.composer-voice span::before {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -12px;
+  bottom: -8px;
   width: 3px;
   height: 8px;
   background: currentColor;
@@ -285,7 +285,7 @@ button.composer-voice span::after {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -15px;
+  bottom: -11px;
   width: 18px;
   height: 3px;
   background: currentColor;
@@ -312,6 +312,29 @@ button.composer-voice.recording span::after {
 button.composer-voice:not(:disabled):hover {
   background: transparent;
   color: #18181b;
+}
+
+.composer .office-speech-control {
+  flex: 0 0 auto;
+}
+
+.composer .office-speech-toggle {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.composer .office-speech-toggle:hover,
+.composer .office-speech-toggle:focus-visible {
+  transform: none;
+  background: transparent;
+  color: #18181b;
+  outline: 0;
 }
 
 .composer-permission-control {
