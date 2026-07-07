@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeChatSelectionNeedsSync, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeChatSelectionNeedsSync, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -191,6 +191,17 @@ const customEmployeePhoto = employeeDirectoryAvatarSrc({
 
 if (customEmployeePhoto !== 'data:image/png;base64,custom-avatar') {
   throw new Error('员工上传自定义形象后，员工列表和工卡照片应优先使用自定义图片');
+}
+
+const ollamaVisionModel = employeeModelOptionValue({
+  id: 'openbmb/minicpm-v4.6:latest',
+  display_name: 'openbmb/minicpm-v4.6:latest',
+  modelId: 'openbmb/minicpm-v4.6:latest',
+  providerName: 'ollama',
+});
+
+if (ollamaVisionModel !== 'ollama/openbmb/minicpm-v4.6:latest') {
+  throw new Error('员工单独配置 Ollama namespaced 模型时，应保留完整模型名并补上 provider 前缀');
 }
 
 const updatedAppearanceEmployee = employeeWithAppearance({

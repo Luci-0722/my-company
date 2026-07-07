@@ -7,7 +7,7 @@ import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
 import { desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
-import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, withDefaultAgentPromptSource } from './settings/settingsHelpers';
+import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
 export type { SettingsTab } from './settings/types';
@@ -468,7 +468,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function modelForSave(nextProviders: ProviderSettings[], nextDefaultModel: string) {
     const explicitModel = model.trim();
     if (explicitModel) {
-      return explicitModel.includes('/') ? splitModelName(explicitModel).modelName : explicitModel;
+      return unqualifyModelName(providerName.trim(), explicitModel);
     }
     const provider = nextProviders.find((item) => item.name === providerName.trim());
     const { providerName: defaultModelProviderName, modelName: defaultModelName } = splitModelName(nextDefaultModel);
@@ -484,10 +484,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return providerModels;
     }
     const currentProviderName = providerName.trim();
-    const parsed = splitModelName(currentModel);
-    const modelName = parsed.providerName
-      ? (parsed.providerName === currentProviderName ? parsed.modelName : '')
-      : currentModel;
+    const modelName = unqualifyModelName(currentProviderName, currentModel);
     if (!modelName || providerModels.includes(modelName)) {
       return providerModels;
     }
@@ -2035,7 +2032,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       if (!name) {
         continue;
       }
-      options.add(name.includes('/') ? name : `${provider.name}/${name}`);
+      options.add(qualifyModelName(provider.name, name));
     }
     if (splitModelName(defaultModel).providerName === provider.name) {
       options.add(defaultModel.trim());
@@ -2068,7 +2065,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         if (!name) {
           continue;
         }
-        options.add(name.includes('/') ? name : `${provider.name}/${name}`);
+        options.add(qualifyModelName(provider.name, name));
       }
     }
     if (activeAgentConfig?.modelName) {

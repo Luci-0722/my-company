@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
-import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
+import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
   employeeAppearanceOptions,
@@ -12,6 +12,7 @@ import {
   employeeChatSelectionNeedsSync,
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeModelOptionValue,
   employeeNoticeClearButtonState,
   employeePreferredSelectionId,
   employeeGenderChangeButtonLabel,
@@ -37,6 +38,7 @@ export {
   employeeCanChangeGender,
   employeeCurrentGender,
   employeeDirectoryAvatarSrc,
+  employeeModelOptionValue,
   employeeNoticeClearButtonState,
   employeeGenderChangeButtonLabel,
   employeeWithAppearance,
@@ -70,13 +72,6 @@ function employeeDirectorySort(left: Employee, right: Employee) {
   const rankDiff = roleRank(left) - roleRank(right);
   if (rankDiff !== 0) return rankDiff;
   return (left.name || left.id).localeCompare(right.name || right.id, 'zh-Hans-CN');
-}
-
-function modelOptionValue(option: ModelOption) {
-  const providerName = option.providerName?.trim();
-  const modelName = (option.modelId || option.id)?.trim();
-  if (!modelName) return '';
-  return providerName && !modelName.includes('/') ? `${providerName}/${modelName}` : modelName;
 }
 
 function memoryCategoryLabel(category?: string) {
@@ -266,7 +261,7 @@ export function EmployeeManagementPanel({
     listAllModelOptions()
       .then((items) => {
         if (cancelled) return;
-        setModelOptions([...new Set((items || []).map(modelOptionValue).filter(Boolean))]);
+        setModelOptions([...new Set((items || []).map(employeeModelOptionValue).filter(Boolean))]);
       })
       .catch(() => {
         if (!cancelled) setModelOptions([]);

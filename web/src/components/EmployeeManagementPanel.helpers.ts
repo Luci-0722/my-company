@@ -1,4 +1,4 @@
-import type { Employee } from '../types/events';
+import type { Employee, ModelOption } from '../types/events';
 import { agentOfficeAppearance, employeeAppearanceValuesForGender, genderFromAppearance } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
@@ -80,6 +80,15 @@ export function employeeChatSelectionNeedsSync(
     return false;
   }
   return selectedAgentId !== employee.participantId && selectedAgentId !== employee.id;
+}
+
+export function employeeModelOptionValue(option: ModelOption) {
+  const providerName = option.providerName?.trim();
+  const modelName = (option.modelId || option.id)?.trim();
+  if (!modelName) return '';
+  return providerName && modelName !== providerName && !modelName.startsWith(`${providerName}/`)
+    ? `${providerName}/${modelName}`
+    : modelName;
 }
 
 export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {

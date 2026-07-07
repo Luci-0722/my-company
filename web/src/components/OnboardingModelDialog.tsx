@@ -1,17 +1,13 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { fetchModelOptions, loadModelSettings, saveModelSettings } from '../api/client';
 import type { ModelOption, ModelSettings, ProviderSettings } from '../types/events';
+import { splitModelName, unqualifyModelName } from './settings/settingsHelpers';
 
 type Props = {
   open: boolean;
   onCancel: () => void;
   onSaved: (settings: ModelSettings) => void;
 };
-
-function splitModelName(value: string) {
-  const [providerName = '', modelName = ''] = value.split('/', 2);
-  return { providerName, modelName };
-}
 
 function configuredProviders(settings: ModelSettings): ProviderSettings[] {
   if (settings.providers.length > 0) {
@@ -117,7 +113,7 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
     setMessage('');
     try {
       const cleanedProviderName = providerName.trim();
-      const cleanedModel = splitModelName(selectedModel).modelName || selectedModel;
+      const cleanedModel = unqualifyModelName(cleanedProviderName, selectedModel);
       const nextModels = providerModels.includes(cleanedModel) ? providerModels : [...providerModels, cleanedModel];
       const nextProvider: ProviderSettings = {
         name: cleanedProviderName,

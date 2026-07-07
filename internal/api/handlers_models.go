@@ -57,11 +57,16 @@ func appendModelOption(providerName string, base []modelcatalog.Option, model st
 	}
 	rawModelID := model
 	optionID := model
-	if !strings.Contains(optionID, "/") && providerName != "" {
-		optionID = providerName + "/" + optionID
+	if providerName != "" {
+		prefix := providerName + "/"
+		if strings.HasPrefix(optionID, prefix) {
+			rawModelID = strings.TrimPrefix(optionID, prefix)
+		} else {
+			optionID = prefix + optionID
+		}
 	} else if parts := strings.SplitN(optionID, "/", 2); len(parts) == 2 {
-		providerName = parts[0]
-		rawModelID = parts[1]
+		providerName = strings.TrimSpace(parts[0])
+		rawModelID = strings.TrimSpace(parts[1])
 	}
 	return mergeModelOptions(providerName, base, []modelcatalog.Option{{
 		ID:           optionID,
@@ -81,11 +86,19 @@ func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched 
 		if option.ProviderName == "" {
 			option.ProviderName = providerName
 		}
-		if option.ModelID == "" {
+		if option.ProviderName != "" {
+			prefix := option.ProviderName + "/"
+			if option.ModelID == "" {
+				option.ModelID = option.ID
+				if strings.HasPrefix(option.ModelID, prefix) {
+					option.ModelID = strings.TrimPrefix(option.ModelID, prefix)
+				}
+			}
+			if !strings.HasPrefix(option.ID, prefix) {
+				option.ID = prefix + option.ModelID
+			}
+		} else if option.ModelID == "" {
 			option.ModelID = option.ID
-		}
-		if !strings.Contains(option.ID, "/") && option.ProviderName != "" {
-			option.ID = option.ProviderName + "/" + option.ID
 		}
 		if option.DisplayName == "" {
 			option.DisplayName = option.ID

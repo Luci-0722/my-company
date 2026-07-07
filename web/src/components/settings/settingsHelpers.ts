@@ -87,8 +87,15 @@ export function teamUserVisible(team: TeamConfig) {
 }
 
 export function splitModelName(value: string) {
-  const [providerName = '', modelName = ''] = value.split('/', 2);
-  return { providerName, modelName };
+  const cleaned = value.trim();
+  const separatorIndex = cleaned.indexOf('/');
+  if (separatorIndex < 0) {
+    return { providerName: '', modelName: cleaned };
+  }
+  return {
+    providerName: cleaned.slice(0, separatorIndex),
+    modelName: cleaned.slice(separatorIndex + 1),
+  };
 }
 
 export function qualifyModelName(providerName: string, modelName: string) {
@@ -97,7 +104,23 @@ export function qualifyModelName(providerName: string, modelName: string) {
   if (!cleanedProviderName || !cleanedModelName) {
     return '';
   }
-  return cleanedModelName.includes('/') ? cleanedModelName : `${cleanedProviderName}/${cleanedModelName}`;
+  return cleanedModelName === cleanedProviderName || cleanedModelName.startsWith(`${cleanedProviderName}/`)
+    ? cleanedModelName
+    : `${cleanedProviderName}/${cleanedModelName}`;
+}
+
+export function unqualifyModelName(providerName: string, modelName: string) {
+  const cleanedProviderName = providerName.trim();
+  const cleanedModelName = modelName.trim();
+  if (!cleanedProviderName || !cleanedModelName) {
+    return cleanedModelName;
+  }
+  if (cleanedModelName === cleanedProviderName) {
+    return '';
+  }
+  return cleanedModelName.startsWith(`${cleanedProviderName}/`)
+    ? cleanedModelName.slice(cleanedProviderName.length + 1)
+    : cleanedModelName;
 }
 
 export function defaultModelForProvider(provider?: ProviderSettings) {

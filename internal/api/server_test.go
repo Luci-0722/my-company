@@ -2357,6 +2357,41 @@ func TestCompatSaveInactiveProviderModels(t *testing.T) {
 	}
 }
 
+func TestCompatListModelsPreservesNamespacedProviderModel(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+
+	response := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "ollama",
+		"base_url":      "http://127.0.0.1:11434/v1",
+		"api_key":       "ollama",
+		"model":         "openbmb/minicpm-v4.6:latest",
+		"models":        []string{"openbmb/minicpm-v4.6:latest"},
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("save ollama provider status = %d body=%s", response.Code, response.Body.String())
+	}
+
+	listed := httptest.NewRecorder()
+	handler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/api/settings/models", nil))
+	if listed.Code != http.StatusOK {
+		t.Fatalf("list models status = %d body=%s", listed.Code, listed.Body.String())
+	}
+	body := listed.Body.String()
+	for _, want := range []string{
+		`"id":"ollama/openbmb/minicpm-v4.6:latest"`,
+		`"providerName":"ollama"`,
+		`"modelId":"openbmb/minicpm-v4.6:latest"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("listed namespaced model missing %s: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `"providerName":"openbmb"`) {
+		t.Fatalf("listed namespaced model used model namespace as provider: %s", body)
+	}
+}
+
 func TestCompatCreateSelfReviewUsesRequestedAgent(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
