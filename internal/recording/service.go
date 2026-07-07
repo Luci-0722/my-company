@@ -69,6 +69,7 @@ type StartRequest struct {
 	Title          string
 	ConversationID domain.ID
 	AgentID        string
+	AutoStopAfter  time.Duration
 }
 
 // StatusResult 汇总录音记录和当前分段数量。
@@ -144,6 +145,9 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (domain.Audio
 	s.active[id] = active
 	s.mu.Unlock()
 	go s.consumeSegments(id, session, active.done)
+	if request.AutoStopAfter > 0 {
+		go s.autoStopRecording(id, active.done, request.AutoStopAfter)
+	}
 	return recording, nil
 }
 
@@ -228,6 +232,17 @@ func (s *Service) consumeSegments(recordingID domain.ID, session RecorderSession
 		if err := s.transcribeSegment(context.Background(), recordingID, segment); err != nil {
 			s.markFailed(context.Background(), recordingID, "语音转文字失败，请稍后重试")
 		}
+	}
+}
+
+func (s *Service) autoStopRecording(recordingID domain.ID, done <-chan struct{}, after time.Duration) {
+	timer := time.NewTimer(after)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		_, _ = s.Stop(context.Background(), recordingID)
+	case <-done:
+		return
 	}
 }
 

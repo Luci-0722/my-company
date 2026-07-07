@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -129,6 +130,79 @@ func TestServiceMarksRecordingFailedWhenSegmentTranscriptionFails(t *testing.T) 
 	}
 }
 
+func TestServiceAutoStopsRecordingAfterDuration(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 7, 7, 10, 0, 0, 0, time.UTC)
+	fakeRecorder := newFakeRecorder()
+	service := &Service{
+		Store:       store.NewMemoryStore(),
+		Recorder:    fakeRecorder,
+		Transcriber: &fakeTranscriber{},
+		RootPath:    t.TempDir(),
+		Now: func() time.Time {
+			return now
+		},
+	}
+
+	recording, err := service.Start(ctx, StartRequest{
+		Title:         "自动停止测试",
+		AutoStopAfter: 10 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+
+	var status StatusResult
+	waitUntil(t, time.Second, func() bool {
+		var statusErr error
+		status, statusErr = service.Status(ctx, recording.ID)
+		return statusErr == nil && status.Recording.Status == domain.AudioRecordingStatusStopped
+	})
+	if status.Recording.StoppedAt == nil {
+		t.Fatalf("auto stopped recording missing stopped_at: %#v", status.Recording)
+	}
+	if fakeRecorder.session.stopCount() != 1 {
+		t.Fatalf("session stop count = %d, want 1", fakeRecorder.session.stopCount())
+	}
+}
+
+func TestServiceAutoStopDoesNotStopAgainAfterManualStop(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 7, 7, 10, 0, 0, 0, time.UTC)
+	fakeRecorder := newFakeRecorder()
+	service := &Service{
+		Store:       store.NewMemoryStore(),
+		Recorder:    fakeRecorder,
+		Transcriber: &fakeTranscriber{},
+		RootPath:    t.TempDir(),
+		Now: func() time.Time {
+			return now
+		},
+	}
+
+	recording, err := service.Start(ctx, StartRequest{
+		Title:         "手动停止优先",
+		AutoStopAfter: 30 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if _, err := service.Stop(ctx, recording.ID); err != nil {
+		t.Fatalf("manual Stop() error = %v", err)
+	}
+	time.Sleep(80 * time.Millisecond)
+	status, err := service.Status(ctx, recording.ID)
+	if err != nil {
+		t.Fatalf("Status() error = %v", err)
+	}
+	if status.Recording.Status != domain.AudioRecordingStatusStopped {
+		t.Fatalf("status = %#v", status)
+	}
+	if fakeRecorder.session.stopCount() != 1 {
+		t.Fatalf("session stop count = %d, want 1", fakeRecorder.session.stopCount())
+	}
+}
+
 func writeSegmentFile(t *testing.T, dir string, index int, data []byte) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -156,6 +230,9 @@ func (r *fakeRecorder) Start(ctx context.Context, request RecorderStartRequest) 
 
 type fakeRecorderSession struct {
 	segments chan RecordedSegment
+	stopOnce sync.Once
+	mu       sync.Mutex
+	stops    int
 }
 
 func (s *fakeRecorderSession) Segments() <-chan RecordedSegment {
@@ -163,8 +240,31 @@ func (s *fakeRecorderSession) Segments() <-chan RecordedSegment {
 }
 
 func (s *fakeRecorderSession) Stop(ctx context.Context) error {
-	close(s.segments)
+	s.stopOnce.Do(func() {
+		s.mu.Lock()
+		s.stops++
+		s.mu.Unlock()
+		close(s.segments)
+	})
 	return nil
+}
+
+func (s *fakeRecorderSession) stopCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stops
+}
+
+func waitUntil(t *testing.T, timeout time.Duration, ready func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if ready() {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("condition was not met within %s", timeout)
 }
 
 type fakeTranscriber struct {

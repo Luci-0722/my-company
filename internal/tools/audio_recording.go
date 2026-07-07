@@ -19,7 +19,7 @@ const (
 	StopAudioRecordingToolName   = "stop_audio_recording"
 	ReadAudioTranscriptToolName  = "read_audio_transcript"
 
-	defaultAudioRecordingCheckMinutes = 30
+	defaultAudioRecordingAutoStopMinutes = 30
 )
 
 type audioRecordingService interface {
@@ -38,19 +38,19 @@ type StartAudioRecordingTool struct {
 func (StartAudioRecordingTool) Spec() Spec {
 	return Spec{
 		Name:           StartAudioRecordingToolName,
-		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，只返回建议检查时间，不自动创建提醒任务。",
+		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，会按 auto_stop_after_minutes 在后台自动停止录音。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"title":               map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
-			"check_after_minutes": map[string]any{"type": "integer", "description": "可选：建议多少分钟后回来检查/处理录音，默认 30 分钟。"},
+			"title":                   map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
+			"auto_stop_after_minutes": map[string]any{"type": "integer", "description": "可选：多少分钟后自动停止录音，默认 30 分钟。"},
 		}, nil),
 	}
 }
 
 func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	checkAfterMinutes := intArg(exec.Call.Arguments, "check_after_minutes", defaultAudioRecordingCheckMinutes)
-	if checkAfterMinutes <= 0 {
-		return audioRecordingToolError(exec.Call, "check_after_minutes 必须大于 0。"), nil
+	autoStopAfterMinutes := intArg(exec.Call.Arguments, "auto_stop_after_minutes", defaultAudioRecordingAutoStopMinutes)
+	if autoStopAfterMinutes <= 0 {
+		return audioRecordingToolError(exec.Call, "auto_stop_after_minutes 必须大于 0。"), nil
 	}
 	service, err := t.service(ctx, exec)
 	if err != nil {
@@ -60,17 +60,18 @@ func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (d
 		Title:          stringArg(exec.Call.Arguments, "title"),
 		ConversationID: exec.Conversation.ID,
 		AgentID:        exec.AgentConfig.ID,
+		AutoStopAfter:  time.Duration(autoStopAfterMinutes) * time.Minute,
 	})
 	if err != nil {
 		return audioRecordingToolError(exec.Call, err.Error()), nil
 	}
 	now := t.now()
-	checkAt := now.Add(time.Duration(checkAfterMinutes) * time.Minute).UTC()
+	autoStopAt := now.Add(time.Duration(autoStopAfterMinutes) * time.Minute).UTC()
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
-		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s，建议检查时间=%s。当前 runtime 不会因录音保持常驻；如需到点唤醒，请单独调用 register_reminder。检查时用 %s 查看状态，用 %s 停止录音，再用 %s 读取转写并总结。",
-			recording.ID, recording.Status, recording.DirectoryPath, checkAt.Format(time.RFC3339), AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName),
+		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s，auto_stop_at=%s。当前 runtime 不会因录音保持常驻；录音到时会自动停止。可用 %s 查看状态，也可以提前用 %s 停止录音；停止后用 %s 读取转写并总结。",
+			recording.ID, recording.Status, recording.DirectoryPath, autoStopAt.Format(time.RFC3339), AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName),
 	}, nil
 }
 
