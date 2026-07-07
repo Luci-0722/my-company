@@ -27,6 +27,8 @@ const (
 	noticesFile       = "message_notices.json"
 	chairmanTodosFile = "chairman_todos.json"
 	reminderTasksFile = "reminder_tasks.json"
+	recordingsFile    = "audio_recordings.json"
+	segmentsFile      = "audio_recording_segments.json"
 	messagesFile      = "messages.json"
 	agentInboxFile    = "agent_inbox.json"
 	runsFile          = "runs.json"
@@ -48,6 +50,8 @@ type jsonState struct {
 	MessageNotices map[domain.ID]domain.MessageNotice
 	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
 	ReminderTasks  map[domain.ID]domain.ReminderTask
+	Recordings     map[domain.ID]domain.AudioRecording
+	Segments       map[domain.ID][]domain.AudioRecordingSegment
 	Conversations  map[domain.ID]domain.Conversation
 	Messages       map[domain.ID][]domain.Message
 	AgentInbox     map[domain.ID]domain.AgentInboxMessage
@@ -653,6 +657,92 @@ func (s *JSONFileStore) UpdateReminderTask(ctx context.Context, task domain.Remi
 	return s.saveReminderTasksLocked()
 }
 
+// CreateAudioRecording 持久化一条本机录音记录。
+func (s *JSONFileStore) CreateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Recordings[recording.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.Recordings[recording.ID] = recording
+	return s.saveAudioRecordingsLocked()
+}
+
+// GetAudioRecording 根据 ID 读取本机录音记录。
+func (s *JSONFileStore) GetAudioRecording(ctx context.Context, id domain.ID) (domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AudioRecording{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	recording, ok := s.state.Recordings[id]
+	if !ok {
+		return domain.AudioRecording{}, ErrNotFound
+	}
+	return recording, nil
+}
+
+// ListAudioRecordings 按过滤条件返回本机录音记录。
+func (s *JSONFileStore) ListAudioRecordings(ctx context.Context, filter domain.AudioRecordingFilter) ([]domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	recordings := make([]domain.AudioRecording, 0, len(s.state.Recordings))
+	for _, recording := range s.state.Recordings {
+		if audioRecordingMatchesFilter(recording, filter) {
+			recordings = append(recordings, recording)
+		}
+	}
+	sortAudioRecordings(recordings)
+	return recordings, nil
+}
+
+// UpdateAudioRecording 持久化本机录音记录变更。
+func (s *JSONFileStore) UpdateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Recordings[recording.ID]; !ok {
+		return ErrNotFound
+	}
+	s.state.Recordings[recording.ID] = recording
+	return s.saveAudioRecordingsLocked()
+}
+
+// AddAudioRecordingSegment 追加一条录音分段转写。
+func (s *JSONFileStore) AddAudioRecordingSegment(ctx context.Context, segment domain.AudioRecordingSegment) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Recordings[segment.RecordingID]; !ok {
+		return ErrNotFound
+	}
+	s.state.Segments[segment.RecordingID] = append(s.state.Segments[segment.RecordingID], segment)
+	sortAudioRecordingSegments(s.state.Segments[segment.RecordingID])
+	return s.saveAudioRecordingSegmentsLocked()
+}
+
+// ListAudioRecordingSegments 按分段顺序返回某条录音的转写分段。
+func (s *JSONFileStore) ListAudioRecordingSegments(ctx context.Context, recordingID domain.ID) ([]domain.AudioRecordingSegment, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	segments := append([]domain.AudioRecordingSegment(nil), s.state.Segments[recordingID]...)
+	sortAudioRecordingSegments(segments)
+	return segments, nil
+}
+
 // AppendEvent 向事件日志追加一个事件。
 func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) error {
 	if err := ctx.Err(); err != nil {
@@ -773,6 +863,12 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadReminderTasks(); err != nil {
 		return err
 	}
+	if err := s.loadAudioRecordings(); err != nil {
+		return err
+	}
+	if err := s.loadAudioRecordingSegments(); err != nil {
+		return err
+	}
 	return s.loadConversations()
 }
 
@@ -862,6 +958,41 @@ func (s *JSONFileStore) loadReminderTasks() error {
 		if task.ID != "" {
 			s.state.ReminderTasks[task.ID] = task
 		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadAudioRecordings() error {
+	if s.path == "" {
+		return nil
+	}
+	var recordings []domain.AudioRecording
+	if err := readOptionalJSON(filepath.Join(s.path, recordingsFile), &recordings); err != nil {
+		return err
+	}
+	for _, recording := range recordings {
+		if recording.ID != "" {
+			s.state.Recordings[recording.ID] = recording
+		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadAudioRecordingSegments() error {
+	if s.path == "" {
+		return nil
+	}
+	var segments []domain.AudioRecordingSegment
+	if err := readOptionalJSON(filepath.Join(s.path, segmentsFile), &segments); err != nil {
+		return err
+	}
+	for _, segment := range segments {
+		if segment.ID != "" && segment.RecordingID != "" {
+			s.state.Segments[segment.RecordingID] = append(s.state.Segments[segment.RecordingID], segment)
+		}
+	}
+	for recordingID := range s.state.Segments {
+		sortAudioRecordingSegments(s.state.Segments[recordingID])
 	}
 	return nil
 }
@@ -1000,6 +1131,36 @@ func (s *JSONFileStore) saveReminderTasksLocked() error {
 	return writeJSON(filepath.Join(s.path, reminderTasksFile), tasks)
 }
 
+func (s *JSONFileStore) saveAudioRecordingsLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	recordings := make([]domain.AudioRecording, 0, len(s.state.Recordings))
+	for _, recording := range s.state.Recordings {
+		recordings = append(recordings, recording)
+	}
+	sortAudioRecordings(recordings)
+	return writeJSON(filepath.Join(s.path, recordingsFile), recordings)
+}
+
+func (s *JSONFileStore) saveAudioRecordingSegmentsLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	var segments []domain.AudioRecordingSegment
+	for _, items := range s.state.Segments {
+		segments = append(segments, items...)
+	}
+	sortAudioRecordingSegments(segments)
+	return writeJSON(filepath.Join(s.path, segmentsFile), segments)
+}
+
 func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
 	if s.path == "" {
 		return nil
@@ -1127,6 +1288,8 @@ func newJSONState() jsonState {
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
 		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
 		ReminderTasks:  make(map[domain.ID]domain.ReminderTask),
+		Recordings:     make(map[domain.ID]domain.AudioRecording),
+		Segments:       make(map[domain.ID][]domain.AudioRecordingSegment),
 		Conversations:  make(map[domain.ID]domain.Conversation),
 		Messages:       make(map[domain.ID][]domain.Message),
 		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),

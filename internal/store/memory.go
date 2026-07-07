@@ -20,6 +20,8 @@ type MemoryStore struct {
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
 	reminders     map[domain.ID]domain.Reminder
 	reminderTasks map[domain.ID]domain.ReminderTask
+	recordings    map[domain.ID]domain.AudioRecording
+	segments      map[domain.ID][]domain.AudioRecordingSegment
 	runs          map[domain.ID]domain.Run
 	notices       map[domain.ID]domain.MessageNotice
 	chairmanTodos map[domain.ID]domain.ChairmanTodo
@@ -43,6 +45,8 @@ func NewMemoryStore() *MemoryStore {
 		messages:      make(map[domain.ID][]domain.Message),
 		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
 		reminderTasks: make(map[domain.ID]domain.ReminderTask),
+		recordings:    make(map[domain.ID]domain.AudioRecording),
+		segments:      make(map[domain.ID][]domain.AudioRecordingSegment),
 		runs:          make(map[domain.ID]domain.Run),
 		notices:       make(map[domain.ID]domain.MessageNotice),
 		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
@@ -675,6 +679,92 @@ func (s *MemoryStore) UpdateReminderTask(ctx context.Context, task domain.Remind
 	}
 	s.reminderTasks[task.ID] = task
 	return nil
+}
+
+// CreateAudioRecording 持久化一条本机录音记录。
+func (s *MemoryStore) CreateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.recordings[recording.ID]; ok {
+		return ErrAlreadyExists
+	}
+	s.recordings[recording.ID] = recording
+	return nil
+}
+
+// GetAudioRecording 根据 ID 读取本机录音记录。
+func (s *MemoryStore) GetAudioRecording(ctx context.Context, id domain.ID) (domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AudioRecording{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	recording, ok := s.recordings[id]
+	if !ok {
+		return domain.AudioRecording{}, ErrNotFound
+	}
+	return recording, nil
+}
+
+// ListAudioRecordings 按过滤条件返回本机录音记录。
+func (s *MemoryStore) ListAudioRecordings(ctx context.Context, filter domain.AudioRecordingFilter) ([]domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	recordings := make([]domain.AudioRecording, 0, len(s.recordings))
+	for _, recording := range s.recordings {
+		if audioRecordingMatchesFilter(recording, filter) {
+			recordings = append(recordings, recording)
+		}
+	}
+	sortAudioRecordings(recordings)
+	return recordings, nil
+}
+
+// UpdateAudioRecording 持久化本机录音记录变更。
+func (s *MemoryStore) UpdateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.recordings[recording.ID]; !ok {
+		return ErrNotFound
+	}
+	s.recordings[recording.ID] = recording
+	return nil
+}
+
+// AddAudioRecordingSegment 追加一条录音分段转写。
+func (s *MemoryStore) AddAudioRecordingSegment(ctx context.Context, segment domain.AudioRecordingSegment) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.recordings[segment.RecordingID]; !ok {
+		return ErrNotFound
+	}
+	s.segments[segment.RecordingID] = append(s.segments[segment.RecordingID], segment)
+	sortAudioRecordingSegments(s.segments[segment.RecordingID])
+	return nil
+}
+
+// ListAudioRecordingSegments 按分段顺序返回某条录音的转写分段。
+func (s *MemoryStore) ListAudioRecordingSegments(ctx context.Context, recordingID domain.ID) ([]domain.AudioRecordingSegment, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	segments := append([]domain.AudioRecordingSegment(nil), s.segments[recordingID]...)
+	sortAudioRecordingSegments(segments)
+	return segments, nil
 }
 
 func chairmanTodoMatchesFilter(todo domain.ChairmanTodo, filter domain.ChairmanTodoFilter) bool {

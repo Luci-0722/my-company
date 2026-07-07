@@ -200,6 +200,20 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS audio_recordings (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			started_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS audio_recording_segments (
+			id TEXT PRIMARY KEY,
+			recording_id TEXT NOT NULL,
+			segment_index INTEGER NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS events (
 			id TEXT PRIMARY KEY,
 			run_id TEXT NOT NULL,
@@ -233,6 +247,8 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_assignee ON chairman_todos(assignee_employee_id, status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_due ON reminder_tasks(status, next_remind_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_target ON reminder_tasks(conversation_id, target_agent_id, target_employee_id, status)`,
+		`CREATE INDEX IF NOT EXISTS idx_audio_recordings_status_started ON audio_recordings(status, started_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_audio_recording_segments_recording ON audio_recording_segments(recording_id, segment_index, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_memory_embedding_cache_source ON memory_embedding_cache(conversation_id, agent_id, source_type, source_key)`,
 	}
@@ -1087,6 +1103,124 @@ func scanReminderTasks(rows *sql.Rows) ([]domain.ReminderTask, error) {
 		tasks = append(tasks, task)
 	}
 	return tasks, rows.Err()
+}
+
+// CreateAudioRecording 持久化一条本机录音记录。
+func (s *SQLiteStore) CreateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(recording)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO audio_recordings(id, value_json, status, started_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		recording.ID, value, recording.Status, timeString(recording.StartedAt), timeString(recording.UpdatedAt))
+	return err
+}
+
+// GetAudioRecording 根据 ID 读取本机录音记录。
+func (s *SQLiteStore) GetAudioRecording(ctx context.Context, id domain.ID) (domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AudioRecording{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM audio_recordings WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.AudioRecording{}, sqliteNotFound(err)
+	}
+	var recording domain.AudioRecording
+	if err := json.Unmarshal([]byte(value), &recording); err != nil {
+		return domain.AudioRecording{}, err
+	}
+	return recording, nil
+}
+
+// ListAudioRecordings 按过滤条件返回本机录音记录。
+func (s *SQLiteStore) ListAudioRecordings(ctx context.Context, filter domain.AudioRecordingFilter) ([]domain.AudioRecording, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	query := `SELECT value_json FROM audio_recordings`
+	var args []any
+	if filter.Status != "" {
+		query += ` WHERE status = ?`
+		args = append(args, filter.Status)
+	}
+	query += ` ORDER BY started_at DESC, id DESC`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	recordings := make([]domain.AudioRecording, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var recording domain.AudioRecording
+		if err := json.Unmarshal([]byte(value), &recording); err != nil {
+			return nil, err
+		}
+		recordings = append(recordings, recording)
+	}
+	return recordings, rows.Err()
+}
+
+// UpdateAudioRecording 持久化本机录音记录变更。
+func (s *SQLiteStore) UpdateAudioRecording(ctx context.Context, recording domain.AudioRecording) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(recording)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE audio_recordings SET value_json = ?, status = ?, updated_at = ? WHERE id = ?`,
+		value, recording.Status, timeString(recording.UpdatedAt), recording.ID)
+	return sqliteRequireAffected(result, err)
+}
+
+// AddAudioRecordingSegment 追加一条录音分段转写。
+func (s *SQLiteStore) AddAudioRecordingSegment(ctx context.Context, segment domain.AudioRecordingSegment) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetAudioRecording(ctx, segment.RecordingID); err != nil {
+		return err
+	}
+	value, err := marshalJSON(segment)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO audio_recording_segments(id, recording_id, segment_index, value_json, created_at) VALUES (?, ?, ?, ?, ?)`,
+		segment.ID, segment.RecordingID, segment.Index, value, timeString(segment.CreatedAt))
+	return err
+}
+
+// ListAudioRecordingSegments 按分段顺序返回某条录音的转写分段。
+func (s *SQLiteStore) ListAudioRecordingSegments(ctx context.Context, recordingID domain.ID) ([]domain.AudioRecordingSegment, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM audio_recording_segments WHERE recording_id = ? ORDER BY segment_index, id`, recordingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	segments := make([]domain.AudioRecordingSegment, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var segment domain.AudioRecordingSegment
+		if err := json.Unmarshal([]byte(value), &segment); err != nil {
+			return nil, err
+		}
+		segments = append(segments, segment)
+	}
+	return segments, rows.Err()
 }
 
 func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error {

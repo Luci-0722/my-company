@@ -83,6 +83,19 @@ type Store interface {
 	// UpdateReminderTask 持久化提醒调度任务变更。
 	UpdateReminderTask(ctx context.Context, task domain.ReminderTask) error
 
+	// CreateAudioRecording 持久化一条本机录音记录。
+	CreateAudioRecording(ctx context.Context, recording domain.AudioRecording) error
+	// GetAudioRecording 根据 ID 读取本机录音记录。
+	GetAudioRecording(ctx context.Context, id domain.ID) (domain.AudioRecording, error)
+	// ListAudioRecordings 按过滤条件返回本机录音记录。
+	ListAudioRecordings(ctx context.Context, filter domain.AudioRecordingFilter) ([]domain.AudioRecording, error)
+	// UpdateAudioRecording 持久化本机录音记录变更。
+	UpdateAudioRecording(ctx context.Context, recording domain.AudioRecording) error
+	// AddAudioRecordingSegment 追加一条录音分段转写。
+	AddAudioRecordingSegment(ctx context.Context, segment domain.AudioRecordingSegment) error
+	// ListAudioRecordingSegments 按分段顺序返回某条录音的转写分段。
+	ListAudioRecordingSegments(ctx context.Context, recordingID domain.ID) ([]domain.AudioRecordingSegment, error)
+
 	// AppendEvent 向事件日志追加一个事件。
 	AppendEvent(ctx context.Context, event domain.Event) error
 	// ListRunEvents 按追加顺序返回某个 run 的事件。
