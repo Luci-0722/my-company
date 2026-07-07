@@ -115,8 +115,9 @@ type ffmpegRecorderSession struct {
 	done          chan struct{}
 	interruptOnce sync.Once
 
-	errMu   sync.Mutex
-	waitErr error
+	errMu         sync.Mutex
+	waitErr       error
+	stopRequested bool
 }
 
 func (s *ffmpegRecorderSession) Segments() <-chan RecordedSegment {
@@ -125,6 +126,7 @@ func (s *ffmpegRecorderSession) Segments() <-chan RecordedSegment {
 
 func (s *ffmpegRecorderSession) Stop(ctx context.Context) error {
 	s.interruptOnce.Do(func() {
+		s.markStopRequested()
 		_ = s.process.Interrupt()
 	})
 	select {
@@ -189,7 +191,16 @@ func (s *ffmpegRecorderSession) setErr(err error) {
 func (s *ffmpegRecorderSession) err() error {
 	s.errMu.Lock()
 	defer s.errMu.Unlock()
+	if s.stopRequested {
+		return nil
+	}
 	return s.waitErr
+}
+
+func (s *ffmpegRecorderSession) markStopRequested() {
+	s.errMu.Lock()
+	defer s.errMu.Unlock()
+	s.stopRequested = true
 }
 
 type osRecorderProcess struct {
