@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,6 +188,108 @@ func TestPushRunSpeechAudioPublishesLiveOnlyAudioEvents(t *testing.T) {
 			t.Fatalf("speech audio event must not be persisted: %#v", persisted)
 		}
 	}
+}
+
+func TestPushRunSpeechAudioSendsReadableMarkdownText(t *testing.T) {
+	server := newTestServer()
+	fake := &fakeSpeechSynthesizer{
+		chunks: [][]byte{{1, 2, 3}},
+	}
+	server.speechSynthesizer = fake
+	ctx := context.Background()
+	run := createSpeechPushRun(t, ctx, server, "run-speech-markdown", "msg-speech-markdown", strings.Join([]string{
+		"# 标题",
+		"- **重点**：[查看方案](https://example.com)",
+		"`API` 已完成",
+		"```go",
+		`fmt.Println("不要朗读")`,
+		"```",
+	}, "\n"))
+
+	if err := server.pushRunSpeechAudio(ctx, run.ID); err != nil {
+		t.Fatalf("pushRunSpeechAudio() error = %v", err)
+	}
+
+	want := "标题 重点：查看方案 API 已完成"
+	if fake.request.Text != want {
+		t.Fatalf("speech text = %q, want %q", fake.request.Text, want)
+	}
+	for _, forbidden := range []string{"#", "*", "[", "]", "(", ")", "https", "fmt.Println", "不要朗读"} {
+		if strings.Contains(fake.request.Text, forbidden) {
+			t.Fatalf("speech text should not contain %q: %q", forbidden, fake.request.Text)
+		}
+	}
+}
+
+func TestPushRunSpeechAudioSkipsEmptyReadableMarkdownText(t *testing.T) {
+	server := newTestServer()
+	fake := &fakeSpeechSynthesizer{
+		chunks: [][]byte{{1, 2, 3}},
+	}
+	server.speechSynthesizer = fake
+	ctx := context.Background()
+	run := createSpeechPushRun(t, ctx, server, "run-speech-empty-markdown", "msg-speech-empty-markdown", strings.Join([]string{
+		"```go",
+		`fmt.Println("不要朗读")`,
+		"```",
+		"https://example.com",
+		"<https://example.com/path>",
+	}, "\n"))
+	ch, cancel := server.events.SubscribeConversation(run.ConversationID)
+	defer cancel()
+
+	if err := server.pushRunSpeechAudio(ctx, run.ID); err != nil {
+		t.Fatalf("pushRunSpeechAudio() error = %v", err)
+	}
+
+	if fake.streamN != 0 {
+		t.Fatalf("empty readable markdown should not call synthesizer, streamN=%d", fake.streamN)
+	}
+	select {
+	case event := <-ch:
+		t.Fatalf("empty readable markdown should not publish speech events, got %#v", event)
+	case <-time.After(30 * time.Millisecond):
+	}
+}
+
+func createSpeechPushRun(t *testing.T, ctx context.Context, server *Server, runID domain.ID, messageID domain.ID, text string) domain.Run {
+	t.Helper()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        domain.ID(string(runID) + "-conversation"),
+		Title:     "语音推送测试",
+		ThreadID:  domain.ID(string(runID) + "-thread"),
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{
+		ID:             runID,
+		ConversationID: conversation.ID,
+		AgentID:        "assistant-1",
+		Status:         domain.RunCompleted,
+		CreatedAt:      now,
+		StartedAt:      now,
+		FinishedAt:     now,
+	}
+	if err := server.store.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	message := domain.Message{
+		ID:             messageID,
+		ConversationID: conversation.ID,
+		AgentID:        "assistant-1",
+		Role:           domain.RoleAssistant,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
+		RunID:          run.ID,
+		CreatedAt:      now,
+	}
+	if err := server.store.AddMessage(ctx, message); err != nil {
+		t.Fatal(err)
+	}
+	return run
 }
 
 func performAudioTranscription(t *testing.T, handler http.Handler, audio []byte, filename string) *httptest.ResponseRecorder {
