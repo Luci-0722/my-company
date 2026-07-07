@@ -36,6 +36,7 @@ var groups = []ToolGroup{
 	{ID: "web", Name: "网页检索", Description: "搜索网页和读取网页内容。"},
 	{ID: "skill", Name: "技能调用", Description: "调用已安装技能处理专项任务。"},
 	{ID: "local_perception", Name: "本机感知", Description: "按需截取当前屏幕或摄像头单帧，帮助 Agent 理解本机可见环境。"},
+	{ID: "audio_recording", Name: "本机录音", Description: "打开、查看、停止本机麦克风录音，并读取分段转写内容。"},
 	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
 }
 
@@ -69,6 +70,10 @@ var toolMetas = []ToolMeta{
 	{Name: "invoke_skill", DisplayName: "调用技能", Description: "调用本地已安装技能完成特定领域任务。", GroupID: "skill"},
 	{Name: "capture_screen", DisplayName: "截取屏幕", Description: "截取当前 macOS 屏幕单帧，图片只交给本轮模型分析。", GroupID: "local_perception"},
 	{Name: "capture_camera", DisplayName: "摄像头抓拍", Description: "通过 macOS 摄像头抓拍单帧，图片只交给本轮模型分析。", GroupID: "local_perception"},
+	{Name: "start_audio_recording", DisplayName: "开始录音", Description: "启动本机默认麦克风后台录音，返回后续可读取和停止的 recording_id。", GroupID: "audio_recording"},
+	{Name: "audio_recording_status", DisplayName: "查看录音状态", Description: "查看指定录音或当前活跃录音的状态和已转写分段数。", GroupID: "audio_recording"},
+	{Name: "stop_audio_recording", DisplayName: "停止录音", Description: "停止本机后台录音，并等待已完成音频分段转写落盘。", GroupID: "audio_recording"},
+	{Name: "read_audio_transcript", DisplayName: "读取录音转写", Description: "分页读取录音的语音转文字结果，供 Agent 整理会议总结或口述记录。", GroupID: "audio_recording"},
 }
 
 // Groups 返回所有内置工具组。

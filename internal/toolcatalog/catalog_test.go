@@ -59,6 +59,15 @@ func TestLocalPerceptionGroupExpandsCaptureTools(t *testing.T) {
 	}
 }
 
+func TestAudioRecordingGroupExpandsRecordingTools(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"audio_recording"}})
+	for _, want := range []string{"start_audio_recording", "audio_recording_status", "stop_audio_recording", "read_audio_transcript"} {
+		if !contains(tools, want) {
+			t.Fatalf("audio_recording tools = %#v, want %q", tools, want)
+		}
+	}
+}
+
 func TestLocalPerceptionToolsAreOptional(t *testing.T) {
 	tools := ExpandTools(Toolbox{})
 	for _, unexpected := range []string{"capture_screen", "capture_camera"} {

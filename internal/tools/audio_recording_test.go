@@ -1,0 +1,118 @@
+package tools
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/recording"
+)
+
+func TestBuiltinsIncludeAudioRecordingTools(t *testing.T) {
+	registry := NewStaticRegistry(Builtins()...)
+	for _, name := range []string{
+		StartAudioRecordingToolName,
+		AudioRecordingStatusToolName,
+		StopAudioRecordingToolName,
+		ReadAudioTranscriptToolName,
+	} {
+		if _, ok := registry.Get(name); !ok {
+			t.Fatalf("builtin tool %q not registered", name)
+		}
+	}
+}
+
+func TestAudioRecordingToolsCallService(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 7, 7, 11, 0, 0, 0, time.UTC)
+	fake := &fakeAudioRecordingService{
+		recording: domain.AudioRecording{
+			ID:            "rec-1",
+			Title:         "现场讨论",
+			Status:        domain.AudioRecordingStatusRecording,
+			DirectoryPath: "/tmp/recordings/rec-1",
+			AudioPath:     "/tmp/recordings/rec-1/recording.wav",
+			StartedAt:     now,
+			UpdatedAt:     now,
+		},
+		page: recording.TranscriptPage{
+			RecordingID: "rec-1",
+			Offset:      0,
+			Limit:       20,
+			Total:       2,
+			Text:        "第一段\n第二段",
+			Segments: []domain.AudioRecordingSegment{
+				{ID: "seg-1", RecordingID: "rec-1", Index: 0, Text: "第一段"},
+				{ID: "seg-2", RecordingID: "rec-1", Index: 1, Text: "第二段"},
+			},
+		},
+	}
+	exec := Execution{Conversation: domain.Conversation{ID: "conv-1"}, AgentConfig: domain.AgentConfig{ID: "agent-1"}}
+
+	start, err := (StartAudioRecordingTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"title": "现场讨论"}))
+	if err != nil {
+		t.Fatalf("start Execute() error = %v", err)
+	}
+	if !strings.Contains(start.Content, "recording_id=rec-1") || !strings.Contains(start.Content, "已开始录音") {
+		t.Fatalf("start content = %q", start.Content)
+	}
+	if fake.started.Title != "现场讨论" || fake.started.ConversationID != "conv-1" || fake.started.AgentID != "agent-1" {
+		t.Fatalf("start request = %#v", fake.started)
+	}
+
+	status, err := (AudioRecordingStatusTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-status", AudioRecordingStatusToolName, map[string]any{"recording_id": "rec-1"}))
+	if err != nil {
+		t.Fatalf("status Execute() error = %v", err)
+	}
+	if !strings.Contains(status.Content, "状态=recording") || !strings.Contains(status.Content, "分段数=0") {
+		t.Fatalf("status content = %q", status.Content)
+	}
+
+	stop, err := (StopAudioRecordingTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-stop", StopAudioRecordingToolName, map[string]any{"recording_id": "rec-1"}))
+	if err != nil {
+		t.Fatalf("stop Execute() error = %v", err)
+	}
+	if !strings.Contains(stop.Content, "已停止录音") || !strings.Contains(stop.Content, "recording_id=rec-1") {
+		t.Fatalf("stop content = %q", stop.Content)
+	}
+
+	read, err := (ReadAudioTranscriptTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-read", ReadAudioTranscriptToolName, map[string]any{"recording_id": "rec-1"}))
+	if err != nil {
+		t.Fatalf("read Execute() error = %v", err)
+	}
+	if !strings.Contains(read.Content, "第一段\n第二段") || !strings.Contains(read.Content, "total=2") {
+		t.Fatalf("read content = %q", read.Content)
+	}
+}
+
+func withAudioRecordingCall(exec Execution, id domain.ID, name string, args map[string]any) Execution {
+	exec.Call = domain.ToolCall{ID: id, Name: name, Arguments: args}
+	return exec
+}
+
+type fakeAudioRecordingService struct {
+	recording domain.AudioRecording
+	page      recording.TranscriptPage
+	started   recording.StartRequest
+}
+
+func (s *fakeAudioRecordingService) Start(ctx context.Context, request recording.StartRequest) (domain.AudioRecording, error) {
+	s.started = request
+	return s.recording, nil
+}
+
+func (s *fakeAudioRecordingService) Status(ctx context.Context, recordingID domain.ID) (recording.StatusResult, error) {
+	return recording.StatusResult{Recording: s.recording, SegmentCount: 0}, nil
+}
+
+func (s *fakeAudioRecordingService) Stop(ctx context.Context, recordingID domain.ID) (recording.StopResult, error) {
+	stopped := s.recording
+	stopped.Status = domain.AudioRecordingStatusStopped
+	return recording.StopResult{Recording: stopped, SegmentCount: 2}, nil
+}
+
+func (s *fakeAudioRecordingService) ReadTranscript(ctx context.Context, recordingID domain.ID, offset int, limit int) (recording.TranscriptPage, error) {
+	return s.page, nil
+}

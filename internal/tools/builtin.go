@@ -41,6 +41,10 @@ func Builtins() []Tool {
 		PauseReminderTool{},
 		ResumeReminderTool{},
 		ArchiveReminderTool{},
+		StartAudioRecordingTool{},
+		AudioRecordingStatusTool{},
+		StopAudioRecordingTool{},
+		ReadAudioTranscriptTool{},
 	}
 }
 
