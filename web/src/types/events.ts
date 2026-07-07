@@ -529,6 +529,7 @@ export type AgentEvent = AgentEventBase & (
   | { type: 'assistant.completed'; runId: string; conversationId?: string; messageId: string; agentId?: string }
   | { type: 'tool.started'; runId: string; conversationId?: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
   | { type: 'tool.completed'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
+  | { type: 'tool.image'; runId: string; conversationId?: string; toolCallId: string; name: string; imageUrl: string; agentId?: string }
   | { type: 'tool.cancelled'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
   | { type: 'file.changed'; runId: string; conversationId?: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
   | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group' | 'company'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
@@ -577,7 +578,7 @@ export type LoadConversationPayload = {
 export type TimelineItem =
   | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; thinkingContent?: string; showingThinking?: boolean; createdAt?: string }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string }
-  | { id: string; kind: 'tool'; runId?: string; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; agentId?: string }
+  | { id: string; kind: 'tool'; runId?: string; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; changeType?: string; diff?: string; agentId?: string }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string };
 

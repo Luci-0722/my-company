@@ -954,6 +954,9 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}); err != nil {
 			return err
 		}
+		if err := r.publishToolImagePreview(durableContext(ctx), state, item.Call, result); err != nil {
+			return err
+		}
 		if !result.IsError && (item.Call.Name == "write" || item.Call.Name == "edit") {
 			if err := r.publish(durableContext(ctx), domain.EventFileChanged, state.Run.ID, fileChangePayload(state.Run.ID, item.Call, result)); err != nil {
 				return err
@@ -1288,9 +1291,36 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 	return nil
 }
 
+func (r *Runtime) publishToolImagePreview(ctx context.Context, state *domain.AgentState, call domain.ToolCall, result domain.ToolResult) error {
+	if result.IsError || strings.TrimSpace(result.TransientImageURL) == "" || r.Events == nil {
+		return nil
+	}
+	publisher, ok := r.Events.(events.LivePublisher)
+	if !ok {
+		return nil
+	}
+	toolName := result.Name
+	if toolName == "" {
+		toolName = call.Name
+	}
+	return publisher.PublishLive(ctx, domain.Event{
+		ID:             domain.NewID("evt"),
+		Type:           domain.EventToolImage,
+		RunID:          state.Run.ID,
+		ConversationID: state.Conversation.ID,
+		Payload: map[string]any{
+			"toolCallId": result.ToolCallID,
+			"name":       toolName,
+			"imageUrl":   result.TransientImageURL,
+			"agentId":    state.AgentConfig.ID,
+		},
+		CreatedAt: time.Now().UTC(),
+	})
+}
+
 func persistEvent(eventType domain.EventType) bool {
 	switch eventType {
-	case domain.EventAssistantDelta, domain.EventAssistantThinking:
+	case domain.EventAssistantDelta, domain.EventAssistantThinking, domain.EventToolImage:
 		return false
 	default:
 		return true

@@ -12,6 +12,12 @@ type Publisher interface {
 	Publish(ctx context.Context, event domain.Event) error
 }
 
+// LivePublisher 只把事件发送给当前订阅者，不进入回放或持久化日志。
+type LivePublisher interface {
+	// PublishLive 发布仅当前连接可见的实时事件。
+	PublishLive(ctx context.Context, event domain.Event) error
+}
+
 // ReplayStore 持久化并回放 run 事件。
 type ReplayStore interface {
 	// AppendEvent 向事件日志追加一个事件。
