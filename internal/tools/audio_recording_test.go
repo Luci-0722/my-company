@@ -31,7 +31,7 @@ func TestStartAudioRecordingSpecRemindsAgentToRegisterReminder(t *testing.T) {
 	for _, want := range []string{
 		"后台录音",
 		"不会让当前 runtime 常驻",
-		"提醒",
+		"建议检查时间",
 		"recording_id",
 	} {
 		if !strings.Contains(description, want) {
@@ -39,12 +39,12 @@ func TestStartAudioRecordingSpecRemindsAgentToRegisterReminder(t *testing.T) {
 		}
 	}
 	properties, _ := spec.Parameters["properties"].(map[string]any)
-	remindAfter, ok := properties["remind_after_minutes"].(map[string]any)
+	checkAfter, ok := properties["check_after_minutes"].(map[string]any)
 	if !ok {
-		t.Fatalf("start audio recording parameters missing remind_after_minutes: %#v", spec.Parameters)
+		t.Fatalf("start audio recording parameters missing check_after_minutes: %#v", spec.Parameters)
 	}
-	if remindAfter["type"] != "integer" || !strings.Contains(remindAfter["description"].(string), "默认 30 分钟") {
-		t.Fatalf("remind_after_minutes schema = %#v", remindAfter)
+	if checkAfter["type"] != "integer" || !strings.Contains(checkAfter["description"].(string), "默认 30 分钟") {
+		t.Fatalf("check_after_minutes schema = %#v", checkAfter)
 	}
 }
 
@@ -79,7 +79,7 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	start, err := (StartAudioRecordingTool{
 		Service: fake,
 		Now:     func() time.Time { return now },
-	}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"title": "现场讨论", "remind_after_minutes": 45}))
+	}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"title": "现场讨论", "check_after_minutes": 45}))
 	if err != nil {
 		t.Fatalf("start Execute() error = %v", err)
 	}
@@ -87,7 +87,7 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 		t.Fatalf("start content = %q", start.Content)
 	}
 	for _, want := range []string{
-		"reminder_task_id=",
+		"建议检查时间=2026-07-07T11:45:00Z",
 		"audio_recording_status",
 		"stop_audio_recording",
 		"read_audio_transcript",
@@ -100,20 +100,8 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListReminderTasks() error = %v", err)
 	}
-	if len(tasks) != 1 {
+	if len(tasks) != 0 {
 		t.Fatalf("reminder tasks = %#v", tasks)
-	}
-	if tasks[0].Status != domain.ReminderTaskStatusActive || tasks[0].ScheduleType != domain.ReminderScheduleOnce {
-		t.Fatalf("reminder task = %#v", tasks[0])
-	}
-	if tasks[0].ConversationID != "conv-1" || tasks[0].TargetAgentID != "agent-1" {
-		t.Fatalf("reminder target = %#v", tasks[0])
-	}
-	if !tasks[0].NextRemindAt.Equal(now.Add(45 * time.Minute)) {
-		t.Fatalf("NextRemindAt = %s, want %s", tasks[0].NextRemindAt, now.Add(45*time.Minute))
-	}
-	if !strings.Contains(tasks[0].Message, "recording_id=rec-1") || !strings.Contains(tasks[0].Message, StopAudioRecordingToolName) {
-		t.Fatalf("reminder message = %q", tasks[0].Message)
 	}
 	if fake.started.Title != "现场讨论" || fake.started.ConversationID != "conv-1" || fake.started.AgentID != "agent-1" {
 		t.Fatalf("start request = %#v", fake.started)
@@ -144,7 +132,7 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	}
 }
 
-func TestStartAudioRecordingDefaultsReminderToThirtyMinutes(t *testing.T) {
+func TestStartAudioRecordingDefaultsCheckToThirtyMinutesWithoutCreatingReminder(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 7, 12, 0, 0, 0, time.UTC)
 	memStore := store.NewMemoryStore()
@@ -161,43 +149,32 @@ func TestStartAudioRecordingDefaultsReminderToThirtyMinutes(t *testing.T) {
 	if result.IsError {
 		t.Fatalf("result = %#v", result)
 	}
+	if !strings.Contains(result.Content, "建议检查时间=2026-07-07T12:30:00Z") {
+		t.Fatalf("result content = %q", result.Content)
+	}
 	tasks, err := memStore.ListReminderTasks(ctx, domain.ReminderTaskFilter{})
 	if err != nil {
 		t.Fatalf("ListReminderTasks() error = %v", err)
 	}
-	if len(tasks) != 1 || !tasks[0].NextRemindAt.Equal(now.Add(30*time.Minute)) {
+	if len(tasks) != 0 {
 		t.Fatalf("tasks = %#v", tasks)
 	}
 }
 
-func TestStartAudioRecordingRejectsInvalidReminderMinutesBeforeStarting(t *testing.T) {
+func TestStartAudioRecordingRejectsInvalidCheckMinutesBeforeStarting(t *testing.T) {
 	ctx := context.Background()
 	fake := &fakeAudioRecordingService{recording: domain.AudioRecording{ID: "rec-invalid", Status: domain.AudioRecordingStatusRecording}}
 	exec := Execution{Conversation: domain.Conversation{ID: "conv-1"}, AgentConfig: domain.AgentConfig{ID: "agent-1"}, Store: store.NewMemoryStore()}
 
-	result, err := (StartAudioRecordingTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"remind_after_minutes": 0}))
+	result, err := (StartAudioRecordingTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"check_after_minutes": 0}))
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if !result.IsError || !strings.Contains(result.Content, "remind_after_minutes 必须大于 0") {
+	if !result.IsError || !strings.Contains(result.Content, "check_after_minutes 必须大于 0") {
 		t.Fatalf("result = %#v", result)
 	}
 	if fake.starts != 0 {
 		t.Fatalf("recording should not start, starts=%d request=%#v", fake.starts, fake.started)
-	}
-}
-
-func TestStartAudioRecordingWarnsWhenReminderCreationFails(t *testing.T) {
-	ctx := context.Background()
-	fake := &fakeAudioRecordingService{recording: domain.AudioRecording{ID: "rec-warning", Status: domain.AudioRecordingStatusRecording}}
-	exec := Execution{Conversation: domain.Conversation{ID: "conv-1"}, AgentConfig: domain.AgentConfig{ID: "agent-1"}}
-
-	result, err := (StartAudioRecordingTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{"remind_after_minutes": 30}))
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	if result.IsError || !strings.Contains(result.Content, "recording_id=rec-warning") || !strings.Contains(result.Content, "手动调用 register_reminder") {
-		t.Fatalf("result = %#v", result)
 	}
 }
 

@@ -19,7 +19,7 @@ const (
 	StopAudioRecordingToolName   = "stop_audio_recording"
 	ReadAudioTranscriptToolName  = "read_audio_transcript"
 
-	defaultAudioRecordingReminderMinutes = 30
+	defaultAudioRecordingCheckMinutes = 30
 )
 
 type audioRecordingService interface {
@@ -38,19 +38,19 @@ type StartAudioRecordingTool struct {
 func (StartAudioRecordingTool) Spec() Spec {
 	return Spec{
 		Name:           StartAudioRecordingToolName,
-		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，会自动创建后续提醒，提醒当前 Agent 回来检查、停止录音并读取转写。",
+		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，只返回建议检查时间，不自动创建提醒任务。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"title":                map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
-			"remind_after_minutes": map[string]any{"type": "integer", "description": "可选：多少分钟后提醒当前 Agent 回来检查/处理录音，默认 30 分钟。"},
+			"title":               map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
+			"check_after_minutes": map[string]any{"type": "integer", "description": "可选：建议多少分钟后回来检查/处理录音，默认 30 分钟。"},
 		}, nil),
 	}
 }
 
 func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	remindAfterMinutes := intArg(exec.Call.Arguments, "remind_after_minutes", defaultAudioRecordingReminderMinutes)
-	if remindAfterMinutes <= 0 {
-		return audioRecordingToolError(exec.Call, "remind_after_minutes 必须大于 0。"), nil
+	checkAfterMinutes := intArg(exec.Call.Arguments, "check_after_minutes", defaultAudioRecordingCheckMinutes)
+	if checkAfterMinutes <= 0 {
+		return audioRecordingToolError(exec.Call, "check_after_minutes 必须大于 0。"), nil
 	}
 	service, err := t.service(ctx, exec)
 	if err != nil {
@@ -65,16 +65,12 @@ func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (d
 		return audioRecordingToolError(exec.Call, err.Error()), nil
 	}
 	now := t.now()
-	reminder, reminderErr := createAudioRecordingReminder(ctx, exec, recording, remindAfterMinutes, now)
-	reminderSummary := fmt.Sprintf("reminder_task_id=%s，下次提醒=%s。", reminder.ID, reminder.NextRemindAt.Format(time.RFC3339))
-	if reminderErr != nil {
-		reminderSummary = fmt.Sprintf("提醒创建失败：%s；请手动调用 register_reminder 补建提醒。", reminderErr.Error())
-	}
+	checkAt := now.Add(time.Duration(checkAfterMinutes) * time.Minute).UTC()
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
-		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s。当前 runtime 不会因录音保持常驻；%s提醒到点后用 %s 查看状态，用 %s 停止录音，再用 %s 读取转写并总结。",
-			recording.ID, recording.Status, recording.DirectoryPath, reminderSummary, AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName),
+		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s，建议检查时间=%s。当前 runtime 不会因录音保持常驻；如需到点唤醒，请单独调用 register_reminder。检查时用 %s 查看状态，用 %s 停止录音，再用 %s 读取转写并总结。",
+			recording.ID, recording.Status, recording.DirectoryPath, checkAt.Format(time.RFC3339), AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName),
 	}, nil
 }
 
@@ -90,37 +86,6 @@ func (t StartAudioRecordingTool) now() time.Time {
 		return t.Now().UTC()
 	}
 	return time.Now().UTC()
-}
-
-func createAudioRecordingReminder(ctx context.Context, exec Execution, recording domain.AudioRecording, remindAfterMinutes int, now time.Time) (domain.ReminderTask, error) {
-	if exec.Store == nil {
-		return domain.ReminderTask{}, fmt.Errorf("录音工具没有可用的存储，无法注册提醒")
-	}
-	target, err := resolveReminderTarget(ctx, exec)
-	if err != nil {
-		return domain.ReminderTask{}, err
-	}
-	task := domain.ReminderTask{
-		ID:               domain.NewID("remtask"),
-		ConversationID:   target.ConversationID,
-		TargetAgentID:    target.AgentID,
-		TargetEmployeeID: target.EmployeeID,
-		Message:          audioRecordingReminderMessage(recording.ID),
-		ScheduleType:     domain.ReminderScheduleOnce,
-		NextRemindAt:     now.Add(time.Duration(remindAfterMinutes) * time.Minute).UTC(),
-		Status:           domain.ReminderTaskStatusActive,
-		CreatedAt:        now.UTC(),
-		UpdatedAt:        now.UTC(),
-	}
-	if err := exec.Store.CreateReminderTask(ctx, task); err != nil {
-		return domain.ReminderTask{}, err
-	}
-	return task, nil
-}
-
-func audioRecordingReminderMessage(recordingID domain.ID) string {
-	return fmt.Sprintf("录音处理提醒：recording_id=%s。请先调用 %s 查看状态；如果仍在录音且会议已结束或需要结束，请调用 %s；停止后用 %s 分页读取转写并整理会议总结。",
-		recordingID, AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName)
 }
 
 // AudioRecordingStatusTool 查看录音状态。
