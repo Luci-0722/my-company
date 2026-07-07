@@ -1,0 +1,77 @@
+package recording
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFFmpegRecorderStartsDefaultMicrophoneSegmentCommand(t *testing.T) {
+	ctx := context.Background()
+	process := &fakeProcess{wait: make(chan error, 1)}
+	var gotName string
+	var gotArgs []string
+	recorder := FFmpegRecorder{
+		FFmpegPath:     "/opt/homebrew/bin/ffmpeg",
+		SegmentSeconds: 15,
+		PollInterval:   time.Millisecond,
+		RunCommand: func(ctx context.Context, name string, args ...string) (RecorderProcess, error) {
+			gotName = name
+			gotArgs = append([]string(nil), args...)
+			return process, nil
+		},
+	}
+	dir := t.TempDir()
+	session, err := recorder.Start(ctx, RecorderStartRequest{
+		DirectoryPath:    dir,
+		SegmentDirectory: filepath.Join(dir, "segments"),
+		AudioPath:        filepath.Join(dir, "recording.wav"),
+	})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if gotName != "/opt/homebrew/bin/ffmpeg" {
+		t.Fatalf("ffmpeg path = %q", gotName)
+	}
+	joined := strings.Join(gotArgs, " ")
+	for _, want := range []string{"-f avfoundation", "-i :0", "-segment_time 15", filepath.Join(dir, "segments", "%06d.wav")} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("ffmpeg args missing %q: %s", want, joined)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "segments", "000000.wav"), []byte{1, 2, 3}, 0644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case segment := <-session.Segments():
+		if segment.Index != 0 || segment.AudioPath == "" {
+			t.Fatalf("segment = %#v", segment)
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("expected segment from completed wav file")
+	}
+	if err := session.Stop(ctx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	if !process.interrupted {
+		t.Fatalf("Stop should interrupt ffmpeg before waiting")
+	}
+}
+
+type fakeProcess struct {
+	wait        chan error
+	interrupted bool
+}
+
+func (p *fakeProcess) Interrupt() error {
+	p.interrupted = true
+	p.wait <- nil
+	return nil
+}
+
+func (p *fakeProcess) Wait() error {
+	return <-p.wait
+}

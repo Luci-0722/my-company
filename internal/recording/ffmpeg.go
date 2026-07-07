@@ -1,0 +1,222 @@
+package recording
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	defaultFFmpegPath            = "/opt/homebrew/bin/ffmpeg"
+	defaultFFmpegAudioDevice     = ":0"
+	defaultFFmpegSegmentSeconds  = 20
+	defaultFFmpegRecorderPollGap = 250 * time.Millisecond
+)
+
+// RecorderProcess 是 ffmpeg 进程在录音器中的最小控制面。
+type RecorderProcess interface {
+	Interrupt() error
+	Wait() error
+}
+
+// FFmpegRecorder 使用 macOS avfoundation 默认麦克风输出分段 WAV。
+type FFmpegRecorder struct {
+	FFmpegPath     string
+	Device         string
+	SegmentSeconds int
+	PollInterval   time.Duration
+	RunCommand     func(ctx context.Context, name string, args ...string) (RecorderProcess, error)
+}
+
+// Start 启动 ffmpeg 分段录音。
+func (r FFmpegRecorder) Start(ctx context.Context, request RecorderStartRequest) (RecorderSession, error) {
+	if err := os.MkdirAll(request.SegmentDirectory, 0755); err != nil {
+		return nil, err
+	}
+	process, err := r.runCommand(ctx, r.ffmpegPath(), r.args(request)...)
+	if err != nil {
+		return nil, err
+	}
+	session := &ffmpegRecorderSession{
+		process:       process,
+		segmentDir:    request.SegmentDirectory,
+		pollInterval:  r.pollInterval(),
+		segments:      make(chan RecordedSegment, 8),
+		emitted:       make(map[string]bool),
+		done:          make(chan struct{}),
+		interruptOnce: sync.Once{},
+	}
+	go session.watch()
+	return session, nil
+}
+
+func (r FFmpegRecorder) args(request RecorderStartRequest) []string {
+	return []string{
+		"-hide_banner",
+		"-loglevel", "error",
+		"-y",
+		"-f", "avfoundation",
+		"-i", r.device(),
+		"-ac", "1",
+		"-ar", "16000",
+		"-f", "segment",
+		"-segment_time", strconv.Itoa(r.segmentSeconds()),
+		"-reset_timestamps", "1",
+		filepath.Join(request.SegmentDirectory, "%06d.wav"),
+	}
+}
+
+func (r FFmpegRecorder) runCommand(ctx context.Context, name string, args ...string) (RecorderProcess, error) {
+	if r.RunCommand != nil {
+		return r.RunCommand(ctx, name, args...)
+	}
+	return runFFmpegCommand(ctx, name, args...)
+}
+
+func (r FFmpegRecorder) ffmpegPath() string {
+	if strings.TrimSpace(r.FFmpegPath) != "" {
+		return r.FFmpegPath
+	}
+	return defaultFFmpegPath
+}
+
+func (r FFmpegRecorder) device() string {
+	if strings.TrimSpace(r.Device) != "" {
+		return r.Device
+	}
+	return defaultFFmpegAudioDevice
+}
+
+func (r FFmpegRecorder) segmentSeconds() int {
+	if r.SegmentSeconds > 0 {
+		return r.SegmentSeconds
+	}
+	return defaultFFmpegSegmentSeconds
+}
+
+func (r FFmpegRecorder) pollInterval() time.Duration {
+	if r.PollInterval > 0 {
+		return r.PollInterval
+	}
+	return defaultFFmpegRecorderPollGap
+}
+
+type ffmpegRecorderSession struct {
+	process       RecorderProcess
+	segmentDir    string
+	pollInterval  time.Duration
+	segments      chan RecordedSegment
+	emitted       map[string]bool
+	done          chan struct{}
+	interruptOnce sync.Once
+
+	errMu   sync.Mutex
+	waitErr error
+}
+
+func (s *ffmpegRecorderSession) Segments() <-chan RecordedSegment {
+	return s.segments
+}
+
+func (s *ffmpegRecorderSession) Stop(ctx context.Context) error {
+	s.interruptOnce.Do(func() {
+		_ = s.process.Interrupt()
+	})
+	select {
+	case <-s.done:
+		return s.err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *ffmpegRecorderSession) watch() {
+	ticker := time.NewTicker(s.pollInterval)
+	defer ticker.Stop()
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- s.process.Wait()
+	}()
+	for {
+		select {
+		case <-ticker.C:
+			s.emitSegments()
+		case err := <-waitDone:
+			s.setErr(err)
+			s.emitSegments()
+			close(s.segments)
+			close(s.done)
+			return
+		}
+	}
+}
+
+func (s *ffmpegRecorderSession) emitSegments() {
+	files, err := filepath.Glob(filepath.Join(s.segmentDir, "*.wav"))
+	if err != nil {
+		return
+	}
+	for _, path := range files {
+		base := filepath.Base(path)
+		if s.emitted[base] {
+			continue
+		}
+		index, err := strconv.Atoi(strings.TrimSuffix(base, filepath.Ext(base)))
+		if err != nil {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil || info.Size() == 0 {
+			continue
+		}
+		s.emitted[base] = true
+		when := info.ModTime().UTC()
+		s.segments <- RecordedSegment{Index: index, AudioPath: path, StartedAt: when, EndedAt: when}
+	}
+}
+
+func (s *ffmpegRecorderSession) setErr(err error) {
+	s.errMu.Lock()
+	defer s.errMu.Unlock()
+	s.waitErr = err
+}
+
+func (s *ffmpegRecorderSession) err() error {
+	s.errMu.Lock()
+	defer s.errMu.Unlock()
+	return s.waitErr
+}
+
+type osRecorderProcess struct {
+	command *exec.Cmd
+}
+
+func runFFmpegCommand(ctx context.Context, name string, args ...string) (RecorderProcess, error) {
+	command := exec.CommandContext(ctx, name, args...)
+	if err := command.Start(); err != nil {
+		return nil, err
+	}
+	return &osRecorderProcess{command: command}, nil
+}
+
+func (p *osRecorderProcess) Interrupt() error {
+	if p.command == nil || p.command.Process == nil {
+		return nil
+	}
+	if err := p.command.Process.Signal(os.Interrupt); err != nil {
+		return p.command.Process.Kill()
+	}
+	return nil
+}
+
+func (p *osRecorderProcess) Wait() error {
+	if p.command == nil {
+		return nil
+	}
+	return p.command.Wait()
+}
