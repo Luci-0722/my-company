@@ -35,7 +35,7 @@ type StartAudioRecordingTool struct {
 func (StartAudioRecordingTool) Spec() Spec {
 	return Spec{
 		Name:           StartAudioRecordingToolName,
-		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id，后续用 stop_audio_recording 停止。",
+		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻；如果需要稍后检查或停止录音，启动成功后应调用 register_reminder 给自己注册提醒，并在提醒内容中带上 recording_id。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
 			"title": map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
@@ -59,8 +59,8 @@ func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (d
 	return domain.ToolResult{
 		ToolCallID: exec.Call.ID,
 		Name:       exec.Call.Name,
-		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s。需要结束时调用 %s。",
-			recording.ID, recording.Status, recording.DirectoryPath, StopAudioRecordingToolName),
+		Content: fmt.Sprintf("已开始录音：recording_id=%s，状态=%s，目录=%s。当前 runtime 不会因录音保持常驻；如果用户给了会议结束时间或检查间隔，请立刻调用 register_reminder 给自己注册提醒，提醒到点后用 %s 查看状态，用 %s 停止录音，再用 %s 读取转写并总结。",
+			recording.ID, recording.Status, recording.DirectoryPath, AudioRecordingStatusToolName, StopAudioRecordingToolName, ReadAudioTranscriptToolName),
 	}, nil
 }
 

@@ -24,6 +24,20 @@ func TestBuiltinsIncludeAudioRecordingTools(t *testing.T) {
 	}
 }
 
+func TestStartAudioRecordingSpecRemindsAgentToRegisterReminder(t *testing.T) {
+	description := StartAudioRecordingTool{}.Spec().Description
+	for _, want := range []string{
+		"后台录音",
+		"不会让当前 runtime 常驻",
+		"register_reminder",
+		"recording_id",
+	} {
+		if !strings.Contains(description, want) {
+			t.Fatalf("start audio recording description missing %q:\n%s", want, description)
+		}
+	}
+}
+
 func TestAudioRecordingToolsCallService(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 7, 11, 0, 0, 0, time.UTC)
@@ -57,6 +71,16 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	}
 	if !strings.Contains(start.Content, "recording_id=rec-1") || !strings.Contains(start.Content, "已开始录音") {
 		t.Fatalf("start content = %q", start.Content)
+	}
+	for _, want := range []string{
+		"register_reminder",
+		"audio_recording_status",
+		"stop_audio_recording",
+		"read_audio_transcript",
+	} {
+		if !strings.Contains(start.Content, want) {
+			t.Fatalf("start content missing %q:\n%s", want, start.Content)
+		}
 	}
 	if fake.started.Title != "现场讨论" || fake.started.ConversationID != "conv-1" || fake.started.AgentID != "agent-1" {
 		t.Fatalf("start request = %#v", fake.started)
