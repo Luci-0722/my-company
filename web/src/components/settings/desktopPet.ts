@@ -1,4 +1,4 @@
-export const desktopPetPreviewImage = '/assets/desktop-pet/assistant-01-idle.png';
+export const desktopPetPreviewImage = '/assets/office-sprites/character-bases/assistant-01.png';
 
 export function desktopPetLaunchURL(apiBase = '') {
   const base = apiBase.replace(/\/+$/, '');

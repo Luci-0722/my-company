@@ -31,16 +31,24 @@ func (w *fakePetWindow) SetPosition(x int, y int) {
 	w.y = y
 }
 
-func TestPetHTMLUsesDesktopPetCharacterAsset(t *testing.T) {
+func TestPetHTMLUsesAssistantPortraitCharacterAsset(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
-	if !strings.Contains(html, "/assets/desktop-pet/assistant-01-idle.png") {
-		t.Fatal("桌宠应使用精致秘书桌面图")
+	for _, required := range []string{
+		`const defaultAssistantAppearance = "assistant-01"`,
+		`const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07"])`,
+		`overview && overview.assistantAppearance`,
+		`/assets/office-sprites/character-bases/`,
+		`assistant-01.png`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠应按当前秘书形象选择精致立绘：%s", required)
+		}
 	}
 	if strings.Contains(html, "/assets/office-sprites/characters/") {
 		t.Fatal("桌宠不应再使用办公室 Q 版动作角色图")
 	}
-	if strings.Contains(html, "/assets/office-sprites/character-") {
-		t.Fatal("桌宠不能再使用已不存在的扁平角色贴图路径")
+	if strings.Contains(html, "/assets/desktop-pet/assistant-01-idle.png") {
+		t.Fatal("桌宠不应再写死旧桌宠单图")
 	}
 }
 
@@ -62,7 +70,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
 	}
-	for _, required := range []string{`assistant-01-idle.png`, `setCharacterPose("standing")`, `characterSrc()`, `petImage.src = stateSrc`} {
+	for _, required := range []string{`assistant-01.png`, `setCharacterPose("standing")`, `characterSrc()`, `petImage.src = stateSrc`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠应默认使用秘书形象：%s", required)
 		}

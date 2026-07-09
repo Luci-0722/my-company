@@ -689,6 +689,10 @@ const petHTMLTemplate = `<!doctype html>
     let lastBubbleSignature = "";
     let petScale = 1.24;
     let bubbleDetailTimer = null;
+    const defaultAssistantAppearance = "assistant-01";
+    const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07"]);
+    const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
+    const defaultAssistantPortraitPath = "/assets/office-sprites/character-bases/assistant-01.png";
     const hiddenBubbleIds = new Set(readHiddenBubbleIds());
     const petMethods = {
       Close: "main.PetApp.Close",
@@ -927,15 +931,21 @@ const petHTMLTemplate = `<!doctype html>
       }
     }
     function characterSrc() {
-      return serverURL + "/assets/desktop-pet/assistant-01-idle.png";
+      const candidate = String((overview && overview.assistantAppearance) || "").trim();
+      const appearance = allowedAssistantAppearances.has(candidate) ? candidate : defaultAssistantAppearance;
+      return serverURL + assistantPortraitRoot + appearance + ".png";
+    }
+    function defaultCharacterSrc() {
+      return serverURL + defaultAssistantPortraitPath;
     }
     function setCharacterPose(pose) {
       currentPose = pose;
       const stateSrc = characterSrc();
+      const fallbackSrc = defaultCharacterSrc();
       petImage.style.transform = "";
       petImage.onerror = () => {
-        if (petImage.src !== stateSrc) {
-          petImage.src = stateSrc;
+        if (!petImage.src.endsWith(defaultAssistantPortraitPath)) {
+          petImage.src = fallbackSrc;
         }
       };
       petImage.src = stateSrc;

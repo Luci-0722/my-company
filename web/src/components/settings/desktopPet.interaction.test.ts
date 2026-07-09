@@ -16,6 +16,6 @@ if (desktopPetLaunchButtonLabel(true) !== '正在打开...') {
   throw new Error('打开中按钮应显示处理中状态');
 }
 
-if (desktopPetPreviewImage !== '/assets/desktop-pet/assistant-01-idle.png') {
+if (desktopPetPreviewImage !== '/assets/office-sprites/character-bases/assistant-01.png') {
   throw new Error('秘书桌宠设置区应使用精致桌宠图作为预览');
 }
