@@ -75,6 +75,7 @@ func petWindowOptions(x int, y int, serverURL string) application.WebviewWindowO
 		AlwaysOnTop:                true,
 		DisableResize:              true,
 		Frameless:                  true,
+		IgnoreMouseEvents:          true,
 		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		DevToolsEnabled:            false,

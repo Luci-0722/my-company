@@ -23,6 +23,9 @@ type PetApp struct {
 	tracePath string
 	dragMu    sync.Mutex
 	dragStop  chan struct{}
+	mouseMu   sync.RWMutex
+	mouseStop chan struct{}
+	mouseHit  petMouseHitState
 }
 
 const (
@@ -34,6 +37,7 @@ const (
 	petMethodBeginDragID      uint32 = 0x4E500006
 	petMethodEndDragID        uint32 = 0x4E500007
 	petMethodReplyID          uint32 = 0x4E500008
+	petMethodInteractionID    uint32 = 0x4E500009
 )
 
 func registerPetBindingMethodIDs() {
@@ -45,11 +49,20 @@ func registerPetBindingMethodIDs() {
 	application.RegisterBindingMethodID((*PetApp).BeginWindowDrag, petMethodBeginDragID)
 	application.RegisterBindingMethodID((*PetApp).EndWindowDrag, petMethodEndDragID)
 	application.RegisterBindingMethodID((*PetApp).Reply, petMethodReplyID)
+	application.RegisterBindingMethodID((*PetApp).SetInteractionState, petMethodInteractionID)
 }
 
 type petWindow interface {
 	Position() (int, int)
 	SetPosition(x int, y int)
+	SetIgnoreMouseEvents(ignore bool) application.Window
+}
+
+type petMouseHitState struct {
+	ReplyOpen       bool
+	DetailOpen      bool
+	ContextMenuOpen bool
+	HasBubbles      bool
 }
 
 var (
@@ -132,6 +145,17 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
+func (a *PetApp) SetInteractionState(replyOpen bool, detailOpen bool, contextMenuOpen bool, hasBubbles bool) {
+	a.mouseMu.Lock()
+	a.mouseHit = petMouseHitState{
+		ReplyOpen:       replyOpen,
+		DetailOpen:      detailOpen,
+		ContextMenuOpen: contextMenuOpen,
+		HasBubbles:      hasBubbles,
+	}
+	a.mouseMu.Unlock()
+}
+
 func (a *PetApp) OpenMain(openURL string) {
 	target := strings.TrimSpace(openURL)
 	if target == "" {
@@ -144,6 +168,7 @@ func (a *PetApp) BindWindow(window petWindow) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.window = window
+	a.startMousePassthrough(window)
 }
 
 func (a *PetApp) WindowPosition() map[string]int {
@@ -282,6 +307,83 @@ func (a *PetApp) runBackendDrag(stop chan struct{}, window petWindow, startMouse
 			}
 		}
 	}
+}
+
+func (a *PetApp) startMousePassthrough(window petWindow) {
+	a.mouseMu.Lock()
+	if a.mouseStop != nil {
+		close(a.mouseStop)
+	}
+	stop := make(chan struct{})
+	a.mouseStop = stop
+	a.mouseMu.Unlock()
+
+	window.SetIgnoreMouseEvents(true)
+	go a.runMousePassthrough(stop, window)
+}
+
+func (a *PetApp) runMousePassthrough(stop chan struct{}, window petWindow) {
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+
+	lastIgnore := true
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			mouseX, mouseY, ok := currentSystemMousePosition()
+			if !ok {
+				continue
+			}
+			windowX, windowY := window.Position()
+			ignore := !a.acceptsMouseAt(windowX, windowY, mouseX, mouseY)
+			if a.backendDragActive() {
+				ignore = false
+			}
+			if ignore == lastIgnore {
+				continue
+			}
+			lastIgnore = ignore
+			window.SetIgnoreMouseEvents(ignore)
+		}
+	}
+}
+
+func (a *PetApp) backendDragActive() bool {
+	a.dragMu.Lock()
+	defer a.dragMu.Unlock()
+	return a.dragStop != nil
+}
+
+func (a *PetApp) acceptsMouseAt(windowX int, windowY int, mouseX int, mouseY int) bool {
+	localX := mouseX - windowX
+	localY := mouseY - windowY
+	if localX < 0 || localY < 0 || localX > petWindowWidth || localY > petWindowHeight {
+		return false
+	}
+
+	a.mouseMu.RLock()
+	state := a.mouseHit
+	a.mouseMu.RUnlock()
+
+	if state.ContextMenuOpen {
+		return true
+	}
+	if state.ReplyOpen && localX >= 0 && localX <= 282 && localY >= 238 && localY <= petWindowHeight {
+		return true
+	}
+	if state.HasBubbles && localX >= 0 && localX <= 384 && localY >= 0 && localY <= 98 {
+		return true
+	}
+	if state.DetailOpen && localX >= 0 && localX <= 384 && localY >= 70 && localY <= 270 {
+		return true
+	}
+	// 人物使用最大缩放命中盒，避免视觉边缘能看到人物但无法拖动。
+	if localX >= 220 && localY >= 36 {
+		return true
+	}
+	return false
 }
 
 func absInt(value int) int {
@@ -757,6 +859,7 @@ const petHTMLTemplate = `<!doctype html>
       BeginWindowDrag: "main.PetApp.BeginWindowDrag",
       EndWindowDrag: "main.PetApp.EndWindowDrag",
       Reply: "main.PetApp.Reply",
+      SetInteractionState: "main.PetApp.SetInteractionState",
     };
     const petMethodIDs = {
       Close: 0x4E500001,
@@ -767,6 +870,7 @@ const petHTMLTemplate = `<!doctype html>
       BeginWindowDrag: 0x4E500006,
       EndWindowDrag: 0x4E500007,
       Reply: 0x4E500008,
+      SetInteractionState: 0x4E500009,
     };
 
     function callPet(method, ...args) {
@@ -803,6 +907,16 @@ const petHTMLTemplate = `<!doctype html>
       };
       check();
     }
+    function hasVisibleBubbles() {
+      return bubbleStack.children.length > 0 && !bubbleStack.classList.contains("collapsed");
+    }
+    function syncInteractionState() {
+      const detailOpen = bubbleDetail.classList.contains("visible");
+      const contextMenuOpen = petContextMenu.classList.contains("visible");
+      void callPet("SetInteractionState", replyOpen, detailOpen, contextMenuOpen, hasVisibleBubbles()).catch((error) => {
+        traceInteraction("interaction-state-error", { message: String(error) });
+      });
+    }
     function cleanStatus(value) {
       return ["idle", "attention", "thinking", "working", "error"].includes(value) ? value : "idle";
     }
@@ -835,6 +949,7 @@ const petHTMLTemplate = `<!doctype html>
       replyOpen = open;
       const status = overview ? overview.status : "idle";
       root.className = rootClass(status);
+      syncInteractionState();
       if (open) {
         replyInput.focus();
       }
@@ -1016,6 +1131,7 @@ const petHTMLTemplate = `<!doctype html>
       }
       bubbleDetail.classList.remove("visible");
       bubbleDetail.setAttribute("aria-hidden", "true");
+      syncInteractionState();
     }
     function scheduleHideBubbleDetail() {
       if (bubbleDetailTimer) {
@@ -1042,6 +1158,7 @@ const petHTMLTemplate = `<!doctype html>
       bubbleDetail.style.left = left + "px";
       bubbleDetail.style.top = top + "px";
       bubbleDetail.classList.add("visible");
+      syncInteractionState();
       traceInteraction("bubble-detail-open", { id: item.id, detailLength: detailText.length });
     }
     function renderBubbles(next) {
@@ -1113,6 +1230,7 @@ const petHTMLTemplate = `<!doctype html>
         });
         bubbleStack.appendChild(card);
       }
+      syncInteractionState();
     }
     function characterSrc() {
       const candidate = String((overview && overview.assistantAppearance) || "").trim();
@@ -1205,6 +1323,7 @@ const petHTMLTemplate = `<!doctype html>
     function hidePetContextMenu() {
       petContextMenu.classList.remove("visible");
       petContextMenu.setAttribute("aria-hidden", "true");
+      syncInteractionState();
     }
     function showPetContextMenu(event) {
       event.preventDefault();
@@ -1217,6 +1336,7 @@ const petHTMLTemplate = `<!doctype html>
       petContextMenu.style.top = Math.round(y) + "px";
       petContextMenu.classList.add("visible");
       petContextMenu.setAttribute("aria-hidden", "false");
+      syncInteractionState();
       traceInteraction("right-click-menu-open", {});
     }
     async function sendReply() {
@@ -1498,6 +1618,7 @@ const petHTMLTemplate = `<!doctype html>
       }).catch((error) => {
         traceInteraction("pet-boot-position-error", { message: String(error) });
       });
+      syncInteractionState();
     });
     applyPetScale(readPetScale());
     refresh();

@@ -26,6 +26,9 @@ func TestPetWindowOptionsUseTransparentPlatformBackdrops(t *testing.T) {
 	if options.BackgroundType != application.BackgroundTypeTransparent {
 		t.Fatalf("background type = %v, want transparent", options.BackgroundType)
 	}
+	if !options.IgnoreMouseEvents {
+		t.Fatal("桌宠透明窗口默认应穿透鼠标事件，避免遮挡底层按钮")
+	}
 	if options.Mac.Backdrop != application.MacBackdropTransparent {
 		t.Fatalf("mac backdrop = %v, want transparent", options.Mac.Backdrop)
 	}

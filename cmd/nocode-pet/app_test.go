@@ -10,12 +10,15 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type fakePetWindow struct {
-	mu sync.Mutex
-	x  int
-	y  int
+	mu                sync.Mutex
+	x                 int
+	y                 int
+	ignoreMouseEvents bool
 }
 
 func (w *fakePetWindow) Position() (int, int) {
@@ -29,6 +32,13 @@ func (w *fakePetWindow) SetPosition(x int, y int) {
 	defer w.mu.Unlock()
 	w.x = x
 	w.y = y
+}
+
+func (w *fakePetWindow) SetIgnoreMouseEvents(ignore bool) application.Window {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ignoreMouseEvents = ignore
+	return nil
 }
 
 func TestPetHTMLUsesAssistantPortraitCharacterAsset(t *testing.T) {
@@ -162,6 +172,9 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`main.PetApp.BeginWindowDrag`,
 		`main.PetApp.EndWindowDrag`,
 		`main.PetApp.Reply`,
+		`main.PetApp.SetInteractionState`,
+		`syncInteractionState()`,
+		`hasVisibleBubbles()`,
 		`new EventSource(serverURL + "/api/desktop-pet/events")`,
 		`desktop_pet.updated`,
 		`events-error`,
@@ -275,6 +288,30 @@ func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
 		if !strings.Contains(logText, required) {
 			t.Fatalf("桌宠移动日志缺少 %s，日志：%s", required, logText)
 		}
+	}
+}
+
+func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
+	app := NewPetApp("http://127.0.0.1:8765")
+
+	if app.acceptsMouseAt(100, 200, 120, 450) {
+		t.Fatal("桌宠透明左下区域不应拦截底层窗口点击")
+	}
+	if !app.acceptsMouseAt(100, 200, 420, 450) {
+		t.Fatal("鼠标位于人物区域时应恢复桌宠交互")
+	}
+
+	app.SetInteractionState(true, false, false, false)
+	if !app.acceptsMouseAt(100, 200, 120, 450) {
+		t.Fatal("桌宠输入框打开后，输入区应可交互")
+	}
+
+	app.SetInteractionState(false, false, false, true)
+	if !app.acceptsMouseAt(100, 200, 120, 230) {
+		t.Fatal("存在气泡时，顶部气泡区域应可交互")
+	}
+	if app.acceptsMouseAt(100, 200, 120, 450) {
+		t.Fatal("只有气泡时，左下透明区域仍应穿透")
 	}
 }
 
