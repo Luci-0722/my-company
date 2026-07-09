@@ -104,6 +104,42 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	}
 }
 
+func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`function renderMarkdownInline`,
+		`function renderMarkdownBlock`,
+		`function renderMarkdownTable`,
+		`document.createTextNode`,
+		`strong`,
+		`code`,
+		`table`,
+		`thead`,
+		`tbody`,
+		`bubble-markdown`,
+		`bubble-markdown-table`,
+		`appendMarkdownInline(title, item.title)`,
+		`appendMarkdownInline(content, item.content)`,
+		`appendMarkdownBlock(bubbleDetail, detailText)`,
+		`card.title = detailText`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少安全 Markdown 渲染能力：%s", required)
+		}
+	}
+	for _, forbidden := range []string{
+		`bubbleDetail.textContent = detailText`,
+		`title.textContent = item.title`,
+		`content.textContent = item.content`,
+		`.innerHTML = detailText`,
+		`.innerHTML = item.content`,
+	} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("桌宠不应直接输出 Markdown 正文：%s", forbidden)
+		}
+	}
+}
+
 func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{

@@ -480,6 +480,60 @@ const petHTMLTemplate = `<!doctype html>
       transform: translateY(0);
       pointer-events: auto;
     }
+    .bubble-markdown {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .bubble-markdown > :first-child {
+      margin-top: 0;
+    }
+    .bubble-markdown > :last-child {
+      margin-bottom: 0;
+    }
+    .bubble-markdown p,
+    .bubble-markdown ul,
+    .bubble-markdown ol,
+    .bubble-markdown table {
+      margin: 0 0 .58em;
+    }
+    .bubble-markdown ul,
+    .bubble-markdown ol {
+      padding-left: 1.25em;
+    }
+    .bubble-markdown li + li {
+      margin-top: .18em;
+    }
+    .bubble-markdown code {
+      border: 1px solid rgba(86, 96, 116, .24);
+      border-radius: 5px;
+      background: rgba(32, 36, 45, .07);
+      padding: 0 .24em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: .88em;
+    }
+    .bubble-markdown a {
+      color: #315f9c;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .bubble-markdown-table {
+      width: 100%;
+      border-collapse: collapse;
+      display: block;
+      overflow-x: auto;
+      font-size: 13px;
+    }
+    .bubble-markdown-table th,
+    .bubble-markdown-table td {
+      border: 1px solid rgba(86, 96, 116, .22);
+      padding: 4px 6px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .bubble-markdown-table th {
+      background: rgba(32, 36, 45, .06);
+      font-weight: 850;
+    }
     .pet {
       position: absolute;
       right: 10px;
@@ -800,6 +854,136 @@ const petHTMLTemplate = `<!doctype html>
     function cleanDetailText(value) {
       return String(value || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
     }
+    function appendText(parent, text) {
+      if (text) {
+        parent.appendChild(document.createTextNode(text));
+      }
+    }
+    function appendMarkdownInline(parent, text) {
+      parent.replaceChildren();
+      const source = String(text || "");
+      const pattern = new RegExp("(\\*\\*([^*]+)\\*\\*|\\x60([^\\x60]+)\\x60|\\[([^\\]]+)\\]\\(([^)\\s]+)\\))", "g");
+      let position = 0;
+      let match = pattern.exec(source);
+      while (match) {
+        appendText(parent, source.slice(position, match.index));
+        if (match[2]) {
+          const strong = document.createElement("strong");
+          appendText(strong, match[2]);
+          parent.appendChild(strong);
+        } else if (match[3]) {
+          const code = document.createElement("code");
+          appendText(code, match[3]);
+          parent.appendChild(code);
+        } else if (match[4]) {
+          const link = document.createElement("a");
+          const href = String(match[5] || "").trim();
+          appendText(link, match[4]);
+          if (/^(https?:|mailto:)/i.test(href)) {
+            link.href = href;
+            link.target = "_blank";
+            link.rel = "noreferrer";
+          }
+          parent.appendChild(link);
+        }
+        position = match.index + match[0].length;
+        match = pattern.exec(source);
+      }
+      appendText(parent, source.slice(position));
+    }
+    function renderMarkdownInline(text) {
+      const span = document.createElement("span");
+      appendMarkdownInline(span, text);
+      return span;
+    }
+    function markdownTableCells(line) {
+      return String(line || "").trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+    }
+    function isMarkdownTableSeparator(line) {
+      const cells = markdownTableCells(line);
+      return cells.length > 1 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+    }
+    function isMarkdownTableRow(line) {
+      return /^\s*\|.+\|\s*$/.test(String(line || ""));
+    }
+    function renderMarkdownTable(headerLine, bodyLines) {
+      const table = document.createElement("table");
+      table.className = "bubble-markdown-table";
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const cell of markdownTableCells(headerLine)) {
+        const th = document.createElement("th");
+        appendMarkdownInline(th, cell);
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      for (const line of bodyLines) {
+        const row = document.createElement("tr");
+        for (const cell of markdownTableCells(line)) {
+          const td = document.createElement("td");
+          appendMarkdownInline(td, cell);
+          row.appendChild(td);
+        }
+        tbody.appendChild(row);
+      }
+      table.appendChild(tbody);
+      return table;
+    }
+    function renderMarkdownBlock(text) {
+      const root = document.createElement("div");
+      root.className = "bubble-markdown";
+      const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+      let index = 0;
+      while (index < lines.length) {
+        const line = lines[index];
+        if (!line.trim()) {
+          index += 1;
+          continue;
+        }
+        if (isMarkdownTableRow(line) && isMarkdownTableSeparator(lines[index + 1] || "")) {
+          const bodyLines = [];
+          index += 2;
+          while (index < lines.length && isMarkdownTableRow(lines[index])) {
+            bodyLines.push(lines[index]);
+            index += 1;
+          }
+          root.appendChild(renderMarkdownTable(line, bodyLines));
+          continue;
+        }
+        const unordered = line.match(/^\s*[-+*]\s+(.+)$/);
+        const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+        if (unordered || ordered) {
+          const list = document.createElement(ordered ? "ol" : "ul");
+          while (index < lines.length) {
+            const itemMatch = ordered
+              ? lines[index].match(/^\s*\d+[.)]\s+(.+)$/)
+              : lines[index].match(/^\s*[-+*]\s+(.+)$/);
+            if (!itemMatch) break;
+            const li = document.createElement("li");
+            appendMarkdownInline(li, itemMatch[1]);
+            list.appendChild(li);
+            index += 1;
+          }
+          root.appendChild(list);
+          continue;
+        }
+        const paragraphLines = [line.trim()];
+        index += 1;
+        while (index < lines.length && lines[index].trim() && !isMarkdownTableRow(lines[index]) && !/^\s*(?:[-+*]|\d+[.)])\s+/.test(lines[index])) {
+          paragraphLines.push(lines[index].trim());
+          index += 1;
+        }
+        const paragraph = document.createElement("p");
+        appendMarkdownInline(paragraph, paragraphLines.join(" "));
+        root.appendChild(paragraph);
+      }
+      return root;
+    }
+    function appendMarkdownBlock(parent, text) {
+      parent.replaceChildren(renderMarkdownBlock(text));
+    }
     function readHiddenBubbleIds() {
       try {
         const parsed = JSON.parse(localStorage.getItem("nocode.pet.hiddenBubbles") || "[]");
@@ -849,7 +1033,7 @@ const petHTMLTemplate = `<!doctype html>
         clearTimeout(bubbleDetailTimer);
         bubbleDetailTimer = null;
       }
-      bubbleDetail.textContent = detailText;
+      appendMarkdownBlock(bubbleDetail, detailText);
       bubbleDetail.setAttribute("aria-hidden", "false");
       const rootRect = root.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
@@ -902,11 +1086,11 @@ const petHTMLTemplate = `<!doctype html>
           card.appendChild(close);
         }
         const title = document.createElement("strong");
-        title.className = "bubble-title";
-        title.textContent = item.title;
+        title.className = "bubble-title bubble-markdown";
+        appendMarkdownInline(title, item.title);
         const content = document.createElement("p");
-        content.className = "bubble-content";
-        content.textContent = item.content;
+        content.className = "bubble-content bubble-markdown";
+        appendMarkdownInline(content, item.content);
         const status = document.createElement("span");
         status.className = "bubble-status";
         status.setAttribute("aria-hidden", "true");
