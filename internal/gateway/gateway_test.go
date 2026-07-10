@@ -134,6 +134,77 @@ func TestDeliverUserMessageWhenIdleReservesRunForConcurrentSubmissions(t *testin
 	}
 }
 
+func TestDeliverUserMessageWhenIdleCancelsReservationWhenMessageSaveFails(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	failingStore := &failingAddMessageStore{Store: mem, fail: true, err: errors.New("消息保存失败")}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: failingStore, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	startCalls := 0
+	service.StartRun = func(domain.ID, runtime.RunInput) {
+		startCalls++
+	}
+
+	_, err := service.DeliverUserMessageWhenIdle(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "首次提交"}},
+		"",
+		"",
+	)
+	if err == nil {
+		t.Fatal("expected message save error")
+	}
+	if startCalls != 0 {
+		t.Fatalf("start calls = %d, want 0", startCalls)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 0 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].Status != domain.RunCancelled || runs[0].FinishedAt.IsZero() || runs[0].Error != "消息保存失败，运行未启动" {
+		t.Fatalf("runs = %#v", runs)
+	}
+
+	failingStore.fail = false
+	result, err := service.DeliverUserMessageWhenIdle(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "再次提交"}},
+		"",
+		"",
+	)
+	if err != nil {
+		t.Fatalf("second delivery error = %v", err)
+	}
+	if result.Message.ID == "" || result.RunID == "" {
+		t.Fatalf("second result = %#v", result)
+	}
+	if startCalls != 1 {
+		t.Fatalf("start calls = %d, want 1", startCalls)
+	}
+	messages, err = mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].ID != result.Message.ID {
+		t.Fatalf("messages after retry = %#v", messages)
+	}
+	if queued := inbox.Drain(conversation.ID, "main"); len(queued) != 0 {
+		t.Fatalf("queued messages = %#v", queued)
+	}
+}
+
 func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -167,6 +238,19 @@ func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	if len(queued) != 1 || queued[0].ID != result.Message.ID {
 		t.Fatalf("queued messages = %#v", queued)
 	}
+}
+
+type failingAddMessageStore struct {
+	store.Store
+	fail bool
+	err  error
+}
+
+func (s *failingAddMessageStore) AddMessage(ctx context.Context, message domain.Message) error {
+	if s.fail {
+		return s.err
+	}
+	return s.Store.AddMessage(ctx, message)
 }
 
 func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {

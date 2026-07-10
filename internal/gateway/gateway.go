@@ -51,6 +51,19 @@ type deliveryOptions struct {
 	rejectActiveAgent bool
 }
 
+// messagePersistenceError 标记用户消息持久化失败，供 reservation 回滚使用。
+type messagePersistenceError struct {
+	err error
+}
+
+func (e *messagePersistenceError) Error() string {
+	return e.err.Error()
+}
+
+func (e *messagePersistenceError) Unwrap() error {
+	return e.err
+}
+
 type messageSenderInfo struct {
 	AgentID        string
 	AgentName      string
@@ -111,6 +124,14 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 	}
 	runID, err := s.deliverToAgentWithRunIDAndOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, options)
 	if err != nil {
+		var persistenceErr *messagePersistenceError
+		if runAlreadyCreated && options.rejectActiveAgent && errors.As(err, &persistenceErr) {
+			rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), preferredRunID)
+			if rollbackErr != nil {
+				return UserMessageResult{}, errors.Join(persistenceErr.err, rollbackErr)
+			}
+			return UserMessageResult{}, persistenceErr.err
+		}
 		return UserMessageResult{}, err
 	}
 	return UserMessageResult{Message: message, RunID: runID}, nil
@@ -166,6 +187,17 @@ func (s *Service) reserveIdleAgentRun(ctx context.Context, conversationID domain
 		return "", err
 	}
 	return runID, nil
+}
+
+func (s *Service) cancelReservedRun(ctx context.Context, runID domain.ID) error {
+	run, err := s.Store.GetRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	run.Status = domain.RunCancelled
+	run.FinishedAt = time.Now().UTC()
+	run.Error = "消息保存失败，运行未启动"
+	return s.Store.UpdateRun(ctx, run)
 }
 
 func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
@@ -531,16 +563,28 @@ func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, convers
 	if runID == "" {
 		runID = domain.NewID("run")
 	}
-	if err := s.Inbox.Add(ctx, message); err != nil {
+	if runAlreadyCreated {
+		message.RunID = runID
+	}
+	if err := s.Store.AddMessage(ctx, message); err != nil {
+		if runAlreadyCreated && options.rejectActiveAgent {
+			return "", &messagePersistenceError{err: err}
+		}
 		return "", err
 	}
+	if isAgentMessageNotice(message) {
+		if err := s.publishMessageAdded(ctx, conversation.ID, runID, message); err != nil {
+			return "", err
+		}
+	}
 	if s.Runtime == nil {
-		return "", nil
+		return "", fmt.Errorf("missing agent runtime")
 	}
 	input := runtime.RunInput{
 		RunID:              runID,
 		ConversationID:     conversation.ID,
 		AgentID:            domain.ID(agentID),
+		MessageID:          message.ID,
 		ReasoningEffort:    reasoningEffort,
 		ToolPermissionMode: toolPermissionMode,
 	}
