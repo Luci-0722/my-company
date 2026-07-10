@@ -125,6 +125,36 @@ final class SecretaryViewModelTests: XCTestCase {
         XCTAssertEqual(service.fetchSnapshotCallCount, 2)
     }
 
+    func testStopPollingCancelsSuspendedSleeperAndDoesNotFetchAgain() async throws {
+        let service = FakeSecretaryService()
+        service.snapshots = [.fixture(isRunning: false), .fixture(isRunning: false)]
+        let sleeper = PollSleeperProbe()
+        let viewModel = SecretaryViewModel(
+            connectionStore: FakeConnectionStore(configuration: .fixture()),
+            serviceFactory: { _ in service },
+            sleeper: { duration in
+                try await sleeper.sleep(for: duration)
+            }
+        )
+
+        viewModel.startPolling()
+        await sleeper.waitUntilStarted()
+        let durations = await sleeper.recordedDurations()
+        XCTAssertEqual(service.fetchSnapshotCallCount, 1)
+        XCTAssertEqual(durations, [.seconds(10)])
+
+        viewModel.stopPolling()
+        viewModel.stopPolling()
+        await sleeper.waitUntilCancelled()
+        for _ in 0..<5 {
+            await Task.yield()
+        }
+
+        let cancellationCount = await sleeper.recordedCancellationCount()
+        XCTAssertEqual(cancellationCount, 1)
+        XCTAssertEqual(service.fetchSnapshotCallCount, 1)
+    }
+
     func testBusySendShowsServerMessageAndRefreshesState() async throws {
         let service = FakeSecretaryService()
         service.sendError = APIError.busy("秘书正在处理上一条消息，请稍后再试")
@@ -145,8 +175,9 @@ final class SecretaryViewModelTests: XCTestCase {
 
     func testRefreshKeepsAuthenticatedAvatarWhenURLIsUnchanged() async throws {
         let service = FakeSecretaryService()
-        let snapshot = SecretarySnapshot.fixture()
-        service.snapshots = [snapshot, snapshot]
+        let initialSnapshot = SecretarySnapshot.fixture(messages: [.assistant("第一条")])
+        let updatedSnapshot = SecretarySnapshot.fixture(messages: [.assistant("第二条")])
+        service.snapshots = [initialSnapshot, updatedSnapshot]
         service.avatarData = Data([0x89, 0x50, 0x4E, 0x47])
         let viewModel = makeViewModel(
             service: service,
@@ -156,7 +187,80 @@ final class SecretaryViewModelTests: XCTestCase {
         await viewModel.refresh()
         await viewModel.refresh()
 
-        XCTAssertEqual(service.fetchedAvatarURLs, [snapshot.secretary.avatarUrl])
+        XCTAssertEqual(service.fetchedAvatarURLs, [initialSnapshot.secretary.avatarUrl])
+        XCTAssertEqual(viewModel.snapshot, updatedSnapshot)
+        XCTAssertEqual(viewModel.messages.map(\.content), ["第二条"])
+    }
+
+    func testChangedAvatarFailureKeepsPreviousIdentitySetAndShowsManualAlert() async throws {
+        let previousSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(
+                id: "secretary-old",
+                name: "苏晚",
+                avatarUrl: "/assets/office-sprites/character-style-01-standing.png"
+            ),
+            messages: [.assistant("旧消息")]
+        )
+        let changedSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(
+                id: "secretary-new",
+                name: "林舟",
+                avatarUrl: "/assets/office-sprites/character-style-02-standing.png"
+            ),
+            messages: [.assistant("新消息")]
+        )
+        let previousAvatarData = Data([0x89, 0x50, 0x4E, 0x47, 0x01])
+        let service = FakeSecretaryService()
+        service.snapshots = [previousSnapshot, changedSnapshot]
+        service.avatarData = previousAvatarData
+        let viewModel = makeViewModel(
+            service: service,
+            store: FakeConnectionStore(configuration: .fixture())
+        )
+
+        await viewModel.refresh()
+        service.avatarError = APIError.network
+        await viewModel.refresh()
+
+        XCTAssertEqual(viewModel.snapshot, previousSnapshot)
+        XCTAssertEqual(viewModel.profile, previousSnapshot.secretary)
+        XCTAssertEqual(viewModel.messages, previousSnapshot.messages)
+        XCTAssertEqual(viewModel.avatarData, previousAvatarData)
+        XCTAssertTrue(viewModel.isConnected)
+        XCTAssertEqual(viewModel.alertMessage, "网络连接失败，请检查网络后重试")
+    }
+
+    func testBackgroundPollChangedAvatarFailureKeepsPreviousIdentitySetWithoutAlert() async throws {
+        let previousSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(
+                avatarUrl: "/assets/office-sprites/character-style-01-standing.png"
+            )
+        )
+        let changedSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(
+                id: "secretary-new",
+                name: "林舟",
+                avatarUrl: "/assets/office-sprites/character-style-02-standing.png"
+            )
+        )
+        let previousAvatarData = Data([0x89, 0x50, 0x4E, 0x47, 0x01])
+        let service = FakeSecretaryService()
+        service.snapshots = [previousSnapshot, changedSnapshot]
+        service.avatarData = previousAvatarData
+        let viewModel = makeViewModel(
+            service: service,
+            store: FakeConnectionStore(configuration: .fixture())
+        )
+
+        await viewModel.refresh()
+        service.avatarError = APIError.network
+        _ = await viewModel.pollOnce()
+
+        XCTAssertEqual(viewModel.snapshot, previousSnapshot)
+        XCTAssertEqual(viewModel.profile, previousSnapshot.secretary)
+        XCTAssertEqual(viewModel.avatarData, previousAvatarData)
+        XCTAssertTrue(viewModel.isConnected)
+        XCTAssertNil(viewModel.alertMessage)
     }
 
     func testConnectionLoadFailureShowsDismissibleChineseAlertAndFirstRunSettings() async throws {
@@ -281,6 +385,56 @@ private enum FakeStoreError: Error {
 
 private final class EventRecorder {
     var values: [String] = []
+}
+
+private actor PollSleeperProbe {
+    private var durations: [Duration] = []
+    private var cancellationCount = 0
+    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+    private var cancelledWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func sleep(for duration: Duration) async throws {
+        durations.append(duration)
+        let waiters = startedWaiters
+        startedWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+
+        do {
+            try await Task.sleep(for: .seconds(3_600))
+        } catch {
+            cancellationCount += 1
+            let waiters = cancelledWaiters
+            cancelledWaiters.removeAll()
+            waiters.forEach { $0.resume() }
+            throw error
+        }
+    }
+
+    func waitUntilStarted() async {
+        guard durations.isEmpty else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            startedWaiters.append(continuation)
+        }
+    }
+
+    func waitUntilCancelled() async {
+        guard cancellationCount == 0 else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            cancelledWaiters.append(continuation)
+        }
+    }
+
+    func recordedDurations() -> [Duration] {
+        durations
+    }
+
+    func recordedCancellationCount() -> Int {
+        cancellationCount
+    }
 }
 
 private extension ConnectionConfiguration {

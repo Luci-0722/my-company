@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class SecretaryViewModel: ObservableObject {
     typealias ServiceFactory = @MainActor (ConnectionConfiguration) -> any SecretaryService
+    typealias Sleeper = @Sendable (Duration) async throws -> Void
 
     @Published private(set) var configuration: ConnectionConfiguration?
     @Published private(set) var snapshot: SecretarySnapshot?
@@ -20,6 +21,7 @@ final class SecretaryViewModel: ObservableObject {
 
     private let connectionStore: any ConnectionStoring
     private let serviceFactory: ServiceFactory
+    private let sleeper: Sleeper
     private var service: (any SecretaryService)?
     private var pollingTask: Task<Void, Never>?
 
@@ -39,10 +41,14 @@ final class SecretaryViewModel: ObservableObject {
 
     init(
         connectionStore: any ConnectionStoring = ConnectionStore(),
-        serviceFactory: @escaping ServiceFactory = { SecretaryAPIClient(configuration: $0) }
+        serviceFactory: @escaping ServiceFactory = { SecretaryAPIClient(configuration: $0) },
+        sleeper: @escaping Sleeper = { duration in
+            try await Task.sleep(for: duration)
+        }
     ) {
         self.connectionStore = connectionStore
         self.serviceFactory = serviceFactory
+        self.sleeper = sleeper
 
         do {
             let storedConfiguration = try connectionStore.load()
@@ -98,7 +104,7 @@ final class SecretaryViewModel: ObservableObject {
                 }
                 let interval = await self.pollOnce()
                 do {
-                    try await Task.sleep(for: interval)
+                    try await self.sleeper(interval)
                 } catch {
                     return
                 }
@@ -205,22 +211,21 @@ final class SecretaryViewModel: ObservableObject {
             let shouldReloadAvatar = avatarData == nil
                 || previousAvatarURL != currentSnapshot.secretary.avatarUrl
 
-            apply(currentSnapshot)
             isConnected = true
-
-            if previousAvatarURL != currentSnapshot.secretary.avatarUrl {
-                avatarData = nil
-            }
             if shouldReloadAvatar {
                 do {
-                    avatarData = try await service.fetchAvatarData(
+                    let currentAvatarData = try await service.fetchAvatarData(
                         avatarUrl: currentSnapshot.secretary.avatarUrl
                     )
+                    apply(currentSnapshot)
+                    avatarData = currentAvatarData
                 } catch {
                     if showErrors {
                         alertMessage = userMessage(for: error)
                     }
                 }
+            } else {
+                apply(currentSnapshot)
             }
         } catch {
             isConnected = false
