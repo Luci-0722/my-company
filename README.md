@@ -95,6 +95,7 @@ $env:NOCODE_STATE_PATH="$env:USERPROFILE\.nocode\workspaces"
 ```text
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
+NOCODE_MOBILE_PORT       手机秘书受限入口端口，默认 8766，只监听 127.0.0.1
 NOCODE_MODEL             默认模型，默认空，需要在设置中配置
 NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
 NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces

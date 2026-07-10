@@ -40,3 +40,21 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	http.ServeFileFS(w, r, s.staticFiles, "index.html")
 }
+
+func (s *Server) handleMobileSecretaryAvatar(w http.ResponseWriter, r *http.Request) {
+	if s.staticFiles == nil {
+		http.NotFound(w, r)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if !fs.ValidPath(name) {
+		http.NotFound(w, r)
+		return
+	}
+	stat, err := fs.Stat(s.staticFiles, name)
+	if err != nil || stat.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFileFS(w, r, s.staticFiles, name)
+}

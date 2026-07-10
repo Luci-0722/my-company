@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -99,8 +100,18 @@ func main() {
 	}
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
+	errCh := make(chan error, 2)
 	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
-	if err := http.ListenAndServe(cfg.Addr(), server.Routes()); err != nil {
+	go func() {
+		errCh <- fmt.Errorf("主服务监听失败: %w", http.ListenAndServe(cfg.Addr(), server.Routes()))
+	}()
+	if cfg.MobileAccessToken != "" {
+		logger.Info("手机秘书远程入口开始监听", slog.String("addr", "http://"+cfg.MobileAddr()))
+		go func() {
+			errCh <- fmt.Errorf("手机秘书入口监听失败: %w", http.ListenAndServe(cfg.MobileAddr(), server.MobileRoutes()))
+		}()
+	}
+	if err := <-errCh; err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))
 		os.Exit(1)
 	}

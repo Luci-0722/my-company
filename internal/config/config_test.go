@@ -8,8 +8,20 @@ import (
 
 func TestLoadReadsMobileAccessToken(t *testing.T) {
 	t.Setenv("NOCODE_MOBILE_ACCESS_TOKEN", "mobile-secret")
-	if got := Load().MobileAccessToken; got != "mobile-secret" {
+	cfg := Load()
+	if got := cfg.MobileAccessToken; got != "mobile-secret" {
 		t.Fatalf("MobileAccessToken = %q", got)
+	}
+	if got := cfg.MobileAddr(); got != "127.0.0.1:8766" {
+		t.Fatalf("MobileAddr() = %q, want loopback default", got)
+	}
+}
+
+func TestLoadAllowsMobilePortOverrideButKeepsLoopback(t *testing.T) {
+	t.Setenv("NOCODE_MOBILE_PORT", "18766")
+
+	if got := Load().MobileAddr(); got != "127.0.0.1:18766" {
+		t.Fatalf("MobileAddr() = %q", got)
 	}
 }
 

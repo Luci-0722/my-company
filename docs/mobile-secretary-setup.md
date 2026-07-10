@@ -35,24 +35,25 @@ openssl rand -hex 32 > "$HOME/.nocode/mobile-access-token"
 
 ```bash
 export NOCODE_MOBILE_ACCESS_TOKEN="$(cat "$HOME/.nocode/mobile-access-token")"
-NOCODE_HOST=127.0.0.1 NOCODE_PORT=8765 dist/darwin-arm64/nocode
+NOCODE_HOST=127.0.0.1 NOCODE_PORT=8765 NOCODE_MOBILE_PORT=8766 \
+  dist/darwin-arm64/nocode
 ```
 
-不要把令牌写进 Git、聊天记录或截图。令牌变更后，需要在 iPhone 设置页重新填写。
+`8765` 是完整的本地管理界面；`8766` 固定监听回环地址，只注册手机秘书 API 和头像白名单。不要把令牌写进 Git、聊天记录或截图。令牌变更后，需要在 iPhone 设置页重新填写。
 
 ## 3. 临时公网验证
 
 Quick Tunnel 适合首次联调，公网地址会在进程重启后改变：
 
 ```bash
-cloudflared tunnel --url http://127.0.0.1:8765
+cloudflared tunnel --url http://127.0.0.1:8766
 ```
 
 终端会输出一个 `https://*.trycloudflare.com` 地址。将它填入 iPhone 的“服务器地址”，将 `$HOME/.nocode/mobile-access-token` 的内容填入“手机访问令牌”。Quick Tunnel 仍由 nocode 的 Bearer Token 保护，但不适合作为长期固定地址。
 
 ## 4. 长期随时访问
 
-长期使用应创建 Cloudflare Named Tunnel，并把固定域名路由到 `http://127.0.0.1:8765`。随后在 Cloudflare Access 中为该域名建立应用和 Service Token。
+长期使用应创建 Cloudflare Named Tunnel，并把固定域名路由到 `http://127.0.0.1:8766`。不要把 Tunnel 指向 `8765`，否则会把本地管理、文件和终端接口一并暴露。随后在 Cloudflare Access 中为该域名建立应用和 Service Token。
 
 iPhone 设置页对应填写：
 

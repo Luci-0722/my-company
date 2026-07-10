@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 	"unicode/utf16"
 
@@ -408,6 +409,40 @@ func TestSetMobileAccessTokenTrimsWhitespace(t *testing.T) {
 
 	if server.mobileAccessToken != "mobile-secret" {
 		t.Fatalf("mobileAccessToken = %q", server.mobileAccessToken)
+	}
+}
+
+func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	server.SetStaticFiles(fstest.MapFS{
+		"assets/office-sprites/character-style-02-standing.png": {
+			Data: []byte("png-data"),
+		},
+	})
+	handler := server.MobileRoutes()
+
+	terminalResponse := httptest.NewRecorder()
+	terminalRequest := httptest.NewRequest(http.MethodPost, "/api/project-terminal/run", strings.NewReader(`{"command":"pwd"}`))
+	terminalRequest.Header.Set("Authorization", "Bearer mobile-secret")
+	handler.ServeHTTP(terminalResponse, terminalRequest)
+	if terminalResponse.Code != http.StatusNotFound {
+		t.Fatalf("terminal status = %d, want 404", terminalResponse.Code)
+	}
+
+	avatarResponse := httptest.NewRecorder()
+	avatarRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/character-style-02-standing.png", nil)
+	avatarRequest.Header.Set("Authorization", "Bearer mobile-secret")
+	handler.ServeHTTP(avatarResponse, avatarRequest)
+	if avatarResponse.Code != http.StatusOK || avatarResponse.Body.String() != "png-data" {
+		t.Fatalf("avatar status = %d body=%q", avatarResponse.Code, avatarResponse.Body.String())
+	}
+
+	unauthorizedResponse := httptest.NewRecorder()
+	unauthorizedRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/character-style-02-standing.png", nil)
+	handler.ServeHTTP(unauthorizedResponse, unauthorizedRequest)
+	if unauthorizedResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized avatar status = %d, want 401", unauthorizedResponse.Code)
 	}
 }
 

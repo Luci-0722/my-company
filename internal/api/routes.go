@@ -1,6 +1,9 @@
 package api
 
-import "net/http"
+import (
+	"fmt"
+	"net/http"
+)
 
 // Routes 返回 API 路由。
 func (s *Server) Routes() http.Handler {
@@ -13,6 +16,18 @@ func (s *Server) Routes() http.Handler {
 	s.registerMobileRoutes(mux)
 	s.registerStaticRoutes(mux)
 	return withRequestLogging(withCORS(mux))
+}
+
+// MobileRoutes 返回仅包含手机秘书 API 和头像白名单的远程入口。
+func (s *Server) MobileRoutes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/mobile/secretary", s.handleMobileSecretary)
+	mux.HandleFunc("POST /api/mobile/secretary/messages", s.handleMobileSecretaryMessage)
+	for style := 1; style <= 8; style++ {
+		path := fmt.Sprintf("/assets/office-sprites/character-style-%02d-standing.png", style)
+		mux.HandleFunc("GET "+path, s.handleMobileSecretaryAvatar)
+	}
+	return withRequestLogging(withCORS(s.mobileAccess(mux)))
 }
 
 // registerMobileRoutes 注册受保护的移动端秘书 API。
