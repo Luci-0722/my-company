@@ -24,6 +24,8 @@ final class SecretaryViewModel: ObservableObject {
     private let sleeper: Sleeper
     private var service: (any SecretaryService)?
     private var pollingTask: Task<Void, Never>?
+    private var connectionGeneration = 0
+    private var loadingGeneration: Int?
 
     var isRunning: Bool {
         snapshot?.isRunning == true
@@ -127,17 +129,27 @@ final class SecretaryViewModel: ObservableObject {
         else {
             return
         }
+        let requestGeneration = connectionGeneration
 
         isSending = true
         defer { isSending = false }
         do {
             _ = try await service.sendMessage(content: trimmedContent)
+            guard requestGeneration == connectionGeneration else {
+                return
+            }
             draft = ""
             await refresh(showErrors: true)
         } catch let APIError.busy(message) {
+            guard requestGeneration == connectionGeneration else {
+                return
+            }
             alertMessage = message
             await refresh(showErrors: false)
         } catch {
+            guard requestGeneration == connectionGeneration else {
+                return
+            }
             alertMessage = userMessage(for: error)
         }
     }
@@ -167,6 +179,10 @@ final class SecretaryViewModel: ObservableObject {
             )
             try connectionStore.save(candidate)
 
+            stopPolling()
+            connectionGeneration &+= 1
+            loadingGeneration = nil
+            isLoading = false
             configuration = candidate
             service = candidateService
             apply(candidateSnapshot)
@@ -185,6 +201,9 @@ final class SecretaryViewModel: ObservableObject {
         do {
             try connectionStore.clear()
             stopPolling()
+            connectionGeneration &+= 1
+            loadingGeneration = nil
+            isLoading = false
             configuration = nil
             service = nil
             snapshot = nil
@@ -199,14 +218,24 @@ final class SecretaryViewModel: ObservableObject {
     }
 
     private func refresh(showErrors: Bool) async {
-        guard let service, !isLoading else {
+        let requestGeneration = connectionGeneration
+        guard let service, loadingGeneration != requestGeneration else {
             return
         }
+        loadingGeneration = requestGeneration
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if loadingGeneration == requestGeneration {
+                loadingGeneration = nil
+                isLoading = false
+            }
+        }
 
         do {
             let currentSnapshot = try await service.fetchSnapshot()
+            guard requestGeneration == connectionGeneration else {
+                return
+            }
             let previousAvatarURL = profile?.avatarUrl
             let shouldReloadAvatar = avatarData == nil
                 || previousAvatarURL != currentSnapshot.secretary.avatarUrl
@@ -217,9 +246,15 @@ final class SecretaryViewModel: ObservableObject {
                     let currentAvatarData = try await service.fetchAvatarData(
                         avatarUrl: currentSnapshot.secretary.avatarUrl
                     )
+                    guard requestGeneration == connectionGeneration else {
+                        return
+                    }
                     apply(currentSnapshot)
                     avatarData = currentAvatarData
                 } catch {
+                    guard requestGeneration == connectionGeneration else {
+                        return
+                    }
                     if showErrors {
                         alertMessage = userMessage(for: error)
                     }
@@ -228,6 +263,9 @@ final class SecretaryViewModel: ObservableObject {
                 apply(currentSnapshot)
             }
         } catch {
+            guard requestGeneration == connectionGeneration else {
+                return
+            }
             isConnected = false
             if showErrors {
                 alertMessage = userMessage(for: error)

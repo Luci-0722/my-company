@@ -1,5 +1,21 @@
 import Foundation
 
+final class RedirectRejectingDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func redirectRequest(_ request: URLRequest) -> URLRequest? {
+        nil
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(redirectRequest(request))
+    }
+}
+
 enum APIError: LocalizedError, Equatable {
     case invalidConfiguration
     case server(String)
@@ -45,6 +61,7 @@ struct SecretaryAPIClient: SecretaryService {
     private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     private static let maximumAvatarSize = 5 * 1_024 * 1_024
     private static let maximumBackendErrorSize = 64 * 1_024
+    private static let redirectRejectingDelegate = RedirectRejectingDelegate()
 
     private let configuration: ConnectionConfiguration
     private let session: URLSession
@@ -171,7 +188,10 @@ struct SecretaryAPIClient: SecretaryService {
 
     private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(
+                for: request,
+                delegate: Self.redirectRejectingDelegate
+            )
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIError.invalidResponse
             }
@@ -195,7 +215,10 @@ struct SecretaryAPIClient: SecretaryService {
 
     private func performAvatarRequest(_ request: URLRequest) async throws -> Data {
         do {
-            let (bytes, response) = try await session.bytes(for: request)
+            let (bytes, response) = try await session.bytes(
+                for: request,
+                delegate: Self.redirectRejectingDelegate
+            )
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIError.invalidResponse
             }

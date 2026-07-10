@@ -117,6 +117,51 @@ final class SecretaryViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.alertMessage, "网络连接失败，请检查网络后重试")
     }
 
+    func testOldInFlightRefreshCannotOverwriteNewConnection() async throws {
+        let oldConfiguration = ConnectionConfiguration.fixture(server: "https://old.example.com")
+        let candidate = ConnectionConfiguration.fixture(server: "https://new.example.com")
+        let oldSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(id: "old-secretary", name: "旧秘书"),
+            messages: [.assistant("旧服务器消息")]
+        )
+        let newSnapshot = SecretarySnapshot.fixture(
+            secretary: .fixture(id: "new-secretary", name: "新秘书"),
+            messages: [.assistant("新服务器消息")]
+        )
+        let refreshedNewSnapshot = SecretarySnapshot.fixture(
+            secretary: newSnapshot.secretary,
+            messages: [.assistant("新服务器刷新消息")]
+        )
+        let oldService = SuspendedSecretaryService()
+        let candidateService = FakeSecretaryService()
+        candidateService.snapshots = [newSnapshot, refreshedNewSnapshot]
+        candidateService.avatarData = Data([0x89, 0x50, 0x4E, 0x47, 0x02])
+        let viewModel = SecretaryViewModel(
+            connectionStore: FakeConnectionStore(configuration: oldConfiguration),
+            serviceFactory: { configuration in
+                if configuration == candidate {
+                    return candidateService
+                }
+                return oldService
+            }
+        )
+
+        let oldRefresh = Task { await viewModel.refresh() }
+        await oldService.waitUntilSnapshotRequested()
+        let saved = await viewModel.testAndSave(candidate)
+        await viewModel.refresh()
+        await oldService.completeSnapshot(oldSnapshot)
+        await oldRefresh.value
+
+        XCTAssertTrue(saved)
+        XCTAssertEqual(viewModel.configuration, candidate)
+        XCTAssertEqual(viewModel.profile, newSnapshot.secretary)
+        XCTAssertEqual(viewModel.messages, refreshedNewSnapshot.messages)
+        XCTAssertEqual(viewModel.avatarData, candidateService.avatarData)
+        XCTAssertTrue(viewModel.isConnected)
+        XCTAssertEqual(candidateService.fetchSnapshotCallCount, 2)
+    }
+
     func testPollOnceUsesRunningAndIdleCadenceWithoutSleeping() async throws {
         let service = FakeSecretaryService()
         service.snapshots = [
@@ -358,6 +403,60 @@ private final class FakeSecretaryService: SecretaryService, @unchecked Sendable 
             throw avatarError
         }
         return avatarData
+    }
+}
+
+private final class SuspendedSecretaryService: SecretaryService, @unchecked Sendable {
+    private let gate = SnapshotGate()
+
+    func fetchSnapshot() async throws -> SecretarySnapshot {
+        await gate.fetch()
+    }
+
+    func sendMessage(content: String) async throws -> MessageDelivery {
+        MessageDelivery(message: .user(content), run: nil)
+    }
+
+    func fetchAvatarData(avatarUrl: String) async throws -> Data {
+        Data([0x89, 0x50, 0x4E, 0x47, 0x01])
+    }
+
+    func waitUntilSnapshotRequested() async {
+        await gate.waitUntilStarted()
+    }
+
+    func completeSnapshot(_ snapshot: SecretarySnapshot) async {
+        await gate.complete(snapshot)
+    }
+}
+
+private actor SnapshotGate {
+    private var started = false
+    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+    private var resultContinuation: CheckedContinuation<SecretarySnapshot, Never>?
+
+    func fetch() async -> SecretarySnapshot {
+        started = true
+        let waiters = startedWaiters
+        startedWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+        return await withCheckedContinuation { continuation in
+            resultContinuation = continuation
+        }
+    }
+
+    func waitUntilStarted() async {
+        guard !started else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            startedWaiters.append(continuation)
+        }
+    }
+
+    func complete(_ snapshot: SecretarySnapshot) {
+        resultContinuation?.resume(returning: snapshot)
+        resultContinuation = nil
     }
 }
 

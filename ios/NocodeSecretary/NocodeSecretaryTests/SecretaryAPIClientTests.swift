@@ -26,6 +26,13 @@ final class SecretaryAPIClientTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Secret"), "client-secret")
     }
 
+    func testRedirectDelegateRejectsEveryRedirect() throws {
+        let delegate = RedirectRejectingDelegate()
+        let redirectedRequest = URLRequest(url: try XCTUnwrap(URL(string: "https://attacker.example.net/collect")))
+
+        XCTAssertNil(delegate.redirectRequest(redirectedRequest))
+    }
+
     func testMakeRequestRejectsPathsOutsideCredentialAllowlist() {
         let paths = [
             "/api/mobile/secretary/../admin",
