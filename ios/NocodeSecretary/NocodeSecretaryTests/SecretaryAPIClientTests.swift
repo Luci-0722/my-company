@@ -34,19 +34,76 @@ final class SecretaryAPIClientTests: XCTestCase {
         }
     }
 
+    func testBlankOrWhitespaceMobileTokenIsRejected() throws {
+        for token in ["", "   ", "\n\t"] {
+            let configuration = configuration(mobileToken: token)
+
+            XCTAssertThrowsError(try configuration.validate(), "token=\(token.debugDescription)") { error in
+                XCTAssertEqual(error as? APIError, .invalidConfiguration)
+            }
+        }
+    }
+
+    func testHTTPSConfigurationIsAccepted() {
+        XCTAssertNoThrow(try configuration(serverURL: "https://secretary.example.com").validate())
+    }
+
+    func testUnsupportedOrMissingSchemeIsRejected() {
+        for address in ["ftp://secretary.example.com", "secretary.example.com"] {
+            XCTAssertThrowsError(try configuration(serverURL: address).validate(), address) { error in
+                XCTAssertEqual(error as? APIError, .invalidConfiguration)
+            }
+        }
+    }
+
+    func testBlankCloudflareCredentialsAreValidAndHeadersAreOmitted() throws {
+        let configuration = configuration(
+            cloudflareClientID: "",
+            cloudflareClientSecret: ""
+        )
+
+        XCTAssertNoThrow(try configuration.validate())
+        let request = try SecretaryAPIClient.makeRequest(
+            path: "/api/mobile/secretary",
+            configuration: configuration
+        )
+
+        XCTAssertNil(request.value(forHTTPHeaderField: "CF-Access-Client-Id"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "CF-Access-Client-Secret"))
+    }
+
     func testLocalAndPrivateHTTPConfigurationsAreAccepted() throws {
         let addresses = [
             "http://localhost:8080",
             "http://127.0.0.1:8080",
             "http://[::1]:8080",
-            "http://10.0.0.8",
-            "http://172.16.2.3",
-            "http://172.31.255.254",
-            "http://192.168.1.10"
+            "http://10.0.0.0",
+            "http://10.255.255.255",
+            "http://172.16.0.0",
+            "http://172.31.255.255",
+            "http://192.168.0.0",
+            "http://192.168.255.255"
         ]
 
         for address in addresses {
             XCTAssertNoThrow(try configuration(serverURL: address).validate(), address)
+        }
+    }
+
+    func testAddressesOutsideRFC1918AndMalformedIPv4AreRejected() {
+        let addresses = [
+            "http://172.15.255.255",
+            "http://172.32.0.0",
+            "http://192.167.255.255",
+            "http://10.0.0",
+            "http://10.0.0.256",
+            "http://10.0.0.invalid"
+        ]
+
+        for address in addresses {
+            XCTAssertThrowsError(try configuration(serverURL: address).validate(), address) { error in
+                XCTAssertEqual(error as? APIError, .invalidConfiguration)
+            }
         }
     }
 
@@ -143,7 +200,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         XCTAssertEqual(delivery.run?.status, "queued")
     }
 
-    func testBackendConflictBecomesServerErrorWithExactMessage() async throws {
+    func testTrustedBackendConflictMessageIsExposedExactlyAsServerError() async throws {
         let message = "秘书正在处理上一条消息，请稍后再发"
         let session = stubbedSession { request in
             try Self.response(
@@ -159,6 +216,7 @@ final class SecretaryAPIClientTests: XCTestCase {
             _ = try await client.sendMessage(content: "继续")
             XCTFail("预期服务器错误")
         } catch let error as APIError {
+            // 移动端 Go 接口已净化错误文案，客户端必须原样保留。
             XCTAssertEqual(error, .server(message))
         } catch {
             XCTFail("错误类型不正确")
@@ -273,12 +331,17 @@ final class SecretaryAPIClientTests: XCTestCase {
         }
     }
 
-    private func configuration(serverURL: String = "https://secretary.example.com/") -> ConnectionConfiguration {
+    private func configuration(
+        serverURL: String = "https://secretary.example.com/",
+        mobileToken: String = "mobile-token",
+        cloudflareClientID: String = "client-id",
+        cloudflareClientSecret: String = "client-secret"
+    ) -> ConnectionConfiguration {
         ConnectionConfiguration(
             serverURL: URL(string: serverURL)!,
-            mobileToken: "mobile-token",
-            cloudflareClientID: "client-id",
-            cloudflareClientSecret: "client-secret"
+            mobileToken: mobileToken,
+            cloudflareClientID: cloudflareClientID,
+            cloudflareClientSecret: cloudflareClientSecret
         )
     }
 
