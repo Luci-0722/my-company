@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,91 @@ import (
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
+
+func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	if err := mem.CreateRun(ctx, domain.Run{
+		ID:             "run-main",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Status:         domain.RunRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	startedNewRun := false
+	service.StartRun = func(domain.ID, runtime.RunInput) {
+		startedNewRun = true
+	}
+
+	result, err := service.DeliverUserMessageWhenIdle(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "继续处理"}},
+		"",
+		"",
+	)
+
+	if !errors.Is(err, ErrAgentBusy) {
+		t.Fatalf("err = %v, want ErrAgentBusy", err)
+	}
+	if result.Message.ID != "" || result.RunID != "" {
+		t.Fatalf("result = %#v", result)
+	}
+	if startedNewRun {
+		t.Fatal("unexpected new run start")
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 0 {
+		t.Fatalf("stored messages = %#v", messages)
+	}
+	queued := inbox.Drain(conversation.ID, "main")
+	if len(queued) != 0 {
+		t.Fatalf("queued messages = %#v", queued)
+	}
+}
+
+func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox}
+	if err := mem.CreateRun(ctx, domain.Run{
+		ID:             "run-main",
+		ConversationID: conversation.ID,
+		AgentID:        "main",
+		Status:         domain.RunRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "继续处理"}},
+		"",
+		"",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Message.ID == "" || result.RunID != "" {
+		t.Fatalf("result = %#v", result)
+	}
+	queued := inbox.Drain(conversation.ID, "main")
+	if len(queued) != 1 || queued[0].ID != result.Message.ID {
+		t.Fatalf("queued messages = %#v", queued)
+	}
+}
 
 func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	ctx := context.Background()

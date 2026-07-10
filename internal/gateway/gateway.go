@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -37,7 +38,14 @@ type UserMessageResult struct {
 	RunID   domain.ID
 }
 
+// ErrAgentBusy 表示目标 Agent 正在运行，当前消息未被投递。
+var ErrAgentBusy = errors.New("agent is busy")
+
 const groupMessageTargetName = "group"
+
+type deliveryOptions struct {
+	rejectActiveAgent bool
+}
 
 type messageSenderInfo struct {
 	AgentID        string
@@ -54,6 +62,15 @@ type messageSenderInfo struct {
 
 // DeliverUserMessage 将用户消息投递给会话内指定 Agent。
 func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{})
+}
+
+// DeliverUserMessageWhenIdle 仅在目标 Agent 空闲时投递用户消息。
+func (s *Service) DeliverUserMessageWhenIdle(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{rejectActiveAgent: true})
+}
+
+func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string, options deliveryOptions) (UserMessageResult, error) {
 	if s == nil || s.Store == nil {
 		return UserMessageResult{}, fmt.Errorf("missing conversation gateway")
 	}
@@ -79,7 +96,7 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	runID, err := s.deliverToAgent(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode)
+	runID, err := s.deliverToAgentWithOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, options)
 	if err != nil {
 		return UserMessageResult{}, err
 	}
@@ -451,14 +468,25 @@ func employeeNameMatches(stored string, provided string) bool {
 }
 
 func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
-	return s.deliverToAgentWithRunID(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "", false)
+	return s.deliverToAgentWithOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, deliveryOptions{})
+}
+
+func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, options deliveryOptions) (domain.ID, error) {
+	return s.deliverToAgentWithRunIDAndOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "", false, options)
 }
 
 func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool) (domain.ID, error) {
+	return s.deliverToAgentWithRunIDAndOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, deliveryOptions{})
+}
+
+func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool, options deliveryOptions) (domain.ID, error) {
 	if s.Inbox == nil {
 		return "", fmt.Errorf("missing agent inbox")
 	}
 	if activeRunID, ok := s.activeRunID(ctx, conversation.ID, agentID); ok && (!runAlreadyCreated || activeRunID != preferredRunID) {
+		if options.rejectActiveAgent {
+			return "", ErrAgentBusy
+		}
 		if err := s.Inbox.Add(ctx, message); err != nil {
 			return "", err
 		}

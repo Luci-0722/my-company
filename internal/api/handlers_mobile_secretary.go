@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,10 +12,14 @@ import (
 	"unicode/utf16"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/gateway"
 	"nocode_go/internal/store"
 )
 
-const mobileSecretaryMessageLimit = 100
+const (
+	mobileSecretaryMessageLimit     = 100
+	mobileSecretaryRequestBodyLimit = 64 << 10
+)
 
 type mobileSecretarySnapshotResponse struct {
 	ConversationID domain.ID                `json:"conversationId"`
@@ -155,15 +160,28 @@ func (s *Server) mobileSecretaryConversation(ctx context.Context) (domain.Conver
 	if err != nil {
 		return domain.Conversation{}, domain.ConversationAgent{}, err
 	}
+	var selectedConversation domain.Conversation
+	var selectedSecretary domain.ConversationAgent
+	found := false
 	for _, conversation := range conversations {
 		if conversation.Kind != domain.ConversationKindCompany {
 			continue
 		}
 		for _, participant := range conversation.Participants {
-			if participant.Role == domain.EmployeeRoleExecutiveAssistant {
-				return conversation, participant, nil
+			if participant.Role != domain.EmployeeRoleExecutiveAssistant {
+				continue
 			}
+			if !found || conversation.UpdatedAt.After(selectedConversation.UpdatedAt) ||
+				(conversation.UpdatedAt.Equal(selectedConversation.UpdatedAt) && conversation.ID < selectedConversation.ID) {
+				selectedConversation = conversation
+				selectedSecretary = participant
+				found = true
+			}
+			break
 		}
+	}
+	if found {
+		return selectedConversation, selectedSecretary, nil
 	}
 	return domain.Conversation{}, domain.ConversationAgent{}, store.ErrNotFound
 }
@@ -197,8 +215,14 @@ func mobileSecretaryIsRunning(runs []domain.Run) bool {
 }
 
 func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, mobileSecretaryRequestBodyLimit)
 	var req mobileSecretaryMessageRequest
 	if err := readJSON(r, &req); err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeError(w, http.StatusRequestEntityTooLarge, fmt.Errorf("消息内容过大"))
+			return
+		}
 		writeError(w, http.StatusBadRequest, fmt.Errorf("消息格式不正确"))
 		return
 	}
@@ -221,7 +245,7 @@ func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("读取秘书设置失败，请稍后重试"))
 		return
 	}
-	result, err := s.gateway.DeliverUserMessage(
+	result, err := s.gateway.DeliverUserMessageWhenIdle(
 		r.Context(),
 		conversation.ID,
 		secretary.ID,
@@ -230,6 +254,10 @@ func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Req
 		"",
 	)
 	if err != nil {
+		if errors.Is(err, gateway.ErrAgentBusy) {
+			writeError(w, http.StatusConflict, fmt.Errorf("秘书正在处理上一条消息，请稍后再发"))
+			return
+		}
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("发送消息失败，请稍后重试"))
 		return
 	}
@@ -250,35 +278,6 @@ func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Req
 			AgentID:        secretary.ID,
 			Status:         domain.RunQueued,
 		}
-	} else {
-		runs, err := s.store.ListRunsByConversation(r.Context(), conversation.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, fmt.Errorf("读取秘书运行状态失败，请稍后重试"))
-			return
-		}
-		if activeRun, ok := mobileSecretaryActiveRun(runs, secretary.ID); ok {
-			response.Run = &mobileSecretaryRunMetadata{
-				ID:             activeRun.ID,
-				ConversationID: activeRun.ConversationID,
-				AgentID:        activeRun.AgentID,
-				Status:         activeRun.Status,
-			}
-		}
 	}
 	writeJSON(w, http.StatusAccepted, response)
-}
-
-func mobileSecretaryActiveRun(runs []domain.Run, agentID string) (domain.Run, bool) {
-	var active domain.Run
-	found := false
-	for _, run := range runs {
-		if run.AgentID != agentID || (run.Status != domain.RunQueued && run.Status != domain.RunRunning) {
-			continue
-		}
-		if !found || run.CreatedAt.After(active.CreatedAt) {
-			active = run
-			found = true
-		}
-	}
-	return active, found
 }

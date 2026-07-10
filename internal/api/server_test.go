@@ -545,6 +545,173 @@ func TestMobileSecretaryReturnsSnapshot(t *testing.T) {
 	}
 }
 
+func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	older := domain.Conversation{
+		ID:    "conv-company-older",
+		Kind:  domain.ConversationKindCompany,
+		Title: "旧董事长办公室",
+		Participants: []domain.ConversationAgent{{
+			ID: "assistant-older", Name: "旧秘书", Title: "董事长秘书", Appearance: "style-01", Role: domain.EmployeeRoleExecutiveAssistant,
+		}},
+		CreatedAt: now.Add(-2 * time.Hour),
+		UpdatedAt: now.Add(-time.Hour),
+	}
+	newer := domain.Conversation{
+		ID:    "conv-company-newer",
+		Kind:  domain.ConversationKindCompany,
+		Title: "当前董事长办公室",
+		Participants: []domain.ConversationAgent{{
+			ID: "assistant-newer", Name: "当前秘书", Title: "董事长秘书", Appearance: "style-04", Role: domain.EmployeeRoleExecutiveAssistant,
+		}},
+		CreatedAt: now.Add(-time.Hour),
+		UpdatedAt: now,
+	}
+	for _, conversation := range []domain.Conversation{newer, older} {
+		if err := server.store.CreateConversation(ctx, conversation); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, message := range []domain.Message{
+		{ID: "msg-older", ConversationID: older.ID, AgentID: "assistant-older", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "旧会话消息"}}, CreatedAt: now.Add(-time.Hour)},
+		{ID: "msg-newer", ConversationID: newer.ID, AgentID: "assistant-newer", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "当前会话消息"}}, CreatedAt: now},
+	} {
+		if err := server.store.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orderedStore := &mobileSecretaryOrderedStore{
+		Store:         server.store,
+		conversations: []domain.Conversation{older, newer},
+	}
+	server.store = orderedStore
+	server.gateway.Store = orderedStore
+
+	getResponse := httptest.NewRecorder()
+	getRequest := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
+	getRequest.Header.Set("Authorization", "Bearer mobile-secret")
+	server.Routes().ServeHTTP(getResponse, getRequest)
+
+	if getResponse.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, want %d body=%s", getResponse.Code, http.StatusOK, getResponse.Body.String())
+	}
+	var snapshot struct {
+		ConversationID string `json:"conversationId"`
+		Secretary      struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			Appearance string `json:"appearance"`
+			AvatarURL  string `json:"avatarUrl"`
+		} `json:"secretary"`
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"messages"`
+	}
+	decodeBody(t, getResponse, &snapshot)
+	if snapshot.ConversationID != string(newer.ID) {
+		t.Fatalf("conversationId = %q, want %q", snapshot.ConversationID, newer.ID)
+	}
+	if snapshot.Secretary.ID != "assistant-newer" || snapshot.Secretary.Name != "当前秘书" || snapshot.Secretary.Appearance != "style-04" || snapshot.Secretary.AvatarURL != "/assets/office-sprites/character-style-04-standing.png" {
+		t.Fatalf("secretary = %#v", snapshot.Secretary)
+	}
+	if len(snapshot.Messages) != 1 || snapshot.Messages[0].ID != "msg-newer" {
+		t.Fatalf("messages = %#v", snapshot.Messages)
+	}
+
+	var startedInput runtime.RunInput
+	server.gateway.StartRun = func(_ domain.ID, input runtime.RunInput) {
+		startedInput = input
+	}
+	postData, err := json.Marshal(map[string]string{"content": "发送到当前会话"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	postResponse := httptest.NewRecorder()
+	postRequest := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(postData))
+	postRequest.Header.Set("Authorization", "Bearer mobile-secret")
+	postRequest.Header.Set("Content-Type", "application/json")
+	server.Routes().ServeHTTP(postResponse, postRequest)
+
+	if postResponse.Code != http.StatusAccepted {
+		t.Fatalf("POST status = %d, want %d body=%s", postResponse.Code, http.StatusAccepted, postResponse.Body.String())
+	}
+	if startedInput.ConversationID != newer.ID || startedInput.AgentID != "assistant-newer" {
+		t.Fatalf("started input = %#v", startedInput)
+	}
+	newerMessages, err := server.store.ListMessages(ctx, newer.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(newerMessages) != 2 || newerMessages[1].AgentID != "assistant-newer" || contentText(newerMessages[1].Content) != "发送到当前会话" {
+		t.Fatalf("newer messages = %#v", newerMessages)
+	}
+	olderMessages, err := server.store.ListMessages(ctx, older.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(olderMessages) != 1 {
+		t.Fatalf("older messages = %#v", olderMessages)
+	}
+}
+
+func TestMobileSecretaryUsesConversationIDToBreakUpdatedAtTie(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	preferred := domain.Conversation{
+		ID:           "conv-company-a",
+		Kind:         domain.ConversationKindCompany,
+		Participants: []domain.ConversationAgent{{ID: "assistant-a", Role: domain.EmployeeRoleExecutiveAssistant}},
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	other := domain.Conversation{
+		ID:           "conv-company-z",
+		Kind:         domain.ConversationKindCompany,
+		Participants: []domain.ConversationAgent{{ID: "assistant-z", Role: domain.EmployeeRoleExecutiveAssistant}},
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	for _, conversation := range []domain.Conversation{other, preferred} {
+		if err := server.store.CreateConversation(ctx, conversation); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server.store = &mobileSecretaryOrderedStore{
+		Store:         server.store,
+		conversations: []domain.Conversation{other, preferred},
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
+	request.Header.Set("Authorization", "Bearer mobile-secret")
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	var body struct {
+		ConversationID string `json:"conversationId"`
+	}
+	decodeBody(t, response, &body)
+	if body.ConversationID != string(preferred.ID) {
+		t.Fatalf("conversationId = %q, want %q", body.ConversationID, preferred.ID)
+	}
+}
+
+type mobileSecretaryOrderedStore struct {
+	store.Store
+	conversations []domain.Conversation
+}
+
+func (s *mobileSecretaryOrderedStore) ListConversations(context.Context) ([]domain.Conversation, error) {
+	return append([]domain.Conversation(nil), s.conversations...), nil
+}
+
 func TestMobileSecretaryReturnsNewest100MessagesChronologically(t *testing.T) {
 	server := newTestServer()
 	server.SetMobileAccessToken("mobile-secret")
@@ -732,6 +899,32 @@ func TestMobileSecretaryRejectsBlankMessage(t *testing.T) {
 	}
 }
 
+func TestMobileSecretaryRejectsOversizedMessage(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	data, err := json.Marshal(map[string]string{"content": strings.Repeat("x", 64<<10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(data))
+	request.Header.Set("Authorization", "Bearer mobile-secret")
+	request.Header.Set("Content-Type", "application/json")
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusRequestEntityTooLarge, response.Body.String())
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	decodeBody(t, response, &body)
+	if body.Error != "消息内容过大" {
+		t.Fatalf("error = %q", body.Error)
+	}
+}
+
 func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	server.SetMobileAccessToken("mobile-secret")
@@ -825,7 +1018,7 @@ func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 	}
 }
 
-func TestMobileSecretaryReturnsActiveRunWhenMessageQueuesInInbox(t *testing.T) {
+func TestMobileSecretaryRejectsMessageWhenSecretaryIsBusy(t *testing.T) {
 	server := newTestServer()
 	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
@@ -870,30 +1063,29 @@ func TestMobileSecretaryReturnsActiveRunWhenMessageQueuesInInbox(t *testing.T) {
 
 	server.Routes().ServeHTTP(response, request)
 
-	if response.Code != http.StatusAccepted {
-		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusAccepted, response.Body.String())
+	if response.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusConflict, response.Body.String())
 	}
 	var body struct {
-		Message struct {
-			ID string `json:"id"`
-		} `json:"message"`
-		Run *struct {
-			ID             string           `json:"id"`
-			ConversationID string           `json:"conversationId"`
-			AgentID        string           `json:"agentId"`
-			Status         domain.RunStatus `json:"status"`
-		} `json:"run"`
+		Error string `json:"error"`
 	}
 	decodeBody(t, response, &body)
-	if body.Run == nil || body.Run.ID != "run-active" || body.Run.ConversationID != "conv-company-active" || body.Run.AgentID != "assistant-active" || body.Run.Status != domain.RunRunning {
-		t.Fatalf("run = %#v", body.Run)
+	if body.Error != "秘书正在处理上一条消息，请稍后再发" {
+		t.Fatalf("error = %q", body.Error)
 	}
 	if startedNewRun {
 		t.Fatal("unexpected new run start")
 	}
 	queued := server.inbox.Drain(conversation.ID, "assistant-active")
-	if len(queued) != 1 || queued[0].ID != domain.ID(body.Message.ID) || contentText(queued[0].Content) != "追加一项待办" {
+	if len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
+	}
+	messages, err := server.store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 0 {
+		t.Fatalf("stored messages = %#v", messages)
 	}
 }
 
