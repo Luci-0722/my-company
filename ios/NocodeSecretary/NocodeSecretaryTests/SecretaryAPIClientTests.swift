@@ -26,6 +26,39 @@ final class SecretaryAPIClientTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Secret"), "client-secret")
     }
 
+    func testMakeRequestRejectsPathsOutsideCredentialAllowlist() {
+        let paths = [
+            "/api/mobile/secretary/../admin",
+            "/api/mobile/secretary/extra",
+            "/health",
+            "/api/mobile/secretary?debug=1",
+            "/api/mobile/secretary#debug",
+            "/assets/office-sprites/character-style-00-standing.png",
+            "/assets/office-sprites/character-style-09-standing.png",
+            "/assets/office-sprites/character-style-04-standing.jpg",
+            "https://images.example.net/avatar.png",
+            "//images.example.net/avatar.png",
+            "https://user:password@secretary.example.com/api/mobile/secretary"
+        ]
+
+        for path in paths {
+            XCTAssertThrowsError(
+                try SecretaryAPIClient.makeRequest(path: path, configuration: configuration()),
+                path
+            )
+        }
+    }
+
+    func testMakeRequestAcceptsEveryDocumentedAvatarPath() throws {
+        for style in 1...8 {
+            let path = "/assets/office-sprites/character-style-0\(style)-standing.png"
+
+            let request = try SecretaryAPIClient.makeRequest(path: path, configuration: configuration())
+
+            XCTAssertEqual(request.url?.path, path)
+        }
+    }
+
     func testPublicHTTPConfigurationIsRejected() throws {
         let configuration = configuration(serverURL: "http://secretary.example.com")
 
@@ -87,6 +120,35 @@ final class SecretaryAPIClientTests: XCTestCase {
 
         for address in addresses {
             XCTAssertNoThrow(try configuration(serverURL: address).validate(), address)
+        }
+    }
+
+    func testIPv6UniqueLocalAndLinkLocalHTTPBoundariesAreAccepted() {
+        let addresses = [
+            "http://[::1]",
+            "http://[fc00::]",
+            "http://[fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]",
+            "http://[fe80::]",
+            "http://[febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff]"
+        ]
+
+        for address in addresses {
+            XCTAssertNoThrow(try configuration(serverURL: address).validate(), address)
+        }
+    }
+
+    func testPublicAndOutOfRangeIPv6HTTPAddressesAreRejected() {
+        let addresses = [
+            "http://[fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]",
+            "http://[fe00::]",
+            "http://[fec0::]",
+            "http://[2001:4860:4860::8888]"
+        ]
+
+        for address in addresses {
+            XCTAssertThrowsError(try configuration(serverURL: address).validate(), address) { error in
+                XCTAssertEqual(error as? APIError, .invalidConfiguration)
+            }
         }
     }
 
@@ -224,7 +286,7 @@ final class SecretaryAPIClientTests: XCTestCase {
     }
 
     func testFetchAvatarResolvesRelativeURLAndCarriesAuthenticationHeaders() async throws {
-        let expectedData = Data([0x89, 0x50, 0x4E, 0x47])
+        let expectedData = Self.pngSignature + Data([0x01, 0x02])
         let session = stubbedSession { request in
             XCTAssertEqual(
                 request.url?.absoluteString,
@@ -251,6 +313,67 @@ final class SecretaryAPIClientTests: XCTestCase {
         )
 
         XCTAssertEqual(data, expectedData)
+    }
+
+    func testFetchAvatarRejectsHTMLBodyWithPNGContentType() async throws {
+        let session = stubbedSession { request in
+            try Self.binaryResponse(
+                for: request,
+                contentType: "image/png",
+                data: Data("<html>error</html>".utf8)
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            XCTFail("预期头像数据错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidAvatarData)
+            XCTAssertEqual(error.errorDescription, "秘书头像数据无效，请稍后重试")
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testFetchAvatarRejectsWrongContentType() async throws {
+        let session = stubbedSession { request in
+            try Self.binaryResponse(
+                for: request,
+                contentType: "application/octet-stream",
+                data: Self.pngSignature
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            XCTFail("预期头像数据错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidAvatarData)
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testFetchAvatarRejectsDataLargerThanFiveMiB() async throws {
+        let oversizedData = Self.pngSignature + Data(repeating: 0, count: 5 * 1_024 * 1_024)
+        let session = stubbedSession { request in
+            try Self.binaryResponse(for: request, contentType: "image/png", data: oversizedData)
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            XCTFail("预期头像数据错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidAvatarData)
+        } catch {
+            XCTFail("错误类型不正确")
+        }
     }
 
     func testFetchAvatarRejectsAbsoluteURLToAvoidForwardingCredentials() async throws {
@@ -346,7 +469,7 @@ final class SecretaryAPIClientTests: XCTestCase {
     }
 
     private func stubbedSession(
-        handler: @escaping (URLRequest) throws -> (URLResponse, Data)
+        handler: @escaping @Sendable (URLRequest) throws -> (URLResponse, Data)
     ) -> URLSession {
         URLProtocolStub.requestHandler = handler
         let configuration = URLSessionConfiguration.ephemeral
@@ -369,6 +492,24 @@ final class SecretaryAPIClientTests: XCTestCase {
         )
         return (response, Data(json.utf8))
     }
+
+    private static func binaryResponse(
+        for request: URLRequest,
+        contentType: String,
+        data: Data
+    ) throws -> (HTTPURLResponse, Data) {
+        let response = try XCTUnwrap(
+            HTTPURLResponse(
+                url: try XCTUnwrap(request.url),
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": contentType]
+            )
+        )
+        return (response, data)
+    }
+
+    private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 
     private static func bodyData(from request: URLRequest) throws -> Data {
         if let body = request.httpBody {
@@ -395,8 +536,32 @@ final class SecretaryAPIClientTests: XCTestCase {
     }
 }
 
+private typealias URLProtocolRequestHandler = @Sendable (URLRequest) throws -> (URLResponse, Data)
+
+private final class URLProtocolHandlerStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: URLProtocolRequestHandler?
+
+    func value() -> URLProtocolRequestHandler? {
+        lock.lock()
+        defer { lock.unlock() }
+        return handler
+    }
+
+    func setValue(_ handler: URLProtocolRequestHandler?) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.handler = handler
+    }
+}
+
 private final class URLProtocolStub: URLProtocol {
-    static var requestHandler: ((URLRequest) throws -> (URLResponse, Data))?
+    private static let handlerStore = URLProtocolHandlerStore()
+
+    static var requestHandler: URLProtocolRequestHandler? {
+        get { handlerStore.value() }
+        set { handlerStore.setValue(newValue) }
+    }
 
     override class func canInit(with request: URLRequest) -> Bool {
         true

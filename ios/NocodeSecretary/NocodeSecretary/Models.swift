@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 struct SecretarySnapshot: Decodable, Equatable {
     let conversationId: String
@@ -69,8 +70,15 @@ struct ConnectionConfiguration: Equatable {
     }
 
     private static func allowsInsecureHTTP(host: String) -> Bool {
-        if host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]" {
+        if host == "localhost" || host == "127.0.0.1" {
             return true
+        }
+
+        if let bytes = ipv6Bytes(host: host) {
+            let isLoopback = bytes.dropLast().allSatisfy { $0 == 0 } && bytes.last == 1
+            let isUniqueLocal = bytes[0] & 0xFE == 0xFC
+            let isLinkLocal = bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80
+            return isLoopback || isUniqueLocal || isLinkLocal
         }
 
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
@@ -84,5 +92,21 @@ struct ConnectionConfiguration: Equatable {
         return octets[0] == 10
             || (octets[0] == 172 && (16...31).contains(octets[1]))
             || (octets[0] == 192 && octets[1] == 168)
+    }
+
+    private static func ipv6Bytes(host: String) -> [UInt8]? {
+        var normalizedHost = host
+        if normalizedHost.hasPrefix("[") && normalizedHost.hasSuffix("]") {
+            normalizedHost.removeFirst()
+            normalizedHost.removeLast()
+        }
+        var address = in6_addr()
+        let result = normalizedHost.withCString { pointer in
+            inet_pton(AF_INET6, pointer, &address)
+        }
+        guard result == 1 else {
+            return nil
+        }
+        return withUnsafeBytes(of: &address) { Array($0) }
     }
 }

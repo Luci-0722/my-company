@@ -7,6 +7,7 @@ enum APIError: LocalizedError, Equatable {
     case decoding
     case network
     case invalidAvatarURL
+    case invalidAvatarData
 
     var errorDescription: String? {
         switch self {
@@ -22,11 +23,22 @@ enum APIError: LocalizedError, Equatable {
             return "网络连接失败，请检查网络后重试"
         case .invalidAvatarURL:
             return "秘书头像地址无效"
+        case .invalidAvatarData:
+            return "秘书头像数据无效，请稍后重试"
         }
     }
 }
 
 struct SecretaryAPIClient {
+    private static let allowedRequestPaths = Set(
+        [
+            "/api/mobile/secretary",
+            "/api/mobile/secretary/messages"
+        ] + (1...8).map { "/assets/office-sprites/character-style-0\($0)-standing.png" }
+    )
+    private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    private static let maximumAvatarSize = 5 * 1_024 * 1_024
+
     private let configuration: ConnectionConfiguration
     private let session: URLSession
 
@@ -42,6 +54,9 @@ struct SecretaryAPIClient {
         configuration: ConnectionConfiguration
     ) throws -> URLRequest {
         try configuration.validate()
+        guard allowedRequestPaths.contains(path) else {
+            throw APIError.invalidResponse
+        }
         guard let url = resolve(path: path, against: configuration.serverURL) else {
             throw APIError.invalidResponse
         }
@@ -71,7 +86,7 @@ struct SecretaryAPIClient {
             path: "/api/mobile/secretary",
             configuration: configuration
         )
-        let data = try await perform(request)
+        let (data, _) = try await perform(request)
         return try decode(SecretarySnapshot.self, from: data)
     }
 
@@ -89,7 +104,7 @@ struct SecretaryAPIClient {
             body: body,
             configuration: configuration
         )
-        let data = try await perform(request)
+        let (data, _) = try await perform(request)
         return try decode(MessageDelivery.self, from: data)
     }
 
@@ -103,7 +118,16 @@ struct SecretaryAPIClient {
         } catch APIError.invalidResponse {
             throw APIError.invalidAvatarURL
         }
-        return try await perform(request)
+        let (data, response) = try await perform(request)
+        guard
+            response.mimeType?.lowercased() == "image/png",
+            !data.isEmpty,
+            data.count <= Self.maximumAvatarSize,
+            data.starts(with: Self.pngSignature)
+        else {
+            throw APIError.invalidAvatarData
+        }
+        return data
     }
 
     private static func resolve(path: String, against serverURL: URL) -> URL? {
@@ -134,7 +158,7 @@ struct SecretaryAPIClient {
         return resolvedURL
     }
 
-    private func perform(_ request: URLRequest) async throws -> Data {
+    private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
@@ -147,7 +171,7 @@ struct SecretaryAPIClient {
                 }
                 throw APIError.server("服务器请求失败，请稍后重试")
             }
-            return data
+            return (data, httpResponse)
         } catch let error as APIError {
             throw error
         } catch {
