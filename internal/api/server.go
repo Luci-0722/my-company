@@ -96,6 +96,11 @@ func (s *Server) SetStaticFiles(files fs.FS) {
 	s.staticFiles = files
 }
 
+// MessageGateway 返回全局共享的消息投递网关。
+func (s *Server) MessageGateway() *gateway.Service {
+	return s.gateway
+}
+
 func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 	if s == nil || s.runtime == nil {
 		return

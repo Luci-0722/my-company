@@ -125,13 +125,18 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 	}
 	runID, err := s.deliverToAgentWithRunIDAndOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, options)
 	if err != nil {
-		var persistenceErr *messagePersistenceError
-		if runAlreadyCreated && errors.As(err, &persistenceErr) {
+		if runAlreadyCreated {
 			rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), preferredRunID)
-			if rollbackErr != nil {
-				return UserMessageResult{}, errors.Join(persistenceErr.err, rollbackErr)
+			var persistenceErr *messagePersistenceError
+			if errors.As(err, &persistenceErr) {
+				if rollbackErr != nil {
+					return UserMessageResult{}, errors.Join(persistenceErr.err, rollbackErr)
+				}
+				return UserMessageResult{}, persistenceErr.err
 			}
-			return UserMessageResult{}, persistenceErr.err
+			if rollbackErr != nil {
+				return UserMessageResult{}, errors.Join(err, rollbackErr)
+			}
 		}
 		return UserMessageResult{}, err
 	}
@@ -173,13 +178,13 @@ func (s *Service) reserveUserMessageRun(ctx context.Context, conversationID doma
 	s.deliveryReservationMu.Lock()
 	defer s.deliveryReservationMu.Unlock()
 
-	if _, ok, err := s.activeRunIDWithError(ctx, conversationID, agentID); err != nil {
+	if activeRunID, ok, err := s.activeRunIDWithError(ctx, conversationID, agentID); err != nil {
 		return "", false, err
 	} else if ok {
 		if rejectActiveAgent {
 			return "", false, ErrAgentBusy
 		}
-		return "", false, nil
+		return activeRunID, false, nil
 	}
 	runID := domain.NewID("run")
 	if err := s.Store.CreateRun(ctx, domain.Run{
@@ -238,19 +243,11 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 			Type: domain.ContentText,
 			Text: renderGroupMessageNotice(userSenderInfo(userName, userRole), publicMessage.ID, notice.ID, nil),
 		}}
-		runID, ok := s.activeRunID(ctx, conversation.ID, participant.ID)
-		if !ok {
-			runID = domain.NewID("run")
-			if err := s.Store.CreateRun(ctx, domain.Run{
-				ID:             runID,
-				ConversationID: conversation.ID,
-				AgentID:        participant.ID,
-				UserMessageID:  notice.ID,
-				Status:         domain.RunQueued,
-				CreatedAt:      publicMessage.CreatedAt,
-			}); err != nil {
-				return UserMessageResult{}, err
-			}
+		runID, created, err := s.reserveUserMessageRun(ctx, conversation.ID, participant.ID, notice, false)
+		if err != nil {
+			return UserMessageResult{}, err
+		}
+		if created {
 			precreatedRunIDs[runID] = true
 		}
 		messages[participant.ID] = notice
@@ -264,6 +261,11 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 	for _, participant := range conversation.Participants {
 		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, runIDs[participant.ID], precreatedRunIDs[runIDs[participant.ID]])
 		if err != nil {
+			if precreatedRunIDs[runIDs[participant.ID]] {
+				if rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), runIDs[participant.ID]); rollbackErr != nil {
+					return UserMessageResult{}, errors.Join(err, rollbackErr)
+				}
+			}
 			return UserMessageResult{}, err
 		}
 		if firstRunID == "" && runID != "" {
@@ -597,11 +599,53 @@ func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, convers
 	if s.StartRun != nil {
 		s.StartRun(runID, input)
 	} else {
-		go func() {
-			_, _ = s.Runtime.Run(context.Background(), input)
-		}()
+		go s.runFallback(input)
 	}
 	return runID, nil
+}
+
+func (s *Service) runFallback(input runtime.RunInput) {
+	if _, err := s.Runtime.Run(context.Background(), input); err != nil {
+		_ = s.finishFallbackRun(context.Background(), input.RunID, err)
+	}
+}
+
+func (s *Service) finishFallbackRun(ctx context.Context, runID domain.ID, runErr error) error {
+	run, err := s.Store.GetRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	switch run.Status {
+	case domain.RunCompleted, domain.RunCancelled, domain.RunFailed:
+		return nil
+	}
+	eventType := domain.EventRunFailed
+	if errors.Is(runErr, context.Canceled) {
+		run.Status = domain.RunCancelled
+		eventType = domain.EventRunCancelled
+	} else {
+		run.Status = domain.RunFailed
+	}
+	run.FinishedAt = time.Now().UTC()
+	run.Error = runErr.Error()
+	if err := s.Store.UpdateRun(ctx, run); err != nil {
+		return err
+	}
+	event := domain.Event{
+		ID:             domain.NewID("evt"),
+		Type:           eventType,
+		RunID:          run.ID,
+		ConversationID: run.ConversationID,
+		Payload:        map[string]any{"error": runErr.Error()},
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.Store.AppendEvent(ctx, event); err != nil {
+		return err
+	}
+	if s.Events != nil {
+		return s.Events.Publish(ctx, event)
+	}
+	return nil
 }
 
 func (s *Service) scheduleIdleInboxWake(conversation domain.Conversation, agentID string, toolPermissionMode string) {

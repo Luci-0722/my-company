@@ -67,7 +67,7 @@ func TestPollerFetchOnceRoutesMessagesAndSavesCursor(t *testing.T) {
 	}))
 	defer server.Close()
 
-	router := NewRouter(memStore, pollerTestRuntime(memStore))
+	router := newRouterWithRuntime(memStore, pollerTestRuntime(memStore))
 	poller := NewWeixinPoller(memStore, router, WeixinClient{BaseURL: server.URL, HTTPClient: server.Client()})
 	count, expired, err := poller.FetchOnce(t.Context())
 	if err != nil {

@@ -87,8 +87,7 @@ func main() {
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetMobileAccessToken(cfg.MobileAccessToken)
 	server.SetStaticFiles(web.Files())
-	channelRouter := channels.NewRouter(appStore, rt)
-	channelRouter.StartRun = server.StartTrackedRun
+	channelRouter := channels.NewRouter(appStore, server.MessageGateway())
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
 	server.SetWeixinPoller(weixinPoller)
 	_ = server.RestoreWeixinConnection(context.Background())

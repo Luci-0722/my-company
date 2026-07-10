@@ -286,6 +286,69 @@ func TestDeliverUserMessageWhenIdleFailsClosedWhenRunLookupFails(t *testing.T) {
 	}
 }
 
+func TestDeliverUserMessageCancelsReservationWhenRuntimeIsMissing(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox()}
+
+	_, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "无法启动"}},
+		"",
+		"",
+	)
+	if err == nil {
+		t.Fatal("expected missing runtime error")
+	}
+	runs, listErr := mem.ListRunsByConversation(ctx, conversation.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	if len(runs) != 1 || runs[0].Status != domain.RunCancelled {
+		t.Fatalf("runs = %#v", runs)
+	}
+}
+
+func TestDeliverUserMessageFallbackMarksEarlyRuntimeFailure(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{
+		Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem},
+	}
+
+	result, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "触发启动失败"}},
+		"",
+		"",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		run, getErr := mem.GetRun(ctx, result.RunID)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		if run.Status == domain.RunFailed {
+			if run.FinishedAt.IsZero() || run.Error == "" {
+				t.Fatalf("run = %#v", run)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	run, _ := mem.GetRun(ctx, result.RunID)
+	t.Fatalf("run remained %s", run.Status)
+}
+
 func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

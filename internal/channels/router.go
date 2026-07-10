@@ -11,6 +11,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
+	"nocode_go/internal/gateway"
 	"nocode_go/internal/groups"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/runtime"
@@ -32,18 +33,16 @@ type RouteResult struct {
 // Router 把外部通道消息路由成本地 conversation、message 和 run。
 type Router struct {
 	store   store.Store
-	runtime *runtime.Runtime
+	gateway *gateway.Service
 	mu      sync.Mutex
 	locks   map[string]*sync.Mutex
-	// StartRun 用于启动带取消注册的 run；为 nil 时直接起 goroutine 调用 runtime.Run。
-	StartRun func(runID domain.ID, input runtime.RunInput)
 }
 
 // NewRouter 创建通道路由器。
-func NewRouter(store store.Store, runtime *runtime.Runtime) *Router {
+func NewRouter(store store.Store, messageGateway *gateway.Service) *Router {
 	return &Router{
 		store:   store,
-		runtime: runtime,
+		gateway: messageGateway,
 		locks:   map[string]*sync.Mutex{},
 	}
 }
@@ -127,8 +126,18 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 	} else if len(conversation.Participants) > 0 {
 		targetAgentID = conversation.Participants[0].ID
 	}
-	userMessage := newChannelUserMessage(binding.ConversationID, targetAgentID, message.Text)
-	if err := r.store.AddMessage(ctx, userMessage); err != nil {
+	if r.gateway == nil {
+		return RouteResult{}, fmt.Errorf("missing channel message gateway")
+	}
+	delivery, err := r.gateway.DeliverUserMessage(
+		ctx,
+		binding.ConversationID,
+		targetAgentID,
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: message.Text}},
+		conversation.ReasoningEffort,
+		runtime.ToolPermissionFullAccess,
+	)
+	if err != nil {
 		return RouteResult{}, err
 	}
 	initialSettings.Channels, binding = BindConversationTarget(initialSettings.Channels, message.Source.ChannelID, message.Source.ExternalChatID, binding.ConversationID, targetAgentID, binding.WorkspacePath)
@@ -137,41 +146,18 @@ func (r *Router) RouteMessage(ctx context.Context, message ChannelMessage, works
 	if err := r.store.SaveSettings(ctx, initialSettings); err != nil {
 		return RouteResult{}, err
 	}
-	runID := domain.NewID("run")
-	if r.StartRun != nil {
-		r.StartRun(runID, runtime.RunInput{
-			RunID:              runID,
-			ConversationID:     binding.ConversationID,
-			AgentID:            domain.ID(targetAgentID),
-			MessageID:          userMessage.ID,
-			ToolPermissionMode: runtime.ToolPermissionFullAccess,
-		})
-	} else {
-		go func() {
-			if r.runtime == nil {
-				return
-			}
-			_, _ = r.runtime.Run(context.Background(), runtime.RunInput{
-				RunID:              runID,
-				ConversationID:     binding.ConversationID,
-				AgentID:            domain.ID(targetAgentID),
-				MessageID:          userMessage.ID,
-				ToolPermissionMode: runtime.ToolPermissionFullAccess,
-			})
-		}()
-	}
 	logging.Component("channel").Info("外部消息已路由到 run",
 		"channel", message.Source.ChannelID,
 		"conversation_id", binding.ConversationID,
 		"agent_id", targetAgentID,
-		"message_id", userMessage.ID,
-		"run_id", runID,
+		"message_id", delivery.Message.ID,
+		"run_id", delivery.RunID,
 	)
 	return RouteResult{
 		Kind:           "routed",
 		ConversationID: binding.ConversationID,
-		MessageID:      userMessage.ID,
-		RunID:          runID,
+		MessageID:      delivery.Message.ID,
+		RunID:          delivery.RunID,
 	}, nil
 }
 
@@ -452,17 +438,6 @@ func (r *Router) defaultConversationTeam(ctx context.Context, now time.Time) (do
 		}
 	}
 	return domain.ConversationTeam{}, nil, fmt.Errorf("请先创建并启用团队和岗位")
-}
-
-func newChannelUserMessage(conversationID domain.ID, agentID string, text string) domain.Message {
-	return domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversationID,
-		AgentID:        agentID,
-		Role:           domain.RoleUser,
-		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
-		CreatedAt:      time.Now().UTC(),
-	}
 }
 
 func channelConversationTitle(message ChannelMessage) string {

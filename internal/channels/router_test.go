@@ -2,11 +2,13 @@ package channels
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/gateway"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -15,7 +17,7 @@ import (
 func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	seedChannelTeam(t, memStore)
-	router := NewRouter(memStore, testRuntime(memStore))
+	router := newRouterWithRuntime(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
 			ChannelID:         "weixin",
@@ -108,7 +110,7 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 	if err := memStore.CreateConversation(t.Context(), assistantConversation); err != nil {
 		t.Fatal(err)
 	}
-	router := NewRouter(memStore, testRuntime(memStore))
+	router := newRouterWithRuntime(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
 			ChannelID:         "weixin",
@@ -156,10 +158,52 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 	}
 }
 
+func TestChannelAndMobileDeliveryShareSecretaryReservation(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	settings, err := memStore.GetSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "001", Name: "董事长助理", Enabled: true}}
+	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-company-shared", Kind: domain.ConversationKindCompany, Title: "董事长办公室",
+		Participants: []domain.ConversationAgent{{ID: "001", Type: "001", Name: "董事长助理", JoinedAt: now}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memStore.CreateConversation(t.Context(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	sharedGateway := newTestMessageGateway(memStore, testRuntime(memStore))
+	sharedGateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	router := NewRouter(memStore, sharedGateway)
+	channelMessage := ChannelMessage{
+		Source: ChannelSource{
+			ChannelID: "weixin", Label: "微信机器人", ExternalChatID: "chat-shared",
+			ExternalMessageID: "external-shared", SenderID: "chat-shared",
+		},
+		Text: "微信提交",
+	}
+	if _, err := router.RouteMessage(t.Context(), channelMessage, "."); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = sharedGateway.DeliverUserMessageWhenIdle(
+		t.Context(), conversation.ID, "001",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "手机提交"}}, "", "",
+	)
+	if !errors.Is(err, gateway.ErrAgentBusy) {
+		t.Fatalf("mobile err = %v, want ErrAgentBusy", err)
+	}
+}
+
 func TestRouterSkipsDuplicateInboundMessage(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	seedChannelTeam(t, memStore)
-	router := NewRouter(memStore, testRuntime(memStore))
+	router := newRouterWithRuntime(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
 			ChannelID:         "weixin",
@@ -194,7 +238,7 @@ func TestRouterSkipsDuplicateInboundMessage(t *testing.T) {
 func TestRouterReusesExistingBinding(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	seedChannelTeam(t, memStore)
-	router := NewRouter(memStore, testRuntime(memStore))
+	router := newRouterWithRuntime(memStore, testRuntime(memStore))
 	first := ChannelMessage{
 		Source: ChannelSource{
 			ChannelID:         "weixin",
@@ -221,11 +265,8 @@ func TestRouterReusesExistingBinding(t *testing.T) {
 	if firstResult.ConversationID != secondResult.ConversationID {
 		t.Fatalf("conversation ids differ: %s %s", firstResult.ConversationID, secondResult.ConversationID)
 	}
-	messages, err := memStore.ListMessages(t.Context(), firstResult.ConversationID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(messages) != 2 || messages[1].Content[0].Text != "第二条" {
+	messages := waitForMessageText(t, memStore, firstResult.ConversationID, "第二条")
+	if !containsMessageText(messages, "第二条") {
 		t.Fatalf("messages = %#v", messages)
 	}
 }
@@ -246,7 +287,7 @@ func TestRouterRebindsMissingConversation(t *testing.T) {
 	if err := memStore.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
-	router := NewRouter(memStore, testRuntime(memStore))
+	router := newRouterWithRuntime(memStore, testRuntime(memStore))
 	message := ChannelMessage{
 		Source: ChannelSource{
 			ChannelID:         "weixin",
@@ -323,6 +364,16 @@ func testRuntime(store store.Store) *runtime.Runtime {
 	}
 }
 
+func newTestMessageGateway(st store.Store, rt *runtime.Runtime) *gateway.Service {
+	return &gateway.Service{
+		Store: st, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt,
+	}
+}
+
+func newRouterWithRuntime(st store.Store, rt *runtime.Runtime) *Router {
+	return NewRouter(st, newTestMessageGateway(st, rt))
+}
+
 func waitForRun(t *testing.T, store store.Store, runID domain.ID) domain.Run {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
@@ -335,6 +386,35 @@ func waitForRun(t *testing.T, store store.Store, runID domain.ID) domain.Run {
 	}
 	t.Fatalf("run %s was not created", runID)
 	return domain.Run{}
+}
+
+func waitForMessageText(t *testing.T, st store.Store, conversationID domain.ID, text string) []domain.Message {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		messages, err := st.ListMessages(context.Background(), conversationID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if containsMessageText(messages, text) {
+			return messages
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	messages, _ := st.ListMessages(context.Background(), conversationID)
+	t.Fatalf("messages = %#v, want text %q", messages, text)
+	return nil
+}
+
+func containsMessageText(messages []domain.Message, text string) bool {
+	for _, message := range messages {
+		for _, block := range message.Content {
+			if block.Text == text {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func conversationHasLeaderType(conversation domain.Conversation, agentType string) bool {
