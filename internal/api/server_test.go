@@ -1200,6 +1200,67 @@ func TestDesktopPetReplyAddsMessageAndStartsRun(t *testing.T) {
 	}
 }
 
+func TestDesktopPetReplySkipsToolPermission(t *testing.T) {
+	memStore := store.NewMemoryStore()
+	seedAPITestSettings(t, memStore)
+	settings, err := memStore.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Owner = domain.OwnerProfile{Name: "路总", Title: "董事长", Locked: true}
+	settings.Company.Assistant = domain.AssistantProfile{AgentID: "005", Name: "许清禾", Title: "董事长助理", Appearance: "assistant-01", Generated: true}
+	if err := memStore.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:        "company-1",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Participants: []domain.ConversationAgent{{
+			ID:         "assistant-1",
+			Type:       "005",
+			Name:       "许清禾",
+			Title:      "董事长助理",
+			Appearance: "assistant-01",
+			JoinedAt:   now,
+		}},
+	}
+	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	rt := &runtime.Runtime{
+		LLM: &apiScriptedClient{streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "ask-1",
+					Name:      "ask_echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{{Type: llm.ChunkText, Text: "已完成"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(apiAskEchoTool{}),
+		Store:       memStore,
+		Events:      bus,
+		EventLog:    memStore,
+		Permissions: service,
+		Limits:      runtime.Limits{MaxIterations: 3, MaxToolCalls: 2},
+	}
+	server := NewServer(memStore, bus, rt, service)
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/desktop-pet/reply", map[string]any{"text": "执行需要授权的工具"})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("reply status = %d body=%s", response.Code, response.Body.String())
+	}
+	waitToolCompletedWithoutPermission(t, service, bus)
+}
+
 func TestConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
@@ -4211,6 +4272,57 @@ func hasEvent(events []domain.Event, eventType domain.EventType) bool {
 		}
 	}
 	return false
+}
+
+func waitToolCompletedWithoutPermission(t *testing.T, service *permissions.InteractiveService, bus *events.MemoryBus) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if pending := service.List(); len(pending) > 0 {
+			t.Fatalf("desktop pet reply should skip tool permission, pending=%#v", pending)
+		}
+		if hasEvent(bus.Events(), domain.EventToolCompleted) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("tool did not complete without permission; pending=%#v events=%#v", service.List(), bus.Events())
+}
+
+type apiAskEchoTool struct{}
+
+func (apiAskEchoTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           "ask_echo",
+		Description:    "测试用需要授权的回声工具。",
+		PermissionMode: tools.PermissionAsk,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"text": map[string]any{"type": "string"},
+			},
+			"required": []string{"text"},
+		},
+	}
+}
+
+func (apiAskEchoTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	text, _ := exec.Call.Arguments["text"].(string)
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: text}, nil
+}
+
+type apiScriptedClient struct {
+	streams [][]llm.Chunk
+	calls   int
+}
+
+func (c *apiScriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if c.calls >= len(c.streams) {
+		return llm.FakeClient{Chunks: []llm.Chunk{{Type: llm.ChunkDone}}}.Stream(ctx, req)
+	}
+	chunks := c.streams[c.calls]
+	c.calls++
+	return llm.FakeClient{Chunks: chunks}.Stream(ctx, req)
 }
 
 type blockingClient struct{}

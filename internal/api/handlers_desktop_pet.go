@@ -111,10 +111,11 @@ func (s *Server) handleDesktopPetReply(w http.ResponseWriter, r *http.Request) {
 	}
 	runID := domain.NewID("run")
 	s.StartTrackedRun(runID, runtime.RunInput{
-		RunID:          runID,
-		ConversationID: conversation.ID,
-		AgentID:        domain.ID(message.AgentID),
-		MessageID:      message.ID,
+		RunID:              runID,
+		ConversationID:     conversation.ID,
+		AgentID:            domain.ID(message.AgentID),
+		MessageID:          message.ID,
+		ToolPermissionMode: runtime.ToolPermissionFullAccess,
 	})
 	writeJSON(w, http.StatusAccepted, map[string]any{"message": message, "runId": runID})
 }
