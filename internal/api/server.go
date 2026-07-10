@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"io/fs"
+	"strings"
 	"sync"
 
 	"nocode_go/internal/channels"
@@ -30,6 +31,7 @@ type Server struct {
 	speechSynthesizer speechSynthesizer
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
+	mobileAccessToken string
 	mu                sync.Mutex
 	runCancels        map[domain.ID]context.CancelFunc
 
@@ -75,6 +77,10 @@ func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
 		rt.Inbox = inbox
 	}
 	return inbox
+}
+
+func (s *Server) SetMobileAccessToken(token string) {
+	s.mobileAccessToken = strings.TrimSpace(token)
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

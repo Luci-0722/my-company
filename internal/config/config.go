@@ -10,31 +10,33 @@ import (
 
 // Config 是后端启动所需的运行配置。
 type Config struct {
-	Host          string
-	Port          string
-	DefaultModel  string
-	StatePath     string
-	ConfigPath    string
-	LogLevel      string
-	LogFormat     string
-	MaxIterations int
-	MaxToolCalls  int
-	RunTimeout    time.Duration
+	Host              string
+	Port              string
+	DefaultModel      string
+	StatePath         string
+	ConfigPath        string
+	LogLevel          string
+	LogFormat         string
+	MobileAccessToken string
+	MaxIterations     int
+	MaxToolCalls      int
+	RunTimeout        time.Duration
 }
 
 // Load 从环境变量读取配置。
 func Load() Config {
 	return Config{
-		Host:          envString("NOCODE_HOST", "127.0.0.1"),
-		Port:          envString("NOCODE_PORT", "8765"),
-		DefaultModel:  envString("NOCODE_MODEL", ""),
-		StatePath:     envString("NOCODE_STATE_PATH", defaultStatePath()),
-		ConfigPath:    envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
-		LogLevel:      envString("NOCODE_LOG_LEVEL", "info"),
-		LogFormat:     envString("NOCODE_LOG_FORMAT", "text"),
-		MaxIterations: envInt("NOCODE_MAX_ITERATIONS", 0),
-		MaxToolCalls:  envInt("NOCODE_MAX_TOOL_CALLS", 0),
-		RunTimeout:    envDuration("NOCODE_RUN_TIMEOUT", 0),
+		Host:              envString("NOCODE_HOST", "127.0.0.1"),
+		Port:              envString("NOCODE_PORT", "8765"),
+		DefaultModel:      envString("NOCODE_MODEL", ""),
+		StatePath:         envString("NOCODE_STATE_PATH", defaultStatePath()),
+		ConfigPath:        envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
+		LogLevel:          envString("NOCODE_LOG_LEVEL", "info"),
+		LogFormat:         envString("NOCODE_LOG_FORMAT", "text"),
+		MobileAccessToken: envString("NOCODE_MOBILE_ACCESS_TOKEN", ""),
+		MaxIterations:     envInt("NOCODE_MAX_ITERATIONS", 0),
+		MaxToolCalls:      envInt("NOCODE_MAX_TOOL_CALLS", 0),
+		RunTimeout:        envDuration("NOCODE_RUN_TIMEOUT", 0),
 	}
 }
 

@@ -84,6 +84,7 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	server.SetMobileAccessToken(cfg.MobileAccessToken)
 	server.SetStaticFiles(web.Files())
 	channelRouter := channels.NewRouter(appStore, rt)
 	channelRouter.StartRun = server.StartTrackedRun

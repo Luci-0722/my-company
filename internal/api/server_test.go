@@ -400,6 +400,16 @@ func TestDeliverReminderUsesDirectSystemMessage(t *testing.T) {
 	}
 }
 
+func TestSetMobileAccessTokenTrimsWhitespace(t *testing.T) {
+	server := newTestServer()
+
+	server.SetMobileAccessToken("  mobile-secret  ")
+
+	if server.mobileAccessToken != "mobile-secret" {
+		t.Fatalf("mobileAccessToken = %q", server.mobileAccessToken)
+	}
+}
+
 func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	response := httptest.NewRecorder()
 

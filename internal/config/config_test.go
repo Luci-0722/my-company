@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+func TestLoadReadsMobileAccessToken(t *testing.T) {
+	t.Setenv("NOCODE_MOBILE_ACCESS_TOKEN", "mobile-secret")
+	if got := Load().MobileAccessToken; got != "mobile-secret" {
+		t.Fatalf("MobileAccessToken = %q", got)
+	}
+}
+
 func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("NOCODE_STATE_PATH", "")
