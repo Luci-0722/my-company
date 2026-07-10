@@ -192,28 +192,39 @@ struct ChatView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                TextField(
-                    "给\(viewModel.profile?.name ?? "秘书")发消息…",
-                    text: $viewModel.draft,
-                    axis: .vertical
-                )
-                .lineLimit(1...4)
-                .font(.body)
-                .foregroundStyle(SecretaryDesign.ink)
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField(
+                        "给\(viewModel.profile?.name ?? "秘书")发消息…",
+                        text: $viewModel.draft,
+                        axis: .vertical
+                    )
+                    .lineLimit(1...4)
+                    .font(.body)
+                    .foregroundStyle(SecretaryDesign.ink)
+                    .accessibilityLabel("消息内容")
+                    .submitLabel(.send)
+                    .onSubmit {
+                        guard viewModel.canSend else {
+                            return
+                        }
+                        Task {
+                            await viewModel.send()
+                        }
+                    }
+
+                    Button(action: {}) {
+                        Image(systemName: "mic")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(SecretaryDesign.mutedInk)
+                            .frame(width: 28, height: 28)
+                    }
+                    .disabled(true)
+                    .accessibilityLabel("语音输入暂未开放")
+                }
                 .padding(.horizontal, 15)
                 .padding(.vertical, 12)
                 .background(SecretaryDesign.controlBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .accessibilityLabel("消息内容")
-                .submitLabel(.send)
-                .onSubmit {
-                    guard viewModel.canSend else {
-                        return
-                    }
-                    Task {
-                        await viewModel.send()
-                    }
-                }
 
                 Button {
                     Task {
@@ -263,7 +274,7 @@ private struct MessageBubble: View {
             }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
-                Text(message.content)
+                Text(MessageTextFormatter.attributedText(from: message.content))
                     .font(.body)
                     .foregroundStyle(isUser ? Color.white : SecretaryDesign.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -292,6 +303,52 @@ private struct MessageBubble: View {
             return ""
         }
         return date.formatted(date: .omitted, time: .shortened)
+    }
+}
+
+enum MessageTextFormatter {
+    static func attributedText(from content: String) -> AttributedString {
+        let normalized = normalizeTables(in: content)
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        )
+        return (try? AttributedString(markdown: normalized, options: options))
+            ?? AttributedString(normalized)
+    }
+
+    private static func normalizeTables(in content: String) -> String {
+        content
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .compactMap { line -> String? in
+                let value = String(line)
+                guard let cells = tableCells(in: value) else {
+                    return value
+                }
+                if cells.allSatisfy(isTableSeparatorCell) {
+                    return nil
+                }
+                return cells.joined(separator: " · ")
+            }
+            .joined(separator: "\n")
+    }
+
+    private static func tableCells(in line: String) -> [String]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("|"), trimmed.hasSuffix("|") else {
+            return nil
+        }
+        let cells = trimmed
+            .dropFirst()
+            .dropLast()
+            .split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        return cells.isEmpty ? nil : cells
+    }
+
+    private static func isTableSeparatorCell(_ cell: String) -> Bool {
+        !cell.isEmpty
+            && cell.contains("-")
+            && cell.allSatisfy { $0 == "-" || $0 == ":" }
     }
 }
 

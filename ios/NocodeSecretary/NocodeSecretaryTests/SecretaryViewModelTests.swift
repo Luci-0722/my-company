@@ -3,6 +3,17 @@ import XCTest
 
 @MainActor
 final class SecretaryViewModelTests: XCTestCase {
+    func testMessageFormatterRemovesLiteralMarkdownSyntax() {
+        let formatted = MessageTextFormatter.attributedText(
+            from: "| 优先级 | 缺口 |\n|:---:|:---|\n| **最痛** | 消息可靠性 |\n\n**重点**\n\n[查看详情](https://example.com)"
+        )
+
+        XCTAssertEqual(
+            String(formatted.characters),
+            "优先级 · 缺口\n最痛 · 消息可靠性\n\n重点\n\n查看详情"
+        )
+    }
+
     func testSendSuccessRecordsTrimmedContentClearsDraftAndRefreshesSnapshot() async throws {
         let service = FakeSecretaryService()
         service.snapshots = [.fixture(messages: [.assistant("收到，我马上整理。")])]
