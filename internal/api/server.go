@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"strings"
 	"sync"
+	"time"
 
 	"nocode_go/internal/channels"
 	"nocode_go/internal/desktoppet"
@@ -110,8 +112,50 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 			go func(runID domain.ID) {
 				_ = s.pushRunSpeechAudio(context.Background(), runID)
 			}(run.ID)
+		} else if err != nil {
+			_ = s.finishUnstartedRun(context.Background(), input.RunID, err)
 		}
 	}()
+}
+
+func (s *Server) finishUnstartedRun(ctx context.Context, runID domain.ID, runErr error) error {
+	run, err := s.store.GetRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	switch run.Status {
+	case domain.RunCompleted, domain.RunCancelled, domain.RunFailed:
+		return nil
+	}
+	eventType := domain.EventRunFailed
+	errorPrefix := "运行启动失败: "
+	if errors.Is(runErr, context.Canceled) {
+		run.Status = domain.RunCancelled
+		eventType = domain.EventRunCancelled
+		errorPrefix = "运行已取消: "
+	} else {
+		run.Status = domain.RunFailed
+	}
+	run.FinishedAt = time.Now().UTC()
+	run.Error = errorPrefix + runErr.Error()
+	if err := s.store.UpdateRun(ctx, run); err != nil {
+		return err
+	}
+	event := domain.Event{
+		ID:             domain.NewID("evt"),
+		Type:           eventType,
+		RunID:          run.ID,
+		ConversationID: run.ConversationID,
+		Payload:        map[string]any{"error": runErr.Error()},
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.store.AppendEvent(ctx, event); err != nil {
+		return err
+	}
+	if s.events != nil {
+		return s.events.Publish(ctx, event)
+	}
+	return nil
 }
 
 func (s *Server) DeliverReminder(ctx context.Context, conversationID domain.ID, targetAgentID string, text string) error {

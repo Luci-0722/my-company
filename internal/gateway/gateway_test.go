@@ -205,6 +205,87 @@ func TestDeliverUserMessageWhenIdleCancelsReservationWhenMessageSaveFails(t *tes
 	}
 }
 
+func TestDeliverUserMessageReservesRunBeforeStartingAndBlocksMobileDuplicate(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{
+		Store:   mem,
+		Inbox:   runtime.NewMemoryAgentInbox(),
+		Runtime: &runtime.Runtime{Store: mem},
+	}
+	startSawReservation := false
+	service.StartRun = func(runID domain.ID, _ runtime.RunInput) {
+		if _, err := mem.GetRun(ctx, runID); err == nil {
+			startSawReservation = true
+		}
+	}
+
+	result, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "Mac 端提交"}},
+		"",
+		"",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RunID == "" || !startSawReservation {
+		t.Fatalf("result = %#v startSawReservation = %v", result, startSawReservation)
+	}
+
+	_, err = service.DeliverUserMessageWhenIdle(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "手机端重复提交"}},
+		"",
+		"",
+	)
+	if !errors.Is(err, ErrAgentBusy) {
+		t.Fatalf("mobile duplicate err = %v, want ErrAgentBusy", err)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].ID != result.RunID {
+		t.Fatalf("runs = %#v", runs)
+	}
+}
+
+func TestDeliverUserMessageWhenIdleFailsClosedWhenRunLookupFails(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	lookupErr := errors.New("run lookup failed")
+	service := &Service{
+		Store: &failingListRunsStore{Store: mem, err: lookupErr},
+		Inbox: runtime.NewMemoryAgentInbox(),
+	}
+
+	_, err := service.DeliverUserMessageWhenIdle(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "不要失败开放"}},
+		"",
+		"",
+	)
+	if !errors.Is(err, lookupErr) {
+		t.Fatalf("err = %v, want lookup error", err)
+	}
+	messages, listErr := mem.ListMessages(ctx, conversation.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	if len(messages) != 0 {
+		t.Fatalf("messages = %#v", messages)
+	}
+}
+
 func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -244,6 +325,15 @@ type failingAddMessageStore struct {
 	store.Store
 	fail bool
 	err  error
+}
+
+type failingListRunsStore struct {
+	store.Store
+	err error
+}
+
+func (s *failingListRunsStore) ListRunsByConversation(context.Context, domain.ID) ([]domain.Run, error) {
+	return nil, s.err
 }
 
 func (s *failingAddMessageStore) AddMessage(ctx context.Context, message domain.Message) error {

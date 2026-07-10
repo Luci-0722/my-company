@@ -25,7 +25,7 @@ type Service struct {
 	Notices  MessageNoticeSink
 	StartRun func(runID domain.ID, input runtime.RunInput)
 
-	// deliveryReservationMu 保护 WhenIdle 投递的 run reservation 区段。
+	// deliveryReservationMu 保护所有用户消息投递的 run reservation 区段。
 	deliveryReservationMu sync.Mutex
 }
 
@@ -113,19 +113,20 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	preferredRunID := domain.ID("")
-	runAlreadyCreated := false
-	if options.rejectActiveAgent {
-		preferredRunID, err = s.reserveIdleAgentRun(ctx, conversation.ID, targetAgentID, message)
-		if err != nil {
-			return UserMessageResult{}, err
-		}
-		runAlreadyCreated = true
+	preferredRunID, runAlreadyCreated, err := s.reserveUserMessageRun(
+		ctx,
+		conversation.ID,
+		targetAgentID,
+		message,
+		options.rejectActiveAgent,
+	)
+	if err != nil {
+		return UserMessageResult{}, err
 	}
 	runID, err := s.deliverToAgentWithRunIDAndOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, options)
 	if err != nil {
 		var persistenceErr *messagePersistenceError
-		if runAlreadyCreated && options.rejectActiveAgent && errors.As(err, &persistenceErr) {
+		if runAlreadyCreated && errors.As(err, &persistenceErr) {
 			rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), preferredRunID)
 			if rollbackErr != nil {
 				return UserMessageResult{}, errors.Join(persistenceErr.err, rollbackErr)
@@ -168,12 +169,17 @@ func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationI
 	return s.deliverToAgent(ctx, conversation, targetAgentID, message, "", "")
 }
 
-func (s *Service) reserveIdleAgentRun(ctx context.Context, conversationID domain.ID, agentID string, message domain.Message) (domain.ID, error) {
+func (s *Service) reserveUserMessageRun(ctx context.Context, conversationID domain.ID, agentID string, message domain.Message, rejectActiveAgent bool) (domain.ID, bool, error) {
 	s.deliveryReservationMu.Lock()
 	defer s.deliveryReservationMu.Unlock()
 
-	if _, ok := s.activeRunID(ctx, conversationID, agentID); ok {
-		return "", ErrAgentBusy
+	if _, ok, err := s.activeRunIDWithError(ctx, conversationID, agentID); err != nil {
+		return "", false, err
+	} else if ok {
+		if rejectActiveAgent {
+			return "", false, ErrAgentBusy
+		}
+		return "", false, nil
 	}
 	runID := domain.NewID("run")
 	if err := s.Store.CreateRun(ctx, domain.Run{
@@ -184,9 +190,9 @@ func (s *Service) reserveIdleAgentRun(ctx context.Context, conversationID domain
 		Status:         domain.RunQueued,
 		CreatedAt:      message.CreatedAt,
 	}); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return runID, nil
+	return runID, true, nil
 }
 
 func (s *Service) cancelReservedRun(ctx context.Context, runID domain.ID) error {
@@ -567,7 +573,7 @@ func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, convers
 		message.RunID = runID
 	}
 	if err := s.Store.AddMessage(ctx, message); err != nil {
-		if runAlreadyCreated && options.rejectActiveAgent {
+		if runAlreadyCreated {
 			return "", &messagePersistenceError{err: err}
 		}
 		return "", err
@@ -666,9 +672,14 @@ func (s *Service) agentIsRunning(ctx context.Context, conversationID domain.ID, 
 }
 
 func (s *Service) activeRunID(ctx context.Context, conversationID domain.ID, agentID string) (domain.ID, bool) {
+	runID, ok, _ := s.activeRunIDWithError(ctx, conversationID, agentID)
+	return runID, ok
+}
+
+func (s *Service) activeRunIDWithError(ctx context.Context, conversationID domain.ID, agentID string) (domain.ID, bool, error) {
 	runs, err := s.Store.ListRunsByConversation(ctx, conversationID)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	for _, run := range runs {
 		if run.AgentID != agentID {
@@ -678,10 +689,10 @@ func (s *Service) activeRunID(ctx context.Context, conversationID domain.ID, age
 		case domain.RunCompleted, domain.RunCancelled, domain.RunFailed:
 			continue
 		default:
-			return run.ID, true
+			return run.ID, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Conversation, fromAgent domain.AgentConfig) messageSenderInfo {

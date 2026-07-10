@@ -412,6 +412,61 @@ func TestSetMobileAccessTokenTrimsWhitespace(t *testing.T) {
 	}
 }
 
+func TestStartTrackedRunMarksReservationFailedWhenRuntimeCannotStart(t *testing.T) {
+	server := newTestServer()
+	server.runtime.LLM = nil
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:   "conv-start-failure",
+		Kind: domain.ConversationKindCompany,
+		Participants: []domain.ConversationAgent{{
+			ID: "assistant", Type: "005", Name: "苏晚", Role: domain.EmployeeRoleExecutiveAssistant,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	message := domain.Message{
+		ID: "msg-start-failure", ConversationID: conversation.ID, AgentID: "assistant",
+		Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "开始"}}, CreatedAt: now,
+	}
+	if err := server.store.AddMessage(ctx, message); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{
+		ID: "run-start-failure", ConversationID: conversation.ID, AgentID: "assistant",
+		UserMessageID: message.ID, Status: domain.RunQueued, CreatedAt: now,
+	}
+	if err := server.store.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+
+	server.StartTrackedRun(run.ID, runtime.RunInput{
+		RunID: run.ID, ConversationID: conversation.ID, AgentID: "assistant", MessageID: message.ID,
+	})
+
+	deadline := time.Now().Add(time.Second)
+	for {
+		stored, err := server.store.GetRun(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored.Status == domain.RunFailed {
+			if stored.FinishedAt.IsZero() || stored.Error == "" {
+				t.Fatalf("failed run = %#v", stored)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run remained %s", stored.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
 	server := newTestServer()
 	server.SetMobileAccessToken("mobile-secret")
