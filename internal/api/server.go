@@ -79,6 +79,7 @@ func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
 	return inbox
 }
 
+// SetMobileAccessToken 设置移动端访问令牌，并移除首尾空白。
 func (s *Server) SetMobileAccessToken(token string) {
 	s.mobileAccessToken = strings.TrimSpace(token)
 }
