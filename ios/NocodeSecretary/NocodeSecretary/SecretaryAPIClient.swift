@@ -8,6 +8,7 @@ enum APIError: LocalizedError, Equatable {
     case network
     case invalidAvatarURL
     case invalidAvatarData
+    case busy(String)
 
     var errorDescription: String? {
         switch self {
@@ -25,11 +26,19 @@ enum APIError: LocalizedError, Equatable {
             return "秘书头像地址无效"
         case .invalidAvatarData:
             return "秘书头像数据无效，请稍后重试"
+        case let .busy(message):
+            return message
         }
     }
 }
 
-struct SecretaryAPIClient {
+protocol SecretaryService: Sendable {
+    func fetchSnapshot() async throws -> SecretarySnapshot
+    func sendMessage(content: String) async throws -> MessageDelivery
+    func fetchAvatarData(avatarUrl: String) async throws -> Data
+}
+
+struct SecretaryAPIClient: SecretaryService {
     private static let allowedAvatarPaths = Set(
         (1...8).map { "/assets/office-sprites/character-style-0\($0)-standing.png" }
     )
@@ -167,9 +176,12 @@ struct SecretaryAPIClient {
                 throw APIError.invalidResponse
             }
             guard (200..<300).contains(httpResponse.statusCode) else {
-                if let backendError = try? JSONDecoder().decode(BackendError.self, from: data),
-                   !backendError.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    throw APIError.server(backendError.error)
+                let backendMessage = Self.backendMessage(from: data)
+                if httpResponse.statusCode == 409 {
+                    throw APIError.busy(backendMessage ?? "秘书正在处理上一条消息，请稍后再试")
+                }
+                if let backendMessage {
+                    throw APIError.server(backendMessage)
                 }
                 throw APIError.server("服务器请求失败，请稍后重试")
             }
@@ -235,6 +247,16 @@ struct SecretaryAPIClient {
         } catch {
             throw APIError.decoding
         }
+    }
+
+    private static func backendMessage(from data: Data) -> String? {
+        guard
+            let backendError = try? JSONDecoder().decode(BackendError.self, from: data),
+            !backendError.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
+        }
+        return backendError.error
     }
 }
 

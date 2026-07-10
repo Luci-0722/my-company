@@ -1,5 +1,11 @@
 import Foundation
 
+protocol ConnectionStoring {
+    func load() throws -> ConnectionConfiguration?
+    func save(_ configuration: ConnectionConfiguration) throws
+    func clear() throws
+}
+
 enum ConnectionStoreError: LocalizedError, Equatable {
     case saveFailed
     case rollbackFailed
@@ -14,7 +20,7 @@ enum ConnectionStoreError: LocalizedError, Equatable {
     }
 }
 
-struct ConnectionStore {
+struct ConnectionStore: ConnectionStoring {
     static let serverURLKey = "nocode.secretary.serverURL"
     static let mobileTokenKey = "mobileToken"
     static let cloudflareClientIDKey = "cloudflareClientID"

@@ -283,7 +283,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         XCTAssertEqual(delivery.run?.status, "queued")
     }
 
-    func testTrustedBackendConflictMessageIsExposedExactlyAsServerError() async throws {
+    func testTrustedBackendConflictMessageIsExposedExactlyAsBusyError() async throws {
         let message = "秘书正在处理上一条消息，请稍后再发"
         let session = stubbedSession { request in
             try Self.response(
@@ -300,7 +300,7 @@ final class SecretaryAPIClientTests: XCTestCase {
             XCTFail("预期服务器错误")
         } catch let error as APIError {
             // 移动端 Go 接口已净化错误文案，客户端必须原样保留。
-            XCTAssertEqual(error, .server(message))
+            XCTAssertEqual(error, .busy(message))
         } catch {
             XCTFail("错误类型不正确")
         }

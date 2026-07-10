@@ -1,14 +1,14 @@
 import Foundation
 import Darwin
 
-struct SecretarySnapshot: Decodable, Equatable {
+struct SecretarySnapshot: Decodable, Equatable, Sendable {
     let conversationId: String
     let secretary: SecretaryProfile
     let messages: [ChatMessage]
     let isRunning: Bool
 }
 
-struct SecretaryProfile: Decodable, Equatable {
+struct SecretaryProfile: Decodable, Equatable, Sendable {
     let id: String
     let name: String
     let title: String
@@ -16,31 +16,31 @@ struct SecretaryProfile: Decodable, Equatable {
     let avatarUrl: String
 }
 
-struct ChatMessage: Decodable, Identifiable, Equatable {
+struct ChatMessage: Decodable, Identifiable, Equatable, Sendable {
     let id: String
     let role: ChatRole
     let content: String
     let createdAt: String
 }
 
-enum ChatRole: String, Decodable, Equatable {
+enum ChatRole: String, Decodable, Equatable, Sendable {
     case user
     case assistant
 }
 
-struct MessageDelivery: Decodable, Equatable {
+struct MessageDelivery: Decodable, Equatable, Sendable {
     let message: ChatMessage
     let run: RunSummary?
 }
 
-struct RunSummary: Decodable, Equatable {
+struct RunSummary: Decodable, Equatable, Sendable {
     let id: String
     let conversationId: String
     let agentId: String
     let status: String
 }
 
-struct ConnectionConfiguration: Equatable {
+struct ConnectionConfiguration: Equatable, Sendable {
     var serverURL: URL
     var mobileToken: String
     var cloudflareClientID: String

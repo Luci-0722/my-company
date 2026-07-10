@@ -14,6 +14,12 @@
 		100000000000000000000005 /* ConnectionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007 /* ConnectionStoreTests.swift */; };
 		100000000000000000000006 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008 /* KeychainStore.swift */; };
 		100000000000000000000007 /* ConnectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* ConnectionStore.swift */; };
+		100000000000000000000008 /* SecretaryViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000A /* SecretaryViewModelTests.swift */; };
+		100000000000000000000009 /* SecretaryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000B /* SecretaryViewModel.swift */; };
+		10000000000000000000000A /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000C /* ChatView.swift */; };
+		10000000000000000000000B /* ConnectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000D /* ConnectionSettingsView.swift */; };
+		10000000000000000000000C /* AuthenticatedAvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000E /* AuthenticatedAvatarView.swift */; };
+		10000000000000000000000D /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000F /* DesignTokens.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -36,6 +42,13 @@
 		200000000000000000000007 /* ConnectionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStoreTests.swift; sourceTree = "<group>"; };
 		200000000000000000000008 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		200000000000000000000009 /* ConnectionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStore.swift; sourceTree = "<group>"; };
+		20000000000000000000000A /* SecretaryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretaryViewModelTests.swift; sourceTree = "<group>"; };
+		20000000000000000000000B /* SecretaryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretaryViewModel.swift; sourceTree = "<group>"; };
+		20000000000000000000000C /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		20000000000000000000000D /* ConnectionSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSettingsView.swift; sourceTree = "<group>"; };
+		20000000000000000000000E /* AuthenticatedAvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedAvatarView.swift; sourceTree = "<group>"; };
+		20000000000000000000000F /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
+		200000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,6 +86,12 @@
 				200000000000000000000006 /* SecretaryAPIClient.swift */,
 				200000000000000000000008 /* KeychainStore.swift */,
 				200000000000000000000009 /* ConnectionStore.swift */,
+				20000000000000000000000B /* SecretaryViewModel.swift */,
+				20000000000000000000000C /* ChatView.swift */,
+				20000000000000000000000D /* ConnectionSettingsView.swift */,
+				20000000000000000000000E /* AuthenticatedAvatarView.swift */,
+				20000000000000000000000F /* DesignTokens.swift */,
+				200000000000000000000010 /* Info.plist */,
 			);
 			path = NocodeSecretary;
 			sourceTree = "<group>";
@@ -82,6 +101,7 @@
 			children = (
 				200000000000000000000002 /* SecretaryAPIClientTests.swift */,
 				200000000000000000000007 /* ConnectionStoreTests.swift */,
+				20000000000000000000000A /* SecretaryViewModelTests.swift */,
 			);
 			path = NocodeSecretaryTests;
 			sourceTree = "<group>";
@@ -199,6 +219,11 @@
 				100000000000000000000004 /* SecretaryAPIClient.swift in Sources */,
 				100000000000000000000006 /* KeychainStore.swift in Sources */,
 				100000000000000000000007 /* ConnectionStore.swift in Sources */,
+				100000000000000000000009 /* SecretaryViewModel.swift in Sources */,
+				10000000000000000000000A /* ChatView.swift in Sources */,
+				10000000000000000000000B /* ConnectionSettingsView.swift in Sources */,
+				10000000000000000000000C /* AuthenticatedAvatarView.swift in Sources */,
+				10000000000000000000000D /* DesignTokens.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -208,6 +233,7 @@
 			files = (
 				100000000000000000000002 /* SecretaryAPIClientTests.swift in Sources */,
 				100000000000000000000005 /* ConnectionStoreTests.swift in Sources */,
+				100000000000000000000008 /* SecretaryViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -288,8 +314,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Nocode 秘书";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NocodeSecretary/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -312,8 +338,8 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Nocode 秘书";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NocodeSecretary/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

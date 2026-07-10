@@ -2,9 +2,12 @@ import SwiftUI
 
 @main
 struct NocodeSecretaryApp: App {
+    @StateObject private var viewModel = SecretaryViewModel()
+
     var body: some Scene {
         WindowGroup {
-            Text("Nocode 秘书")
+            ChatView(viewModel: viewModel)
+                .preferredColorScheme(.light)
         }
     }
 }
