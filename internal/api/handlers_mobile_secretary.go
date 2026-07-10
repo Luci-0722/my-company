@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -136,7 +137,7 @@ func (s *Server) handleMobileSecretary(w http.ResponseWriter, r *http.Request) {
 func mobileSecretaryAvatarURL(secretary domain.ConversationAgent) string {
 	appearance := secretary.Appearance
 	if !isMobileSecretaryOfficeAppearance(appearance) {
-		seed := fmt.Sprintf("%s:%s:0", secretary.ID, secretary.Name)
+		seed := fmt.Sprintf("%s:%s:1", secretary.ID, secretary.Name)
 		var hash uint32
 		for _, codeUnit := range utf16.Encode([]rune(seed)) {
 			hash = hash*31 + uint32(codeUnit)
@@ -199,6 +200,12 @@ func mobileSecretaryMessages(messages []domain.Message) []mobileSecretaryMessage
 			CreatedAt: message.CreatedAt,
 		})
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].ID < filtered[j].ID
+		}
+		return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
+	})
 	if len(filtered) > mobileSecretaryMessageLimit {
 		filtered = filtered[len(filtered)-mobileSecretaryMessageLimit:]
 	}

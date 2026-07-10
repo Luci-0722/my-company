@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
@@ -787,6 +788,78 @@ func TestMobileSecretaryReturnsNewest100MessagesChronologically(t *testing.T) {
 	}
 }
 
+func TestMobileSecretarySortsOutOfOrderMessagesBeforeKeepingNewest100(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:    "conv-company-out-of-order-history",
+		Kind:  domain.ConversationKindCompany,
+		Title: "董事长办公室",
+		Participants: []domain.ConversationAgent{{
+			ID: "assistant-out-of-order", Name: "苏晚", Title: "董事长秘书", Role: domain.EmployeeRoleExecutiveAssistant,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for index := 101; index >= 0; index-- {
+		role := domain.RoleUser
+		if index%2 == 1 {
+			role = domain.RoleAssistant
+		}
+		createdAt := now.Add(time.Duration(index) * time.Second)
+		if index == 50 || index == 51 {
+			createdAt = now.Add(50 * time.Second)
+		}
+		if err := server.store.AddMessage(ctx, domain.Message{
+			ID:             domain.ID(fmt.Sprintf("msg-out-of-order-%03d", index)),
+			ConversationID: conversation.ID,
+			AgentID:        "assistant-out-of-order",
+			Role:           role,
+			Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: fmt.Sprintf("消息 %03d", index)}},
+			CreatedAt:      createdAt,
+		}); err != nil {
+			t.Fatalf("add message %d: %v", index, err)
+		}
+	}
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
+	request.Header.Set("Authorization", "Bearer mobile-secret")
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	var body struct {
+		Messages []struct {
+			ID        string    `json:"id"`
+			CreatedAt time.Time `json:"createdAt"`
+		} `json:"messages"`
+	}
+	decodeBody(t, response, &body)
+	if len(body.Messages) != 100 {
+		t.Fatalf("message count = %d, want 100", len(body.Messages))
+	}
+	for index, message := range body.Messages {
+		wantID := fmt.Sprintf("msg-out-of-order-%03d", index+2)
+		if message.ID != wantID {
+			t.Fatalf("message %d id = %q, want %q", index, message.ID, wantID)
+		}
+		if index > 0 {
+			previous := body.Messages[index-1]
+			if message.CreatedAt.Before(previous.CreatedAt) ||
+				(message.CreatedAt.Equal(previous.CreatedAt) && message.ID < previous.ID) {
+				t.Fatalf("messages not deterministically chronological at %d: %#v after %#v", index, message, previous)
+			}
+		}
+	}
+}
+
 func TestMobileSecretaryAvatarURLUsesDirectOfficeStyle(t *testing.T) {
 	profile := mobileSecretaryProfileSnapshot(t, domain.ConversationAgent{
 		ID:         "assistant-direct",
@@ -816,9 +889,20 @@ func TestMobileSecretaryAvatarURLFallsBackForCurrentAssistantFixture(t *testing.
 	if profile.Appearance != "assistant-01" {
 		t.Fatalf("appearance = %q", profile.Appearance)
 	}
-	if profile.AvatarURL != "/assets/office-sprites/character-style-06-standing.png" {
+	wantAppearance := mobileSecretaryExpectedFallbackAppearance("assistant", "苏晚", 1)
+	wantAvatarURL := "/assets/office-sprites/character-" + wantAppearance + "-standing.png"
+	if profile.AvatarURL != wantAvatarURL {
 		t.Fatalf("avatarUrl = %q", profile.AvatarURL)
 	}
+}
+
+func mobileSecretaryExpectedFallbackAppearance(id string, name string, officeIndex int) string {
+	seed := fmt.Sprintf("%s:%s:%d", id, name, officeIndex)
+	var hash uint32
+	for _, codeUnit := range utf16.Encode([]rune(seed)) {
+		hash = hash*31 + uint32(codeUnit)
+	}
+	return fmt.Sprintf("style-%02d", hash%8+1)
 }
 
 type mobileSecretaryProfileTestResponse struct {
