@@ -10,8 +10,15 @@ func (s *Server) Routes() http.Handler {
 	s.registerSettingsRoutes(mux)
 	s.registerChannelRoutes(mux)
 	s.registerCompatConversationRoutes(mux)
+	s.registerMobileRoutes(mux)
 	s.registerStaticRoutes(mux)
 	return withRequestLogging(withCORS(mux))
+}
+
+// registerMobileRoutes 注册受保护的移动端秘书 API。
+func (s *Server) registerMobileRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/mobile/secretary", s.mobileAccess(http.HandlerFunc(s.handleMobileSecretary)))
+	mux.Handle("POST /api/mobile/secretary/messages", s.mobileAccess(http.HandlerFunc(s.handleMobileSecretaryMessage)))
 }
 
 // registerCoreRoutes 注册新 Go runtime 的基础 API。
