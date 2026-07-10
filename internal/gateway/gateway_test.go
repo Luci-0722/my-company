@@ -349,6 +349,70 @@ func TestDeliverUserMessageFallbackMarksEarlyRuntimeFailure(t *testing.T) {
 	t.Fatalf("run remained %s", run.Status)
 }
 
+func TestDeliverUserGroupMessageCancelsEveryUnstartedReservationOnFailure(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox()}
+
+	_, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"group",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "群发失败"}},
+		"",
+		"",
+	)
+	if err == nil {
+		t.Fatal("expected missing runtime error")
+	}
+	runs, listErr := mem.ListRunsByConversation(ctx, conversation.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	if len(runs) != len(conversation.Participants) {
+		t.Fatalf("runs = %#v", runs)
+	}
+	for _, run := range runs {
+		if run.Status != domain.RunCancelled || run.FinishedAt.IsZero() {
+			t.Fatalf("run = %#v", run)
+		}
+	}
+}
+
+func TestDeliverUserGroupMessageCancelsReservationsWhenEventPersistenceFails(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	eventErr := errors.New("event persistence failed")
+	service := &Service{
+		Store:   &failingAppendEventStore{Store: mem, err: eventErr},
+		Inbox:   runtime.NewMemoryAgentInbox(),
+		Runtime: &runtime.Runtime{Store: mem},
+	}
+
+	_, err := service.DeliverUserMessage(
+		ctx,
+		conversation.ID,
+		"group",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "事件失败"}},
+		"",
+		"",
+	)
+	if !errors.Is(err, eventErr) {
+		t.Fatalf("err = %v, want event error", err)
+	}
+	runs, listErr := mem.ListRunsByConversation(ctx, conversation.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	for _, run := range runs {
+		if run.Status != domain.RunCancelled {
+			t.Fatalf("run = %#v", run)
+		}
+	}
+}
+
 func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -393,6 +457,15 @@ type failingAddMessageStore struct {
 type failingListRunsStore struct {
 	store.Store
 	err error
+}
+
+type failingAppendEventStore struct {
+	store.Store
+	err error
+}
+
+func (s *failingAppendEventStore) AppendEvent(context.Context, domain.Event) error {
+	return s.err
 }
 
 func (s *failingListRunsStore) ListRunsByConversation(context.Context, domain.ID) ([]domain.Run, error) {

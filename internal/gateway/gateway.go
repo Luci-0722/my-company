@@ -245,6 +245,9 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		}}
 		runID, created, err := s.reserveUserMessageRun(ctx, conversation.ID, participant.ID, notice, false)
 		if err != nil {
+			if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, nil); rollbackErr != nil {
+				return UserMessageResult{}, errors.Join(err, rollbackErr)
+			}
 			return UserMessageResult{}, err
 		}
 		if created {
@@ -255,24 +258,43 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		eventRunIDs = append(eventRunIDs, runID)
 	}
 	if err := s.appendUserGroupMessageEvents(ctx, conversation.ID, eventRunIDs, publicMessage.ID, messages, contentBlocksText(content), userName, userRole); err != nil {
+		if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, nil); rollbackErr != nil {
+			return UserMessageResult{}, errors.Join(err, rollbackErr)
+		}
 		return UserMessageResult{}, err
 	}
 	var firstRunID domain.ID
+	startedReservations := map[domain.ID]bool{}
 	for _, participant := range conversation.Participants {
-		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, runIDs[participant.ID], precreatedRunIDs[runIDs[participant.ID]])
+		reservedRunID := runIDs[participant.ID]
+		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, reservedRunID, precreatedRunIDs[reservedRunID])
 		if err != nil {
-			if precreatedRunIDs[runIDs[participant.ID]] {
-				if rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), runIDs[participant.ID]); rollbackErr != nil {
-					return UserMessageResult{}, errors.Join(err, rollbackErr)
-				}
+			if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, startedReservations); rollbackErr != nil {
+				return UserMessageResult{}, errors.Join(err, rollbackErr)
 			}
 			return UserMessageResult{}, err
+		}
+		if precreatedRunIDs[reservedRunID] {
+			startedReservations[reservedRunID] = true
 		}
 		if firstRunID == "" && runID != "" {
 			firstRunID = runID
 		}
 	}
 	return UserMessageResult{Message: publicMessage, RunID: firstRunID}, nil
+}
+
+func (s *Service) cancelUnstartedReservations(ctx context.Context, reservations map[domain.ID]bool, started map[domain.ID]bool) error {
+	var rollbackErr error
+	for runID, reserved := range reservations {
+		if !reserved || started[runID] {
+			continue
+		}
+		if err := s.cancelReservedRun(ctx, runID); err != nil {
+			rollbackErr = errors.Join(rollbackErr, err)
+		}
+	}
+	return rollbackErr
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
