@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 protocol SecretStoring {
-    func value(forKey key: String) -> String?
+    func value(forKey key: String) throws -> String?
     func set(_ value: String, forKey key: String) throws
     func removeValue(forKey key: String) throws
 }
@@ -22,17 +22,21 @@ struct KeychainStore: SecretStoring {
         self.service = service
     }
 
-    func value(forKey key: String) -> String? {
+    func value(forKey key: String) throws -> String? {
         var query = baseQuery(forKey: key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound {
+            return nil
+        }
         guard
-            SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+            status == errSecSuccess,
             let data = item as? Data,
             let value = String(data: data, encoding: .utf8)
         else {
-            return nil
+            throw SecretStoreError.operationFailed
         }
         return value
     }

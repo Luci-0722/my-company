@@ -29,7 +29,7 @@ struct ConnectionStore {
         self.secretStore = secretStore
     }
 
-    func load() -> ConnectionConfiguration? {
+    func load() throws -> ConnectionConfiguration? {
         guard
             let rawURL = defaults.string(forKey: Self.serverURLKey),
             let serverURL = URL(string: rawURL)
@@ -38,17 +38,17 @@ struct ConnectionStore {
         }
         return ConnectionConfiguration(
             serverURL: serverURL,
-            mobileToken: secretStore.value(forKey: Self.mobileTokenKey) ?? "",
-            cloudflareClientID: secretStore.value(forKey: Self.cloudflareClientIDKey) ?? "",
-            cloudflareClientSecret: secretStore.value(forKey: Self.cloudflareClientSecretKey) ?? ""
+            mobileToken: try secretStore.value(forKey: Self.mobileTokenKey) ?? "",
+            cloudflareClientID: try secretStore.value(forKey: Self.cloudflareClientIDKey) ?? "",
+            cloudflareClientSecret: try secretStore.value(forKey: Self.cloudflareClientSecretKey) ?? ""
         )
     }
 
     func save(_ configuration: ConnectionConfiguration) throws {
         try configuration.validate()
         let previousURL = defaults.string(forKey: Self.serverURLKey)
-        let previousSecrets = Self.secretKeys.map { key in
-            (key: key, value: secretStore.value(forKey: key))
+        let previousSecrets = try Self.secretKeys.map { key in
+            (key: key, value: try secretStore.value(forKey: key))
         }
         do {
             try secretStore.set(configuration.mobileToken, forKey: Self.mobileTokenKey)

@@ -18,18 +18,18 @@ final class ConnectionStoreTests: XCTestCase {
         }
 
         for (index, key) in keys.enumerated() {
-            XCTAssertNil(store.value(forKey: key))
+            XCTAssertNil(try store.value(forKey: key))
 
             try store.set("", forKey: key)
-            XCTAssertEqual(store.value(forKey: key), "")
+            XCTAssertEqual(try store.value(forKey: key), "")
 
             let initialValue = "initial-\(index)"
             try store.set(initialValue, forKey: key)
-            XCTAssertEqual(store.value(forKey: key), initialValue)
+            XCTAssertEqual(try store.value(forKey: key), initialValue)
 
             let updatedValue = "updated-\(index)"
             try store.set(updatedValue, forKey: key)
-            XCTAssertEqual(store.value(forKey: key), updatedValue)
+            XCTAssertEqual(try store.value(forKey: key), updatedValue)
 #if os(iOS)
             XCTAssertEqual(
                 try keychainAccessibility(service: service, account: key),
@@ -40,7 +40,27 @@ final class ConnectionStoreTests: XCTestCase {
 
         for key in keys {
             try store.removeValue(forKey: key)
-            XCTAssertNil(store.value(forKey: key))
+            XCTAssertNil(try store.value(forKey: key))
+        }
+    }
+
+    func testKeychainStoreThrowsForInvalidUTF8Data() throws {
+        let service = "ConnectionStoreInvalidUTF8.\(UUID().uuidString)"
+        let account = ConnectionStore.mobileTokenKey
+        let store = KeychainStore(service: service)
+        defer { try? store.removeValue(forKey: account) }
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data([0xFF]),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        XCTAssertEqual(SecItemAdd(item as CFDictionary, nil), errSecSuccess)
+
+        XCTAssertThrowsError(try store.value(forKey: account)) { error in
+            XCTAssertTrue(error is SecretStoreError)
+            XCTAssertEqual(error.localizedDescription, "安全凭据操作失败，请稍后重试")
         }
     }
 
@@ -63,7 +83,7 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertEqual(secrets.values[ConnectionStore.mobileTokenKey], "mobile-token")
         XCTAssertEqual(secrets.values[ConnectionStore.cloudflareClientIDKey], "client-id")
         XCTAssertEqual(secrets.values[ConnectionStore.cloudflareClientSecretKey], "client-secret")
-        XCTAssertEqual(store.load(), configuration)
+        XCTAssertEqual(try store.load(), configuration)
 
         try store.clear()
 
@@ -77,7 +97,7 @@ final class ConnectionStoreTests: XCTestCase {
                 ConnectionStore.cloudflareClientSecretKey
             ]
         )
-        XCTAssertNil(store.load())
+        XCTAssertNil(try store.load())
     }
 
     func testLoadMapsMissingSecretsToEmptyStrings() throws {
@@ -88,7 +108,7 @@ final class ConnectionStoreTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, secretStore: FakeSecretStore())
 
         XCTAssertEqual(
-            store.load(),
+            try store.load(),
             ConnectionConfiguration(
                 serverURL: try XCTUnwrap(URL(string: "https://secretary.example.com/")),
                 mobileToken: "",
@@ -96,6 +116,64 @@ final class ConnectionStoreTests: XCTestCase {
                 cloudflareClientSecret: ""
             )
         )
+    }
+
+    func testLoadSurfacesSecretReadFailure() throws {
+        let suiteName = "ConnectionStoreLoadReadFailure.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("https://secretary.example.com/", forKey: ConnectionStore.serverURLKey)
+        let secrets = FakeSecretStore()
+        let failure = SecretOperation.read(key: ConnectionStore.mobileTokenKey, attempt: 1)
+        secrets.failingOperations = [failure]
+        let store = ConnectionStore(defaults: defaults, secretStore: secrets)
+
+        XCTAssertThrowsError(try store.load()) { error in
+            XCTAssertEqual(error as? FakeSecretStoreError, .operation(failure))
+        }
+        XCTAssertEqual(defaults.string(forKey: ConnectionStore.serverURLKey), "https://secretary.example.com/")
+    }
+
+    func testSaveSnapshotReadFailurePerformsNoWritesOrRemovals() throws {
+        let keys = [
+            ConnectionStore.mobileTokenKey,
+            ConnectionStore.cloudflareClientIDKey,
+            ConnectionStore.cloudflareClientSecretKey
+        ]
+        for failingKey in keys {
+            let suiteName = "ConnectionStoreSnapshotReadFailure.\(failingKey).\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set("https://previous.example.com/", forKey: ConnectionStore.serverURLKey)
+            let secrets = FakeSecretStore()
+            let previousValues = [
+                ConnectionStore.mobileTokenKey: "previous-token",
+                ConnectionStore.cloudflareClientIDKey: "previous-client-id",
+                ConnectionStore.cloudflareClientSecretKey: "previous-client-secret"
+            ]
+            secrets.values = previousValues
+            let failure = SecretOperation.read(key: failingKey, attempt: 1)
+            secrets.failingOperations = [failure]
+            let store = ConnectionStore(defaults: defaults, secretStore: secrets)
+            let replacement = ConnectionConfiguration(
+                serverURL: try XCTUnwrap(URL(string: "https://replacement.example.com/")),
+                mobileToken: "replacement-token",
+                cloudflareClientID: "replacement-client-id",
+                cloudflareClientSecret: "replacement-client-secret"
+            )
+
+            XCTAssertThrowsError(try store.save(replacement)) { error in
+                XCTAssertEqual(error as? FakeSecretStoreError, .operation(failure))
+            }
+
+            XCTAssertTrue(secrets.operations.allSatisfy(\.isRead), "failingKey=\(failingKey)")
+            XCTAssertEqual(secrets.values, previousValues, "failingKey=\(failingKey)")
+            XCTAssertEqual(
+                defaults.string(forKey: ConnectionStore.serverURLKey),
+                "https://previous.example.com/",
+                "failingKey=\(failingKey)"
+            )
+        }
     }
 
     func testSaveRollsBackURLAndAllSecretsWhenAnySecretWriteFails() throws {
@@ -303,8 +381,16 @@ final class ConnectionStoreTests: XCTestCase {
 }
 
 private enum SecretOperation: Hashable, Equatable {
+    case read(key: String, attempt: Int)
     case set(key: String, attempt: Int)
     case remove(key: String, attempt: Int)
+
+    var isRead: Bool {
+        if case .read = self {
+            return true
+        }
+        return false
+    }
 
     var isRemove: Bool {
         if case .remove = self {
@@ -323,11 +409,19 @@ private final class FakeSecretStore: SecretStoring {
     var removedKeys: [String] = []
     var operations: [SecretOperation] = []
     var failingOperations: Set<SecretOperation> = []
+    private var readAttempts: [String: Int] = [:]
     private var setAttempts: [String: Int] = [:]
     private var removeAttempts: [String: Int] = [:]
 
-    func value(forKey key: String) -> String? {
-        values[key]
+    func value(forKey key: String) throws -> String? {
+        let attempt = readAttempts[key, default: 0] + 1
+        readAttempts[key] = attempt
+        let operation = SecretOperation.read(key: key, attempt: attempt)
+        operations.append(operation)
+        if failingOperations.contains(operation) {
+            throw FakeSecretStoreError.operation(operation)
+        }
+        return values[key]
     }
 
     func set(_ value: String, forKey key: String) throws {
