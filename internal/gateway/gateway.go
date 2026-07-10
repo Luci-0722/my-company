@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -23,6 +24,9 @@ type Service struct {
 	Runtime  *runtime.Runtime
 	Notices  MessageNoticeSink
 	StartRun func(runID domain.ID, input runtime.RunInput)
+
+	// deliveryReservationMu 保护 WhenIdle 投递的 run reservation 区段。
+	deliveryReservationMu sync.Mutex
 }
 
 // MessageNoticeSink 接收消息投递产生的未读提醒。
@@ -96,7 +100,16 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	runID, err := s.deliverToAgentWithOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, options)
+	preferredRunID := domain.ID("")
+	runAlreadyCreated := false
+	if options.rejectActiveAgent {
+		preferredRunID, err = s.reserveIdleAgentRun(ctx, conversation.ID, targetAgentID, message)
+		if err != nil {
+			return UserMessageResult{}, err
+		}
+		runAlreadyCreated = true
+	}
+	runID, err := s.deliverToAgentWithRunIDAndOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, options)
 	if err != nil {
 		return UserMessageResult{}, err
 	}
@@ -132,6 +145,27 @@ func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationI
 		CreatedAt:      time.Now().UTC(),
 	}
 	return s.deliverToAgent(ctx, conversation, targetAgentID, message, "", "")
+}
+
+func (s *Service) reserveIdleAgentRun(ctx context.Context, conversationID domain.ID, agentID string, message domain.Message) (domain.ID, error) {
+	s.deliveryReservationMu.Lock()
+	defer s.deliveryReservationMu.Unlock()
+
+	if _, ok := s.activeRunID(ctx, conversationID, agentID); ok {
+		return "", ErrAgentBusy
+	}
+	runID := domain.NewID("run")
+	if err := s.Store.CreateRun(ctx, domain.Run{
+		ID:             runID,
+		ConversationID: conversationID,
+		AgentID:        agentID,
+		UserMessageID:  message.ID,
+		Status:         domain.RunQueued,
+		CreatedAt:      message.CreatedAt,
+	}); err != nil {
+		return "", err
+	}
+	return runID, nil
 }
 
 func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {

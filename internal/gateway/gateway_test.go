@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,6 +61,75 @@ func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *test
 	}
 	queued := inbox.Drain(conversation.ID, "main")
 	if len(queued) != 0 {
+		t.Fatalf("queued messages = %#v", queued)
+	}
+}
+
+func TestDeliverUserMessageWhenIdleReservesRunForConcurrentSubmissions(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+
+	start := make(chan struct{})
+	results := make([]struct {
+		result UserMessageResult
+		err    error
+	}, 2)
+	var wg sync.WaitGroup
+	for index := range results {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			<-start
+			results[index].result, results[index].err = service.DeliverUserMessageWhenIdle(
+				ctx,
+				conversation.ID,
+				"main",
+				[]domain.ContentBlock{{Type: domain.ContentText, Text: "并发提交"}},
+				"",
+				"",
+			)
+		}(index)
+	}
+	close(start)
+	wg.Wait()
+
+	successes := 0
+	busyErrors := 0
+	for _, result := range results {
+		if result.err == nil {
+			successes++
+			if result.result.Message.ID == "" || result.result.RunID == "" {
+				t.Fatalf("successful result = %#v", result.result)
+			}
+		} else if errors.Is(result.err, ErrAgentBusy) {
+			busyErrors++
+		} else {
+			t.Fatalf("unexpected error = %v", result.err)
+		}
+	}
+	if successes != 1 || busyErrors != 1 {
+		t.Fatalf("successes = %d, busy errors = %d, results = %#v", successes, busyErrors, results)
+	}
+
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].AgentID != "main" || runs[0].UserMessageID != messages[0].ID || runs[0].Status != domain.RunQueued {
+		t.Fatalf("runs = %#v", runs)
+	}
+	if queued := inbox.Drain(conversation.ID, "main"); len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
 	}
 }
