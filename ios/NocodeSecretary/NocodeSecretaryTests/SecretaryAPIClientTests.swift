@@ -1,0 +1,362 @@
+import XCTest
+@testable import NocodeSecretary
+
+final class SecretaryAPIClientTests: XCTestCase {
+    override func tearDown() {
+        URLProtocolStub.requestHandler = nil
+        super.tearDown()
+    }
+
+    func testSnapshotRequestAddsAuthenticationHeadersAndNormalizesURL() throws {
+        let configuration = ConnectionConfiguration(
+            serverURL: try XCTUnwrap(URL(string: "https://secretary.example.com/")),
+            mobileToken: "mobile-token",
+            cloudflareClientID: "client-id",
+            cloudflareClientSecret: "client-secret"
+        )
+
+        let request = try SecretaryAPIClient.makeRequest(
+            path: "/api/mobile/secretary",
+            configuration: configuration
+        )
+
+        XCTAssertEqual(request.url?.absoluteString, "https://secretary.example.com/api/mobile/secretary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer mobile-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Id"), "client-id")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Secret"), "client-secret")
+    }
+
+    func testPublicHTTPConfigurationIsRejected() throws {
+        let configuration = configuration(serverURL: "http://secretary.example.com")
+
+        XCTAssertThrowsError(try configuration.validate()) { error in
+            XCTAssertEqual(error as? APIError, .invalidConfiguration)
+        }
+    }
+
+    func testLocalAndPrivateHTTPConfigurationsAreAccepted() throws {
+        let addresses = [
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://[::1]:8080",
+            "http://10.0.0.8",
+            "http://172.16.2.3",
+            "http://172.31.255.254",
+            "http://192.168.1.10"
+        ]
+
+        for address in addresses {
+            XCTAssertNoThrow(try configuration(serverURL: address).validate(), address)
+        }
+    }
+
+    func testCloudflareClientIDWithoutSecretIsRejected() throws {
+        let configuration = ConnectionConfiguration(
+            serverURL: try XCTUnwrap(URL(string: "https://secretary.example.com")),
+            mobileToken: "mobile-token",
+            cloudflareClientID: "client-id",
+            cloudflareClientSecret: ""
+        )
+
+        XCTAssertThrowsError(try configuration.validate()) { error in
+            XCTAssertEqual(error as? APIError, .invalidConfiguration)
+        }
+    }
+
+    func testFetchSnapshotDecodesSecretaryAndAvatarURL() async throws {
+        let session = stubbedSession { request in
+            XCTAssertEqual(request.url?.absoluteString, "https://secretary.example.com/api/mobile/secretary")
+            return try Self.response(
+                for: request,
+                statusCode: 200,
+                json: """
+                {
+                  "conversationId": "conv-1",
+                  "secretary": {
+                    "id": "assistant-1",
+                    "name": "苏晚",
+                    "title": "董事长秘书",
+                    "appearance": "style-04",
+                    "avatarUrl": "/assets/office-sprites/character-style-04-standing.png"
+                  },
+                  "messages": [
+                    {
+                      "id": "msg-1",
+                      "role": "assistant",
+                      "content": "董事长，早上好",
+                      "createdAt": "2026-07-10T01:02:03Z"
+                    }
+                  ],
+                  "isRunning": true
+                }
+                """
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        let snapshot = try await client.fetchSnapshot()
+
+        XCTAssertEqual(snapshot.conversationId, "conv-1")
+        XCTAssertEqual(snapshot.secretary.avatarUrl, "/assets/office-sprites/character-style-04-standing.png")
+        XCTAssertEqual(snapshot.messages.first?.role, .assistant)
+        XCTAssertTrue(snapshot.isRunning)
+    }
+
+    func testSendMessageTrimsContentAndDecodesDelivery() async throws {
+        let session = stubbedSession { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            let body = try Self.bodyData(from: request)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+            XCTAssertEqual(json, ["content": "整理今日待办"])
+            return try Self.response(
+                for: request,
+                statusCode: 202,
+                json: """
+                {
+                  "message": {
+                    "id": "msg-2",
+                    "conversationId": "conv-1",
+                    "agentId": "assistant-1",
+                    "role": "user",
+                    "content": "整理今日待办",
+                    "createdAt": "2026-07-10T01:03:00Z"
+                  },
+                  "run": {
+                    "id": "run-1",
+                    "conversationId": "conv-1",
+                    "agentId": "assistant-1",
+                    "status": "queued"
+                  }
+                }
+                """
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        let delivery = try await client.sendMessage(content: "  整理今日待办\n")
+
+        XCTAssertEqual(delivery.message.content, "整理今日待办")
+        XCTAssertEqual(delivery.run?.id, "run-1")
+        XCTAssertEqual(delivery.run?.status, "queued")
+    }
+
+    func testBackendConflictBecomesServerErrorWithExactMessage() async throws {
+        let message = "秘书正在处理上一条消息，请稍后再发"
+        let session = stubbedSession { request in
+            try Self.response(
+                for: request,
+                statusCode: 409,
+                json: "{\"error\":\"\(message)\"}"
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.sendMessage(content: "继续")
+            XCTFail("预期服务器错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .server(message))
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testFetchAvatarResolvesRelativeURLAndCarriesAuthenticationHeaders() async throws {
+        let expectedData = Data([0x89, 0x50, 0x4E, 0x47])
+        let session = stubbedSession { request in
+            XCTAssertEqual(
+                request.url?.absoluteString,
+                "https://secretary.example.com/assets/office-sprites/character-style-04-standing.png"
+            )
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer mobile-token")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Id"), "client-id")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Secret"), "client-secret")
+            let response = try XCTUnwrap(
+                HTTPURLResponse(
+                    url: try XCTUnwrap(request.url),
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "image/png"]
+                )
+            )
+            return (response, expectedData)
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        let data = try await client.fetchAvatarData(
+            avatarUrl: "/assets/office-sprites/character-style-04-standing.png"
+        )
+
+        XCTAssertEqual(data, expectedData)
+    }
+
+    func testFetchAvatarRejectsAbsoluteURLToAvoidForwardingCredentials() async throws {
+        let session = stubbedSession { _ in
+            XCTFail("不应请求外部头像地址")
+            throw URLError(.unsupportedURL)
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchAvatarData(avatarUrl: "https://images.example.net/avatar.png")
+            XCTFail("预期头像地址错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidAvatarURL)
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testMalformedSnapshotReturnsConciseDecodingError() async throws {
+        let session = stubbedSession { request in
+            try Self.response(for: request, statusCode: 200, json: "not-json")
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchSnapshot()
+            XCTFail("预期解码错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .decoding)
+            XCTAssertEqual(error.errorDescription, "服务器返回的数据格式不正确")
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testNonHTTPResponseReturnsConciseInvalidResponseError() async throws {
+        let session = stubbedSession { request in
+            let response = URLResponse(
+                url: try XCTUnwrap(request.url),
+                mimeType: nil,
+                expectedContentLength: 0,
+                textEncodingName: nil
+            )
+            return (response, Data())
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchSnapshot()
+            XCTFail("预期响应错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidResponse)
+            XCTAssertEqual(error.errorDescription, "服务器响应无效，请稍后重试")
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testTransportFailureReturnsConciseNetworkError() async throws {
+        let session = stubbedSession { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchSnapshot()
+            XCTFail("预期网络错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .network)
+            XCTAssertEqual(error.errorDescription, "网络连接失败，请检查网络后重试")
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    private func configuration(serverURL: String = "https://secretary.example.com/") -> ConnectionConfiguration {
+        ConnectionConfiguration(
+            serverURL: URL(string: serverURL)!,
+            mobileToken: "mobile-token",
+            cloudflareClientID: "client-id",
+            cloudflareClientSecret: "client-secret"
+        )
+    }
+
+    private func stubbedSession(
+        handler: @escaping (URLRequest) throws -> (URLResponse, Data)
+    ) -> URLSession {
+        URLProtocolStub.requestHandler = handler
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        return URLSession(configuration: configuration)
+    }
+
+    private static func response(
+        for request: URLRequest,
+        statusCode: Int,
+        json: String
+    ) throws -> (HTTPURLResponse, Data) {
+        let response = try XCTUnwrap(
+            HTTPURLResponse(
+                url: try XCTUnwrap(request.url),
+                statusCode: statusCode,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )
+        )
+        return (response, Data(json.utf8))
+    }
+
+    private static func bodyData(from request: URLRequest) throws -> Data {
+        if let body = request.httpBody {
+            return body
+        }
+        let stream = try XCTUnwrap(request.httpBodyStream)
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        let bufferSize = 1_024
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+        defer { buffer.deallocate() }
+        while stream.hasBytesAvailable {
+            let count = stream.read(buffer, maxLength: bufferSize)
+            if count < 0 {
+                throw try XCTUnwrap(stream.streamError)
+            }
+            if count == 0 {
+                break
+            }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}
+
+private final class URLProtocolStub: URLProtocol {
+    static var requestHandler: ((URLRequest) throws -> (URLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let handler = Self.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}

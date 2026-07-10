@@ -1,0 +1,173 @@
+import Foundation
+
+enum APIError: LocalizedError, Equatable {
+    case invalidConfiguration
+    case server(String)
+    case invalidResponse
+    case decoding
+    case network
+    case invalidAvatarURL
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidConfiguration:
+            return "连接配置不正确，请检查服务器地址和凭据"
+        case let .server(message):
+            return message
+        case .invalidResponse:
+            return "服务器响应无效，请稍后重试"
+        case .decoding:
+            return "服务器返回的数据格式不正确"
+        case .network:
+            return "网络连接失败，请检查网络后重试"
+        case .invalidAvatarURL:
+            return "秘书头像地址无效"
+        }
+    }
+}
+
+struct SecretaryAPIClient {
+    private let configuration: ConnectionConfiguration
+    private let session: URLSession
+
+    init(configuration: ConnectionConfiguration, session: URLSession = .shared) {
+        self.configuration = configuration
+        self.session = session
+    }
+
+    static func makeRequest(
+        path: String,
+        method: String = "GET",
+        body: Data? = nil,
+        configuration: ConnectionConfiguration
+    ) throws -> URLRequest {
+        try configuration.validate()
+        guard let url = resolve(path: path, against: configuration.serverURL) else {
+            throw APIError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue(
+            "Bearer \(configuration.mobileToken.trimmingCharacters(in: .whitespacesAndNewlines))",
+            forHTTPHeaderField: "Authorization"
+        )
+        let clientID = configuration.cloudflareClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !clientID.isEmpty {
+            request.setValue(clientID, forHTTPHeaderField: "CF-Access-Client-Id")
+            request.setValue(
+                configuration.cloudflareClientSecret.trimmingCharacters(in: .whitespacesAndNewlines),
+                forHTTPHeaderField: "CF-Access-Client-Secret"
+            )
+        }
+        if method.uppercased() == "POST" {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    func fetchSnapshot() async throws -> SecretarySnapshot {
+        let request = try Self.makeRequest(
+            path: "/api/mobile/secretary",
+            configuration: configuration
+        )
+        let data = try await perform(request)
+        return try decode(SecretarySnapshot.self, from: data)
+    }
+
+    func sendMessage(content: String) async throws -> MessageDelivery {
+        let trimmedContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body: Data
+        do {
+            body = try JSONEncoder().encode(MessageRequest(content: trimmedContent))
+        } catch {
+            throw APIError.invalidResponse
+        }
+        let request = try Self.makeRequest(
+            path: "/api/mobile/secretary/messages",
+            method: "POST",
+            body: body,
+            configuration: configuration
+        )
+        let data = try await perform(request)
+        return try decode(MessageDelivery.self, from: data)
+    }
+
+    func fetchAvatarData(avatarUrl: String) async throws -> Data {
+        guard !avatarUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw APIError.invalidAvatarURL
+        }
+        let request: URLRequest
+        do {
+            request = try Self.makeRequest(path: avatarUrl, configuration: configuration)
+        } catch APIError.invalidResponse {
+            throw APIError.invalidAvatarURL
+        }
+        return try await perform(request)
+    }
+
+    private static func resolve(path: String, against serverURL: URL) -> URL? {
+        guard
+            let pathComponents = URLComponents(string: path),
+            pathComponents.scheme == nil,
+            pathComponents.host == nil
+        else {
+            return nil
+        }
+        guard var components = URLComponents(url: serverURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        components.query = nil
+        components.fragment = nil
+        var basePath = components.percentEncodedPath
+        while basePath.hasSuffix("/") {
+            basePath.removeLast()
+        }
+        components.percentEncodedPath = basePath + "/"
+        guard let baseURL = components.url else {
+            return nil
+        }
+        let relativePath = path.drop(while: { $0 == "/" })
+        guard let resolvedURL = URL(string: String(relativePath), relativeTo: baseURL)?.absoluteURL else {
+            return nil
+        }
+        return resolvedURL
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw APIError.invalidResponse
+            }
+            guard (200..<300).contains(httpResponse.statusCode) else {
+                if let backendError = try? JSONDecoder().decode(BackendError.self, from: data),
+                   !backendError.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw APIError.server(backendError.error)
+                }
+                throw APIError.server("服务器请求失败，请稍后重试")
+            }
+            return data
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.network
+        }
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+}
+
+private struct MessageRequest: Encodable {
+    let content: String
+}
+
+private struct BackendError: Decodable {
+    let error: String
+}
