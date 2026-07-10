@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import NocodeSecretary
 
 final class ConnectionStoreTests: XCTestCase {
@@ -17,6 +18,9 @@ final class ConnectionStoreTests: XCTestCase {
         }
 
         for (index, key) in keys.enumerated() {
+            XCTAssertNil(store.value(forKey: key))
+
+            try store.set("", forKey: key)
             XCTAssertEqual(store.value(forKey: key), "")
 
             let initialValue = "initial-\(index)"
@@ -26,11 +30,17 @@ final class ConnectionStoreTests: XCTestCase {
             let updatedValue = "updated-\(index)"
             try store.set(updatedValue, forKey: key)
             XCTAssertEqual(store.value(forKey: key), updatedValue)
+#if os(iOS)
+            XCTAssertEqual(
+                try keychainAccessibility(service: service, account: key),
+                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+            )
+#endif
         }
 
         for key in keys {
             try store.removeValue(forKey: key)
-            XCTAssertEqual(store.value(forKey: key), "")
+            XCTAssertNil(store.value(forKey: key))
         }
     }
 
@@ -70,9 +80,32 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertNil(store.load())
     }
 
+    func testLoadMapsMissingSecretsToEmptyStrings() throws {
+        let suiteName = "ConnectionStoreMissingSecrets.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("https://secretary.example.com/", forKey: ConnectionStore.serverURLKey)
+        let store = ConnectionStore(defaults: defaults, secretStore: FakeSecretStore())
+
+        XCTAssertEqual(
+            store.load(),
+            ConnectionConfiguration(
+                serverURL: try XCTUnwrap(URL(string: "https://secretary.example.com/")),
+                mobileToken: "",
+                cloudflareClientID: "",
+                cloudflareClientSecret: ""
+            )
+        )
+    }
+
     func testSaveRollsBackURLAndAllSecretsWhenAnySecretWriteFails() throws {
-        for failingAttempt in 1...3 {
-            let suiteName = "ConnectionStoreSaveFailure.\(failingAttempt).\(UUID().uuidString)"
+        let keys = [
+            ConnectionStore.mobileTokenKey,
+            ConnectionStore.cloudflareClientIDKey,
+            ConnectionStore.cloudflareClientSecretKey
+        ]
+        for failingKey in keys {
+            let suiteName = "ConnectionStoreSaveFailure.\(failingKey).\(UUID().uuidString)"
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
             defer { defaults.removePersistentDomain(forName: suiteName) }
             defaults.set("https://previous.example.com/", forKey: ConnectionStore.serverURLKey)
@@ -83,7 +116,7 @@ final class ConnectionStoreTests: XCTestCase {
                 ConnectionStore.cloudflareClientSecretKey: "previous-client-secret"
             ]
             secrets.values = previousValues
-            secrets.failingSetAttempts = [failingAttempt]
+            secrets.failingOperations = [.set(key: failingKey, attempt: 1)]
             let store = ConnectionStore(defaults: defaults, secretStore: secrets)
             let replacement = ConnectionConfiguration(
                 serverURL: try XCTUnwrap(URL(string: "https://replacement.example.com/")),
@@ -93,19 +126,20 @@ final class ConnectionStoreTests: XCTestCase {
             )
 
             XCTAssertThrowsError(try store.save(replacement)) { error in
-                XCTAssertEqual(error as? FakeSecretStoreError, .set(failingAttempt))
+                XCTAssertEqual(error as? ConnectionStoreError, .saveFailed)
+                XCTAssertEqual(error.localizedDescription, "保存连接凭据失败，请重试")
             }
 
-            XCTAssertEqual(secrets.values, previousValues, "failingAttempt=\(failingAttempt)")
+            XCTAssertEqual(secrets.values, previousValues, "failingKey=\(failingKey)")
             XCTAssertEqual(
                 defaults.string(forKey: ConnectionStore.serverURLKey),
                 "https://previous.example.com/",
-                "failingAttempt=\(failingAttempt)"
+                "failingKey=\(failingKey)"
             )
         }
     }
 
-    func testSaveContinuesBestEffortRollbackAfterRestoreFailure() throws {
+    func testSaveSurfacesRollbackFailureAndStillAttemptsEveryRestoreOperation() throws {
         let suiteName = "ConnectionStoreRollbackFailure.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -113,10 +147,18 @@ final class ConnectionStoreTests: XCTestCase {
         let secrets = FakeSecretStore()
         secrets.values = [
             ConnectionStore.mobileTokenKey: "previous-token",
-            ConnectionStore.cloudflareClientIDKey: "previous-client-id",
             ConnectionStore.cloudflareClientSecretKey: "previous-client-secret"
         ]
-        secrets.failingSetAttempts = [2, 3]
+        let originalWriteFailure = SecretOperation.set(
+            key: ConnectionStore.cloudflareClientSecretKey,
+            attempt: 1
+        )
+        let rollbackSetFailure = SecretOperation.set(key: ConnectionStore.mobileTokenKey, attempt: 2)
+        let rollbackRemoveFailure = SecretOperation.remove(
+            key: ConnectionStore.cloudflareClientIDKey,
+            attempt: 1
+        )
+        secrets.failingOperations = [originalWriteFailure, rollbackSetFailure, rollbackRemoveFailure]
         let store = ConnectionStore(defaults: defaults, secretStore: secrets)
         let replacement = ConnectionConfiguration(
             serverURL: try XCTUnwrap(URL(string: "https://replacement.example.com/")),
@@ -126,18 +168,70 @@ final class ConnectionStoreTests: XCTestCase {
         )
 
         XCTAssertThrowsError(try store.save(replacement)) { error in
-            XCTAssertEqual(error as? FakeSecretStoreError, .set(2))
+            XCTAssertEqual(error as? ConnectionStoreError, .rollbackFailed)
+            XCTAssertEqual(error.localizedDescription, "恢复原连接凭据失败，请重新配置连接")
         }
 
-        XCTAssertEqual(secrets.setAttempts.count, 5)
-        XCTAssertEqual(secrets.values[ConnectionStore.cloudflareClientIDKey], "previous-client-id")
+        XCTAssertEqual(
+            Array(secrets.operations.suffix(3)),
+            [
+                rollbackSetFailure,
+                rollbackRemoveFailure,
+                .set(key: ConnectionStore.cloudflareClientSecretKey, attempt: 2)
+            ]
+        )
         XCTAssertEqual(secrets.values[ConnectionStore.cloudflareClientSecretKey], "previous-client-secret")
         XCTAssertEqual(defaults.string(forKey: ConnectionStore.serverURLKey), "https://previous.example.com/")
     }
 
+    func testSaveRollbackRestoresStoredEmptyAndRemovesPreviouslyMissingSecret() throws {
+        let suiteName = "ConnectionStoreOptionalRollback.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("https://previous.example.com/", forKey: ConnectionStore.serverURLKey)
+        let secrets = FakeSecretStore()
+        let previousValues = [
+            ConnectionStore.mobileTokenKey: "previous-token",
+            ConnectionStore.cloudflareClientIDKey: ""
+        ]
+        secrets.values = previousValues
+        let originalWriteFailure = SecretOperation.set(
+            key: ConnectionStore.cloudflareClientSecretKey,
+            attempt: 1
+        )
+        secrets.failingOperations = [originalWriteFailure]
+        let store = ConnectionStore(defaults: defaults, secretStore: secrets)
+        let replacement = ConnectionConfiguration(
+            serverURL: try XCTUnwrap(URL(string: "https://replacement.example.com/")),
+            mobileToken: "replacement-token",
+            cloudflareClientID: "replacement-client-id",
+            cloudflareClientSecret: "replacement-client-secret"
+        )
+
+        XCTAssertThrowsError(try store.save(replacement)) { error in
+            XCTAssertEqual(error as? ConnectionStoreError, .saveFailed)
+        }
+
+        XCTAssertEqual(secrets.values, previousValues)
+        XCTAssertEqual(
+            Array(secrets.operations.suffix(3)),
+            [
+                .set(key: ConnectionStore.mobileTokenKey, attempt: 2),
+                .set(key: ConnectionStore.cloudflareClientIDKey, attempt: 2),
+                .remove(key: ConnectionStore.cloudflareClientSecretKey, attempt: 1)
+            ]
+        )
+        XCTAssertEqual(defaults.string(forKey: ConnectionStore.serverURLKey), "https://previous.example.com/")
+    }
+
     func testClearAttemptsAllSecretsAndPreservesURLWhenAnyRemovalFails() throws {
-        for failingAttempt in 1...3 {
-            let suiteName = "ConnectionStoreClearFailure.\(failingAttempt).\(UUID().uuidString)"
+        let keys = [
+            ConnectionStore.mobileTokenKey,
+            ConnectionStore.cloudflareClientIDKey,
+            ConnectionStore.cloudflareClientSecretKey
+        ]
+        for failingKey in keys {
+            let suiteName = "ConnectionStoreClearFailure.\(failingKey).\(UUID().uuidString)"
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
             defer { defaults.removePersistentDomain(forName: suiteName) }
             defaults.set("https://secretary.example.com/", forKey: ConnectionStore.serverURLKey)
@@ -147,18 +241,23 @@ final class ConnectionStoreTests: XCTestCase {
                 ConnectionStore.cloudflareClientIDKey: "client-id",
                 ConnectionStore.cloudflareClientSecretKey: "client-secret"
             ]
-            secrets.failingRemoveAttempts = [failingAttempt]
+            let failure = SecretOperation.remove(key: failingKey, attempt: 1)
+            secrets.failingOperations = [failure]
             let store = ConnectionStore(defaults: defaults, secretStore: secrets)
 
             XCTAssertThrowsError(try store.clear()) { error in
-                XCTAssertEqual(error as? FakeSecretStoreError, .remove(failingAttempt))
+                XCTAssertEqual(error as? FakeSecretStoreError, .operation(failure))
             }
 
-            XCTAssertEqual(secrets.removeAttempts.count, 3, "failingAttempt=\(failingAttempt)")
+            XCTAssertEqual(
+                secrets.operations.filter { $0.isRemove }.count,
+                3,
+                "failingKey=\(failingKey)"
+            )
             XCTAssertEqual(
                 defaults.string(forKey: ConnectionStore.serverURLKey),
                 "https://secretary.example.com/",
-                "failingAttempt=\(failingAttempt)"
+                "failingKey=\(failingKey)"
             )
         }
     }
@@ -174,46 +273,81 @@ final class ConnectionStoreTests: XCTestCase {
             ConnectionStore.cloudflareClientIDKey: "client-id",
             ConnectionStore.cloudflareClientSecretKey: "client-secret"
         ]
-        secrets.failingRemoveAttempts = [1, 3]
+        let firstFailure = SecretOperation.remove(key: ConnectionStore.mobileTokenKey, attempt: 1)
+        let laterFailure = SecretOperation.remove(key: ConnectionStore.cloudflareClientSecretKey, attempt: 1)
+        secrets.failingOperations = [firstFailure, laterFailure]
         let store = ConnectionStore(defaults: defaults, secretStore: secrets)
 
         XCTAssertThrowsError(try store.clear()) { error in
-            XCTAssertEqual(error as? FakeSecretStoreError, .remove(1))
+            XCTAssertEqual(error as? FakeSecretStoreError, .operation(firstFailure))
         }
-        XCTAssertEqual(secrets.removeAttempts.count, 3)
+        XCTAssertEqual(secrets.operations.filter { $0.isRemove }.count, 3)
         XCTAssertEqual(defaults.string(forKey: ConnectionStore.serverURLKey), "https://secretary.example.com/")
+    }
+
+#if os(iOS)
+    private func keychainAccessibility(service: String, account: String) throws -> String {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        XCTAssertEqual(SecItemCopyMatching(query as CFDictionary, &item), errSecSuccess)
+        let attributes = try XCTUnwrap(item as? [String: Any])
+        return try XCTUnwrap(attributes[kSecAttrAccessible as String] as? String)
+    }
+#endif
+}
+
+private enum SecretOperation: Hashable, Equatable {
+    case set(key: String, attempt: Int)
+    case remove(key: String, attempt: Int)
+
+    var isRemove: Bool {
+        if case .remove = self {
+            return true
+        }
+        return false
     }
 }
 
 private enum FakeSecretStoreError: Error, Equatable {
-    case set(Int)
-    case remove(Int)
+    case operation(SecretOperation)
 }
 
 private final class FakeSecretStore: SecretStoring {
     var values: [String: String] = [:]
     var removedKeys: [String] = []
-    var setAttempts: [String] = []
-    var removeAttempts: [String] = []
-    var failingSetAttempts: Set<Int> = []
-    var failingRemoveAttempts: Set<Int> = []
+    var operations: [SecretOperation] = []
+    var failingOperations: Set<SecretOperation> = []
+    private var setAttempts: [String: Int] = [:]
+    private var removeAttempts: [String: Int] = [:]
 
-    func value(forKey key: String) -> String {
-        values[key, default: ""]
+    func value(forKey key: String) -> String? {
+        values[key]
     }
 
     func set(_ value: String, forKey key: String) throws {
-        setAttempts.append(key)
-        if failingSetAttempts.contains(setAttempts.count) {
-            throw FakeSecretStoreError.set(setAttempts.count)
+        let attempt = setAttempts[key, default: 0] + 1
+        setAttempts[key] = attempt
+        let operation = SecretOperation.set(key: key, attempt: attempt)
+        operations.append(operation)
+        if failingOperations.contains(operation) {
+            throw FakeSecretStoreError.operation(operation)
         }
         values[key] = value
     }
 
     func removeValue(forKey key: String) throws {
-        removeAttempts.append(key)
-        if failingRemoveAttempts.contains(removeAttempts.count) {
-            throw FakeSecretStoreError.remove(removeAttempts.count)
+        let attempt = removeAttempts[key, default: 0] + 1
+        removeAttempts[key] = attempt
+        let operation = SecretOperation.remove(key: key, attempt: attempt)
+        operations.append(operation)
+        if failingOperations.contains(operation) {
+            throw FakeSecretStoreError.operation(operation)
         }
         values.removeValue(forKey: key)
         removedKeys.append(key)

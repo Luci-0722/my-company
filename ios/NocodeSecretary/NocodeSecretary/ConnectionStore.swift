@@ -1,5 +1,19 @@
 import Foundation
 
+enum ConnectionStoreError: LocalizedError, Equatable {
+    case saveFailed
+    case rollbackFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .saveFailed:
+            return "保存连接凭据失败，请重试"
+        case .rollbackFailed:
+            return "恢复原连接凭据失败，请重新配置连接"
+        }
+    }
+}
+
 struct ConnectionStore {
     static let serverURLKey = "nocode.secretary.serverURL"
     static let mobileTokenKey = "mobileToken"
@@ -24,34 +38,41 @@ struct ConnectionStore {
         }
         return ConnectionConfiguration(
             serverURL: serverURL,
-            mobileToken: secretStore.value(forKey: Self.mobileTokenKey),
-            cloudflareClientID: secretStore.value(forKey: Self.cloudflareClientIDKey),
-            cloudflareClientSecret: secretStore.value(forKey: Self.cloudflareClientSecretKey)
+            mobileToken: secretStore.value(forKey: Self.mobileTokenKey) ?? "",
+            cloudflareClientID: secretStore.value(forKey: Self.cloudflareClientIDKey) ?? "",
+            cloudflareClientSecret: secretStore.value(forKey: Self.cloudflareClientSecretKey) ?? ""
         )
     }
 
     func save(_ configuration: ConnectionConfiguration) throws {
         try configuration.validate()
         let previousURL = defaults.string(forKey: Self.serverURLKey)
-        let previousSecrets = Dictionary(
-            uniqueKeysWithValues: Self.secretKeys.map { key in
-                (key, secretStore.value(forKey: key))
-            }
-        )
+        let previousSecrets = Self.secretKeys.map { key in
+            (key: key, value: secretStore.value(forKey: key))
+        }
         do {
             try secretStore.set(configuration.mobileToken, forKey: Self.mobileTokenKey)
             try secretStore.set(configuration.cloudflareClientID, forKey: Self.cloudflareClientIDKey)
             try secretStore.set(configuration.cloudflareClientSecret, forKey: Self.cloudflareClientSecretKey)
         } catch {
-            for key in Self.secretKeys {
-                try? secretStore.set(previousSecrets[key, default: ""], forKey: key)
+            var rollbackFailed = false
+            for previousSecret in previousSecrets {
+                do {
+                    if let value = previousSecret.value {
+                        try secretStore.set(value, forKey: previousSecret.key)
+                    } else {
+                        try secretStore.removeValue(forKey: previousSecret.key)
+                    }
+                } catch {
+                    rollbackFailed = true
+                }
             }
             if let previousURL {
                 defaults.set(previousURL, forKey: Self.serverURLKey)
             } else {
                 defaults.removeObject(forKey: Self.serverURLKey)
             }
-            throw error
+            throw rollbackFailed ? ConnectionStoreError.rollbackFailed : ConnectionStoreError.saveFailed
         }
         defaults.set(configuration.serverURL.absoluteString, forKey: Self.serverURLKey)
     }

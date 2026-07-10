@@ -30,14 +30,12 @@ enum APIError: LocalizedError, Equatable {
 }
 
 struct SecretaryAPIClient {
-    private static let allowedRequestPaths = Set(
-        [
-            "/api/mobile/secretary",
-            "/api/mobile/secretary/messages"
-        ] + (1...8).map { "/assets/office-sprites/character-style-0\($0)-standing.png" }
+    private static let allowedAvatarPaths = Set(
+        (1...8).map { "/assets/office-sprites/character-style-0\($0)-standing.png" }
     )
     private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     private static let maximumAvatarSize = 5 * 1_024 * 1_024
+    private static let maximumBackendErrorSize = 64 * 1_024
 
     private let configuration: ConnectionConfiguration
     private let session: URLSession
@@ -54,7 +52,7 @@ struct SecretaryAPIClient {
         configuration: ConnectionConfiguration
     ) throws -> URLRequest {
         try configuration.validate()
-        guard allowedRequestPaths.contains(path) else {
+        guard isAllowedRequest(path: path, method: method) else {
             throw APIError.invalidResponse
         }
         guard let url = resolve(path: path, against: configuration.serverURL) else {
@@ -118,16 +116,20 @@ struct SecretaryAPIClient {
         } catch APIError.invalidResponse {
             throw APIError.invalidAvatarURL
         }
-        let (data, response) = try await perform(request)
-        guard
-            response.mimeType?.lowercased() == "image/png",
-            !data.isEmpty,
-            data.count <= Self.maximumAvatarSize,
-            data.starts(with: Self.pngSignature)
-        else {
-            throw APIError.invalidAvatarData
+        return try await performAvatarRequest(request)
+    }
+
+    private static func isAllowedRequest(path: String, method: String) -> Bool {
+        switch (method, path) {
+        case ("GET", "/api/mobile/secretary"):
+            return true
+        case ("POST", "/api/mobile/secretary/messages"):
+            return true
+        case ("GET", let avatarPath) where allowedAvatarPaths.contains(avatarPath):
+            return true
+        default:
+            return false
         }
-        return data
     }
 
     private static func resolve(path: String, against serverURL: URL) -> URL? {
@@ -172,6 +174,54 @@ struct SecretaryAPIClient {
                 throw APIError.server("服务器请求失败，请稍后重试")
             }
             return (data, httpResponse)
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.network
+        }
+    }
+
+    private func performAvatarRequest(_ request: URLRequest) async throws -> Data {
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw APIError.invalidResponse
+            }
+            guard (200..<300).contains(httpResponse.statusCode) else {
+                var errorData = Data()
+                for try await byte in bytes {
+                    if errorData.count >= Self.maximumBackendErrorSize {
+                        break
+                    }
+                    errorData.append(byte)
+                }
+                if let backendError = try? JSONDecoder().decode(BackendError.self, from: errorData),
+                   !backendError.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw APIError.server(backendError.error)
+                }
+                throw APIError.server("服务器请求失败，请稍后重试")
+            }
+            guard
+                httpResponse.mimeType?.lowercased() == "image/png",
+                httpResponse.expectedContentLength <= Int64(Self.maximumAvatarSize)
+            else {
+                throw APIError.invalidAvatarData
+            }
+
+            var data = Data()
+            if httpResponse.expectedContentLength > 0 {
+                data.reserveCapacity(Int(httpResponse.expectedContentLength))
+            }
+            for try await byte in bytes {
+                guard data.count < Self.maximumAvatarSize else {
+                    throw APIError.invalidAvatarData
+                }
+                data.append(byte)
+            }
+            guard !data.isEmpty, data.starts(with: Self.pngSignature) else {
+                throw APIError.invalidAvatarData
+            }
+            return data
         } catch let error as APIError {
             throw error
         } catch {

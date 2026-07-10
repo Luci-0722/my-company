@@ -59,6 +59,27 @@ final class SecretaryAPIClientTests: XCTestCase {
         }
     }
 
+    func testMakeRequestRejectsInvalidMethodPathPairs() {
+        let invalidPairs = [
+            ("/api/mobile/secretary", "POST"),
+            ("/api/mobile/secretary", "DELETE"),
+            ("/api/mobile/secretary/messages", "GET"),
+            ("/api/mobile/secretary/messages", "PUT"),
+            ("/assets/office-sprites/character-style-04-standing.png", "POST")
+        ]
+
+        for (path, method) in invalidPairs {
+            XCTAssertThrowsError(
+                try SecretaryAPIClient.makeRequest(
+                    path: path,
+                    method: method,
+                    configuration: configuration()
+                ),
+                "\(method) \(path)"
+            )
+        }
+    }
+
     func testPublicHTTPConfigurationIsRejected() throws {
         let configuration = configuration(serverURL: "http://secretary.example.com")
 
@@ -358,10 +379,37 @@ final class SecretaryAPIClientTests: XCTestCase {
         }
     }
 
-    func testFetchAvatarRejectsDataLargerThanFiveMiB() async throws {
+    func testFetchAvatarRejectsKnownContentLengthBeforeReadingBody() async throws {
+        let session = stubbedSession { request in
+            try Self.binaryResponse(
+                for: request,
+                contentType: "image/png",
+                contentLength: 5 * 1_024 * 1_024 + 1,
+                data: Self.pngSignature
+            )
+        }
+        defer { session.invalidateAndCancel() }
+        let client = SecretaryAPIClient(configuration: configuration(), session: session)
+
+        do {
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            XCTFail("预期头像数据错误")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .invalidAvatarData)
+        } catch {
+            XCTFail("错误类型不正确")
+        }
+    }
+
+    func testFetchAvatarRejectsUnknownLengthStreamAfterFiveMiB() async throws {
         let oversizedData = Self.pngSignature + Data(repeating: 0, count: 5 * 1_024 * 1_024)
         let session = stubbedSession { request in
-            try Self.binaryResponse(for: request, contentType: "image/png", data: oversizedData)
+            try Self.binaryResponse(
+                for: request,
+                contentType: "image/png",
+                transferEncoding: "chunked",
+                data: oversizedData
+            )
         }
         defer { session.invalidateAndCancel() }
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
@@ -496,14 +544,23 @@ final class SecretaryAPIClientTests: XCTestCase {
     private static func binaryResponse(
         for request: URLRequest,
         contentType: String,
+        contentLength: Int? = nil,
+        transferEncoding: String? = nil,
         data: Data
     ) throws -> (HTTPURLResponse, Data) {
+        var headers = ["Content-Type": contentType]
+        if let contentLength {
+            headers["Content-Length"] = String(contentLength)
+        }
+        if let transferEncoding {
+            headers["Transfer-Encoding"] = transferEncoding
+        }
         let response = try XCTUnwrap(
             HTTPURLResponse(
                 url: try XCTUnwrap(request.url),
                 statusCode: 200,
                 httpVersion: nil,
-                headerFields: ["Content-Type": contentType]
+                headerFields: headers
             )
         )
         return (response, data)
