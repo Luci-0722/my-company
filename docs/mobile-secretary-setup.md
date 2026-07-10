@@ -1,0 +1,97 @@
+# iPhone 董事长秘书连接指南
+
+## 当前能力
+
+iPhone 应用只访问 Mac 上两条受保护的秘书接口：
+
+- `GET /api/mobile/secretary`：读取当前董事长秘书资料和最近 100 条聊天消息。
+- `POST /api/mobile/secretary/messages`：把一条文字消息交给当前董事长秘书处理。
+
+秘书姓名、职位和头像均取自当前公司会话中的 `executive_assistant`，不会在手机端写死。手机访问令牌保存在 iOS Keychain；Mac 端不会通过移动接口暴露文件、终端、模型设置或其他管理接口。
+
+## 1. 构建 Mac 程序
+
+Go 程序会内嵌前端产物，因此先构建前端：
+
+```bash
+npm --prefix web ci
+npm --prefix web run build
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build \
+  -trimpath -ldflags="-s -w" \
+  -o dist/darwin-arm64/nocode ./cmd/nocode
+```
+
+## 2. 启用手机访问
+
+首次使用时生成独立令牌，并存入仅当前用户可读的文件：
+
+```bash
+mkdir -p "$HOME/.nocode"
+umask 077
+openssl rand -hex 32 > "$HOME/.nocode/mobile-access-token"
+```
+
+启动 Mac 程序：
+
+```bash
+export NOCODE_MOBILE_ACCESS_TOKEN="$(cat "$HOME/.nocode/mobile-access-token")"
+NOCODE_HOST=127.0.0.1 NOCODE_PORT=8765 dist/darwin-arm64/nocode
+```
+
+不要把令牌写进 Git、聊天记录或截图。令牌变更后，需要在 iPhone 设置页重新填写。
+
+## 3. 临时公网验证
+
+Quick Tunnel 适合首次联调，公网地址会在进程重启后改变：
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8765
+```
+
+终端会输出一个 `https://*.trycloudflare.com` 地址。将它填入 iPhone 的“服务器地址”，将 `$HOME/.nocode/mobile-access-token` 的内容填入“手机访问令牌”。Quick Tunnel 仍由 nocode 的 Bearer Token 保护，但不适合作为长期固定地址。
+
+## 4. 长期随时访问
+
+长期使用应创建 Cloudflare Named Tunnel，并把固定域名路由到 `http://127.0.0.1:8765`。随后在 Cloudflare Access 中为该域名建立应用和 Service Token。
+
+iPhone 设置页对应填写：
+
+- 服务器地址：固定的 `https://` 域名。
+- 手机访问令牌：`NOCODE_MOBILE_ACCESS_TOKEN` 的值。
+- Cloudflare Client ID：Service Token 的 Client ID。
+- Cloudflare Client Secret：Service Token 的 Client Secret。
+
+只有 Mac 开机、nocode 正在运行且 `cloudflared` 服务在线时，手机才能收到秘书回复。Named Tunnel 的账号登录、域名和 Access 策略属于个人 Cloudflare 配置，不应提交到仓库。
+
+## 5. Xcode 模拟器验证
+
+```bash
+xcodebuild test \
+  -project ios/NocodeSecretary/NocodeSecretary.xcodeproj \
+  -scheme NocodeSecretary \
+  -destination 'platform=iOS Simulator,name=NoCode Secretary QA'
+
+xcodebuild build \
+  -project ios/NocodeSecretary/NocodeSecretary.xcodeproj \
+  -scheme NocodeSecretary \
+  -destination 'platform=iOS Simulator,name=NoCode Secretary QA' \
+  -derivedDataPath /tmp/nocode-secretary-derived
+
+xcrun simctl install booted \
+  /tmp/nocode-secretary-derived/Build/Products/Debug-iphonesimulator/NocodeSecretary.app
+xcrun simctl launch booted com.luci.nocode.secretary
+```
+
+## 6. 安装到真机
+
+1. 用数据线连接 iPhone，并在手机上选择信任此 Mac。
+2. 在 Xcode 的 Settings > Accounts 登录 Apple ID。
+3. 打开 `ios/NocodeSecretary/NocodeSecretary.xcodeproj`。
+4. 在 Signing & Capabilities 中选择个人 Team，并保持 Bundle Identifier 唯一。
+5. 在运行设备中选择已连接的 iPhone，点击 Run。
+
+若 `xcrun xctrace list devices` 没有列出真机，或 `security find-identity -v -p codesigning` 没有可用身份，就不能宣称已安装到手机。
+
+## 语音范围
+
+本版本提供聊天输入框和麦克风入口，但尚未注册 Siri App Intent，因此 AirPods 上说“Hey Siri，苏晚……”不会直接发送。实现这一能力需要单独增加 App Intent、Siri 授权和真机语音验证；iOS 不允许第三方应用常驻后台监听自定义唤醒词“Hey 苏晚”。
