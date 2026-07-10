@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
@@ -27,6 +28,7 @@ type mobileSecretaryProfile struct {
 	Name       string `json:"name"`
 	Title      string `json:"title"`
 	Appearance string `json:"appearance"`
+	AvatarURL  string `json:"avatarUrl"`
 }
 
 type mobileSecretaryMessage struct {
@@ -41,8 +43,8 @@ type mobileSecretaryMessageRequest struct {
 }
 
 type mobileSecretaryMessageResponse struct {
-	Message mobileSecretarySentMessage `json:"message"`
-	Run     *mobileSecretaryQueuedRun  `json:"run,omitempty"`
+	Message mobileSecretarySentMessage  `json:"message"`
+	Run     *mobileSecretaryRunMetadata `json:"run,omitempty"`
 }
 
 type mobileSecretarySentMessage struct {
@@ -54,7 +56,7 @@ type mobileSecretarySentMessage struct {
 	CreatedAt      time.Time   `json:"createdAt"`
 }
 
-type mobileSecretaryQueuedRun struct {
+type mobileSecretaryRunMetadata struct {
 	ID             domain.ID        `json:"id"`
 	ConversationID domain.ID        `json:"conversationId"`
 	AgentID        string           `json:"agentId"`
@@ -119,10 +121,33 @@ func (s *Server) handleMobileSecretary(w http.ResponseWriter, r *http.Request) {
 			Name:       secretary.Name,
 			Title:      secretary.Title,
 			Appearance: secretary.Appearance,
+			AvatarURL:  mobileSecretaryAvatarURL(secretary),
 		},
 		Messages:  mobileSecretaryMessages(messages),
 		IsRunning: mobileSecretaryIsRunning(runs),
 	})
+}
+
+func mobileSecretaryAvatarURL(secretary domain.ConversationAgent) string {
+	appearance := secretary.Appearance
+	if !isMobileSecretaryOfficeAppearance(appearance) {
+		seed := fmt.Sprintf("%s:%s:0", secretary.ID, secretary.Name)
+		var hash uint32
+		for _, codeUnit := range utf16.Encode([]rune(seed)) {
+			hash = hash*31 + uint32(codeUnit)
+		}
+		appearance = fmt.Sprintf("style-%02d", hash%8+1)
+	}
+	return fmt.Sprintf("/assets/office-sprites/character-%s-standing.png", appearance)
+}
+
+func isMobileSecretaryOfficeAppearance(appearance string) bool {
+	switch appearance {
+	case "style-01", "style-02", "style-03", "style-04", "style-05", "style-06", "style-07", "style-08":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) mobileSecretaryConversation(ctx context.Context) (domain.Conversation, domain.ConversationAgent, error) {
@@ -219,12 +244,41 @@ func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Req
 		},
 	}
 	if result.RunID != "" {
-		response.Run = &mobileSecretaryQueuedRun{
+		response.Run = &mobileSecretaryRunMetadata{
 			ID:             result.RunID,
 			ConversationID: conversation.ID,
 			AgentID:        secretary.ID,
 			Status:         domain.RunQueued,
 		}
+	} else {
+		runs, err := s.store.ListRunsByConversation(r.Context(), conversation.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, fmt.Errorf("读取秘书运行状态失败，请稍后重试"))
+			return
+		}
+		if activeRun, ok := mobileSecretaryActiveRun(runs, secretary.ID); ok {
+			response.Run = &mobileSecretaryRunMetadata{
+				ID:             activeRun.ID,
+				ConversationID: activeRun.ConversationID,
+				AgentID:        activeRun.AgentID,
+				Status:         activeRun.Status,
+			}
+		}
 	}
 	writeJSON(w, http.StatusAccepted, response)
+}
+
+func mobileSecretaryActiveRun(runs []domain.Run, agentID string) (domain.Run, bool) {
+	var active domain.Run
+	found := false
+	for _, run := range runs {
+		if run.AgentID != agentID || (run.Status != domain.RunQueued && run.Status != domain.RunRunning) {
+			continue
+		}
+		if !found || run.CreatedAt.After(active.CreatedAt) {
+			active = run
+			found = true
+		}
+	}
+	return active, found
 }
