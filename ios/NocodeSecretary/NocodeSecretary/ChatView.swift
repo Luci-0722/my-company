@@ -317,19 +317,52 @@ enum MessageTextFormatter {
     }
 
     private static func normalizeTables(in content: String) -> String {
-        content
+        let lines = content
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .compactMap { line -> String? in
-                let value = String(line)
-                guard let cells = tableCells(in: value) else {
-                    return value
-                }
-                if cells.allSatisfy(isTableSeparatorCell) {
-                    return nil
-                }
-                return cells.joined(separator: " · ")
+            .map(String.init)
+        var normalized: [String] = []
+        var index = 0
+        var insideCodeFence = false
+
+        while index < lines.count {
+            let line = lines[index]
+            if isCodeFence(line) {
+                insideCodeFence.toggle()
+                index += 1
+                continue
             }
-            .joined(separator: "\n")
+            if insideCodeFence {
+                normalized.append(line)
+                index += 1
+                continue
+            }
+            guard
+                index + 1 < lines.count,
+                let header = tableCells(in: line),
+                header.count >= 2,
+                let separators = tableCells(in: lines[index + 1]),
+                separators.count == header.count,
+                separators.allSatisfy(isTableSeparatorCell)
+            else {
+                normalized.append(line)
+                index += 1
+                continue
+            }
+
+            normalized.append(header.joined(separator: " · "))
+            index += 2
+            while
+                index < lines.count,
+                !isCodeFence(lines[index]),
+                let row = tableCells(in: lines[index]),
+                row.count == header.count
+            {
+                normalized.append(row.joined(separator: " · "))
+                index += 1
+            }
+        }
+
+        return normalized.joined(separator: "\n")
     }
 
     private static func tableCells(in line: String) -> [String]? {
@@ -337,12 +370,35 @@ enum MessageTextFormatter {
         guard trimmed.hasPrefix("|"), trimmed.hasSuffix("|") else {
             return nil
         }
-        let cells = trimmed
-            .dropFirst()
-            .dropLast()
-            .split(separator: "|", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        for character in trimmed.dropFirst().dropLast() {
+            if escaped {
+                if character != "|" {
+                    current.append("\\")
+                }
+                current.append(character)
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "|" {
+                cells.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        if escaped {
+            current.append("\\")
+        }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
         return cells.isEmpty ? nil : cells
+    }
+
+    private static func isCodeFence(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
     }
 
     private static func isTableSeparatorCell(_ cell: String) -> Bool {

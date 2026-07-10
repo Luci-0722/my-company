@@ -14,6 +14,25 @@ final class SecretaryViewModelTests: XCTestCase {
         )
     }
 
+    func testMessageFormatterPreservesPipesOutsideValidatedTablesAndCodeFences() {
+        let content = "| 这不是 | 表格 |\n普通 | 管道\n```sh\n| cat | grep |\n|---|---|\n```"
+
+        let formatted = MessageTextFormatter.attributedText(from: content)
+
+        XCTAssertEqual(
+            String(formatted.characters),
+            "| 这不是 | 表格 |\n普通 | 管道\n| cat | grep |\n|---|---|"
+        )
+    }
+
+    func testMessageFormatterKeepsEscapedPipeInsideValidatedTableCell() {
+        let formatted = MessageTextFormatter.attributedText(
+            from: "| 命令 | 说明 |\n|---|---|\n| `cat \\| grep` | 保留管道 |"
+        )
+
+        XCTAssertEqual(String(formatted.characters), "命令 · 说明\ncat | grep · 保留管道")
+    }
+
     func testSendSuccessRecordsTrimmedContentClearsDraftAndRefreshesSnapshot() async throws {
         let service = FakeSecretaryService()
         service.snapshots = [.fixture(messages: [.assistant("收到，我马上整理。")])]
