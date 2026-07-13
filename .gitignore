@@ -5,6 +5,7 @@
 .nocode/
 .codex-pet-runs/
 tmp/
+.worktrees/
 bin/
 dist/
 coverage.out
