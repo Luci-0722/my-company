@@ -63,6 +63,10 @@ type petMouseHitState struct {
 	DetailOpen      bool
 	ContextMenuOpen bool
 	HasBubbles      bool
+	CharacterLeft   int
+	CharacterTop    int
+	CharacterRight  int
+	CharacterBottom int
 }
 
 var (
@@ -145,13 +149,17 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
-func (a *PetApp) SetInteractionState(replyOpen bool, detailOpen bool, contextMenuOpen bool, hasBubbles bool) {
+func (a *PetApp) SetInteractionState(replyOpen bool, detailOpen bool, contextMenuOpen bool, hasBubbles bool, characterLeft int, characterTop int, characterRight int, characterBottom int) {
 	a.mouseMu.Lock()
 	a.mouseHit = petMouseHitState{
 		ReplyOpen:       replyOpen,
 		DetailOpen:      detailOpen,
 		ContextMenuOpen: contextMenuOpen,
 		HasBubbles:      hasBubbles,
+		CharacterLeft:   characterLeft,
+		CharacterTop:    characterTop,
+		CharacterRight:  characterRight,
+		CharacterBottom: characterBottom,
 	}
 	a.mouseMu.Unlock()
 }
@@ -379,8 +387,10 @@ func (a *PetApp) acceptsMouseAt(windowX int, windowY int, mouseX int, mouseY int
 	if state.DetailOpen && localX >= 0 && localX <= 384 && localY >= 70 && localY <= 270 {
 		return true
 	}
-	// 人物使用最大缩放命中盒，避免视觉边缘能看到人物但无法拖动。
-	if localX >= 220 && localY >= 36 {
+	if state.CharacterRight > state.CharacterLeft &&
+		state.CharacterBottom > state.CharacterTop &&
+		localX >= state.CharacterLeft && localX <= state.CharacterRight &&
+		localY >= state.CharacterTop && localY <= state.CharacterBottom {
 		return true
 	}
 	return false
@@ -833,6 +843,7 @@ const petHTMLTemplate = `<!doctype html>
     const pet = document.getElementById("pet");
     const petContextMenu = document.getElementById("petContextMenu");
     const petContextClose = document.getElementById("petContextClose");
+    petImage.crossOrigin = "anonymous";
     let overview = null;
     let currentPose = "standing";
     let dragState = null;
@@ -845,6 +856,7 @@ const petHTMLTemplate = `<!doctype html>
     let lastBubbleSignature = "";
     let petScale = 1.24;
     let bubbleDetailTimer = null;
+    let characterAlphaBounds = null;
     const defaultAssistantAppearance = "assistant-01";
     const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07"]);
     const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
@@ -910,10 +922,74 @@ const petHTMLTemplate = `<!doctype html>
     function hasVisibleBubbles() {
       return bubbleStack.children.length > 0 && !bubbleStack.classList.contains("collapsed");
     }
+    function updateCharacterAlphaBounds() {
+      characterAlphaBounds = null;
+      const width = petImage.naturalWidth;
+      const height = petImage.naturalHeight;
+      if (width <= 0 || height <= 0) {
+        syncInteractionState();
+        return;
+      }
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) {
+          syncInteractionState();
+          return;
+        }
+        context.drawImage(petImage, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        let left = width;
+        let top = height;
+        let right = -1;
+        let bottom = -1;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            if (pixels[(y * width + x) * 4 + 3] === 0) continue;
+            left = Math.min(left, x);
+            top = Math.min(top, y);
+            right = Math.max(right, x);
+            bottom = Math.max(bottom, y);
+          }
+        }
+        if (right >= left && bottom >= top) {
+          characterAlphaBounds = { left, top, right: right + 1, bottom: bottom + 1 };
+        }
+      } catch (_) {
+        characterAlphaBounds = null;
+      }
+      syncInteractionState();
+    }
+    function characterHitBounds() {
+      const alpha = characterAlphaBounds;
+      const naturalWidth = petImage.naturalWidth;
+      const naturalHeight = petImage.naturalHeight;
+      const elementWidth = petImage.clientWidth;
+      const elementHeight = petImage.clientHeight;
+      if (!alpha || naturalWidth <= 0 || naturalHeight <= 0 || elementWidth <= 0 || elementHeight <= 0) {
+        return { left: 0, top: 0, right: 0, bottom: 0 };
+      }
+      const imageScale = Math.min(elementWidth / naturalWidth, elementHeight / naturalHeight);
+      const renderedWidth = naturalWidth * imageScale;
+      const renderedHeight = naturalHeight * imageScale;
+      const contentLeft = pet.offsetLeft + petImage.offsetLeft + (elementWidth - renderedWidth) / 2;
+      const contentTop = pet.offsetTop + petImage.offsetTop + (elementHeight - renderedHeight) / 2;
+      const padding = 3;
+      const idleLift = 6;
+      return {
+        left: clamp(Math.floor(contentLeft + alpha.left * imageScale - padding), 0, root.clientWidth),
+        top: clamp(Math.floor(contentTop + alpha.top * imageScale - padding - idleLift), 0, root.clientHeight),
+        right: clamp(Math.ceil(contentLeft + alpha.right * imageScale + padding), 0, root.clientWidth),
+        bottom: clamp(Math.ceil(contentTop + alpha.bottom * imageScale + padding), 0, root.clientHeight),
+      };
+    }
     function syncInteractionState() {
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
-      void callPet("SetInteractionState", replyOpen, detailOpen, contextMenuOpen, hasVisibleBubbles()).catch((error) => {
+      const bounds = characterHitBounds();
+      void callPet("SetInteractionState", replyOpen, detailOpen, contextMenuOpen, hasVisibleBubbles(), bounds.left, bounds.top, bounds.right, bounds.bottom).catch((error) => {
         traceInteraction("interaction-state-error", { message: String(error) });
       });
     }
@@ -940,6 +1016,7 @@ const petHTMLTemplate = `<!doctype html>
     }
     function adjustPetScale(delta) {
       applyPetScale(petScale + delta);
+      syncInteractionState();
       traceInteraction("pet-scale-changed", { scale: petScale });
     }
     function rootClass(status) {
@@ -1246,10 +1323,18 @@ const petHTMLTemplate = `<!doctype html>
       const fallbackSrc = defaultCharacterSrc();
       petImage.style.transform = "";
       petImage.onerror = () => {
+        characterAlphaBounds = null;
+        syncInteractionState();
         if (!petImage.src.endsWith(defaultAssistantPortraitPath)) {
           petImage.src = fallbackSrc;
         }
       };
+      if (petImage.src === stateSrc && petImage.complete && petImage.naturalWidth > 0) {
+        if (!characterAlphaBounds) updateCharacterAlphaBounds();
+        return;
+      }
+      characterAlphaBounds = null;
+      syncInteractionState();
       petImage.src = stateSrc;
     }
     async function refresh() {
@@ -1515,6 +1600,7 @@ const petHTMLTemplate = `<!doctype html>
         moveWindowTo(dragState.windowX + dragState.totalX, dragState.windowY + dragState.totalY);
       }
     }
+    petImage.addEventListener("load", updateCharacterAlphaBounds);
     pet.addEventListener("pointerdown", (event) => startDrag(event, pet, "pointer"));
     bubbleStack.addEventListener("pointerdown", (event) => startDrag(event, bubbleStack, "pointer"));
     pet.addEventListener("mousedown", (event) => startDrag(event, pet, "mouse"));

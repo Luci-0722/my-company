@@ -209,6 +209,24 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 	}
 }
 
+func TestPetHTMLSyncsCharacterAlphaHitBounds(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`petImage.crossOrigin = "anonymous"`,
+		`function updateCharacterAlphaBounds()`,
+		`context.getImageData(`,
+		`function characterHitBounds()`,
+		`petImage.naturalWidth`,
+		`bounds.left, bounds.top, bounds.right, bounds.bottom`,
+		`petImage.addEventListener("load", updateCharacterAlphaBounds)`,
+		`applyPetScale(petScale + delta);` + "\n" + `      syncInteractionState();`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少透明像素有效区域同步：%s", required)
+		}
+	}
+}
+
 func TestPetHTMLHandlesClicksWithoutBrowserDefaults(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
@@ -293,20 +311,31 @@ func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
 
 func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 	app := NewPetApp("http://127.0.0.1:8765")
-
-	if app.acceptsMouseAt(100, 200, 120, 450) {
-		t.Fatal("桌宠透明左下区域不应拦截底层窗口点击")
+	if app.acceptsMouseAt(100, 200, 450, 350) {
+		t.Fatal("人物有效区域尚未同步时应保持鼠标穿透")
 	}
-	if !app.acceptsMouseAt(100, 200, 420, 450) {
+	app.SetInteractionState(false, false, false, false, 320, 90, 380, 300)
+
+	if app.acceptsMouseAt(100, 200, 350, 250) {
+		t.Fatal("旧固定命中盒内的人物透明边距不应拦截底层窗口点击")
+	}
+	if !app.acceptsMouseAt(100, 200, 450, 350) {
 		t.Fatal("鼠标位于人物区域时应恢复桌宠交互")
 	}
+	if app.acceptsMouseAt(100, 200, 500, 350) {
+		t.Fatal("人物有效区域右侧的透明区域不应拦截底层窗口点击")
+	}
+	app.SetInteractionState(false, false, false, false, 350, 70, 410, 300)
+	if app.acceptsMouseAt(100, 200, 430, 350) || !app.acceptsMouseAt(100, 200, 490, 350) {
+		t.Fatal("人物缩放后应使用最新同步的有效区域")
+	}
 
-	app.SetInteractionState(true, false, false, false)
+	app.SetInteractionState(true, false, false, false, 320, 90, 380, 300)
 	if !app.acceptsMouseAt(100, 200, 120, 450) {
 		t.Fatal("桌宠输入框打开后，输入区应可交互")
 	}
 
-	app.SetInteractionState(false, false, false, true)
+	app.SetInteractionState(false, false, false, true, 320, 90, 380, 300)
 	if !app.acceptsMouseAt(100, 200, 120, 230) {
 		t.Fatal("存在气泡时，顶部气泡区域应可交互")
 	}
