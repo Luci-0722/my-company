@@ -90,6 +90,7 @@ struct ConnectionConfiguration: Equatable, Sendable {
             return false
         }
         return octets[0] == 10
+            || (octets[0] == 100 && (64...127).contains(octets[1]))
             || (octets[0] == 172 && (16...31).contains(octets[1]))
             || (octets[0] == 192 && octets[1] == 168)
     }

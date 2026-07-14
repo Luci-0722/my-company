@@ -140,6 +140,9 @@ final class SecretaryAPIClientTests: XCTestCase {
             "http://[::1]:8080",
             "http://10.0.0.0",
             "http://10.255.255.255",
+            "http://100.64.0.0",
+            "http://100.125.29.144:8766",
+            "http://100.127.255.255",
             "http://172.16.0.0",
             "http://172.31.255.255",
             "http://192.168.0.0",
@@ -185,6 +188,8 @@ final class SecretaryAPIClientTests: XCTestCase {
             "http://172.15.255.255",
             "http://172.32.0.0",
             "http://192.167.255.255",
+            "http://100.63.255.255",
+            "http://100.128.0.0",
             "http://10.0.0",
             "http://10.0.0.256",
             "http://10.0.0.invalid"

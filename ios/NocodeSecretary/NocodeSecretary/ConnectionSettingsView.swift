@@ -133,6 +133,9 @@ struct ConnectionSettingsView: View {
                     dismiss()
                 }
             }
+        } catch APIError.invalidConfiguration {
+            showsScanner = false
+            localErrorMessage = "连接码里的服务器地址或访问令牌不符合要求"
         } catch {
             showsScanner = false
             localErrorMessage = "二维码不是有效的手机 App 连接码"
