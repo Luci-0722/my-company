@@ -365,8 +365,12 @@ func testRuntime(store store.Store) *runtime.Runtime {
 }
 
 func newTestMessageGateway(st store.Store, rt *runtime.Runtime) *gateway.Service {
+	inbox := runtime.NewMemoryAgentInbox()
+	if rt != nil {
+		rt.Inbox = inbox
+	}
 	return &gateway.Service{
-		Store: st, Inbox: runtime.NewMemoryAgentInbox(), Runtime: rt,
+		Store: st, Inbox: inbox, Runtime: rt,
 	}
 }
 
