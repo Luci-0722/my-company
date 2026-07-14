@@ -7,6 +7,14 @@ final class SecretaryAPIClientTests: XCTestCase {
         super.tearDown()
     }
 
+    func testDefaultSessionUsesShortConnectivityTimeouts() {
+        let configuration = SecretaryAPIClient.defaultSessionConfiguration()
+
+        XCTAssertEqual(configuration.timeoutIntervalForRequest, 12)
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 20)
+        XCTAssertFalse(configuration.waitsForConnectivity)
+    }
+
     func testSnapshotRequestAddsAuthenticationHeadersAndNormalizesURL() throws {
         let configuration = ConnectionConfiguration(
             serverURL: try XCTUnwrap(URL(string: "https://secretary.example.com/")),

@@ -62,13 +62,27 @@ struct SecretaryAPIClient: SecretaryService {
     private static let maximumAvatarSize = 5 * 1_024 * 1_024
     private static let maximumBackendErrorSize = 64 * 1_024
     private static let redirectRejectingDelegate = RedirectRejectingDelegate()
+    private static let requestTimeout: TimeInterval = 12
+    private static let resourceTimeout: TimeInterval = 20
 
     private let configuration: ConnectionConfiguration
     private let session: URLSession
 
-    init(configuration: ConnectionConfiguration, session: URLSession = .shared) {
+    init(configuration: ConnectionConfiguration, session: URLSession = Self.defaultSession()) {
         self.configuration = configuration
         self.session = session
+    }
+
+    static func defaultSessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = resourceTimeout
+        configuration.waitsForConnectivity = false
+        return configuration
+    }
+
+    private static func defaultSession() -> URLSession {
+        URLSession(configuration: defaultSessionConfiguration())
     }
 
     static func makeRequest(
