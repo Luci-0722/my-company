@@ -71,7 +71,7 @@ final class SecretaryViewModelTests: XCTestCase {
                 id: "secretary-current",
                 name: "苏晚",
                 title: "董事长秘书",
-                avatarUrl: "/assets/office-sprites/character-style-03-standing.png"
+                avatarUrl: "/assets/office-sprites/characters/style-03/standing/character-style-03-standing.png"
             ),
             messages: [.assistant("董事长，下午好。")]
         )
@@ -272,7 +272,7 @@ final class SecretaryViewModelTests: XCTestCase {
             secretary: .fixture(
                 id: "secretary-old",
                 name: "苏晚",
-                avatarUrl: "/assets/office-sprites/character-style-01-standing.png"
+                avatarUrl: "/assets/office-sprites/characters/style-01/standing/character-style-01-standing.png"
             ),
             messages: [.assistant("旧消息")]
         )
@@ -280,7 +280,7 @@ final class SecretaryViewModelTests: XCTestCase {
             secretary: .fixture(
                 id: "secretary-new",
                 name: "林舟",
-                avatarUrl: "/assets/office-sprites/character-style-02-standing.png"
+                avatarUrl: "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png"
             ),
             messages: [.assistant("新消息")]
         )
@@ -308,14 +308,14 @@ final class SecretaryViewModelTests: XCTestCase {
     func testBackgroundPollChangedAvatarFailureKeepsPreviousIdentitySetWithoutAlert() async throws {
         let previousSnapshot = SecretarySnapshot.fixture(
             secretary: .fixture(
-                avatarUrl: "/assets/office-sprites/character-style-01-standing.png"
+                avatarUrl: "/assets/office-sprites/characters/style-01/standing/character-style-01-standing.png"
             )
         )
         let changedSnapshot = SecretarySnapshot.fixture(
             secretary: .fixture(
                 id: "secretary-new",
                 name: "林舟",
-                avatarUrl: "/assets/office-sprites/character-style-02-standing.png"
+                avatarUrl: "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png"
             )
         )
         let previousAvatarData = Data([0x89, 0x50, 0x4E, 0x47, 0x01])
@@ -582,7 +582,7 @@ private extension SecretaryProfile {
         id: String = "secretary-1",
         name: String = "苏晚",
         title: String = "董事长秘书",
-        avatarUrl: String = "/assets/office-sprites/character-style-01-standing.png"
+        avatarUrl: String = "/assets/office-sprites/characters/style-01/standing/character-style-01-standing.png"
     ) -> SecretaryProfile {
         SecretaryProfile(
             id: id,

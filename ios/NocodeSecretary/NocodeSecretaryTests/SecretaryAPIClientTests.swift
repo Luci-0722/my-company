@@ -48,9 +48,10 @@ final class SecretaryAPIClientTests: XCTestCase {
             "/health",
             "/api/mobile/secretary?debug=1",
             "/api/mobile/secretary#debug",
-            "/assets/office-sprites/character-style-00-standing.png",
-            "/assets/office-sprites/character-style-09-standing.png",
-            "/assets/office-sprites/character-style-04-standing.jpg",
+            "/assets/office-sprites/characters/style-00/standing/character-style-00-standing.png",
+            "/assets/office-sprites/characters/style-09/standing/character-style-09-standing.png",
+            "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.jpg",
+            "/assets/office-sprites/characters/assistant-08/standing/character-assistant-08-standing.png",
             "https://images.example.net/avatar.png",
             "//images.example.net/avatar.png",
             "https://user:password@secretary.example.com/api/mobile/secretary"
@@ -66,7 +67,15 @@ final class SecretaryAPIClientTests: XCTestCase {
 
     func testMakeRequestAcceptsEveryDocumentedAvatarPath() throws {
         for style in 1...8 {
-            let path = "/assets/office-sprites/character-style-0\(style)-standing.png"
+            let path = "/assets/office-sprites/characters/style-0\(style)/standing/character-style-0\(style)-standing.png"
+
+            let request = try SecretaryAPIClient.makeRequest(path: path, configuration: configuration())
+
+            XCTAssertEqual(request.url?.path, path)
+        }
+
+        for style in 1...7 {
+            let path = "/assets/office-sprites/characters/assistant-0\(style)/standing/character-assistant-0\(style)-standing.png"
 
             let request = try SecretaryAPIClient.makeRequest(path: path, configuration: configuration())
 
@@ -80,7 +89,7 @@ final class SecretaryAPIClientTests: XCTestCase {
             ("/api/mobile/secretary", "DELETE"),
             ("/api/mobile/secretary/messages", "GET"),
             ("/api/mobile/secretary/messages", "PUT"),
-            ("/assets/office-sprites/character-style-04-standing.png", "POST")
+            ("/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png", "POST")
         ]
 
         for (path, method) in invalidPairs {
@@ -237,7 +246,7 @@ final class SecretaryAPIClientTests: XCTestCase {
                     "name": "苏晚",
                     "title": "董事长秘书",
                     "appearance": "style-04",
-                    "avatarUrl": "/assets/office-sprites/character-style-04-standing.png"
+                    "avatarUrl": "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png"
                   },
                   "messages": [
                     {
@@ -258,7 +267,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let snapshot = try await client.fetchSnapshot()
 
         XCTAssertEqual(snapshot.conversationId, "conv-1")
-        XCTAssertEqual(snapshot.secretary.avatarUrl, "/assets/office-sprites/character-style-04-standing.png")
+        XCTAssertEqual(snapshot.secretary.avatarUrl, "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png")
         XCTAssertEqual(snapshot.messages.first?.role, .assistant)
         XCTAssertTrue(snapshot.isRunning)
     }
@@ -331,7 +340,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let session = stubbedSession { request in
             XCTAssertEqual(
                 request.url?.absoluteString,
-                "https://secretary.example.com/assets/office-sprites/character-style-04-standing.png"
+                "https://secretary.example.com/assets/office-sprites/characters/assistant-02/standing/character-assistant-02-standing.png"
             )
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer mobile-token")
             XCTAssertEqual(request.value(forHTTPHeaderField: "CF-Access-Client-Id"), "client-id")
@@ -350,7 +359,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
 
         let data = try await client.fetchAvatarData(
-            avatarUrl: "/assets/office-sprites/character-style-04-standing.png"
+            avatarUrl: "/assets/office-sprites/characters/assistant-02/standing/character-assistant-02-standing.png"
         )
 
         XCTAssertEqual(data, expectedData)
@@ -368,7 +377,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
 
         do {
-            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png")
             XCTFail("预期头像数据错误")
         } catch let error as APIError {
             XCTAssertEqual(error, .invalidAvatarData)
@@ -390,7 +399,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
 
         do {
-            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png")
             XCTFail("预期头像数据错误")
         } catch let error as APIError {
             XCTAssertEqual(error, .invalidAvatarData)
@@ -412,7 +421,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
 
         do {
-            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png")
             XCTFail("预期头像数据错误")
         } catch let error as APIError {
             XCTAssertEqual(error, .invalidAvatarData)
@@ -435,7 +444,7 @@ final class SecretaryAPIClientTests: XCTestCase {
         let client = SecretaryAPIClient(configuration: configuration(), session: session)
 
         do {
-            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/character-style-04-standing.png")
+            _ = try await client.fetchAvatarData(avatarUrl: "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png")
             XCTFail("预期头像数据错误")
         } catch let error as APIError {
             XCTAssertEqual(error, .invalidAvatarData)

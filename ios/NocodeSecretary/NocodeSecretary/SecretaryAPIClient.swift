@@ -55,9 +55,15 @@ protocol SecretaryService: Sendable {
 }
 
 struct SecretaryAPIClient: SecretaryService {
-    private static let allowedAvatarPaths = Set(
-        (1...8).map { "/assets/office-sprites/character-style-0\($0)-standing.png" }
-    )
+    private static let allowedAvatarPaths: Set<String> = {
+        let stylePaths = (1...8).map {
+            "/assets/office-sprites/characters/style-0\($0)/standing/character-style-0\($0)-standing.png"
+        }
+        let assistantPaths = (1...7).map {
+            "/assets/office-sprites/characters/assistant-0\($0)/standing/character-assistant-0\($0)-standing.png"
+        }
+        return Set(stylePaths + assistantPaths)
+    }()
     private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     private static let maximumAvatarSize = 5 * 1_024 * 1_024
     private static let maximumBackendErrorSize = 64 * 1_024
