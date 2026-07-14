@@ -2868,7 +2868,7 @@ Evan 的健康动力来自两个主要来源：
 ```markdown
 ## 回忆结果
 
-Evan could gift Sam a **fitness watch / smart watch** — the same type of device Evan himself uses. 
+Evan could gift Sam a **fitness watch / smart watch** — the same type of device Evan himself uses.
 
 In August 2023, Evan showed Sam his fitness watch (photo of the box and a wrist wearing the watch). Sam immediately asked if it was worth it and said he was thinking of ordering one for himself. Evan confirmed the watch helps track progress and serves as a constant reminder to stay on track. Since Sam was already eyeing one, gifting a fitness watch would directly support his fitness goals.
 

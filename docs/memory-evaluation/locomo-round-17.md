@@ -109,7 +109,7 @@ Her target population is the **transgender / LGBTQ+ community**, and the educati
 - [[raw:D1:9]] — "Gonna continue my edu and check out career options"
 - [[raw:D1:11]] — "I'm keen on counseling or working in mental health - I'd love to support those with similar issues"
 - [[raw:D4:13]] — Attended LGBTQ+ counseling workshop, wants to help trans people with self-acceptance and mental health
-- [[raw:D4:15]] — "My own journey and the support I got made a huge difference. 
+- [[raw:D4:15]] — "My own journey and the support I got made a huge difference.
 
 ...（已截断）
 ```

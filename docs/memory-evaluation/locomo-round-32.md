@@ -1109,7 +1109,7 @@ Joanna 对以下物质过敏：
 ```markdown
 ## 回忆结果
 
-Based on Joanna's allergies — specifically her allergies to animals with fur and cockroaches — the suspected underlying condition is **asthma**. 
+Based on Joanna's allergies — specifically her allergies to animals with fur and cockroaches — the suspected underlying condition is **asthma**.
 
 Multiple environmental allergens, especially fur-bearing animals and cockroaches, are well-established triggers and comorbidities for asthma. The combination of these allergies makes asthma a likely inferred condition.
 

@@ -422,9 +422,9 @@ Caroline 4 年前（截至 2023 年 6 月）从**瑞典（Sweden）**（她的�
 
 ## 证据
 
-- `facts/caroline.md` 第 8 行记录："跨性别女性，来自瑞典"  
-- `facts/caroline.md` 第 10 行记录："4 年前从祖国搬到现居地"  
-- `episodes/caroline-melanie-friendship-2023.md` Session 3 记录："Caroline 来自祖国，4 年前搬家"  
+- `facts/caroline.md` 第 8 行记录："跨性别女性，来自瑞典"
+- `facts/caroline.md` 第 10 行记录："4 年前从祖国搬到现居地"
+- `episodes/caroline-melanie-friendship-2023.md` Session 3 记录："Caroline 来自祖国，4 年前搬家"
 - 原始消息证据 `[[raw:D3:13]]`：Caroline 亲述 _"I've known these friends for 4 years, since I moved from my home country"_
 
 ## 不确定

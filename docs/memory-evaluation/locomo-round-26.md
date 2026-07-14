@@ -345,7 +345,7 @@ Additionally, in session 9 on July 17, 2023, Caroline said she joined an LGBTQ y
 - **Friends, family, and mentors meetup — around early June 2023**: [[raw:D3:11]] (Caroline on June 9, 2023: "My friends, family and mentors are my rocks… Here's a pic from when we met up last week!")
 - **Picnic with friends and family — around late June / early July 2023**: [[raw:D6:11]] (Caroline on July 6, 2023: "We even had a picnic last week!" — photo of women on a blanket in a park)
 - **Joined mentorship program — around July 8–9, 2023**: [[raw:D9:2]] (Caroline on July 17, 2023: "Last weekend I joined a mentorship program for LGBTQ youth")
-- **Met 
+- **Met
 
 ...（已截断）
 ```
