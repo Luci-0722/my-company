@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
@@ -228,6 +228,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
+  const [mobilePairing, setMobilePairing] = useState<MobilePairing | null>(null);
+  const [mobilePairingLoading, setMobilePairingLoading] = useState(false);
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
   const [channelDefaultConversationId, setChannelDefaultConversationId] = useState('');
   const [channelDefaultAgentId, setChannelDefaultAgentId] = useState('');
@@ -700,6 +702,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function refreshMobilePairing() {
+    setMobilePairingLoading(true);
+    try {
+      setMobilePairing(await loadMobilePairing());
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setMobilePairingLoading(false);
+    }
+  }
+
   async function refreshChannelTargets() {
     try {
       const conversations = await listConversations();
@@ -1031,6 +1044,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .catch(() => {});
     refreshSkillMarket('');
     refreshChannels();
+    refreshMobilePairing();
     refreshChannelTargets();
     loadChannelSettings()
       .then((settings) => {
@@ -3345,6 +3359,38 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               <div className="settings-section">
                 <h3 className="settings-section-title">远程办公</h3>
                 <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由员工回复到原渠道。</p>
+
+                <article className="settings-channel-card config-summary-card mobile-pairing-card">
+                  <div className="settings-channel-main">
+                    <svg className="channel-card-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="7" y="2.8" width="10" height="18.4" rx="2.2" />
+                      <path d="M10.5 18.2h3" />
+                      <path d="M9.5 6.2h5" />
+                    </svg>
+                    <div className="config-summary-main">
+                      <div className="channel-card-title">
+                        <span className="config-summary-title">手机 App 连接</span>
+                        <span className={`channel-status ${mobilePairing?.enabled ? 'connected' : 'disconnected'}`}>
+                          {mobilePairingLoading ? '生成中' : mobilePairing?.enabled ? '可扫码' : '未启用'}
+                        </span>
+                      </div>
+                      <p>{mobilePairing?.message || '用 iPhone 端“扫码连接”自动填写服务器地址和手机访问令牌。'}</p>
+                      {mobilePairing?.serverUrl && (
+                        <span className="mobile-pairing-url">{mobilePairing.serverUrl}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mobile-pairing-side">
+                    {mobilePairing?.qrUrl ? (
+                      <img src={mobilePairing.qrUrl} alt="手机 App 连接二维码" />
+                    ) : (
+                      <div className="mobile-pairing-placeholder">暂无二维码</div>
+                    )}
+                    <button className="secondary-button" type="button" onClick={refreshMobilePairing} disabled={mobilePairingLoading}>
+                      {mobilePairingLoading ? '刷新中' : '刷新二维码'}
+                    </button>
+                  </div>
+                </article>
 
                 <article className="settings-channel-card config-summary-card channel-summary-card">
                   <div className="settings-channel-main">

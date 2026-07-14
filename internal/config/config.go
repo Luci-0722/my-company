@@ -18,7 +18,9 @@ type Config struct {
 	LogLevel          string
 	LogFormat         string
 	MobileAccessToken string
+	MobileHost        string
 	MobilePort        string
+	MobilePublicURL   string
 	MaxIterations     int
 	MaxToolCalls      int
 	RunTimeout        time.Duration
@@ -35,7 +37,9 @@ func Load() Config {
 		LogLevel:          envString("NOCODE_LOG_LEVEL", "info"),
 		LogFormat:         envString("NOCODE_LOG_FORMAT", "text"),
 		MobileAccessToken: envString("NOCODE_MOBILE_ACCESS_TOKEN", ""),
+		MobileHost:        envString("NOCODE_MOBILE_HOST", "127.0.0.1"),
 		MobilePort:        envString("NOCODE_MOBILE_PORT", "8766"),
+		MobilePublicURL:   envString("NOCODE_MOBILE_PUBLIC_URL", ""),
 		MaxIterations:     envInt("NOCODE_MAX_ITERATIONS", 0),
 		MaxToolCalls:      envInt("NOCODE_MAX_TOOL_CALLS", 0),
 		RunTimeout:        envDuration("NOCODE_RUN_TIMEOUT", 0),
@@ -49,7 +53,7 @@ func (c Config) Addr() string {
 
 // MobileAddr 返回只供远程秘书入口使用的回环监听地址。
 func (c Config) MobileAddr() string {
-	return "127.0.0.1:" + c.MobilePort
+	return c.MobileHost + ":" + c.MobilePort
 }
 
 func envString(name string, fallback string) string {

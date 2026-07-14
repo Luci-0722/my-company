@@ -27,6 +27,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于连接您 Mac 上的 nocode 私人秘书服务。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描 Mac 上的手机 App 连接二维码。</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
 	<key>UILaunchScreen</key>

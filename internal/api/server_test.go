@@ -501,6 +501,64 @@ func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
 	}
 }
 
+func TestMobilePairingRequiresEnabledToken(t *testing.T) {
+	server := newTestServer()
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	}
+	var body mobilePairingResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json decode error = %v", err)
+	}
+	if body.Enabled || body.Payload != "" || body.QRURL != "" {
+		t.Fatalf("pairing body = %#v, want disabled without payload", body)
+	}
+}
+
+func TestMobilePairingReturnsQRCodePayloadForPublicURL(t *testing.T) {
+	server := newTestServer()
+	server.SetMobileAccessToken("mobile-secret")
+	server.SetMobilePairingConfig("127.0.0.1", "8766", "https://secretary.example.test/mobile/")
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	}
+	var body mobilePairingResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json decode error = %v", err)
+	}
+	if !body.Enabled || body.ServerURL != "https://secretary.example.test/mobile" {
+		t.Fatalf("pairing body = %#v", body)
+	}
+	if !strings.HasPrefix(body.QRURL, "data:image/png;base64,") {
+		t.Fatalf("QRURL = %q", body.QRURL)
+	}
+	var payload mobilePairingPayload
+	if err := json.Unmarshal([]byte(body.Payload), &payload); err != nil {
+		t.Fatalf("payload decode error = %v", err)
+	}
+	if payload.Type != mobilePairingPayloadType || payload.Version != 1 || payload.ServerURL != body.ServerURL || payload.MobileToken != "mobile-secret" {
+		t.Fatalf("payload = %#v", payload)
+	}
+
+	mobileResponse := httptest.NewRecorder()
+	mobileRequest := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
+	mobileRequest.Header.Set("Authorization", "Bearer mobile-secret")
+	server.MobileRoutes().ServeHTTP(mobileResponse, mobileRequest)
+	if mobileResponse.Code != http.StatusNotFound {
+		t.Fatalf("mobile pairing status = %d, want 404", mobileResponse.Code)
+	}
+}
+
 func TestMobileSecretaryRequiresConfiguredToken(t *testing.T) {
 	server := newTestServer()
 	response := httptest.NewRecorder()

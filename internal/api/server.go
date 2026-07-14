@@ -34,6 +34,9 @@ type Server struct {
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
 	mobileAccessToken string
+	mobileHost        string
+	mobilePort        string
+	mobilePublicURL   string
 	mu                sync.Mutex
 	runCancels        map[domain.ID]context.CancelFunc
 
@@ -84,6 +87,13 @@ func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
 // SetMobileAccessToken 设置移动端访问令牌，并移除首尾空白。
 func (s *Server) SetMobileAccessToken(token string) {
 	s.mobileAccessToken = strings.TrimSpace(token)
+}
+
+// SetMobilePairingConfig 设置手机配对二维码需要展示的移动入口地址信息。
+func (s *Server) SetMobilePairingConfig(host string, port string, publicURL string) {
+	s.mobileHost = strings.TrimSpace(host)
+	s.mobilePort = strings.TrimSpace(port)
+	s.mobilePublicURL = strings.TrimSpace(publicURL)
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

@@ -86,6 +86,7 @@ func main() {
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetMobileAccessToken(cfg.MobileAccessToken)
+	server.SetMobilePairingConfig(cfg.MobileHost, cfg.MobilePort, cfg.MobilePublicURL)
 	server.SetStaticFiles(web.Files())
 	channelRouter := channels.NewRouter(appStore, server.MessageGateway())
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)

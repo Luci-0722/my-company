@@ -131,6 +131,7 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/channels/weixin/poll-login", s.handleCompatWeixinPoll)
 	mux.HandleFunc("GET /api/channels/settings", s.handleCompatChannelSettings)
 	mux.HandleFunc("PUT /api/channels/settings", s.handleCompatSaveChannelSettings)
+	mux.HandleFunc("GET /api/mobile/pairing", s.handleMobilePairing)
 }
 
 // registerCompatConversationRoutes 注册旧前端会话和 run API。
