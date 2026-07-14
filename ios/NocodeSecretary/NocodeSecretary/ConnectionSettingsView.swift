@@ -129,7 +129,9 @@ struct ConnectionSettingsView: View {
             cloudflareClientSecret = candidate.cloudflareClientSecret
             showsScanner = false
             Task {
-                _ = await viewModel.testAndSave(candidate)
+                if await viewModel.testAndSave(candidate) {
+                    dismiss()
+                }
             }
         } catch {
             showsScanner = false
@@ -177,7 +179,9 @@ struct ConnectionSettingsView: View {
             cloudflareClientSecret: cloudflareClientSecret
         )
         Task {
-            _ = await viewModel.testAndSave(candidate)
+            if await viewModel.testAndSave(candidate) {
+                dismiss()
+            }
         }
     }
 }
