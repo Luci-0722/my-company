@@ -78,6 +78,15 @@ struct ConnectionSettingsView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
+
+                if let message = settingsErrorMessage {
+                    Section {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(SecretaryDesign.background)
@@ -109,14 +118,6 @@ struct ConnectionSettingsView: View {
                 }
                 Button("取消", role: .cancel) {}
             }
-            .alert("无法保存连接", isPresented: localAlertIsPresented) {
-                Button("知道了", role: .cancel) {
-                    localErrorMessage = nil
-                    viewModel.dismissAlert()
-                }
-            } message: {
-                Text(localErrorMessage ?? viewModel.alertMessage ?? "")
-            }
         }
     }
 
@@ -128,9 +129,7 @@ struct ConnectionSettingsView: View {
             cloudflareClientID = candidate.cloudflareClientID
             cloudflareClientSecret = candidate.cloudflareClientSecret
             Task {
-                if await viewModel.testAndSave(candidate) {
-                    dismiss()
-                }
+                await viewModel.testAndSave(candidate)
             }
         } catch APIError.invalidConfiguration {
             localErrorMessage = "连接码里的服务器地址或访问令牌不符合要求"
@@ -144,16 +143,8 @@ struct ConnectionSettingsView: View {
             || mobileToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var localAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { localErrorMessage != nil || viewModel.alertMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    localErrorMessage = nil
-                    viewModel.dismissAlert()
-                }
-            }
-        )
+    private var settingsErrorMessage: String? {
+        localErrorMessage ?? viewModel.alertMessage
     }
 
     private func loadCurrentConfiguration() {
@@ -179,9 +170,7 @@ struct ConnectionSettingsView: View {
             cloudflareClientSecret: cloudflareClientSecret
         )
         Task {
-            if await viewModel.testAndSave(candidate) {
-                dismiss()
-            }
+            await viewModel.testAndSave(candidate)
         }
     }
 }
@@ -234,6 +223,9 @@ private struct QRScannerSheet: View {
                     }
                 )
                 ScannerFrame()
+                if let errorMessage {
+                    ScannerErrorBanner(message: errorMessage)
+                }
             }
             .navigationTitle("扫码连接")
             .navigationBarTitleDisplayMode(.inline)
@@ -244,26 +236,7 @@ private struct QRScannerSheet: View {
                     }
                 }
             }
-            .alert("无法扫码", isPresented: scannerAlertIsPresented) {
-                Button("知道了", role: .cancel) {
-                    errorMessage = nil
-                    dismiss()
-                }
-            } message: {
-                Text(errorMessage ?? "")
-            }
         }
-    }
-
-    private var scannerAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    errorMessage = nil
-                }
-            }
-        )
     }
 }
 
@@ -284,6 +257,25 @@ private struct ScannerFrame: View {
             Spacer()
         }
         .padding()
+    }
+}
+
+private struct ScannerErrorBanner: View {
+    let message: String
+
+    var body: some View {
+        VStack {
+            Spacer()
+            Text(message)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.red.opacity(0.86), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 24)
+                .padding(.bottom, 36)
+        }
     }
 }
 
