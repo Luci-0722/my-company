@@ -127,17 +127,14 @@ struct ConnectionSettingsView: View {
             mobileToken = candidate.mobileToken
             cloudflareClientID = candidate.cloudflareClientID
             cloudflareClientSecret = candidate.cloudflareClientSecret
-            showsScanner = false
             Task {
                 if await viewModel.testAndSave(candidate) {
                     dismiss()
                 }
             }
         } catch APIError.invalidConfiguration {
-            showsScanner = false
             localErrorMessage = "连接码里的服务器地址或访问令牌不符合要求"
         } catch {
-            showsScanner = false
             localErrorMessage = "二维码不是有效的手机 App 连接码"
         }
     }
@@ -226,7 +223,12 @@ private struct QRScannerSheet: View {
         NavigationStack {
             ZStack {
                 QRScannerView(
-                    onCode: onCode,
+                    onCode: { code in
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            onCode(code)
+                        }
+                    },
                     onError: { message in
                         errorMessage = message
                     }
