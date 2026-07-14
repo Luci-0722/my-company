@@ -1870,7 +1870,11 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+		_, err := runtime.Run(ctx, RunInput{
+			ConversationID:     conversation.ID,
+			MessageID:          userMessage.ID,
+			ToolPermissionMode: ToolPermissionDefault,
+		})
 		done <- err
 	}()
 	waitRuntimePermission(t, service)
@@ -1891,6 +1895,46 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatalf("Run() timed out")
+	}
+}
+
+func TestRunDefaultSkipsToolPermission(t *testing.T) {
+	ctx := context.Background()
+	store := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	conversation, userMessage := seedConversation(t, ctx, store)
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{
+				{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
+					ID:        "tool-1",
+					Name:      "ask_echo",
+					Arguments: map[string]any{"text": "ok"},
+				}},
+				{Type: llm.ChunkDone},
+			},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(askEchoTool{}),
+		Store:       store,
+		Events:      bus,
+		Permissions: service,
+		Limits:      Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{
+		ConversationID: conversation.ID,
+		MessageID:      userMessage.ID,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted {
+		t.Fatalf("run.Status = %s", run.Status)
+	}
+	if pending := service.List(); len(pending) != 0 {
+		t.Fatalf("pending permissions = %#v", pending)
 	}
 }
 

@@ -101,7 +101,7 @@ function readInitialChatFontSize() {
 }
 
 function readInitialToolPermissionMode(): ToolPermissionMode {
-  return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'full_access' ? 'full_access' : 'default';
+  return localStorage.getItem(TOOL_PERMISSION_MODE_KEY) === 'default' ? 'default' : 'full_access';
 }
 
 function normalizeContextUsage(payload: unknown): ContextUsage | null {

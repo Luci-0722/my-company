@@ -1225,7 +1225,7 @@ func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 	if startedInput.ConversationID != "conv-company" || startedInput.AgentID != "assistant" || startedInput.MessageID != domain.ID(body.Message.ID) {
 		t.Fatalf("started input = %#v", startedInput)
 	}
-	if startedInput.ReasoningEffort != "high" || startedInput.ToolPermissionMode != "" {
+	if startedInput.ReasoningEffort != "high" || startedInput.ToolPermissionMode != runtime.ToolPermissionFullAccess {
 		t.Fatalf("run settings = reasoning %q permission %q", startedInput.ReasoningEffort, startedInput.ToolPermissionMode)
 	}
 	messages, err := server.store.ListMessages(ctx, conversation.ID)
@@ -2715,7 +2715,7 @@ func TestCompatProjectStatusIncludesGitReviewChanges(t *testing.T) {
 	}
 }
 
-func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
+func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	seedAPITestSettings(t, memStore)
 	bus := events.NewMemoryBus()
@@ -2749,7 +2749,8 @@ func TestCompatRunDefaultPermissionWaitsForApproval(t *testing.T) {
 	decodeBody(t, created, &createdBody)
 	conversationID, _ := createdBody.Conversation["id"].(string)
 	messageResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/"+conversationID+"/messages", map[string]any{
-		"content": "write",
+		"content":              "write",
+		"tool_permission_mode": "default",
 	})
 	var messageBody struct {
 		Message map[string]any `json:"message"`

@@ -14,6 +14,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/gateway"
+	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
 
@@ -267,7 +268,7 @@ func (s *Server) handleMobileSecretaryMessage(w http.ResponseWriter, r *http.Req
 		secretary.ID,
 		[]domain.ContentBlock{{Type: domain.ContentText, Text: content}},
 		settings.Company.Assistant.ReasoningEffort,
-		"",
+		runtime.ToolPermissionFullAccess,
 	)
 	if err != nil {
 		if errors.Is(err, gateway.ErrAgentBusy) {

@@ -1063,10 +1063,12 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 
 func normalizeToolPermissionMode(mode string) string {
 	switch strings.TrimSpace(mode) {
+	case ToolPermissionDefault:
+		return ToolPermissionDefault
 	case ToolPermissionFullAccess:
 		return ToolPermissionFullAccess
 	default:
-		return ToolPermissionDefault
+		return ToolPermissionFullAccess
 	}
 }
 

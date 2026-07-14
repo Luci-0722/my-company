@@ -625,7 +625,7 @@ export async function createMessage(
   content: string,
   attachments: ImageAttachment[] = [],
   reasoningEffort = '',
-  toolPermissionMode: ToolPermissionMode = 'default',
+  toolPermissionMode: ToolPermissionMode = 'full_access',
 ): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
   return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
@@ -666,7 +666,7 @@ export async function createRun(
   agentId: string,
   messageId: string,
   reasoningEffort = '',
-  toolPermissionMode: ToolPermissionMode = 'default',
+  toolPermissionMode: ToolPermissionMode = 'full_access',
 ): Promise<{ id: string; status: string; agentId: string }> {
   const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/runs`, {
     method: 'POST',

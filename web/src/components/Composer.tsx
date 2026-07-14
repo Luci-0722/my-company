@@ -83,8 +83,8 @@ function matchesSkill(skill: SkillOption, query: string) {
 }
 
 const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string; detail: string; icon: string }> = [
-  { value: 'default', label: '默认权限', detail: '写文件、Shell 等高风险工具需要批准', icon: 'hand' },
   { value: 'full_access', label: '完全访问权限', detail: '本次运行自动允许所有工具调用', icon: 'shield' },
+  { value: 'default', label: '默认权限', detail: '写文件、Shell 等高风险工具需要批准', icon: 'hand' },
 ];
 
 const SLASH_COMMANDS = [
