@@ -59,7 +59,7 @@ func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *test
 	if len(messages) != 0 {
 		t.Fatalf("stored messages = %#v", messages)
 	}
-	queued := inbox.Drain(conversation.ID, "main")
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
 	if len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
 	}
@@ -129,7 +129,7 @@ func TestDeliverUserMessageWhenIdleReservesRunForConcurrentSubmissions(t *testin
 	if len(runs) != 1 || runs[0].AgentID != "main" || runs[0].UserMessageID != messages[0].ID || runs[0].Status != domain.RunQueued {
 		t.Fatalf("runs = %#v", runs)
 	}
-	if queued := inbox.Drain(conversation.ID, "main"); len(queued) != 0 {
+	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"); len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
 	}
 }
@@ -200,7 +200,7 @@ func TestDeliverUserMessageWhenIdleCancelsReservationWhenMessageSaveFails(t *tes
 	if len(messages) != 1 || messages[0].ID != result.Message.ID {
 		t.Fatalf("messages after retry = %#v", messages)
 	}
-	if queued := inbox.Drain(conversation.ID, "main"); len(queued) != 0 {
+	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"); len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
 	}
 }
@@ -442,7 +442,7 @@ func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	if result.Message.ID == "" || result.RunID != "" {
 		t.Fatalf("result = %#v", result)
 	}
-	queued := inbox.Drain(conversation.ID, "main")
+	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
 	if len(queued) != 1 || queued[0].ID != result.Message.ID {
 		t.Fatalf("queued messages = %#v", queued)
 	}
@@ -503,15 +503,11 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
+	if len(messages) != 1 || messages[0].AgentID != "general-1" || messages[0].Role != domain.RoleUser {
 		t.Fatalf("messages = %#v", messages)
 	}
-	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")
-	if len(queued) != 1 || queued[0].AgentID != "general-1" || queued[0].Role != domain.RoleUser {
-		t.Fatalf("queued = %#v", queued)
-	}
 	var notice map[string]any
-	if got := queued[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
+	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
 		t.Fatalf("message content = %q", got)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
@@ -554,11 +550,14 @@ func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
 	if runID == "" {
 		t.Fatal("system message should start target run")
 	}
-	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")
-	if len(queued) != 1 || queued[0].AgentID != "general-1" || queued[0].Role != domain.RoleUser {
-		t.Fatalf("queued = %#v", queued)
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	content := queued[0].Content[0].Text
+	if len(messages) != 1 || messages[0].AgentID != "general-1" || messages[0].Role != domain.RoleUser {
+		t.Fatalf("messages = %#v", messages)
+	}
+	content := messages[0].Content[0].Text
 	if !strings.HasPrefix(content, "<system message> 定时提醒：整理日报") {
 		t.Fatalf("content = %q", content)
 	}
@@ -675,16 +674,12 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
+	if len(messages) != 1 || messages[0].AgentID != "main" {
 		t.Fatalf("messages = %#v", messages)
 	}
-	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
-	if len(queued) != 1 || queued[0].AgentID != "main" {
-		t.Fatalf("queued = %#v", queued)
-	}
 	var notice map[string]any
-	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &notice); err != nil {
-		t.Fatalf("message content is not json: %q", queued[0].Content[0].Text)
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
+		t.Fatalf("message content is not json: %q", messages[0].Content[0].Text)
 	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
@@ -722,21 +717,20 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 {
+	if len(messages) != 3 {
 		t.Fatalf("messages = %#v", messages)
 	}
 	seen := map[string]int{}
 	for _, message := range messages {
 		seen[message.AgentID]++
 	}
-	queuedMessages := append(drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"), drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1")...)
-	for _, message := range queuedMessages {
-		seen[message.AgentID]++
-	}
 	if seen["group"] != 1 || seen["main"] != 1 || seen["general-1"] != 1 {
 		t.Fatalf("seen messages = %#v", seen)
 	}
-	for _, message := range queuedMessages {
+	for _, message := range messages {
+		if message.AgentID == "group" {
+			continue
+		}
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
@@ -796,11 +790,13 @@ func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 {
+	if len(messages) != 2 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "assistant-1")
-	for _, message := range queued {
+	for _, message := range messages {
+		if message.AgentID == "group" {
+			continue
+		}
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
@@ -837,16 +833,12 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
+	if len(messages) != 2 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	queuedMessages := append(drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1"), drainGatewayInbox(t, ctx, inbox, conversation.ID, "plan-1")...)
-	if len(queuedMessages) != 2 {
-		t.Fatalf("queued messages = %#v", queuedMessages)
-	}
-	for _, message := range queuedMessages {
+	for _, message := range messages {
 		if message.AgentID == "main" {
-			t.Fatalf("sender should not receive group notice: %#v", queuedMessages)
+			t.Fatalf("sender should not receive group notice: %#v", messages)
 		}
 		var notice map[string]any
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -386,14 +387,14 @@ func TestDeliverReminderUsesDirectSystemMessage(t *testing.T) {
 	if err := server.DeliverReminder(ctx, conversation.ID, "main", "定时提醒：检查日报"); err != nil {
 		t.Fatal(err)
 	}
-	drained, err := server.store.DrainAgentInboxMessages(ctx, conversation.ID, "main", time.Now().UTC())
+	messages, err := server.store.ListMessages(ctx, conversation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(drained) != 1 {
-		t.Fatalf("drained = %#v", drained)
+	if len(messages) != 1 {
+		t.Fatalf("messages = %#v", messages)
 	}
-	content := drained[0].Content
+	content := messages[0].Content[0].Text
 	if !strings.HasPrefix(content, "<system message> 定时提醒：检查日报") {
 		t.Fatalf("content = %q", content)
 	}
@@ -763,7 +764,8 @@ func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testi
 	if snapshot.ConversationID != string(newer.ID) {
 		t.Fatalf("conversationId = %q, want %q", snapshot.ConversationID, newer.ID)
 	}
-	if snapshot.Secretary.ID != "assistant-newer" || snapshot.Secretary.Name != "当前秘书" || snapshot.Secretary.Appearance != "style-04" || snapshot.Secretary.AvatarURL != "/assets/office-sprites/character-style-04-standing.png" {
+	wantAvatarAppearance := mobileSecretaryExpectedFallbackAppearance("assistant-newer", "当前秘书", 1)
+	if snapshot.Secretary.ID != "assistant-newer" || snapshot.Secretary.Name != "当前秘书" || snapshot.Secretary.Appearance != "assistant-01" || snapshot.Secretary.AvatarURL != "/assets/office-sprites/character-"+wantAvatarAppearance+"-standing.png" {
 		t.Fatalf("secretary = %#v", snapshot.Secretary)
 	}
 	if len(snapshot.Messages) != 1 || snapshot.Messages[0].ID != "msg-newer" {
@@ -1017,10 +1019,11 @@ func TestMobileSecretaryAvatarURLUsesDirectOfficeStyle(t *testing.T) {
 		Role:       domain.EmployeeRoleExecutiveAssistant,
 	})
 
-	if profile.Name != "当前秘书" || profile.Title != "董事长秘书" || profile.Appearance != "style-04" {
+	if profile.Name != "当前秘书" || profile.Title != "董事长秘书" || profile.Appearance != "assistant-01" {
 		t.Fatalf("profile identity = %#v", profile)
 	}
-	if profile.AvatarURL != "/assets/office-sprites/character-style-04-standing.png" {
+	wantAppearance := mobileSecretaryExpectedFallbackAppearance("assistant-direct", "当前秘书", 1)
+	if profile.AvatarURL != "/assets/office-sprites/character-"+wantAppearance+"-standing.png" {
 		t.Fatalf("avatarUrl = %q", profile.AvatarURL)
 	}
 }
@@ -1308,7 +1311,10 @@ func TestMobileSecretaryRejectsMessageWhenSecretaryIsBusy(t *testing.T) {
 	if startedNewRun {
 		t.Fatal("unexpected new run start")
 	}
-	queued := server.inbox.Drain(conversation.ID, "assistant-active")
+	queued, err := server.inbox.Drain(ctx, conversation.ID, "assistant-active")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(queued) != 0 {
 		t.Fatalf("queued messages = %#v", queued)
 	}
@@ -4840,7 +4846,7 @@ func TestRestoreWeixinConnectionCompletesPendingQRCodeLogin(t *testing.T) {
 	if err := server.store.SaveSettings(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
-	poller := channels.NewWeixinPoller(server.store, channels.NewRouter(server.store, server.runtime), channels.WeixinClient{
+	poller := channels.NewWeixinPoller(server.store, channels.NewRouter(server.store, server.gateway), channels.WeixinClient{
 		BaseURL:    ilink.URL,
 		HTTPClient: http.DefaultClient,
 	})
