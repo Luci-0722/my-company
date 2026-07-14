@@ -24,7 +24,11 @@ func (s *Server) MobileRoutes() http.Handler {
 	mux.HandleFunc("GET /api/mobile/secretary", s.handleMobileSecretary)
 	mux.HandleFunc("POST /api/mobile/secretary/messages", s.handleMobileSecretaryMessage)
 	for style := 1; style <= 8; style++ {
-		path := fmt.Sprintf("/assets/office-sprites/character-style-%02d-standing.png", style)
+		path := fmt.Sprintf("/assets/office-sprites/characters/style-%02d/standing/character-style-%02d-standing.png", style, style)
+		mux.HandleFunc("GET "+path, s.handleMobileSecretaryAvatar)
+	}
+	for style := 1; style <= 7; style++ {
+		path := fmt.Sprintf("/assets/office-sprites/characters/assistant-%02d/standing/character-assistant-%02d-standing.png", style, style)
 		mux.HandleFunc("GET "+path, s.handleMobileSecretaryAvatar)
 	}
 	return withRequestLogging(withCORS(s.mobileAccess(mux)))

@@ -136,7 +136,7 @@ func (s *Server) handleMobileSecretary(w http.ResponseWriter, r *http.Request) {
 
 func mobileSecretaryAvatarURL(secretary domain.ConversationAgent) string {
 	appearance := secretary.Appearance
-	if !isMobileSecretaryOfficeAppearance(appearance) {
+	if !isMobileSecretaryOfficeAppearance(appearance) && !isMobileSecretaryAssistantAppearance(appearance) {
 		seed := fmt.Sprintf("%s:%s:1", secretary.ID, secretary.Name)
 		var hash uint32
 		for _, codeUnit := range utf16.Encode([]rune(seed)) {
@@ -144,12 +144,21 @@ func mobileSecretaryAvatarURL(secretary domain.ConversationAgent) string {
 		}
 		appearance = fmt.Sprintf("style-%02d", hash%8+1)
 	}
-	return fmt.Sprintf("/assets/office-sprites/character-%s-standing.png", appearance)
+	return fmt.Sprintf("/assets/office-sprites/characters/%s/standing/character-%s-standing.png", appearance, appearance)
 }
 
 func isMobileSecretaryOfficeAppearance(appearance string) bool {
 	switch appearance {
 	case "style-01", "style-02", "style-03", "style-04", "style-05", "style-06", "style-07", "style-08":
+		return true
+	default:
+		return false
+	}
+}
+
+func isMobileSecretaryAssistantAppearance(appearance string) bool {
+	switch appearance {
+	case "assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07":
 		return true
 	default:
 		return false

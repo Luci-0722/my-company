@@ -17,7 +17,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-	"unicode/utf16"
 
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
@@ -472,7 +471,7 @@ func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
 	server := newTestServer()
 	server.SetMobileAccessToken("mobile-secret")
 	server.SetStaticFiles(fstest.MapFS{
-		"assets/office-sprites/character-style-02-standing.png": {
+		"assets/office-sprites/characters/style-02/standing/character-style-02-standing.png": {
 			Data: []byte("png-data"),
 		},
 	})
@@ -487,7 +486,7 @@ func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
 	}
 
 	avatarResponse := httptest.NewRecorder()
-	avatarRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/character-style-02-standing.png", nil)
+	avatarRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png", nil)
 	avatarRequest.Header.Set("Authorization", "Bearer mobile-secret")
 	handler.ServeHTTP(avatarResponse, avatarRequest)
 	if avatarResponse.Code != http.StatusOK || avatarResponse.Body.String() != "png-data" {
@@ -495,7 +494,7 @@ func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
 	}
 
 	unauthorizedResponse := httptest.NewRecorder()
-	unauthorizedRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/character-style-02-standing.png", nil)
+	unauthorizedRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png", nil)
 	handler.ServeHTTP(unauthorizedResponse, unauthorizedRequest)
 	if unauthorizedResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthorized avatar status = %d, want 401", unauthorizedResponse.Code)
@@ -764,8 +763,7 @@ func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testi
 	if snapshot.ConversationID != string(newer.ID) {
 		t.Fatalf("conversationId = %q, want %q", snapshot.ConversationID, newer.ID)
 	}
-	wantAvatarAppearance := mobileSecretaryExpectedFallbackAppearance("assistant-newer", "当前秘书", 1)
-	if snapshot.Secretary.ID != "assistant-newer" || snapshot.Secretary.Name != "当前秘书" || snapshot.Secretary.Appearance != "assistant-01" || snapshot.Secretary.AvatarURL != "/assets/office-sprites/character-"+wantAvatarAppearance+"-standing.png" {
+	if snapshot.Secretary.ID != "assistant-newer" || snapshot.Secretary.Name != "当前秘书" || snapshot.Secretary.Appearance != "assistant-01" || snapshot.Secretary.AvatarURL != "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png" {
 		t.Fatalf("secretary = %#v", snapshot.Secretary)
 	}
 	if len(snapshot.Messages) != 1 || snapshot.Messages[0].ID != "msg-newer" {
@@ -1011,20 +1009,16 @@ func TestMobileSecretarySortsOutOfOrderMessagesBeforeKeepingNewest100(t *testing
 }
 
 func TestMobileSecretaryAvatarURLUsesDirectOfficeStyle(t *testing.T) {
-	profile := mobileSecretaryProfileSnapshot(t, domain.ConversationAgent{
+	agent := domain.ConversationAgent{
 		ID:         "assistant-direct",
 		Name:       "当前秘书",
 		Title:      "董事长秘书",
 		Appearance: "style-04",
 		Role:       domain.EmployeeRoleExecutiveAssistant,
-	})
-
-	if profile.Name != "当前秘书" || profile.Title != "董事长秘书" || profile.Appearance != "assistant-01" {
-		t.Fatalf("profile identity = %#v", profile)
 	}
-	wantAppearance := mobileSecretaryExpectedFallbackAppearance("assistant-direct", "当前秘书", 1)
-	if profile.AvatarURL != "/assets/office-sprites/character-"+wantAppearance+"-standing.png" {
-		t.Fatalf("avatarUrl = %q", profile.AvatarURL)
+
+	if got := mobileSecretaryAvatarURL(agent); got != "/assets/office-sprites/characters/style-04/standing/character-style-04-standing.png" {
+		t.Fatalf("avatarUrl = %q", got)
 	}
 }
 
@@ -1040,20 +1034,10 @@ func TestMobileSecretaryAvatarURLFallsBackForCurrentAssistantFixture(t *testing.
 	if profile.Appearance != "assistant-01" {
 		t.Fatalf("appearance = %q", profile.Appearance)
 	}
-	wantAppearance := mobileSecretaryExpectedFallbackAppearance("assistant", "苏晚", 1)
-	wantAvatarURL := "/assets/office-sprites/character-" + wantAppearance + "-standing.png"
+	wantAvatarURL := "/assets/office-sprites/characters/assistant-01/standing/character-assistant-01-standing.png"
 	if profile.AvatarURL != wantAvatarURL {
 		t.Fatalf("avatarUrl = %q", profile.AvatarURL)
 	}
-}
-
-func mobileSecretaryExpectedFallbackAppearance(id string, name string, officeIndex int) string {
-	seed := fmt.Sprintf("%s:%s:%d", id, name, officeIndex)
-	var hash uint32
-	for _, codeUnit := range utf16.Encode([]rune(seed)) {
-		hash = hash*31 + uint32(codeUnit)
-	}
-	return fmt.Sprintf("style-%02d", hash%8+1)
 }
 
 type mobileSecretaryProfileTestResponse struct {
