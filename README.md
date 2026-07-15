@@ -42,7 +42,7 @@ My Company（MC）是一个用 Go 实现的本地多 Agent Runtime，也是一�
 
 ## 手机秘书 App：离开电脑，公司继续运转
 
-MC 配套独立的 iPhone 手机秘书。完成“远程办公”配对后，只要 Mac 端在线，你就能随时联系董事长助理，不必为了看一次进度重新回到电脑前。
+MC 配套独立的 iPhone 手机秘书，App 源码维护在 [Luci-0722/my-company-ios](https://github.com/Luci-0722/my-company-ios)。完成“远程办公”配对后，只要 Mac 端在线，你就能随时联系董事长助理，不必为了看一次进度重新回到电脑前。
 
 <p align="center">
   <img src="docs/images/mc-mobile-secretary.png" alt="MC iPhone 手机秘书" width="420">

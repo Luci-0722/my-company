@@ -9,7 +9,3 @@ tmp/
 bin/
 dist/
 coverage.out
-
-# Xcode 本机状态
-ios/**/xcuserdata/
-ios/**/*.xcuserstate
