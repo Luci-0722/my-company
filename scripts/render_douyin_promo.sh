@@ -13,46 +13,42 @@ VOICE_SPEED="${VOICE_SPEED:-1.15}"
 mkdir -p "$WORK/scenes" "$(dirname "$OUTPUT")"
 rm -f "$WORK/scenes"/*.mp4 "$WORK/scenes.txt" "$WORK/audio.txt" "$WORK/voice-track.wav"
 
-images=(
-  "docs/images/mc-chairman-office.png"
-  "docs/images/mc-chairman-office.png"
-  "docs/images/mc-team-office.png"
-  "docs/images/mc-member-chat.png"
-  "docs/images/mc-role-configuration.png"
-  "docs/images/mc-team-templates.png"
-  "docs/images/mc-skill-marketplace.png"
-  "docs/images/mc-team-overview.png"
+media=(
+  "docs/promo/my-company-douyin/clips/team-office.mp4"
+  "docs/promo/my-company-douyin/clips/team-office.mp4"
+  "docs/promo/my-company-douyin/clips/team-dashboard.mp4"
+  "docs/promo/my-company-douyin/clips/team-dashboard.mp4"
+  "docs/promo/my-company-douyin/clips/role-config.mp4"
+  "docs/promo/my-company-douyin/clips/team-template.mp4"
   "docs/images/mc-mobile-secretary.png"
-  "docs/images/mc-chairman-office.png"
+  "docs/promo/my-company-douyin/clips/skill-market.mp4"
 )
 
+types=(video video video video video video image video)
+
 titles=(
-  "AI 员工真的坐进办公室了"
-  "把项目变成一家公司"
-  "像经营游戏一样带团队"
-  "每名员工都有自己的记忆"
-  "员工能力自由组合"
-  "团队模板自由编制"
-  "给公司安装新技能"
+  "一家真的会动起来的 AI 公司"
+  "你就是董事长"
+  "员工自己讨论、分工、执行"
   "所有产出集中验收"
+  "员工能力自由组合"
+  "团队编制自由决定"
   "把公司装进 iPhone"
-  "招聘你的第一位 AI 员工"
+  "把项目经营成一家公司"
 )
 
 captions=(
-  $'如果 AI 员工真的坐进办公室\n会发生什么？'
-  $'把一个本地项目\n直接变成一家会运转的 AI 公司'
-  $'招聘员工 · 组建团队 · 安排任务\n看着他们工作、思考，偶尔打个瞌睡'
-  $'独立档案 · 聊天 · 记忆\n团队自己讨论、分工、执行'
-  $'模型 · 岗位要求 · Tools\nSkills · MCP 都能自由配置'
-  $'开发 · 测试 · 研究\n每个项目都有自己的团队编制'
-  $'从技能市场直接安装\n给全公司，或者只给当前项目'
-  $'代码 · 终端 · Git · Token\n不是陪聊，是真的干活'
+  $'不是聊天框\nAI 员工真的坐进办公室了'
+  $'招聘员工 · 组建团队 · 安排任务\n把本地项目交给他们'
+  $'工作 · 思考 · 走动\n团队会自己把事情推进下去'
+  $'状态 · 文件 · 终端 · Git · Token\n随时切换，集中验收'
+  $'模型 · 提示词 · Tools\nSkills · MCP 按岗位配置'
+  $'谁负责 · 怎么协作 · 装什么技能\n全部由你决定'
   $'查待办 · 收提醒 · 看汇报\n离开电脑，公司也不停'
-  $'把一个项目经营成一家公司\nMy Company'
+  $'My Company\n现在，招聘你的第一位 AI 员工'
 )
 
-default_durations=(4.2 5.4 6.8 6.2 4.8 5.8 5.4 6.4 7.4 6.4)
+default_durations=(4.2 5.4 5.2 5.8 5.4 5.0 5.8 4.8)
 
 duration_for_scene() {
   local index="$1"
@@ -67,46 +63,62 @@ duration_for_scene() {
   fi
 }
 
-render_scene() {
+render_text_overlay() {
   local index="$1"
-  local image="$ROOT/${images[$index]}"
-  local scene
-  printf -v scene '%02d' "$((index + 1))"
-  local duration="$2"
-  local overlay_file="$WORK/overlay-$scene.png"
-
-  local fade_out
-  fade_out="$(awk -v d="$duration" 'BEGIN {printf "%.3f", d - 0.25}')"
-  local foreground_scale="960"
-  local foreground_y="(H-h)/2"
+  local scene="$2"
   local caption_y="1480"
-  if [[ "$scene" == "09" ]]; then
-    foreground_scale="560"
-    foreground_y="300"
-    caption_y="1540"
+  if [[ "${types[$index]}" == "image" ]]; then
+    caption_y="1640"
   fi
-
   "$PYTHON" "$ROOT/scripts/render_douyin_text_overlay.py" \
     --title "${titles[$index]}" \
     --caption "${captions[$index]}" \
     --caption-y "$caption_y" \
-    --out "$overlay_file"
+    --out "$WORK/overlay-$scene.png"
+}
 
-  ffmpeg -hide_banner -loglevel error -y -loop 1 -i "$image" -loop 1 -i "$overlay_file" -t "$duration" \
-    -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=32,eq=brightness=-0.38:saturation=0.78[bg];[0:v]scale=${foreground_scale}:-2[fg];[bg]drawbox=x=0:y=0:w=iw:h=ih:color=0x071019@0.24:t=fill[base];[base][fg]overlay=(W-w)/2:${foreground_y}:eval=init[composite];[composite][1:v]overlay=0:0:eval=init,fade=t=in:st=0:d=0.25,fade=t=out:st=${fade_out}:d=0.25,format=yuv420p[v]" \
+render_video_scene() {
+  local index="$1"
+  local scene="$2"
+  local duration="$3"
+  local source="$ROOT/${media[$index]}"
+  local overlay_file="$WORK/overlay-$scene.png"
+  local fade_out
+  fade_out="$(awk -v d="$duration" 'BEGIN {printf "%.3f", d - 0.20}')"
+
+  ffmpeg -hide_banner -loglevel error -y -stream_loop -1 -i "$source" -loop 1 -i "$overlay_file" -t "$duration" \
+    -filter_complex "[0:v]split[bgsrc][fgsrc];[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=34,eq=brightness=-0.42:saturation=0.78[bg];[fgsrc]scale=1020:-2[fg];[bg]drawbox=x=0:y=0:w=iw:h=ih:color=0x071019@0.30:t=fill[base];[base][fg]overlay=(W-w)/2:(H-h)/2-40:eval=frame[composite];[composite][1:v]overlay=0:0:eval=init,fade=t=in:st=0:d=0.20,fade=t=out:st=${fade_out}:d=0.20,format=yuv420p[v]" \
     -map "[v]" -an -r 30 -c:v libx264 -preset veryfast -crf 19 -movflags +faststart "$WORK/scenes/$scene.mp4"
+}
 
-  printf "file '%s'\n" "$WORK/scenes/$scene.mp4" >>"$WORK/scenes.txt"
+render_image_scene() {
+  local index="$1"
+  local scene="$2"
+  local duration="$3"
+  local source="$ROOT/${media[$index]}"
+  local overlay_file="$WORK/overlay-$scene.png"
+  local fade_out
+  fade_out="$(awk -v d="$duration" 'BEGIN {printf "%.3f", d - 0.20}')"
+
+  ffmpeg -hide_banner -loglevel error -y -loop 1 -i "$source" -loop 1 -i "$overlay_file" -t "$duration" \
+    -filter_complex "[0:v]split[bgsrc][fgsrc];[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=36,eq=brightness=-0.46:saturation=0.72[bg];[fgsrc]scale=620:-2[fg];[bg]drawbox=x=0:y=0:w=iw:h=ih:color=0x071019@0.32:t=fill[base];[base][fg]overlay=(W-w)/2:300-24*t:eval=frame[composite];[composite][1:v]overlay=0:0:eval=init,fade=t=in:st=0:d=0.20,fade=t=out:st=${fade_out}:d=0.20,format=yuv420p[v]" \
+    -map "[v]" -an -r 30 -c:v libx264 -preset veryfast -crf 19 -movflags +faststart "$WORK/scenes/$scene.mp4"
 }
 
 all_voice=true
 durations=()
-for i in "${!images[@]}"; do
+for i in "${!media[@]}"; do
+  printf -v scene '%02d' "$((i + 1))"
   duration="$(duration_for_scene "$i")"
   durations+=("$duration")
-  render_scene "$i" "$duration"
-  printf -v id '%02d' "$((i + 1))"
-  if [[ ! -f "$VOICE_DIR/$id.wav" ]]; then
+  render_text_overlay "$i" "$scene"
+  if [[ "${types[$i]}" == "video" ]]; then
+    render_video_scene "$i" "$scene" "$duration"
+  else
+    render_image_scene "$i" "$scene" "$duration"
+  fi
+  printf "file '%s'\n" "$WORK/scenes/$scene.mp4" >>"$WORK/scenes.txt"
+  if [[ ! -f "$VOICE_DIR/$scene.wav" ]]; then
     all_voice=false
   fi
 done
@@ -114,7 +126,7 @@ done
 ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$WORK/scenes.txt" -c copy "$WORK/video-only.mp4"
 
 if [[ "$all_voice" == true ]]; then
-  for i in "${!images[@]}"; do
+  for i in "${!media[@]}"; do
     printf -v id '%02d' "$((i + 1))"
     padded="$WORK/voice-$id.wav"
     ffmpeg -hide_banner -loglevel error -y -i "$VOICE_DIR/$id.wav" \
