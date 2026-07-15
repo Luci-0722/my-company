@@ -9,6 +9,8 @@ iPhone 应用只访问 Mac 上两条受保护的秘书接口：
 
 秘书姓名、职位和头像均取自当前公司会话中的 `executive_assistant`，不会在手机端写死。手机访问令牌保存在 iOS Keychain；Mac 端不会通过移动接口暴露文件、终端、模型设置或其他管理接口。
 
+iOS App 源码已经拆分到独立私有仓库 [Luci-0722/my-company-ios](https://github.com/Luci-0722/my-company-ios)。本文保留电脑端构建、移动入口和远程连接配置；App 自身的开发说明以独立仓库 README 为准。
+
 ## 1. 构建 Mac 程序
 
 Go 程序会内嵌前端产物，因此先构建前端：
@@ -66,14 +68,23 @@ iPhone 设置页对应填写：
 
 ## 5. Xcode 模拟器验证
 
+先克隆并进入独立 iOS 仓库：
+
+```bash
+git clone https://github.com/Luci-0722/my-company-ios.git
+cd my-company-ios
+```
+
+再从仓库根目录运行测试和构建：
+
 ```bash
 xcodebuild test \
-  -project ios/NocodeSecretary/NocodeSecretary.xcodeproj \
+  -project NocodeSecretary.xcodeproj \
   -scheme NocodeSecretary \
   -destination 'platform=iOS Simulator,name=NoCode Secretary QA'
 
 xcodebuild build \
-  -project ios/NocodeSecretary/NocodeSecretary.xcodeproj \
+  -project NocodeSecretary.xcodeproj \
   -scheme NocodeSecretary \
   -destination 'platform=iOS Simulator,name=NoCode Secretary QA' \
   -derivedDataPath /tmp/nocode-secretary-derived
@@ -87,7 +98,7 @@ xcrun simctl launch booted com.luci.nocode.secretary
 
 1. 用数据线连接 iPhone，并在手机上选择信任此 Mac。
 2. 在 Xcode 的 Settings > Accounts 登录 Apple ID。
-3. 打开 `ios/NocodeSecretary/NocodeSecretary.xcodeproj`。
+3. 在独立 iOS 仓库根目录打开 `NocodeSecretary.xcodeproj`。
 4. 在 Signing & Capabilities 中选择个人 Team，并保持 Bundle Identifier 唯一。
 5. 在运行设备中选择已连接的 iPhone，点击 Run。
 
