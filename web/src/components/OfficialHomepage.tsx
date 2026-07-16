@@ -21,7 +21,7 @@ const featureSections = [
   },
 ];
 
-const flowItems = ['项目创建', '团队招聘', '群聊协作', '私聊传话', '技能采购', '长期记忆', '文件修改', '终端执行', '复盘验收', '办公室游戏'];
+const flowItems = ['项目创建', '团队招聘', '群聊协作', '私聊传话', '技能采购', '文件修改', '终端执行', '复盘验收', '办公室游戏'];
 
 const capabilityItems = [
   {
@@ -52,9 +52,9 @@ const capabilityItems = [
 
 const systemModules = [
   {
-    title: '记忆系统',
-    text: '员工有当前头脑、历程、主题、事实、技能和原始证据。长期记忆帮助员工记住项目习惯、偏好和已经踩过的坑。',
-    terms: ['当前头脑', '记忆图谱', '原始证据', '事实归档'],
+    title: '上下文治理',
+    text: '长会话会自动裁剪旧工具结果并生成临时摘要，在上下文窗口内保留近期任务、关键结论和正在执行的工作。',
+    terms: ['工具结果裁剪', '临时摘要', '近期轮次', '上下文压缩'],
   },
   {
     title: '技能市场',
@@ -298,7 +298,7 @@ export function OfficialHomepage() {
       <section className="official-roster" aria-label="员工自定义展示">
         <div>
           <h2>员工能招聘，也能养成</h2>
-          <p>每个员工都有工号、岗位、团队、模型、工具箱、长期记忆和独立外观。团队不是临时变量，而是会留在公司档案里的组织。</p>
+          <p>每个员工都有工号、岗位、团队、模型、工具箱和独立外观。团队不是临时变量，而是会留在公司档案里的组织。</p>
         </div>
         <div className="official-roster-line">
           {spriteRoster.map((item, index) => (

@@ -26,7 +26,7 @@ function effectForTarget(element: HTMLElement): UiSoundEffect {
     return 'open-entry';
   }
   if (
-    element.closest('.team-tabs, .employee-detail-tabs, .employee-memory-tabs, .skill-market-tabs, .model-config-tabs')
+    element.closest('.team-tabs, .employee-detail-tabs, .skill-market-tabs, .model-config-tabs')
     || element.getAttribute('role') === 'tab'
   ) {
     return 'switch-tab';

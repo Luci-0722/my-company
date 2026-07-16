@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, Employee, EmployeeMemory, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -241,15 +241,6 @@ export async function listToolOptions(): Promise<ToolOption[]> {
 export async function listEmployees(): Promise<Employee[]> {
   const payload = await request<{ employees: Employee[] }>('/api/employees');
   return payload.employees;
-}
-
-export async function loadEmployeeMemory(employeeId: string): Promise<EmployeeMemory> {
-  return request<EmployeeMemory>(`/api/employees/${encodeURIComponent(employeeId)}/memory`);
-}
-
-export async function loadEmployeeRawMemory(employeeId: string, messageId: string): Promise<Message> {
-  const payload = await request<{ message: Message }>(`/api/employees/${encodeURIComponent(employeeId)}/memory/raw/${encodeURIComponent(messageId)}`);
-  return payload.message;
 }
 
 export async function updateEmployeeModel(employeeId: string, modelName: string): Promise<Employee> {
@@ -832,7 +823,6 @@ export async function saveModelSettings(
   providers: ProviderSettings[],
   temperature?: number,
   maxOutputTokens?: number,
-  embedding?: EmbeddingSettings,
 ): Promise<ModelSettings> {
   const payload = await request<{ settings: ModelSettings }>('/api/settings/model', {
     method: 'PUT',
@@ -848,7 +838,6 @@ export async function saveModelSettings(
       providers,
       temperature,
       max_output_tokens: maxOutputTokens,
-      embedding,
     }),
   });
   return payload.settings;

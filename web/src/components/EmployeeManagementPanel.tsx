@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadEmployeeMemory, loadEmployeeRawMemory, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
-import type { AgentConfig, AgentToolboxConfig, Employee, EmployeeMemory, EmployeeMemoryFile, EmployeeMemoryGraphNode, McpServerSettings, Message, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
+import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import {
   employeeAppearanceOptions,
@@ -74,51 +74,7 @@ function employeeDirectorySort(left: Employee, right: Employee) {
   return (left.name || left.id).localeCompare(right.name || right.id, 'zh-Hans-CN');
 }
 
-function memoryCategoryLabel(category?: string) {
-  switch (category) {
-    case 'current':
-      return '当前头脑';
-    case 'index':
-      return '索引';
-    case 'history':
-      return '历程';
-    case 'topic':
-      return '主题';
-    case 'episode':
-      return '事件';
-    case 'fact':
-      return '事实';
-    case 'skill':
-      return '技能';
-    case 'archive':
-      return '归档';
-    case 'raw':
-      return '原始证据';
-    default:
-      return '记忆';
-  }
-}
-
-type MemoryHistoryEntry = {
-  id: string;
-  sourcePath: string;
-  title: string;
-  kind: string;
-  runId: string;
-  details: string[];
-  nodes: string[];
-  rawRefs: string[];
-};
-
-type RawEvidenceView = {
-  loading?: boolean;
-  message?: Message;
-  error?: string;
-};
-
-type MemoryTab = 'history' | 'files' | 'graph';
-
-export type EmployeeDetailTab = 'basic' | 'capability' | 'chat' | 'memory';
+export type EmployeeDetailTab = 'basic' | 'capability' | 'chat';
 
 type CapabilityTab = 'tools' | 'skills' | 'mcp';
 
@@ -207,11 +163,6 @@ export function EmployeeManagementPanel({
   const [expandedDirectoryProjects, setExpandedDirectoryProjects] = useState<Set<string>>(() => new Set());
   const [expandedDirectoryTeams, setExpandedDirectoryTeams] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
-  const [memoryTab, setMemoryTab] = useState<MemoryTab>('history');
-  const [employeeMemory, setEmployeeMemory] = useState<EmployeeMemory | null>(null);
-  const [memoryLoading, setMemoryLoading] = useState(false);
-  const [memoryError, setMemoryError] = useState('');
-  const [selectedMemoryPath, setSelectedMemoryPath] = useState('');
   const [modelDraft, setModelDraft] = useState('');
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -228,7 +179,6 @@ export function EmployeeManagementPanel({
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
   const [toolboxDraft, setToolboxDraft] = useState<AgentToolboxConfig>(() => emptyToolbox());
   const [toolboxUseDefault, setToolboxUseDefault] = useState(true);
-  const [rawEvidenceById, setRawEvidenceById] = useState<Record<string, RawEvidenceView>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -347,21 +297,6 @@ export function EmployeeManagementPanel({
     setToolboxDraft(cloneToolbox(effectiveToolbox));
   }, [selectedEmployee?.id, selectedEmployee?.toolboxOverride, selectedAgentConfig?.id, agentConfigs.length]);
 
-  useEffect(() => {
-    setEmployeeMemory(null);
-    setMemoryError('');
-    setSelectedMemoryPath('');
-    setMemoryTab('history');
-    setRawEvidenceById({});
-  }, [selectedEmployee?.id]);
-
-  useEffect(() => {
-    if (!selectedEmployee || activeTab !== 'memory' || employeeMemory?.employee.id === selectedEmployee.id || memoryLoading) {
-      return;
-    }
-    void loadSelectedEmployeeMemory(selectedEmployee);
-  }, [activeTab, selectedEmployee?.id]);
-
   const visibleEmployees = employees;
   const pinnedDirectoryEmployees = visibleEmployees
     .filter(employeePinnedInDirectory)
@@ -424,18 +359,6 @@ export function EmployeeManagementPanel({
     project.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0)
   );
   const clearNoticeButton = employeeNoticeClearButtonState(messageNoticeSummary);
-  const historyFiles = useMemo(() => employeeMemory?.historyFiles || employeeMemory?.files.filter((file) => file.category === 'history') || [], [employeeMemory]);
-  const memoryFiles = useMemo(() => employeeMemory?.memoryFiles || employeeMemory?.files.filter((file) => file.category !== 'history') || [], [employeeMemory]);
-  const visibleMemoryFiles = memoryTab === 'history' ? historyFiles : memoryFiles;
-  const selectedMemoryFile = visibleMemoryFiles.find((file) => file.path === selectedMemoryPath) || visibleMemoryFiles[0] || null;
-  const selectedHistoryEntries = useMemo(() => (selectedMemoryFile ? parseMemoryHistoryEntries(selectedMemoryFile) : []), [selectedMemoryFile]);
-
-  useEffect(() => {
-    if (!selectedMemoryPath || !visibleMemoryFiles.some((file) => file.path === selectedMemoryPath)) {
-      setSelectedMemoryPath(visibleMemoryFiles[0]?.path || '');
-    }
-  }, [memoryTab, visibleMemoryFiles, selectedMemoryPath]);
-
   useEffect(() => {
     if (activeTab !== 'chat') return;
     if (!employees.length || !selectedConversationId) return;
@@ -841,30 +764,6 @@ export function EmployeeManagementPanel({
     }
   }
 
-  async function loadSelectedEmployeeMemory(employee: Employee) {
-    setMemoryLoading(true);
-    setMemoryError('');
-    try {
-      const memory = await loadEmployeeMemory(employee.id);
-      setEmployeeMemory(memory);
-      const nextHistory = memory.historyFiles || memory.files.filter((file) => file.category === 'history');
-      const nextMemory = memory.memoryFiles || memory.files.filter((file) => file.category !== 'history');
-      const nextFiles = memoryTab === 'history' ? nextHistory : nextMemory;
-      setSelectedMemoryPath(nextFiles[0]?.path || '');
-    } catch (caught) {
-      setMemoryError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setMemoryLoading(false);
-    }
-  }
-
-  function openMemoryTab() {
-    setActiveTab('memory');
-    if (!groupChatSelected && selectedEmployee) {
-      void loadSelectedEmployeeMemory(selectedEmployee);
-    }
-  }
-
   function openChatTab() {
     setActiveTab('chat');
     if (groupChatSelected) {
@@ -878,279 +777,6 @@ export function EmployeeManagementPanel({
 
   function employeeMeta(employee: Employee) {
     return [employee.id, employee.title || employee.agentType, employee.teamName].filter(Boolean).join(' / ');
-  }
-
-  function openMemoryNode(path: string) {
-    const memoryFile = memoryFiles.find((file) => file.path === path);
-    const historyFile = historyFiles.find((file) => file.path === path);
-    const targetFile = memoryFile || historyFile;
-    if (!targetFile) {
-      return;
-    }
-    setMemoryTab(targetFile.category === 'history' ? 'history' : 'files');
-    setSelectedMemoryPath(path);
-  }
-
-  function graphNodeCanOpen(node: EmployeeMemoryGraphNode) {
-    return node.category === 'raw' || memoryFiles.some((file) => file.path === node.id) || historyFiles.some((file) => file.path === node.id);
-  }
-
-  function openGraphNode(node: EmployeeMemoryGraphNode) {
-    if (node.category === 'raw') {
-      void loadRawEvidence(node.id.slice(4));
-      return;
-    }
-    openMemoryNode(node.id);
-  }
-
-  async function loadRawEvidence(messageId: string) {
-    if (!selectedEmployee || rawEvidenceById[messageId]?.loading) {
-      return;
-    }
-    if (rawEvidenceById[messageId]?.message) {
-      setRawEvidenceById((current) => ({ ...current, [messageId]: {} }));
-      return;
-    }
-    setRawEvidenceById((current) => ({ ...current, [messageId]: { loading: true } }));
-    try {
-      const message = await loadEmployeeRawMemory(selectedEmployee.id, messageId);
-      setRawEvidenceById((current) => ({ ...current, [messageId]: { message } }));
-    } catch (caught) {
-      setRawEvidenceById((current) => ({
-        ...current,
-        [messageId]: { error: caught instanceof Error ? caught.message : String(caught) },
-      }));
-    }
-  }
-
-  function renderMemoryFileBrowser(files: EmployeeMemoryFile[]) {
-    if (memoryLoading) {
-      return <div className="team-empty-state">正在读取记忆目录...</div>;
-    }
-    if (memoryError) {
-      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
-    }
-    if (!employeeMemory) {
-      return <div className="team-empty-state">选择员工后读取记忆。</div>;
-    }
-    if (files.length === 0) {
-      return <div className="team-empty-state">记忆目录尚未生成文件。</div>;
-    }
-    return (
-      <div className="employee-memory-browser">
-        <nav className="employee-memory-file-list" aria-label={memoryTab === 'history' ? '记忆历程文件' : '记忆文件目录'}>
-          {files.map((file) => (
-            <button
-              key={file.path}
-              type="button"
-              className={file.path === selectedMemoryFile?.path ? 'active' : ''}
-              onClick={() => setSelectedMemoryPath(file.path)}
-            >
-              <strong>{file.path}</strong>
-              <span>{memoryCategoryLabel(file.category)} · {file.size} B</span>
-            </button>
-          ))}
-        </nav>
-        <article className="employee-memory-file-view">
-          <header>
-            <strong>{selectedMemoryFile?.path || '-'}</strong>
-            <span>{selectedMemoryFile?.modifiedAt ? new Date(selectedMemoryFile.modifiedAt).toLocaleString() : '-'}</span>
-          </header>
-          <pre>{selectedMemoryFile?.content || ''}</pre>
-        </article>
-      </div>
-    );
-  }
-
-  function renderMemoryHistory() {
-    if (memoryLoading) {
-      return <div className="team-empty-state">正在读取记忆历程...</div>;
-    }
-    if (memoryError) {
-      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
-    }
-    if (!employeeMemory) {
-      return <div className="team-empty-state">选择员工后读取记忆。</div>;
-    }
-    if (historyFiles.length === 0) {
-      return <div className="team-empty-state">还没有记忆历程记录。</div>;
-    }
-    return (
-      <div className="employee-memory-history">
-        <nav className="employee-memory-file-list" aria-label="记忆历程文件">
-          {historyFiles.map((file) => (
-            <button
-              key={file.path}
-              type="button"
-              className={file.path === selectedMemoryFile?.path ? 'active' : ''}
-              onClick={() => setSelectedMemoryPath(file.path)}
-            >
-              <strong>{file.path}</strong>
-              <span>{memoryCategoryLabel(file.category)} · {file.size} B</span>
-            </button>
-          ))}
-        </nav>
-        <section className="employee-memory-timeline" aria-label="记忆历程时间线">
-          <header>
-            <strong>{selectedMemoryFile?.path || 'history/'}</strong>
-            <span>{selectedHistoryEntries.length} 条记录</span>
-          </header>
-          {selectedHistoryEntries.length === 0 && <div className="team-empty-state">这个历程文件还没有结构化记录。</div>}
-          {selectedHistoryEntries.map((entry) => (
-            <article key={entry.id} className="employee-memory-history-entry">
-              <div className="employee-memory-history-marker" aria-hidden="true" />
-              <div className="employee-memory-history-card">
-                <header>
-                  <strong>{entry.title}</strong>
-                  <span>{memoryHistoryKindLabel(entry.kind)}</span>
-                </header>
-                {entry.runId && <p className="employee-memory-history-run">run：{entry.runId}</p>}
-                {entry.details.length > 0 && (
-                  <ul>
-                    {entry.details.map((detail) => (
-                      <li key={detail}>{detail}</li>
-                    ))}
-                  </ul>
-                )}
-                {entry.nodes.length > 0 && (
-                  <div className="employee-memory-chip-row" aria-label="相关记忆节点">
-                    {entry.nodes.map((node) => (
-                      <button
-                        key={node}
-                        type="button"
-                        onClick={() => openMemoryNode(node)}
-                        disabled={!memoryFiles.some((file) => file.path === node)}
-                        title={memoryFiles.some((file) => file.path === node) ? '查看记忆文件' : '当前目录没有这个文件'}
-                      >
-                        {node}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {entry.rawRefs.length > 0 && (
-                  <div className="employee-memory-raw-row" aria-label="原始证据">
-                    {entry.rawRefs.map((raw) => (
-                      <button
-                        key={raw}
-                        type="button"
-                        onClick={() => loadRawEvidence(raw)}
-                        aria-expanded={Boolean(rawEvidenceById[raw]?.message || rawEvidenceById[raw]?.error)}
-                      >
-                        {rawEvidenceById[raw]?.loading ? '读取中' : `raw:${raw}`}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {entry.rawRefs.map((raw) => renderRawEvidence(raw, rawEvidenceById[raw]))}
-              </div>
-            </article>
-          ))}
-        </section>
-      </div>
-    );
-  }
-
-  function renderMemoryGraph() {
-    if (memoryLoading) {
-      return <div className="team-empty-state">正在读取记忆图谱...</div>;
-    }
-    if (memoryError) {
-      return <div className="team-empty-state">读取记忆失败：{memoryError}</div>;
-    }
-    if (!employeeMemory) {
-      return <div className="team-empty-state">选择员工后读取记忆。</div>;
-    }
-    if (employeeMemory.graph.nodes.length === 0) {
-      return <div className="team-empty-state">记忆目录尚未形成图谱。</div>;
-    }
-    const layoutNodes = buildMemoryGraphLayout(employeeMemory.graph.nodes);
-    const layoutByID = new Map(layoutNodes.map((node) => [node.id, node]));
-    const categoryCounts = employeeMemory.graph.nodes.reduce<Record<string, number>>((counts, node) => {
-      counts[node.category] = (counts[node.category] || 0) + 1;
-      return counts;
-    }, {});
-    const orderedNodes = [...employeeMemory.graph.nodes].sort(compareMemoryGraphNodes);
-    const rawNodes = orderedNodes.filter((node) => node.category === 'raw');
-    return (
-      <div className="employee-memory-graph">
-        <section className="employee-memory-graph-canvas" aria-label="记忆图谱">
-          <svg viewBox="0 0 900 540" role="img" aria-label={`${employeeMemory.employee.name || employeeMemory.employee.id} 的记忆图谱`}>
-            <g className="employee-memory-graph-edges">
-              {employeeMemory.graph.edges.map((edge) => {
-                const from = layoutByID.get(edge.from);
-                const to = layoutByID.get(edge.to);
-                if (!from || !to) return null;
-                return (
-                  <line
-                    key={`${edge.from}:${edge.to}:${edge.type}`}
-                    className={edge.type === 'raw' ? 'raw' : ''}
-                    x1={from.x}
-                    y1={from.y}
-                    x2={to.x}
-                    y2={to.y}
-                  />
-                );
-              })}
-            </g>
-            <g className="employee-memory-graph-nodes">
-              {layoutNodes.map((node) => {
-                const canOpen = graphNodeCanOpen(node);
-                return (
-                  <g
-                    key={node.id}
-                    className={`employee-memory-graph-node category-${node.category}${canOpen ? ' clickable' : ''}`}
-                    role={canOpen ? 'button' : 'img'}
-                    tabIndex={canOpen ? 0 : undefined}
-                    aria-label={`${memoryCategoryLabel(node.category)}：${node.id}`}
-                    onClick={canOpen ? () => openGraphNode(node) : undefined}
-                    onKeyDown={canOpen ? (event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        openGraphNode(node);
-                      }
-                    } : undefined}
-                  >
-                    <circle cx={node.x} cy={node.y} r={node.radius} />
-                    <text x={node.x} y={node.y + node.radius + 18} textAnchor="middle">{shortMemoryGraphLabel(node.label)}</text>
-                    <title>{node.id}</title>
-                  </g>
-                );
-              })}
-            </g>
-          </svg>
-        </section>
-        <aside className="employee-memory-graph-side" aria-label="图谱节点">
-          <div className="employee-memory-graph-summary">
-            <strong>{employeeMemory.graph.nodes.length} 个节点</strong>
-            <span>{employeeMemory.graph.edges.length} 条连接</span>
-          </div>
-          <div className="employee-memory-graph-categories" aria-label="节点分类">
-            {Object.entries(categoryCounts).sort(([left], [right]) => memoryGraphCategoryRank(left) - memoryGraphCategoryRank(right)).map(([category, count]) => (
-              <span key={category}>{memoryCategoryLabel(category)} {count}</span>
-            ))}
-          </div>
-          <div className="employee-memory-graph-node-list" role="list" aria-label="记忆图谱节点列表">
-            {orderedNodes.map((node) => {
-              const canOpen = graphNodeCanOpen(node);
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  className={`category-${node.category}`}
-                  onClick={() => openGraphNode(node)}
-                  disabled={!canOpen}
-                  title={canOpen ? '打开节点' : '当前节点没有可打开内容'}
-                >
-                  <strong>{node.label || node.id}</strong>
-                  <span>{memoryCategoryLabel(node.category)} · {node.id}</span>
-                </button>
-              );
-            })}
-          </div>
-          {rawNodes.map((node) => renderRawEvidence(node.id.slice(4), rawEvidenceById[node.id.slice(4)]))}
-        </aside>
-      </div>
-    );
   }
 
   function renderCapabilityOption(kind: CapabilityTab, name: string, label: string, description: string, meta?: string) {
@@ -1270,7 +896,7 @@ export function EmployeeManagementPanel({
         <header className="settings-header">
           <div className="settings-header-left">
             <h2>公司成员详情</h2>
-            <span>查看公司成员目录、聊天、模型配置和个人记忆。</span>
+            <span>查看公司成员目录、聊天和能力配置。</span>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
         </header>
@@ -1407,7 +1033,6 @@ export function EmployeeManagementPanel({
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
                   <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
-                  <button type="button" className={activeTab === 'memory' ? 'active' : ''} onClick={openMemoryTab}>记忆信息</button>
                 </nav>
                 {groupChatSelected && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
@@ -1646,43 +1271,6 @@ export function EmployeeManagementPanel({
                 {activeTab === 'chat' && (
                   <div className="employee-chat-panel" aria-label="成员聊天">
                     {chatPanel || <div className="team-empty-state">聊天视图尚未就绪。</div>}
-                  </div>
-                )}
-                {groupChatSelected && activeTab === 'memory' && (
-                  <div className="employee-memory-panel">
-                    <section className="employee-memory-meta group-memory-meta">
-                      <strong>目录：group-chat/</strong>
-                      <span>群聊共识 / 项目纪要 / 决策记录</span>
-                    </section>
-                    <div className="group-memory-grid">
-                      <article className="employee-description-panel">
-                        <strong>群聊记忆</strong>
-                        <p>这里应该展示团队公共讨论沉淀下来的共识，而不是某个员工的私人记忆。</p>
-                      </article>
-                      <article className="employee-description-panel">
-                        <strong>近期共识</strong>
-                        <p>未知。后续可以接入群聊消息摘要，把任务结论、风险和决策写入团队级记忆。</p>
-                      </article>
-                    </div>
-                  </div>
-                )}
-                {!groupChatSelected && selectedEmployee && activeTab === 'memory' && (
-                  <div className="employee-memory-panel">
-                    <div className="employee-memory-meta">
-                      <strong title={employeeMemory?.rootPath || 'memory/'}>目录：{employeeMemory?.rootPath || 'memory/'}</strong>
-                      <span>{employeeMemory ? `${employeeMemory.fileCount} 个文件` : '未读取'}</span>
-                      <button type="button" onClick={() => loadSelectedEmployeeMemory(selectedEmployee)} disabled={memoryLoading}>
-                        {memoryLoading ? '刷新中' : '刷新记忆'}
-                      </button>
-                    </div>
-                    <nav className="employee-memory-tabs" aria-label="记忆分类">
-                      <button type="button" className={memoryTab === 'history' ? 'active' : ''} onClick={() => setMemoryTab('history')}>记忆历程</button>
-                      <button type="button" className={memoryTab === 'files' ? 'active' : ''} onClick={() => setMemoryTab('files')}>全部记忆</button>
-                      <button type="button" className={memoryTab === 'graph' ? 'active' : ''} onClick={() => setMemoryTab('graph')}>记忆图谱</button>
-                    </nav>
-                    {memoryTab === 'history' && renderMemoryHistory()}
-                    {memoryTab === 'files' && renderMemoryFileBrowser(visibleMemoryFiles)}
-                    {memoryTab === 'graph' && renderMemoryGraph()}
                   </div>
                 )}
                 {renderCapabilityDialog()}
@@ -1961,202 +1549,4 @@ function uniqueStrings(values: string[]) {
     next.push(trimmed);
   });
   return next;
-}
-
-function parseMemoryHistoryEntries(file: EmployeeMemoryFile): MemoryHistoryEntry[] {
-  const sections = file.content
-    .split(/\n(?=##\s+)/)
-    .map((section) => section.trim())
-    .filter((section) => section.startsWith('## '));
-  return sections.map((section, index) => {
-    const lines = section.split('\n').map((line) => line.trim()).filter(Boolean);
-    const title = lines[0]?.replace(/^##\s+/, '') || file.path;
-    const kind = firstMemoryHistoryField(lines, '类型');
-    const runId = firstMemoryHistoryField(lines, 'run_id');
-    const nodes = collectMemoryLinks(section).filter((link) => !link.startsWith('raw:'));
-    const rawRefs = collectMemoryLinks(section)
-      .filter((link) => link.startsWith('raw:'))
-      .map((link) => link.slice(4));
-    const details = lines
-      .filter((line) => line.startsWith('- '))
-      .map((line) => line.slice(2).trim())
-      .filter((line) => !line.startsWith('类型：') && !line.startsWith('run_id：') && !line.startsWith('[['));
-    return {
-      id: `${file.path}:${index}`,
-      sourcePath: file.path,
-      title,
-      kind,
-      runId,
-      details,
-      nodes,
-      rawRefs,
-    };
-  });
-}
-
-function firstMemoryHistoryField(lines: string[], field: string) {
-  const prefix = `- ${field}：`;
-  const value = lines.find((line) => line.startsWith(prefix))?.slice(prefix.length).trim();
-  return value || '';
-}
-
-function collectMemoryLinks(text: string) {
-  return Array.from(text.matchAll(/\[\[([^\]]+)\]\]/g))
-    .map((match) => match[1]?.trim() || '')
-    .filter(Boolean);
-}
-
-type MemoryGraphLayoutNode = EmployeeMemoryGraphNode & {
-  x: number;
-  y: number;
-  radius: number;
-};
-
-function buildMemoryGraphLayout(nodes: EmployeeMemoryGraphNode[]): MemoryGraphLayoutNode[] {
-  const ordered = [...nodes].sort(compareMemoryGraphNodes);
-  const groups = ordered.reduce<Record<string, EmployeeMemoryGraphNode[]>>((current, node) => {
-    const key = memoryGraphGroup(node.category);
-    current[key] = current[key] || [];
-    current[key].push(node);
-    return current;
-  }, {});
-  const groupLayout: Record<string, { radius: number; start: number }> = {
-    core: { radius: 0, start: -90 },
-    knowledge: { radius: 150, start: -120 },
-    record: { radius: 240, start: -150 },
-    evidence: { radius: 315, start: -165 },
-  };
-  const center = { x: 450, y: 260 };
-  const layout: MemoryGraphLayoutNode[] = [];
-  Object.entries(groups).forEach(([group, groupNodes]) => {
-    const config = groupLayout[group] || groupLayout.record;
-    if (config.radius === 0) {
-      const step = 72;
-      const totalWidth = (groupNodes.length - 1) * step;
-      groupNodes.forEach((node, index) => {
-        layout.push({ ...node, x: center.x - totalWidth / 2 + index * step, y: center.y, radius: memoryGraphNodeRadius(node.category) });
-      });
-      return;
-    }
-    groupNodes.forEach((node, index) => {
-      const angle = config.start + (360 / Math.max(groupNodes.length, 1)) * index;
-      const radians = (angle * Math.PI) / 180;
-      layout.push({
-        ...node,
-        x: Math.round(center.x + Math.cos(radians) * config.radius),
-        y: Math.round(center.y + Math.sin(radians) * config.radius * 0.58),
-        radius: memoryGraphNodeRadius(node.category),
-      });
-    });
-  });
-  return layout;
-}
-
-function compareMemoryGraphNodes(left: EmployeeMemoryGraphNode, right: EmployeeMemoryGraphNode) {
-  const rankDelta = memoryGraphCategoryRank(left.category) - memoryGraphCategoryRank(right.category);
-  if (rankDelta !== 0) return rankDelta;
-  return left.id.localeCompare(right.id, 'zh-Hans-CN');
-}
-
-function memoryGraphGroup(category: string) {
-  switch (category) {
-    case 'current':
-    case 'index':
-      return 'core';
-    case 'topic':
-    case 'fact':
-    case 'skill':
-      return 'knowledge';
-    case 'history':
-    case 'episode':
-    case 'archive':
-      return 'record';
-    case 'raw':
-      return 'evidence';
-    default:
-      return 'record';
-  }
-}
-
-function memoryGraphCategoryRank(category: string) {
-  switch (category) {
-    case 'current':
-      return 0;
-    case 'index':
-      return 1;
-    case 'topic':
-      return 2;
-    case 'fact':
-      return 3;
-    case 'skill':
-      return 4;
-    case 'episode':
-      return 5;
-    case 'history':
-      return 6;
-    case 'archive':
-      return 7;
-    case 'raw':
-      return 8;
-    default:
-      return 9;
-  }
-}
-
-function memoryGraphNodeRadius(category: string) {
-  switch (category) {
-    case 'current':
-    case 'index':
-      return 20;
-    case 'raw':
-      return 12;
-    default:
-      return 16;
-  }
-}
-
-function shortMemoryGraphLabel(label: string) {
-  if (label.length <= 9) {
-    return label;
-  }
-  return `${label.slice(0, 8)}...`;
-}
-
-function memoryHistoryKindLabel(kind: string) {
-  switch (kind) {
-    case 'organize':
-      return '整理';
-    case 'recall':
-      return 'Recall';
-    case 'impact_review':
-      return '评价';
-    case 'governance':
-      return '治理';
-    default:
-      return kind || '记忆';
-  }
-}
-
-function renderRawEvidence(raw: string, state?: RawEvidenceView) {
-  if (!state?.message && !state?.error) {
-    return null;
-  }
-  if (state.error) {
-    return <div key={raw} className="employee-memory-raw-evidence error">读取 raw:{raw} 失败：{state.error}</div>;
-  }
-  const message = state.message;
-  if (!message) {
-    return null;
-  }
-  const content = message.toolResult?.content || message.content || '这条原始消息没有文本内容。';
-  return (
-    <div key={raw} className="employee-memory-raw-evidence">
-      <header>
-        <strong>{message.id}</strong>
-        <span>{message.role} · {message.createdAt ? new Date(message.createdAt).toLocaleString() : '-'}</span>
-      </header>
-      {message.toolResult && <p>工具：{message.toolResult.name}{message.toolResult.isError ? ' · 失败' : ''}</p>}
-      <pre>{content}</pre>
-    </div>
-  );
 }

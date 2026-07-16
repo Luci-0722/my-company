@@ -134,41 +134,6 @@ export type Employee = {
   updatedAt: string;
 };
 
-export type EmployeeMemoryFile = {
-  path: string;
-  category: string;
-  content: string;
-  size: number;
-  modifiedAt: string;
-};
-
-export type EmployeeMemoryGraphNode = {
-  id: string;
-  label: string;
-  category: string;
-};
-
-export type EmployeeMemoryGraphEdge = {
-  from: string;
-  to: string;
-  type: string;
-};
-
-export type EmployeeMemoryGraph = {
-  nodes: EmployeeMemoryGraphNode[];
-  edges: EmployeeMemoryGraphEdge[];
-};
-
-export type EmployeeMemory = {
-  employee: Employee;
-  rootPath: string;
-  files: EmployeeMemoryFile[];
-  memoryFiles?: EmployeeMemoryFile[];
-  historyFiles?: EmployeeMemoryFile[];
-  graph: EmployeeMemoryGraph;
-  fileCount: number;
-};
-
 export type WorkspaceOption = {
   path: string;
   label: string;
@@ -326,16 +291,6 @@ export type ProviderSettings = {
   enabled: boolean;
 };
 
-export type EmbeddingSettings = {
-  providerName: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  dimensions: number;
-  apiKeyConfigured: boolean;
-  providers: ProviderSettings[];
-};
-
 export type TranscriptionSettings = {
   apiKey: string;
   apiKeyConfigured: boolean;
@@ -387,7 +342,6 @@ export type ModelSettings = {
   providers: ProviderSettings[];
   temperature: number;
   maxOutputTokens: number;
-  embedding: EmbeddingSettings;
 };
 
 export type AssistantPersonality = {
