@@ -2110,14 +2110,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const cloudNodeStatusLabel = cloudNodeBusy
     ? '处理中'
     : cloudNodeBinding?.status === 'connected'
-      ? '已连接'
+      ? cloudNodeBinding.online ? '公网在线' : '正在重连'
       : cloudNodeBinding?.status === 'pending'
         ? '等待确认'
         : cloudNodeBinding?.status === 'expired'
           ? '已过期'
           : '未连接';
   const cloudNodeStatusClass = cloudNodeBinding?.status === 'connected'
-    ? 'connected'
+    ? cloudNodeBinding.online ? 'connected' : 'pending'
     : cloudNodeBinding?.status === 'pending'
       ? 'pending'
       : 'disconnected';
@@ -3478,7 +3478,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       {cloudNodeBinding?.status === 'connected' && (
                         <div className="cloud-node-connected-detail">
                           <strong>{cloudNodeBinding.company?.name || '已绑定公司'}</strong>
-                          <span>{cloudNodeBinding.node?.displayName || '本机节点'} · {cloudNodeBinding.node?.platform || '本机'}</span>
+                          <span>{cloudNodeBinding.node?.displayName || '本机节点'} · {cloudNodeBinding.node?.platform || '本机'} · {cloudNodeBinding.online ? '公网通道正常' : '公网通道重连中'}</span>
                         </div>
                       )}
                     </div>
@@ -3498,7 +3498,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         {cloudNodeBusy ? '检查中' : '立即检查'}
                       </button>
                     ) : cloudNodeBinding?.status === 'connected' ? (
-                      <button className="secondary-button" type="button" disabled>已连接</button>
+                      <button className="secondary-button" type="button" disabled>{cloudNodeBinding.online ? '公网在线' : '重连中'}</button>
                     ) : (
                       <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !cloudNodeServerUrl.trim()}>
                         {cloudNodeBusy ? '连接中' : '连接云端'}

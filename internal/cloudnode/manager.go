@@ -57,6 +57,7 @@ type NodeReference struct {
 // Status 是可以安全返回给本地前端的节点连接状态，不包含任何密钥。
 type Status struct {
 	Status       string            `json:"status"`
+	Online       bool              `json:"online"`
 	ServerURL    string            `json:"serverUrl,omitempty"`
 	UserCode     string            `json:"userCode,omitempty"`
 	ExpiresAt    *time.Time        `json:"expiresAt,omitempty"`
@@ -94,6 +95,7 @@ type Manager struct {
 	client           *http.Client
 	now              func() time.Time
 	pending          *pendingBinding
+	relayOnline      bool
 }
 
 // NewManager 创建云端节点管理器。
@@ -127,6 +129,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 		}
 		return pendingStatus(pending), nil
 	}
+	relayOnline := m.relayOnline
 	m.mu.Unlock()
 
 	credential, err := m.loadCredential()
@@ -140,7 +143,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 	if err != nil {
 		return Status{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
 	}
-	return connectedStatus(credential), nil
+	return connectedStatus(credential, relayOnline), nil
 }
 
 // StartBinding 生成本地节点密钥并向云端创建一次性绑定会话。
@@ -251,7 +254,7 @@ func (m *Manager) PollBinding(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
 	}
 	m.clearPending(pending.BindingID)
-	return connectedStatus(credential), nil
+	return connectedStatus(credential, false), nil
 }
 
 func (m *Manager) doJSON(ctx context.Context, serverURL, method, requestPath, bearer string, body, target any) error {
@@ -410,13 +413,24 @@ func pendingStatus(pending pendingBinding) Status {
 	}
 }
 
-func connectedStatus(credential storedCredential) Status {
+func (m *Manager) setRelayOnline(online bool) {
+	m.mu.Lock()
+	m.relayOnline = online
+	m.mu.Unlock()
+}
+
+func connectedStatus(credential storedCredential, online bool) Status {
+	message := "本机已绑定云端公司，正在建立公网连接。"
+	if online {
+		message = "本机已连接云端，手机可以通过公网访问秘书。"
+	}
 	return Status{
 		Status:    "connected",
+		Online:    online,
 		ServerURL: credential.ServerURL,
 		Company:   &credential.Company,
 		Node:      &credential.Node,
-		Message:   "本机已经绑定到云端公司。",
+		Message:   message,
 	}
 }
 

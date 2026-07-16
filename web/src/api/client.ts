@@ -466,6 +466,7 @@ export type MobilePairing = {
 
 export type CloudNodeBindingStatus = {
   status: 'disconnected' | 'pending' | 'connected' | 'expired';
+  online: boolean;
   serverUrl?: string;
   userCode?: string;
   expiresAt?: string;

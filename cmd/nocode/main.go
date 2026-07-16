@@ -86,7 +86,9 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
-	server.SetCloudNodeManager(cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL))
+	cloudNodeManager := cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL)
+	server.SetCloudNodeManager(cloudNodeManager)
+	cloudNodeConnector := cloudnode.NewConnector(cloudNodeManager, server.HandleCloudNodeRequest, logger)
 	server.SetMobileAccessToken(cfg.MobileAccessToken)
 	server.SetMobilePairingConfig(cfg.MobileHost, cfg.MobilePort, cfg.MobilePublicURL)
 	server.SetStaticFiles(web.Files())
@@ -102,6 +104,7 @@ func main() {
 	}
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
+	go cloudNodeConnector.Run(context.Background())
 	errCh := make(chan error, 2)
 	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
 	go func() {
