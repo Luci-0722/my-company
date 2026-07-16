@@ -281,6 +281,12 @@
   gap: 12px;
 }
 
+.desktop-pet-preview-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
 .desktop-pet-preview-frame {
   display: grid;
   width: 54px;
@@ -301,6 +307,17 @@
 
 .desktop-pet-launch-button {
   min-width: 132px;
+  white-space: nowrap;
+}
+
+.desktop-pet-launch-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.desktop-pet-auto-start {
   white-space: nowrap;
 }
 
@@ -934,6 +951,14 @@
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row {
   border-top-color: transparent;
+}
+
+.settings-page[data-decoration-theme] .desktop-pet-auto-start {
+  color: var(--company-theme-ink);
+}
+
+.settings-page[data-decoration-theme] .desktop-pet-auto-start input {
+  accent-color: var(--company-theme-accent);
 }
 
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button,

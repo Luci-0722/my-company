@@ -6,7 +6,7 @@ import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type O
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
-import { desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
+import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -1828,6 +1828,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         decorationTheme: normalizeCompanyDecorationTheme(companyDecorationTheme),
         chairmanOfficeStyle: normalizeOfficeBackgroundStyle(chairmanOfficeStyle),
         projectOfficeStyle: normalizeOfficeBackgroundStyle(projectOfficeStyle),
+        desktopPetAutoStart: Boolean(companySettings.desktopPetAutoStart),
       });
       const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
       const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
@@ -2404,11 +2405,25 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       <span className="desktop-pet-preview-frame" aria-hidden="true">
                         <img src={desktopPetPreviewImage} alt="" />
                       </span>
-                      <span className="appearance-label">秘书桌宠</span>
+                      <span className="desktop-pet-preview-copy">
+                        <span className="appearance-label">秘书桌宠</span>
+                        <span className="appearance-hint">启动 NoCode 后自动打开桌宠</span>
+                      </span>
                     </div>
-                    <button className="secondary-button desktop-pet-launch-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
-                      {desktopPetLaunchButtonLabel(desktopPetOpening)}
-                    </button>
+                    <div className="desktop-pet-launch-controls">
+                      <label className="settings-checkbox-line desktop-pet-auto-start">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(companySettings?.desktopPetAutoStart)}
+                          onChange={(event) => setCompanySettings((current) => current ? { ...current, desktopPetAutoStart: event.target.checked } : current)}
+                          disabled={!companySettings}
+                        />
+                        {desktopPetAutoStartLabel}
+                      </label>
+                      <button className="secondary-button desktop-pet-launch-button" type="button" onClick={handleOpenDesktopPet} disabled={desktopPetOpening}>
+                        {desktopPetLaunchButtonLabel(desktopPetOpening)}
+                      </button>
+                    </div>
                   </section>
                 </div>
               </div>

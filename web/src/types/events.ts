@@ -411,6 +411,7 @@ export type CompanySettings = {
   decorationTheme?: string;
   chairmanOfficeStyle?: string;
   projectOfficeStyle?: string;
+  desktopPetAutoStart: boolean;
   owner: OwnerProfile;
   assistant: AssistantProfile;
 };

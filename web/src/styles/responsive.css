@@ -7,6 +7,15 @@
   .onboarding-model-picker {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .desktop-pet-launch-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .desktop-pet-launch-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 .conversation-list {

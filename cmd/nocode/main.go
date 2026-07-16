@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"nocode_go/internal/api"
 	"nocode_go/internal/channels"
 	"nocode_go/internal/config"
+	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm/configured"
@@ -101,10 +104,20 @@ func main() {
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
 	errCh := make(chan error, 2)
+	mainListener, err := net.Listen("tcp", cfg.Addr())
+	if err != nil {
+		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
 	logger.Info("NoCode Go 后端开始监听", slog.String("addr", "http://"+cfg.Addr()))
 	go func() {
-		errCh <- fmt.Errorf("主服务监听失败: %w", http.ListenAndServe(cfg.Addr(), server.Routes()))
+		errCh <- fmt.Errorf("主服务监听失败: %w", http.Serve(mainListener, server.Routes()))
 	}()
+	if err := startDesktopPetAutomatically(context.Background(), settings.Company, desktopPetServerURL(cfg.Host, cfg.Port), desktoppet.Launch); err != nil {
+		logger.Warn("自动启动秘书桌宠失败", logging.ErrorAttr(err))
+	} else if settings.Company.DesktopPetAutoStart {
+		logger.Info("秘书桌宠已自动启动")
+	}
 	if cfg.MobileAccessToken != "" {
 		logger.Info("手机秘书远程入口开始监听", slog.String("addr", "http://"+cfg.MobileAddr()))
 		go func() {
@@ -122,4 +135,26 @@ func defaultModel(settings domain.ModelSettings, fallback string) string {
 		return settings.DefaultModel
 	}
 	return fallback
+}
+
+// startDesktopPetAutomatically 根据公司设置在主服务就绪后启动桌宠。
+func startDesktopPetAutomatically(
+	ctx context.Context,
+	settings domain.CompanySettings,
+	serverURL string,
+	launch func(context.Context, desktoppet.LaunchOptions) error,
+) error {
+	if !settings.DesktopPetAutoStart {
+		return nil
+	}
+	return launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})
+}
+
+// desktopPetServerURL 返回桌宠可访问的本地主服务地址。
+func desktopPetServerURL(host string, port string) string {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, strings.TrimSpace(port))
 }

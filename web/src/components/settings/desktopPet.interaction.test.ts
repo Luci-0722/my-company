@@ -1,4 +1,4 @@
-import { desktopPetLaunchButtonLabel, desktopPetLaunchURL, desktopPetPreviewImage } from './desktopPet';
+import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetLaunchURL, desktopPetPreviewImage } from './desktopPet';
 
 if (desktopPetLaunchURL('http://127.0.0.1:8765/') !== 'http://127.0.0.1:8765/api/desktop-pet/open') {
   throw new Error('桌宠打开入口应复用当前 API 地址并指向打开桌宠接口');
@@ -18,4 +18,8 @@ if (desktopPetLaunchButtonLabel(true) !== '正在打开...') {
 
 if (desktopPetPreviewImage !== '/assets/office-sprites/character-bases/assistant-01.png') {
   throw new Error('秘书桌宠设置区应使用精致桌宠图作为预览');
+}
+
+if (desktopPetAutoStartLabel !== '自动启动') {
+  throw new Error('秘书桌宠设置区应提供“自动启动”配置项');
 }

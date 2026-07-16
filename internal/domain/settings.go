@@ -27,6 +27,7 @@ type CompanySettings struct {
 	DecorationTheme     string           `json:"decorationTheme" yaml:"decorationTheme"`
 	ChairmanOfficeStyle string           `json:"chairmanOfficeStyle" yaml:"chairmanOfficeStyle"`
 	ProjectOfficeStyle  string           `json:"projectOfficeStyle" yaml:"projectOfficeStyle"`
+	DesktopPetAutoStart bool             `json:"desktopPetAutoStart" yaml:"desktopPetAutoStart"`
 	Owner               OwnerProfile     `json:"owner" yaml:"owner"`
 	Assistant           AssistantProfile `json:"assistant" yaml:"assistant"`
 }
@@ -464,6 +465,7 @@ func DefaultSettings() Settings {
 			DecorationTheme:     "classic",
 			ChairmanOfficeStyle: "style-01",
 			ProjectOfficeStyle:  "style-01",
+			DesktopPetAutoStart: false,
 			Owner: OwnerProfile{
 				Title:      "董事长",
 				Appearance: DefaultChairmanAppearance,

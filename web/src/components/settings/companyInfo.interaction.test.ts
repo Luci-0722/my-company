@@ -4,6 +4,7 @@ import type { CompanySettings } from '../../types/events';
 const settings: CompanySettings = {
   name: '星河软件',
   decorationTheme: 'seaside',
+  desktopPetAutoStart: false,
   owner: {
     name: '陆成',
     title: '董事长',

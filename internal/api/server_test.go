@@ -1560,6 +1560,31 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	}
 }
 
+func TestCompanySettingsPersistsDesktopPetAutoStart(t *testing.T) {
+	server := newTestServer()
+	company := domain.DefaultSettings().Company
+	company.DesktopPetAutoStart = true
+
+	response := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/company", company)
+	if response.Code != http.StatusOK {
+		t.Fatalf("save status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, response, &body)
+	if !body.Settings.DesktopPetAutoStart {
+		t.Fatalf("response settings = %#v", body.Settings)
+	}
+	persisted, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !persisted.Company.DesktopPetAutoStart {
+		t.Fatalf("persisted settings = %#v", persisted.Company)
+	}
+}
+
 func TestCompanyOwnerAppearanceCanChangeWhenOwnerProfileLocked(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

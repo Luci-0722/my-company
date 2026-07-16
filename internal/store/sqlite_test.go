@@ -23,6 +23,7 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Model.ProviderName = "deepseek"
 	settings.Model.DefaultModel = "deepseek/deepseek-chat"
+	settings.Company.DesktopPetAutoStart = true
 	settings.Proxy.HTTP = "http://127.0.0.1:7890"
 	if err := store.SaveSettings(ctx, settings); err != nil {
 		t.Fatalf("SaveSettings() error = %v", err)
@@ -32,7 +33,7 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if !strings.Contains(text, "providerName: deepseek") || !strings.Contains(text, "http: http://127.0.0.1:7890") {
+	if !strings.Contains(text, "providerName: deepseek") || !strings.Contains(text, "desktopPetAutoStart: true") || !strings.Contains(text, "http: http://127.0.0.1:7890") {
 		t.Fatalf("config.yaml did not contain saved settings:\n%s", text)
 	}
 
@@ -45,7 +46,7 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Model.DefaultModel != "deepseek/deepseek-chat" || got.Proxy.HTTP != "http://127.0.0.1:7890" {
+	if got.Model.DefaultModel != "deepseek/deepseek-chat" || !got.Company.DesktopPetAutoStart || got.Proxy.HTTP != "http://127.0.0.1:7890" {
 		t.Fatalf("settings = %#v", got)
 	}
 }

@@ -1,4 +1,5 @@
 export const desktopPetPreviewImage = '/assets/office-sprites/character-bases/assistant-01.png';
+export const desktopPetAutoStartLabel = '自动启动';
 
 export function desktopPetLaunchURL(apiBase = '') {
   const base = apiBase.replace(/\/+$/, '');
