@@ -1754,10 +1754,6 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-.embedding-default-controls {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 140px;
-}
-
 .agent-model-row {
   grid-template-columns: minmax(0, 1fr) 120px;
   align-items: end;

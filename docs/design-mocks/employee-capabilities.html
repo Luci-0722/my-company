@@ -651,22 +651,19 @@
     }
 
     .basic-panel,
-    .memory-panel,
     .chat-panel {
       display: none;
     }
 
     body[data-tab="basic"] .basic-panel,
     body[data-tab="capability"] .capability-panel,
-    body[data-tab="chat"] .chat-panel,
-    body[data-tab="memory"] .memory-panel {
+    body[data-tab="chat"] .chat-panel {
       display: block;
     }
 
     body[data-tab="basic"] .tab-basic,
     body[data-tab="capability"] .tab-capability,
-    body[data-tab="chat"] .tab-chat,
-    body[data-tab="memory"] .tab-memory {
+    body[data-tab="chat"] .tab-chat {
       background: var(--ink);
       color: var(--paper-2);
     }
@@ -746,7 +743,6 @@
         <button class="tab-basic" type="button" data-tab-target="basic">基本信息</button>
         <button class="tab-capability" type="button" data-tab-target="capability">能力配置</button>
         <button class="tab-chat" type="button" data-tab-target="chat">聊天</button>
-        <button class="tab-memory" type="button" data-tab-target="memory">记忆信息</button>
       </nav>
 
       <div class="content">
@@ -832,12 +828,6 @@
           </div>
         </section>
 
-        <section class="memory-panel">
-          <div class="hero-card">
-            <h1>记忆信息</h1>
-            <p>这里保持现有记忆历程、文件和图谱视图。</p>
-          </div>
-        </section>
       </div>
     </section>
   </main>
