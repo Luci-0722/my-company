@@ -45,6 +45,7 @@ func Builtins() []Tool {
 		AudioRecordingStatusTool{},
 		StopAudioRecordingTool{},
 		ReadAudioTranscriptTool{},
+		SpeakTextTool{},
 	}
 }
 

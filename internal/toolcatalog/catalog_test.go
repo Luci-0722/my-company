@@ -68,6 +68,13 @@ func TestAudioRecordingGroupExpandsRecordingTools(t *testing.T) {
 	}
 }
 
+func TestAudioSpeakingGroupExpandsSpeakText(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"audio_speaking"}})
+	if !contains(tools, "speak_text") {
+		t.Fatalf("audio_speaking tools = %#v", tools)
+	}
+}
+
 func TestLocalPerceptionToolsAreOptional(t *testing.T) {
 	tools := ExpandTools(Toolbox{})
 	for _, unexpected := range []string{"capture_screen", "capture_camera"} {

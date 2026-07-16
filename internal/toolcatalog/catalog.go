@@ -36,6 +36,7 @@ var groups = []ToolGroup{
 	{ID: "skill", Name: "技能调用", Description: "调用已安装技能处理专项任务。"},
 	{ID: "local_perception", Name: "本机感知", Description: "按需截取当前屏幕或摄像头单帧，帮助 Agent 理解本机可见环境。"},
 	{ID: "audio_recording", Name: "听", Description: "通过语音设置中选定的输入设备录音，并读取分段转写内容。"},
+	{ID: "audio_speaking", Name: "说", Description: "把指定文字合成为语音，并播放到语音设置中选定的输出设备。"},
 	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
 }
 
@@ -72,6 +73,7 @@ var toolMetas = []ToolMeta{
 	{Name: "audio_recording_status", DisplayName: "查看录音状态", Description: "查看指定录音或当前活跃录音的状态和已转写分段数。", GroupID: "audio_recording"},
 	{Name: "stop_audio_recording", DisplayName: "停止录音", Description: "停止本机后台录音，并等待已完成音频分段转写落盘。", GroupID: "audio_recording"},
 	{Name: "read_audio_transcript", DisplayName: "读取录音转写", Description: "分页读取录音的语音转文字结果，供 Agent 整理会议总结或口述记录。", GroupID: "audio_recording"},
+	{Name: "speak_text", DisplayName: "说话", Description: "把指定文字合成为语音，并播放到语音设置中选定的输出设备。", GroupID: "audio_speaking"},
 }
 
 // Groups 返回所有内置工具组。
