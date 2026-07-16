@@ -70,6 +70,52 @@ func TestRunCompletesTextResponse(t *testing.T) {
 	assertEventTypes(t, bus.Events(), wantEvents)
 }
 
+func TestRunUsesLatestCompanyNameInSystemPrompt(t *testing.T) {
+	ctx := context.Background()
+	memoryStore := store.NewMemoryStore()
+	conversation, userMessage := seedConversation(t, ctx, memoryStore)
+	settings, err := memoryStore.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Company.Name = "旧公司名称"
+	if err := memoryStore.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memoryStore.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.Name = "新公司名称"
+		return settings, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := &captureClient{}
+	runtime := Runtime{
+		LLM:    client,
+		Store:  memoryStore,
+		Events: events.NewMemoryBus(),
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("model requests = %d, want 1", len(client.requests))
+	}
+	systemPrompt := ""
+	for _, message := range client.requests[0].Messages {
+		if message.Role == domain.RoleSystem && len(message.Content) > 0 {
+			systemPrompt += message.Content[0].Text
+		}
+	}
+	if !strings.Contains(systemPrompt, "- 公司名称：新公司名称") {
+		t.Fatalf("system prompt should contain latest company name:\n%s", systemPrompt)
+	}
+	if strings.Contains(systemPrompt, "旧公司名称") {
+		t.Fatalf("system prompt should not contain previous company name:\n%s", systemPrompt)
+	}
+}
+
 func TestRunDeliversAssistantOutbound(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

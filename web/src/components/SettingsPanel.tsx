@@ -1,11 +1,11 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
 import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { SettingsNav } from './settings/SettingsNav';
-import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView } from './settings/companyInfo';
+import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
@@ -200,6 +200,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [chairmanOfficeStyle, setChairmanOfficeStyle] = useState<OfficeBackgroundStyle>('style-01');
   const [projectOfficeStyle, setProjectOfficeStyle] = useState<OfficeBackgroundStyle>('style-01');
   const [companyEmployeeCount, setCompanyEmployeeCount] = useState<number | null>(null);
+  const [companyNameDraft, setCompanyNameDraft] = useState('');
+  const [companyNameSaving, setCompanyNameSaving] = useState(false);
+  const [companyNameDialogOpen, setCompanyNameDialogOpen] = useState(false);
   const [companyOfficeWorkspaceDraft, setCompanyOfficeWorkspaceDraft] = useState('');
   const [companyOfficeWorkspaceSaving, setCompanyOfficeWorkspaceSaving] = useState(false);
   const [companyOwnerAppearanceSaving, setCompanyOwnerAppearanceSaving] = useState(false);
@@ -272,7 +275,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
-  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
+  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
   const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
   const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
   const activeDecorationTheme = COMPANY_DECORATION_THEMES.find((theme) => theme.id === companyDecorationTheme) || COMPANY_DECORATION_THEMES[0];
@@ -752,6 +755,68 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError(`保存办公室路径失败：${userFacingError(caught, '办公室路径暂时保存失败，请稍后再试。')}`);
     } finally {
       setCompanyOfficeWorkspaceSaving(false);
+    }
+  }
+
+  function openCompanyNameDialog() {
+    if (!companySettings) {
+      setError('公司设置还没有加载完成。');
+      return;
+    }
+    setCompanyNameDraft(companySettings.name || '');
+    setError('');
+    setMessage('');
+    setCompanyNameDialogOpen(true);
+  }
+
+  function closeCompanyNameDialog() {
+    if (companyNameSaving) {
+      return;
+    }
+    setCompanyNameDraft(companySettings?.name || '');
+    setCompanyNameDialogOpen(false);
+  }
+
+  async function saveCompanyName() {
+    if (!companySettings) {
+      setError('公司设置还没有加载完成。');
+      return;
+    }
+    const name = normalizeCompanyName(companyNameDraft);
+    if (!name) {
+      setError('请输入公司名称。');
+      return;
+    }
+    if (!companyNameCanSave(companySettings.name, name)) {
+      return;
+    }
+    setCompanyNameSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const settings = await updateCompanyName(name);
+      const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
+      const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
+      const projectStyle = normalizeOfficeBackgroundStyle(settings.projectOfficeStyle);
+      const normalized = {
+        ...settings,
+        decorationTheme: theme,
+        chairmanOfficeStyle: chairmanStyle,
+        projectOfficeStyle: projectStyle,
+      };
+      setCompanySettings(normalized);
+      setCompanyDecorationTheme(theme);
+      setChairmanOfficeStyle(chairmanStyle);
+      setProjectOfficeStyle(projectStyle);
+      savedCompanyRef.current = companySnapshot(normalized);
+      onCompanySaved(normalized);
+      setCompanyNameDraft(normalized.name);
+      setCompanyNameDialogOpen(false);
+      setMessage('公司名称已保存');
+    } catch (caught) {
+      setError(`保存公司名称失败：${userFacingError(caught, '公司名称暂时保存失败，请稍后再试。')}`);
+    } finally {
+      setCompanyNameSaving(false);
     }
   }
 
@@ -1970,6 +2035,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setCloseConfirmationOpen(false);
       return true;
     }
+    if (companyNameDialogOpen) {
+      closeCompanyNameDialog();
+      return true;
+    }
     if (agentConfigDialog) {
       setAgentConfigDialog(null);
       return true;
@@ -2286,7 +2355,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     <dl className="company-info-grid">
                       <div>
                         <dt>公司名</dt>
-                        <dd>{companyInfo.companyName}</dd>
+                        <dd className="company-info-value-row">
+                          <span>{companyInfo.companyName}</span>
+                          <button
+                            className="secondary-button company-info-edit-button"
+                            type="button"
+                            onClick={openCompanyNameDialog}
+                            disabled={!companySettings || companyNameSaving}
+                          >
+                            编辑
+                          </button>
+                        </dd>
                       </div>
                       <div>
                         <dt>公司人数</dt>
@@ -2331,6 +2410,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
                   </div>
                 </section>
+                {message && <div className="settings-message">{message}</div>}
               </div>
             )}
 
@@ -3927,6 +4007,60 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
                   </section>
                 )}
+              </div>
+            </section>
+          </div>
+        )}
+        {companyNameDialogOpen && (
+          <div className="prompt-editor-backdrop">
+            <section
+              className="config-editor-dialog company-name-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="company-name-dialog-title"
+            >
+              <div className="prompt-editor-header">
+                <div>
+                  <h3 id="company-name-dialog-title">编辑公司名称</h3>
+                  <span>{companyInfo.companyName}</span>
+                </div>
+                <button className="ghost-button" type="button" disabled={companyNameSaving} onClick={closeCompanyNameDialog}>
+                  关闭
+                </button>
+              </div>
+
+              <div className="config-editor-body company-name-dialog-body">
+                <label className="field">
+                  <span>公司名称</span>
+                  <input
+                    autoFocus
+                    value={companyNameDraft}
+                    onChange={(event) => setCompanyNameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && companyNameCanSave(companySettings?.name, companyNameDraft) && !companyNameSaving) {
+                        event.preventDefault();
+                        saveCompanyName();
+                      }
+                    }}
+                    placeholder="请输入公司名称"
+                    autoComplete="organization"
+                    disabled={companyNameSaving}
+                  />
+                </label>
+              </div>
+
+              <div className="prompt-editor-actions">
+                <button className="secondary-button" type="button" disabled={companyNameSaving} onClick={closeCompanyNameDialog}>
+                  取消
+                </button>
+                <button
+                  className="primary-button"
+                  type="button"
+                  disabled={companyNameSaving || !companyNameCanSave(companySettings?.name, companyNameDraft)}
+                  onClick={saveCompanyName}
+                >
+                  {companyNameSaving ? '保存中...' : '保存'}
+                </button>
               </div>
             </section>
           </div>

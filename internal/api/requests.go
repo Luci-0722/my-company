@@ -94,6 +94,10 @@ type generateAssistantRequest struct {
 	WorkspacePath string `json:"workspace_path"`
 }
 
+type updateCompanyNameRequest struct {
+	Name string `json:"name"`
+}
+
 type updateCompanyOwnerAppearanceRequest struct {
 	Appearance string `json:"appearance"`
 }

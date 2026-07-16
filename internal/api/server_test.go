@@ -1560,6 +1560,82 @@ func TestCompanySettingsLockOwnerProfile(t *testing.T) {
 	}
 }
 
+func TestUpdateCompanyNamePreservesLockedCompanySettings(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	company := domain.CompanySettings{
+		Name:                "星河软件",
+		DecorationTheme:     "seaside",
+		ChairmanOfficeStyle: "style-02",
+		ProjectOfficeStyle:  "style-03",
+		DesktopPetAutoStart: true,
+		Owner: domain.OwnerProfile{
+			Name:        "陆成",
+			Title:       "董事长",
+			Description: "最终决策者",
+			Appearance:  "chairman-02",
+		},
+		Assistant: domain.AssistantProfile{
+			AgentID:         "005",
+			Name:            "林知夏",
+			Title:           "董事长助理",
+			Age:             24,
+			Appearance:      "assistant-03",
+			ModelName:       "test/model",
+			ReasoningEffort: "high",
+			Enabled:         true,
+			Generated:       true,
+		},
+	}
+	created := performJSON(t, handler, http.MethodPut, "/api/settings/company", company)
+	if created.Code != http.StatusOK {
+		t.Fatalf("create company status = %d body=%s", created.Code, created.Body.String())
+	}
+
+	response := performJSON(t, handler, http.MethodPatch, "/api/settings/company/name", map[string]any{
+		"name": "  新公司名称  ",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("update company name status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, response, &body)
+	if body.Settings.Name != "新公司名称" {
+		t.Fatalf("company name = %q, want 新公司名称", body.Settings.Name)
+	}
+	if !body.Settings.Owner.Locked || body.Settings.Owner.Name != company.Owner.Name || body.Settings.Owner.Title != company.Owner.Title || body.Settings.Owner.Appearance != company.Owner.Appearance {
+		t.Fatalf("owner profile changed unexpectedly: %#v", body.Settings.Owner)
+	}
+	if body.Settings.Assistant.Name != company.Assistant.Name || body.Settings.Assistant.Appearance != company.Assistant.Appearance || !body.Settings.Assistant.Generated {
+		t.Fatalf("assistant profile changed unexpectedly: %#v", body.Settings.Assistant)
+	}
+	if body.Settings.DecorationTheme != company.DecorationTheme || body.Settings.ChairmanOfficeStyle != company.ChairmanOfficeStyle || body.Settings.ProjectOfficeStyle != company.ProjectOfficeStyle || !body.Settings.DesktopPetAutoStart {
+		t.Fatalf("company appearance settings changed unexpectedly: %#v", body.Settings)
+	}
+	persisted, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Company.Name != "新公司名称" || persisted.Company.Owner.Name != company.Owner.Name || persisted.Company.Assistant.Name != company.Assistant.Name {
+		t.Fatalf("persisted company settings = %#v", persisted.Company)
+	}
+}
+
+func TestUpdateCompanyNameRejectsBlankName(t *testing.T) {
+	server := newTestServer()
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/settings/company/name", map[string]any{
+		"name": "   ",
+	})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("update blank company name status = %d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "请输入公司名称") {
+		t.Fatalf("body = %s, want blank company name message", response.Body.String())
+	}
+}
+
 func TestCompanySettingsPersistsDesktopPetAutoStart(t *testing.T) {
 	server := newTestServer()
 	company := domain.DefaultSettings().Company

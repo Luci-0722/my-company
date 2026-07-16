@@ -80,6 +80,14 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
   return payload.settings;
 }
 
+export async function updateCompanyName(name: string): Promise<CompanySettings> {
+  const payload = await request<{ settings: CompanySettings }>('/api/settings/company/name', {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
+  return payload.settings;
+}
+
 export async function updateCompanyOwnerAppearance(appearance: string): Promise<CompanySettings> {
   const payload = await request<{ settings: CompanySettings }>('/api/settings/company/owner/appearance', {
     method: 'PATCH',

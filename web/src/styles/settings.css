@@ -770,6 +770,27 @@
   white-space: nowrap;
 }
 
+.company-info-grid dd.company-info-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.company-info-value-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.company-info-edit-button {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .company-office-workspace-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -819,6 +840,14 @@
 
 .company-owner-appearance-dialog {
   width: min(640px, calc(100vw - 32px));
+}
+
+.company-name-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.company-name-dialog-body .field {
+  margin-top: 0;
 }
 
 .decoration-style-dialog {

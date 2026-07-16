@@ -1,4 +1,4 @@
-import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyEmployeeCountText, companyInfoView } from './companyInfo';
+import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyEmployeeCountText, companyInfoView, companyNameCanSave, normalizeCompanyName } from './companyInfo';
 import type { CompanySettings } from '../../types/events';
 
 const settings: CompanySettings = {
@@ -77,4 +77,16 @@ if (chairmanAppearanceSrc('') !== '/assets/office-sprites/character-bases/chairm
 
 if (chairmanAppearanceLabel('chairman-02') !== '形象2') {
   throw new Error('董事长形象选项应使用面向用户的中文编号，不应直接显示 chairman-02');
+}
+
+if (normalizeCompanyName('  新公司名称  ') !== '新公司名称') {
+  throw new Error('保存公司名称前应去除首尾空格');
+}
+
+if (companyNameCanSave('星河软件', '   ') || companyNameCanSave('星河软件', '  星河软件  ')) {
+  throw new Error('空公司名或未变化的公司名不应允许保存');
+}
+
+if (!companyNameCanSave('星河软件', '新公司名称')) {
+  throw new Error('修改后的有效公司名应允许保存');
 }

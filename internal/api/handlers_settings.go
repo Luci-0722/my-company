@@ -194,6 +194,28 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
 }
 
+func (s *Server) handleUpdateCompanyName(w http.ResponseWriter, r *http.Request) {
+	var req updateCompanyNameRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入公司名称"))
+		return
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.Name = name
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company})
+}
+
 func (s *Server) handleUpdateCompanyOwnerAppearance(w http.ResponseWriter, r *http.Request) {
 	var req updateCompanyOwnerAppearanceRequest
 	if err := readJSON(r, &req); err != nil {

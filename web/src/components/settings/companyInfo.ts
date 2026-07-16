@@ -26,6 +26,16 @@ export function companyEmployeeCountText(count: number | null) {
   return count === null ? '统计中' : `${count} 人`;
 }
 
+export function normalizeCompanyName(value: string | undefined) {
+  return value?.trim() || '';
+}
+
+export function companyNameCanSave(currentName: string | undefined, draftName: string) {
+  const current = normalizeCompanyName(currentName);
+  const draft = normalizeCompanyName(draftName);
+  return draft !== '' && draft !== current;
+}
+
 export function companyInfoView(settings: CompanySettings | null, employeeCount: number | null, officeWorkspacePath = ''): CompanyInfoView {
   const owner = settings?.owner;
   const ownerAppearance = owner?.appearance?.trim() || 'chairman-01';
