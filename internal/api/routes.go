@@ -136,6 +136,9 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/channels/settings", s.handleCompatChannelSettings)
 	mux.HandleFunc("PUT /api/channels/settings", s.handleCompatSaveChannelSettings)
 	mux.HandleFunc("GET /api/mobile/pairing", s.handleMobilePairing)
+	mux.HandleFunc("GET /api/cloud/node-binding", s.handleCloudNodeBindingStatus)
+	mux.HandleFunc("POST /api/cloud/node-binding", s.handleCloudNodeBindingStart)
+	mux.HandleFunc("POST /api/cloud/node-binding/poll", s.handleCloudNodeBindingPoll)
 }
 
 // registerCompatConversationRoutes 注册旧前端会话和 run API。

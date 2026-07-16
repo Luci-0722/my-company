@@ -21,6 +21,8 @@ type Config struct {
 	MobileHost        string
 	MobilePort        string
 	MobilePublicURL   string
+	CloudServerURL    string
+	CloudNodePath     string
 	MaxIterations     int
 	MaxToolCalls      int
 	RunTimeout        time.Duration
@@ -40,6 +42,8 @@ func Load() Config {
 		MobileHost:        envString("NOCODE_MOBILE_HOST", "127.0.0.1"),
 		MobilePort:        envString("NOCODE_MOBILE_PORT", "8766"),
 		MobilePublicURL:   envString("NOCODE_MOBILE_PUBLIC_URL", ""),
+		CloudServerURL:    envString("NOCODE_CLOUD_SERVER_URL", ""),
+		CloudNodePath:     envString("NOCODE_CLOUD_NODE_PATH", defaultCloudNodePath()),
 		MaxIterations:     envInt("NOCODE_MAX_ITERATIONS", 0),
 		MaxToolCalls:      envInt("NOCODE_MAX_TOOL_CALLS", 0),
 		RunTimeout:        envDuration("NOCODE_RUN_TIMEOUT", 0),
@@ -78,6 +82,14 @@ func defaultConfigPath() string {
 		return filepath.Join(".nocode", "config.yaml")
 	}
 	return filepath.Join(home, ".nocode", "config.yaml")
+}
+
+func defaultCloudNodePath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return filepath.Join(".nocode", "cloud-node.json")
+	}
+	return filepath.Join(home, ".nocode", "cloud-node.json")
 }
 
 func envInt(name string, fallback int) int {

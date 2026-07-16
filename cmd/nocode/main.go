@@ -10,6 +10,7 @@ import (
 
 	"nocode_go/internal/api"
 	"nocode_go/internal/channels"
+	"nocode_go/internal/cloudnode"
 	"nocode_go/internal/config"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
@@ -85,6 +86,7 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	server.SetCloudNodeManager(cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL))
 	server.SetMobileAccessToken(cfg.MobileAccessToken)
 	server.SetMobilePairingConfig(cfg.MobileHost, cfg.MobilePort, cfg.MobilePublicURL)
 	server.SetStaticFiles(web.Files())

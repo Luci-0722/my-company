@@ -464,6 +464,17 @@ export type MobilePairing = {
   message?: string;
 };
 
+export type CloudNodeBindingStatus = {
+  status: 'disconnected' | 'pending' | 'connected' | 'expired';
+  serverUrl?: string;
+  userCode?: string;
+  expiresAt?: string;
+  pollInterval?: number;
+  company?: { id: string; name: string };
+  node?: { id: string; companyId: string; displayName: string; platform: string; appVersion: string; status: string };
+  message: string;
+};
+
 export async function loadChannelSettings(): Promise<ChannelSettings> {
   return await request<ChannelSettings>('/api/channels/settings');
 }
@@ -504,6 +515,23 @@ export async function pollWeixinLogin(): Promise<ChannelConnection> {
 
 export async function loadMobilePairing(): Promise<MobilePairing> {
   return await request<MobilePairing>('/api/mobile/pairing');
+}
+
+export async function loadCloudNodeBinding(): Promise<CloudNodeBindingStatus> {
+  return await request<CloudNodeBindingStatus>('/api/cloud/node-binding');
+}
+
+export async function startCloudNodeBinding(serverUrl: string): Promise<CloudNodeBindingStatus> {
+  return await request<CloudNodeBindingStatus>('/api/cloud/node-binding', {
+    method: 'POST',
+    body: JSON.stringify({ serverUrl }),
+  });
+}
+
+export async function pollCloudNodeBinding(): Promise<CloudNodeBindingStatus> {
+  return await request<CloudNodeBindingStatus>('/api/cloud/node-binding/poll', {
+    method: 'POST',
+  });
 }
 
 export async function listSkills(workspacePath?: string): Promise<SkillOption[]> {

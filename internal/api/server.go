@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nocode_go/internal/channels"
+	"nocode_go/internal/cloudnode"
 	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
@@ -33,6 +34,7 @@ type Server struct {
 	speechSynthesizer speechSynthesizer
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
+	cloudNodeManager  *cloudnode.Manager
 	mobileAccessToken string
 	mobileHost        string
 	mobilePort        string
@@ -94,6 +96,11 @@ func (s *Server) SetMobilePairingConfig(host string, port string, publicURL stri
 	s.mobileHost = strings.TrimSpace(host)
 	s.mobilePort = strings.TrimSpace(port)
 	s.mobilePublicURL = strings.TrimSpace(publicURL)
+}
+
+// SetCloudNodeManager 注入云端节点绑定管理器。
+func (s *Server) SetCloudNodeManager(manager *cloudnode.Manager) {
+	s.cloudNodeManager = manager
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

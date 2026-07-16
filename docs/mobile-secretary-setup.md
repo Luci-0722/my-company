@@ -11,6 +11,12 @@ iPhone 应用只访问 Mac 上两条受保护的秘书接口：
 
 iOS App 源码已经拆分到独立私有仓库 [Luci-0722/my-company-ios](https://github.com/Luci-0722/my-company-ios)。本文保留电脑端构建、移动入口和远程连接配置；App 自身的开发说明以独立仓库 README 为准。
 
+## 云端节点绑定进度
+
+Mac 设置页的“远程办公”已经可以填写 My Company Server 地址、生成一次性绑定码、轮询确认结果，并把长期节点密钥保存到权限为 `0600` 的 `$HOME/.nocode/cloud-node.json`。服务端协议维护在私有仓库 [Luci-0722/my-company-server](https://github.com/Luci-0722/my-company-server)。
+
+这一阶段只完成节点身份配对。iOS 的登录、公司选择与绑定码确认界面，以及 Mac 到云端的 WSS 数据通道尚未接入，因此绑定成功暂时不会替代下面的直连方式。当前需要真机远程访问时，仍按本文配置受限入口和 Tunnel。
+
 ## 1. 构建 Mac 程序
 
 Go 程序会内嵌前端产物，因此先构建前端：
