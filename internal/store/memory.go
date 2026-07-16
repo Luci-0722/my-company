@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -27,14 +25,7 @@ type MemoryStore struct {
 	chairmanTodos map[domain.ID]domain.ChairmanTodo
 	events        map[domain.ID][]domain.Event
 	selfReviews   map[domain.ID][]string
-	embeddings    map[string]memoryEmbeddingCacheEntry
 	settings      domain.Settings
-}
-
-type memoryEmbeddingCacheEntry struct {
-	Dimensions int
-	Vector     []float64
-	UpdatedAt  time.Time
 }
 
 // NewMemoryStore 创建一个空的内存 store。
@@ -52,62 +43,10 @@ func NewMemoryStore() *MemoryStore {
 		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
 		events:        make(map[domain.ID][]domain.Event),
 		selfReviews:   make(map[domain.ID][]string),
-		embeddings:    make(map[string]memoryEmbeddingCacheEntry),
 		settings:      domain.DefaultSettings(),
 	}
 }
 
-// GetMemoryEmbedding 读取匹配当前内容 hash、模型和维度的记忆向量缓存。
-func (s *MemoryStore) GetMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) ([]float64, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, false, err
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if dimensions > 0 {
-		entry, ok := s.embeddings[memoryEmbeddingCacheKey(conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions)]
-		if !ok {
-			return nil, false, nil
-		}
-		return copyFloat64Slice(entry.Vector), true, nil
-	}
-	prefix := memoryEmbeddingCacheKeyPrefix(conversationID, agentID, sourceType, sourceKey, contentHash, model)
-	var latest memoryEmbeddingCacheEntry
-	found := false
-	for key, entry := range s.embeddings {
-		if !strings.HasPrefix(key, prefix) {
-			continue
-		}
-		if !found || entry.UpdatedAt.After(latest.UpdatedAt) {
-			latest = entry
-			found = true
-		}
-	}
-	if !found {
-		return nil, false, nil
-	}
-	return copyFloat64Slice(latest.Vector), true, nil
-}
-
-// PutMemoryEmbedding 写入或更新记忆向量缓存。
-func (s *MemoryStore) PutMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int, vector []float64) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if dimensions <= 0 {
-		dimensions = len(vector)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.embeddings[memoryEmbeddingCacheKey(conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions)] = memoryEmbeddingCacheEntry{
-		Dimensions: dimensions,
-		Vector:     copyFloat64Slice(vector),
-		UpdatedAt:  time.Now().UTC(),
-	}
-	return nil
-}
-
-// CreateEmployee 持久化一个公司员工档案。
 func (s *MemoryStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -399,39 +338,6 @@ func (s *MemoryStore) DrainAgentInboxMessages(ctx context.Context, conversationI
 	return messages, nil
 }
 
-// ListRawMemoryMessages 在内存 store 中用消息列表模拟原始消息归档。
-func (s *MemoryStore) ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
-	return s.ListMessages(ctx, conversationID)
-}
-
-// ReadRawMemoryMessages 按 message id 精确读取当前员工域内的原始消息证据。
-func (s *MemoryStore) ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	ids := compactDomainIDs(messageIDs)
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	byID := make(map[domain.ID]domain.Message, len(s.messages[conversationID]))
-	for _, message := range s.messages[conversationID] {
-		if agentID != "" && message.AgentID != agentID {
-			continue
-		}
-		byID[message.ID] = message
-	}
-	messages := make([]domain.Message, 0, len(ids))
-	for _, id := range ids {
-		if message, ok := byID[id]; ok {
-			messages = append(messages, message)
-		}
-	}
-	return messages, nil
-}
-
-// CreateRun 持久化一个新 run。
 func (s *MemoryStore) CreateRun(ctx context.Context, run domain.Run) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -882,24 +788,10 @@ func (s *MemoryStore) AppendSelfReview(ctx context.Context, conversationID domai
 	return "", nil
 }
 
-func memoryEmbeddingCacheKey(conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) string {
-	return strings.Join([]string{conversationID, agentID, sourceType, sourceKey, contentHash, model, strconv.Itoa(dimensions)}, "\x00")
-}
-
-func memoryEmbeddingCacheKeyPrefix(conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string) string {
-	return strings.Join([]string{conversationID, agentID, sourceType, sourceKey, contentHash, model, ""}, "\x00")
-}
-
-func copyFloat64Slice(values []float64) []float64 {
-	if len(values) == 0 {
-		return nil
-	}
-	out := make([]float64, len(values))
-	copy(out, values)
-	return out
-}
-
 func (m *MemoryStore) CreateReminder(ctx context.Context, reminder domain.Reminder) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.reminders == nil {
@@ -910,23 +802,29 @@ func (m *MemoryStore) CreateReminder(ctx context.Context, reminder domain.Remind
 }
 
 func (m *MemoryStore) ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var result []domain.Reminder
-	for _, r := range m.reminders {
-		if r.Status == domain.ReminderStatusPending && !r.RemindAt.After(before) {
-			result = append(result, r)
+	for _, reminder := range m.reminders {
+		if reminder.Status == domain.ReminderStatusPending && !reminder.RemindAt.After(before) {
+			result = append(result, reminder)
 		}
 	}
 	return result, nil
 }
 
 func (m *MemoryStore) MarkReminderSent(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if r, ok := m.reminders[id]; ok {
-		r.Status = domain.ReminderStatusSent
-		m.reminders[id] = r
+	if reminder, ok := m.reminders[id]; ok {
+		reminder.Status = domain.ReminderStatusSent
+		m.reminders[id] = reminder
 	}
 	return nil
 }

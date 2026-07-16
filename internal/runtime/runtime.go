@@ -18,7 +18,6 @@ import (
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/logging"
-	"nocode_go/internal/memory"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
@@ -90,15 +89,10 @@ type Runtime struct {
 	Notices RunNoticeSink
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
-	// Memory 负责在上下文接近阈值时整理和召回 Markdown 记忆书。
-	Memory memory.Service
-	// MemoryAgentCompact 配置模型调用前的记忆整理压缩。
-	MemoryAgentCompact memory.CompactConfig
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
 	ContextManager     ContextManager
 	runConversationIDs sync.Map
 	runSnapshots       sync.Map
-	runRecallRecords   sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -209,7 +203,6 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
 	defer r.runSnapshots.Delete(run.ID)
-	defer r.runRecallRecords.Delete(run.ID)
 	if existingRun, err := r.Store.GetRun(durableContext(ctx), run.ID); err == nil {
 		run = existingRun
 	} else if errors.Is(err, store.ErrNotFound) {

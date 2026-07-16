@@ -10,7 +10,6 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
-	"nocode_go/internal/memory"
 )
 
 // ContextCompressor 负责在模型调用前压缩和裁剪上下文消息。
@@ -35,7 +34,6 @@ type CompressionStrategyInput struct {
 	State         *domain.AgentState
 	Messages      []domain.Message
 	Config        ContextCompressionConfig
-	CompactConfig memory.CompactConfig
 	Window        ModelCallWindow
 	PreTokens     int
 	TriggerTokens int
@@ -60,10 +58,6 @@ func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	compactConfig := c.memoryAgentConfig(runtime)
-	if !compactConfig.Enabled {
-		return messages, nil
-	}
 	config = normalizeContextCompressionConfig(config, runtime, state)
 	triggerTokens := int(float64(config.ContextWindow) * config.TriggerTokenPercent)
 	if triggerTokens <= 0 {
@@ -78,13 +72,12 @@ func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime
 		return current, nil
 	}
 	for _, strategy := range c.contextCompressionStrategies() {
-		window := splitMessagesBeforeRecentModelCalls(ctx, current, compactConfig.KeepRecentModelCalls)
+		window := splitMessagesBeforeRecentModelCalls(ctx, current, config.KeepRecentModelCalls)
 		input := CompressionStrategyInput{
 			Runtime:       runtime,
 			State:         state,
 			Messages:      current,
 			Config:        config,
-			CompactConfig: compactConfig,
 			Window:        window,
 			PreTokens:     preTokens,
 			TriggerTokens: triggerTokens,
@@ -117,7 +110,6 @@ func (c DefaultContextCompressor) contextCompressionStrategies() []ContextCompre
 	}
 	return []ContextCompressionStrategy{
 		ToolResultPruneStrategy{},
-		MemoryAgentStrategy{},
 		LLMSummaryStrategy{},
 		DropOldMessagesStrategy{},
 	}
@@ -135,6 +127,18 @@ func normalizeContextCompressionConfig(config ContextCompressionConfig, runtime 
 	}
 	if config.TriggerTokenPercent <= 0 {
 		config.TriggerTokenPercent = defaultContextCompressionTriggerPercent
+	}
+	if config.KeepRecentModelCalls <= 0 {
+		config.KeepRecentModelCalls = defaultKeepRecentModelCalls
+	}
+	if config.MicroPruneMinSavingsTokens <= 0 {
+		config.MicroPruneMinSavingsTokens = defaultMicroPruneMinSavingsTokens
+	}
+	if config.LLMSummaryMaxRetries < 0 {
+		config.LLMSummaryMaxRetries = 0
+	}
+	if config.LLMSummaryMaxRetries == 0 {
+		config.LLMSummaryMaxRetries = defaultLLMSummaryMaxRetries
 	}
 	return config
 }
@@ -165,7 +169,7 @@ func (ToolResultPruneStrategy) Compress(ctx context.Context, input CompressionSt
 		return CompressionStrategyResult{}, err
 	}
 	saved := input.PreTokens - postTokens
-	done := postTokens < input.TriggerTokens && saved >= input.CompactConfig.MicroPruneMinSavingsTokens
+	done := postTokens < input.TriggerTokens && saved >= input.Config.MicroPruneMinSavingsTokens
 	return CompressionStrategyResult{Messages: pruned, Done: done, PostTokens: postTokens}, nil
 }
 
@@ -180,41 +184,6 @@ func microPruneCompressibleToolSet() map[string]bool {
 	}
 }
 
-// MemoryAgentStrategy 使用 Memory Agent 整理旧上下文。
-type MemoryAgentStrategy struct{}
-
-func (MemoryAgentStrategy) Name() string { return "memory_agent" }
-
-func (MemoryAgentStrategy) Compress(ctx context.Context, input CompressionStrategyInput) (CompressionStrategyResult, error) {
-	if input.Runtime == nil || input.Runtime.Memory == nil || input.State == nil || len(input.Window.Older) == 0 {
-		return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens}, nil
-	}
-	var result memory.OrganizeResult
-	var err error
-	for attempt := 0; attempt <= input.CompactConfig.MemoryAgentMaxRetries; attempt++ {
-		result, err = input.Runtime.Memory.OrganizeMemory(ctx, memory.OrganizeRequest{
-			Conversation:  input.State.Conversation,
-			AgentConfig:   input.State.AgentConfig,
-			Run:           input.State.Run,
-			Messages:      input.Window.Older,
-			WorkspacePath: input.State.Conversation.WorkspacePath,
-		})
-		if err == nil && strings.TrimSpace(result.CurrentMind) != "" {
-			out := memoryContextMessages(input.State, input.Window, result.CurrentMind)
-			postTokens, tokenErr := estimateMessageTokens(ctx, out)
-			if tokenErr != nil {
-				return CompressionStrategyResult{}, tokenErr
-			}
-			return CompressionStrategyResult{Messages: out, Done: postTokens < input.TriggerTokens, PostTokens: postTokens}, nil
-		}
-		if err := ctx.Err(); err != nil {
-			return CompressionStrategyResult{}, err
-		}
-	}
-	_ = err
-	return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens}, nil
-}
-
 // LLMSummaryStrategy 使用普通模型总结旧上下文，结果只进入当前模型视图。
 type LLMSummaryStrategy struct{}
 
@@ -226,7 +195,7 @@ func (LLMSummaryStrategy) Compress(ctx context.Context, input CompressionStrateg
 	}
 	var summary string
 	var err error
-	for attempt := 0; attempt <= input.CompactConfig.LLMSummaryMaxRetries; attempt++ {
+	for attempt := 0; attempt <= input.Config.LLMSummaryMaxRetries; attempt++ {
 		summary, err = summarizeOlderContextWithLLM(ctx, input.Runtime, input.State, input.Window.Older)
 		if err == nil && strings.TrimSpace(summary) != "" {
 			out := summaryContextMessages(input.State, input.Window, summary)
@@ -259,7 +228,7 @@ func (DropOldMessagesStrategy) Compress(ctx context.Context, input CompressionSt
 		ConversationID: input.State.Conversation.ID,
 		AgentID:        input.State.AgentConfig.ID,
 		Role:           domain.RoleUser,
-		Content:        textContent("<memory>\n早期上下文已省略：记忆整理和兜底总结均失败。请只依据当前可见的最近上下文继续任务。\n</memory>"),
+		Content:        textContent("<context_summary>\n早期上下文已省略：上下文摘要生成失败。请只依据当前可见的最近上下文继续任务。\n</context_summary>"),
 		CreatedAt:      time.Now().UTC(),
 	})
 	out = append(out, input.Window.Recent...)

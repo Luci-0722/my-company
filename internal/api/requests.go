@@ -41,7 +41,6 @@ type compatSaveModelSettingsRequest struct {
 	Providers              []domain.ProviderSettings `json:"providers"`
 	Temperature            *float64                  `json:"temperature"`
 	MaxOutputTokens        *int                      `json:"max_output_tokens"`
-	Embedding              *domain.EmbeddingSettings `json:"embedding"`
 }
 
 type compatSaveTranscriptionSettingsRequest struct {

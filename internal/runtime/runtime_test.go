@@ -15,7 +15,6 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
-	"nocode_go/internal/memory"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
@@ -268,7 +267,7 @@ func TestRunIgnoresOutboundError(t *testing.T) {
 	}
 }
 
-func TestDefaultCompressorUsesToolResultPruneBeforeMemoryAgent(t *testing.T) {
+func TestDefaultCompressorUsesToolResultPruneBeforeSummary(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	conversation, userMessage := seedConversation(t, ctx, store)
@@ -284,10 +283,11 @@ func TestDefaultCompressorUsesToolResultPruneBeforeMemoryAgent(t *testing.T) {
 		Store:  store,
 		Limits: Limits{MaxIterations: 1, MaxToolCalls: 1},
 		ContextManager: DefaultContextManager{Compression: ContextCompressionConfig{
-			ContextWindow:       1000000,
-			TriggerTokenPercent: 0.01,
+			ContextWindow:              1000000,
+			TriggerTokenPercent:        0.01,
+			KeepRecentModelCalls:       1,
+			MicroPruneMinSavingsTokens: 1,
 		}},
-		MemoryAgentCompact: memory.CompactConfig{Enabled: true, KeepRecentModelCalls: 1, MicroPruneMinSavingsTokens: 1},
 	}
 	if _, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID}); err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -315,96 +315,6 @@ func TestDefaultCompressorUsesToolResultPruneBeforeMemoryAgent(t *testing.T) {
 	}
 	if !oldSeen || !recentSeen {
 		t.Fatalf("oldSeen=%v recentSeen=%v messages=%#v", oldSeen, recentSeen, client.requests[0].Messages)
-	}
-}
-
-func TestMemoryAgentOrganizesOlderContextBeforeRecentModelCalls(t *testing.T) {
-	ctx := context.Background()
-	messages := make([]domain.Message, 0, 6)
-	for i := 0; i < 4; i++ {
-		messages = append(messages, domain.Message{
-			ID:             domain.NewID("msg"),
-			ConversationID: "conv-1",
-			AgentID:        "main",
-			Role:           domain.RoleAssistant,
-			Content:        textContent(fmt.Sprintf("assistant-%d", i)),
-		})
-	}
-	messages = append(messages, domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: "conv-1",
-		AgentID:        "main",
-		Role:           domain.RoleUser,
-		Content:        textContent("继续当前任务"),
-	})
-	agent := &fixedMemoryAgent{summary: "当前头脑：已经整理旧工具输出。"}
-	runtime := Runtime{
-		Memory: agent,
-		MemoryAgentCompact: memory.CompactConfig{
-			Enabled:              true,
-			KeepRecentModelCalls: 2,
-		},
-	}
-	state := &domain.AgentState{
-		Conversation:  domain.Conversation{ID: "conv-1", WorkspacePath: "/workspace"},
-		AgentConfig:   domain.AgentConfig{ID: "main"},
-		Run:           domain.Run{ID: "run-1"},
-		ContextWindow: 100,
-	}
-	compacted, err := (DefaultContextCompressor{}).memoryAgentMessages(ctx, &runtime, state, messages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if agent.calls != 1 {
-		t.Fatalf("memory agent calls = %d, want 1", agent.calls)
-	}
-	if len(agent.last.Messages) != 2 {
-		t.Fatalf("memory agent received %d messages, want older 2", len(agent.last.Messages))
-	}
-	if len(compacted) != 4 {
-		t.Fatalf("compacted messages = %d, want memory message + recent 3", len(compacted))
-	}
-	if compacted[0].Role != domain.RoleUser || !strings.Contains(compacted[0].Content[0].Text, "<memory>") || !strings.Contains(compacted[0].Content[0].Text, "</memory>") {
-		t.Fatalf("memory agent context message = %#v", compacted[0])
-	}
-	if compacted[1].Role != domain.RoleAssistant || messagePlainText(compacted[1]) != "assistant-2" {
-		t.Fatalf("recent model call boundary not preserved: %#v", compacted[1])
-	}
-}
-
-func TestRecallToolCallsMemoryService(t *testing.T) {
-	ctx := context.Background()
-	workspace := t.TempDir()
-	service := &fixedMemoryAgent{recall: "## 回忆结果\n用户喜欢 Markdown 记忆图。"}
-	parent := &Runtime{
-		Memory: service,
-	}
-	tool := RecallTool{Runtime: parent}
-	result, err := tool.Execute(ctx, tools.Execution{
-		RunID: "run-recall",
-		Call: domain.ToolCall{
-			ID:        "call-recall",
-			Name:      "recall",
-			Arguments: map[string]any{"query": "用户对长期记忆系统的偏好是什么？"},
-		},
-		Conversation: domain.Conversation{ID: "conv-recall", WorkspacePath: workspace},
-		AgentConfig:  domain.AgentConfig{ID: "agent-recall", Name: "员工"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.Content, "Markdown 记忆图") {
-		t.Fatalf("recall result = %q", result.Content)
-	}
-	if service.recallCalls != 1 || service.lastRecall.Query != "用户对长期记忆系统的偏好是什么？" {
-		t.Fatalf("recall request = %#v calls=%d", service.lastRecall, service.recallCalls)
-	}
-	records := parent.memoryRecallRecords("run-recall")
-	if len(records) != 1 {
-		t.Fatalf("recall records = %d, want 1", len(records))
-	}
-	if records[0].Query != "用户对长期记忆系统的偏好是什么？" || !strings.Contains(records[0].Result, "Markdown 记忆图") {
-		t.Fatalf("recall record = %#v", records[0])
 	}
 }
 
@@ -638,57 +548,6 @@ func TestDefaultContextManagerPreparesRunContextSnapshot(t *testing.T) {
 	conversationBlock := state.RunContextSnapshot.Blocks[1]
 	if conversationBlock.Name != "conversation_messages" || conversationBlock.Role != domain.ContextBlockConversation || conversationBlock.MessageCount != 1 {
 		t.Fatalf("conversation block = %#v", conversationBlock)
-	}
-}
-
-func TestDefaultContextManagerReviewsRecallImpact(t *testing.T) {
-	ctx := context.Background()
-	reviewer := &reviewMemoryAgent{}
-	runtime := Runtime{Memory: reviewer}
-	state := &domain.AgentState{
-		Conversation: domain.Conversation{ID: "conv-review"},
-		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
-		Run:          domain.Run{ID: "run-review"},
-		Messages: []domain.Message{{
-			ID:             "msg-review",
-			ConversationID: "conv-review",
-			AgentID:        "agent-review",
-			Role:           domain.RoleAssistant,
-			Content:        textContent("基于 recall 完成了回答"),
-		}},
-	}
-	runtime.appendMemoryRecallRecord(state.Run.ID, memory.RecallRecord{
-		Query:  "用户对长期记忆系统的偏好是什么？",
-		Result: "## 回忆结果\n用户喜欢图结构。",
-	})
-	if err := (DefaultContextManager{}).FinishRunContext(ctx, &runtime, state); err != nil {
-		t.Fatal(err)
-	}
-	if reviewer.calls != 1 {
-		t.Fatalf("review calls = %d, want 1", reviewer.calls)
-	}
-	if len(reviewer.last.RecallRecords) != 1 || reviewer.last.RecallRecords[0].Query != "用户对长期记忆系统的偏好是什么？" {
-		t.Fatalf("review request recall records = %#v", reviewer.last.RecallRecords)
-	}
-	if len(reviewer.last.Messages) != 1 || reviewer.last.Messages[0].ID != "msg-review" {
-		t.Fatalf("review request messages = %#v", reviewer.last.Messages)
-	}
-}
-
-func TestDefaultContextManagerSkipsRecallImpactWithoutRecords(t *testing.T) {
-	ctx := context.Background()
-	reviewer := &reviewMemoryAgent{}
-	runtime := Runtime{Memory: reviewer}
-	state := &domain.AgentState{
-		Conversation: domain.Conversation{ID: "conv-review"},
-		AgentConfig:  domain.AgentConfig{ID: "agent-review", Name: "员工"},
-		Run:          domain.Run{ID: "run-review"},
-	}
-	if err := (DefaultContextManager{}).FinishRunContext(ctx, &runtime, state); err != nil {
-		t.Fatal(err)
-	}
-	if reviewer.calls != 0 {
-		t.Fatalf("review calls = %d, want 0", reviewer.calls)
 	}
 }
 
@@ -2444,50 +2303,6 @@ func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime,
 		Role:           domain.RoleUser,
 		Content:        textContent(c.content),
 	}}, nil
-}
-
-type fixedMemoryAgent struct {
-	summary     string
-	recall      string
-	calls       int
-	recallCalls int
-	last        memory.OrganizeRequest
-	lastRecall  memory.RecallRequest
-}
-
-func (a *fixedMemoryAgent) OrganizeMemory(ctx context.Context, request memory.OrganizeRequest) (memory.OrganizeResult, error) {
-	a.calls++
-	a.last = request
-	return memory.OrganizeResult{CurrentMind: a.summary}, nil
-}
-
-func (a *fixedMemoryAgent) RecallMemory(ctx context.Context, request memory.RecallRequest) (memory.RecallResult, error) {
-	a.recallCalls++
-	a.lastRecall = request
-	return memory.RecallResult{Content: a.recall}, nil
-}
-
-func (a *fixedMemoryAgent) ReviewRecallImpact(ctx context.Context, request memory.ImpactReviewRequest) error {
-	return nil
-}
-
-type reviewMemoryAgent struct {
-	calls int
-	last  memory.ImpactReviewRequest
-}
-
-func (a *reviewMemoryAgent) OrganizeMemory(ctx context.Context, request memory.OrganizeRequest) (memory.OrganizeResult, error) {
-	return memory.OrganizeResult{}, nil
-}
-
-func (a *reviewMemoryAgent) RecallMemory(ctx context.Context, request memory.RecallRequest) (memory.RecallResult, error) {
-	return memory.RecallResult{}, nil
-}
-
-func (a *reviewMemoryAgent) ReviewRecallImpact(ctx context.Context, request memory.ImpactReviewRequest) error {
-	a.calls++
-	a.last = request
-	return nil
 }
 
 type countingContextManager struct {

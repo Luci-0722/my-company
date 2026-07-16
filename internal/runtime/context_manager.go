@@ -18,8 +18,11 @@ type ContextManager interface {
 
 // ContextCompressionConfig 配置模型调用前是否触发上下文压缩。
 type ContextCompressionConfig struct {
-	ContextWindow       int
-	TriggerTokenPercent float64
+	ContextWindow              int
+	TriggerTokenPercent        float64
+	KeepRecentModelCalls       int
+	MicroPruneMinSavingsTokens int
+	LLMSummaryMaxRetries       int
 }
 
 // DefaultContextManager 负责默认上下文组装，并委托压缩器处理模型调用前上下文治理。
@@ -58,12 +61,9 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	return sanitizeToolMessageSequence(baseMessages), nil
 }
 
-// FinishRunContext 在 run 结束后评价 recall 记忆对本次执行的影响。
+// FinishRunContext 完成当前 run 的上下文生命周期。
 func (m DefaultContextManager) FinishRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) error {
-	if runtime == nil {
-		return nil
-	}
-	return runtime.reviewRecallImpact(ctx, state)
+	return nil
 }
 
 func (m DefaultContextManager) contextCompressor() ContextCompressor {
@@ -95,6 +95,7 @@ func (m DefaultContextManager) contextCompressionConfig(runtime *Runtime, state 
 	if config.TriggerTokenPercent <= 0 {
 		config.TriggerTokenPercent = defaultContextCompressionTriggerPercent
 	}
+	config = normalizeContextCompressionConfig(config, runtime, state)
 	return config
 }
 

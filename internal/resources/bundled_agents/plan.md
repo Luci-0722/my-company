@@ -6,7 +6,6 @@ toolGroups:
   - team
   - reminder_task
   - chairman_todo
-  - memory
   - workspace_read
   - command
   - web

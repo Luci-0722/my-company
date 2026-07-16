@@ -22,7 +22,6 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
-	"nocode_go/internal/memory"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -1423,7 +1422,7 @@ func TestAgentDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	if !strings.Contains(body, `"settings"`) || !strings.Contains(body, `"id":"001"`) || !strings.Contains(body, `"name":"负责人"`) {
 		t.Fatalf("defaults response missing bundled agent: %s", body)
 	}
-	if !strings.Contains(body, `"recall"`) {
+	if !strings.Contains(body, `"register_reminder"`) || strings.Contains(body, `"recall"`) {
 		t.Fatalf("defaults response should include current bundled toolbox: %s", body)
 	}
 }
@@ -3016,20 +3015,6 @@ func TestCompatSettingsPersist(t *testing.T) {
 		"model":             "demo-model",
 		"temperature":       0.2,
 		"max_output_tokens": 1234,
-		"embedding": map[string]any{
-			"providerName": "dashscope",
-			"baseUrl":      "https://dashscope.aliyuncs.com/compatible-mode/v1",
-			"apiKey":       "embed-secret",
-			"model":        "text-embedding-v4",
-			"dimensions":   1024,
-			"providers": []map[string]any{{
-				"name":    "dashscope",
-				"baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-				"apiKey":  "embed-secret",
-				"models":  []string{"text-embedding-v4"},
-				"enabled": true,
-			}},
-		},
 	})
 	if modelResponse.Code != http.StatusOK {
 		t.Fatalf("save model settings status = %d body=%s", modelResponse.Code, modelResponse.Body.String())
@@ -3044,38 +3029,10 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if got := modelBody.Settings["apiKey"]; got != "secret" {
 		t.Fatalf("apiKey = %v", got)
 	}
-	embedding, ok := modelBody.Settings["embedding"].(map[string]any)
-	if !ok {
-		t.Fatalf("embedding payload = %#v", modelBody.Settings["embedding"])
-	}
-	if embedding["providerName"] != "dashscope" || embedding["baseUrl"] != "https://dashscope.aliyuncs.com/compatible-mode/v1" || embedding["model"] != "text-embedding-v4" {
-		t.Fatalf("embedding payload = %#v", embedding)
-	}
-	if embedding["apiKeyConfigured"] != true {
-		t.Fatalf("embedding api key configured = %#v", embedding["apiKeyConfigured"])
-	}
-	embeddingProviders, ok := embedding["providers"].([]any)
-	if !ok || len(embeddingProviders) != 1 {
-		t.Fatalf("embedding providers = %#v", embedding["providers"])
-	}
 	secondModelResponse := performJSON(t, handler, http.MethodPut, "/api/settings/model", map[string]any{
 		"provider_name": "deepseek",
 		"base_url":      "https://api.deepseek.com/chat/completions",
 		"model":         "deepseek-chat",
-		"embedding": map[string]any{
-			"providerName":     "dashscope",
-			"baseUrl":          "https://dashscope.aliyuncs.com/compatible-mode/v1",
-			"apiKeyConfigured": true,
-			"model":            "text-embedding-v4",
-			"dimensions":       1024,
-			"providers": []map[string]any{{
-				"name":             "dashscope",
-				"baseUrl":          "https://dashscope.aliyuncs.com/compatible-mode/v1",
-				"models":           []string{"text-embedding-v4"},
-				"apiKeyConfigured": true,
-				"enabled":          true,
-			}},
-		},
 	})
 	if secondModelResponse.Code != http.StatusOK {
 		t.Fatalf("save second model settings status = %d body=%s", secondModelResponse.Code, secondModelResponse.Body.String())
@@ -3090,16 +3047,6 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if settings.Model.BaseURL != "https://api.deepseek.com/v1" {
 		t.Fatalf("normalized base url = %q", settings.Model.BaseURL)
 	}
-	if settings.Model.Embedding.APIKey != "embed-secret" {
-		t.Fatalf("embedding api key was not preserved")
-	}
-	if settings.Model.Embedding.Model != "text-embedding-v4" || settings.Model.Embedding.Dimensions != 1024 {
-		t.Fatalf("embedding settings = %#v", settings.Model.Embedding)
-	}
-	if len(settings.Model.Embedding.Providers) != 1 || settings.Model.Embedding.Providers[0].APIKey != "embed-secret" {
-		t.Fatalf("embedding providers were not preserved: %#v", settings.Model.Embedding.Providers)
-	}
-
 	transcriptionResponse := performJSON(t, handler, http.MethodPut, "/api/settings/transcription", map[string]any{
 		"api_key":      "speech-secret",
 		"workspace_id": "dashscope-workspace",
@@ -4216,186 +4163,6 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	}
 	if reloaded.ToolboxOverride != nil {
 		t.Fatalf("toolbox override should be cleared: %#v", reloaded.ToolboxOverride)
-	}
-}
-
-func TestEmployeeMemoryReturnsMarkdownFiles(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	server := newTestServer()
-	now := time.Now().UTC()
-	employee := domain.Employee{
-		ID:             "emp-memory",
-		AgentType:      "001",
-		ParticipantID:  "leader",
-		ConversationID: "conv-memory",
-		TeamID:         "team",
-		TeamName:       "测试团队",
-		Name:           "负责人",
-		Title:          "团队负责人",
-		Role:           domain.EmployeeRoleTeamLeader,
-		Status:         domain.EmployeeStatusActive,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
-		t.Fatalf("create employee: %v", err)
-	}
-	memoryDir := filepath.Join(memory.AgentWorkspacePath("", employee.ConversationID, employee.ParticipantID), "memory")
-	if err := os.MkdirAll(filepath.Join(memoryDir, "topics"), 0o755); err != nil {
-		t.Fatalf("mkdir memory: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(memoryDir, "history"), 0o755); err != nil {
-		t.Fatalf("mkdir history: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(memoryDir, "index.md"), []byte("# 索引\n\n- [[topics/preference.md]]\n"), 0o644); err != nil {
-		t.Fatalf("write index: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(memoryDir, "topics", "preference.md"), []byte("# 偏好\n\n喜欢橙子。\n"), 0o644); err != nil {
-		t.Fatalf("write preference: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(memoryDir, "history", "2026-06.md"), []byte("# 历程\n\n- recall positive\n"), 0o644); err != nil {
-		t.Fatalf("write history: %v", err)
-	}
-
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/employees/emp-memory/memory", nil)
-	server.Routes().ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("memory status = %d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		RootPath string `json:"rootPath"`
-		Files    []struct {
-			Path     string `json:"path"`
-			Category string `json:"category"`
-			Content  string `json:"content"`
-		} `json:"files"`
-		Graph struct {
-			Nodes []struct {
-				ID       string `json:"id"`
-				Category string `json:"category"`
-			} `json:"nodes"`
-			Edges []struct {
-				From string `json:"from"`
-				To   string `json:"to"`
-				Type string `json:"type"`
-			} `json:"edges"`
-		} `json:"graph"`
-		MemoryFiles []struct {
-			Path     string `json:"path"`
-			Category string `json:"category"`
-		} `json:"memoryFiles"`
-		HistoryFiles []struct {
-			Path     string `json:"path"`
-			Category string `json:"category"`
-		} `json:"historyFiles"`
-	}
-	decodeBody(t, response, &body)
-	if body.RootPath != memoryDir {
-		t.Fatalf("rootPath = %q, want %q", body.RootPath, memoryDir)
-	}
-	if len(body.Files) != 3 {
-		t.Fatalf("files length = %d body=%s", len(body.Files), response.Body.String())
-	}
-	if body.Files[0].Path != "history/2026-06.md" || body.Files[0].Category != "history" {
-		t.Fatalf("first file = %#v", body.Files[0])
-	}
-	if body.Files[1].Path != "index.md" || body.Files[1].Category != "index" || !strings.Contains(body.Files[1].Content, "# 索引") {
-		t.Fatalf("index file = %#v", body.Files[1])
-	}
-	if body.Files[2].Path != "topics/preference.md" || body.Files[2].Category != "topic" || !strings.Contains(body.Files[2].Content, "喜欢橙子") {
-		t.Fatalf("topic file = %#v", body.Files[2])
-	}
-	if len(body.MemoryFiles) != 2 || len(body.HistoryFiles) != 1 {
-		t.Fatalf("split files memory=%#v history=%#v", body.MemoryFiles, body.HistoryFiles)
-	}
-	if !employeeMemoryGraphHasNode(body.Graph.Nodes, "topics/preference.md", "topic") {
-		t.Fatalf("graph nodes = %#v", body.Graph.Nodes)
-	}
-	if !employeeMemoryGraphHasEdge(body.Graph.Edges, "index.md", "topics/preference.md", "memory") {
-		t.Fatalf("graph edges = %#v", body.Graph.Edges)
-	}
-	if body.HistoryFiles[0].Path != "history/2026-06.md" || body.HistoryFiles[0].Category != "history" {
-		t.Fatalf("history files = %#v", body.HistoryFiles)
-	}
-}
-
-func employeeMemoryGraphHasNode(nodes []struct {
-	ID       string `json:"id"`
-	Category string `json:"category"`
-}, id string, category string) bool {
-	for _, node := range nodes {
-		if node.ID == id && node.Category == category {
-			return true
-		}
-	}
-	return false
-}
-
-func employeeMemoryGraphHasEdge(edges []struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	Type string `json:"type"`
-}, from string, to string, edgeType string) bool {
-	for _, edge := range edges {
-		if edge.From == from && edge.To == to && edge.Type == edgeType {
-			return true
-		}
-	}
-	return false
-}
-
-func TestEmployeeRawMemoryReturnsScopedMessage(t *testing.T) {
-	server := newTestServer()
-	ctx := context.Background()
-	now := time.Now().UTC()
-	conversation := domain.Conversation{ID: "conv-raw-memory", Title: "raw", CreatedAt: now, UpdatedAt: now}
-	if err := server.store.CreateConversation(ctx, conversation); err != nil {
-		t.Fatalf("create conversation: %v", err)
-	}
-	employee := domain.Employee{
-		ID:             "emp-raw-memory",
-		ParticipantID:  "agent-raw-a",
-		ConversationID: conversation.ID,
-		Name:           "证据员工",
-		Status:         domain.EmployeeStatusActive,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	if err := server.store.CreateEmployee(ctx, employee); err != nil {
-		t.Fatalf("create employee: %v", err)
-	}
-	for _, message := range []domain.Message{
-		{ID: "msg-raw-a", ConversationID: conversation.ID, AgentID: "agent-raw-a", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "当前员工证据"}}, CreatedAt: now},
-		{ID: "msg-raw-b", ConversationID: conversation.ID, AgentID: "agent-raw-b", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "其他员工证据"}}, CreatedAt: now},
-	} {
-		if err := server.store.AddMessage(ctx, message); err != nil {
-			t.Fatalf("add message %s: %v", message.ID, err)
-		}
-	}
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/employees/emp-raw-memory/memory/raw/msg-raw-a", nil)
-	server.Routes().ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("raw memory status = %d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		Message struct {
-			ID      string `json:"id"`
-			AgentID string `json:"agentId"`
-			Content string `json:"content"`
-		} `json:"message"`
-	}
-	decodeBody(t, response, &body)
-	if body.Message.ID != "msg-raw-a" || body.Message.AgentID != "agent-raw-a" || body.Message.Content != "当前员工证据" {
-		t.Fatalf("raw message body = %#v", body.Message)
-	}
-	response = httptest.NewRecorder()
-	request = httptest.NewRequest(http.MethodGet, "/api/employees/emp-raw-memory/memory/raw/msg-raw-b", nil)
-	server.Routes().ServeHTTP(response, request)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("other employee raw status = %d body=%s", response.Code, response.Body.String())
 	}
 }
 

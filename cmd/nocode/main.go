@@ -19,8 +19,6 @@ import (
 	"nocode_go/internal/llm/configured"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/mcp"
-	"nocode_go/internal/memory"
-	"nocode_go/internal/memoryruntime"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/reminder"
 	"nocode_go/internal/runtime"
@@ -54,9 +52,6 @@ func main() {
 	} else {
 		logger.Warn("加载 MCP 工具失败", logging.ErrorAttr(err))
 	}
-	if memory.StartLocalEmbeddingWarmupForSettings(context.Background(), settings.Model.Embedding) {
-		logger.Info("本地向量化模型开始后台预热")
-	}
 	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
 		LLM:                    model,
@@ -67,13 +62,12 @@ func main() {
 		DefaultModel:           defaultModel(settings.Model, cfg.DefaultModel),
 		DefaultReasoningEffort: settings.Model.DefaultReasoningEffort,
 		Permissions:            permissionService,
-		MemoryAgentCompact: memory.CompactConfig{
-			Enabled:              true,
-			KeepRecentModelCalls: 10,
-		},
 		ContextManager: runtime.DefaultContextManager{
 			Compression: runtime.ContextCompressionConfig{
-				TriggerTokenPercent: 0.50,
+				TriggerTokenPercent:        0.50,
+				KeepRecentModelCalls:       10,
+				MicroPruneMinSavingsTokens: 3000,
+				LLMSummaryMaxRetries:       2,
 			},
 		},
 		Limits: runtime.Limits{
@@ -81,10 +75,6 @@ func main() {
 			MaxToolCalls:  cfg.MaxToolCalls,
 			Timeout:       cfg.RunTimeout,
 		},
-	}
-	rt.Memory = memoryruntime.RuntimeBackedMemoryAgent{Runtime: rt}
-	if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
-		rt.Tools = registry.With(runtime.RecallTool{Runtime: rt})
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)

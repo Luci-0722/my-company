@@ -62,52 +62,6 @@ func (s *SQLiteStore) Close() error {
 	return s.db.Close()
 }
 
-// GetMemoryEmbedding 读取匹配当前内容 hash、模型和维度的记忆向量缓存。
-func (s *SQLiteStore) GetMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int) ([]float64, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, false, err
-	}
-	query := `SELECT vector_json FROM memory_embedding_cache WHERE conversation_id = ? AND agent_id = ? AND source_type = ? AND source_key = ? AND content_hash = ? AND model = ?`
-	args := []any{conversationID, agentID, sourceType, sourceKey, contentHash, model}
-	if dimensions > 0 {
-		query += ` AND dimensions = ?`
-		args = append(args, dimensions)
-	}
-	query += ` ORDER BY updated_at DESC LIMIT 1`
-	var value string
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&value); err != nil {
-		if errors.Is(sqliteNotFound(err), ErrNotFound) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-	var vector []float64
-	if err := json.Unmarshal([]byte(value), &vector); err != nil {
-		return nil, false, err
-	}
-	return vector, true, nil
-}
-
-// PutMemoryEmbedding 写入或更新记忆向量缓存。
-func (s *SQLiteStore) PutMemoryEmbedding(ctx context.Context, conversationID string, agentID string, sourceType string, sourceKey string, contentHash string, model string, dimensions int, vector []float64) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if dimensions <= 0 {
-		dimensions = len(vector)
-	}
-	value, err := json.Marshal(vector)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO memory_embedding_cache(conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions, vector_json, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions)
-		DO UPDATE SET vector_json = excluded.vector_json, updated_at = excluded.updated_at`,
-		conversationID, agentID, sourceType, sourceKey, contentHash, model, dimensions, string(value), timeString(time.Now().UTC()))
-	return err
-}
-
 func (s *SQLiteStore) init() error {
 	statements := []string{
 		`PRAGMA journal_mode = WAL`,
@@ -148,16 +102,6 @@ func (s *SQLiteStore) init() error {
 			mode TEXT NOT NULL,
 			value_json TEXT NOT NULL,
 			available_at TEXT NOT NULL,
-			created_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS raw_memory_messages (
-			id TEXT PRIMARY KEY,
-			conversation_id TEXT NOT NULL,
-			agent_id TEXT NOT NULL,
-			role TEXT NOT NULL,
-			run_id TEXT NOT NULL,
-			value_json TEXT NOT NULL,
-			archived_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS runs (
@@ -222,22 +166,8 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
-		`CREATE TABLE IF NOT EXISTS memory_embedding_cache (
-			conversation_id TEXT NOT NULL,
-			agent_id TEXT NOT NULL,
-			source_type TEXT NOT NULL,
-			source_key TEXT NOT NULL,
-			content_hash TEXT NOT NULL,
-			model TEXT NOT NULL,
-			dimensions INTEGER NOT NULL,
-			vector_json TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			PRIMARY KEY (conversation_id, agent_id, source_type, source_key, content_hash, model, dimensions)
-		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
-		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_conversation_created ON raw_memory_messages(conversation_id, created_at, id)`,
-		`CREATE INDEX IF NOT EXISTS idx_raw_memory_messages_agent_created ON raw_memory_messages(agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
@@ -250,7 +180,6 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_audio_recordings_status_started ON audio_recordings(status, started_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_audio_recording_segments_recording ON audio_recording_segments(recording_id, segment_index, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
-		`CREATE INDEX IF NOT EXISTS idx_memory_embedding_cache_source ON memory_embedding_cache(conversation_id, agent_id, source_type, source_key)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
@@ -482,9 +411,6 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
 		return err
 	}
-	if err := archiveRawMemoryMessage(ctx, tx, message, value); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
 
@@ -516,23 +442,11 @@ func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID do
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM raw_memory_messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
-		return err
-	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		replacement.ID, replacement.ConversationID, replacement.AgentID, replacement.Role, replacement.RunID, value, timeString(replacement.CreatedAt)); err != nil {
 		return err
 	}
-	if err := archiveRawMemoryMessage(ctx, tx, replacement, value); err != nil {
-		return err
-	}
 	return tx.Commit()
-}
-
-func archiveRawMemoryMessage(ctx context.Context, tx *sql.Tx, message domain.Message, value string) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO raw_memory_messages(id, conversation_id, agent_id, role, run_id, value_json, archived_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(time.Now().UTC()), timeString(message.CreatedAt))
-	return err
 }
 
 func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
@@ -677,76 +591,6 @@ func (s *SQLiteStore) DrainAgentInboxMessages(ctx context.Context, conversationI
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
-	}
-	return messages, nil
-}
-
-// ListRawMemoryMessages 返回 SQLite 中不可覆盖的原始消息归档。
-func (s *SQLiteStore) ListRawMemoryMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM raw_memory_messages WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var messages []domain.Message
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
-			return nil, err
-		}
-		var message domain.Message
-		if err := json.Unmarshal([]byte(value), &message); err != nil {
-			return nil, err
-		}
-		messages = append(messages, message)
-	}
-	return messages, rows.Err()
-}
-
-// ReadRawMemoryMessages 按 message id 精确读取当前员工域内的原始消息证据。
-func (s *SQLiteStore) ReadRawMemoryMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID) ([]domain.Message, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	ids := compactDomainIDs(messageIDs)
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+2)
-	args = append(args, conversationID, agentID)
-	for index, id := range ids {
-		placeholders[index] = "?"
-		args = append(args, id)
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM raw_memory_messages WHERE conversation_id = ? AND agent_id = ? AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	byID := make(map[domain.ID]domain.Message, len(ids))
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
-			return nil, err
-		}
-		var message domain.Message
-		if err := json.Unmarshal([]byte(value), &message); err != nil {
-			return nil, err
-		}
-		byID[message.ID] = message
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	messages := make([]domain.Message, 0, len(byID))
-	for _, id := range ids {
-		if message, ok := byID[id]; ok {
-			messages = append(messages, message)
-		}
 	}
 	return messages, nil
 }
@@ -1380,19 +1224,6 @@ func timeString(value time.Time) string {
 		return ""
 	}
 	return value.UTC().Format(time.RFC3339Nano)
-}
-
-func compactDomainIDs(values []domain.ID) []domain.ID {
-	seen := make(map[domain.ID]bool, len(values))
-	out := make([]domain.ID, 0, len(values))
-	for _, value := range values {
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		out = append(out, value)
-	}
-	return out
 }
 
 func sqliteNotFound(err error) error {

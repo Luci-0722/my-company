@@ -102,8 +102,8 @@ func TestBuiltInAgentConfigsComeFromBundledResources(t *testing.T) {
 		if config.BuiltInKey != config.ID {
 			t.Fatalf("config %q BuiltInKey = %q", config.ID, config.BuiltInKey)
 		}
-		if !containsString(config.Toolbox.Tools, "recall") {
-			t.Fatalf("config %q tools should include recall: %#v", config.ID, config.Toolbox.Tools)
+		if containsString(config.Toolbox.Tools, "recall") {
+			t.Fatalf("config %q tools should not include removed recall tool: %#v", config.ID, config.Toolbox.Tools)
 		}
 	}
 }
