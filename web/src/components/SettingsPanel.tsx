@@ -26,7 +26,6 @@ const DEFAULT_TRANSCRIPTION_ENDPOINT = 'wss://{WorkspaceId}.cn-beijing.maas.aliy
 const DEFAULT_TTS_MODEL = 'qwen3-tts-flash';
 const DEFAULT_TTS_VOICE = 'Cherry';
 const DEFAULT_TTS_LANGUAGE = 'Chinese';
-const DEFAULT_TTS_ENDPOINT = 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1';
 const DEFAULT_TTS_INSTRUCTIONS = '用冷静、干练、略带秘书感的语气朗读。';
 const DEFAULT_TTS_PLAYBACK_MODE: TextToSpeechSettings['playbackMode'] = 'queue';
 const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'manual';
@@ -1887,6 +1886,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     && selectedSpeakAudioDevice
     && selectedListenAudioDevice.name.trim().toLocaleLowerCase() === selectedSpeakAudioDevice.name.trim().toLocaleLowerCase(),
   );
+  const textToSpeechUsesIndependentConfig = Boolean(
+    textToSpeech.apiKeyConfigured
+    || textToSpeech.apiKey.trim()
+    || textToSpeech.workspaceId.trim()
+    || textToSpeech.endpoint.trim(),
+  );
+  const textToSpeechConfigSource = textToSpeechUsesIndependentConfig
+    ? '使用独立语音合成配置'
+    : transcription.apiKeyConfigured && transcription.workspaceId.trim()
+      ? '自动复用语音转文字配置'
+      : '请先完成语音转文字配置';
   const weixin = channels.find((channel) => channel.id === 'weixin');
   const channelDefaultTargetValue = channelDefaultConversationId && channelDefaultAgentId ? `${channelDefaultConversationId}::${channelDefaultAgentId}` : '';
   const channelTargetOptions = channelConversations.flatMap((conversation) =>
@@ -2343,12 +2353,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   </div>
                 </section>
 
-                <section className="model-default-section" aria-label="语音合成模型">
+                <section className="model-default-section" aria-label="语音合成">
                   <div>
-                    <h4>阿里 Qwen TTS</h4>
-                    <p>秘书回复会使用这里的模型合成语音；API Key 和 Workspace ID 留空时复用语音转文字配置。</p>
+                    <h4>语音合成</h4>
+                    <p>默认使用阿里 Qwen TTS，并自动复用语音转文字的凭证。通常只需要选择音色。</p>
                   </div>
-                  <div className="model-default-controls transcription-default-controls">
+                  <div className="tts-summary-controls">
+                    <label className="field">
+                      <span>音色</span>
+                      <input
+                        name="tts_voice"
+                        value={textToSpeech.voice}
+                        onChange={(event) => setTextToSpeech((current) => ({ ...current, voice: event.target.value }))}
+                        placeholder={DEFAULT_TTS_VOICE}
+                        autoComplete="off"
+                      />
+                    </label>
+                    <div className="tts-config-source">
+                      <span>配置来源</span>
+                      <strong>{textToSpeechConfigSource}</strong>
+                    </div>
+                  </div>
+                </section>
+
+                <details className="tts-collapsible-settings">
+                  <summary>高级设置</summary>
+                  <p>只有需要为语音合成单独配置业务空间或模型时才需要填写；留空会继续复用语音转文字配置。</p>
+                  <div className="tts-advanced-grid">
                     <label className="field">
                       <span>Workspace ID</span>
                       <input
@@ -2360,22 +2391,46 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       />
                     </label>
                     <label className="field">
+                      <span>API Key</span>
+                      <div className="secret-input-wrap">
+                        <input
+                          name="tts_api_key"
+                          value={textToSpeech.apiKey}
+                          onChange={(event) => setTextToSpeech((current) => ({ ...current, apiKey: event.target.value }))}
+                          placeholder={textToSpeech.apiKeyConfigured ? '已配置，留空则沿用' : '留空则复用语音转文字 API Key'}
+                          autoComplete="current-password"
+                          type={showTextToSpeechApiKey ? 'text' : 'password'}
+                        />
+                        <button
+                          className="secret-toggle-button"
+                          type="button"
+                          onClick={() => setShowTextToSpeechApiKey((current) => !current)}
+                          aria-label={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
+                          title={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
+                        >
+                          {showTextToSpeechApiKey ? (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M3 3l18 18" />
+                              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                              <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                              <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </label>
+                    <label className="field">
                       <span>模型</span>
                       <input
                         name="tts_model"
                         value={textToSpeech.model}
                         onChange={(event) => setTextToSpeech((current) => ({ ...current, model: event.target.value }))}
                         placeholder={DEFAULT_TTS_MODEL}
-                        autoComplete="off"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>音色</span>
-                      <input
-                        name="tts_voice"
-                        value={textToSpeech.voice}
-                        onChange={(event) => setTextToSpeech((current) => ({ ...current, voice: event.target.value }))}
-                        placeholder={DEFAULT_TTS_VOICE}
                         autoComplete="off"
                       />
                     </label>
@@ -2389,117 +2444,74 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         autoComplete="off"
                       />
                     </label>
-                  </div>
-                </section>
-
-                <div className="provider-editor transcription-settings-editor">
-                  <label className="field">
-                    <span>API Key</span>
-                    <div className="secret-input-wrap">
+                    <label className="field tts-endpoint-field">
+                      <span>WebSocket 地址（可选）</span>
                       <input
-                        name="tts_api_key"
-                        value={textToSpeech.apiKey}
-                        onChange={(event) => setTextToSpeech((current) => ({ ...current, apiKey: event.target.value }))}
-                        placeholder={textToSpeech.apiKeyConfigured ? '已配置，留空则沿用' : '留空则复用语音转文字 API Key'}
-                        autoComplete="current-password"
-                        type={showTextToSpeechApiKey ? 'text' : 'password'}
+                        name="tts_endpoint"
+                        value={textToSpeech.endpoint}
+                        onChange={(event) => setTextToSpeech((current) => ({ ...current, endpoint: event.target.value }))}
+                        placeholder="留空后根据 Workspace ID 自动生成"
+                        autoComplete="url"
                       />
-                      <button
-                        className="secret-toggle-button"
-                        type="button"
-                        onClick={() => setShowTextToSpeechApiKey((current) => !current)}
-                        aria-label={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
-                        title={showTextToSpeechApiKey ? '隐藏语音合成 API Key' : '显示语音合成 API Key'}
-                      >
-                        {showTextToSpeechApiKey ? (
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 3l18 18" />
-                            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-                            <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
-                            <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
-                          </svg>
-                        ) : (
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                  </label>
-
-                  <label className="field">
-                    <span>HTTP 地址</span>
-                    <input
-                      name="tts_endpoint"
-                      value={textToSpeech.endpoint}
-                      onChange={(event) => setTextToSpeech((current) => ({ ...current, endpoint: event.target.value }))}
-                      placeholder={DEFAULT_TTS_ENDPOINT}
-                      autoComplete="url"
-                    />
-                  </label>
-
-                  <label className="field">
-                    <span>朗读风格</span>
-                    <textarea
-                      name="tts_instructions"
-                      value={textToSpeech.instructions}
-                      onChange={(event) => setTextToSpeech((current) => ({ ...current, instructions: event.target.value }))}
-                      placeholder={DEFAULT_TTS_INSTRUCTIONS}
-                      rows={3}
-                    />
-                  </label>
-
-                  <div className="field">
-                    <span>播放方式</span>
-                    <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="秘书语音播放方式">
-                      <button
-                        type="button"
-                        className={textToSpeech.playbackMode === 'queue' ? 'active' : ''}
-                        onClick={() => setTextToSpeech((current) => ({ ...current, playbackMode: 'queue' }))}
-                      >
-                        排队播报
-                      </button>
-                      <button
-                        type="button"
-                        className={textToSpeech.playbackMode === 'interrupt' ? 'active' : ''}
-                        onClick={() => setTextToSpeech((current) => ({ ...current, playbackMode: 'interrupt' }))}
-                      >
-                        打断当前
-                      </button>
-                    </div>
+                    </label>
                   </div>
+                </details>
 
-                  <div className="field">
-                    <span>收音模式</span>
-                    <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="办公室语音收音模式">
-                      <button
-                        type="button"
-                        className={textToSpeech.voiceInputMode === 'manual' ? 'active' : ''}
-                        onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'manual' }))}
-                      >
-                        按空格
-                      </button>
-                      <button
-                        type="button"
-                        className={textToSpeech.voiceInputMode === 'always_on' ? 'active' : ''}
-                        onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'always_on' }))}
-                      >
-                        常开
-                      </button>
+                <details className="tts-collapsible-settings">
+                  <summary>办公室自动播报</summary>
+                  <p>以下选项只影响秘书回复后的默认播放和办公室收音，不影响员工调用“说”工具。</p>
+                  <div className="tts-office-settings">
+                    <div className="field">
+                      <span>播放方式</span>
+                      <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="秘书语音播放方式">
+                        <button
+                          type="button"
+                          className={textToSpeech.playbackMode === 'queue' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, playbackMode: 'queue' }))}
+                        >
+                          排队播报
+                        </button>
+                        <button
+                          type="button"
+                          className={textToSpeech.playbackMode === 'interrupt' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, playbackMode: 'interrupt' }))}
+                        >
+                          打断当前
+                        </button>
+                      </div>
                     </div>
-                    <p className="field-hint">常开只影响办公室自动收音，按空格录音仍然保留。</p>
-                  </div>
 
-                  <label className="settings-checkbox-line">
-                    <input
-                      type="checkbox"
-                      checked={textToSpeech.enabled}
-                      onChange={(event) => setTextToSpeech((current) => ({ ...current, enabled: event.target.checked }))}
-                    />
-                    <span>秘书回复后自动播放语音</span>
-                  </label>
-                </div>
+                    <div className="field">
+                      <span>收音模式</span>
+                      <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="办公室语音收音模式">
+                        <button
+                          type="button"
+                          className={textToSpeech.voiceInputMode === 'manual' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'manual' }))}
+                        >
+                          按空格
+                        </button>
+                        <button
+                          type="button"
+                          className={textToSpeech.voiceInputMode === 'always_on' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, voiceInputMode: 'always_on' }))}
+                        >
+                          常开
+                        </button>
+                      </div>
+                      <p className="field-hint">常开只影响办公室自动收音，按空格录音仍然保留。</p>
+                    </div>
+
+                    <label className="settings-checkbox-line">
+                      <input
+                        type="checkbox"
+                        checked={textToSpeech.enabled}
+                        onChange={(event) => setTextToSpeech((current) => ({ ...current, enabled: event.target.checked }))}
+                      />
+                      <span>秘书回复后自动播放语音</span>
+                    </label>
+                  </div>
+                </details>
 
                 {error && <div className="settings-error">{error}</div>}
                 {message && <div className="settings-message">{message}</div>}

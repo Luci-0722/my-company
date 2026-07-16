@@ -1694,6 +1694,62 @@
   color: #a84b42;
 }
 
+.tts-summary-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.8fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.tts-config-source {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 9px;
+}
+
+.tts-config-source span {
+  color: #5f5f58;
+  font-size: 12px;
+}
+
+.tts-config-source strong {
+  color: var(--text, #1f1f1c);
+  font-size: 13px;
+}
+
+.tts-collapsible-settings {
+  border-top: 1px solid var(--border, #deded8);
+  padding: 12px 2px 0;
+}
+
+.tts-collapsible-settings summary {
+  width: fit-content;
+  color: var(--text, #1f1f1c);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.tts-collapsible-settings > p {
+  margin: 8px 0 0;
+  color: var(--muted, #77776f);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tts-advanced-grid,
+.tts-office-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 12px;
+  margin-top: 4px;
+}
+
+.tts-endpoint-field,
+.tts-office-settings .settings-checkbox-line {
+  grid-column: 1 / -1;
+}
+
 .settings-checkbox-line {
   display: inline-flex;
   align-items: center;
@@ -2588,6 +2644,9 @@
   .model-default-section,
   .model-default-controls,
   .transcription-default-controls,
+  .tts-summary-controls,
+  .tts-advanced-grid,
+  .tts-office-settings,
   .company-info-section {
     grid-template-columns: 1fr;
   }
