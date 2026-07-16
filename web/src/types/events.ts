@@ -311,10 +311,16 @@ export type TextToSpeechSettings = {
   enabled: boolean;
   playbackMode: TextToSpeechPlaybackMode;
   voiceInputMode: TextToSpeechVoiceInputMode;
+  voiceSendMode: TextToSpeechVoiceSendMode;
 };
 
 export type TextToSpeechPlaybackMode = 'queue' | 'interrupt';
 export type TextToSpeechVoiceInputMode = 'manual' | 'always_on';
+export type TextToSpeechVoiceSendMode = 'queue' | 'interrupt';
+
+export type MessageSubmitOptions = {
+  source?: 'text' | 'voice';
+};
 
 export type AudioDevice = {
   id: string;

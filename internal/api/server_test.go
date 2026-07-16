@@ -3093,6 +3093,7 @@ func TestCompatSettingsPersist(t *testing.T) {
 		"enabled":          true,
 		"playback_mode":    "interrupt",
 		"voice_input_mode": "always_on",
+		"voice_send_mode":  "interrupt",
 	})
 	if speechResponse.Code != http.StatusOK {
 		t.Fatalf("save speech settings status = %d body=%s", speechResponse.Code, speechResponse.Body.String())
@@ -3110,6 +3111,9 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if speechBody.Settings["voiceInputMode"] != "always_on" {
 		t.Fatalf("speech voice input mode = %#v", speechBody.Settings)
 	}
+	if speechBody.Settings["voiceSendMode"] != "interrupt" {
+		t.Fatalf("speech voice send mode = %#v", speechBody.Settings)
+	}
 
 	preserveSpeechResponse := performJSON(t, handler, http.MethodPut, "/api/settings/speech", map[string]any{
 		"workspace_id":     "dashscope-workspace-3",
@@ -3121,6 +3125,7 @@ func TestCompatSettingsPersist(t *testing.T) {
 		"enabled":          true,
 		"playback_mode":    "interrupt",
 		"voice_input_mode": "manual",
+		"voice_send_mode":  "queue",
 	})
 	if preserveSpeechResponse.Code != http.StatusOK {
 		t.Fatalf("preserve speech key status = %d body=%s", preserveSpeechResponse.Code, preserveSpeechResponse.Body.String())
@@ -3129,7 +3134,7 @@ func TestCompatSettingsPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.TextToSpeech.APIKey != "tts-secret" || settings.TextToSpeech.WorkspaceID != "dashscope-workspace-3" || settings.TextToSpeech.PlaybackMode != "interrupt" || settings.TextToSpeech.VoiceInputMode != "manual" {
+	if settings.TextToSpeech.APIKey != "tts-secret" || settings.TextToSpeech.WorkspaceID != "dashscope-workspace-3" || settings.TextToSpeech.PlaybackMode != "interrupt" || settings.TextToSpeech.VoiceInputMode != "manual" || settings.TextToSpeech.VoiceSendMode != "queue" {
 		t.Fatalf("speech settings were not preserved: %#v", settings.TextToSpeech)
 	}
 

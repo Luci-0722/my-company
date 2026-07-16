@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { TextToSpeechPlaybackMode, TextToSpeechSettings, TextToSpeechVoiceInputMode } from '../types/events';
-import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechVoiceInputModeLabel } from '../utils/officeSpeechSettings';
+import type { TextToSpeechPlaybackMode, TextToSpeechSettings, TextToSpeechVoiceInputMode, TextToSpeechVoiceSendMode } from '../types/events';
+import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechSettingsWithVoiceSendMode, officeSpeechVoiceInputModeLabel, officeSpeechVoiceSendModeLabel } from '../utils/officeSpeechSettings';
 
 type Props = {
   settings?: TextToSpeechSettings | null;
@@ -112,6 +112,13 @@ export function OfficeSpeechToggle({
     await saveNextSettings(officeSpeechSettingsWithVoiceInputMode(current, voiceInputMode), current);
   }
 
+  async function setVoiceSendMode(voiceSendMode: TextToSpeechVoiceSendMode) {
+    if (busy || settings?.voiceSendMode === voiceSendMode) return;
+    const current = await ensureSettings();
+    if (!current) return;
+    await saveNextSettings(officeSpeechSettingsWithVoiceSendMode(current, voiceSendMode), current);
+  }
+
   return (
     <div className={[
       'office-speech-control',
@@ -165,6 +172,17 @@ export function OfficeSpeechToggle({
               </button>
               <button type="button" className={settings.voiceInputMode === 'always_on' ? 'active' : ''} onClick={() => setVoiceInputMode('always_on')} disabled={busy}>
                 {officeSpeechVoiceInputModeLabel('always_on')}
+              </button>
+            </div>
+          </div>
+          <div className="office-speech-popover-group">
+            <strong>语音发送</strong>
+            <div className="office-speech-segmented">
+              <button type="button" className={settings.voiceSendMode === 'queue' ? 'active' : ''} onClick={() => setVoiceSendMode('queue')} disabled={busy}>
+                {officeSpeechVoiceSendModeLabel('queue')}
+              </button>
+              <button type="button" className={settings.voiceSendMode === 'interrupt' ? 'active' : ''} onClick={() => setVoiceSendMode('interrupt')} disabled={busy}>
+                {officeSpeechVoiceSendModeLabel('interrupt')}
               </button>
             </div>
           </div>

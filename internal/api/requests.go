@@ -61,6 +61,7 @@ type compatSaveTextToSpeechSettingsRequest struct {
 	Enabled        bool   `json:"enabled"`
 	PlaybackMode   string `json:"playback_mode"`
 	VoiceInputMode string `json:"voice_input_mode"`
+	VoiceSendMode  string `json:"voice_send_mode"`
 }
 
 type compatFetchModelsRequest struct {

@@ -113,6 +113,7 @@ func (s *Server) handleCompatSaveTextToSpeechSettings(w http.ResponseWriter, r *
 		Enabled:        req.Enabled,
 		PlaybackMode:   domain.NormalizeTextToSpeechPlaybackMode(domain.TextToSpeechPlaybackMode(strings.TrimSpace(req.PlaybackMode))),
 		VoiceInputMode: domain.NormalizeTextToSpeechVoiceInputMode(domain.TextToSpeechVoiceInputMode(strings.TrimSpace(req.VoiceInputMode))),
+		VoiceSendMode:  domain.NormalizeTextToSpeechVoiceSendMode(domain.TextToSpeechVoiceSendMode(strings.TrimSpace(req.VoiceSendMode))),
 	}
 	if next.Model == "" {
 		next.Model = defaults.Model

@@ -29,6 +29,7 @@ const DEFAULT_TTS_LANGUAGE = 'Chinese';
 const DEFAULT_TTS_INSTRUCTIONS = '用冷静、干练、略带秘书感的语气朗读。';
 const DEFAULT_TTS_PLAYBACK_MODE: TextToSpeechSettings['playbackMode'] = 'queue';
 const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'manual';
+const DEFAULT_TTS_VOICE_SEND_MODE: TextToSpeechSettings['voiceSendMode'] = 'queue';
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -69,6 +70,7 @@ function textToSpeechDraftFromSettings(settings?: Partial<TextToSpeechSettings>)
     enabled: settings?.enabled ?? true,
     playbackMode: normalizeTextToSpeechPlaybackMode(settings?.playbackMode),
     voiceInputMode: normalizeTextToSpeechVoiceInputMode(settings?.voiceInputMode),
+    voiceSendMode: normalizeTextToSpeechVoiceSendMode(settings?.voiceSendMode),
   };
 }
 
@@ -85,6 +87,10 @@ function normalizeTextToSpeechPlaybackMode(value: string | undefined): TextToSpe
 
 function normalizeTextToSpeechVoiceInputMode(value: string | undefined): TextToSpeechSettings['voiceInputMode'] {
   return value === 'always_on' ? 'always_on' : DEFAULT_TTS_VOICE_INPUT_MODE;
+}
+
+function normalizeTextToSpeechVoiceSendMode(value: string | undefined): TextToSpeechSettings['voiceSendMode'] {
+  return value === 'interrupt' ? 'interrupt' : DEFAULT_TTS_VOICE_SEND_MODE;
 }
 
 type Props = {
@@ -300,6 +306,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       enabled: value.enabled,
       playbackMode: normalizeTextToSpeechPlaybackMode(value.playbackMode),
       voiceInputMode: normalizeTextToSpeechVoiceInputMode(value.voiceInputMode),
+      voiceSendMode: normalizeTextToSpeechVoiceSendMode(value.voiceSendMode),
     });
   }
 
@@ -468,6 +475,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       enabled: textToSpeech.enabled,
       playbackMode: normalizeTextToSpeechPlaybackMode(textToSpeech.playbackMode),
       voiceInputMode: normalizeTextToSpeechVoiceInputMode(textToSpeech.voiceInputMode),
+      voiceSendMode: normalizeTextToSpeechVoiceSendMode(textToSpeech.voiceSendMode),
     };
   }
 
@@ -2458,8 +2466,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 </details>
 
                 <details className="tts-collapsible-settings">
-                  <summary>办公室自动播报</summary>
-                  <p>以下选项只影响秘书回复后的默认播放和办公室收音，不影响员工调用“说”工具。</p>
+                  <summary>办公室语音交互</summary>
+                  <p>以下选项控制自动播报、办公室收音和语音消息提交，不影响员工调用“说”工具。</p>
                   <div className="tts-office-settings">
                     <div className="field">
                       <span>播放方式</span>
@@ -2500,6 +2508,27 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         </button>
                       </div>
                       <p className="field-hint">常开只影响办公室自动收音，按空格录音仍然保留。</p>
+                    </div>
+
+                    <div className="field tts-voice-send-field">
+                      <span>语音发送方式</span>
+                      <div className="model-config-tabs tts-playback-tabs" role="tablist" aria-label="语音消息发送方式">
+                        <button
+                          type="button"
+                          className={textToSpeech.voiceSendMode === 'queue' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, voiceSendMode: 'queue' }))}
+                        >
+                          排队发送
+                        </button>
+                        <button
+                          type="button"
+                          className={textToSpeech.voiceSendMode === 'interrupt' ? 'active' : ''}
+                          onClick={() => setTextToSpeech((current) => ({ ...current, voiceSendMode: 'interrupt' }))}
+                        >
+                          打断当前
+                        </button>
+                      </div>
+                      <p className="field-hint">只影响录音转写后的语音消息；文字消息仍然等待当前员工完成。</p>
                     </div>
 
                     <label className="settings-checkbox-line">

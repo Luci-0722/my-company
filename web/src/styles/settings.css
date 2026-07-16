@@ -1746,6 +1746,7 @@
 }
 
 .tts-endpoint-field,
+.tts-office-settings .tts-voice-send-field,
 .tts-office-settings .settings-checkbox-line {
   grid-column: 1 / -1;
 }

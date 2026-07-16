@@ -250,6 +250,7 @@ type TextToSpeechSettings struct {
 	Enabled          bool                       `json:"enabled" yaml:"enabled"`
 	PlaybackMode     TextToSpeechPlaybackMode   `json:"playbackMode" yaml:"playbackMode"`
 	VoiceInputMode   TextToSpeechVoiceInputMode `json:"voiceInputMode" yaml:"voiceInputMode"`
+	VoiceSendMode    TextToSpeechVoiceSendMode  `json:"voiceSendMode" yaml:"voiceSendMode"`
 }
 
 // AudioRoutingSettings 保存“听”和“说”工具使用的本机音频设备。
@@ -272,6 +273,13 @@ const (
 	TextToSpeechVoiceInputAlwaysOn TextToSpeechVoiceInputMode = "always_on"
 )
 
+type TextToSpeechVoiceSendMode string
+
+const (
+	TextToSpeechVoiceSendQueue     TextToSpeechVoiceSendMode = "queue"
+	TextToSpeechVoiceSendInterrupt TextToSpeechVoiceSendMode = "interrupt"
+)
+
 func NormalizeTextToSpeechPlaybackMode(value TextToSpeechPlaybackMode) TextToSpeechPlaybackMode {
 	if value == TextToSpeechPlaybackInterrupt {
 		return TextToSpeechPlaybackInterrupt
@@ -284,6 +292,13 @@ func NormalizeTextToSpeechVoiceInputMode(value TextToSpeechVoiceInputMode) TextT
 		return TextToSpeechVoiceInputAlwaysOn
 	}
 	return TextToSpeechVoiceInputManual
+}
+
+func NormalizeTextToSpeechVoiceSendMode(value TextToSpeechVoiceSendMode) TextToSpeechVoiceSendMode {
+	if value == TextToSpeechVoiceSendInterrupt {
+		return TextToSpeechVoiceSendInterrupt
+	}
+	return TextToSpeechVoiceSendQueue
 }
 
 // ProxySettings 保存代理配置。
@@ -455,6 +470,7 @@ func DefaultSettings() Settings {
 			Enabled:        true,
 			PlaybackMode:   TextToSpeechPlaybackQueue,
 			VoiceInputMode: TextToSpeechVoiceInputManual,
+			VoiceSendMode:  TextToSpeechVoiceSendQueue,
 		},
 		Company: CompanySettings{
 			DecorationTheme:     "classic",

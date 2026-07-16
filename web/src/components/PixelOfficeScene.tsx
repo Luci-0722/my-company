@@ -457,7 +457,7 @@ export function PixelOfficeScene({
         assistant.id,
       );
       await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
-        await onSubmitToAgent(assistant.id, voiceText, [], submitConversationId);
+        await onSubmitToAgent(assistant.id, voiceText, [], submitConversationId, { source: 'voice' });
       });
     } catch (caught) {
       if (isEmptyVoiceInputError(caught)) {
@@ -787,7 +787,7 @@ export function PixelOfficeScene({
     setDialogueSubmitting(true);
     setDialogueError('');
     try {
-      await onSubmitToAgent(agentId, text, [], submitConversationId);
+      await onSubmitToAgent(agentId, text, [], submitConversationId, { source: 'text' });
       setDialogueText('');
       setDialogueInputAgentId(null);
     } catch {

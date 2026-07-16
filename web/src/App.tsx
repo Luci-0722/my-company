@@ -53,13 +53,14 @@ import { TeamHome } from './components/TeamHome';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
+import { shouldInterruptVoiceSubmission } from './utils/officeSpeechSettings';
 import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, type StreamingPcmPlayer } from './utils/voicePlayback';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
@@ -2537,7 +2538,7 @@ function App() {
     updateComposerQueue((current) => removeQueuedMessage(current, messageId));
   }
 
-  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string) {
+  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string, options: MessageSubmitOptions = {}) {
     setError(null);
     const command = text.trim().toLowerCase();
     const requestedAgentId = explicitAgentId || agentSelectValue;
@@ -2593,6 +2594,13 @@ function App() {
         text,
         attachments,
       }));
+      if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
+        try {
+          await requestRunCancellation(activeRunId, isExternalOfficeChat);
+        } catch (caught) {
+          setError(errorMessage(caught));
+        }
+      }
       return;
     }
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
@@ -2635,29 +2643,40 @@ function App() {
     }
   }
 
-  async function sendMessage(text: string, attachments: ImageAttachment[]) {
-    await sendMessageToTarget(text, attachments);
+  async function sendMessage(text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) {
+    await sendMessageToTarget(text, attachments, undefined, undefined, options);
   }
 
-  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) {
-    await sendMessageToTarget(text, attachments, agentId, conversationId);
+  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string, options?: MessageSubmitOptions) {
+    await sendMessageToTarget(text, attachments, agentId, conversationId, options);
   }
 
-  async function interruptRun() {
-    const runId = runningRunByAgent[agentSelectValue] || '';
+  async function requestRunCancellation(runId: string, refreshExternalOfficeChat = false) {
     if (!runId || cancellingRunIds[runId]) {
       return;
     }
-    setError(null);
     setCancellingRunIds((current) => ({ ...current, [runId]: true }));
     try {
       await cancelRun(runId);
+      if (refreshExternalOfficeChat) {
+        setOfficeChatReloadTick((current) => current + 1);
+      }
     } catch (caught) {
       setCancellingRunIds((current) => {
         const next = { ...current };
         delete next[runId];
         return next;
       });
+      throw caught;
+    }
+  }
+
+  async function interruptRun() {
+    const runId = runningRunByAgent[agentSelectValue] || '';
+    setError(null);
+    try {
+      await requestRunCancellation(runId);
+    } catch (caught) {
       setError(errorMessage(caught));
     }
   }
@@ -2668,20 +2687,10 @@ function App() {
       return;
     }
     const runId = officeChatRunningRunByAgent[officeChatSelectedAgentId] || '';
-    if (!runId || cancellingRunIds[runId]) {
-      return;
-    }
     setError(null);
-    setCancellingRunIds((current) => ({ ...current, [runId]: true }));
     try {
-      await cancelRun(runId);
-      setOfficeChatReloadTick((current) => current + 1);
+      await requestRunCancellation(runId, true);
     } catch (caught) {
-      setCancellingRunIds((current) => {
-        const next = { ...current };
-        delete next[runId];
-        return next;
-      });
       setError(errorMessage(caught));
     }
   }
@@ -2925,15 +2934,15 @@ function App() {
   const officeChatTimelineHistoryError = officeChatUsesExternalConversation ? officeChatHistoryError : conversationHistoryError;
   const officeChatTimelineHistoryTrimmed = officeChatUsesExternalConversation ? officeChatHistoryTrimmed : conversationHistoryTrimmed;
   const loadEarlierOfficeChatTimeline = officeChatUsesExternalConversation ? loadEarlierOfficeChatHistory : loadEarlierConversationHistory;
-  async function submitOfficeChat(text: string, attachments: ImageAttachment[]) {
+  async function submitOfficeChat(text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) {
     if (officeChatTarget) {
-      await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId);
+      await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId, options);
       if (officeChatUsesExternalConversation) {
         setOfficeChatReloadTick((current) => current + 1);
       }
       return;
     }
-    await sendMessage(text, attachments);
+    await sendMessage(text, attachments, options);
   }
   const officeChatReady = !officeChatUsesExternalConversation || Boolean(officeChatConversation);
   const companyMemberChatPanel = officeChatReady ? (

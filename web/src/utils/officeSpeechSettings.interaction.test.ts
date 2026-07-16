@@ -1,5 +1,5 @@
 import type { TextToSpeechSettings } from '../types/events';
-import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel } from './officeSpeechSettings';
+import { officeSpeechSettingsWithEnabled, officeSpeechSettingsWithVoiceInputMode, officeSpeechSettingsWithVoiceSendMode, officeSpeechToggleAriaLabel, officeSpeechVoiceInputModeLabel, officeSpeechVoiceSendModeLabel, shouldInterruptVoiceSubmission } from './officeSpeechSettings';
 
 const baseSettings: TextToSpeechSettings = {
   apiKey: '',
@@ -13,6 +13,7 @@ const baseSettings: TextToSpeechSettings = {
   enabled: true,
   playbackMode: 'interrupt',
   voiceInputMode: 'manual',
+  voiceSendMode: 'queue',
 };
 
 const disabled = officeSpeechSettingsWithEnabled(baseSettings, false);
@@ -52,4 +53,24 @@ if (officeSpeechVoiceInputModeLabel('manual') !== '按空格') {
 }
 if (officeSpeechVoiceInputModeLabel('always_on') !== '常开') {
   throw new Error('常开收音模式应显示为常开');
+}
+
+const interruptSend = officeSpeechSettingsWithVoiceSendMode(baseSettings, 'interrupt');
+if (interruptSend.voiceSendMode !== 'interrupt') {
+  throw new Error('语音发送方式切到打断时必须保存打断模式');
+}
+if (interruptSend.enabled !== baseSettings.enabled || interruptSend.voiceInputMode !== baseSettings.voiceInputMode) {
+  throw new Error('切换语音发送方式不能覆盖播报开关或收音模式');
+}
+if (officeSpeechVoiceSendModeLabel('queue') !== '排队' || officeSpeechVoiceSendModeLabel('interrupt') !== '打断') {
+  throw new Error('语音发送方式标签不正确');
+}
+if (!shouldInterruptVoiceSubmission('run-1', 'voice', 'interrupt')) {
+  throw new Error('语音发送配置为打断时应取消当前运行');
+}
+if (shouldInterruptVoiceSubmission('run-1', 'voice', 'queue')) {
+  throw new Error('语音发送配置为排队时不应取消当前运行');
+}
+if (shouldInterruptVoiceSubmission('run-1', 'text', 'interrupt')) {
+  throw new Error('文字消息不应复用语音发送的打断配置');
 }

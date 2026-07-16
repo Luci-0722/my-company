@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Phaser from 'phaser';
-import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, OwnerProfile, ReminderTask, TimelineItem } from '../../types/events';
+import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, Conversation, ConversationAgent, ImageAttachment, MessageNoticeSummary, MessageSubmitOptions, OwnerProfile, ReminderTask, TimelineItem } from '../../types/events';
 import { agentOfficeAppearance as agentAppearance } from '../../utils/officeAppearance';
 import { OFFICE_BACKGROUND_STYLES, type OfficeBackgroundStyle } from '../../utils/officeBackgroundStyles';
 import {
@@ -182,7 +182,7 @@ export type Props = {
   onCancelReminder: (id: string) => Promise<void>;
   onArchiveReminder: (id: string) => Promise<void>;
   onRefreshReminders: () => Promise<void>;
-  onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string) => Promise<void>;
+  onSubmitToAgent: (agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string, options?: MessageSubmitOptions) => Promise<void>;
 };
 
 export type OfficeScenePayload = {

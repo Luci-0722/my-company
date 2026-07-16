@@ -1,7 +1,7 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
+import type { ImageAttachment, MessageSubmitOptions, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 
@@ -21,7 +21,7 @@ type Props = {
   onRemoveQueuedMessage?: (messageId: string) => void;
   speechControl?: ReactNode;
   onCancel: () => void;
-  onSubmit: (text: string, attachments: ImageAttachment[]) => Promise<void>;
+  onSubmit: (text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) => Promise<void>;
 };
 
 export type ComposerQueueItem = {
@@ -444,7 +444,7 @@ export function Composer({
     setError('');
     closeSkillPicker();
     try {
-      await onSubmit(submittedText, submittedAttachments);
+      await onSubmit(submittedText, submittedAttachments, { source: 'text' });
     } catch (caught) {
       setDraft({ text: submittedText, attachments: submittedAttachments });
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -468,7 +468,7 @@ export function Composer({
       try {
         const audio = await session.stop();
         await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
-          await onSubmit(voiceText, []);
+          await onSubmit(voiceText, [], { source: 'voice' });
         });
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : String(caught));
