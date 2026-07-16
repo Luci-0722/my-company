@@ -53,7 +53,7 @@ export type ChairmanTodo = {
   updatedAt: string;
 };
 
-export type ReminderScheduleType = 'once' | 'interval';
+export type ReminderScheduleType = 'interval' | 'cron';
 
 export type ReminderTaskStatus = 'active' | 'paused' | 'cancelled' | 'completed' | 'archived';
 
@@ -66,6 +66,9 @@ export type ReminderTask = {
   scheduleType: ReminderScheduleType;
   nextRemindAt: string;
   intervalSeconds?: number;
+  cronExpression?: string;
+  timeZone?: string;
+  repeatCount?: number;
   status: ReminderTaskStatus;
   lastTriggeredAt?: string;
   triggerCount: number;

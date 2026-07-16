@@ -1446,7 +1446,6 @@ export function PixelOfficeScene({
                       </span>
                       <em>
                         {task.targetEmployeeId ? `目标员工 ${task.targetEmployeeId}` : `目标 Agent ${task.targetAgentId}`}
-                        {task.triggerCount > 0 ? ` · 已触发 ${task.triggerCount} 次` : ''}
                       </em>
                     </div>
                     <div className="pixel-office-task-actions">

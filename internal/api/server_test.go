@@ -252,6 +252,72 @@ func TestReminderAPIListAndActions(t *testing.T) {
 	}
 }
 
+func TestReminderAPIResumeCronSkipsMissedOccurrences(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	task := domain.ReminderTask{
+		ID:             "remtask-cron-resume",
+		ConversationID: "conv-api",
+		TargetAgentID:  "agent-api",
+		Message:        "恢复 Cron",
+		ScheduleType:   domain.ReminderScheduleCron,
+		NextRemindAt:   now.Add(-24 * time.Hour),
+		CronExpression: "@every 1h",
+		TimeZone:       domain.ReminderSystemTimeZone,
+		RepeatCount:    5,
+		TriggerCount:   2,
+		Status:         domain.ReminderTaskStatusPaused,
+		CreatedAt:      now.Add(-48 * time.Hour),
+		UpdatedAt:      now.Add(-24 * time.Hour),
+	}
+	if err := server.store.CreateReminderTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+
+	resume := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/resume", nil)
+	if resume.Code != http.StatusOK {
+		t.Fatalf("resume status = %d body=%s", resume.Code, resume.Body.String())
+	}
+	var body struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, resume, &body)
+	if body.Reminder.Status != domain.ReminderTaskStatusActive || !body.Reminder.NextRemindAt.After(now) || body.Reminder.TriggerCount != task.TriggerCount {
+		t.Fatalf("resumed reminder = %#v", body.Reminder)
+	}
+}
+
+func TestReminderAPIRejectsResumeAfterRepeatCountReached(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	task := domain.ReminderTask{
+		ID:              "remtask-repeat-finished",
+		ConversationID:  "conv-api",
+		TargetAgentID:   "agent-api",
+		Message:         "已经完成",
+		ScheduleType:    domain.ReminderScheduleInterval,
+		NextRemindAt:    now.Add(-time.Hour),
+		IntervalSeconds: 10,
+		RepeatCount:     1,
+		TriggerCount:    1,
+		Status:          domain.ReminderTaskStatusPaused,
+		CreatedAt:       now.Add(-time.Hour),
+		UpdatedAt:       now.Add(-time.Hour),
+	}
+	if err := server.store.CreateReminderTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+
+	resume := performJSON(t, handler, http.MethodPost, "/api/reminders/"+string(task.ID)+"/resume", nil)
+	if resume.Code != http.StatusBadRequest || !strings.Contains(resume.Body.String(), "已经达到重复次数") {
+		t.Fatalf("resume status = %d body=%s", resume.Code, resume.Body.String())
+	}
+}
+
 func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	server := newTestServer()
 	ctx := context.Background()

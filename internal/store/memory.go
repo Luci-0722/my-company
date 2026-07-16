@@ -16,7 +16,6 @@ type MemoryStore struct {
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
-	reminders     map[domain.ID]domain.Reminder
 	reminderTasks map[domain.ID]domain.ReminderTask
 	recordings    map[domain.ID]domain.AudioRecording
 	segments      map[domain.ID][]domain.AudioRecordingSegment
@@ -786,45 +785,4 @@ func (s *MemoryStore) AppendSelfReview(ctx context.Context, conversationID domai
 	}
 	s.selfReviews[conversationID] = append(s.selfReviews[conversationID], content)
 	return "", nil
-}
-
-func (m *MemoryStore) CreateReminder(ctx context.Context, reminder domain.Reminder) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.reminders == nil {
-		m.reminders = make(map[domain.ID]domain.Reminder)
-	}
-	m.reminders[reminder.ID] = reminder
-	return nil
-}
-
-func (m *MemoryStore) ListDueReminders(ctx context.Context, before time.Time) ([]domain.Reminder, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	var result []domain.Reminder
-	for _, reminder := range m.reminders {
-		if reminder.Status == domain.ReminderStatusPending && !reminder.RemindAt.After(before) {
-			result = append(result, reminder)
-		}
-	}
-	return result, nil
-}
-
-func (m *MemoryStore) MarkReminderSent(ctx context.Context, id domain.ID) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if reminder, ok := m.reminders[id]; ok {
-		reminder.Status = domain.ReminderStatusSent
-		m.reminders[id] = reminder
-	}
-	return nil
 }

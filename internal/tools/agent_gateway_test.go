@@ -44,8 +44,10 @@ func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
 		Store:        mem,
 	}
 	result, err := RegisterReminderTool{}.Execute(ctx, withCall(exec, "call-reminder", registerReminderToolName, map[string]any{
-		"message":   "提醒测试",
-		"remind_at": time.Now().Add(time.Hour).Format(time.RFC3339),
+		"message":          "十秒后提醒一次",
+		"schedule_type":    "interval",
+		"interval_seconds": 10,
+		"repeat_count":     1,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -63,50 +65,58 @@ func TestRegisterReminderReturnsToolMetadata(t *testing.T) {
 	if len(tasks) != 1 {
 		t.Fatalf("reminder tasks = %#v", tasks)
 	}
-	if tasks[0].ScheduleType != domain.ReminderScheduleOnce || tasks[0].Status != domain.ReminderTaskStatusActive || tasks[0].TargetEmployeeID != "emp-main" {
+	if tasks[0].ScheduleType != domain.ReminderScheduleInterval || tasks[0].IntervalSeconds != 10 || tasks[0].RepeatCount != 1 || tasks[0].Status != domain.ReminderTaskStatusActive || tasks[0].TargetEmployeeID != "emp-main" {
 		t.Fatalf("created reminder task = %#v", tasks[0])
 	}
 }
 
-func TestRegisterReminderSpecRequiresCurrentTimeForRelativeReminders(t *testing.T) {
+func TestRegisterReminderSpecUsesServerTimeAndOnlyExposesIntervalAndCron(t *testing.T) {
 	spec := RegisterReminderTool{}.Spec()
 	for _, want := range []string{
-		"相对时间",
-		"当前时间和时区",
-		"date -Iseconds",
-		"无法确认当前时间",
-		"不要调用 register_reminder",
+		"interval",
+		"cron",
+		"服务端",
+		"不应",
+		"bash",
+		"repeat_count",
+		"传 1",
 	} {
 		if !strings.Contains(spec.Description, want) {
 			t.Fatalf("register_reminder description missing %q:\n%s", want, spec.Description)
+		}
+	}
+	for _, unwanted := range []string{"date -Iseconds", "remind_at", "once"} {
+		if strings.Contains(spec.Description, unwanted) {
+			t.Fatalf("register_reminder description should not contain %q:\n%s", unwanted, spec.Description)
 		}
 	}
 	properties, ok := spec.Parameters["properties"].(map[string]any)
 	if !ok {
 		t.Fatalf("properties schema = %#v", spec.Parameters["properties"])
 	}
-	remindAt, ok := properties["remind_at"].(map[string]any)
-	if !ok {
-		t.Fatalf("remind_at schema = %#v", properties["remind_at"])
-	}
-	description, _ := remindAt["description"].(string)
-	for _, want := range []string{
-		"已确认当前时间",
-		"RFC3339",
-		"ISO 8601",
-		"绝对时间",
-	} {
-		if !strings.Contains(description, want) {
-			t.Fatalf("remind_at description missing %q:\n%s", want, description)
+	for _, name := range []string{"schedule_type", "interval_seconds", "cron_expression", "timezone", "repeat_count"} {
+		if _, ok := properties[name]; !ok {
+			t.Fatalf("register_reminder parameters missing %s: %#v", name, properties)
 		}
+	}
+	if _, ok := properties["remind_at"]; ok {
+		t.Fatalf("register_reminder should not expose remind_at: %#v", properties)
+	}
+	scheduleType := properties["schedule_type"].(map[string]any)
+	if !reflect.DeepEqual(scheduleType["enum"], []string{"interval", "cron"}) {
+		t.Fatalf("schedule_type enum = %#v", scheduleType["enum"])
+	}
+	required, ok := spec.Parameters["required"].([]string)
+	if !ok || !reflect.DeepEqual(required, []string{"message", "schedule_type"}) {
+		t.Fatalf("required = %#v", spec.Parameters["required"])
 	}
 }
 
 func TestRegisterReminderErrorReturnsToolMetadata(t *testing.T) {
 	ctx := context.Background()
 	exec := Execution{Call: domain.ToolCall{ID: "call-reminder", Name: registerReminderToolName, Arguments: map[string]any{
-		"message":   "",
-		"remind_at": time.Now().Add(time.Hour).Format(time.RFC3339),
+		"message":       "",
+		"schedule_type": "interval",
 	}}}
 	result, err := RegisterReminderTool{}.Execute(ctx, exec)
 	if err != nil {
@@ -157,6 +167,122 @@ func TestRegisterReminderCreatesIntervalTask(t *testing.T) {
 	}
 	if !tasks[0].NextRemindAt.After(now) {
 		t.Fatalf("next remind at = %s, want after %s", tasks[0].NextRemindAt, now)
+	}
+}
+
+func TestRegisterReminderCreatesCronTaskWithRepeatCount(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "001", Name: "Main", IsLeader: true, JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{
+		Conversation: conversation,
+		AgentConfig:  domain.AgentConfig{ID: "main", Name: "Main"},
+		RunID:        "run-1",
+		Store:        mem,
+	}
+	result, err := RegisterReminderTool{}.Execute(ctx, withCall(exec, "call-reminder-cron", registerReminderToolName, map[string]any{
+		"message":         "每天九点提醒",
+		"schedule_type":   "cron",
+		"cron_expression": "0 0 9 * * *",
+		"timezone":        "Asia/Shanghai",
+		"repeat_count":    5,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("reminder result = %#v", result)
+	}
+	tasks, err := mem.ListReminderTasks(ctx, domain.ReminderTaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 {
+		t.Fatalf("reminder tasks = %#v", tasks)
+	}
+	task := tasks[0]
+	if task.ScheduleType != domain.ReminderScheduleCron || task.CronExpression != "0 0 9 * * *" || task.TimeZone != "Asia/Shanghai" || task.RepeatCount != 5 || !task.NextRemindAt.After(now) {
+		t.Fatalf("cron task = %#v", task)
+	}
+	listResult, err := ListRemindersTool{}.Execute(ctx, withCall(exec, "call-list-cron", "list_reminders", map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Cron: 0 0 9 * * *", "时区: Asia/Shanghai", "已触发 0/5 次"} {
+		if !strings.Contains(listResult.Content, want) {
+			t.Fatalf("list reminder result missing %q: %s", want, listResult.Content)
+		}
+	}
+}
+
+func TestRegisterReminderRejectsInvalidSchedulingArguments(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		args    map[string]any
+		wantErr string
+	}{
+		{
+			name:    "missing schedule type",
+			args:    map[string]any{"message": "提醒"},
+			wantErr: "schedule_type",
+		},
+		{
+			name:    "unsupported schedule type",
+			args:    map[string]any{"message": "提醒", "schedule_type": "once"},
+			wantErr: "interval 或 cron",
+		},
+		{
+			name:    "missing interval",
+			args:    map[string]any{"message": "提醒", "schedule_type": "interval"},
+			wantErr: "interval_seconds",
+		},
+		{
+			name:    "non integer interval",
+			args:    map[string]any{"message": "提醒", "schedule_type": "interval", "interval_seconds": 1.5},
+			wantErr: "必须是整数",
+		},
+		{
+			name:    "zero repeat count",
+			args:    map[string]any{"message": "提醒", "schedule_type": "interval", "interval_seconds": 10, "repeat_count": 0},
+			wantErr: "repeat_count 必须大于 0",
+		},
+		{
+			name:    "missing cron",
+			args:    map[string]any{"message": "提醒", "schedule_type": "cron"},
+			wantErr: "cron_expression",
+		},
+		{
+			name:    "cron interval conflict",
+			args:    map[string]any{"message": "提醒", "schedule_type": "cron", "cron_expression": "@daily", "interval_seconds": 10},
+			wantErr: "不能提供 interval_seconds",
+		},
+		{
+			name:    "invalid timezone",
+			args:    map[string]any{"message": "提醒", "schedule_type": "cron", "cron_expression": "@daily", "timezone": "Mars/Base"},
+			wantErr: "timezone 无效",
+		},
+		{
+			name:    "embedded timezone",
+			args:    map[string]any{"message": "提醒", "schedule_type": "cron", "cron_expression": "TZ=Asia/Shanghai 0 0 9 * * *"},
+			wantErr: "不能内嵌时区",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exec := Execution{Call: domain.ToolCall{ID: "call-reminder", Name: registerReminderToolName, Arguments: tt.args}}
+			result, err := RegisterReminderTool{}.Execute(ctx, exec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !result.IsError || !strings.Contains(result.Content, tt.wantErr) {
+				t.Fatalf("result = %#v, want error containing %q", result, tt.wantErr)
+			}
+		})
 	}
 }
 

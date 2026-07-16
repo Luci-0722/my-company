@@ -124,8 +124,12 @@ func TestReminderTaskPersistsInSQLiteAndJSONFileStores(t *testing.T) {
 		ConversationID: "conv-1",
 		TargetAgentID:  "agent-1",
 		Message:        "持久化提醒",
-		ScheduleType:   domain.ReminderScheduleOnce,
+		ScheduleType:   domain.ReminderScheduleCron,
 		NextRemindAt:   now.Add(time.Hour),
+		CronExpression: "0 0 9 * * *",
+		TimeZone:       "Asia/Shanghai",
+		RepeatCount:    5,
+		TriggerCount:   2,
 		Status:         domain.ReminderTaskStatusActive,
 		CreatedAt:      now,
 		UpdatedAt:      now,
@@ -152,7 +156,7 @@ func TestReminderTaskPersistsInSQLiteAndJSONFileStores(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetReminderTask() error = %v", err)
 		}
-		if got.Message != task.Message || got.ScheduleType != task.ScheduleType {
+		if got.Message != task.Message || got.ScheduleType != task.ScheduleType || got.CronExpression != task.CronExpression || got.TimeZone != task.TimeZone || got.RepeatCount != task.RepeatCount || got.TriggerCount != task.TriggerCount {
 			t.Fatalf("persisted task = %#v", got)
 		}
 	})
@@ -176,7 +180,7 @@ func TestReminderTaskPersistsInSQLiteAndJSONFileStores(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetReminderTask() error = %v", err)
 		}
-		if got.Message != task.Message || got.ScheduleType != task.ScheduleType {
+		if got.Message != task.Message || got.ScheduleType != task.ScheduleType || got.CronExpression != task.CronExpression || got.TimeZone != task.TimeZone || got.RepeatCount != task.RepeatCount || got.TriggerCount != task.TriggerCount {
 			t.Fatalf("persisted task = %#v", got)
 		}
 	})

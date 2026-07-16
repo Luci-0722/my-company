@@ -66,9 +66,20 @@ export function reminderTaskStatusLabel(status: ReminderTask['status']) {
 }
 
 export function reminderTaskScheduleLabel(task: ReminderTask) {
-  return task.scheduleType === 'interval'
-    ? `间隔 ${reminderTaskIntervalLabel(task.intervalSeconds || 0)}`
-    : '一次性';
+  let scheduleLabel: string;
+  if (task.scheduleType === 'interval') {
+    const interval = reminderTaskIntervalLabel(task.intervalSeconds || 0);
+    scheduleLabel = task.repeatCount === 1 ? `${interval}后` : `间隔 ${interval}`;
+  } else {
+    const expression = task.cronExpression?.trim() || '未设置';
+    const timeZone = !task.timeZone || task.timeZone === 'Local' ? '系统本地时区' : task.timeZone;
+    scheduleLabel = `Cron · ${expression} · ${timeZone}`;
+  }
+  if (task.repeatCount === 1) return `${scheduleLabel} · 共 1 次`;
+  if (task.repeatCount && task.repeatCount > 1) return `${scheduleLabel} · 已触发 ${task.triggerCount}/${task.repeatCount} 次`;
+  return task.triggerCount > 0
+    ? `${scheduleLabel} · 已触发 ${task.triggerCount} 次 · 无限重复`
+    : `${scheduleLabel} · 无限重复`;
 }
 
 export function reminderTaskIntervalLabel(seconds: number) {

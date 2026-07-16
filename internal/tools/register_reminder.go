@@ -2,11 +2,15 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/reminder"
 )
 
 // RegisterReminderTool 允许员工注册提醒任务，到点后系统自动发消息通知目标员工。
@@ -17,18 +21,21 @@ const registerReminderToolName = "register_reminder"
 func (RegisterReminderTool) Spec() Spec {
 	return Spec{
 		Name:           registerReminderToolName,
-		Description:    "注册提醒任务，支持一次性定时和无限间隔重复。到点后系统自动向目标员工发送提醒消息，如果目标员工当前不在线，消息会触发他上线，不需要等他主动查看。遇到“几分钟后、今天下午、明天早上、下周”等相对时间时，调用 register_reminder 前必须先用当前可用的只读方式确认当前时间和时区；如果可用 bash，推荐运行 date -Iseconds 或等价命令。无法确认当前时间且用户只给了相对时间时，不要调用 register_reminder，应先向用户确认具体绝对时间。",
+		Description:    "注册提醒任务，支持固定间隔 interval 和日历规则 cron。interval_seconds 与 cron_expression 都由服务端计算下一次触发时间，不需要也不应为了秒级间隔调用 bash 查询当前时间。repeat_count 表示总成功触发次数，传 1 即只提醒一次，不传则无限重复。到点后系统自动向目标员工发送提醒消息，如果目标员工当前不在线，消息会触发他上线。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
-			"type": "object",
+			"type":                 "object",
+			"additionalProperties": false,
 			"properties": map[string]any{
 				"message":            map[string]any{"type": "string", "description": "提醒消息的内容，到点后会发送给目标员工"},
-				"schedule_type":      map[string]any{"type": "string", "description": "调度类型：once 表示一次性定时；interval 表示按固定间隔无限重复。不填默认为 once。", "enum": []string{"once", "interval"}},
-				"remind_at":          map[string]any{"type": "string", "description": "首次提醒时间。once 必填；interval 可选，不填则按 interval_seconds 从当前时间后开始。传入值必须是基于已确认当前时间和时区换算出的 RFC3339 / ISO 8601 绝对时间，例如 2026-06-22T14:00:00+08:00。"},
-				"interval_seconds":   map[string]any{"type": "integer", "description": "interval 调度必填，表示重复间隔秒数，必须大于 0。once 不需要传。"},
+				"schedule_type":      map[string]any{"type": "string", "description": "调度类型：interval 表示固定秒数间隔；cron 表示 cron 日历规则。", "enum": []string{"interval", "cron"}},
+				"interval_seconds":   map[string]any{"type": "integer", "minimum": 1, "description": "interval 调度必填。首次在注册后的一个完整间隔触发，后续按相同秒数重复。"},
+				"cron_expression":    map[string]any{"type": "string", "description": "cron 调度必填。支持含秒的六段表达式，例如 0 0 9 * * *，也支持 @every 10s、@hourly、@daily。不要在表达式内嵌 TZ 或 CRON_TZ。"},
+				"timezone":           map[string]any{"type": "string", "description": "cron 调度可选。IANA 时区名称，例如 Asia/Shanghai；不填时使用系统本地时区。"},
+				"repeat_count":       map[string]any{"type": "integer", "minimum": 1, "description": "可选，总成功触发次数。传 1 表示只提醒一次；不传表示无限重复。"},
 				"target_employee_id": map[string]any{"type": "string", "description": "目标员工工号（如 0001）。不填时默认通知当前调用工具的员工"},
 			},
-			"required": []string{"message"},
+			"required": []string{"message", "schedule_type"},
 		},
 	}
 }
@@ -39,45 +46,55 @@ func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain
 		return reminderResult(exec, "参数 message 不能为空", true), nil
 	}
 	now := time.Now().UTC()
-	scheduleType := domain.ReminderScheduleType(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "schedule_type", "scheduleType")))
-	if scheduleType == "" {
-		scheduleType = domain.ReminderScheduleOnce
-	}
-	if scheduleType != domain.ReminderScheduleOnce && scheduleType != domain.ReminderScheduleInterval {
-		return reminderResult(exec, "schedule_type 只能是 once 或 interval", true), nil
-	}
-	intervalSeconds := intArg(exec.Call.Arguments, "interval_seconds", 0)
-	if intervalSeconds == 0 {
-		intervalSeconds = intArg(exec.Call.Arguments, "intervalSeconds", 0)
-	}
-	if scheduleType == domain.ReminderScheduleInterval && intervalSeconds <= 0 {
-		return reminderResult(exec, "interval 调度必须提供大于 0 的 interval_seconds", true), nil
-	}
-	remindAt, err := reminderFirstTime(exec.Call.Arguments, scheduleType, intervalSeconds, now)
+	scheduleType := domain.ReminderScheduleType(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "schedule_type")))
+	intervalSeconds, intervalProvided, err := reminderIntegerArgument(exec.Call.Arguments, "interval_seconds")
 	if err != nil {
 		return reminderResult(exec, err.Error(), true), nil
 	}
-	if remindAt.Before(now) {
-		return reminderResult(exec, "remind_at 不能是过去的时间", true), nil
+	repeatCount, repeatProvided, err := reminderIntegerArgument(exec.Call.Arguments, "repeat_count")
+	if err != nil {
+		return reminderResult(exec, err.Error(), true), nil
+	}
+	if repeatProvided && repeatCount <= 0 {
+		return reminderResult(exec, "repeat_count 必须大于 0；不传表示无限重复", true), nil
 	}
 
+	task := domain.ReminderTask{
+		ID:           domain.NewID("remtask"),
+		Message:      message,
+		ScheduleType: scheduleType,
+		RepeatCount:  repeatCount,
+		Status:       domain.ReminderTaskStatusActive,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	switch scheduleType {
+	case domain.ReminderScheduleInterval:
+		if !intervalProvided {
+			return reminderResult(exec, "interval 调度必须提供 interval_seconds", true), nil
+		}
+		task.IntervalSeconds = intervalSeconds
+		task.CronExpression = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "cron_expression"))
+		task.TimeZone = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "timezone"))
+	case domain.ReminderScheduleCron:
+		if intervalProvided {
+			return reminderResult(exec, "cron 调度不能提供 interval_seconds", true), nil
+		}
+		task.CronExpression = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "cron_expression"))
+		task.TimeZone = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "timezone"))
+	default:
+		return reminderResult(exec, "schedule_type 只能是 interval 或 cron", true), nil
+	}
+	if err := reminder.PrepareSchedule(&task, now); err != nil {
+		return reminderResult(exec, err.Error(), true), nil
+	}
 	target, err := resolveReminderTarget(ctx, exec)
 	if err != nil {
 		return reminderResult(exec, err.Error(), true), nil
 	}
-	task := domain.ReminderTask{
-		ID:               domain.NewID("remtask"),
-		ConversationID:   target.ConversationID,
-		TargetAgentID:    target.AgentID,
-		TargetEmployeeID: target.EmployeeID,
-		Message:          message,
-		ScheduleType:     scheduleType,
-		NextRemindAt:     remindAt,
-		IntervalSeconds:  intervalSeconds,
-		Status:           domain.ReminderTaskStatusActive,
-		CreatedAt:        now,
-		UpdatedAt:        now,
-	}
+	task.ConversationID = target.ConversationID
+	task.TargetAgentID = target.AgentID
+	task.TargetEmployeeID = target.EmployeeID
 	if err := exec.Store.CreateReminderTask(ctx, task); err != nil {
 		return reminderResult(exec, fmt.Sprintf("注册提醒失败: %v", err), true), nil
 	}
@@ -111,7 +128,7 @@ type ArchiveReminderTool struct{}
 func (ListRemindersTool) Spec() Spec {
 	return Spec{
 		Name:           "list_reminders",
-		Description:    "列出提醒任务，可按状态、目标员工或当前会话筛选。返回任务 ID、状态、调度类型、下次提醒时间、间隔和目标员工。",
+		Description:    "列出提醒任务，可按状态、目标员工或当前会话筛选。返回任务 ID、状态、interval 或 cron 调度配置、下次提醒时间、触发进度和目标员工。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
 			"status":             map[string]any{"type": "string", "description": "可选：active、paused、cancelled、completed"},
@@ -171,13 +188,16 @@ func (ResumeReminderTool) Execute(ctx context.Context, exec Execution) (domain.T
 	if task.Status != domain.ReminderTaskStatusPaused {
 		return reminderResult(exec, fmt.Sprintf("只有 paused 状态的提醒任务可以恢复，当前状态是 %s", task.Status), true), nil
 	}
+	if task.RepeatCount > 0 && task.TriggerCount >= task.RepeatCount {
+		return reminderResult(exec, "提醒任务已经达到 repeat_count，不能恢复", true), nil
+	}
 	task.Status = domain.ReminderTaskStatusActive
 	if !task.NextRemindAt.After(now) {
-		if task.ScheduleType == domain.ReminderScheduleInterval {
-			task.NextRemindAt = nextReminderIntervalTime(task.NextRemindAt, task.IntervalSeconds, now)
-		} else {
-			task.NextRemindAt = now
+		next, err := reminder.NextTriggerTime(task, now)
+		if err != nil {
+			return reminderResult(exec, fmt.Sprintf("恢复提醒任务失败: %v", err), true), nil
 		}
+		task.NextRemindAt = next
 	}
 	task.UpdatedAt = now
 	if err := exec.Store.UpdateReminderTask(ctx, task); err != nil {
@@ -250,21 +270,6 @@ func resolveReminderTarget(ctx context.Context, exec Execution) (reminderTarget,
 	}, nil
 }
 
-func reminderFirstTime(args map[string]any, scheduleType domain.ReminderScheduleType, intervalSeconds int, now time.Time) (time.Time, error) {
-	raw := strings.TrimSpace(stringArgAny(args, "remind_at", "remindAt"))
-	if raw == "" {
-		if scheduleType == domain.ReminderScheduleOnce {
-			return time.Time{}, fmt.Errorf("once 调度必须提供 remind_at")
-		}
-		return now.Add(time.Duration(intervalSeconds) * time.Second), nil
-	}
-	parsed, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("remind_at 格式无效，需要 ISO 8601（如 2026-06-22T14:00:00+08:00）: %v", err)
-	}
-	return parsed.UTC(), nil
-}
-
 func reminderActionSpec(name string, description string) Spec {
 	return Spec{
 		Name:           name,
@@ -306,9 +311,18 @@ func reminderTaskByID(ctx context.Context, exec Execution) (domain.ReminderTask,
 }
 
 func renderReminderTaskCreated(task domain.ReminderTask, employeeName string) string {
-	label := "一次性"
-	if task.ScheduleType == domain.ReminderScheduleInterval {
-		label = fmt.Sprintf("间隔重复（每 %s）", formatReminderInterval(task.IntervalSeconds))
+	var label string
+	switch task.ScheduleType {
+	case domain.ReminderScheduleInterval:
+		if task.RepeatCount == 1 {
+			label = fmt.Sprintf("延迟触发（%s后，共 1 次）", formatReminderInterval(task.IntervalSeconds))
+		} else {
+			label = fmt.Sprintf("固定间隔（每 %s；%s）", formatReminderInterval(task.IntervalSeconds), formatReminderRepeat(task))
+		}
+	case domain.ReminderScheduleCron:
+		label = fmt.Sprintf("Cron（%s；%s；%s）", task.CronExpression, formatReminderTimeZone(task.TimeZone), formatReminderRepeat(task))
+	default:
+		label = string(task.ScheduleType)
 	}
 	target := string(task.TargetEmployeeID)
 	if employeeName != "" {
@@ -339,6 +353,14 @@ func renderReminderTasks(tasks []domain.ReminderTask) string {
 			builder.WriteString("；间隔: ")
 			builder.WriteString(formatReminderInterval(task.IntervalSeconds))
 		}
+		if task.CronExpression != "" {
+			builder.WriteString("；Cron: ")
+			builder.WriteString(task.CronExpression)
+			builder.WriteString("；时区: ")
+			builder.WriteString(formatReminderTimeZone(task.TimeZone))
+		}
+		builder.WriteString("；触发进度: ")
+		builder.WriteString(formatReminderTriggerProgress(task))
 		if task.TargetEmployeeID != "" {
 			builder.WriteString("；目标员工: ")
 			builder.WriteString(string(task.TargetEmployeeID))
@@ -347,21 +369,6 @@ func renderReminderTasks(tasks []domain.ReminderTask) string {
 		builder.WriteString(task.Message)
 	}
 	return builder.String()
-}
-
-func nextReminderIntervalTime(previous time.Time, intervalSeconds int, now time.Time) time.Time {
-	if intervalSeconds <= 0 {
-		return now
-	}
-	next := previous
-	if next.IsZero() {
-		next = now
-	}
-	interval := time.Duration(intervalSeconds) * time.Second
-	for !next.After(now) {
-		next = next.Add(interval)
-	}
-	return next
 }
 
 func formatReminderTime(value time.Time) string {
@@ -382,4 +389,77 @@ func formatReminderInterval(seconds int) string {
 		return fmt.Sprintf("%d 分钟", seconds/60)
 	}
 	return fmt.Sprintf("%d 秒", seconds)
+}
+
+func formatReminderRepeat(task domain.ReminderTask) string {
+	if task.RepeatCount <= 0 {
+		return "无限重复"
+	}
+	return fmt.Sprintf("共 %d 次", task.RepeatCount)
+}
+
+func formatReminderTriggerProgress(task domain.ReminderTask) string {
+	if task.RepeatCount <= 0 {
+		return fmt.Sprintf("已触发 %d 次，无限重复", task.TriggerCount)
+	}
+	return fmt.Sprintf("已触发 %d/%d 次", task.TriggerCount, task.RepeatCount)
+}
+
+func formatReminderTimeZone(timeZone string) string {
+	if strings.TrimSpace(timeZone) == "" || strings.EqualFold(timeZone, domain.ReminderSystemTimeZone) {
+		return "系统本地时区"
+	}
+	return timeZone
+}
+
+func reminderIntegerArgument(args map[string]any, name string) (int, bool, error) {
+	value, ok := args[name]
+	if !ok {
+		return 0, false, nil
+	}
+	switch typed := value.(type) {
+	case int:
+		return typed, true, nil
+	case int8:
+		return int(typed), true, nil
+	case int16:
+		return int(typed), true, nil
+	case int32:
+		return int(typed), true, nil
+	case int64:
+		if int64(int(typed)) != typed {
+			return 0, true, fmt.Errorf("%s 超出整数范围", name)
+		}
+		return int(typed), true, nil
+	case uint:
+		if uint64(typed) > uint64(^uint(0)>>1) {
+			return 0, true, fmt.Errorf("%s 超出整数范围", name)
+		}
+		return int(typed), true, nil
+	case uint64:
+		if typed > uint64(^uint(0)>>1) {
+			return 0, true, fmt.Errorf("%s 超出整数范围", name)
+		}
+		return int(typed), true, nil
+	case float64:
+		integerLimit := math.Ldexp(1, strconv.IntSize-1)
+		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || typed < -integerLimit || typed >= integerLimit {
+			return 0, true, fmt.Errorf("%s 必须是整数", name)
+		}
+		return int(typed), true, nil
+	case json.Number:
+		parsed, err := typed.Int64()
+		if err != nil || int64(int(parsed)) != parsed {
+			return 0, true, fmt.Errorf("%s 必须是整数", name)
+		}
+		return int(parsed), true, nil
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
+		if err != nil {
+			return 0, true, fmt.Errorf("%s 必须是整数", name)
+		}
+		return parsed, true, nil
+	default:
+		return 0, true, fmt.Errorf("%s 必须是整数", name)
+	}
 }

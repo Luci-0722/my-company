@@ -155,8 +155,9 @@ const reminderTasks: ReminderTask[] = [
     scheduleType: 'interval',
     nextRemindAt: '2026-07-06T10:00:00Z',
     intervalSeconds: 300,
+    repeatCount: 5,
     status: 'active',
-    triggerCount: 0,
+    triggerCount: 2,
     createdAt: '',
     updatedAt: '',
   },
@@ -164,9 +165,12 @@ const reminderTasks: ReminderTask[] = [
     id: 'remtask-b',
     conversationId: 'conv-b',
     targetAgentId: 'agent-b',
-    message: '一次性确认',
-    scheduleType: 'once',
+    message: '每天确认',
+    scheduleType: 'cron',
     nextRemindAt: '2026-07-06T11:00:00Z',
+    cronExpression: '0 0 9 * * *',
+    timeZone: 'Asia/Shanghai',
+    repeatCount: 1,
     status: 'paused',
     triggerCount: 0,
     createdAt: '',
@@ -190,8 +194,20 @@ if (reminderTaskActionLabels({ ...reminderTasks[0], status: 'cancelled' }).join(
   throw new Error('已取消提醒任务应展示关闭操作');
 }
 
-if (reminderTaskScheduleLabel(reminderTasks[0]) !== '间隔 5 分钟') {
-  throw new Error('间隔提醒任务应显示友好的间隔文案');
+if (reminderTaskScheduleLabel(reminderTasks[0]) !== '间隔 5 分钟 · 已触发 2/5 次') {
+  throw new Error('有限次数的间隔提醒应显示间隔和触发进度');
+}
+
+if (reminderTaskScheduleLabel(reminderTasks[1]) !== 'Cron · 0 0 9 * * * · Asia/Shanghai · 共 1 次') {
+  throw new Error('Cron 单次提醒应显示表达式、时区和总次数');
+}
+
+if (reminderTaskScheduleLabel({ ...reminderTasks[0], intervalSeconds: 10, repeatCount: 1, triggerCount: 0 }) !== '10 秒后 · 共 1 次') {
+  throw new Error('repeat_count 为 1 的 interval 应显示为延迟单次提醒');
+}
+
+if (reminderTaskScheduleLabel({ ...reminderTasks[1], timeZone: 'Local', repeatCount: undefined, triggerCount: 0 }) !== 'Cron · 0 0 9 * * * · 系统本地时区 · 无限重复') {
+  throw new Error('Cron 应正确展示系统本地时区和无限重复');
 }
 
 if (reminderTaskBoardSummary(reminderTasks, '暂无提醒') !== '检查发布进度') {

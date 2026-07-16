@@ -46,6 +46,23 @@ func (s *Scanner) ProcessDue(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, task := range tasks {
+		if task.RepeatCount > 0 && task.TriggerCount >= task.RepeatCount {
+			task.Status = domain.ReminderTaskStatusCompleted
+			task.UpdatedAt = now.UTC()
+			if err := s.Store.UpdateReminderTask(ctx, task); err != nil {
+				slog.Warn("完成已达到重复次数的提醒任务失败", "reminder_task_id", task.ID, "error", err)
+			}
+			continue
+		}
+		willComplete := task.RepeatCount > 0 && task.TriggerCount+1 >= task.RepeatCount
+		var next time.Time
+		if !willComplete {
+			next, err = NextTriggerTime(task, now)
+			if err != nil {
+				slog.Warn("计算提醒任务下次触发时间失败", "reminder_task_id", task.ID, "error", err)
+				continue
+			}
+		}
 		msg := fmt.Sprintf("🔔 定时提醒：%s", task.Message)
 		if s.SendMessage != nil {
 			if err := s.SendMessage(ctx, task.ConversationID, task.TargetAgentID, msg); err != nil {
@@ -57,30 +74,14 @@ func (s *Scanner) ProcessDue(ctx context.Context, now time.Time) {
 		task.LastTriggeredAt = &triggeredAt
 		task.TriggerCount++
 		task.UpdatedAt = triggeredAt
-		switch task.ScheduleType {
-		case domain.ReminderScheduleInterval:
-			task.NextRemindAt = nextIntervalReminderTime(task.NextRemindAt, task.IntervalSeconds, triggeredAt)
-			task.Status = domain.ReminderTaskStatusActive
-		default:
+		if willComplete {
 			task.Status = domain.ReminderTaskStatusCompleted
+		} else {
+			task.NextRemindAt = next
+			task.Status = domain.ReminderTaskStatusActive
 		}
 		if err := s.Store.UpdateReminderTask(ctx, task); err != nil {
 			slog.Warn("更新提醒任务失败", "reminder_task_id", task.ID, "error", err)
 		}
 	}
-}
-
-func nextIntervalReminderTime(previous time.Time, intervalSeconds int, now time.Time) time.Time {
-	if intervalSeconds <= 0 {
-		return now
-	}
-	interval := time.Duration(intervalSeconds) * time.Second
-	next := previous
-	if next.IsZero() {
-		next = now
-	}
-	for !next.After(now) {
-		next = next.Add(interval)
-	}
-	return next
 }

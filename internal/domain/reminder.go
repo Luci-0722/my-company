@@ -2,33 +2,15 @@ package domain
 
 import "time"
 
-// ReminderStatus 表示一次定时提醒的状态。
-type ReminderStatus string
-
-const (
-	ReminderStatusPending ReminderStatus = "pending"
-	ReminderStatusSent    ReminderStatus = "sent"
-)
-
-// Reminder 是员工注册的一次定时提醒。
-type Reminder struct {
-	ID             ID             `json:"id"`
-	EmployeeID     ID             `json:"employeeId"`
-	ConversationID ID             `json:"conversationId"`
-	AgentID        string         `json:"agentId"`
-	Message        string         `json:"message"`
-	RemindAt       time.Time      `json:"remindAt"`
-	Status         ReminderStatus `json:"status"`
-	CreatedAt      time.Time      `json:"createdAt"`
-}
-
 // ReminderScheduleType 表示提醒任务的调度类型。
 type ReminderScheduleType string
 
 const (
-	ReminderScheduleOnce     ReminderScheduleType = "once"
 	ReminderScheduleInterval ReminderScheduleType = "interval"
+	ReminderScheduleCron     ReminderScheduleType = "cron"
 )
+
+const ReminderSystemTimeZone = "Local"
 
 // ReminderTaskStatus 表示提醒任务的生命周期状态。
 type ReminderTaskStatus string
@@ -51,6 +33,9 @@ type ReminderTask struct {
 	ScheduleType     ReminderScheduleType `json:"scheduleType"`
 	NextRemindAt     time.Time            `json:"nextRemindAt"`
 	IntervalSeconds  int                  `json:"intervalSeconds,omitempty"`
+	CronExpression   string               `json:"cronExpression,omitempty"`
+	TimeZone         string               `json:"timeZone,omitempty"`
+	RepeatCount      int                  `json:"repeatCount,omitempty"`
 	Status           ReminderTaskStatus   `json:"status"`
 	LastTriggeredAt  *time.Time           `json:"lastTriggeredAt,omitempty"`
 	TriggerCount     int                  `json:"triggerCount"`

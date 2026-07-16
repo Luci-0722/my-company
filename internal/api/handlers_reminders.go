@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/reminder"
 	"nocode_go/internal/store"
 )
 
@@ -72,13 +73,18 @@ func (s *Server) resumeReminder(w http.ResponseWriter, r *http.Request, id domai
 		return
 	}
 	now := time.Now().UTC()
+	if task.RepeatCount > 0 && task.TriggerCount >= task.RepeatCount {
+		writeError(w, http.StatusBadRequest, errors.New("提醒任务已经达到重复次数，不能恢复"))
+		return
+	}
 	task.Status = domain.ReminderTaskStatusActive
 	if !task.NextRemindAt.After(now) {
-		if task.ScheduleType == domain.ReminderScheduleInterval {
-			task.NextRemindAt = nextReminderTaskIntervalTime(task.NextRemindAt, task.IntervalSeconds, now)
-		} else {
-			task.NextRemindAt = now
+		next, err := reminder.NextTriggerTime(task, now)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, errors.New("提醒任务调度配置无效，无法恢复"))
+			return
 		}
+		task.NextRemindAt = next
 	}
 	task.UpdatedAt = now
 	if err := s.store.UpdateReminderTask(r.Context(), task); err != nil {
@@ -113,19 +119,4 @@ func writeReminderError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeError(w, http.StatusBadRequest, err)
-}
-
-func nextReminderTaskIntervalTime(previous time.Time, intervalSeconds int, now time.Time) time.Time {
-	if intervalSeconds <= 0 {
-		return now
-	}
-	next := previous
-	if next.IsZero() {
-		next = now
-	}
-	interval := time.Duration(intervalSeconds) * time.Second
-	for !next.After(now) {
-		next = next.Add(interval)
-	}
-	return next
 }

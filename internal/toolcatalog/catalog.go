@@ -46,7 +46,7 @@ var toolMetas = []ToolMeta{
 	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team", Required: true},
 	{Name: "list_employees", DisplayName: "查看员工", Description: "查看员工、负责人和工号，用于确认消息目标和团队状态。", GroupID: "team", Required: true},
 	{Name: "recruit_employee", DisplayName: "招聘员工", Description: "在团队允许的岗位范围内招聘新员工加入当前会话。", GroupID: "team"},
-	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建一次性或间隔重复提醒，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task", Required: true},
+	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建固定间隔或 Cron 提醒，可限制总触发次数，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task", Required: true},
 	{Name: "list_reminders", DisplayName: "查看提醒", Description: "查看提醒任务列表和下次触发时间。", GroupID: "reminder_task"},
 	{Name: "cancel_reminder", DisplayName: "取消提醒", Description: "取消提醒任务，取消后不会再触发。", GroupID: "reminder_task"},
 	{Name: "pause_reminder", DisplayName: "暂停提醒", Description: "暂停提醒任务，暂停期间不会触发。", GroupID: "reminder_task"},
