@@ -9,12 +9,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nocode_go/internal/audioio"
 )
 
 const (
-	defaultFFmpegPath            = "/opt/homebrew/bin/ffmpeg"
 	defaultFFmpegAudioDevice     = ":0"
-	defaultFFmpegSegmentSeconds  = 20
+	defaultFFmpegSegmentSeconds  = 5
 	defaultFFmpegRecorderPollGap = 250 * time.Millisecond
 )
 
@@ -27,7 +28,6 @@ type RecorderProcess interface {
 // FFmpegRecorder 使用 macOS avfoundation 默认麦克风输出分段 WAV。
 type FFmpegRecorder struct {
 	FFmpegPath     string
-	Device         string
 	SegmentSeconds int
 	PollInterval   time.Duration
 	RunCommand     func(ctx context.Context, name string, args ...string) (RecorderProcess, error)
@@ -38,7 +38,11 @@ func (r FFmpegRecorder) Start(ctx context.Context, request RecorderStartRequest)
 	if err := os.MkdirAll(request.SegmentDirectory, 0755); err != nil {
 		return nil, err
 	}
-	process, err := r.runCommand(ctx, r.ffmpegPath(), r.args(request)...)
+	ffmpegPath, err := r.ffmpegPath()
+	if err != nil {
+		return nil, err
+	}
+	process, err := r.runCommand(ctx, ffmpegPath, r.args(request)...)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +65,7 @@ func (r FFmpegRecorder) args(request RecorderStartRequest) []string {
 		"-loglevel", "error",
 		"-y",
 		"-f", "avfoundation",
-		"-i", r.device(),
+		"-i", inputDevice(request.InputDevice),
 		"-ac", "1",
 		"-ar", "16000",
 		"-f", "segment",
@@ -78,16 +82,16 @@ func (r FFmpegRecorder) runCommand(ctx context.Context, name string, args ...str
 	return runFFmpegCommand(ctx, name, args...)
 }
 
-func (r FFmpegRecorder) ffmpegPath() string {
-	if strings.TrimSpace(r.FFmpegPath) != "" {
-		return r.FFmpegPath
+func (r FFmpegRecorder) ffmpegPath() (string, error) {
+	if r.RunCommand != nil && strings.TrimSpace(r.FFmpegPath) != "" {
+		return strings.TrimSpace(r.FFmpegPath), nil
 	}
-	return defaultFFmpegPath
+	return audioio.ResolveFFmpegPath(r.FFmpegPath)
 }
 
-func (r FFmpegRecorder) device() string {
-	if strings.TrimSpace(r.Device) != "" {
-		return r.Device
+func inputDevice(value string) string {
+	if strings.TrimSpace(value) != "" {
+		return strings.TrimSpace(value)
 	}
 	return defaultFFmpegAudioDevice
 }

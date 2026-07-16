@@ -31,6 +31,7 @@ type Server struct {
 	notices           notices.Service
 	speechTranscriber speechTranscriber
 	speechSynthesizer speechSynthesizer
+	audioDevices      audioDeviceCatalog
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
 	mobileAccessToken string

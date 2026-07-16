@@ -13,6 +13,7 @@ type Settings struct {
 	Model         ModelSettings         `json:"model" yaml:"model"`
 	Transcription TranscriptionSettings `json:"transcription" yaml:"transcription"`
 	TextToSpeech  TextToSpeechSettings  `json:"textToSpeech" yaml:"textToSpeech"`
+	AudioRouting  AudioRoutingSettings  `json:"audioRouting" yaml:"audioRouting"`
 	Company       CompanySettings       `json:"company" yaml:"company"`
 	Proxy         ProxySettings         `json:"proxy" yaml:"proxy"`
 	MCP           McpSettings           `json:"mcp" yaml:"mcp"`
@@ -249,6 +250,12 @@ type TextToSpeechSettings struct {
 	Enabled          bool                       `json:"enabled" yaml:"enabled"`
 	PlaybackMode     TextToSpeechPlaybackMode   `json:"playbackMode" yaml:"playbackMode"`
 	VoiceInputMode   TextToSpeechVoiceInputMode `json:"voiceInputMode" yaml:"voiceInputMode"`
+}
+
+// AudioRoutingSettings 保存“听”和“说”工具使用的本机音频设备。
+type AudioRoutingSettings struct {
+	ListenInputDeviceID string `json:"listenInputDeviceId" yaml:"listenInputDeviceId"`
+	SpeakOutputDeviceID string `json:"speakOutputDeviceId" yaml:"speakOutputDeviceId"`
 }
 
 type TextToSpeechPlaybackMode string

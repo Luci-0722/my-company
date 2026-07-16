@@ -2,12 +2,14 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"nocode_go/internal/audioio"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/recording"
 	"nocode_go/internal/speech"
@@ -20,6 +22,7 @@ const (
 	ReadAudioTranscriptToolName  = "read_audio_transcript"
 
 	defaultAudioRecordingAutoStopMinutes = 30
+	defaultFFmpegAudioInputDevice        = ":0"
 )
 
 type audioRecordingService interface {
@@ -32,13 +35,14 @@ type audioRecordingService interface {
 // StartAudioRecordingTool 启动本机麦克风录音。
 type StartAudioRecordingTool struct {
 	Service audioRecordingService
+	Devices audioInputDeviceResolver
 	Now     func() time.Time
 }
 
 func (StartAudioRecordingTool) Spec() Spec {
 	return Spec{
 		Name:           StartAudioRecordingToolName,
-		Description:    "启动本机默认麦克风后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，会按 auto_stop_after_minutes 在后台自动停止录音。",
+		Description:    "启动语音设置中选定输入设备的后台录音。适合在用户明确要求记录现场讨论、会议或口述内容时使用；启动后返回 recording_id。该工具不会让当前 runtime 常驻，会按 auto_stop_after_minutes 在后台自动停止录音。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
 			"title":                   map[string]any{"type": "string", "description": "可选录音标题，便于之后识别这条录音。"},
@@ -56,11 +60,16 @@ func (t StartAudioRecordingTool) Execute(ctx context.Context, exec Execution) (d
 	if err != nil {
 		return audioRecordingToolError(exec.Call, err.Error()), nil
 	}
+	inputDevice, err := t.inputDevice(ctx, exec)
+	if err != nil {
+		return audioRecordingToolError(exec.Call, err.Error()), nil
+	}
 	recording, err := service.Start(ctx, recording.StartRequest{
 		Title:          stringArg(exec.Call.Arguments, "title"),
 		ConversationID: exec.Conversation.ID,
 		AgentID:        exec.AgentConfig.ID,
 		AutoStopAfter:  time.Duration(autoStopAfterMinutes) * time.Minute,
+		InputDevice:    inputDevice,
 	})
 	if err != nil {
 		return audioRecordingToolError(exec.Call, err.Error()), nil
@@ -87,6 +96,39 @@ func (t StartAudioRecordingTool) now() time.Time {
 		return t.Now().UTC()
 	}
 	return time.Now().UTC()
+}
+
+type audioInputDeviceResolver interface {
+	ResolveInput(ctx context.Context, id string) (audioio.ResolvedInput, error)
+}
+
+func (t StartAudioRecordingTool) inputDevice(ctx context.Context, exec Execution) (string, error) {
+	if exec.Store == nil {
+		return defaultFFmpegAudioInputDevice, nil
+	}
+	settings, err := exec.Store.GetSettings(ctx)
+	if err != nil {
+		return "", fmt.Errorf("读取录音输入设备设置失败")
+	}
+	deviceID := strings.TrimSpace(settings.AudioRouting.ListenInputDeviceID)
+	if deviceID == "" {
+		return defaultFFmpegAudioInputDevice, nil
+	}
+	resolver := t.Devices
+	if resolver == nil {
+		resolver = audioio.Catalog{}
+	}
+	device, err := resolver.ResolveInput(ctx, deviceID)
+	if err != nil {
+		if errors.Is(err, audioio.ErrDeviceNotFound) {
+			return "", fmt.Errorf("已选择的录音输入设备当前不可用，请在语音设置中重新选择")
+		}
+		if errors.Is(err, audioio.ErrFFmpegNotFound) {
+			return "", fmt.Errorf("没有找到 FFmpeg，请先安装或配置 FFmpeg")
+		}
+		return "", fmt.Errorf("读取录音输入设备失败，请稍后重试")
+	}
+	return device.Specifier, nil
 }
 
 // AudioRecordingStatusTool 查看录音状态。

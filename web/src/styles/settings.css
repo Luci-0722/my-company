@@ -1680,6 +1680,20 @@
   font-size: 12px;
 }
 
+.audio-routing-actions,
+.audio-routing-warning {
+  grid-column: 1 / -1;
+}
+
+.audio-routing-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.audio-routing-warning {
+  color: #a84b42;
+}
+
 .settings-checkbox-line {
   display: inline-flex;
   align-items: center;

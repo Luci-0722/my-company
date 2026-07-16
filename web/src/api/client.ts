@@ -754,6 +754,27 @@ export async function loadTextToSpeechSettings(): Promise<TextToSpeechSettings> 
   return payload.settings;
 }
 
+export async function listAudioDevices(): Promise<{ inputs: Array<{ id: string; name: string }>; outputs: Array<{ id: string; name: string }> }> {
+  const payload = await request<{ devices: { inputs: Array<{ id: string; name: string }>; outputs: Array<{ id: string; name: string }> } }>('/api/audio/devices');
+  return payload.devices;
+}
+
+export async function loadAudioRoutingSettings(): Promise<{ listenInputDeviceId: string; speakOutputDeviceId: string }> {
+  const payload = await request<{ settings: { listenInputDeviceId: string; speakOutputDeviceId: string } }>('/api/settings/audio-routing');
+  return payload.settings;
+}
+
+export async function saveAudioRoutingSettings(settings: { listenInputDeviceId: string; speakOutputDeviceId: string }): Promise<{ listenInputDeviceId: string; speakOutputDeviceId: string }> {
+  const payload = await request<{ settings: { listenInputDeviceId: string; speakOutputDeviceId: string } }>('/api/settings/audio-routing', {
+    method: 'PUT',
+    body: JSON.stringify({
+      listen_input_device_id: settings.listenInputDeviceId,
+      speak_output_device_id: settings.speakOutputDeviceId,
+    }),
+  });
+  return payload.settings;
+}
+
 export async function saveTranscriptionSettings(settings: TranscriptionSettings): Promise<TranscriptionSettings> {
   const payload = await request<{ settings: TranscriptionSettings }>('/api/settings/transcription', {
     method: 'PUT',

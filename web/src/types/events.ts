@@ -361,6 +361,21 @@ export type TextToSpeechSettings = {
 export type TextToSpeechPlaybackMode = 'queue' | 'interrupt';
 export type TextToSpeechVoiceInputMode = 'manual' | 'always_on';
 
+export type AudioDevice = {
+  id: string;
+  name: string;
+};
+
+export type AudioDevices = {
+  inputs: AudioDevice[];
+  outputs: AudioDevice[];
+};
+
+export type AudioRoutingSettings = {
+  listenInputDeviceId: string;
+  speakOutputDeviceId: string;
+};
+
 export type ModelSettings = {
   providerName: string;
   baseUrl: string;

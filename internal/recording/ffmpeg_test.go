@@ -29,6 +29,7 @@ func TestFFmpegRecorderStartsDefaultMicrophoneSegmentCommand(t *testing.T) {
 		DirectoryPath:    dir,
 		SegmentDirectory: filepath.Join(dir, "segments"),
 		AudioPath:        filepath.Join(dir, "recording.wav"),
+		InputDevice:      ":3",
 	})
 	if err != nil {
 		t.Fatalf("Start() error = %v", err)
@@ -37,7 +38,7 @@ func TestFFmpegRecorderStartsDefaultMicrophoneSegmentCommand(t *testing.T) {
 		t.Fatalf("ffmpeg path = %q", gotName)
 	}
 	joined := strings.Join(gotArgs, " ")
-	for _, want := range []string{"-f avfoundation", "-i :0", "-segment_time 15", filepath.Join(dir, "segments", "%06d.wav")} {
+	for _, want := range []string{"-f avfoundation", "-i :3", "-segment_time 15", filepath.Join(dir, "segments", "%06d.wav")} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("ffmpeg args missing %q: %s", want, joined)
 		}
@@ -58,6 +59,16 @@ func TestFFmpegRecorderStartsDefaultMicrophoneSegmentCommand(t *testing.T) {
 	}
 	if !process.interrupted {
 		t.Fatalf("Stop should interrupt ffmpeg before waiting")
+	}
+}
+
+func TestFFmpegRecorderDefaultsToSystemInputAndFiveSecondSegments(t *testing.T) {
+	recorder := FFmpegRecorder{}
+	args := strings.Join(recorder.args(RecorderStartRequest{}), " ")
+	for _, want := range []string{"-i :0", "-segment_time 5"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("ffmpeg args missing %q: %s", want, args)
+		}
 	}
 }
 

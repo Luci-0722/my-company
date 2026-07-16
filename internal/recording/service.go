@@ -31,6 +31,7 @@ type RecorderStartRequest struct {
 	DirectoryPath    string
 	AudioPath        string
 	SegmentDirectory string
+	InputDevice      string
 }
 
 // RecordedSegment 描述底层录音器完成的一段音频。
@@ -70,6 +71,7 @@ type StartRequest struct {
 	ConversationID domain.ID
 	AgentID        string
 	AutoStopAfter  time.Duration
+	InputDevice    string
 }
 
 // StatusResult 汇总录音记录和当前分段数量。
@@ -129,6 +131,7 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (domain.Audio
 		DirectoryPath:    dir,
 		AudioPath:        recording.AudioPath,
 		SegmentDirectory: segmentDir,
+		InputDevice:      request.InputDevice,
 	})
 	if err != nil {
 		recording.Status = domain.AudioRecordingStatusFailed

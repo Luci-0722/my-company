@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"nocode_go/internal/audioio"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/recording"
 	"nocode_go/internal/store"
@@ -115,6 +116,9 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	if fake.started.Title != "现场讨论" || fake.started.ConversationID != "conv-1" || fake.started.AgentID != "agent-1" || fake.started.AutoStopAfter != 45*time.Minute {
 		t.Fatalf("start request = %#v", fake.started)
 	}
+	if fake.started.InputDevice != ":0" {
+		t.Fatalf("input device = %q", fake.started.InputDevice)
+	}
 
 	status, err := (AudioRecordingStatusTool{Service: fake}).Execute(ctx, withAudioRecordingCall(exec, "call-status", AudioRecordingStatusToolName, map[string]any{"recording_id": "rec-1"}))
 	if err != nil {
@@ -138,6 +142,31 @@ func TestAudioRecordingToolsCallService(t *testing.T) {
 	}
 	if !strings.Contains(read.Content, "第一段\n第二段") || !strings.Contains(read.Content, "total=2") {
 		t.Fatalf("read content = %q", read.Content)
+	}
+}
+
+func TestStartAudioRecordingUsesConfiguredInputDevice(t *testing.T) {
+	ctx := context.Background()
+	memStore := store.NewMemoryStore()
+	if _, err := memStore.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		settings.AudioRouting.ListenInputDeviceID = "listen-device"
+		return settings, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeAudioRecordingService{recording: domain.AudioRecording{ID: "rec-device", Status: domain.AudioRecordingStatusRecording}}
+	exec := Execution{Conversation: domain.Conversation{ID: "conv-1"}, AgentConfig: domain.AgentConfig{ID: "agent-1"}, Store: memStore}
+	result, err := (StartAudioRecordingTool{
+		Service: fake,
+		Devices: fakeAudioInputDeviceResolver{
+			device: audioio.ResolvedInput{ID: "listen-device", Name: "虚拟听设备", Index: 2, Specifier: ":2"},
+		},
+	}).Execute(ctx, withAudioRecordingCall(exec, "call-start", StartAudioRecordingToolName, map[string]any{}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if result.IsError || fake.started.InputDevice != ":2" {
+		t.Fatalf("result=%#v request=%#v", result, fake.started)
 	}
 }
 
@@ -200,6 +229,15 @@ type fakeAudioRecordingService struct {
 	page      recording.TranscriptPage
 	started   recording.StartRequest
 	starts    int
+}
+
+type fakeAudioInputDeviceResolver struct {
+	device audioio.ResolvedInput
+	err    error
+}
+
+func (f fakeAudioInputDeviceResolver) ResolveInput(ctx context.Context, id string) (audioio.ResolvedInput, error) {
+	return f.device, f.err
 }
 
 func (s *fakeAudioRecordingService) Start(ctx context.Context, request recording.StartRequest) (domain.AudioRecording, error) {

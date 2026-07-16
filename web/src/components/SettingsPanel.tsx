@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
-import type { AgentConfig, AgentSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
+import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, EmbeddingSettings, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
@@ -113,6 +113,13 @@ function textToSpeechDraftFromSettings(settings?: Partial<TextToSpeechSettings>)
   };
 }
 
+function audioRoutingDraftFromSettings(settings?: Partial<AudioRoutingSettings>): AudioRoutingSettings {
+  return {
+    listenInputDeviceId: settings?.listenInputDeviceId || '',
+    speakOutputDeviceId: settings?.speakOutputDeviceId || '',
+  };
+}
+
 function normalizeTextToSpeechPlaybackMode(value: string | undefined): TextToSpeechSettings['playbackMode'] {
   return value === 'interrupt' ? 'interrupt' : DEFAULT_TTS_PLAYBACK_MODE;
 }
@@ -166,6 +173,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [showTranscriptionApiKey, setShowTranscriptionApiKey] = useState(false);
   const [textToSpeech, setTextToSpeech] = useState<TextToSpeechSettings>(textToSpeechDraftFromSettings());
   const [showTextToSpeechApiKey, setShowTextToSpeechApiKey] = useState(false);
+  const [audioRouting, setAudioRouting] = useState<AudioRoutingSettings>(audioRoutingDraftFromSettings());
+  const [audioDevices, setAudioDevices] = useState<AudioDevices>({ inputs: [], outputs: [] });
+  const [audioDevicesLoading, setAudioDevicesLoading] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
@@ -248,6 +258,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedModelRef = useRef('');
   const savedTranscriptionRef = useRef('');
   const savedTextToSpeechRef = useRef('');
+  const savedAudioRoutingRef = useRef('');
   const savedProxyRef = useRef('');
   const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
@@ -258,6 +269,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
   const transcriptionDirty = savedTranscriptionRef.current !== '' && savedTranscriptionRef.current !== currentTranscriptionSnapshot();
   const textToSpeechDirty = savedTextToSpeechRef.current !== '' && savedTextToSpeechRef.current !== currentTextToSpeechSnapshot();
+  const audioRoutingDirty = savedAudioRoutingRef.current !== '' && savedAudioRoutingRef.current !== currentAudioRoutingSnapshot();
   const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
@@ -271,7 +283,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     })
     : false;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
-  const settingsDirty = modelDirty || transcriptionDirty || textToSpeechDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
+  const settingsDirty = modelDirty || transcriptionDirty || textToSpeechDirty || audioRoutingDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const embeddingModelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
@@ -368,6 +380,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function currentTextToSpeechSnapshot() {
     return textToSpeechSnapshot(textToSpeech);
+  }
+
+  function audioRoutingSnapshot(value: AudioRoutingSettings) {
+    return JSON.stringify({
+      listenInputDeviceId: value.listenInputDeviceId.trim(),
+      speakOutputDeviceId: value.speakOutputDeviceId.trim(),
+    });
+  }
+
+  function currentAudioRoutingSnapshot() {
+    return audioRoutingSnapshot(audioRouting);
   }
 
   function currentProxySnapshot() {
@@ -599,6 +622,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       enabled: textToSpeech.enabled,
       playbackMode: normalizeTextToSpeechPlaybackMode(textToSpeech.playbackMode),
       voiceInputMode: normalizeTextToSpeechVoiceInputMode(textToSpeech.voiceInputMode),
+    };
+  }
+
+  function audioRoutingForSave(): AudioRoutingSettings {
+    return {
+      listenInputDeviceId: audioRouting.listenInputDeviceId.trim(),
+      speakOutputDeviceId: audioRouting.speakOutputDeviceId.trim(),
     };
   }
 
@@ -975,6 +1005,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  async function refreshAudioDeviceOptions(showSuccess = false) {
+    setAudioDevicesLoading(true);
+    try {
+      const devices = await listAudioDevices();
+      setAudioDevices(devices);
+      if (showSuccess) {
+        setMessage('音频设备列表已刷新');
+      }
+    } catch (caught) {
+      setError(userFacingError(caught, '音频设备暂时无法读取，请确认 FFmpeg 已安装。'));
+    } finally {
+      setAudioDevicesLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (!open) {
       return;
@@ -1045,6 +1090,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedTextToSpeechRef.current = textToSpeechSnapshot(nextTextToSpeech);
       })
       .catch((caught) => setError(`加载语音合成配置失败：${userFacingError(caught, '语音合成配置暂时无法加载。')}`));
+    loadAudioRoutingSettings()
+      .then((settings) => {
+        const nextAudioRouting = audioRoutingDraftFromSettings(settings);
+        setAudioRouting(nextAudioRouting);
+        savedAudioRoutingRef.current = audioRoutingSnapshot(nextAudioRouting);
+      })
+      .catch((caught) => setError(`加载音频路由配置失败：${userFacingError(caught, '音频路由配置暂时无法加载。')}`));
+    void refreshAudioDeviceOptions();
     loadProxySettings()
       .then((proxy) => {
         setProxyHttp(proxy.http);
@@ -1951,10 +2004,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setError('');
     setMessage('');
     try {
-      const savedTextToSpeech = textToSpeechDraftFromSettings(await saveTextToSpeechSettings(textToSpeechForSave()));
+      const [savedTextToSpeechResponse, savedAudioRoutingResponse] = await Promise.all([
+        saveTextToSpeechSettings(textToSpeechForSave()),
+        saveAudioRoutingSettings(audioRoutingForSave()),
+      ]);
+      const savedTextToSpeech = textToSpeechDraftFromSettings(savedTextToSpeechResponse);
+      const savedAudioRouting = audioRoutingDraftFromSettings(savedAudioRoutingResponse);
       setTextToSpeech(savedTextToSpeech);
+      setAudioRouting(savedAudioRouting);
       setShowTextToSpeechApiKey(false);
       savedTextToSpeechRef.current = textToSpeechSnapshot(savedTextToSpeech);
+      savedAudioRoutingRef.current = audioRoutingSnapshot(savedAudioRouting);
       onTextToSpeechSaved?.(savedTextToSpeech);
       setMessage('语音设置已保存');
     } catch (caught) {
@@ -2094,6 +2154,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeTeamConfig = activeTeam();
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
   const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
+  const selectedListenAudioDevice = audioDevices.inputs.find((device) => device.id === audioRouting.listenInputDeviceId);
+  const selectedSpeakAudioDevice = audioDevices.outputs.find((device) => device.id === audioRouting.speakOutputDeviceId);
+  const audioRoutingFeedbackWarning = Boolean(
+    selectedListenAudioDevice
+    && selectedSpeakAudioDevice
+    && selectedListenAudioDevice.name.trim().toLocaleLowerCase() === selectedSpeakAudioDevice.name.trim().toLocaleLowerCase(),
+  );
   const weixin = channels.find((channel) => channel.id === 'weixin');
   const channelDefaultTargetValue = channelDefaultConversationId && channelDefaultAgentId ? `${channelDefaultConversationId}::${channelDefaultAgentId}` : '';
   const channelTargetOptions = channelConversations.flatMap((conversation) =>
@@ -2512,7 +2579,61 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'speech' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">语音设置</h3>
-                <p className="settings-section-desc">配置秘书语音合成模型、音色和办公室播报方式。</p>
+                <p className="settings-section-desc">配置“听”和“说”工具使用的本机设备，以及语音合成模型和办公室播报方式。</p>
+
+                <section className="model-default-section audio-routing-section" aria-label="听说设备">
+                  <div>
+                    <h4>听说设备</h4>
+                    <p>“听”从指定输入设备录音，“说”把合成语音送到指定输出设备。连接会议时建议使用两个相互独立的虚拟声卡。</p>
+                  </div>
+                  <div className="model-default-controls transcription-default-controls">
+                    <label className="field">
+                      <span>听：录音输入设备</span>
+                      <select
+                        name="listen_input_device"
+                        value={audioRouting.listenInputDeviceId}
+                        onChange={(event) => setAudioRouting((current) => ({ ...current, listenInputDeviceId: event.target.value }))}
+                      >
+                        <option value="">系统默认输入</option>
+                        {audioRouting.listenInputDeviceId && !selectedListenAudioDevice && (
+                          <option value={audioRouting.listenInputDeviceId}>已配置设备当前不可用</option>
+                        )}
+                        {audioDevices.inputs.map((device) => (
+                          <option value={device.id} key={device.id}>{device.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>说：语音输出设备</span>
+                      <select
+                        name="speak_output_device"
+                        value={audioRouting.speakOutputDeviceId}
+                        onChange={(event) => setAudioRouting((current) => ({ ...current, speakOutputDeviceId: event.target.value }))}
+                      >
+                        <option value="">系统默认输出</option>
+                        {audioRouting.speakOutputDeviceId && !selectedSpeakAudioDevice && (
+                          <option value={audioRouting.speakOutputDeviceId}>已配置设备当前不可用</option>
+                        )}
+                        {audioDevices.outputs.map((device) => (
+                          <option value={device.id} key={device.id}>{device.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="audio-routing-actions">
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => void refreshAudioDeviceOptions(true)}
+                        disabled={audioDevicesLoading}
+                      >
+                        {audioDevicesLoading ? '正在刷新...' : '刷新设备'}
+                      </button>
+                    </div>
+                    {audioRoutingFeedbackWarning && (
+                      <p className="field-hint audio-routing-warning">当前听和说选择了同名设备，虚拟声卡可能形成回声。建议分别选择“虚拟听设备”和“虚拟说设备”。</p>
+                    )}
+                  </div>
+                </section>
 
                 <section className="model-default-section" aria-label="语音合成模型">
                   <div>
