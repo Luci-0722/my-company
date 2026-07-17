@@ -16,6 +16,10 @@ if (SETTINGS_NAV_ITEMS[3]?.tab !== 'speech' || SETTINGS_NAV_ITEMS[3]?.label !== 
   throw new Error('语音设置必须作为独立栏目放在模型配置之后');
 }
 
+if (!SETTINGS_NAV_ITEMS[3]?.description.includes('转写')) {
+  throw new Error('语音设置说明必须包含语音转文字配置');
+}
+
 for (const item of SETTINGS_NAV_ITEMS) {
   if (!item.artworkSrc.startsWith('/assets/settings-nav/')) {
     throw new Error(`${item.label} 必须配置专属设置导航美术图片`);

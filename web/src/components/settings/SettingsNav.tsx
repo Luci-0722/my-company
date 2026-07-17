@@ -10,8 +10,8 @@ type SettingsNavItem = {
 export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { tab: 'companyInfo', label: '公司信息', description: '名称、人数和办公室路径', artworkSrc: '/assets/settings-nav/company-info.png' },
   { tab: 'appearance', label: '公司形象', description: '装修、字体和桌宠', artworkSrc: '/assets/settings-nav/appearance.png' },
-  { tab: 'model', label: '模型配置', description: '模型、密钥和推理', artworkSrc: '/assets/settings-nav/model.png' },
-  { tab: 'speech', label: '语音设置', description: '播报模型和播放方式', artworkSrc: '/assets/settings-nav/speech.png' },
+  { tab: 'model', label: '模型配置', description: '对话模型、密钥和推理', artworkSrc: '/assets/settings-nav/model.png' },
+  { tab: 'speech', label: '语音设置', description: '转写、播报和播放方式', artworkSrc: '/assets/settings-nav/speech.png' },
   { tab: 'agents', label: '岗位配置', description: '岗位职责和工具箱', artworkSrc: '/assets/settings-nav/agents.png' },
   { tab: 'teams', label: '团队模版', description: '项目团队默认编制', artworkSrc: '/assets/settings-nav/teams.png' },
   { tab: 'skillMarket', label: '技能市场', description: '采购和管理技能', artworkSrc: '/assets/settings-nav/skill-market.png' },

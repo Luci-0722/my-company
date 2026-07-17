@@ -115,7 +115,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
-  const [modelConfigTab, setModelConfigTab] = useState<'chat' | 'transcription'>('chat');
   const [defaultProviderName, setDefaultProviderName] = useState('');
   const [defaultModel, setDefaultModel] = useState('');
   const [defaultReasoningEffort, setDefaultReasoningEffort] = useState('');
@@ -1035,9 +1034,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts, submittedDefaultProviderName, submittedDefaultModel);
       const nextModel = modelForSave(nextProviderDrafts, nextDefaultModel);
       const nextProviderModels = nextProviderDrafts.find((provider) => provider.name === savedProviderName)?.models || providerModels;
-      const nextTranscription = transcriptionForSave();
       const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens);
-      const savedTranscription = transcriptionDraftFromSettings(await saveTranscriptionSettings(nextTranscription));
       const nextProviders = settings.providers.length > 0
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
@@ -1050,8 +1047,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setProviderModels(savedProvider.models || []);
       setTemperature(settings.temperature);
       setMaxOutputTokens(settings.maxOutputTokens);
-      setTranscription(savedTranscription);
-      setShowTranscriptionApiKey(false);
       setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
       setDefaultModel(settings.defaultModel);
       setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
@@ -1073,7 +1068,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
       });
-      savedTranscriptionRef.current = transcriptionSnapshot(savedTranscription);
       onSaved(settings);
       setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
@@ -1731,21 +1725,26 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  async function submitTextToSpeech(event: FormEvent) {
+  async function submitSpeechSettings(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const [savedTextToSpeechResponse, savedAudioRoutingResponse] = await Promise.all([
+      const [savedTranscriptionResponse, savedTextToSpeechResponse, savedAudioRoutingResponse] = await Promise.all([
+        saveTranscriptionSettings(transcriptionForSave()),
         saveTextToSpeechSettings(textToSpeechForSave()),
         saveAudioRoutingSettings(audioRoutingForSave()),
       ]);
+      const savedTranscription = transcriptionDraftFromSettings(savedTranscriptionResponse);
       const savedTextToSpeech = textToSpeechDraftFromSettings(savedTextToSpeechResponse);
       const savedAudioRouting = audioRoutingDraftFromSettings(savedAudioRoutingResponse);
+      setTranscription(savedTranscription);
       setTextToSpeech(savedTextToSpeech);
       setAudioRouting(savedAudioRouting);
+      setShowTranscriptionApiKey(false);
       setShowTextToSpeechApiKey(false);
+      savedTranscriptionRef.current = transcriptionSnapshot(savedTranscription);
       savedTextToSpeechRef.current = textToSpeechSnapshot(savedTextToSpeech);
       savedAudioRoutingRef.current = audioRoutingSnapshot(savedAudioRouting);
       onTextToSpeechSaved?.(savedTextToSpeech);
@@ -1763,7 +1762,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return;
     }
     if (tab === 'speech') {
-      submitTextToSpeech(event);
+      submitSpeechSettings(event);
       return;
     }
     if (tab === 'channels') {
@@ -2035,13 +2034,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         );
       case 'model':
         return (
-          <button className={'primary-button' + (modelDirty || transcriptionDirty ? ' dirty' : '')} type="submit" disabled={saving}>
+          <button className={'primary-button' + (modelDirty ? ' dirty' : '')} type="submit" disabled={saving}>
             {saving ? '保存中...' : '保存模型配置'}
           </button>
         );
       case 'speech':
         return (
-          <button className={'primary-button' + (textToSpeechDirty ? ' dirty' : '')} type="submit" disabled={saving}>
+          <button className={'primary-button' + (transcriptionDirty || textToSpeechDirty || audioRoutingDirty ? ' dirty' : '')} type="submit" disabled={saving}>
             {saving ? '保存中...' : '保存语音设置'}
           </button>
         );
@@ -2305,7 +2304,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'speech' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">语音设置</h3>
-                <p className="settings-section-desc">配置“听”和“说”工具使用的本机设备，以及语音合成模型和办公室播报方式。</p>
+                <p className="settings-section-desc">配置语音转文字、语音合成、“听”和“说”工具使用的本机设备，以及办公室语音交互方式。</p>
 
                 <section className="model-default-section audio-routing-section" aria-label="听说设备">
                   <div>
@@ -2360,6 +2359,83 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     )}
                   </div>
                 </section>
+
+                <section className="model-default-section" aria-label="语音转文字模型">
+                  <div>
+                    <h4>语音转文字</h4>
+                    <p>使用阿里实时 ASR 把录音转成文字，再发送给当前秘书或员工。</p>
+                  </div>
+                  <div className="model-default-controls transcription-default-controls">
+                    <label className="field">
+                      <span>Workspace ID</span>
+                      <input
+                        name="transcription_workspace_id"
+                        value={transcription.workspaceId}
+                        onChange={(event) => setTranscription((current) => ({ ...current, workspaceId: event.target.value }))}
+                        placeholder="阿里百炼 Workspace ID"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="field">
+                      <span>模型</span>
+                      <input
+                        name="transcription_model"
+                        value={transcription.model}
+                        onChange={(event) => setTranscription((current) => ({ ...current, model: event.target.value }))}
+                        placeholder={DEFAULT_TRANSCRIPTION_MODEL}
+                        autoComplete="off"
+                      />
+                    </label>
+                  </div>
+                </section>
+
+                <div className="provider-editor transcription-settings-editor">
+                  <label className="field">
+                    <span>语音转文字 API Key</span>
+                    <div className="secret-input-wrap">
+                      <input
+                        name="transcription_api_key"
+                        value={transcription.apiKey}
+                        onChange={(event) => setTranscription((current) => ({ ...current, apiKey: event.target.value }))}
+                        placeholder={transcription.apiKeyConfigured ? '已配置，留空则沿用' : '输入阿里 DashScope API Key'}
+                        autoComplete="current-password"
+                        type={showTranscriptionApiKey ? 'text' : 'password'}
+                      />
+                      <button
+                        className="secret-toggle-button"
+                        type="button"
+                        onClick={() => setShowTranscriptionApiKey((current) => !current)}
+                        aria-label={showTranscriptionApiKey ? '隐藏语音转文字 API Key' : '显示语音转文字 API Key'}
+                        title={showTranscriptionApiKey ? '隐藏语音转文字 API Key' : '显示语音转文字 API Key'}
+                      >
+                        {showTranscriptionApiKey ? (
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 3l18 18" />
+                            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                            <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                            <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                  </label>
+
+                  <label className="field">
+                    <span>语音转文字 WebSocket 地址</span>
+                    <input
+                      name="transcription_endpoint"
+                      value={transcription.endpoint}
+                      onChange={(event) => setTranscription((current) => ({ ...current, endpoint: event.target.value }))}
+                      placeholder={DEFAULT_TRANSCRIPTION_ENDPOINT}
+                      autoComplete="url"
+                    />
+                  </label>
+                </div>
 
                 <section className="model-default-section" aria-label="语音合成">
                   <div>
@@ -2550,15 +2626,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'model' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">模型配置</h3>
-                <p className="settings-section-desc">分别配置对话模型和语音转文字模型。</p>
+                <p className="settings-section-desc">配置对话模型、Provider、密钥和推理参数。</p>
 
-                <nav className="model-config-tabs" aria-label="模型配置类型">
-                  <button type="button" className={modelConfigTab === 'chat' ? 'active' : ''} onClick={() => setModelConfigTab('chat')}>对话模型</button>
-                  <button type="button" className={modelConfigTab === 'transcription' ? 'active' : ''} onClick={() => setModelConfigTab('transcription')}>语音转文字</button>
-                </nav>
-
-                {modelConfigTab === 'chat' && (
-                  <>
                     <section className="model-default-section" aria-label="全局默认模型">
                       <div>
                         <h4>全局默认</h4>
@@ -2796,89 +2865,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         </div>
                       </div>
                     </div>
-                  </>
-                )}
-
-                {modelConfigTab === 'transcription' && (
-                  <>
-                    <section className="model-default-section" aria-label="语音转文字模型">
-                      <div>
-                        <h4>阿里实时 ASR</h4>
-                        <p>语音按钮会使用这里的模型把短音频转成文字，再发送给当前秘书或员工。</p>
-                      </div>
-                      <div className="model-default-controls transcription-default-controls">
-                        <label className="field">
-                          <span>Workspace ID</span>
-                          <input
-                            name="transcription_workspace_id"
-                            value={transcription.workspaceId}
-                            onChange={(event) => setTranscription((current) => ({ ...current, workspaceId: event.target.value }))}
-                            placeholder="阿里百炼 Workspace ID"
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label className="field">
-                          <span>模型</span>
-                          <input
-                            name="transcription_model"
-                            value={transcription.model}
-                            onChange={(event) => setTranscription((current) => ({ ...current, model: event.target.value }))}
-                            placeholder={DEFAULT_TRANSCRIPTION_MODEL}
-                            autoComplete="off"
-                          />
-                        </label>
-                      </div>
-                    </section>
-
-                    <div className="provider-editor transcription-settings-editor">
-                      <label className="field">
-                        <span>API Key</span>
-                        <div className="secret-input-wrap">
-                          <input
-                            name="transcription_api_key"
-                            value={transcription.apiKey}
-                            onChange={(event) => setTranscription((current) => ({ ...current, apiKey: event.target.value }))}
-                            placeholder={transcription.apiKeyConfigured ? '已配置，留空则沿用' : '输入阿里 DashScope API Key'}
-                            autoComplete="current-password"
-                            type={showTranscriptionApiKey ? 'text' : 'password'}
-                          />
-                          <button
-                            className="secret-toggle-button"
-                            type="button"
-                            onClick={() => setShowTranscriptionApiKey((current) => !current)}
-                            aria-label={showTranscriptionApiKey ? '隐藏语音转文字 API Key' : '显示语音转文字 API Key'}
-                            title={showTranscriptionApiKey ? '隐藏语音转文字 API Key' : '显示语音转文字 API Key'}
-                          >
-                            {showTranscriptionApiKey ? (
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M3 3l18 18" />
-                                <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-                                <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
-                                <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
-                              </svg>
-                            ) : (
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            )}
-                          </button>
-                        </div>
-                      </label>
-
-                      <label className="field">
-                        <span>WebSocket 地址</span>
-                        <input
-                          name="transcription_endpoint"
-                          value={transcription.endpoint}
-                          onChange={(event) => setTranscription((current) => ({ ...current, endpoint: event.target.value }))}
-                          placeholder={DEFAULT_TRANSCRIPTION_ENDPOINT}
-                          autoComplete="url"
-                        />
-                      </label>
-                    </div>
-                  </>
-                )}
 
                 {error && <div className="settings-error">{error}</div>}
                 {message && <div className="settings-message">{message}</div>}
