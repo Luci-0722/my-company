@@ -10,6 +10,7 @@ import (
 	"nocode_go/internal/desktoppet"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 const (
@@ -52,6 +53,13 @@ func main() {
 	position := initialWindowState(app)
 	window := app.Window.NewWithOptions(petWindowOptions(position.WindowX, position.WindowY, *serverURL))
 	petApp.BindWindow(window)
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		screen := app.Screen.GetPrimary()
+		if screen == nil {
+			return
+		}
+		petApp.placeWindowAtStartup(screenWorkAreaBounds(screen))
+	})
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
@@ -119,11 +127,14 @@ func initialWindowState(app *application.App) desktoppet.WindowState {
 	if screen == nil {
 		return desktoppet.DefaultWindowState(desktoppet.ScreenBounds{Width: 1440, Height: 900}, size)
 	}
-	state := desktoppet.DefaultWindowState(desktoppet.ScreenBounds{
+	return desktoppet.DefaultWindowState(screenWorkAreaBounds(screen), size)
+}
+
+func screenWorkAreaBounds(screen *application.Screen) desktoppet.ScreenBounds {
+	return desktoppet.ScreenBounds{
+		X:      screen.WorkArea.X,
+		Y:      screen.WorkArea.Y,
 		Width:  screen.WorkArea.Width,
 		Height: screen.WorkArea.Height,
-	}, size)
-	state.WindowX += screen.WorkArea.X
-	state.WindowY += screen.WorkArea.Y
-	return state
+	}
 }

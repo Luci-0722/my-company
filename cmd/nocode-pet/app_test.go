@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"nocode_go/internal/desktoppet"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -201,6 +203,9 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 	if strings.Contains(html, `wails.Call.PetApp.MoveBy`) {
 		t.Fatal("桌宠移动应使用 MoveWindowTo 自定义窗口移动，不应再调用 MoveBy")
 	}
+	if strings.Contains(html, `window.wails.Window.SetPosition`) {
+		t.Fatal("桌宠前端不能绕过后端屏幕边界直接设置窗口位置")
+	}
 	if strings.Contains(html, `--wails-draggable: drag`) || strings.Contains(html, `wails:drag`) {
 		t.Fatal("桌宠不应再启用 Wails 原生拖拽，避免 runtime 抢占自定义窗口移动事件")
 	}
@@ -286,6 +291,45 @@ func TestPetAppMoveWindowToUsesBoundWindow(t *testing.T) {
 	app.MoveWindowTo(132, 215)
 	if window.x != 132 || window.y != 215 {
 		t.Fatalf("窗口移动位置不正确：got (%d,%d)", window.x, window.y)
+	}
+}
+
+func TestPetAppMoveWindowToClampsToMouseScreenWorkArea(t *testing.T) {
+	oldMousePosition := currentSystemMousePosition
+	defer func() {
+		currentSystemMousePosition = oldMousePosition
+	}()
+	currentSystemMousePosition = func() (int, int, bool) {
+		return 1439, 899, true
+	}
+
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = ""
+	app.screenWorkAreas = func() []desktoppet.ScreenBounds {
+		return []desktoppet.ScreenBounds{{X: 0, Y: 25, Width: 1440, Height: 875}}
+	}
+	window := &fakePetWindow{x: 942, y: 326}
+	app.BindWindow(window)
+
+	app.MoveWindowTo(1232, 813)
+	if window.x != 990 || window.y != 590 {
+		t.Fatalf("窗口应限制在鼠标所在屏幕工作区：got (%d,%d), want (990,590)", window.x, window.y)
+	}
+}
+
+func TestPetAppPlacesWindowUsingRuntimePrimaryWorkArea(t *testing.T) {
+	workArea := desktoppet.ScreenBounds{X: 0, Y: 33, Width: 1470, Height: 923}
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = ""
+	app.screenWorkAreas = func() []desktoppet.ScreenBounds {
+		return []desktoppet.ScreenBounds{workArea}
+	}
+	window := &fakePetWindow{x: 958, y: 558}
+	app.BindWindow(window)
+
+	app.placeWindowAtStartup(workArea)
+	if window.x != 988 || window.y != 614 {
+		t.Fatalf("启动后应使用运行时主屏工作区定位：got (%d,%d), want (988,614)", window.x, window.y)
 	}
 }
 
@@ -414,4 +458,51 @@ func TestPetAppBackendDragMovesWindowFromSystemMouse(t *testing.T) {
 	}
 	x, y := window.Position()
 	t.Fatalf("后端拖动没有按系统鼠标位移移动窗口：got (%d,%d), want (126,219)", x, y)
+}
+
+func TestPetAppBackendDragClampsToMouseScreenWorkArea(t *testing.T) {
+	oldMousePosition := currentSystemMousePosition
+	oldLeftMouseDown := currentSystemLeftMouseDown
+	defer func() {
+		currentSystemMousePosition = oldMousePosition
+		currentSystemLeftMouseDown = oldLeftMouseDown
+	}()
+
+	var mouseMu sync.Mutex
+	mouseX := 1300
+	mouseY := 500
+	currentSystemMousePosition = func() (int, int, bool) {
+		mouseMu.Lock()
+		defer mouseMu.Unlock()
+		return mouseX, mouseY, true
+	}
+	currentSystemLeftMouseDown = func() bool {
+		return true
+	}
+
+	app := NewPetApp("http://127.0.0.1:8765")
+	app.tracePath = ""
+	app.screenWorkAreas = func() []desktoppet.ScreenBounds {
+		return []desktoppet.ScreenBounds{{X: 0, Y: 25, Width: 1440, Height: 875}}
+	}
+	window := &fakePetWindow{x: 900, y: 300}
+	app.BindWindow(window)
+
+	app.BeginWindowDrag(0, 0)
+	mouseMu.Lock()
+	mouseX = 1439
+	mouseY = 899
+	mouseMu.Unlock()
+	defer app.EndWindowDrag()
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		x, y := window.Position()
+		if x == 990 && y == 590 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	x, y := window.Position()
+	t.Fatalf("后端拖动应限制在鼠标所在屏幕工作区：got (%d,%d), want (990,590)", x, y)
 }

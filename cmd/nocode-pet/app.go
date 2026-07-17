@@ -12,20 +12,23 @@ import (
 	"sync"
 	"time"
 
+	"nocode_go/internal/desktoppet"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type PetApp struct {
-	serverURL string
-	client    *http.Client
-	mu        sync.RWMutex
-	window    petWindow
-	tracePath string
-	dragMu    sync.Mutex
-	dragStop  chan struct{}
-	mouseMu   sync.RWMutex
-	mouseStop chan struct{}
-	mouseHit  petMouseHitState
+	serverURL       string
+	client          *http.Client
+	mu              sync.RWMutex
+	window          petWindow
+	tracePath       string
+	dragMu          sync.Mutex
+	dragStop        chan struct{}
+	mouseMu         sync.RWMutex
+	mouseStop       chan struct{}
+	mouseHit        petMouseHitState
+	screenWorkAreas func() []desktoppet.ScreenBounds
 }
 
 const (
@@ -107,10 +110,32 @@ func NewPetApp(serverURL string) *PetApp {
 		tracePath = filepath.Join(cacheDir, "nocode", "desktop-pet-interaction.log")
 	}
 	return &PetApp{
-		serverURL: strings.TrimRight(serverURL, "/"),
-		client:    &http.Client{Timeout: 10 * time.Second},
-		tracePath: tracePath,
+		serverURL:       strings.TrimRight(serverURL, "/"),
+		client:          &http.Client{Timeout: 10 * time.Second},
+		tracePath:       tracePath,
+		screenWorkAreas: currentScreenWorkAreas,
 	}
+}
+
+func currentScreenWorkAreas() []desktoppet.ScreenBounds {
+	app := application.Get()
+	if app == nil {
+		return nil
+	}
+	screens := app.Screen.GetAll()
+	workAreas := make([]desktoppet.ScreenBounds, 0, len(screens))
+	for _, screen := range screens {
+		if screen == nil || screen.WorkArea.Width <= 0 || screen.WorkArea.Height <= 0 {
+			continue
+		}
+		workAreas = append(workAreas, desktoppet.ScreenBounds{
+			X:      screen.WorkArea.X,
+			Y:      screen.WorkArea.Y,
+			Width:  screen.WorkArea.Width,
+			Height: screen.WorkArea.Height,
+		})
+	}
+	return workAreas
 }
 
 func (a *PetApp) Overview() (PetOverview, error) {
@@ -200,15 +225,61 @@ func (a *PetApp) MoveWindowTo(x int, y int) {
 		return
 	}
 	beforeX, beforeY := window.Position()
-	window.SetPosition(x, y)
+	anchorX, anchorY, anchorOK := currentSystemMousePosition()
+	appliedX, appliedY := a.setWindowPosition(window, x, y, anchorX, anchorY, anchorOK)
 	afterX, afterY := window.Position()
 	a.traceInteraction("move-window-applied", map[string]any{
-		"fromX":  beforeX,
-		"fromY":  beforeY,
-		"toX":    x,
-		"toY":    y,
-		"afterX": afterX,
-		"afterY": afterY,
+		"fromX":    beforeX,
+		"fromY":    beforeY,
+		"toX":      x,
+		"toY":      y,
+		"appliedX": appliedX,
+		"appliedY": appliedY,
+		"afterX":   afterX,
+		"afterY":   afterY,
+	})
+}
+
+func (a *PetApp) setWindowPosition(window petWindow, requestedX int, requestedY int, anchorX int, anchorY int, anchorOK bool) (int, int) {
+	if !anchorOK {
+		anchorX = requestedX + petWindowWidth/2
+		anchorY = requestedY + petWindowHeight/2
+	}
+	state := desktoppet.WindowState{WindowX: requestedX, WindowY: requestedY}
+	if a.screenWorkAreas != nil {
+		state = desktoppet.ClampWindowPositionToScreens(
+			state,
+			a.screenWorkAreas(),
+			desktoppet.WindowSize{Width: petWindowWidth, Height: petWindowHeight},
+			desktoppet.ScreenPoint{X: anchorX, Y: anchorY},
+		)
+	}
+	window.SetPosition(state.WindowX, state.WindowY)
+	return state.WindowX, state.WindowY
+}
+
+func (a *PetApp) placeWindowAtStartup(screen desktoppet.ScreenBounds) {
+	a.mu.RLock()
+	window := a.window
+	a.mu.RUnlock()
+	if window == nil {
+		return
+	}
+	state := desktoppet.DefaultWindowState(
+		screen,
+		desktoppet.WindowSize{Width: petWindowWidth, Height: petWindowHeight},
+	)
+	appliedX, appliedY := a.setWindowPosition(
+		window,
+		state.WindowX,
+		state.WindowY,
+		screen.X+screen.Width/2,
+		screen.Y+screen.Height/2,
+		true,
+	)
+	a.traceInteraction("window-startup-position-applied", map[string]any{
+		"x": appliedX,
+		"y": appliedY,
 	})
 }
 
@@ -276,6 +347,8 @@ func (a *PetApp) runBackendDrag(stop chan struct{}, window petWindow, startMouse
 	loggedFirstMove := false
 	lastX := startWindowX
 	lastY := startWindowY
+	lastRequestedX := startWindowX
+	lastRequestedY := startWindowY
 
 	for {
 		select {
@@ -297,20 +370,27 @@ func (a *PetApp) runBackendDrag(stop chan struct{}, window petWindow, startMouse
 			}
 			nextX := startWindowX + mouseX - startMouseX
 			nextY := startWindowY + mouseY - startMouseY
-			if nextX == lastX && nextY == lastY {
+			if nextX == lastRequestedX && nextY == lastRequestedY {
 				continue
 			}
-			lastX = nextX
-			lastY = nextY
-			window.SetPosition(nextX, nextY)
-			if !loggedFirstMove && absInt(nextX-startWindowX)+absInt(nextY-startWindowY) > 2 {
+			lastRequestedX = nextX
+			lastRequestedY = nextY
+			appliedX, appliedY := a.setWindowPosition(window, nextX, nextY, mouseX, mouseY, true)
+			if appliedX == lastX && appliedY == lastY {
+				continue
+			}
+			lastX = appliedX
+			lastY = appliedY
+			if !loggedFirstMove && absInt(appliedX-startWindowX)+absInt(appliedY-startWindowY) > 2 {
 				loggedFirstMove = true
 				afterX, afterY := window.Position()
 				a.traceInteraction("backend-drag-first-move", map[string]any{
-					"toX":    nextX,
-					"toY":    nextY,
-					"afterX": afterX,
-					"afterY": afterY,
+					"toX":      nextX,
+					"toY":      nextY,
+					"appliedX": appliedX,
+					"appliedY": appliedY,
+					"afterX":   afterX,
+					"afterY":   afterY,
 				})
 			}
 		}
@@ -1469,13 +1549,6 @@ const petHTMLTemplate = `<!doctype html>
         throw error;
       }
     }
-    function moveWindowRuntime(nextX, nextY) {
-      if (window.wails && window.wails.Window && window.wails.Window.SetPosition) {
-        void window.wails.Window.SetPosition(nextX, nextY).catch(() => {});
-        return true;
-      }
-      return false;
-    }
     function moveWindowTo(x, y) {
       const nextX = Math.round(x);
       const nextY = Math.round(y);
@@ -1490,7 +1563,6 @@ const petHTMLTemplate = `<!doctype html>
         });
       }).catch((error) => {
         traceInteraction("move-window-service-error", { message: String(error) });
-        moveWindowRuntime(nextX, nextY);
       });
     }
     function finishDrag() {
