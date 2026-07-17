@@ -1778,6 +1778,7 @@
 }
 
 .speech-interaction-panel .tts-office-settings {
+  align-items: start;
   gap: 14px 12px;
   margin-top: 16px;
 }
