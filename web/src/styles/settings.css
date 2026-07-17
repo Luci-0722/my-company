@@ -2765,7 +2765,7 @@
   outline-offset: 1px;
 }
 
-.cloud-node-code-block,
+.cloud-node-qr-block,
 .cloud-node-connected-detail {
   display: grid;
   gap: 4px;
@@ -2775,16 +2775,19 @@
   padding: 10px 12px;
 }
 
-.cloud-node-code-block span,
+.cloud-node-qr-block span,
 .cloud-node-connected-detail span {
   color: var(--muted);
   font-size: 12px;
 }
 
-.cloud-node-code-block strong {
-  color: var(--text);
-  font: 750 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: .08em;
+.cloud-node-qr-block img {
+  width: 176px;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px;
 }
 
 .cloud-node-connected-detail strong {

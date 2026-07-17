@@ -30,9 +30,12 @@ func TestManagerCompletesBindingWithoutExposingSecrets(t *testing.T) {
 				t.Fatalf("decode create binding: %v", err)
 			}
 			credentialHash = request.CredentialHash
+			if request.CompanyName != "我的公司" {
+				t.Fatalf("company name = %q", request.CompanyName)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
 				"binding_id":    bindingID,
-				"user_code":     "ABCD-EFGH",
+				"pairing_code":  "ABCD-EFGH",
 				"device_code":   deviceCode,
 				"expires_at":    now.Add(10 * time.Minute),
 				"poll_interval": 3,
@@ -68,12 +71,19 @@ func TestManagerCompletesBindingWithoutExposingSecrets(t *testing.T) {
 	manager := NewManager(credentialPath, remote.URL)
 	manager.now = func() time.Time { return now }
 
-	pending, err := manager.StartBinding(context.Background(), remote.URL, "MacBook Pro", "darwin-arm64", "")
+	pending, err := manager.StartBinding(context.Background(), remote.URL, "我的公司", "MacBook Pro", "darwin-arm64", "")
 	if err != nil {
 		t.Fatalf("StartBinding() error = %v", err)
 	}
-	if pending.Status != "pending" || pending.UserCode != "ABCD-EFGH" {
+	if pending.Status != "pending" || !strings.HasPrefix(pending.QRURL, "data:image/png;base64,") {
 		t.Fatalf("pending status = %#v", pending)
+	}
+	var payload devicePairingPayload
+	if err := json.Unmarshal([]byte(pending.PairingPayload), &payload); err != nil {
+		t.Fatalf("decode pairing payload: %v", err)
+	}
+	if payload.Type != devicePairingPayloadType || payload.Version != 1 || payload.ServerURL != remote.URL || payload.PairingCode != "ABCD-EFGH" {
+		t.Fatalf("pairing payload = %#v", payload)
 	}
 	serialized, err := json.Marshal(pending)
 	if err != nil {
@@ -110,15 +120,23 @@ func TestManagerCompletesBindingWithoutExposingSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reloaded CurrentStatus() error = %v", err)
 	}
-	if status.Status != "connected" || status.UserCode != "" {
+	if status.Status != "connected" || status.PairingPayload != "" || status.QRURL != "" {
 		t.Fatalf("reloaded status = %#v", status)
 	}
 }
 
 func TestManagerRejectsPublicPlainHTTPServer(t *testing.T) {
 	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "")
-	_, err := manager.StartBinding(context.Background(), "http://example.com", "Mac", "darwin-arm64", "")
+	_, err := manager.StartBinding(context.Background(), "http://example.com", "我的公司", "Mac", "darwin-arm64", "")
 	if err != ErrInvalidServerURL {
+		t.Fatalf("StartBinding() error = %v", err)
+	}
+}
+
+func TestManagerRejectsEmptyCompanyName(t *testing.T) {
+	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "")
+	_, err := manager.StartBinding(context.Background(), "http://localhost:8080", " ", "Mac", "darwin-arm64", "")
+	if err != ErrInvalidCompanyName {
 		t.Fatalf("StartBinding() error = %v", err)
 	}
 }

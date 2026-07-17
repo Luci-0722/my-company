@@ -12,7 +12,8 @@ import (
 )
 
 type cloudNodeBindingStartRequest struct {
-	ServerURL string `json:"serverUrl"`
+	ServerURL   string `json:"serverUrl"`
+	CompanyName string `json:"companyName"`
 }
 
 func (s *Server) handleCloudNodeBindingStatus(w http.ResponseWriter, _ *http.Request) {
@@ -46,6 +47,7 @@ func (s *Server) handleCloudNodeBindingStart(w http.ResponseWriter, r *http.Requ
 	status, err := s.cloudNodeManager.StartBinding(
 		r.Context(),
 		request.ServerURL,
+		request.CompanyName,
 		hostname,
 		runtime.GOOS+"-"+runtime.GOARCH,
 		"",
@@ -74,12 +76,14 @@ func writeCloudNodeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, cloudnode.ErrInvalidServerURL):
 		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入有效的 HTTPS 云端 Server 地址；本机联调可以使用 localhost HTTP"))
+	case errors.Is(err, cloudnode.ErrInvalidCompanyName):
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先设置公司名称"))
 	case errors.Is(err, cloudnode.ErrAlreadyConnected):
 		writeError(w, http.StatusConflict, fmt.Errorf("本机已经连接云端公司"))
 	case errors.Is(err, cloudnode.ErrNoPendingBinding):
 		writeError(w, http.StatusConflict, fmt.Errorf("当前没有等待确认的绑定"))
 	case errors.Is(err, cloudnode.ErrBindingExpired):
-		writeError(w, http.StatusGone, fmt.Errorf("绑定码已过期，请重新发起连接"))
+		writeError(w, http.StatusGone, fmt.Errorf("二维码已过期，请重新发起连接"))
 	case errors.Is(err, cloudnode.ErrRemoteUnavailable):
 		writeError(w, http.StatusBadGateway, fmt.Errorf("暂时无法连接云端 Server，请检查地址和网络"))
 	case errors.Is(err, cloudnode.ErrRemoteRejected):

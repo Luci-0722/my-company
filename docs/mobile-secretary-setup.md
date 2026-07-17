@@ -8,17 +8,17 @@ iPhone 应用推荐通过 My Company Server 访问已经绑定的 Mac，公网�
 - 把一条文字消息交给当前董事长秘书处理；
 - 读取当前秘书头像。
 
-秘书姓名、职位和头像均取自当前公司会话中的 `executive_assistant`，不会在手机端写死。云端登录令牌保存在 iOS Keychain；Mac 端不会通过公网中继暴露文件、终端、模型设置或其他管理接口。
+秘书姓名、职位和头像均取自当前公司会话中的 `executive_assistant`，不会在手机端写死。手机扫码取得的设备会话保存在 iOS Keychain；Mac 端不会通过公网中继暴露文件、终端、模型设置或其他管理接口。
 
 iOS App 源码已经拆分到独立私有仓库 [Luci-0722/my-company-ios](https://github.com/Luci-0722/my-company-ios)。本文保留电脑端构建、移动入口和远程连接配置；App 自身的开发说明以独立仓库 README 为准。
 
 ## 云端公司访问
 
-Mac 设置页的“远程办公”已经可以填写 My Company Server 地址、生成一次性绑定码、轮询确认结果，并把长期节点密钥保存到权限为 `0600` 的 `$HOME/.nocode/cloud-node.json`。绑定完成后，Mac 会主动建立 `my-company-node.v1` WSS 连接，自动维持心跳并在断线后重连；设置页会分别显示“公网在线”和“正在重连”。服务端协议维护在私有仓库 [Luci-0722/my-company-server](https://github.com/Luci-0722/my-company-server)。
+Mac 设置页的“远程办公”已经可以填写 My Company Server 地址、生成一次性二维码、轮询扫码结果，并把长期节点密钥保存到权限为 `0600` 的 `$HOME/.nocode/cloud-node.json`。绑定完成后，Mac 会主动建立 `my-company-node.v1` WSS 连接，自动维持心跳并在断线后重连；设置页会分别显示“公网在线”和“正在重连”。服务端协议维护在私有仓库 [Luci-0722/my-company-server](https://github.com/Luci-0722/my-company-server)。
 
 云端只允许通过该连接读取秘书会话、发送秘书消息和读取当前秘书头像。本地执行器使用硬编码白名单，不会把云端请求交给通用路由，因此文件、终端、设置和管理接口都不会进入公网通道。
 
-独立 iOS App 已经实现邮箱密码注册登录、会话刷新、公司创建与选择、绑定码确认和云端秘书访问，入口位于 **连接设置 > 云端账号与公司**。选择在线的已绑定公司并点击“使用此公司访问秘书”后，App 会切换到云端模式；此模式不需要 Tailscale、家庭网络端口转发或 Cloudflare Tunnel。
+独立 iOS App 通过扫描 Mac 上的一次性二维码取得设备会话，不需要注册或登录。扫码后会自动加入该 Mac 对应的公司，并切换到云端访问模式；同一台手机继续扫描其他 Mac，可在公司列表中访问多个公司。此模式不需要 Tailscale、家庭网络端口转发或 Cloudflare Tunnel。
 
 下面第 2 至第 4 节只描述旧版受限直连，保留给本地联调和故障排查。正常公网使用可以跳过这些步骤。
 

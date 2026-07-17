@@ -20,22 +20,25 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 const (
-	nodeSecretPrefix    = "mcn_"
-	deviceCodePrefix    = "mcd_"
-	maximumResponseSize = 1 << 20
+	nodeSecretPrefix         = "mcn_"
+	deviceCodePrefix         = "mcd_"
+	devicePairingPayloadType = "my-company.device-pairing"
+	maximumResponseSize      = 1 << 20
 )
 
 var (
-	ErrInvalidServerURL  = errors.New("云端 Server 地址无效")
-	ErrAlreadyConnected  = errors.New("当前节点已经连接云端")
-	ErrNoPendingBinding  = errors.New("当前没有等待确认的绑定")
-	ErrBindingExpired    = errors.New("节点绑定已经过期")
-	ErrRemoteUnavailable = errors.New("暂时无法连接云端 Server")
-	ErrRemoteRejected    = errors.New("云端 Server 拒绝了节点绑定")
-	ErrCredentialStorage = errors.New("节点凭据保存失败")
+	ErrInvalidServerURL   = errors.New("云端 Server 地址无效")
+	ErrInvalidCompanyName = errors.New("公司名称无效")
+	ErrAlreadyConnected   = errors.New("当前节点已经连接云端")
+	ErrNoPendingBinding   = errors.New("当前没有等待确认的绑定")
+	ErrBindingExpired     = errors.New("节点绑定已经过期")
+	ErrRemoteUnavailable  = errors.New("暂时无法连接云端 Server")
+	ErrRemoteRejected     = errors.New("云端 Server 拒绝了节点绑定")
+	ErrCredentialStorage  = errors.New("节点凭据保存失败")
 )
 
 // CompanyReference 是节点绑定到的云端公司。
@@ -56,25 +59,34 @@ type NodeReference struct {
 
 // Status 是可以安全返回给本地前端的节点连接状态，不包含任何密钥。
 type Status struct {
-	Status       string            `json:"status"`
-	Online       bool              `json:"online"`
-	ServerURL    string            `json:"serverUrl,omitempty"`
-	UserCode     string            `json:"userCode,omitempty"`
-	ExpiresAt    *time.Time        `json:"expiresAt,omitempty"`
-	PollInterval int64             `json:"pollInterval,omitempty"`
-	Company      *CompanyReference `json:"company,omitempty"`
-	Node         *NodeReference    `json:"node,omitempty"`
-	Message      string            `json:"message"`
+	Status         string            `json:"status"`
+	Online         bool              `json:"online"`
+	ServerURL      string            `json:"serverUrl,omitempty"`
+	PairingPayload string            `json:"pairingPayload,omitempty"`
+	QRURL          string            `json:"qrUrl,omitempty"`
+	ExpiresAt      *time.Time        `json:"expiresAt,omitempty"`
+	PollInterval   int64             `json:"pollInterval,omitempty"`
+	Company        *CompanyReference `json:"company,omitempty"`
+	Node           *NodeReference    `json:"node,omitempty"`
+	Message        string            `json:"message"`
 }
 
 type pendingBinding struct {
-	ServerURL    string
-	BindingID    string
-	UserCode     string
-	DeviceCode   string
-	NodeSecret   string
-	ExpiresAt    time.Time
-	PollInterval int64
+	ServerURL      string
+	BindingID      string
+	PairingPayload string
+	QRURL          string
+	DeviceCode     string
+	NodeSecret     string
+	ExpiresAt      time.Time
+	PollInterval   int64
+}
+
+type devicePairingPayload struct {
+	Type        string `json:"type"`
+	Version     int    `json:"version"`
+	ServerURL   string `json:"serverURL"`
+	PairingCode string `json:"pairingCode"`
 }
 
 type storedCredential struct {
@@ -124,7 +136,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 			return Status{
 				Status:    "expired",
 				ServerURL: pending.ServerURL,
-				Message:   "绑定码已过期，请重新发起连接。",
+				Message:   "二维码已过期，请重新发起连接。",
 			}, nil
 		}
 		return pendingStatus(pending), nil
@@ -147,7 +159,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 }
 
 // StartBinding 生成本地节点密钥并向云端创建一次性绑定会话。
-func (m *Manager) StartBinding(ctx context.Context, rawServerURL, displayName, platform, appVersion string) (Status, error) {
+func (m *Manager) StartBinding(ctx context.Context, rawServerURL, companyName, displayName, platform, appVersion string) (Status, error) {
 	m.operationMu.Lock()
 	defer m.operationMu.Unlock()
 
@@ -160,12 +172,17 @@ func (m *Manager) StartBinding(ctx context.Context, rawServerURL, displayName, p
 	if err != nil {
 		return Status{}, err
 	}
+	companyName = strings.TrimSpace(companyName)
+	if companyName == "" {
+		return Status{}, ErrInvalidCompanyName
+	}
 	nodeSecret, err := randomToken(nodeSecretPrefix)
 	if err != nil {
 		return Status{}, fmt.Errorf("生成节点密钥: %w", err)
 	}
 	digest := sha256.Sum256([]byte(nodeSecret))
 	request := remoteCreateBindingRequest{
+		CompanyName:    companyName,
 		DisplayName:    strings.TrimSpace(displayName),
 		Platform:       strings.TrimSpace(platform),
 		AppVersion:     strings.TrimSpace(appVersion),
@@ -175,17 +192,31 @@ func (m *Manager) StartBinding(ctx context.Context, rawServerURL, displayName, p
 	if err := m.doJSON(ctx, serverURL, http.MethodPost, "/v1/node-bindings", "", request, &response); err != nil {
 		return Status{}, err
 	}
-	if _, err := uuid.Parse(response.Data.BindingID); err != nil || !validToken(response.Data.DeviceCode, deviceCodePrefix) || strings.TrimSpace(response.Data.UserCode) == "" || !response.Data.ExpiresAt.After(m.now().UTC()) {
+	if _, err := uuid.Parse(response.Data.BindingID); err != nil || !validToken(response.Data.DeviceCode, deviceCodePrefix) || strings.TrimSpace(response.Data.PairingCode) == "" || !response.Data.ExpiresAt.After(m.now().UTC()) {
 		return Status{}, ErrRemoteRejected
 	}
+	payloadBytes, err := json.Marshal(devicePairingPayload{
+		Type:        devicePairingPayloadType,
+		Version:     1,
+		ServerURL:   serverURL,
+		PairingCode: response.Data.PairingCode,
+	})
+	if err != nil {
+		return Status{}, fmt.Errorf("生成扫码内容: %w", err)
+	}
+	qrPNG, err := qrcode.Encode(string(payloadBytes), qrcode.Medium, 280)
+	if err != nil {
+		return Status{}, fmt.Errorf("生成绑定二维码: %w", err)
+	}
 	pending := pendingBinding{
-		ServerURL:    serverURL,
-		BindingID:    response.Data.BindingID,
-		UserCode:     response.Data.UserCode,
-		DeviceCode:   response.Data.DeviceCode,
-		NodeSecret:   nodeSecret,
-		ExpiresAt:    response.Data.ExpiresAt,
-		PollInterval: max(1, response.Data.PollInterval),
+		ServerURL:      serverURL,
+		BindingID:      response.Data.BindingID,
+		PairingPayload: string(payloadBytes),
+		QRURL:          "data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG),
+		DeviceCode:     response.Data.DeviceCode,
+		NodeSecret:     nodeSecret,
+		ExpiresAt:      response.Data.ExpiresAt,
+		PollInterval:   max(1, response.Data.PollInterval),
 	}
 	m.mu.Lock()
 	m.pending = &pending
@@ -404,12 +435,13 @@ func validToken(token, prefix string) bool {
 func pendingStatus(pending pendingBinding) Status {
 	expiresAt := pending.ExpiresAt
 	return Status{
-		Status:       "pending",
-		ServerURL:    pending.ServerURL,
-		UserCode:     pending.UserCode,
-		ExpiresAt:    &expiresAt,
-		PollInterval: pending.PollInterval,
-		Message:      "请在已登录的手机 App 中输入绑定码并选择公司。",
+		Status:         "pending",
+		ServerURL:      pending.ServerURL,
+		PairingPayload: pending.PairingPayload,
+		QRURL:          pending.QRURL,
+		ExpiresAt:      &expiresAt,
+		PollInterval:   pending.PollInterval,
+		Message:        "请用手机 App 扫描二维码完成绑定。",
 	}
 }
 
@@ -465,6 +497,7 @@ type remoteEnvelope[T any] struct {
 }
 
 type remoteCreateBindingRequest struct {
+	CompanyName    string `json:"company_name"`
 	DisplayName    string `json:"display_name"`
 	Platform       string `json:"platform"`
 	AppVersion     string `json:"app_version"`
@@ -473,7 +506,7 @@ type remoteCreateBindingRequest struct {
 
 type remoteCreateBinding struct {
 	BindingID    string    `json:"binding_id"`
-	UserCode     string    `json:"user_code"`
+	PairingCode  string    `json:"pairing_code"`
 	DeviceCode   string    `json:"device_code"`
 	ExpiresAt    time.Time `json:"expires_at"`
 	PollInterval int64     `json:"poll_interval"`

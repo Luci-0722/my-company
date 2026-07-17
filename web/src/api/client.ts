@@ -468,7 +468,8 @@ export type CloudNodeBindingStatus = {
   status: 'disconnected' | 'pending' | 'connected' | 'expired';
   online: boolean;
   serverUrl?: string;
-  userCode?: string;
+  pairingPayload?: string;
+  qrUrl?: string;
   expiresAt?: string;
   pollInterval?: number;
   company?: { id: string; name: string };
@@ -522,10 +523,10 @@ export async function loadCloudNodeBinding(): Promise<CloudNodeBindingStatus> {
   return await request<CloudNodeBindingStatus>('/api/cloud/node-binding');
 }
 
-export async function startCloudNodeBinding(serverUrl: string): Promise<CloudNodeBindingStatus> {
+export async function startCloudNodeBinding(serverUrl: string, companyName: string): Promise<CloudNodeBindingStatus> {
   return await request<CloudNodeBindingStatus>('/api/cloud/node-binding', {
     method: 'POST',
-    body: JSON.stringify({ serverUrl }),
+    body: JSON.stringify({ serverUrl, companyName }),
   });
 }
 

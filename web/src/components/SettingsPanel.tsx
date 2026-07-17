@@ -727,14 +727,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   async function handleStartCloudNodeBinding() {
+    const companyName = companySettings?.name.trim();
+    if (!companyName) {
+      setError('请先设置公司名称。');
+      return;
+    }
     setCloudNodeBusy(true);
     setError('');
     setMessage('');
     try {
-      const status = await startCloudNodeBinding(cloudNodeServerUrl.trim());
+      const status = await startCloudNodeBinding(cloudNodeServerUrl.trim(), companyName);
       setCloudNodeBinding(status);
       setCloudNodeServerUrl(status.serverUrl || cloudNodeServerUrl.trim());
-      setMessage('绑定码已生成，请在手机 App 中确认。');
+      setMessage('二维码已生成，请使用手机 App 扫描。');
     } catch (caught) {
       setError(userFacingError(caught, '云端节点连接暂时无法发起。'));
     } finally {
@@ -3467,12 +3472,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <span className="config-summary-title">云端公司连接</span>
                         <span className={`channel-status ${cloudNodeStatusClass}`}>{cloudNodeStatusLabel}</span>
                       </div>
-                      <p>{cloudNodeBinding?.message || '连接云端后，手机登录即可访问这台 Mac 上的公司。'}</p>
-                      {cloudNodeBinding?.status === 'pending' && cloudNodeBinding.userCode && (
-                        <div className="cloud-node-code-block">
-                          <span>手机确认码</span>
-                          <strong>{cloudNodeBinding.userCode}</strong>
-                          <span className="cloud-node-code-help">在手机 App 登录后选择公司并输入此码。</span>
+                      <p>{cloudNodeBinding?.message || '连接云端后，手机扫码即可访问这台 Mac 上的公司。'}</p>
+                      {cloudNodeBinding?.status === 'pending' && cloudNodeBinding.qrUrl && (
+                        <div className="cloud-node-qr-block">
+                          <img src={cloudNodeBinding.qrUrl} alt="手机 App 绑定二维码" />
+                          <span>使用手机 App 扫描二维码；二维码仅短期有效。</span>
                         </div>
                       )}
                       {cloudNodeBinding?.status === 'connected' && (
@@ -3500,7 +3504,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     ) : cloudNodeBinding?.status === 'connected' ? (
                       <button className="secondary-button" type="button" disabled>{cloudNodeBinding.online ? '公网在线' : '重连中'}</button>
                     ) : (
-                      <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !cloudNodeServerUrl.trim()}>
+                      <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !cloudNodeServerUrl.trim() || !companySettings?.name.trim()}>
                         {cloudNodeBusy ? '连接中' : '连接云端'}
                       </button>
                     )}
