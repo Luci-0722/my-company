@@ -1,18 +1,38 @@
-import { appendUniqueMessageItem, enqueueComposerMessage, itemsForAgent, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './App';
+import { appendUniqueMessageItem, createComposerQueuedMessage, enqueueComposerMessage, itemsForAgent, markQueuedMessageSending, queuedMessagesReadyForFlush, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './App';
 import type { Message, TimelineItem } from './types/events';
 
 const queued: Record<string, ComposerQueuedMessage[]> = {};
 
-const afterEnqueue = enqueueComposerMessage(queued, {
+const queuedMessage = createComposerQueuedMessage({
   conversationId: 'conv-1',
   agentId: 'agent-1',
   text: '补充检查 release 文案',
   attachments: [],
 });
+const afterEnqueue = enqueueComposerMessage(queued, queuedMessage);
 
 const targetQueue = queuedMessagesForTarget(afterEnqueue, 'conv-1', 'agent-1');
 if (targetQueue.length !== 1 || targetQueue[0]?.status !== 'queued') {
   throw new Error('运行中发送应先进入当前会话和员工的发送队列');
+}
+if (targetQueue[0]?.id !== queuedMessage.id || targetQueue[0]?.createdAt !== queuedMessage.createdAt) {
+  throw new Error('队列项必须在进入 React 状态更新前固定 ID 和创建时间');
+}
+
+const strictModeReplay = enqueueComposerMessage(queued, queuedMessage);
+const replayedMessage = queuedMessagesForTarget(strictModeReplay, 'conv-1', 'agent-1')[0];
+if (replayedMessage?.id !== queuedMessage.id || replayedMessage?.createdAt !== queuedMessage.createdAt) {
+  throw new Error('重复计算入队状态时不能重新生成队列项身份');
+}
+
+const firstTerminalFlush = queuedMessagesReadyForFlush(afterEnqueue, 'conv-1', 'agent-1', new Set());
+if (firstTerminalFlush.length !== 1 || firstTerminalFlush[0]?.id !== queuedMessage.id) {
+  throw new Error('运行结束后应选中唯一待发送队列项');
+}
+
+const duplicateTerminalFlush = queuedMessagesReadyForFlush(afterEnqueue, 'conv-1', 'agent-1', new Set([queuedMessage.id]));
+if (duplicateTerminalFlush.length !== 0) {
+  throw new Error('队列项发送期间重复收到终止事件时不能再次发送');
 }
 
 const sending = markQueuedMessageSending(afterEnqueue, targetQueue[0].id);
@@ -33,6 +53,9 @@ const deliveredMessage: Message = {
 const withoutQueuedItem = removeQueuedMessage(sending, targetQueue[0].id);
 if (queuedMessagesForTarget(withoutQueuedItem, 'conv-1', 'agent-1').length !== 0) {
   throw new Error('立即发送成功后应移除对应队列项');
+}
+if (queuedMessagesReadyForFlush(withoutQueuedItem, 'conv-1', 'agent-1', new Set()).length !== 0) {
+  throw new Error('后续运行结束事件不能再次发送已经成功移除的队列项');
 }
 
 const timeline: TimelineItem[] = appendUniqueMessageItem([], deliveredMessage);

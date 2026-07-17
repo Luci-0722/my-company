@@ -391,6 +391,17 @@ function nextComposerQueueId() {
   return globalThis.crypto?.randomUUID?.() ?? `queued-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+export function createComposerQueuedMessage(
+  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'>,
+): ComposerQueuedMessage {
+  return {
+    ...input,
+    id: nextComposerQueueId(),
+    status: 'queued',
+    createdAt: new Date().toISOString(),
+  };
+}
+
 function composerQueueKey(conversationId: string, agentId: string) {
   return `${conversationId}:${agentId}`;
 }
@@ -412,15 +423,9 @@ function updateQueuedMessage(state: ComposerQueueState, messageId: string, updat
 
 export function enqueueComposerMessage(
   state: ComposerQueueState,
-  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'>,
+  message: ComposerQueuedMessage,
 ): ComposerQueueState {
-  const key = composerQueueKey(input.conversationId, input.agentId);
-  const message: ComposerQueuedMessage = {
-    ...input,
-    id: nextComposerQueueId(),
-    status: 'queued',
-    createdAt: new Date().toISOString(),
-  };
+  const key = composerQueueKey(message.conversationId, message.agentId);
   return { ...state, [key]: [...(state[key] ?? []), message] };
 }
 
@@ -429,6 +434,17 @@ export function queuedMessagesForTarget(state: ComposerQueueState, conversationI
     return [];
   }
   return state[composerQueueKey(conversationId, agentId)] ?? [];
+}
+
+export function queuedMessagesReadyForFlush(
+  state: ComposerQueueState,
+  conversationId: string | null | undefined,
+  agentId: string | null | undefined,
+  sendingIds: ReadonlySet<string>,
+): ComposerQueuedMessage[] {
+  return queuedMessagesForTarget(state, conversationId, agentId)
+    .filter((item) => item.status === 'queued' && !sendingIds.has(item.id))
+    .sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
 }
 
 export function markQueuedMessageSending(state: ComposerQueueState, messageId: string): ComposerQueueState {
@@ -1125,11 +1141,9 @@ function App() {
   const defaultConversationWorkspacePath = activeConversation?.workspacePath || conversationWorkspaceOptions[0]?.path || defaultWorkspacePath;
 
   function updateComposerQueue(updater: (current: ComposerQueueState) => ComposerQueueState) {
-    setComposerQueue((current) => {
-      const next = updater(current);
-      composerQueueRef.current = next;
-      return next;
-    });
+    const next = updater(composerQueueRef.current);
+    composerQueueRef.current = next;
+    setComposerQueue(next);
   }
 
   useEffect(() => {
@@ -2468,8 +2482,9 @@ function App() {
       }
       updateComposerQueue((current) => removeQueuedMessage(current, messageId));
     } catch (caught) {
-      sendingComposerQueueIds.current.delete(messageId);
       updateComposerQueue((current) => markQueuedMessageFailed(current, messageId, queuedMessageErrorText(caught)));
+    } finally {
+      sendingComposerQueueIds.current.delete(messageId);
     }
   }
 
@@ -2512,8 +2527,9 @@ function App() {
         }
       }
     } catch (caught) {
-      sendingComposerQueueIds.current.delete(queued.id);
       updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
+    } finally {
+      sendingComposerQueueIds.current.delete(queued.id);
     }
   }
 
@@ -2521,9 +2537,12 @@ function App() {
     if (!conversationId || !agentId) {
       return;
     }
-    const queuedItems = queuedMessagesForTarget(composerQueueRef.current, conversationId, agentId)
-      .filter((item) => item.status === 'queued' && !sendingComposerQueueIds.current.has(item.id))
-      .sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
+    const queuedItems = queuedMessagesReadyForFlush(
+      composerQueueRef.current,
+      conversationId,
+      agentId,
+      sendingComposerQueueIds.current,
+    );
     if (queuedItems.length === 0) {
       return;
     }
@@ -2588,12 +2607,13 @@ function App() {
     }
     const selectedEffort = sessionReasoningEffort.trim();
     if (activeRunId) {
-      updateComposerQueue((current) => enqueueComposerMessage(current, {
+      const queuedMessage = createComposerQueuedMessage({
         conversationId,
         agentId: targetAgentId,
         text,
         attachments,
-      }));
+      });
+      updateComposerQueue((current) => enqueueComposerMessage(current, queuedMessage));
       if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
         try {
           await requestRunCancellation(activeRunId, isExternalOfficeChat);
