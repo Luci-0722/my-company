@@ -53,6 +53,9 @@ MC 配套独立的 iPhone 手机秘书，App 源码维护在 [Luci-0722/my-compa
 - 主动接收提醒：定时任务、员工结果和团队汇报都会汇入董事长助理会话，重要事情不必一直盯着办公室页面。
 - 扫码连接：在公司管理的“远程办公”中生成二维码，iPhone 扫码即可填写服务器地址和访问令牌。
 - 受限远程入口：手机使用独立访问令牌和专用 API，只开放董事长助理对话及所需头像资源。
+- 云端节点通道：Mac 主动连接 My Company Server，不需要开放家庭公网入站端口；云端只可中继秘书会话、消息和头像。
+
+Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通。完成邮箱密码登录和公司绑定后，手机可以直接通过公网联系本机秘书，不需要配置 Tailscale、家庭网络端口转发或 Cloudflare Tunnel。旧版受限直连入口继续用于本地联调，配置见 [iPhone 董事长秘书连接指南](docs/mobile-secretary-setup.md)。
 
 ## 有意思的特点
 
@@ -133,6 +136,8 @@ $env:NOCODE_STATE_PATH="$env:USERPROFILE\.nocode\workspaces"
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
 NOCODE_MOBILE_PORT       手机秘书受限入口端口，默认 8766，只监听 127.0.0.1
+NOCODE_CLOUD_SERVER_URL  云端控制面默认地址，也可以在“远程办公”中填写
+NOCODE_CLOUD_NODE_PATH   云端节点凭据文件，默认 $HOME/.nocode/cloud-node.json
 NOCODE_MODEL             默认模型，默认空，需要在设置中配置
 NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml
 NOCODE_STATE_PATH        JSON 运行状态目录，默认 $HOME/.nocode/workspaces

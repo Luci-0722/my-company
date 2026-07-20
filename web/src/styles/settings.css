@@ -2840,7 +2840,8 @@
     justify-self: start;
   }
 
-  .mobile-pairing-card {
+  .mobile-pairing-card,
+  .cloud-node-card {
     grid-template-columns: 1fr;
   }
 }
@@ -2979,6 +2980,70 @@
 
 .mobile-pairing-card {
   grid-template-columns: minmax(0, 1fr) 176px;
+}
+
+.cloud-node-card {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+}
+
+.cloud-node-side {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.cloud-node-server-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cloud-node-server-field input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 10px 11px;
+}
+
+.cloud-node-server-field input:focus {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  outline-offset: 1px;
+}
+
+.cloud-node-qr-block,
+.cloud-node-connected-detail {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  padding: 10px 12px;
+}
+
+.cloud-node-qr-block span,
+.cloud-node-connected-detail span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cloud-node-qr-block img {
+  width: 176px;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px;
+}
+
+.cloud-node-connected-detail strong {
+  color: var(--text);
+  font-size: 14px;
 }
 
 .mobile-pairing-side {

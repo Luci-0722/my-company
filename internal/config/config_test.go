@@ -45,6 +45,10 @@ func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	if cfg.ConfigPath != wantConfig {
 		t.Fatalf("ConfigPath = %q, want %q", cfg.ConfigPath, wantConfig)
 	}
+	wantCloudNodePath := filepath.Join(os.Getenv("HOME"), ".nocode", "cloud-node.json")
+	if cfg.CloudNodePath != wantCloudNodePath {
+		t.Fatalf("CloudNodePath = %q, want %q", cfg.CloudNodePath, wantCloudNodePath)
+	}
 	if cfg.DefaultModel != "" {
 		t.Fatalf("DefaultModel = %q, want empty", cfg.DefaultModel)
 	}
@@ -53,6 +57,19 @@ func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	}
 	if cfg.LogFormat != "text" {
 		t.Fatalf("LogFormat = %q, want text", cfg.LogFormat)
+	}
+}
+
+func TestLoadAllowsCloudNodeOverride(t *testing.T) {
+	t.Setenv("NOCODE_CLOUD_SERVER_URL", "https://cloud.example.test")
+	t.Setenv("NOCODE_CLOUD_NODE_PATH", "/tmp/cloud-node.json")
+
+	cfg := Load()
+	if cfg.CloudServerURL != "https://cloud.example.test" {
+		t.Fatalf("CloudServerURL = %q", cfg.CloudServerURL)
+	}
+	if cfg.CloudNodePath != "/tmp/cloud-node.json" {
+		t.Fatalf("CloudNodePath = %q", cfg.CloudNodePath)
 	}
 }
 

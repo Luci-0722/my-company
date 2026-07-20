@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type MobilePairing } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, startCloudNodeBinding, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus, type MobilePairing } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
@@ -196,6 +196,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelBusy, setChannelBusy] = useState(false);
   const [mobilePairing, setMobilePairing] = useState<MobilePairing | null>(null);
   const [mobilePairingLoading, setMobilePairingLoading] = useState(false);
+  const [cloudNodeBinding, setCloudNodeBinding] = useState<CloudNodeBindingStatus | null>(null);
+  const [cloudNodeServerUrl, setCloudNodeServerUrl] = useState('');
+  const [cloudNodeBusy, setCloudNodeBusy] = useState(false);
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
   const [channelDefaultConversationId, setChannelDefaultConversationId] = useState('');
   const [channelDefaultAgentId, setChannelDefaultAgentId] = useState('');
@@ -539,6 +542,54 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError(String(caught));
     } finally {
       setMobilePairingLoading(false);
+    }
+  }
+
+  async function refreshCloudNodeBinding() {
+    try {
+      const status = await loadCloudNodeBinding();
+      setCloudNodeBinding(status);
+      setCloudNodeServerUrl((current) => current || status.serverUrl || '');
+    } catch (caught) {
+      setError(userFacingError(caught, '云端节点状态暂时无法读取。'));
+    }
+  }
+
+  async function handleStartCloudNodeBinding() {
+    const companyName = companySettings?.name.trim();
+    if (!companyName) {
+      setError('请先设置公司名称。');
+      return;
+    }
+    setCloudNodeBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const status = await startCloudNodeBinding(cloudNodeServerUrl.trim(), companyName);
+      setCloudNodeBinding(status);
+      setCloudNodeServerUrl(status.serverUrl || cloudNodeServerUrl.trim());
+      setMessage('二维码已生成，请使用手机 App 扫描。');
+    } catch (caught) {
+      setError(userFacingError(caught, '云端节点连接暂时无法发起。'));
+    } finally {
+      setCloudNodeBusy(false);
+    }
+  }
+
+  async function handlePollCloudNodeBinding() {
+    setCloudNodeBusy(true);
+    try {
+      const status = await pollCloudNodeBinding();
+      setCloudNodeBinding(status);
+      if (status.status === 'connected') {
+        setMessage(`已连接云端公司：${status.company?.name || '我的公司'}`);
+        setError('');
+      }
+    } catch (caught) {
+      setError(userFacingError(caught, '暂时无法检查绑定状态。'));
+      await refreshCloudNodeBinding();
+    } finally {
+      setCloudNodeBusy(false);
     }
   }
 
@@ -946,6 +997,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     refreshSkillMarket('');
     refreshChannels();
     refreshMobilePairing();
+    refreshCloudNodeBinding();
     refreshChannelTargets();
     loadChannelSettings()
       .then((settings) => {
@@ -1002,6 +1054,41 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       window.clearInterval(timer);
     };
   }, [channels]);
+
+  useEffect(() => {
+    if (!open || cloudNodeBinding?.status !== 'pending') {
+      return;
+    }
+    let stopped = false;
+    let polling = false;
+    const timer = window.setInterval(() => {
+      if (polling) return;
+      polling = true;
+      pollCloudNodeBinding()
+        .then((status) => {
+          if (!stopped) {
+            setCloudNodeBinding(status);
+            if (status.status === 'connected') {
+              setMessage(`已连接云端公司：${status.company?.name || '我的公司'}`);
+              setError('');
+            }
+          }
+        })
+        .catch((caught) => {
+          if (!stopped) {
+            setError(userFacingError(caught, '暂时无法检查绑定状态。'));
+            loadCloudNodeBinding().then(setCloudNodeBinding).catch(() => {});
+          }
+        })
+        .finally(() => {
+          polling = false;
+        });
+    }, Math.max(1000, (cloudNodeBinding.pollInterval || 3) * 1000));
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [cloudNodeBinding?.pollInterval, cloudNodeBinding?.status, open]);
 
   async function fetchModels() {
     setLoading(true);
@@ -1907,6 +1994,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       ? '自动复用语音转文字配置'
       : '请先完成语音转文字配置';
   const weixin = channels.find((channel) => channel.id === 'weixin');
+  const cloudNodeStatusLabel = cloudNodeBusy
+    ? '处理中'
+    : cloudNodeBinding?.status === 'connected'
+      ? cloudNodeBinding.online ? '公网在线' : '正在重连'
+      : cloudNodeBinding?.status === 'pending'
+        ? '等待确认'
+        : cloudNodeBinding?.status === 'expired'
+          ? '已过期'
+          : '未连接';
+  const cloudNodeStatusClass = cloudNodeBinding?.status === 'connected'
+    ? cloudNodeBinding.online ? 'connected' : 'pending'
+    : cloudNodeBinding?.status === 'pending'
+      ? 'pending'
+      : 'disconnected';
   const channelDefaultTargetValue = channelDefaultConversationId && channelDefaultAgentId ? `${channelDefaultConversationId}::${channelDefaultAgentId}` : '';
   const channelTargetOptions = channelConversations.flatMap((conversation) =>
     (conversation.participants || []).map((participant) => ({
@@ -3131,7 +3232,57 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'channels' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">远程办公</h3>
-                <p className="settings-section-desc">管理外部聊天入口。微信消息会进入本地会话，并由员工回复到原渠道。</p>
+                <p className="settings-section-desc">连接云端公司或管理外部聊天入口。Agent 和公司数据仍保存在这台电脑上。</p>
+
+                <article className="settings-channel-card config-summary-card cloud-node-card">
+                  <div className="settings-channel-main">
+                    <svg className="channel-card-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7.2 18.5h10.1a4.2 4.2 0 0 0 .5-8.4A6.2 6.2 0 0 0 6 8.8a4.9 4.9 0 0 0 1.2 9.7Z" />
+                      <path d="M9 14.2h6M12 11.2v6" />
+                    </svg>
+                    <div className="config-summary-main">
+                      <div className="channel-card-title">
+                        <span className="config-summary-title">云端公司连接</span>
+                        <span className={`channel-status ${cloudNodeStatusClass}`}>{cloudNodeStatusLabel}</span>
+                      </div>
+                      <p>{cloudNodeBinding?.message || '连接云端后，手机扫码即可访问这台 Mac 上的公司。'}</p>
+                      {cloudNodeBinding?.status === 'pending' && cloudNodeBinding.qrUrl && (
+                        <div className="cloud-node-qr-block">
+                          <img src={cloudNodeBinding.qrUrl} alt="手机 App 绑定二维码" />
+                          <span>使用手机 App 扫描二维码；二维码仅短期有效。</span>
+                        </div>
+                      )}
+                      {cloudNodeBinding?.status === 'connected' && (
+                        <div className="cloud-node-connected-detail">
+                          <strong>{cloudNodeBinding.company?.name || '已绑定公司'}</strong>
+                          <span>{cloudNodeBinding.node?.displayName || '本机节点'} · {cloudNodeBinding.node?.platform || '本机'} · {cloudNodeBinding.online ? '公网通道正常' : '公网通道重连中'}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="cloud-node-side">
+                    <label className="cloud-node-server-field">
+                      <span>云端 Server 地址</span>
+                      <input
+                        value={cloudNodeServerUrl}
+                        onChange={(event) => setCloudNodeServerUrl(event.target.value)}
+                        placeholder="https://cloud.example.com"
+                        disabled={cloudNodeBusy || cloudNodeBinding?.status === 'pending' || cloudNodeBinding?.status === 'connected'}
+                      />
+                    </label>
+                    {cloudNodeBinding?.status === 'pending' ? (
+                      <button className="secondary-button" type="button" onClick={handlePollCloudNodeBinding} disabled={cloudNodeBusy}>
+                        {cloudNodeBusy ? '检查中' : '立即检查'}
+                      </button>
+                    ) : cloudNodeBinding?.status === 'connected' ? (
+                      <button className="secondary-button" type="button" disabled>{cloudNodeBinding.online ? '公网在线' : '重连中'}</button>
+                    ) : (
+                      <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !cloudNodeServerUrl.trim() || !companySettings?.name.trim()}>
+                        {cloudNodeBusy ? '连接中' : '连接云端'}
+                      </button>
+                    )}
+                  </div>
+                </article>
 
                 <article className="settings-channel-card config-summary-card mobile-pairing-card">
                   <div className="settings-channel-main">
@@ -3142,12 +3293,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </svg>
                     <div className="config-summary-main">
                       <div className="channel-card-title">
-                        <span className="config-summary-title">手机 App 连接</span>
+                        <span className="config-summary-title">旧版手机直连</span>
                         <span className={`channel-status ${mobilePairing?.enabled ? 'connected' : 'disconnected'}`}>
                           {mobilePairingLoading ? '生成中' : mobilePairing?.enabled ? '可扫码' : '未启用'}
                         </span>
                       </div>
-                      <p>{mobilePairing?.message || '用 iPhone 端“扫码连接”自动填写服务器地址和手机访问令牌。'}</p>
+                      <p>{mobilePairing?.message || '保留原有局域网、Tailscale 或 Cloudflare Tunnel 直连方式。'}</p>
                       {mobilePairing?.serverUrl && (
                         <span className="mobile-pairing-url">{mobilePairing.serverUrl}</span>
                       )}

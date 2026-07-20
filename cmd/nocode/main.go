@@ -12,6 +12,7 @@ import (
 
 	"nocode_go/internal/api"
 	"nocode_go/internal/channels"
+	"nocode_go/internal/cloudnode"
 	"nocode_go/internal/config"
 	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
@@ -78,6 +79,9 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	cloudNodeManager := cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL)
+	server.SetCloudNodeManager(cloudNodeManager)
+	cloudNodeConnector := cloudnode.NewConnector(cloudNodeManager, server.HandleCloudNodeRequest, logger)
 	server.SetMobileAccessToken(cfg.MobileAccessToken)
 	server.SetMobilePairingConfig(cfg.MobileHost, cfg.MobilePort, cfg.MobilePublicURL)
 	server.SetStaticFiles(web.Files())
@@ -93,6 +97,7 @@ func main() {
 	}
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
+	go cloudNodeConnector.Run(context.Background())
 	errCh := make(chan error, 2)
 	mainListener, err := net.Listen("tcp", cfg.Addr())
 	if err != nil {
