@@ -1,5 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 
+const githubRepositoryUrl = 'https://github.com/Luci-0722/my-company';
+const latestReleaseUrl = `${githubRepositoryUrl}/releases/latest`;
+
 const featureSections = [
   {
     title: '创建项目公司',
@@ -209,16 +212,16 @@ export function OfficialHomepage() {
   return (
     <main className="official-homepage">
       <nav className="official-nav" aria-label="官方主页导航">
-        <a className="official-brand" href="#/my-company" aria-label="nocode my company 首页">
-          <span>n</span>
-          <strong>nocode my company</strong>
+        <a className="official-brand" href="#/my-company" aria-label="My Company 首页">
+          <img src="/assets/brand/my-company-logo.png" alt="" />
+          <strong>My Company</strong>
         </a>
         <div>
           <a href="#company-core">公司中枢</a>
           <a href="#team-flow">项目团队</a>
           <a href="#capabilities">功能全景</a>
           <a href="#systems">系统能力</a>
-          <a className="official-nav-action" href="#/">进入应用</a>
+          <a className="official-nav-action" href={latestReleaseUrl}>下载</a>
         </div>
       </nav>
 
@@ -227,7 +230,7 @@ export function OfficialHomepage() {
           <h1>把 AI 员工带进你的公司</h1>
           <p>创建董事长办公室、组建项目团队，让 Agent 在真实工作区里沟通、执行、复盘。</p>
           <div className="official-hero-actions">
-            <a href="#/">进入公司</a>
+            <a href={latestReleaseUrl}>下载最新版</a>
             <a href="#capabilities">查看能力</a>
           </div>
         </div>
@@ -345,8 +348,8 @@ export function OfficialHomepage() {
       <section className="official-fluid-section" id="fluid-system">
         <div className="official-fluid-copy">
           <h2>非线性协作，让上下文自己找路</h2>
-          <p>任务会在公司记忆、项目语境、技能市场和员工能力之间重新分配。流体动画不是背景效果，而是 nocode my company 的工作方式：信息不断汇合，行动按阻力最小的路径发生。</p>
-          <a href="#/">开始组建公司</a>
+          <p>任务会在公司上下文、项目语境、技能市场和员工能力之间重新分配。流体动画不是背景效果，而是 My Company 的工作方式：信息不断汇合，行动按阻力最小的路径发生。</p>
+          <a href={latestReleaseUrl}>开始组建公司</a>
         </div>
         <img src="/assets/official-home/boss-desktop-concept.png" alt="nocode 桌面助理概念截图" />
         <div className="official-fluid-stack" aria-hidden="true">
@@ -357,9 +360,12 @@ export function OfficialHomepage() {
       </section>
 
       <footer className="official-footer">
-        <strong>nocode my company</strong>
-        <span>静态官网可部署到任意云端静态托管；应用本体仍可作为本地 Agent Runtime 独立运行。</span>
-        <a href="#/">进入应用</a>
+        <strong>My Company</strong>
+        <span>本地优先的多 Agent Runtime，也是一间能真正干活的像素办公室。</span>
+        <div>
+          <a className="official-footer-secondary" href={githubRepositoryUrl}>GitHub</a>
+          <a href={latestReleaseUrl}>下载最新版</a>
+        </div>
       </footer>
     </main>
   );

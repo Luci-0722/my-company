@@ -39,17 +39,13 @@
   font-size: 15px;
 }
 
-.official-brand span {
-  display: grid;
+.official-brand img {
   width: 30px;
   height: 30px;
-  place-items: center;
   border: 2px solid #22251f;
   border-radius: 6px;
-  background: #d7963b;
   box-shadow: 3px 3px 0 #20241f;
-  color: #211f18;
-  font-weight: 900;
+  object-fit: cover;
 }
 
 .official-brand strong {
@@ -620,6 +616,16 @@
   color: #f7ebd1;
   font-weight: 800;
   padding: 9px 13px;
+}
+
+.official-footer > div {
+  display: flex;
+  gap: 10px;
+}
+
+.official-footer .official-footer-secondary {
+  background: transparent;
+  color: #20241f;
 }
 
 @keyframes official-drift {

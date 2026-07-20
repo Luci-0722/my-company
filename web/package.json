@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
+    "build:official-site": "node scripts/build-official-site.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "qa:characters": "node scripts/qa-character-assets.mjs --enforce",
     "qa:characters:report": "node scripts/qa-character-assets.mjs --write-manifest --write-markdown",
