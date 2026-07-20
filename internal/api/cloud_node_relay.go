@@ -64,6 +64,12 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
 		}
 	case strings.HasPrefix(request.Path, "/api/mobile/employees/"):
+		if request.Method == http.MethodGet {
+			if employeeID, ok := mobileEmployeeAvatarRoute(request.Path); ok {
+				s.handleMobileEmployeeAvatar(w, r, employeeID)
+				break
+			}
+		}
 		employeeID, ok := mobileEmployeeConfigurationRoute(request.Path)
 		if !ok || (request.Method != http.MethodGet && request.Method != http.MethodPatch) {
 			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))

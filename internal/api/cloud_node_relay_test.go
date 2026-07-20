@@ -100,6 +100,9 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
+	server.SetStaticFiles(fstest.MapFS{
+		"assets/office-sprites/characters/style-01/standing/character-style-01-standing.png": {Data: []byte("employee-avatar")},
+	})
 	if err := server.store.AddMessage(ctx, domain.Message{
 		ID: "message-mobile", ConversationID: conversation.ID, AgentID: "agent-mobile", Role: domain.RoleAssistant,
 		Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "移动端私聊消息"}}, CreatedAt: now,
@@ -110,8 +113,16 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 	directory := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{
 		RequestID: "request-directory", Method: http.MethodGet, Path: "/api/mobile/directory",
 	})
-	if directory.Status != http.StatusOK || !strings.Contains(string(directory.Body), `"name":"梁子"`) || !strings.Contains(string(directory.Body), `"projectName":"mobile-project"`) {
+	if directory.Status != http.StatusOK || !strings.Contains(string(directory.Body), `"name":"梁子"`) || !strings.Contains(string(directory.Body), `"projectName":"mobile-project"`) || !strings.Contains(string(directory.Body), `"avatarUrl":"/api/mobile/employees/employee-mobile/avatar"`) {
 		t.Fatalf("directory = %#v body=%s", directory, directory.Body)
+	}
+
+	avatar := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{
+		RequestID: "request-employee-avatar", Method: http.MethodGet,
+		Path: "/api/mobile/employees/employee-mobile/avatar",
+	})
+	if avatar.Status != http.StatusOK || !strings.HasPrefix(avatar.ContentType, "image/png") || string(avatar.Body) != "employee-avatar" {
+		t.Fatalf("avatar = %#v", avatar)
 	}
 
 	chat := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{

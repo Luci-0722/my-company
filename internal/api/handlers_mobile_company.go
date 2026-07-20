@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,6 +53,7 @@ type mobileCompanyMember struct {
 	Role           domain.EmployeeRole        `json:"role"`
 	Status         domain.EmployeeStatus      `json:"status"`
 	Appearance     string                     `json:"appearance"`
+	AvatarURL      string                     `json:"avatarUrl"`
 	ModelName      string                     `json:"modelName"`
 	Toolbox        *domain.AgentToolboxConfig `json:"toolboxOverride,omitempty"`
 	Description    string                     `json:"description,omitempty"`
@@ -205,10 +207,55 @@ func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
 		Role:           employee.Role,
 		Status:         employee.Status,
 		Appearance:     employee.Appearance,
+		AvatarURL:      mobileEmployeeAvatarURL(employee.ID),
 		ModelName:      employee.ModelName,
 		Toolbox:        employee.ToolboxOverride,
 		Description:    employee.Description,
 	}
+}
+
+func mobileEmployeeAvatarURL(employeeID domain.ID) string {
+	return fmt.Sprintf("/api/mobile/employees/%s/avatar", url.PathEscape(string(employeeID)))
+}
+
+func (s *Server) handleMobileEmployeeAvatar(w http.ResponseWriter, r *http.Request, employeeID domain.ID) {
+	employee, err := s.store.GetEmployee(r.Context(), employeeID)
+	if err != nil {
+		writeMobileCompanyLookupError(w, err)
+		return
+	}
+	if contentType, data, ok := mobileCustomAppearanceImage(employee.CustomAppearanceImage); ok {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+		return
+	}
+
+	avatarURL := mobileSecretaryAvatarURL(domain.ConversationAgent{
+		ID:         employee.ParticipantID,
+		Name:       employee.Name,
+		Appearance: employee.Appearance,
+	})
+	r.URL.Path = avatarURL
+	s.handleMobileSecretaryAvatar(w, r)
+}
+
+func mobileCustomAppearanceImage(value string) (string, []byte, bool) {
+	prefix, encoded, found := strings.Cut(strings.TrimSpace(value), ";base64,")
+	if !found {
+		return "", nil, false
+	}
+	contentType := strings.TrimPrefix(prefix, "data:")
+	if contentType != "image/png" && contentType != "image/jpeg" {
+		return "", nil, false
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(data) == 0 {
+		return "", nil, false
+	}
+	return contentType, data, true
 }
 
 func mobileProjectName(workspacePath string) string {
@@ -595,6 +642,20 @@ func mobileEmployeeConfigurationRoute(requestPath string) (domain.ID, bool) {
 	rest := strings.TrimPrefix(requestPath, prefix)
 	parts := strings.Split(rest, "/")
 	if rest == requestPath || len(parts) != 2 || parts[1] != "configuration" {
+		return "", false
+	}
+	employeeID, err := url.PathUnescape(parts[0])
+	if err != nil || strings.TrimSpace(employeeID) == "" {
+		return "", false
+	}
+	return domain.ID(employeeID), true
+}
+
+func mobileEmployeeAvatarRoute(requestPath string) (domain.ID, bool) {
+	prefix := "/api/mobile/employees/"
+	rest := strings.TrimPrefix(requestPath, prefix)
+	parts := strings.Split(rest, "/")
+	if rest == requestPath || len(parts) != 2 || parts[1] != "avatar" {
 		return "", false
 	}
 	employeeID, err := url.PathUnescape(parts[0])
