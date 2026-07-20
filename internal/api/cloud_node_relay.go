@@ -16,8 +16,8 @@ const cloudNodeRelayResponseLimit = 6 << 20
 
 var errCloudNodeRelayResponseTooLarge = errors.New("云端中继响应内容过大")
 
-// HandleCloudNodeRequest 执行云端允许访问的三条秘书能力。
-// 这里使用硬编码分派，不经过通用 Routes，避免暴露文件、终端或设置接口。
+// HandleCloudNodeRequest 执行云端允许访问的手机通讯能力。
+// 这里使用硬编码分派，不经过通用 Routes，避免暴露文件、终端或完整设置接口。
 func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.RelayRequest) cloudnode.RelayResponse {
 	w := newCloudNodeRelayWriter(cloudNodeRelayResponseLimit)
 	r, err := http.NewRequestWithContext(ctx, request.Method, "http://local"+request.Path, bytes.NewReader(request.Body))
@@ -30,6 +30,8 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 	}
 
 	switch {
+	case request.Method == http.MethodGet && request.Path == "/api/mobile/directory":
+		s.handleMobileCompanyDirectory(w, r)
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary":
 		s.handleMobileSecretary(w, r)
 	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/messages":
@@ -46,6 +48,26 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 		}
 		r.URL.Path = mobileSecretaryAvatarURL(secretary)
 		s.handleMobileSecretaryAvatar(w, r)
+	case strings.HasPrefix(request.Path, "/api/mobile/conversations/"):
+		conversationID, targetID, ok := mobileCompanyConversationRoute(request.Path)
+		if !ok {
+			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
+			break
+		}
+		if request.Method == http.MethodGet {
+			s.handleMobileCompanyConversation(w, r, conversationID, targetID)
+		} else if request.Method == http.MethodPost && strings.HasSuffix(request.Path, "/messages") {
+			s.handleMobileCompanyMessage(w, r, conversationID, targetID)
+		} else {
+			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
+		}
+	case strings.HasPrefix(request.Path, "/api/mobile/employees/"):
+		employeeID, ok := mobileEmployeeConfigurationRoute(request.Path)
+		if !ok || (request.Method != http.MethodGet && request.Method != http.MethodPatch) {
+			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
+			break
+		}
+		s.handleMobileEmployeeConfiguration(w, r, employeeID)
 	default:
 		writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -232,15 +233,50 @@ func validateRelayEnvelope(request RelayRequest) error {
 
 func allowedRelayCapability(request RelayRequest) bool {
 	switch {
+	case request.Method == http.MethodGet && request.Path == "/api/mobile/directory":
+		return len(request.Body) == 0
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary":
 		return len(request.Body) == 0
 	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/messages":
 		return true
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary/avatar":
 		return len(request.Body) == 0
+	case strings.HasPrefix(request.Path, "/api/mobile/conversations/"):
+		return allowedMobileConversationRelay(request)
+	case strings.HasPrefix(request.Path, "/api/mobile/employees/"):
+		return allowedMobileEmployeeConfigurationRelay(request)
 	default:
 		return false
 	}
+}
+
+func allowedMobileConversationRelay(request RelayRequest) bool {
+	rest := strings.TrimPrefix(request.Path, "/api/mobile/conversations/")
+	parts := strings.Split(rest, "/")
+	if len(parts) < 3 || len(parts) > 4 || !validRelayPathID(parts[0]) || parts[1] != "targets" || !validRelayPathID(parts[2]) {
+		return false
+	}
+	if len(parts) == 3 {
+		return request.Method == http.MethodGet && len(request.Body) == 0
+	}
+	return parts[3] == "messages" && request.Method == http.MethodPost
+}
+
+func allowedMobileEmployeeConfigurationRelay(request RelayRequest) bool {
+	rest := strings.TrimPrefix(request.Path, "/api/mobile/employees/")
+	parts := strings.Split(rest, "/")
+	if len(parts) != 2 || !validRelayPathID(parts[0]) || parts[1] != "configuration" {
+		return false
+	}
+	if request.Method == http.MethodGet {
+		return len(request.Body) == 0
+	}
+	return request.Method == http.MethodPatch
+}
+
+func validRelayPathID(value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && value != "." && value != ".." && !strings.ContainsAny(value, "%/?#")
 }
 
 func writeRelayResponse(ctx context.Context, conn *websocket.Conn, cancelConnection context.CancelFunc, response RelayResponse) error {
