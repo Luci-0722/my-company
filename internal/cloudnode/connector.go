@@ -248,7 +248,7 @@ func allowedRelayCapability(request RelayRequest) bool {
 	case strings.HasPrefix(request.Path, "/api/mobile/conversations/"):
 		return allowedMobileConversationRelay(request)
 	case strings.HasPrefix(request.Path, "/api/mobile/employees/"):
-		return allowedMobileEmployeeConfigurationRelay(request)
+		return allowedMobileEmployeeRelay(request)
 	default:
 		return false
 	}
@@ -280,10 +280,16 @@ func allowedMobileConversationRelay(request RelayRequest) bool {
 	return parts[3] == "messages" && request.Method == http.MethodPost
 }
 
-func allowedMobileEmployeeConfigurationRelay(request RelayRequest) bool {
+func allowedMobileEmployeeRelay(request RelayRequest) bool {
 	rest := strings.TrimPrefix(request.Path, "/api/mobile/employees/")
 	parts := strings.Split(rest, "/")
-	if len(parts) != 2 || !validRelayPathID(parts[0]) || parts[1] != "configuration" {
+	if len(parts) != 2 || !validRelayPathID(parts[0]) {
+		return false
+	}
+	if parts[1] == "avatar" {
+		return request.Method == http.MethodGet && len(request.Body) == 0
+	}
+	if parts[1] != "configuration" {
 		return false
 	}
 	if request.Method == http.MethodGet {

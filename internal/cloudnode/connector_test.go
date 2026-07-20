@@ -100,6 +100,7 @@ func TestAllowedRelayCapabilityIncludesOnlyMobileCompanyRoutes(t *testing.T) {
 		{Method: http.MethodPost, Path: "/api/mobile/secretary/transcriptions", Body: []byte(`{"audio":"AA=="}`)},
 		{Method: http.MethodGet, Path: "/api/mobile/conversations/conv-1/targets/agent-1"},
 		{Method: http.MethodPost, Path: "/api/mobile/conversations/conv-1/targets/group/messages", Body: []byte(`{"content":"你好"}`)},
+		{Method: http.MethodGet, Path: "/api/mobile/employees/employee-1/avatar"},
 		{Method: http.MethodGet, Path: "/api/mobile/employees/employee-1/configuration"},
 		{Method: http.MethodPatch, Path: "/api/mobile/employees/employee-1/configuration", Body: []byte(`{"model_name":"openai/test"}`)},
 	}
@@ -113,6 +114,8 @@ func TestAllowedRelayCapabilityIncludesOnlyMobileCompanyRoutes(t *testing.T) {
 		{Method: http.MethodPost, Path: "/api/mobile/directory"},
 		{Method: http.MethodGet, Path: "/api/mobile/conversations/../targets/agent-1"},
 		{Method: http.MethodGet, Path: "/api/mobile/conversations/conv-1/targets/agent%2F1"},
+		{Method: http.MethodPost, Path: "/api/mobile/employees/employee-1/avatar"},
+		{Method: http.MethodGet, Path: "/api/mobile/employees/employee-1/avatar", Body: []byte("unexpected")},
 		{Method: http.MethodDelete, Path: "/api/mobile/employees/employee-1/configuration"},
 		{Method: http.MethodGet, Path: "/api/settings/model"},
 	}
