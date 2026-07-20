@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 )
 
@@ -13,31 +12,8 @@ func (s *Server) Routes() http.Handler {
 	s.registerSettingsRoutes(mux)
 	s.registerChannelRoutes(mux)
 	s.registerCompatConversationRoutes(mux)
-	s.registerMobileRoutes(mux)
 	s.registerStaticRoutes(mux)
 	return withRequestLogging(withCORS(mux))
-}
-
-// MobileRoutes 返回仅包含手机秘书 API 和头像白名单的远程入口。
-func (s *Server) MobileRoutes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/mobile/secretary", s.handleMobileSecretary)
-	mux.HandleFunc("POST /api/mobile/secretary/messages", s.handleMobileSecretaryMessage)
-	for style := 1; style <= 8; style++ {
-		path := fmt.Sprintf("/assets/office-sprites/characters/style-%02d/standing/character-style-%02d-standing.png", style, style)
-		mux.HandleFunc("GET "+path, s.handleMobileSecretaryAvatar)
-	}
-	for style := 1; style <= 7; style++ {
-		path := fmt.Sprintf("/assets/office-sprites/characters/assistant-%02d/standing/character-assistant-%02d-standing.png", style, style)
-		mux.HandleFunc("GET "+path, s.handleMobileSecretaryAvatar)
-	}
-	return withRequestLogging(withCORS(s.mobileAccess(mux)))
-}
-
-// registerMobileRoutes 注册受保护的移动端秘书 API。
-func (s *Server) registerMobileRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/mobile/secretary", s.mobileAccess(http.HandlerFunc(s.handleMobileSecretary)))
-	mux.Handle("POST /api/mobile/secretary/messages", s.mobileAccess(http.HandlerFunc(s.handleMobileSecretaryMessage)))
 }
 
 // registerCoreRoutes 注册新 Go runtime 的基础 API。
@@ -139,7 +115,6 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/channels/weixin/poll-login", s.handleCompatWeixinPoll)
 	mux.HandleFunc("GET /api/channels/settings", s.handleCompatChannelSettings)
 	mux.HandleFunc("PUT /api/channels/settings", s.handleCompatSaveChannelSettings)
-	mux.HandleFunc("GET /api/mobile/pairing", s.handleMobilePairing)
 	mux.HandleFunc("GET /api/cloud/node-binding", s.handleCloudNodeBindingStatus)
 	mux.HandleFunc("POST /api/cloud/node-binding", s.handleCloudNodeBindingStart)
 	mux.HandleFunc("POST /api/cloud/node-binding/poll", s.handleCloudNodeBindingPoll)

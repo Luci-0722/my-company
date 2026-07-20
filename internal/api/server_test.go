@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"nocode_go/internal/channels"
@@ -467,16 +466,6 @@ func TestDeliverReminderUsesDirectSystemMessage(t *testing.T) {
 	}
 }
 
-func TestSetMobileAccessTokenTrimsWhitespace(t *testing.T) {
-	server := newTestServer()
-
-	server.SetMobileAccessToken("  mobile-secret  ")
-
-	if server.mobileAccessToken != "mobile-secret" {
-		t.Fatalf("mobileAccessToken = %q", server.mobileAccessToken)
-	}
-}
-
 func TestStartTrackedRunMarksReservationFailedWhenRuntimeCannotStart(t *testing.T) {
 	server := newTestServer()
 	server.runtime.LLM = nil
@@ -532,144 +521,15 @@ func TestStartTrackedRunMarksReservationFailedWhenRuntimeCannotStart(t *testing.
 	}
 }
 
-func TestMobileRoutesExposeOnlyProtectedSecretarySurface(t *testing.T) {
-	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
-	server.SetStaticFiles(fstest.MapFS{
-		"assets/office-sprites/characters/style-02/standing/character-style-02-standing.png": {
-			Data: []byte("png-data"),
-		},
-	})
-	handler := server.MobileRoutes()
-
-	terminalResponse := httptest.NewRecorder()
-	terminalRequest := httptest.NewRequest(http.MethodPost, "/api/project-terminal/run", strings.NewReader(`{"command":"pwd"}`))
-	terminalRequest.Header.Set("Authorization", "Bearer mobile-secret")
-	handler.ServeHTTP(terminalResponse, terminalRequest)
-	if terminalResponse.Code != http.StatusNotFound {
-		t.Fatalf("terminal status = %d, want 404", terminalResponse.Code)
-	}
-
-	avatarResponse := httptest.NewRecorder()
-	avatarRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png", nil)
-	avatarRequest.Header.Set("Authorization", "Bearer mobile-secret")
-	handler.ServeHTTP(avatarResponse, avatarRequest)
-	if avatarResponse.Code != http.StatusOK || avatarResponse.Body.String() != "png-data" {
-		t.Fatalf("avatar status = %d body=%q", avatarResponse.Code, avatarResponse.Body.String())
-	}
-
-	unauthorizedResponse := httptest.NewRecorder()
-	unauthorizedRequest := httptest.NewRequest(http.MethodGet, "/assets/office-sprites/characters/style-02/standing/character-style-02-standing.png", nil)
-	handler.ServeHTTP(unauthorizedResponse, unauthorizedRequest)
-	if unauthorizedResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthorized avatar status = %d, want 401", unauthorizedResponse.Code)
-	}
-}
-
-func TestMobilePairingRequiresEnabledToken(t *testing.T) {
-	server := newTestServer()
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
-
-	server.Routes().ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
-	}
-	var body mobilePairingResponse
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatalf("json decode error = %v", err)
-	}
-	if body.Enabled || body.Payload != "" || body.QRURL != "" {
-		t.Fatalf("pairing body = %#v, want disabled without payload", body)
-	}
-}
-
-func TestMobilePairingReturnsQRCodePayloadForPublicURL(t *testing.T) {
-	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
-	server.SetMobilePairingConfig("127.0.0.1", "8766", "https://secretary.example.test/mobile/")
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
-
-	server.Routes().ServeHTTP(response, request)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
-	}
-	var body mobilePairingResponse
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatalf("json decode error = %v", err)
-	}
-	if !body.Enabled || body.ServerURL != "https://secretary.example.test/mobile" {
-		t.Fatalf("pairing body = %#v", body)
-	}
-	if !strings.HasPrefix(body.QRURL, "data:image/png;base64,") {
-		t.Fatalf("QRURL = %q", body.QRURL)
-	}
-	var payload mobilePairingPayload
-	if err := json.Unmarshal([]byte(body.Payload), &payload); err != nil {
-		t.Fatalf("payload decode error = %v", err)
-	}
-	if payload.Type != mobilePairingPayloadType || payload.Version != 1 || payload.ServerURL != body.ServerURL || payload.MobileToken != "mobile-secret" {
-		t.Fatalf("payload = %#v", payload)
-	}
-
-	mobileResponse := httptest.NewRecorder()
-	mobileRequest := httptest.NewRequest(http.MethodGet, "/api/mobile/pairing", nil)
-	mobileRequest.Header.Set("Authorization", "Bearer mobile-secret")
-	server.MobileRoutes().ServeHTTP(mobileResponse, mobileRequest)
-	if mobileResponse.Code != http.StatusNotFound {
-		t.Fatalf("mobile pairing status = %d, want 404", mobileResponse.Code)
-	}
-}
-
-func TestMobileSecretaryRequiresConfiguredToken(t *testing.T) {
-	server := newTestServer()
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-
-	server.Routes().ServeHTTP(response, request)
-
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusServiceUnavailable, response.Body.String())
-	}
-	var body struct {
-		Error string `json:"error"`
-	}
-	decodeBody(t, response, &body)
-	if body.Error != "手机访问尚未在 Mac 上启用" {
-		t.Fatalf("error = %q", body.Error)
-	}
-}
-
-func TestMobileSecretaryRejectsWrongToken(t *testing.T) {
-	server := newTestServer()
-	server.SetMobileAccessToken("configured-mobile-token")
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer wrong-mobile-token")
-
-	server.Routes().ServeHTTP(response, request)
-
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusUnauthorized, response.Body.String())
-	}
-	var body struct {
-		Error string `json:"error"`
-	}
-	decodeBody(t, response, &body)
-	if body.Error != "手机访问凭据无效" {
-		t.Fatalf("error = %q", body.Error)
-	}
-	if strings.Contains(response.Body.String(), "configured-mobile-token") || strings.Contains(response.Body.String(), "wrong-mobile-token") {
-		t.Fatalf("response leaked mobile token: %s", response.Body.String())
-	}
+func mobileSecretaryTestRoutes(server *Server) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/mobile/secretary", server.handleMobileSecretary)
+	mux.HandleFunc("POST /api/mobile/secretary/messages", server.handleMobileSecretaryMessage)
+	return mux
 }
 
 func TestMobileSecretaryReturnsSnapshot(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	for _, conversation := range []domain.Conversation{
@@ -716,8 +576,7 @@ func TestMobileSecretaryReturnsSnapshot(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
@@ -761,7 +620,6 @@ func TestMobileSecretaryReturnsSnapshot(t *testing.T) {
 
 func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	older := domain.Conversation{
@@ -806,8 +664,7 @@ func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testi
 
 	getResponse := httptest.NewRecorder()
 	getRequest := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	getRequest.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(getResponse, getRequest)
+	mobileSecretaryTestRoutes(server).ServeHTTP(getResponse, getRequest)
 
 	if getResponse.Code != http.StatusOK {
 		t.Fatalf("GET status = %d, want %d body=%s", getResponse.Code, http.StatusOK, getResponse.Body.String())
@@ -845,9 +702,8 @@ func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testi
 	}
 	postResponse := httptest.NewRecorder()
 	postRequest := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(postData))
-	postRequest.Header.Set("Authorization", "Bearer mobile-secret")
 	postRequest.Header.Set("Content-Type", "application/json")
-	server.Routes().ServeHTTP(postResponse, postRequest)
+	mobileSecretaryTestRoutes(server).ServeHTTP(postResponse, postRequest)
 
 	if postResponse.Code != http.StatusAccepted {
 		t.Fatalf("POST status = %d, want %d body=%s", postResponse.Code, http.StatusAccepted, postResponse.Body.String())
@@ -873,7 +729,6 @@ func TestMobileSecretaryUsesNewestCompanyConversationForSnapshotAndPost(t *testi
 
 func TestMobileSecretaryUsesConversationIDToBreakUpdatedAtTie(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	preferred := domain.Conversation{
@@ -902,8 +757,7 @@ func TestMobileSecretaryUsesConversationIDToBreakUpdatedAtTie(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
@@ -928,7 +782,6 @@ func (s *mobileSecretaryOrderedStore) ListConversations(context.Context) ([]doma
 
 func TestMobileSecretaryReturnsNewest100MessagesChronologically(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
@@ -974,8 +827,7 @@ func TestMobileSecretaryReturnsNewest100MessagesChronologically(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
@@ -1003,7 +855,6 @@ func TestMobileSecretaryReturnsNewest100MessagesChronologically(t *testing.T) {
 
 func TestMobileSecretarySortsOutOfOrderMessagesBeforeKeepingNewest100(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
@@ -1042,8 +893,7 @@ func TestMobileSecretarySortsOutOfOrderMessagesBeforeKeepingNewest100(t *testing
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusOK, response.Body.String())
@@ -1116,7 +966,6 @@ type mobileSecretaryProfileTestResponse struct {
 func mobileSecretaryProfileSnapshot(t *testing.T, participant domain.ConversationAgent) mobileSecretaryProfileTestResponse {
 	t.Helper()
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	settings, err := server.store.GetSettings(ctx)
 	if err != nil {
@@ -1145,8 +994,7 @@ func mobileSecretaryProfileSnapshot(t *testing.T, participant domain.Conversatio
 	}
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/mobile/secretary", nil)
-	request.Header.Set("Authorization", "Bearer mobile-secret")
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
@@ -1159,17 +1007,15 @@ func mobileSecretaryProfileSnapshot(t *testing.T, participant domain.Conversatio
 
 func TestMobileSecretaryRejectsBlankMessage(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	data, err := json.Marshal(map[string]string{"content": "  \n\t  "})
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(data))
-	request.Header.Set("Authorization", "Bearer mobile-secret")
 	request.Header.Set("Content-Type", "application/json")
 
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusBadRequest, response.Body.String())
@@ -1185,17 +1031,15 @@ func TestMobileSecretaryRejectsBlankMessage(t *testing.T) {
 
 func TestMobileSecretaryRejectsOversizedMessage(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	data, err := json.Marshal(map[string]string{"content": strings.Repeat("x", 64<<10)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(data))
-	request.Header.Set("Authorization", "Bearer mobile-secret")
 	request.Header.Set("Content-Type", "application/json")
 
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusRequestEntityTooLarge, response.Body.String())
@@ -1211,7 +1055,6 @@ func TestMobileSecretaryRejectsOversizedMessage(t *testing.T) {
 
 func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	settings, err := server.store.GetSettings(ctx)
@@ -1256,10 +1099,9 @@ func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(data))
-	request.Header.Set("Authorization", "Bearer mobile-secret")
 	request.Header.Set("Content-Type", "application/json")
 
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusAccepted, response.Body.String())
@@ -1304,7 +1146,6 @@ func TestMobileSecretaryCreatesUserMessageAndRun(t *testing.T) {
 
 func TestMobileSecretaryRejectsMessageWhenSecretaryIsBusy(t *testing.T) {
 	server := newTestServer()
-	server.SetMobileAccessToken("mobile-secret")
 	ctx := context.Background()
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
@@ -1342,10 +1183,9 @@ func TestMobileSecretaryRejectsMessageWhenSecretaryIsBusy(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/mobile/secretary/messages", bytes.NewReader(data))
-	request.Header.Set("Authorization", "Bearer mobile-secret")
 	request.Header.Set("Content-Type", "application/json")
 
-	server.Routes().ServeHTTP(response, request)
+	mobileSecretaryTestRoutes(server).ServeHTTP(response, request)
 
 	if response.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusConflict, response.Body.String())

@@ -82,8 +82,6 @@ func main() {
 	cloudNodeManager := cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL)
 	server.SetCloudNodeManager(cloudNodeManager)
 	cloudNodeConnector := cloudnode.NewConnector(cloudNodeManager, server.HandleCloudNodeRequest, logger)
-	server.SetMobileAccessToken(cfg.MobileAccessToken)
-	server.SetMobilePairingConfig(cfg.MobileHost, cfg.MobilePort, cfg.MobilePublicURL)
 	server.SetStaticFiles(web.Files())
 	channelRouter := channels.NewRouter(appStore, server.MessageGateway())
 	weixinPoller := channels.NewWeixinPoller(appStore, channelRouter, weixinClient)
@@ -98,7 +96,7 @@ func main() {
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
 	go cloudNodeConnector.Run(context.Background())
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 1)
 	mainListener, err := net.Listen("tcp", cfg.Addr())
 	if err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))
@@ -112,12 +110,6 @@ func main() {
 		logger.Warn("自动启动秘书桌宠失败", logging.ErrorAttr(err))
 	} else if settings.Company.DesktopPetAutoStart {
 		logger.Info("秘书桌宠已自动启动")
-	}
-	if cfg.MobileAccessToken != "" {
-		logger.Info("手机秘书远程入口开始监听", slog.String("addr", "http://"+cfg.MobileAddr()))
-		go func() {
-			errCh <- fmt.Errorf("手机秘书入口监听失败: %w", http.ListenAndServe(cfg.MobileAddr(), server.MobileRoutes()))
-		}()
 	}
 	if err := <-errCh; err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))

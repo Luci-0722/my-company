@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -68,36 +66,6 @@ type mobileSecretaryRunMetadata struct {
 	ConversationID domain.ID        `json:"conversationId"`
 	AgentID        string           `json:"agentId"`
 	Status         domain.RunStatus `json:"status"`
-}
-
-// mobileAccess 保护仅供移动端使用的窄接口。
-func (s *Server) mobileAccess(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.mobileAccessToken == "" {
-			writeError(w, http.StatusServiceUnavailable, fmt.Errorf("手机访问尚未在 Mac 上启用"))
-			return
-		}
-		provided, ok := mobileBearerToken(r.Header.Get("Authorization"))
-		if !ok || !constantTimeTokenEqual(provided, s.mobileAccessToken) {
-			writeError(w, http.StatusUnauthorized, fmt.Errorf("手机访问凭据无效"))
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func mobileBearerToken(header string) (string, bool) {
-	parts := strings.Fields(header)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-		return "", false
-	}
-	return parts[1], true
-}
-
-func constantTimeTokenEqual(provided string, configured string) bool {
-	providedHash := sha256.Sum256([]byte(provided))
-	configuredHash := sha256.Sum256([]byte(configured))
-	return subtle.ConstantTimeCompare(providedHash[:], configuredHash[:]) == 1
 }
 
 func (s *Server) handleMobileSecretary(w http.ResponseWriter, r *http.Request) {

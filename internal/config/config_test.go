@@ -6,31 +6,6 @@ import (
 	"testing"
 )
 
-func TestLoadReadsMobileAccessToken(t *testing.T) {
-	t.Setenv("NOCODE_MOBILE_ACCESS_TOKEN", "mobile-secret")
-	cfg := Load()
-	if got := cfg.MobileAccessToken; got != "mobile-secret" {
-		t.Fatalf("MobileAccessToken = %q", got)
-	}
-	if got := cfg.MobileAddr(); got != "127.0.0.1:8766" {
-		t.Fatalf("MobileAddr() = %q, want loopback default", got)
-	}
-}
-
-func TestLoadAllowsMobileAddressOverride(t *testing.T) {
-	t.Setenv("NOCODE_MOBILE_HOST", "0.0.0.0")
-	t.Setenv("NOCODE_MOBILE_PORT", "18766")
-	t.Setenv("NOCODE_MOBILE_PUBLIC_URL", "https://secretary.example.test")
-
-	cfg := Load()
-	if got := cfg.MobileAddr(); got != "0.0.0.0:18766" {
-		t.Fatalf("MobileAddr() = %q", got)
-	}
-	if got := cfg.MobilePublicURL; got != "https://secretary.example.test" {
-		t.Fatalf("MobilePublicURL = %q", got)
-	}
-}
-
 func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("NOCODE_STATE_PATH", "")

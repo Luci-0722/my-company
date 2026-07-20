@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadMobilePairing, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, startCloudNodeBinding, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus, type MobilePairing } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, startCloudNodeBinding, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
@@ -194,8 +194,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channels, setChannels] = useState<ChannelConnection[]>([]);
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
-  const [mobilePairing, setMobilePairing] = useState<MobilePairing | null>(null);
-  const [mobilePairingLoading, setMobilePairingLoading] = useState(false);
   const [cloudNodeBinding, setCloudNodeBinding] = useState<CloudNodeBindingStatus | null>(null);
   const [cloudNodeServerUrl, setCloudNodeServerUrl] = useState('');
   const [cloudNodeBusy, setCloudNodeBusy] = useState(false);
@@ -531,17 +529,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError(String(caught));
     } finally {
       setChannelLoading(false);
-    }
-  }
-
-  async function refreshMobilePairing() {
-    setMobilePairingLoading(true);
-    try {
-      setMobilePairing(await loadMobilePairing());
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setMobilePairingLoading(false);
     }
   }
 
@@ -996,7 +983,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .catch(() => {});
     refreshSkillMarket('');
     refreshChannels();
-    refreshMobilePairing();
     refreshCloudNodeBinding();
     refreshChannelTargets();
     loadChannelSettings()
@@ -3281,38 +3267,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         {cloudNodeBusy ? '连接中' : '连接云端'}
                       </button>
                     )}
-                  </div>
-                </article>
-
-                <article className="settings-channel-card config-summary-card mobile-pairing-card">
-                  <div className="settings-channel-main">
-                    <svg className="channel-card-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="7" y="2.8" width="10" height="18.4" rx="2.2" />
-                      <path d="M10.5 18.2h3" />
-                      <path d="M9.5 6.2h5" />
-                    </svg>
-                    <div className="config-summary-main">
-                      <div className="channel-card-title">
-                        <span className="config-summary-title">旧版手机直连</span>
-                        <span className={`channel-status ${mobilePairing?.enabled ? 'connected' : 'disconnected'}`}>
-                          {mobilePairingLoading ? '生成中' : mobilePairing?.enabled ? '可扫码' : '未启用'}
-                        </span>
-                      </div>
-                      <p>{mobilePairing?.message || '保留原有局域网、Tailscale 或 Cloudflare Tunnel 直连方式。'}</p>
-                      {mobilePairing?.serverUrl && (
-                        <span className="mobile-pairing-url">{mobilePairing.serverUrl}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mobile-pairing-side">
-                    {mobilePairing?.qrUrl ? (
-                      <img src={mobilePairing.qrUrl} alt="手机 App 连接二维码" />
-                    ) : (
-                      <div className="mobile-pairing-placeholder">暂无二维码</div>
-                    )}
-                    <button className="secondary-button" type="button" onClick={refreshMobilePairing} disabled={mobilePairingLoading}>
-                      {mobilePairingLoading ? '刷新中' : '刷新二维码'}
-                    </button>
                   </div>
                 </article>
 

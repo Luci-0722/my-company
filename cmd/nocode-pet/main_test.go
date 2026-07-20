@@ -78,7 +78,7 @@ func TestPetInstanceLockAllowsOnlyOnePetPerServerURL(t *testing.T) {
 		t.Fatalf("同一个后端地址应拒绝第二个桌宠，err=%v", err)
 	}
 
-	other, err := acquirePetInstanceLock("http://127.0.0.1:8766")
+	other, err := acquirePetInstanceLock("http://127.0.0.1:9876")
 	if err != nil {
 		t.Fatalf("不同后端地址应允许单独桌宠：%v", err)
 	}

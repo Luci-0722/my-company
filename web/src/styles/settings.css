@@ -2840,7 +2840,6 @@
     justify-self: start;
   }
 
-  .mobile-pairing-card,
   .cloud-node-card {
     grid-template-columns: 1fr;
   }
@@ -2978,10 +2977,6 @@
   line-height: 1.55;
 }
 
-.mobile-pairing-card {
-  grid-template-columns: minmax(0, 1fr) 176px;
-}
-
 .cloud-node-card {
   grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
 }
@@ -3044,43 +3039,6 @@
 .cloud-node-connected-detail strong {
   color: var(--text);
   font-size: 14px;
-}
-
-.mobile-pairing-side {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-}
-
-.mobile-pairing-side img,
-.mobile-pairing-placeholder {
-  width: 144px;
-  aspect-ratio: 1;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fff;
-  padding: 8px;
-}
-
-.mobile-pairing-placeholder {
-  display: grid;
-  place-items: center;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.mobile-pairing-url {
-  display: block;
-  overflow: hidden;
-  max-width: 100%;
-  margin-top: 8px;
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .channel-status {

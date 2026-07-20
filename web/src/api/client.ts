@@ -455,14 +455,6 @@ export type ChannelSettings = {
   defaultAgentId?: string;
 };
 
-export type MobilePairing = {
-  enabled: boolean;
-  serverUrl?: string;
-  payload?: string;
-  qrUrl?: string;
-  message?: string;
-};
-
 export type CloudNodeBindingStatus = {
   status: 'disconnected' | 'pending' | 'connected' | 'expired';
   online: boolean;
@@ -512,10 +504,6 @@ export async function pollWeixinLogin(): Promise<ChannelConnection> {
     method: 'POST',
   });
   return payload.channel;
-}
-
-export async function loadMobilePairing(): Promise<MobilePairing> {
-  return await request<MobilePairing>('/api/mobile/pairing');
 }
 
 export async function loadCloudNodeBinding(): Promise<CloudNodeBindingStatus> {

@@ -20,8 +20,6 @@ Mac 设置页的“远程办公”已经可以填写 My Company Server 地址、
 
 独立 iOS App 通过扫描 Mac 上的一次性二维码取得设备会话，不需要注册或登录。扫码后会自动加入该 Mac 对应的公司，并切换到云端访问模式；同一台手机继续扫描其他 Mac，可在公司列表中访问多个公司。此模式不需要 Tailscale、家庭网络端口转发或 Cloudflare Tunnel。
 
-下面第 2 至第 4 节只描述旧版受限直连，保留给本地联调和故障排查。正常公网使用可以跳过这些步骤。
-
 ## 1. 构建 Mac 程序
 
 Go 程序会内嵌前端产物，因此先构建前端：
@@ -34,50 +32,7 @@ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build \
   -o dist/darwin-arm64/nocode ./cmd/nocode
 ```
 
-## 2. 启用旧版手机直连（可选）
-
-首次使用时生成独立令牌，并存入仅当前用户可读的文件：
-
-```bash
-mkdir -p "$HOME/.nocode"
-umask 077
-openssl rand -hex 32 > "$HOME/.nocode/mobile-access-token"
-```
-
-启动 Mac 程序：
-
-```bash
-export NOCODE_MOBILE_ACCESS_TOKEN="$(cat "$HOME/.nocode/mobile-access-token")"
-NOCODE_HOST=127.0.0.1 NOCODE_PORT=8765 NOCODE_MOBILE_PORT=8766 \
-  dist/darwin-arm64/nocode
-```
-
-`8765` 是完整的本地管理界面；`8766` 固定监听回环地址，只注册手机秘书 API 和头像白名单。不要把令牌写进 Git、聊天记录或截图。令牌变更后，需要在 iPhone 设置页重新填写。
-
-## 3. 旧版直连的临时公网验证（可选）
-
-Quick Tunnel 适合首次联调，公网地址会在进程重启后改变：
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:8766
-```
-
-终端会输出一个 `https://*.trycloudflare.com` 地址。将它填入 iPhone 的“服务器地址”，将 `$HOME/.nocode/mobile-access-token` 的内容填入“手机访问令牌”。Quick Tunnel 仍由 nocode 的 Bearer Token 保护，但不适合作为长期固定地址。
-
-## 4. 旧版直连的固定域名配置（可选）
-
-长期使用应创建 Cloudflare Named Tunnel，并把固定域名路由到 `http://127.0.0.1:8766`。不要把 Tunnel 指向 `8765`，否则会把本地管理、文件和终端接口一并暴露。随后在 Cloudflare Access 中为该域名建立应用和 Service Token。
-
-iPhone 设置页对应填写：
-
-- 服务器地址：固定的 `https://` 域名。
-- 手机访问令牌：`NOCODE_MOBILE_ACCESS_TOKEN` 的值。
-- Cloudflare Client ID：Service Token 的 Client ID。
-- Cloudflare Client Secret：Service Token 的 Client Secret。
-
-只有 Mac 开机、nocode 正在运行且 `cloudflared` 服务在线时，手机才能收到秘书回复。Named Tunnel 的账号登录、域名和 Access 策略属于个人 Cloudflare 配置，不应提交到仓库。
-
-## 5. Xcode 模拟器验证
+## 2. Xcode 模拟器验证
 
 先克隆并进入独立 iOS 仓库：
 
@@ -105,7 +60,7 @@ xcrun simctl install booted \
 xcrun simctl launch booted com.luci.nocode.secretary
 ```
 
-## 6. 安装到真机
+## 3. 安装到真机
 
 1. 用数据线连接 iPhone，并在手机上选择信任此 Mac。
 2. 在 Xcode 的 Settings > Accounts 登录 Apple ID。
