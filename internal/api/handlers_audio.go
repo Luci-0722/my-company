@@ -96,7 +96,7 @@ func (s *Server) audioTranscriber(ctx context.Context) (speechTranscriber, error
 		APIKey:      apiKey,
 		WorkspaceID: workspaceID,
 		Model:       model,
-		Timeout:     30 * time.Second,
+		Timeout:     60 * time.Second,
 	}, nil
 }
 

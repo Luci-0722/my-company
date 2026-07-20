@@ -21,10 +21,12 @@ const (
 	relaySubprotocol             = "my-company-node.v1"
 	relayProtocolVersion         = 1
 	relayMaximumRequestBodyBytes = 64 << 10
+	relayMaximumVoiceBodyBytes   = 3 << 20
 	relayMaximumResponseBytes    = 6 << 20
 	relayMaximumWireBytes        = 8 << 20
 	relayMaximumInflight         = 16
 	relayRequestTimeout          = 30 * time.Second
+	relayVoiceRequestTimeout     = 70 * time.Second
 	relayWriteTimeout            = 5 * time.Second
 	credentialPollInterval       = time.Second
 	maximumReconnectBackoff      = 30 * time.Second
@@ -195,7 +197,7 @@ func (c *Connector) executeRequest(ctx context.Context, request RelayRequest) (r
 		}
 	}()
 
-	requestContext, cancel := context.WithTimeout(ctx, relayRequestTimeout)
+	requestContext, cancel := context.WithTimeout(ctx, relayTimeout(request))
 	defer cancel()
 	response = c.handler(requestContext, request)
 	response.RequestID = request.RequestID
@@ -225,7 +227,7 @@ func validateRelayEnvelope(request RelayRequest) error {
 	if _, err := uuid.Parse(request.RequestID); err != nil {
 		return errInvalidRelayProtocol
 	}
-	if len(request.Body) > relayMaximumRequestBodyBytes {
+	if len(request.Body) > relayBodyLimit(request) {
 		return errInvalidRelayProtocol
 	}
 	return nil
@@ -239,6 +241,8 @@ func allowedRelayCapability(request RelayRequest) bool {
 		return len(request.Body) == 0
 	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/messages":
 		return true
+	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/transcriptions":
+		return len(request.Body) > 0
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary/avatar":
 		return len(request.Body) == 0
 	case strings.HasPrefix(request.Path, "/api/mobile/conversations/"):
@@ -248,6 +252,20 @@ func allowedRelayCapability(request RelayRequest) bool {
 	default:
 		return false
 	}
+}
+
+func relayBodyLimit(request RelayRequest) int {
+	if request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/transcriptions" {
+		return relayMaximumVoiceBodyBytes
+	}
+	return relayMaximumRequestBodyBytes
+}
+
+func relayTimeout(request RelayRequest) time.Duration {
+	if request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/transcriptions" {
+		return relayVoiceRequestTimeout
+	}
+	return relayRequestTimeout
 }
 
 func allowedMobileConversationRelay(request RelayRequest) bool {

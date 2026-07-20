@@ -36,6 +36,8 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 		s.handleMobileSecretary(w, r)
 	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/messages":
 		s.handleMobileSecretaryMessage(w, r)
+	case request.Method == http.MethodPost && request.Path == "/api/mobile/secretary/transcriptions":
+		s.handleMobileSecretaryTranscription(w, r)
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary/avatar":
 		_, secretary, err := s.mobileSecretaryConversation(ctx)
 		if errors.Is(err, store.ErrNotFound) {

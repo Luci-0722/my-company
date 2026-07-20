@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -96,6 +97,7 @@ func TestConnectorAuthenticatesAndEnforcesCapabilityWhitelist(t *testing.T) {
 func TestAllowedRelayCapabilityIncludesOnlyMobileCompanyRoutes(t *testing.T) {
 	allowed := []RelayRequest{
 		{Method: http.MethodGet, Path: "/api/mobile/directory"},
+		{Method: http.MethodPost, Path: "/api/mobile/secretary/transcriptions", Body: []byte(`{"audio":"AA=="}`)},
 		{Method: http.MethodGet, Path: "/api/mobile/conversations/conv-1/targets/agent-1"},
 		{Method: http.MethodPost, Path: "/api/mobile/conversations/conv-1/targets/group/messages", Body: []byte(`{"content":"你好"}`)},
 		{Method: http.MethodGet, Path: "/api/mobile/employees/employee-1/configuration"},
@@ -118,5 +120,31 @@ func TestAllowedRelayCapabilityIncludesOnlyMobileCompanyRoutes(t *testing.T) {
 		if allowedRelayCapability(request) {
 			t.Fatalf("不应允许该中继能力：%s %s", request.Method, request.Path)
 		}
+	}
+}
+
+func TestRelayEnvelopeUsesPathSpecificVoiceLimitsAndTimeouts(t *testing.T) {
+	voice := RelayRequest{
+		Version: relayProtocolVersion, Type: "request", RequestID: "11111111-1111-1111-1111-111111111111",
+		Method: http.MethodPost, Path: "/api/mobile/secretary/transcriptions",
+	}
+	voice.Body = make([]byte, relayMaximumRequestBodyBytes+1)
+	if err := validateRelayEnvelope(voice); err != nil {
+		t.Fatalf("voice body within dedicated limit should be accepted: %v", err)
+	}
+	voice.Body = make([]byte, relayMaximumVoiceBodyBytes+1)
+	if err := validateRelayEnvelope(voice); !errors.Is(err, errInvalidRelayProtocol) {
+		t.Fatalf("oversized voice error = %v", err)
+	}
+
+	message := RelayRequest{
+		Version: relayProtocolVersion, Type: "request", RequestID: "22222222-2222-2222-2222-222222222222",
+		Method: http.MethodPost, Path: "/api/mobile/secretary/messages", Body: make([]byte, relayMaximumRequestBodyBytes+1),
+	}
+	if err := validateRelayEnvelope(message); !errors.Is(err, errInvalidRelayProtocol) {
+		t.Fatalf("oversized normal message error = %v", err)
+	}
+	if relayTimeout(voice) != relayVoiceRequestTimeout || relayTimeout(message) != relayRequestTimeout {
+		t.Fatalf("timeouts = voice %s message %s", relayTimeout(voice), relayTimeout(message))
 	}
 }
