@@ -662,6 +662,14 @@
   font-size: 14px;
 }
 
+.official-download-note {
+  max-width: 980px;
+  margin: 18px auto 0;
+  color: #999d9a;
+  font-size: 13px;
+  text-align: center;
+}
+
 .official-footer {
   display: grid;
   grid-template-columns: auto 1fr auto;

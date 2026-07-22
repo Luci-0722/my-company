@@ -1,6 +1,7 @@
-const githubRepositoryUrl = 'https://github.com/Luci-0722/my-company';
-const latestReleaseUrl = `${githubRepositoryUrl}/releases/latest`;
-const windowsDownloadUrl = `${latestReleaseUrl}/download/nocode.exe`;
+const releaseVersion = '1.3.0';
+const releaseBaseUrl = `/downloads/v${releaseVersion}`;
+const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
+const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
 
 const workScenes = [
   {
@@ -65,7 +66,6 @@ export function OfficialHomepage() {
           <a href="#product">产品</a>
           <a href="#workflow">工作方式</a>
           <a href="#systems">公司能力</a>
-          <a href={githubRepositoryUrl}>GitHub</a>
         </div>
         <a className="official-nav-action" href="#download">下载</a>
       </nav>
@@ -82,7 +82,7 @@ export function OfficialHomepage() {
             <span>手机秘书</span>
           </div>
           <div className="official-hero-actions">
-            <a href={latestReleaseUrl}>下载 My Company <b>↗</b></a>
+            <a href="#download">选择系统下载 <b>↓</b></a>
             <a href="#product">查看产品实机</a>
           </div>
         </div>
@@ -191,17 +191,18 @@ export function OfficialHomepage() {
           <h2>下载 My Company</h2>
         </header>
         <div className="official-download-grid">
-          <a href={latestReleaseUrl}>
-            <span>macOS · Apple Silicon</span>
+          <a href={macosDownloadUrl} download>
+            <span>macOS 12+ · Apple Silicon</span>
             <strong>Mac</strong>
-            <b>查看最新版本 ↗</b>
+            <b>下载 DMG ↓</b>
           </a>
-          <a href={windowsDownloadUrl}>
-            <span>Windows 10+</span>
+          <a href={windowsDownloadUrl} download>
+            <span>Windows 10/11 · x64</span>
             <strong>Windows</strong>
-            <b>下载 nocode.exe ↓</b>
+            <b>下载安装程序 ↓</b>
           </a>
         </div>
+        <p className="official-download-note">macOS 首次启动请右键 My Company 并选择“打开”；Windows 如显示 SmartScreen，请选择“更多信息 → 仍要运行”。</p>
       </section>
 
       <footer className="official-footer">
@@ -211,8 +212,8 @@ export function OfficialHomepage() {
         </a>
         <p>本地优先的多 Agent Runtime，也是一间能真正干活的像素办公室。</p>
         <div>
-          <a href={githubRepositoryUrl}>GitHub</a>
-          <a href={latestReleaseUrl}>Releases</a>
+          <a href="#download">下载 v{releaseVersion}</a>
+          <a href={`${releaseBaseUrl}/SHA256SUMS.txt`}>SHA256</a>
         </div>
       </footer>
     </main>

@@ -80,12 +80,18 @@
      GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/darwin-arm64/nocode ./cmd/nocode
      ```
    - 如果 PATH 中没有 `go`，把上面命令里的 `go` 替换为 `/Users/lucheng/sdk/go1.26.3/bin/go`。
+   - 正式发布必须同时打包主程序和桌宠，不允许只上传裸 `nocode`/`nocode.exe`。在 macOS 上统一运行：
+     ```bash
+     ./scripts/release/build-release.sh <version>
+     ```
+   - 用户侧发布产物为一个 Windows 安装程序和一个 macOS DMG；`nocode-pet` 作为内部 sidecar 随安装包交付，不要求用户单独下载。
 
 5. 发布前检查
    - 再次确认 `go test ./...` 和 `npm --prefix web run build` 均通过。
    - 确认生成文件存在：
      ```text
-     dist/windows-amd64/nocode.exe
-     dist/darwin-arm64/nocode
+     dist/releases/v<version>/MyCompany-Setup-v<version>-windows-amd64.exe
+     dist/releases/v<version>/MyCompany-v<version>-macos-arm64.dmg
+     dist/releases/v<version>/SHA256SUMS.txt
      ```
    - 不要把 `dist/`、`web/dist/`、`web/node_modules/` 加入提交，除非用户明确要求。

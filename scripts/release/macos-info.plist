@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>zh_CN</string>
+  <key>CFBundleDisplayName</key>
+  <string>My Company</string>
+  <key>CFBundleExecutable</key>
+  <string>My Company</string>
+  <key>CFBundleIconFile</key>
+  <string>MyCompany</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.usemycompany.desktop</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>My Company</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>__VERSION__</string>
+  <key>CFBundleVersion</key>
+  <string>__VERSION__</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>My Company 需要打开工作区目录和系统浏览器。</string>
+  <key>NSCameraUsageDescription</key>
+  <string>My Company 仅在你主动使用摄像头工具时访问摄像头。</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>My Company 仅在你主动开始录音或语音输入时访问麦克风。</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>My Company 仅在你授权屏幕感知工具后获取屏幕画面。</string>
+</dict>
+</plist>
