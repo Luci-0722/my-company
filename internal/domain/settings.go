@@ -338,6 +338,10 @@ type AgentConfig struct {
 
 // AgentUserVisible 返回岗位是否应该展示给普通团队用户。
 func AgentUserVisible(agent AgentConfig) bool {
+	// 董事长助理是公司级岗位，不能因为历史配置缺少 userVisible 字段而进入普通团队入口。
+	if strings.TrimSpace(agent.BuiltInKey) == "005" || (agent.BuiltIn && strings.TrimSpace(agent.ID) == "005") {
+		return false
+	}
 	return agent.UserVisible == nil || *agent.UserVisible
 }
 
