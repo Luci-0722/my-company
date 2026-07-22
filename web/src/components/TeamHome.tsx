@@ -290,6 +290,9 @@ function OverviewTab({
       <section className="team-panel team-agent-panel">
         <div className="team-panel-header">
           <strong>员工运行状态</strong>
+          {agents.length > 0 && (
+            <button className="team-button" type="button" onClick={onCreateEmployee}>添加员工</button>
+          )}
         </div>
         <div className="team-agent-rows">
           {agents.map((agent, index) => {
@@ -1037,7 +1040,6 @@ export function TeamHome({
           <div>{subtitle}</div>
         </div>
         <div className="team-topbar-actions">
-          {conversation && <button className="team-button" type="button" onClick={onCreateEmployee}>添加员工</button>}
           <button className="team-button dark" type="button" onClick={onEnterOffice}>返回办公室</button>
         </div>
       </header>
