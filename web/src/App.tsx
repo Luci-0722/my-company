@@ -56,7 +56,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
@@ -307,7 +307,7 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
   return { role, content };
 }
 
-function messageToItem(message: Message): TimelineItem | null {
+function messageToItem(message: Message, runStatus?: TimelineRunStatus): TimelineItem | null {
   const normalized = normalizeMessageForTimeline(message.role, message.content);
   if (!normalized) {
     return null;
@@ -321,6 +321,7 @@ function messageToItem(message: Message): TimelineItem | null {
     attachments: message.attachments,
     agentId: message.agentId,
     runId: message.runId || undefined,
+    runStatus,
     thinkingContent,
     createdAt: message.createdAt,
   };
@@ -556,7 +557,7 @@ function selfReviewItemId(runId: string) {
 function appendSelfReviewText(items: TimelineItem[], runId: string, text: string, agentId?: string): TimelineItem[] {
   const id = selfReviewItemId(runId);
   if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
-    return [...items, { id, kind: 'self-review', content: text, status: 'running', agentId }];
+    return [...items, { id, kind: 'self-review', content: text, status: 'running', agentId, runId, runStatus: 'running' }];
   }
   return items.map((item) =>
     item.id === id && item.kind === 'self-review'
@@ -568,7 +569,7 @@ function appendSelfReviewText(items: TimelineItem[], runId: string, text: string
 function completeSelfReview(items: TimelineItem[], runId: string, text: string, path?: string, agentId?: string): TimelineItem[] {
   const id = selfReviewItemId(runId);
   if (!items.some((item) => item.id === id && item.kind === 'self-review')) {
-    return [...items, { id, kind: 'self-review', content: text, status: 'completed', path, agentId }];
+    return [...items, { id, kind: 'self-review', content: text, status: 'completed', path, agentId, runId, runStatus: 'running' }];
   }
   return items.map((item) =>
     item.id === id && item.kind === 'self-review'
@@ -587,7 +588,7 @@ function appendThinkingToAssistant(items: TimelineItem[], targetId: string, runI
       existing.showingThinking = true;
     }
   } else {
-    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, agentId, runId, createdAt });
+    items.push({ id: targetId, kind: 'message', role: 'assistant', content: text, thinkingContent: text, showingThinking: true, agentId, runId, runStatus: 'running', createdAt });
   }
   return targetId;
 }
@@ -642,6 +643,8 @@ export function appendRunRetryingStatus(
     text: `正在重试：${userVisibleRetryReason(event.message)}`,
     tone: 'muted',
     agentId,
+    runId: event.runId,
+    runStatus: 'running',
   };
   const withoutTransient = removeTransientAssistantMessagesForRun(items, event.runId);
   const next: TimelineItem[] = [];
@@ -668,6 +671,40 @@ function settleRunningToolsForRun(items: TimelineItem[], runId: string, status: 
       ? { ...item, status, resultSummary: item.resultSummary || resultSummary }
       : item,
   );
+}
+
+function markAssistantResponseCompleted(items: TimelineItem[], runId: string): TimelineItem[] {
+  let targetIndex = -1;
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item.kind === 'message' && item.role === 'assistant' && item.runId === runId) {
+      targetIndex = index;
+      break;
+    }
+  }
+  if (targetIndex < 0) {
+    return items;
+  }
+  return items.map((item, index) =>
+    index === targetIndex && item.kind === 'message'
+      ? { ...item, responseCompleted: true }
+      : item,
+  );
+}
+
+function settleTimelineRun(items: TimelineItem[], runId: string, runStatus: Exclude<TimelineRunStatus, 'running'>): TimelineItem[] {
+  return items.map((item) =>
+    item.runId === runId
+      ? { ...item, runStatus }
+      : item,
+  );
+}
+
+function timelineRunStatus(status: string): TimelineRunStatus {
+  if (status === 'completed' || status === 'failed' || status === 'cancelled') {
+    return status;
+  }
+  return 'running';
 }
 
 function settleSelfReviewForRun(items: TimelineItem[], runId: string, status: 'interrupted' | 'failed'): TimelineItem[] {
@@ -785,7 +822,7 @@ function replayConversation(
         existing.content = (existing.showingThinking ? '' : existing.content) + event.text;
         existing.showingThinking = false;
       } else {
-        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId, runId: event.runId, createdAt: event.createdAt });
+        items.push({ id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId, runId: event.runId, runStatus: 'running', createdAt: event.createdAt });
       }
       return;
     }
@@ -794,10 +831,16 @@ function replayConversation(
       assistantId = appendThinkingToAssistant(items, targetId, event.runId, event.text, agentId, event.createdAt);
       return;
     }
+    if (event.type === 'assistant.completed') {
+      const next = markAssistantResponseCompleted(items, event.runId);
+      items.splice(0, items.length, ...next);
+      resetMessageCursors();
+      return;
+    }
     if (event.type === 'tool.started') {
       assistantId = null;
       const toolCallId = event.toolCallId || `${event.runId}-${items.length}`;
-      items.push({ id: toolCallId, kind: 'tool', runId: event.runId, toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
+      items.push({ id: toolCallId, kind: 'tool', runId: event.runId, runStatus: 'running', toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
       return;
     }
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
@@ -819,7 +862,7 @@ function replayConversation(
     }
     if (event.type === 'file.changed') {
       assistantId = null;
-      items.push({ id: `${event.toolCallId}-file-${items.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId });
+      items.push({ id: `${event.toolCallId}-file-${items.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId, runId: event.runId, runStatus: 'running' });
       return;
     }
     if (event.type === 'agent.message_delivered') {
@@ -845,20 +888,20 @@ function replayConversation(
     }
     if (event.type === 'run.failed') {
       resetMessageCursors();
-      const next = settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed');
+      const next = settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed');
       items.splice(0, items.length, ...next);
-      items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId });
+      items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
       return;
     }
     if (event.type === 'run.cancelled') {
       resetMessageCursors();
-      const next = settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted');
+      const next = settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'cancelled');
       items.splice(0, items.length, ...next);
       return;
     }
     if (event.type === 'run.completed') {
       resetMessageCursors();
-      const next = settleRunningToolsForRun(items, event.runId, 'completed', '运行已结束');
+      const next = settleTimelineRun(settleRunningToolsForRun(items, event.runId, 'completed', '运行已结束'), event.runId, 'completed');
       items.splice(0, items.length, ...next);
       return;
     }
@@ -874,7 +917,7 @@ function replayConversation(
     if (event.type === 'self_review.started') {
       resetMessageCursors();
       if (!items.some((item) => item.id === selfReviewItemId(event.runId))) {
-        items.push({ id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId });
+        items.push({ id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId, runId: event.runId, runStatus: 'running' });
       }
       return;
     }
@@ -920,7 +963,8 @@ function replayConversation(
     if (!shouldReplaySavedAssistantMessage(message)) {
       return;
     }
-    const item = messageToItem(message);
+    const runStatus = message.runId ? timelineRunStatus(runsById.get(message.runId)?.status || '') : undefined;
+    const item = messageToItem(message, runStatus);
     if (item) {
       items.push(item);
       replayedMessageIds.add(message.id);
@@ -951,6 +995,12 @@ function replayConversation(
         replaySavedAssistantMessage(entry.message);
       }
     }
+    const settled = items.map((item) =>
+      item.runId === run.id
+        ? { ...item, runStatus: timelineRunStatus(run.status) }
+        : item,
+    );
+    items.splice(0, items.length, ...settled);
   }
 
   for (const message of sortedMessages) {
@@ -2086,7 +2136,7 @@ function App() {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId)) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId: eventAgentId, runId: event.runId, createdAt: event.createdAt || new Date().toISOString() }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, agentId: eventAgentId, runId: event.runId, runStatus: 'running', createdAt: event.createdAt || new Date().toISOString() }];
         }
         return current.map((item) =>
           item.id === targetId && item.kind === 'message'
@@ -2101,7 +2151,7 @@ function App() {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
-          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId, runId: event.runId, createdAt: event.createdAt || new Date().toISOString() }];
+          return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId, runId: event.runId, runStatus: 'running', createdAt: event.createdAt || new Date().toISOString() }];
         }
         return current.map((item) => {
           if (item.id !== targetId || item.kind !== 'message') {
@@ -2120,6 +2170,7 @@ function App() {
     }
 
     if (event.type === 'assistant.completed') {
+      target.setTimelineItems((current) => markAssistantResponseCompleted(current, event.runId));
       clearAssistantItemId(event.runId);
       return;
     }
@@ -2134,6 +2185,7 @@ function App() {
             id: toolCallId,
             kind: 'tool',
             runId: event.runId,
+            runStatus: 'running',
             toolCallId,
             name: event.name,
             status: 'running',
@@ -2178,7 +2230,7 @@ function App() {
       clearAssistantItemId(event.runId);
       target.setTimelineItems((current) => [
         ...current,
-        { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId },
+        { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId, runId: event.runId, runStatus: 'running' },
       ]);
       return;
     }
@@ -2280,7 +2332,7 @@ function App() {
       target.setTimelineItems((current) =>
         current.some((item) => item.id === selfReviewItemId(event.runId))
           ? current
-          : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId: eventAgentId }],
+          : [...current, { id: selfReviewItemId(event.runId), kind: 'self-review', content: '', status: 'running', agentId: eventAgentId, runId: event.runId, runStatus: 'running' }],
       );
       return;
     }
@@ -2304,8 +2356,8 @@ function App() {
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => [
-        ...settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'),
-        { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId },
+        ...settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'),
+        { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
       ]);
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
@@ -2320,10 +2372,10 @@ function App() {
       target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
-        target.setTimelineItems((current) => settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'));
+        target.setTimelineItems((current) => settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'cancelled'));
       }
       if (event.type === 'run.completed') {
-        target.setTimelineItems((current) => settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'));
+        target.setTimelineItems((current) => settleTimelineRun(settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'), event.runId, 'completed'));
       }
       refreshConversations().catch(() => undefined);
       refreshChairmanTodos().catch(() => undefined);
