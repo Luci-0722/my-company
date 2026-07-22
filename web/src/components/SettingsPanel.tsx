@@ -4,6 +4,7 @@ import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, Ch
 import { shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
+import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
@@ -1960,7 +1961,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const editableTeamItems = editableTeams(teamSettings);
   const activeTeamConfig = activeTeam();
   const enabledAgents = agentSettings.items.filter((agent) => agent.enabled);
-  const availableTeamAgents = enabledAgents.filter((agent) => !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
+  const availableTeamAgents = enabledAgents.filter((agent) => teamAgentTemplateVisible(agent) && !activeTeamConfig?.agentTypes.some((member) => member.type === agent.id));
   const selectedListenAudioDevice = audioDevices.inputs.find((device) => device.id === audioRouting.listenInputDeviceId);
   const selectedSpeakAudioDevice = audioDevices.outputs.find((device) => device.id === audioRouting.speakOutputDeviceId);
   const audioRoutingFeedbackWarning = Boolean(

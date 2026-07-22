@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, Employee, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -576,12 +576,57 @@ export async function pickWorkspaceDirectory(initialPath?: string): Promise<stri
   return payload.path;
 }
 
-export async function createConversation(workspacePath?: string, teamTemplateId?: string, title?: string): Promise<Conversation> {
+export type ConversationCreationMode = 'empty' | 'template';
+
+export async function createConversation(workspacePath: string | undefined, creationMode: ConversationCreationMode, teamTemplateId?: string, title?: string): Promise<Conversation> {
   const payload = await request<{ conversation: Conversation }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ team_template_id: teamTemplateId, workspace_path: workspacePath, title }),
+    body: JSON.stringify({ creation_mode: creationMode, team_template_id: teamTemplateId, workspace_path: workspacePath, title }),
   });
   return payload.conversation;
+}
+
+export type EmployeeDraft = {
+  name: string;
+  gender: 'male' | 'female';
+  appearance: string;
+  title: string;
+  description: string;
+  role: 'team_leader' | 'employee';
+  runtimeConfig: EmployeeRuntimeConfig;
+};
+
+export async function loadConversationEmployeeDraft(conversationId: string, templateId = ''): Promise<EmployeeDraft> {
+  const query = templateId ? `?template_id=${encodeURIComponent(templateId)}` : '';
+  const payload = await request<{ draft: EmployeeDraft }>(`/api/conversations/${encodeURIComponent(conversationId)}/employees/draft${query}`);
+  return payload.draft;
+}
+
+export type CreateConversationEmployeeInput = {
+  source: 'template' | 'custom';
+  templateId?: string;
+  name: string;
+  gender: 'male' | 'female';
+  appearance: string;
+  title: string;
+  description: string;
+  runtimeConfig?: EmployeeRuntimeConfig;
+};
+
+export async function createConversationEmployee(conversationId: string, input: CreateConversationEmployeeInput): Promise<{ employee: Employee; participant: ConversationAgent; conversation: Conversation }> {
+  return request<{ employee: Employee; participant: ConversationAgent; conversation: Conversation }>(`/api/conversations/${encodeURIComponent(conversationId)}/employees`, {
+    method: 'POST',
+    body: JSON.stringify({
+      source: input.source,
+      template_id: input.templateId,
+      name: input.name,
+      gender: input.gender,
+      appearance: input.appearance,
+      title: input.title,
+      description: input.description,
+      runtime_config: input.runtimeConfig,
+    }),
+  });
 }
 
 export async function deleteConversation(conversationId: string): Promise<void> {

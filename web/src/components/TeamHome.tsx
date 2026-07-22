@@ -38,6 +38,7 @@ type Props = {
   decorationTheme: string;
   onActiveTabChange: (tab: TeamHomeTab) => void;
   onEnterOffice: () => void;
+  onCreateEmployee: () => void;
 };
 
 function projectNameFromPath(path: string) {
@@ -172,6 +173,7 @@ function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeI
 }
 
 function teamTemplateDisplayName(team: ConversationTeam) {
+  if (!team.teamTemplateId) return '自由创建';
   if (team.teamTemplateId === 'dev') return '内置团队';
   return team.name || team.teamTemplateId;
 }
@@ -185,7 +187,8 @@ function OverviewTab({
   agentContextUsage,
   pendingPermissions,
   projectStatus,
-}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions'> & { projectStatus: ProjectStatus | null }) {
+  onCreateEmployee,
+}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions' | 'onCreateEmployee'> & { projectStatus: ProjectStatus | null }) {
   const agents = conversation?.participants || [];
   const fileChanges = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
   const runningCount = Object.keys(runningRunByAgent).length;
@@ -232,7 +235,7 @@ function OverviewTab({
         <section className="team-panel team-info-panel">
           <div className="team-panel-header">
             <strong>团队信息</strong>
-            <span className="team-template-badge">模板：{teamTemplateDisplayName(team)}</span>
+            <span className="team-template-badge">{team.teamTemplateId ? `模版：${teamTemplateDisplayName(team)}` : '自由创建'}</span>
           </div>
           <div className="team-info-body">
             <div className="team-info-row">
@@ -251,9 +254,11 @@ function OverviewTab({
                 <span className="team-protocol-text">{team.collaborationProtocol || '未设置'}</span>
                 <div className="team-info-view-actions">
                   <button className="team-button" type="button" onClick={openProtocolDialog}>编辑</button>
-                  <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
-                    {restoring ? '恢复中...' : '恢复模板默认'}
-                  </button>
+                  {team.teamTemplateId && (
+                    <button className="team-button" type="button" onClick={handleRestore} disabled={restoring}>
+                      {restoring ? '恢复中...' : '恢复模版默认'}
+                    </button>
+                  )}
                 </div>
               </dd>
             </div>
@@ -303,7 +308,13 @@ function OverviewTab({
               </article>
             );
           })}
-          {agents.length === 0 && <div className="team-empty-state">这个团队还没有员工。</div>}
+          {agents.length === 0 && (
+            <div className="team-empty-state team-empty-employee-state">
+              <strong>这个团队还没有员工</strong>
+              <span>创建第一名员工后，TA 会自动成为主管。</span>
+              <button className="team-empty-employee-action" type="button" onClick={onCreateEmployee}>创建第一名员工</button>
+            </div>
+          )}
         </div>
       </section>
       {team && editingProtocol && (
@@ -986,6 +997,7 @@ export function TeamHome({
   decorationTheme,
   onActiveTabChange,
   onEnterOffice,
+  onCreateEmployee,
 }: Props) {
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusError, setProjectStatusError] = useState('');
@@ -1025,6 +1037,7 @@ export function TeamHome({
           <div>{subtitle}</div>
         </div>
         <div className="team-topbar-actions">
+          {conversation && <button className="team-button" type="button" onClick={onCreateEmployee}>添加员工</button>}
           <button className="team-button dark" type="button" onClick={onEnterOffice}>返回办公室</button>
         </div>
       </header>
@@ -1044,6 +1057,7 @@ export function TeamHome({
             agentContextUsage={agentContextUsage}
             pendingPermissions={pendingPermissions}
             projectStatus={projectStatus}
+            onCreateEmployee={onCreateEmployee}
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}

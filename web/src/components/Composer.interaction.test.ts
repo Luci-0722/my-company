@@ -1,8 +1,16 @@
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
+import { composerSuggestionText } from './Composer';
 
 const firstAgentDraftKey = composerDraftKey('conversation-a', 'agent-a');
 const secondAgentDraftKey = composerDraftKey('conversation-a', 'agent-b');
 const secondConversationDraftKey = composerDraftKey('conversation-b', 'agent-a');
+
+if (composerSuggestionText('', '帮我招聘一个新员工') !== '帮我招聘一个新员工') {
+  throw new Error('空草稿应直接填入提示文本');
+}
+if (composerSuggestionText('先确认岗位', '帮我招聘一个新员工') !== '先确认岗位\n帮我招聘一个新员工') {
+  throw new Error('已有草稿时应追加提示文本');
+}
 
 writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [] });
 writeComposerDraft(secondAgentDraftKey, { text: '你负责检查样式问题', attachments: [] });

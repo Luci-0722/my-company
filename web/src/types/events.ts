@@ -117,7 +117,8 @@ export type ConversationAgent = {
 
 export type Employee = {
   id: string;
-  agentType: string;
+  sourceTemplateId?: string;
+  runtimeConfig?: EmployeeRuntimeConfig;
   participantId: string;
   conversationId: string;
   workspacePath: string;
@@ -437,6 +438,14 @@ export type AgentToolboxConfig = {
   mcpServers: string[];
 };
 
+export type EmployeeRuntimeConfig = {
+  systemPrompt: string;
+  promptSources?: PromptSource[];
+  toolbox: AgentToolboxConfig;
+  modelName?: string;
+  reasoningEffort?: string;
+};
+
 export type AgentConfig = {
   id: string;
   name: string;
@@ -444,6 +453,7 @@ export type AgentConfig = {
   builtIn: boolean;
   builtInKey?: string;
   enabled: boolean;
+  userVisible?: boolean;
   systemPrompt: string;
   promptSources: PromptSource[];
   toolbox: AgentToolboxConfig;

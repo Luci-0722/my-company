@@ -33,7 +33,7 @@ const conversations: Conversation[] = [
 
 const updatedEmployee: Employee = {
   id: '0007',
-  agentType: '001',
+  sourceTemplateId: '001',
   participantId: 'agent-a',
   conversationId: 'conv-a',
   workspacePath: '',

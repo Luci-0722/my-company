@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ConversationCreationMode } from '../api/client';
 import type { TeamConfig, WorkspaceOption } from '../types/events';
 import { teamUserVisible } from './settings/settingsHelpers';
 
@@ -9,7 +10,7 @@ type Props = {
   teams: TeamConfig[];
   defaultTeamTemplateId: string;
   onCancel: () => void;
-  onCreate: (workspacePath: string, teamTemplateId: string, title: string) => void;
+  onCreate: (workspacePath: string, creationMode: ConversationCreationMode, teamTemplateId: string, title: string) => void;
   onPickDirectory: (initialPath: string) => Promise<string | null>;
 };
 
@@ -20,6 +21,7 @@ function pathLabel(path: string): string {
 
 export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, teams, defaultTeamTemplateId, onCancel, onCreate, onPickDirectory }: Props) {
   const [teamName, setTeamName] = useState('');
+  const [creationMode, setCreationMode] = useState<ConversationCreationMode>('empty');
   const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
   const [teamTemplateId, setTeamTemplateId] = useState(defaultTeamTemplateId);
   const [picking, setPicking] = useState(false);
@@ -28,6 +30,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   useEffect(() => {
     if (open) {
       setTeamName('');
+      setCreationMode('empty');
       setWorkspacePath(defaultWorkspacePath);
       const availableTeams = teams.filter(teamUserVisible);
       const initialTeamTemplateId = availableTeams.some((team) => team.id === defaultTeamTemplateId) ? defaultTeamTemplateId : availableTeams[0]?.id || '';
@@ -58,7 +61,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   const selectedTeamName = teamName.trim();
   const defaultAvailableTeamTemplateId = availableTeams.some((team) => team.id === defaultTeamTemplateId) ? defaultTeamTemplateId : availableTeams[0]?.id || '';
   const selectedTeamTemplateId = availableTeams.some((team) => team.id === teamTemplateId.trim()) ? teamTemplateId.trim() : defaultAvailableTeamTemplateId;
-  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && selectedTeamTemplateId.length > 0;
+  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && (creationMode === 'empty' || selectedTeamTemplateId.length > 0);
 
   async function chooseDirectory() {
     setPicking(true);
@@ -86,7 +89,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         onSubmit={(event) => {
           event.preventDefault();
           if (canCreate) {
-            onCreate(selectedPath, selectedTeamTemplateId, selectedTeamName);
+            onCreate(selectedPath, creationMode, selectedTeamTemplateId, selectedTeamName);
           }
         }}
       >
@@ -110,19 +113,34 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
             />
           </section>
           <section className="project-section">
-            <label htmlFor="conversation-team">团队模版</label>
-            <select
-              id="conversation-team"
-              value={selectedTeamTemplateId}
-              onChange={(event) => setTeamTemplateId(event.target.value)}
-              disabled={availableTeams.length === 0}
-            >
-              {availableTeams.map((team) => (
-                <option key={team.id} value={team.id}>{team.name}</option>
-              ))}
-              {availableTeams.length === 0 && <option value="">暂无可用团队模版</option>}
-            </select>
+            <div className="section-title">创建方式</div>
+            <div className="conversation-creation-modes" role="radiogroup" aria-label="团队创建方式">
+              <label className={creationMode === 'empty' ? 'active' : ''}>
+                <input type="radio" name="conversation-creation-mode" checked={creationMode === 'empty'} onChange={() => setCreationMode('empty')} />
+                <span><strong>空团队</strong><em>先创建团队，再添加主管和员工</em></span>
+              </label>
+              <label className={creationMode === 'template' ? 'active' : ''}>
+                <input type="radio" name="conversation-creation-mode" checked={creationMode === 'template'} onChange={() => setCreationMode('template')} />
+                <span><strong>从模版创建</strong><em>按现有团队配置直接组建成员</em></span>
+              </label>
+            </div>
           </section>
+          {creationMode === 'template' && (
+            <section className="project-section">
+              <label htmlFor="conversation-team">团队模版</label>
+              <select
+                id="conversation-team"
+                value={selectedTeamTemplateId}
+                onChange={(event) => setTeamTemplateId(event.target.value)}
+                disabled={availableTeams.length === 0}
+              >
+                {availableTeams.map((team) => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+                {availableTeams.length === 0 && <option value="">暂无可用团队模版</option>}
+              </select>
+            </section>
+          )}
           <section className="project-section">
             <label htmlFor="workspace-path">项目路径</label>
             <div className="workspace-picker">

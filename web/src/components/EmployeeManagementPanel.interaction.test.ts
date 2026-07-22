@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeChatSelectionNeedsSync, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -7,7 +7,7 @@ if (APPEARANCE_GENDER_MANIFEST_SOURCE !== 'web/public/assets/office-sprites/appe
   throw new Error('员工形象性别分类必须来自目录 manifest，不能在前端代码里硬编码');
 }
 
-const normalOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'female', appearance: 'style-02' });
+const normalOptions = employeeAppearanceOptions({ role: 'employee', sourceTemplateId: '001', gender: 'female', appearance: 'style-02' });
 
 if (employeeAppearanceUpdateButtonLabel() !== '整容') {
   throw new Error('员工基本信息中的更换形象按钮应显示为“整容”');
@@ -15,6 +15,10 @@ if (employeeAppearanceUpdateButtonLabel() !== '整容') {
 
 if (employeeGenderChangeButtonLabel('female') !== '变性为男') {
   throw new Error('女性员工基本信息中的变性按钮应显示为“变性为男”');
+}
+
+if (employeeCapabilitySourceLabel() !== '员工独立' || employeeDefaultModelLabel() !== '使用公司默认模型') {
+  throw new Error('员工能力页不应继续显示继承岗位或恢复岗位默认配置的旧语义');
 }
 
 const clearNoticeButton = employeeNoticeClearButtonState({ totalUnread: 41 });
@@ -45,13 +49,13 @@ if (!normalOptions.every((option) => option.previewSrc.startsWith('/assets/offic
   throw new Error('员工整容预览应使用独立精致形象图，不能直接引用场景 Q 版动作图');
 }
 
-const maleOptions = employeeAppearanceOptions({ role: 'employee', agentType: '001', gender: 'male', appearance: 'style-04' });
+const maleOptions = employeeAppearanceOptions({ role: 'employee', sourceTemplateId: '001', gender: 'male', appearance: 'style-04' });
 
 if (maleOptions.map((option) => option.value).join(',') !== appearanceGenderManifest.roles.employee.male.join(',')) {
   throw new Error('男性普通员工整容弹窗应按性别只列出男性形象');
 }
 
-const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', agentType: 'executive_assistant', gender: 'female', appearance: 'assistant-03' });
+const assistantOptions = employeeAppearanceOptions({ role: 'executive_assistant', sourceTemplateId: 'executive_assistant', gender: 'female', appearance: 'assistant-03' });
 
 if (assistantOptions.length !== 4 || assistantOptions[0]?.value !== 'assistant-01' || assistantOptions[3]?.value !== 'assistant-04') {
   throw new Error('董事长助理整容弹窗应只提供助理独立形象');
@@ -63,7 +67,7 @@ if (assistantOptions[2]?.previewSrc !== '/assets/office-sprites/character-bases/
 
 const basicItems = employeeBasicInfoItems({
   id: '0007',
-  agentType: '001',
+  sourceTemplateId: '001',
   participantId: 'agent-a',
   conversationId: 'conv-a',
   workspacePath: '',
@@ -96,7 +100,7 @@ if (basicItems[5]?.value !== '开发团队' || basicItems[5]?.subValue !== 'T000
 
 const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
   id: '0001',
-  agentType: 'executive_assistant',
+  sourceTemplateId: 'executive_assistant',
   participantId: 'assistant',
   conversationId: 'company',
   workspacePath: '',
@@ -118,7 +122,7 @@ if (employeeDirectoryPhoto !== '/assets/office-sprites/character-bases/assistant
 
 const assistantEmployee = {
   id: '0001',
-  agentType: 'executive_assistant',
+  sourceTemplateId: 'executive_assistant',
   participantId: 'assistant',
   conversationId: 'company',
   workspacePath: '',
@@ -162,7 +166,7 @@ if (employeeChatSelectionNeedsSync('basic', assistantEmployee, false, '', '')) {
 
 const customEmployeePhoto = employeeDirectoryAvatarSrc({
   id: '0008',
-  agentType: '001',
+  sourceTemplateId: '001',
   participantId: 'agent-b',
   conversationId: 'conv-b',
   workspacePath: '',
@@ -196,7 +200,7 @@ if (ollamaVisionModel !== 'ollama/openbmb/minicpm-v4.6:latest') {
 
 const updatedAppearanceEmployee = employeeWithAppearance({
   id: '0007',
-  agentType: '001',
+  sourceTemplateId: '001',
   participantId: 'agent-a',
   conversationId: 'conv-a',
   workspacePath: '',
@@ -237,7 +241,7 @@ if (employeeAppearanceSuccessConfirmLabel() !== '知道了') {
 
 const sameNameTeamInProjectA = {
   id: '0010',
-  agentType: '001',
+  sourceTemplateId: '001',
   participantId: 'agent-a',
   conversationId: 'conv-project-a',
   workspacePath: '/Users/lucheng/Projects/alpha',

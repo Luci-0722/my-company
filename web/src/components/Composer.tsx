@@ -20,9 +20,15 @@ type Props = {
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
   speechControl?: ReactNode;
+  suggestions?: string[];
   onCancel: () => void;
   onSubmit: (text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) => Promise<void>;
 };
+
+export function composerSuggestionText(current: string, suggestion: string) {
+  const text = current.trimEnd();
+  return text ? `${text}\n${suggestion}` : suggestion;
+}
 
 export type ComposerQueueItem = {
   id: string;
@@ -175,6 +181,7 @@ export function Composer({
   onSendQueuedNow,
   onRemoveQueuedMessage,
   speechControl,
+  suggestions = [],
   onCancel,
   onSubmit,
 }: Props) {
@@ -660,6 +667,23 @@ export function Composer({
             ) : filteredCommands.length === 0 ? (
               <div className="skill-picker-empty">没有匹配的命令或技能</div>
             ) : null}
+          </div>
+        )}
+        {suggestions.length > 0 && (
+          <div className="composer-suggestions" aria-label="可以这样说">
+            {suggestions.map((suggestion) => (
+              <button
+                className="composer-suggestion"
+                key={suggestion}
+                type="button"
+                onClick={() => {
+                  setDraft((current) => ({ ...current, text: composerSuggestionText(current.text, suggestion) }));
+                  window.setTimeout(() => textareaRef.current?.focus(), 0);
+                }}
+              >
+                {suggestion}
+              </button>
+            ))}
           </div>
         )}
         {attachments.length > 0 && (

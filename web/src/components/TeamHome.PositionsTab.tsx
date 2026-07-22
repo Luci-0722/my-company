@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadAgentSettings, updateConversationTeam } from '../api/client';
 import type { AgentConfig, Conversation, TeamAgentConfig } from '../types/events';
+import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 
 type Props = {
   conversation: Conversation | null;
@@ -11,7 +12,7 @@ function agentName(type: string, agents: AgentConfig[]) {
 }
 
 function availableAgents(agentTypes: TeamAgentConfig[], agents: AgentConfig[]) {
-  return agents.filter((a) => a.enabled && !agentTypes.some((t) => t.type === a.id));
+  return agents.filter((agent) => teamAgentTemplateVisible(agent) && !agentTypes.some((item) => item.type === agent.id));
 }
 
 export function PositionsTab({ conversation }: Props) {

@@ -34,12 +34,14 @@ import {
   saveCompanySettings,
   saveTextToSpeechSettings,
   updateChairmanTodo,
+  type ConversationCreationMode,
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
 import { OfficeSpeechToggle } from './components/OfficeSpeechToggle';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
+import { CreateEmployeeDialog } from './components/CreateEmployeeDialog';
 import { InterfaceSoundEffects } from './components/InterfaceSoundEffects';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
@@ -50,6 +52,7 @@ import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamHome } from './components/TeamHome';
+import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
@@ -61,6 +64,7 @@ import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANC
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
 import { shouldInterruptVoiceSubmission } from './utils/officeSpeechSettings';
+import { isEmptyTeamConversation, teamComposerSuggestions } from './utils/teamEmployeeUx';
 import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, type StreamingPcmPlayer } from './utils/voicePlayback';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
@@ -1039,6 +1043,7 @@ function App() {
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [createEmployeeOpen, setCreateEmployeeOpen] = useState(false);
   const [defaultTeamTemplateId, setDefaultTeamTemplateId] = useState('');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
@@ -1724,8 +1729,8 @@ function App() {
     };
   }, [activeId, conversations, officeAssistantReloadTick, sessionView]);
 
-  async function startConversation(workspacePath: string, teamTemplateId = defaultTeamTemplateId, title = '') {
-    const conversation = await createConversation(workspacePath, teamTemplateId, title);
+  async function startConversation(workspacePath: string, creationMode: ConversationCreationMode, teamTemplateId: string, title: string) {
+    const conversation = await createConversation(workspacePath, creationMode, teamTemplateId, title);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
     setItems([]);
@@ -1735,6 +1740,23 @@ function App() {
     setScrollToBottomKey((current) => current + 1);
     clearAssistantItemIds();
     setNewConversationOpen(false);
+  }
+
+  function openCreateEmployee() {
+    if (!activeConversation || activeConversation.kind === 'company') {
+      setError('请先选择一个团队。');
+      return;
+    }
+    setCreateEmployeeOpen(true);
+  }
+
+  function handleEmployeeCreated(result: { employee: Employee; participant: ConversationAgent; conversation: Conversation }) {
+    setConversations((current) => current.some((conversation) => conversation.id === result.conversation.id)
+      ? current.map((conversation) => conversation.id === result.conversation.id ? result.conversation : conversation)
+      : [result.conversation, ...current]);
+    setActiveAgentId(result.participant.id);
+    setScrollToBottomKey((current) => current + 1);
+    setCreateEmployeeOpen(false);
   }
 
   async function activateAssistant() {
@@ -2590,18 +2612,13 @@ function App() {
       connectConversationEvents(activeId);
       return;
     }
-    const isNewConversation = !activeId && !explicitConversationId;
     let conversationId = explicitConversationId || activeId;
     let targetAgentId = requestedAgentId;
     if (!conversationId) {
-      const conversation = await createConversation(defaultConversationWorkspacePath, defaultTeamTemplateId);
-      conversationId = conversation.id;
-      await refreshConversations(undefined, { selectFallback: false });
-      await refreshWorkspaceOptions();
-      targetAgentId = selectConversationAgent(conversation.participants || [], explicitAgentId || conversation.participants?.[0]?.id || '');
-      setActiveAgentId(targetAgentId);
+      setNewConversationOpen(true);
+      throw new Error('请先创建团队后再发送消息。');
     }
-    const isActiveConversation = conversationId === activeId || isNewConversation;
+    const isActiveConversation = conversationId === activeId;
     if (explicitAgentId && explicitAgentId !== agentSelectValue && isActiveConversation) {
       setActiveAgentId(explicitAgentId);
     }
@@ -2630,10 +2647,6 @@ function App() {
     } else if (isExternalOfficeChat) {
       setOfficeChatItemsWithWindow((current) => appendUniqueMessageItem(current, message));
     }
-    if (isNewConversation) {
-      const autoTitle = text.length > 40 ? text.slice(0, 40) + '…' : text;
-      renameConversationById(conversationId, autoTitle).catch(() => {});
-    }
     setConversations((current) =>
       current.map((conversation) =>
         conversation.id === conversationId
@@ -2647,10 +2660,6 @@ function App() {
       } else {
         rememberRunningRun(delivery.run.id, delivery.run.agentId);
       }
-    }
-    if (isNewConversation) {
-      activeIdRef.current = conversationId;
-      setActiveId(conversationId);
     }
     if (isActiveConversation) {
       connectConversationEvents(conversationId);
@@ -2854,6 +2863,11 @@ function App() {
         setModelSetupDialogOpen(false);
         return;
       }
+      if (createEmployeeOpen) {
+        event.preventDefault();
+        setCreateEmployeeOpen(false);
+        return;
+      }
       if (newConversationOpen) {
         event.preventDefault();
         setNewConversationOpen(false);
@@ -2882,7 +2896,7 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
+  }, [createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -2954,6 +2968,10 @@ function App() {
   const officeChatTimelineHistoryError = officeChatUsesExternalConversation ? officeChatHistoryError : conversationHistoryError;
   const officeChatTimelineHistoryTrimmed = officeChatUsesExternalConversation ? officeChatHistoryTrimmed : conversationHistoryTrimmed;
   const loadEarlierOfficeChatTimeline = officeChatUsesExternalConversation ? loadEarlierOfficeChatHistory : loadEarlierConversationHistory;
+  const officeChatSuggestionConversation = officeChatUsesExternalConversation ? officeChatConversation : activeConversation;
+  const officeChatSuggestions = officeChatSuggestionConversation?.kind === 'company'
+    ? []
+    : teamComposerSuggestions(officeChatAgents, officeChatSelectedAgentId);
   async function submitOfficeChat(text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) {
     if (officeChatTarget) {
       await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId, options);
@@ -3004,6 +3022,7 @@ function App() {
             enabledCopy="自动播放员工会话"
           />
         )}
+        suggestions={officeChatSuggestions}
         onCancel={interruptOfficeChatRun}
         onSubmit={submitOfficeChat}
       />
@@ -3233,9 +3252,18 @@ function App() {
         teams={teamOptions}
         defaultTeamTemplateId={defaultTeamTemplateId}
         onCancel={() => setNewConversationOpen(false)}
-        onCreate={(workspacePath, teamTemplateId, title) => startConversation(workspacePath, teamTemplateId, title).catch((caught) => setError(errorMessage(caught)))}
+        onCreate={(workspacePath, creationMode, teamTemplateId, title) => startConversation(workspacePath, creationMode, teamTemplateId, title).catch((caught) => setError(errorMessage(caught)))}
         onPickDirectory={pickWorkspaceDirectory}
       />
+      <CreateEmployeeDialog
+        open={createEmployeeOpen}
+        conversation={activeConversation?.kind === 'company' ? null : activeConversation}
+        onCancel={() => setCreateEmployeeOpen(false)}
+        onCreated={handleEmployeeCreated}
+      />
+      {page === 'chat' && sessionView === 'office' && isEmptyTeamConversation(activeConversation) && !newConversationOpen && !createEmployeeOpen && (
+        <TeamEmployeeEmptyState onCreateEmployee={openCreateEmployee} />
+      )}
       <OnboardingModelDialog
         open={modelSetupDialogOpen}
         onCancel={() => setModelSetupDialogOpen(false)}
@@ -3439,6 +3467,7 @@ function App() {
         decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
         onActiveTabChange={setTeamHomeTab}
         onEnterOffice={() => setSessionView('office')}
+        onCreateEmployee={openCreateEmployee}
       />
       {appOverlays}
     </>

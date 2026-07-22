@@ -9,8 +9,10 @@ import {
   employeeAppearanceUpdateButtonLabel,
   employeeBasicInfoItems,
   employeeCanChangeGender,
+  employeeCapabilitySourceLabel,
   employeeChatSelectionNeedsSync,
   employeeCurrentGender,
+  employeeDefaultModelLabel,
   employeeDirectoryAvatarSrc,
   employeeModelOptionValue,
   employeeNoticeClearButtonState,
@@ -36,7 +38,9 @@ export {
   employeeAppearanceUpdateButtonLabel,
   employeeBasicInfoItems,
   employeeCanChangeGender,
+  employeeCapabilitySourceLabel,
   employeeCurrentGender,
+  employeeDefaultModelLabel,
   employeeDirectoryAvatarSrc,
   employeeModelOptionValue,
   employeeNoticeClearButtonState,
@@ -178,7 +182,6 @@ export function EmployeeManagementPanel({
   const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
   const [toolboxDraft, setToolboxDraft] = useState<AgentToolboxConfig>(() => emptyToolbox());
-  const [toolboxUseDefault, setToolboxUseDefault] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -263,9 +266,8 @@ export function EmployeeManagementPanel({
     '--crop-x': `${customAppearanceCrop.x}%`,
     '--crop-y': `${customAppearanceCrop.y}%`,
   } as CSSProperties;
-  const selectedAgentConfig = selectedEmployee ? agentConfigs.find((config) => config.id === selectedEmployee.agentType) || null : null;
-  const effectiveToolbox = selectedEmployee ? employeeEffectiveToolbox(selectedEmployee, selectedAgentConfig) : emptyToolbox();
-  const toolboxOverridden = Boolean(selectedEmployee?.toolboxOverride);
+  const selectedAgentConfig = selectedEmployee ? agentConfigs.find((config) => config.id === selectedEmployee.sourceTemplateId) || null : null;
+  const effectiveToolbox = selectedEmployee ? employeeEffectiveToolbox(selectedEmployee) : emptyToolbox();
   const capabilityTotals = {
     tools: Math.max(toolOptions.length, effectiveToolbox.tools.length),
     skills: Math.max(skillOptions.length, effectiveToolbox.skills.length),
@@ -293,9 +295,8 @@ export function EmployeeManagementPanel({
   useEffect(() => {
     setCapabilityDialogOpen(false);
     setCapabilityTab('tools');
-    setToolboxUseDefault(!selectedEmployee?.toolboxOverride);
     setToolboxDraft(cloneToolbox(effectiveToolbox));
-  }, [selectedEmployee?.id, selectedEmployee?.toolboxOverride, selectedAgentConfig?.id, agentConfigs.length]);
+  }, [selectedEmployee?.id, selectedEmployee?.runtimeConfig, selectedEmployee?.toolboxOverride]);
 
   const visibleEmployees = employees;
   const pinnedDirectoryEmployees = visibleEmployees
@@ -466,8 +467,7 @@ export function EmployeeManagementPanel({
   function openCapabilityDialog(tab: CapabilityTab) {
     if (!selectedEmployee) return;
     setCapabilityTab(tab);
-    setToolboxUseDefault(!selectedEmployee.toolboxOverride);
-    setToolboxDraft(cloneToolbox(employeeEffectiveToolbox(selectedEmployee, selectedAgentConfig)));
+    setToolboxDraft(cloneToolbox(employeeEffectiveToolbox(selectedEmployee)));
     setCapabilityDialogOpen(true);
   }
 
@@ -476,7 +476,6 @@ export function EmployeeManagementPanel({
     if (!trimmed) return;
     const tool = kind === 'tools' ? toolOptions.find((item) => item.name === trimmed) : undefined;
     if (tool?.required) return;
-    setToolboxUseDefault(false);
     setToolboxDraft((current) => {
       const next = cloneToolbox(current);
       const key = capabilityToolboxKey(kind);
@@ -505,7 +504,6 @@ export function EmployeeManagementPanel({
   }
 
   function toggleToolboxGroup(groupId: string, enabled: boolean) {
-    setToolboxUseDefault(false);
     setToolboxDraft((current) => {
       const next = cloneToolbox(current);
       const groups = new Set(next.toolGroups || []);
@@ -534,16 +532,11 @@ export function EmployeeManagementPanel({
     return mcpServers.map((server) => server.name).filter(Boolean);
   }
 
-  function restoreToolboxDefault() {
-    setToolboxUseDefault(true);
-    setToolboxDraft(cloneToolbox(selectedAgentConfig?.toolbox || emptyToolbox()));
-  }
-
   async function saveEmployeeToolboxConfig(employee: Employee) {
     setBusyEmployeeId(employee.id);
     setError('');
     try {
-      const updated = await updateEmployeeToolbox(employee.id, toolboxUseDefault ? null : normalizeToolbox(toolboxDraft));
+      const updated = await updateEmployeeToolbox(employee.id, normalizeToolbox(toolboxDraft));
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       onEmployeeUpdated?.(updated);
       setCapabilityDialogOpen(false);
@@ -776,7 +769,7 @@ export function EmployeeManagementPanel({
   }
 
   function employeeMeta(employee: Employee) {
-    return [employee.id, employee.title || employee.agentType, employee.teamName].filter(Boolean).join(' / ');
+    return [employee.id, employee.title || employee.sourceTemplateId, employee.teamName].filter(Boolean).join(' / ');
   }
 
   function renderCapabilityOption(kind: CapabilityTab, name: string, label: string, description: string, meta?: string) {
@@ -874,7 +867,6 @@ export function EmployeeManagementPanel({
               {visibleOptions.length > 0 ? visibleOptions : <div className="team-empty-state">{currentDialogCopy.emptyText}</div>}
             </div>
             <div className="employee-capability-dialog-actions">
-              <button className="ghost-button" type="button" onClick={restoreToolboxDefault} disabled={toolboxUseDefault}>恢复到岗位配置</button>
               <button
                 className="team-employee-config-button"
                 type="button"
@@ -1098,7 +1090,7 @@ export function EmployeeManagementPanel({
                       <section className="employee-basic-profile" aria-label="员工基本信息">
                         <div className="employee-id-card-copy">
                           <strong>{selectedEmployee.name || selectedEmployee.id}</strong>
-                          <span>{selectedEmployee.title || selectedEmployee.agentType || '-'}</span>
+                          <span>{selectedEmployee.title || selectedEmployee.sourceTemplateId || '-'}</span>
                           <em>{selectedEmployee.teamName || '未分组团队'} / {employeeStatusLabel(selectedEmployee.status)}</em>
                         </div>
                         <dl className="employee-basic-grid">
@@ -1202,13 +1194,13 @@ export function EmployeeManagementPanel({
                     <section className="employee-capability-header">
                       <div>
                         <strong>{selectedEmployee.name || selectedEmployee.id}的能力配置</strong>
-                        <span>{toolboxOverridden ? '使用员工单独配置' : `继承岗位默认能力：${selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.agentType}`}</span>
+                        <span>员工独立能力：{selectedAgentConfig?.name || selectedEmployee.title || selectedEmployee.sourceTemplateId}</span>
                       </div>
                     </section>
                     <section className="employee-model-inline">
                       <div>
                         <strong>模型配置</strong>
-                        <span>{selectedEmployee.modelName || '使用岗位或全局默认模型'}</span>
+                        <span>{selectedEmployee.modelName || employeeDefaultModelLabel()}</span>
                       </div>
                       <select
                         value={modelDraft}
@@ -1216,7 +1208,7 @@ export function EmployeeManagementPanel({
                         disabled={busyEmployeeId === selectedEmployee.id}
                         aria-label={`配置 ${selectedEmployee.name || selectedEmployee.id} 的模型`}
                       >
-                        <option value="">使用岗位或全局默认模型</option>
+                        <option value="">{employeeDefaultModelLabel()}</option>
                         {modelOptions.map((model) => (
                           <option key={model} value={model}>{model}</option>
                         ))}
@@ -1237,7 +1229,7 @@ export function EmployeeManagementPanel({
                       <article>
                         <div>
                           <span>能力来源</span>
-                          <strong>{toolboxOverridden ? '员工覆盖' : '岗位默认'}</strong>
+                          <strong>{employeeCapabilitySourceLabel()}</strong>
                         </div>
                       </article>
                       <article>
@@ -1489,7 +1481,7 @@ export function EmployeeManagementPanel({
 function selectedEmployeeCurrentAppearance(employee: Employee, index: number) {
   return agentOfficeAppearance({
     id: employee.participantId || employee.id,
-    type: employee.agentType || employee.role || 'employee',
+    type: employee.sourceTemplateId || employee.role || 'employee',
     name: employee.name || employee.id,
     title: employee.title,
     role: employee.role,
@@ -1517,8 +1509,8 @@ function normalizeToolbox(toolbox: AgentToolboxConfig): AgentToolboxConfig {
   };
 }
 
-function employeeEffectiveToolbox(employee: Employee, agentConfig: AgentConfig | null): AgentToolboxConfig {
-  return cloneToolbox(employee.toolboxOverride || agentConfig?.toolbox || emptyToolbox());
+function employeeEffectiveToolbox(employee: Employee): AgentToolboxConfig {
+  return cloneToolbox(employee.runtimeConfig?.toolbox || employee.toolboxOverride || emptyToolbox());
 }
 
 function capabilityToolboxKey(kind: CapabilityTab): keyof AgentToolboxConfig {
