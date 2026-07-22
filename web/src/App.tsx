@@ -2994,6 +2994,7 @@ function App() {
         loadingBefore={officeChatTimelineLoadingHistory}
         loadBeforeError={officeChatTimelineHistoryError}
         historyTrimmed={officeChatTimelineHistoryTrimmed}
+        loadBeforeKey={officeChatTimelinePageInfo?.oldestCursor}
         onLoadBefore={loadEarlierOfficeChatTimeline}
       />
       <Composer

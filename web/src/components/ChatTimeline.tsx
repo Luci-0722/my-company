@@ -15,6 +15,7 @@ type Props = {
   loadingBefore?: boolean;
   loadBeforeError?: string | null;
   historyTrimmed?: boolean;
+  loadBeforeKey?: string | number | null;
   onLoadBefore?: () => void;
 };
 
@@ -162,18 +163,23 @@ function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachme
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, onLoadBefore }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
+  const historyLoadState = useRef({ hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore });
+  const lastAutoLoadBeforeKey = useRef<Props['loadBeforeKey'] | symbol>(Symbol('尚未自动加载'));
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+
+  historyLoadState.current = { hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore };
 
   function updateJumpToBottom(timeline: HTMLDivElement) {
     const hasScrollableHistory = timeline.scrollHeight - timeline.clientHeight > BOTTOM_THRESHOLD;
     const atBottom = isAtBottom(timeline);
     stickToBottom.current = atBottom;
-    setShowJumpToBottom(hasScrollableHistory && !atBottom);
+    const shouldShow = hasScrollableHistory && !atBottom;
+    setShowJumpToBottom((current) => current === shouldShow ? current : shouldShow);
   }
 
   function jumpToBottom() {
@@ -208,14 +214,22 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
     }
     const updateStickiness = () => {
       updateJumpToBottom(timeline);
-      if (timeline.scrollTop <= BOTTOM_THRESHOLD && hasMoreBefore && !loadingBefore) {
-        onLoadBefore?.();
+      const history = historyLoadState.current;
+      if (
+        timeline.scrollTop <= BOTTOM_THRESHOLD
+        && history.hasMoreBefore
+        && !history.loadingBefore
+        && history.onLoadBefore
+        && lastAutoLoadBeforeKey.current !== history.loadBeforeKey
+      ) {
+        lastAutoLoadBeforeKey.current = history.loadBeforeKey;
+        history.onLoadBefore();
       }
     };
     timeline.addEventListener('scroll', updateStickiness, { passive: true });
-    updateStickiness();
+    updateJumpToBottom(timeline);
     return () => timeline.removeEventListener('scroll', updateStickiness);
-  }, [hasMoreBefore, items.length, loadingBefore, onLoadBefore]);
+  }, []);
 
   return (
     <>
