@@ -661,11 +661,16 @@
 }
 
 .composer-suggestions {
+  grid-area: suggestions;
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 6px;
   overflow-x: auto;
-  padding: 0 0 8px;
+  border: 1px solid #c8b99f;
+  border-radius: 6px;
+  background: #f7edda;
+  padding: 7px 9px;
   scrollbar-width: none;
 }
 
@@ -673,21 +678,24 @@
   display: none;
 }
 
-.composer .composer-suggestion {
+.composer-suggestions .composer-suggestion {
   flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
   min-height: 30px;
   border: 1px solid #c8b99f;
   border-radius: 6px;
-  background: #f7edda;
+  background: #fffaf0;
   color: #4b4032;
   cursor: pointer;
   font-size: 12px;
   line-height: 1.2;
   padding: 5px 9px;
+  white-space: nowrap;
 }
 
-.composer .composer-suggestion:hover,
-.composer .composer-suggestion:focus-visible {
+.composer-suggestions .composer-suggestion:hover,
+.composer-suggestions .composer-suggestion:focus-visible {
   border-color: #9b7052;
   background: #f1dfbf;
   outline: 0;

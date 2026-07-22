@@ -2253,12 +2253,30 @@ to {
   display: grid;
   grid-template-areas:
     "timeline"
+    "suggestions"
     "composer";
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   overflow: hidden;
   background:
     linear-gradient(color-mix(in srgb, var(--office-ui-line) 28%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--office-ui-line) 24%, transparent) 1px, transparent 1px),
     linear-gradient(180deg, var(--office-ui-panel), var(--office-ui-panel-2));
   background-size: 34px 34px, 34px 34px, auto;
+}
+.pixel-office-chat-panel > .composer-suggestions {
+  border-width: 2px 0;
+  border-radius: 0;
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-2);
+}
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestion {
+  border-color: var(--office-ui-line);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft);
+  color: var(--office-ui-text);
+  box-shadow: 1px 1px 0 var(--office-ui-shadow);
+}
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestion:hover,
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestion:focus-visible {
+  background: var(--office-ui-hover);
 }

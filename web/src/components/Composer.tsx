@@ -622,7 +622,25 @@ export function Composer({
     : null;
 
   return (
-    <form className="composer" onSubmit={submit}>
+    <>
+      {suggestions.length > 0 && (
+        <div className="composer-suggestions" aria-label="可以这样说">
+          {suggestions.map((suggestion) => (
+            <button
+              className="composer-suggestion"
+              key={suggestion}
+              type="button"
+              onClick={() => {
+                setDraft((current) => ({ ...current, text: composerSuggestionText(current.text, suggestion) }));
+                window.setTimeout(() => textareaRef.current?.focus(), 0);
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      )}
+      <form className="composer" onSubmit={submit}>
       <div className="composer-input">
         {skillPickerOpen && (
           <div className="skill-picker">
@@ -667,23 +685,6 @@ export function Composer({
             ) : filteredCommands.length === 0 ? (
               <div className="skill-picker-empty">没有匹配的命令或技能</div>
             ) : null}
-          </div>
-        )}
-        {suggestions.length > 0 && (
-          <div className="composer-suggestions" aria-label="可以这样说">
-            {suggestions.map((suggestion) => (
-              <button
-                className="composer-suggestion"
-                key={suggestion}
-                type="button"
-                onClick={() => {
-                  setDraft((current) => ({ ...current, text: composerSuggestionText(current.text, suggestion) }));
-                  window.setTimeout(() => textareaRef.current?.focus(), 0);
-                }}
-              >
-                {suggestion}
-              </button>
-            ))}
           </div>
         )}
         {attachments.length > 0 && (
@@ -900,6 +901,7 @@ export function Composer({
           </section>
         </div>
       )}
-    </form>
+      </form>
+    </>
   );
 }

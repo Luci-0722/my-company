@@ -1103,13 +1103,30 @@
 .employee-chat-panel {
   grid-template-areas:
     "timeline"
+    "suggestions"
     "composer";
-  grid-template-rows: minmax(0, 1fr) 178px;
+  grid-template-rows: minmax(0, 1fr) auto 178px;
   align-content: stretch;
   height: 100%;
   min-height: 0;
   overflow: hidden;
   gap: 10px;
+}
+.employee-chat-panel > .composer-suggestions {
+  border: 2px solid var(--office-ui-line, #caa96f);
+  border-radius: 4px;
+  background: var(--office-ui-panel-2, #f1dfbd);
+}
+.employee-chat-panel > .composer-suggestions .composer-suggestion {
+  border-color: var(--office-ui-line, #caa96f);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff0d0);
+  color: var(--office-ui-text, var(--pixel-ink));
+  box-shadow: 1px 1px 0 var(--office-ui-shadow, rgb(126 101 73 / 24%));
+}
+.employee-chat-panel > .composer-suggestions .composer-suggestion:hover,
+.employee-chat-panel > .composer-suggestions .composer-suggestion:focus-visible {
+  background: var(--office-ui-hover, #fff7df);
 }
 .employee-basic-panel {
   align-content: start;
