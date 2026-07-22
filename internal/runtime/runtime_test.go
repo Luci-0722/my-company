@@ -1948,6 +1948,29 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 	if err := s.SaveSettings(ctx, settings); err != nil {
 		t.Fatalf("SaveSettings() error = %v", err)
 	}
+	mainConfig := settings.Agents.Items[0]
+	runtimeConfig := domain.RuntimeConfigFromAgentConfig(mainConfig)
+	conversation.Participants[0].EmployeeID = "emp-main"
+	conversation.Participants[0].Role = domain.EmployeeRoleTeamLeader
+	conversation.Participants[0].IsLeader = true
+	if err := s.CreateEmployee(ctx, domain.Employee{
+		ID:             "emp-main",
+		AgentType:      "main",
+		RuntimeConfig:  &runtimeConfig,
+		ParticipantID:  "main",
+		ConversationID: conversation.ID,
+		Name:           "Main",
+		Title:          "负责人",
+		Role:           domain.EmployeeRoleTeamLeader,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("CreateEmployee() error = %v", err)
+	}
+	if err := s.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatalf("UpdateConversation() error = %v", err)
+	}
 	message := domain.Message{
 		ID:             "msg-1",
 		ConversationID: conversation.ID,

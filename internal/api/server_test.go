@@ -19,6 +19,7 @@ import (
 
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/employees"
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/permissions"
@@ -1789,6 +1790,10 @@ func TestDesktopPetOverviewUsesCompanyAssistant(t *testing.T) {
 			JoinedAt:   now,
 		}},
 	}
+	conversation, err = employees.BindConversationParticipants(context.Background(), memStore, conversation, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -2144,6 +2149,10 @@ func TestDesktopPetReplySkipsToolPermission(t *testing.T) {
 			Appearance: "assistant-01",
 			JoinedAt:   now,
 		}},
+	}
+	conversation, err = employees.BindConversationParticipants(context.Background(), memStore, conversation, now)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := memStore.CreateConversation(context.Background(), conversation); err != nil {
 		t.Fatal(err)
@@ -4013,14 +4022,15 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	server := newTestServer()
 	now := time.Now().UTC()
 	employee := domain.Employee{
-		ID:        "emp-toolbox",
-		AgentType: "001",
-		Name:      "测试员工",
-		Title:     "工程师",
-		Role:      domain.EmployeeRoleEmployee,
-		Status:    domain.EmployeeStatusActive,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:            "emp-toolbox",
+		AgentType:     "001",
+		RuntimeConfig: testEmployeeRuntimeConfig(t, server.store, "001"),
+		Name:          "测试员工",
+		Title:         "工程师",
+		Role:          domain.EmployeeRoleEmployee,
+		Status:        domain.EmployeeStatusActive,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := server.store.CreateEmployee(context.Background(), employee); err != nil {
 		t.Fatalf("create employee: %v", err)
@@ -4043,37 +4053,33 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload employee: %v", err)
 	}
-	if reloaded.ToolboxOverride == nil {
-		t.Fatalf("toolbox override should be saved")
+	if reloaded.RuntimeConfig == nil {
+		t.Fatalf("runtime config should be saved")
 	}
-	if got := strings.Join(reloaded.ToolboxOverride.ToolGroups, ","); got != "local_perception,workspace_read" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.ToolGroups, ","); got != "local_perception,workspace_read" {
 		t.Fatalf("tool groups = %q", got)
 	}
-	if got := strings.Join(reloaded.ToolboxOverride.Tools, ","); got != "read,send_message" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Tools, ","); got != "read,send_message" {
 		t.Fatalf("tools = %q", got)
 	}
-	if got := strings.Join(reloaded.ToolboxOverride.DisabledTools, ","); got != "write" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.DisabledTools, ","); got != "write" {
 		t.Fatalf("disabled tools = %q", got)
 	}
-	if got := strings.Join(reloaded.ToolboxOverride.Skills, ","); got != "find-skills" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q", got)
 	}
-	if got := strings.Join(reloaded.ToolboxOverride.MCPServers, ","); got != "github,gmail" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.MCPServers, ","); got != "github,gmail" {
 		t.Fatalf("mcp servers = %q", got)
 	}
 
 	response = performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
 		"use_default_toolbox": true,
 	})
-	if response.Code != http.StatusOK {
+	if response.Code != http.StatusBadRequest {
 		t.Fatalf("reset employee status = %d body=%s", response.Code, response.Body.String())
 	}
-	reloaded, err = server.store.GetEmployee(context.Background(), "emp-toolbox")
-	if err != nil {
-		t.Fatalf("reload reset employee: %v", err)
-	}
-	if reloaded.ToolboxOverride != nil {
-		t.Fatalf("toolbox override should be cleared: %#v", reloaded.ToolboxOverride)
+	if !strings.Contains(response.Body.String(), "员工入职后使用独立能力配置") {
+		t.Fatalf("reset employee body = %s", response.Body.String())
 	}
 }
 
@@ -4844,6 +4850,22 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 		}
 		panic(err)
 	}
+}
+
+func testEmployeeRuntimeConfig(t *testing.T, st store.Store, templateID string) *domain.EmployeeRuntimeConfig {
+	t.Helper()
+	settings, err := st.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, config := range settings.Agents.Items {
+		if config.ID == templateID {
+			runtimeConfig := domain.RuntimeConfigFromAgentConfig(config)
+			return &runtimeConfig
+		}
+	}
+	t.Fatalf("missing Agent template %s", templateID)
+	return nil
 }
 
 func performJSON(t *testing.T, handler http.Handler, method string, path string, body any) *httptest.ResponseRecorder {

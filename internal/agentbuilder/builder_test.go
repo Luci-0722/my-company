@@ -37,10 +37,26 @@ func TestResolveInjectsParticipantIdentityIntoSystemPrompt(t *testing.T) {
 			Type:        "general",
 			Name:        "林舟",
 			Description: "负责快速摸清项目结构。",
+			EmployeeID:  "emp-general",
 			JoinedAt:    now,
 		}},
 		CreatedAt: now,
 		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID:             "emp-general",
+		AgentType:      "general",
+		RuntimeConfig:  runtimeConfig(settings.Agents.Items[0]),
+		ParticipantID:  "general-a1b2c3",
+		ConversationID: conversation.ID,
+		Name:           "林舟",
+		Title:          "通用工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("CreateEmployee() error = %v", err)
 	}
 
 	config, err := New(memory).Resolve(ctx, conversation, "general-a1b2c3")
@@ -89,6 +105,73 @@ func TestResolveKeepsBaseConfigWhenNoParticipantMatches(t *testing.T) {
 	}
 }
 
+func TestResolveUsesFrozenEmployeeConfigAfterTemplateChanges(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	template := domain.AgentConfig{
+		ID:           "developer",
+		Name:         "研发工程师",
+		Enabled:      true,
+		SystemPrompt: "入职时提示词",
+		ModelName:    "model/original",
+		Toolbox:      domain.AgentToolboxConfig{Tools: []string{"read"}},
+	}
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{template}
+	if err := memory.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-frozen-config",
+		Team: domain.ConversationTeam{
+			LeaderAgentType: "developer",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "developer"}},
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         "developer-a1b2c3",
+			Type:       "developer",
+			Name:       "林舟",
+			EmployeeID: "emp-frozen",
+			JoinedAt:   now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID:             "emp-frozen",
+		AgentType:      "developer",
+		RuntimeConfig:  runtimeConfig(template),
+		ParticipantID:  "developer-a1b2c3",
+		ConversationID: conversation.ID,
+		Name:           "林舟",
+		Title:          "研发工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settings.Agents.Items[0].SystemPrompt = "模板后来被修改"
+	settings.Agents.Items[0].ModelName = "model/changed"
+	settings.Agents.Items[0].Toolbox.Tools = []string{"write"}
+	if err := memory.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	config, err := New(memory).Resolve(ctx, conversation, "developer-a1b2c3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(config.SystemPrompt, "入职时提示词") || strings.Contains(config.SystemPrompt, "模板后来被修改") {
+		t.Fatalf("system prompt = %q", config.SystemPrompt)
+	}
+	if config.ModelName != "model/original" || strings.Join(config.Toolbox.Tools, ",") != "read" {
+		t.Fatalf("config should remain frozen: %#v", config)
+	}
+}
+
 func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
@@ -124,22 +207,24 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
+	employeeConfig := settings.Agents.Items[0]
+	employeeConfig.Toolbox = domain.AgentToolboxConfig{
+		Tools:      []string{"read", "send_message"},
+		Skills:     []string{"find-skills"},
+		MCPServers: []string{"github"},
+	}
 	if err := memory.CreateEmployee(ctx, domain.Employee{
 		ID:             "emp-toolbox",
 		AgentType:      "general",
+		RuntimeConfig:  runtimeConfig(employeeConfig),
 		ParticipantID:  "general-a1b2c3",
 		ConversationID: conversation.ID,
 		Name:           "林舟",
 		Title:          "通用工程师",
 		Role:           domain.EmployeeRoleEmployee,
 		Status:         domain.EmployeeStatusActive,
-		ToolboxOverride: &domain.AgentToolboxConfig{
-			Tools:      []string{"read", "send_message"},
-			Skills:     []string{"find-skills"},
-			MCPServers: []string{"github"},
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}); err != nil {
 		t.Fatalf("CreateEmployee() error = %v", err)
 	}
@@ -194,6 +279,7 @@ func TestResolveInjectsEmployeeGenderIntoSystemPrompt(t *testing.T) {
 	if err := memory.CreateEmployee(ctx, domain.Employee{
 		ID:             "emp-gender",
 		AgentType:      "general",
+		RuntimeConfig:  runtimeConfig(settings.Agents.Items[0]),
 		ParticipantID:  "general-gender",
 		ConversationID: conversation.ID,
 		Name:           "沈岚",
@@ -214,4 +300,9 @@ func TestResolveInjectsEmployeeGenderIntoSystemPrompt(t *testing.T) {
 	if !strings.Contains(config.SystemPrompt, "- 性别：女") {
 		t.Fatalf("系统提示词应注入员工性别:\n%s", config.SystemPrompt)
 	}
+}
+
+func runtimeConfig(config domain.AgentConfig) *domain.EmployeeRuntimeConfig {
+	runtimeConfig := domain.RuntimeConfigFromAgentConfig(config)
+	return &runtimeConfig
 }

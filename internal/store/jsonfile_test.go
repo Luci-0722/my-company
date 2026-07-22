@@ -62,6 +62,52 @@ func TestJSONFileStorePersistsSettingsToConfigYAML(t *testing.T) {
 	}
 }
 
+func TestJSONFileStoreMigratesEmployeeRuntimeConfig(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	stateRoot := filepath.Join(dir, "state")
+	configPath := filepath.Join(dir, "config.yaml")
+	st, err := NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{{
+		ID:           "developer",
+		Name:         "研发工程师",
+		Enabled:      true,
+		SystemPrompt: "模板提示词",
+		Toolbox:      domain.AgentToolboxConfig{Tools: []string{"read", "write"}},
+	}}
+	if err := st.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.CreateEmployee(ctx, domain.Employee{
+		ID:        "0001",
+		AgentType: "developer",
+		Name:      "沈禾",
+		Role:      domain.EmployeeRoleEmployee,
+		Status:    domain.EmployeeStatusActive,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := NewJSONFileStoreWithConfig(stateRoot, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	employee, err := reloaded.GetEmployee(ctx, "0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if employee.RuntimeConfig == nil || employee.RuntimeConfig.SystemPrompt != "模板提示词" {
+		t.Fatalf("runtime config = %#v", employee.RuntimeConfig)
+	}
+}
+
 func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

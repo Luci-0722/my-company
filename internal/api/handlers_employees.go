@@ -34,9 +34,17 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 }
 
 func employeePayload(employee domain.Employee) map[string]any {
+	var modelName string
+	var toolbox *domain.AgentToolboxConfig
+	if employee.RuntimeConfig != nil {
+		modelName = employee.RuntimeConfig.ModelName
+		cloned := employee.RuntimeConfig.Toolbox
+		toolbox = &cloned
+	}
 	return map[string]any{
 		"id":                    employee.ID,
-		"agentType":             employee.AgentType,
+		"sourceTemplateId":      employee.AgentType,
+		"runtimeConfig":         employee.RuntimeConfig,
 		"participantId":         employee.ParticipantID,
 		"conversationId":        employee.ConversationID,
 		"workspacePath":         employee.WorkspacePath,
@@ -49,8 +57,8 @@ func employeePayload(employee domain.Employee) map[string]any {
 		"appearance":            employee.Appearance,
 		"customAppearanceImage": employee.CustomAppearanceImage,
 		"gender":                employee.Gender,
-		"modelName":             employee.ModelName,
-		"toolboxOverride":       employee.ToolboxOverride,
+		"modelName":             modelName,
+		"toolboxOverride":       toolbox,
 		"description":           employee.Description,
 		"createdAt":             employee.CreatedAt,
 		"updatedAt":             employee.UpdatedAt,
@@ -119,7 +127,11 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		employee.Name = name
 	}
 	if req.ModelName != nil {
-		employee.ModelName = strings.TrimSpace(*req.ModelName)
+		if employee.RuntimeConfig == nil {
+			writeError(w, http.StatusConflict, fmt.Errorf("员工运行配置缺失，请先完成数据升级"))
+			return
+		}
+		employee.RuntimeConfig.ModelName = strings.TrimSpace(*req.ModelName)
 	}
 	if req.Gender != nil {
 		gender := domain.NormalizeEmployeeGender(*req.Gender)
@@ -181,10 +193,15 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	if req.UseDefaultToolbox != nil && *req.UseDefaultToolbox {
-		employee.ToolboxOverride = nil
+		writeError(w, http.StatusBadRequest, fmt.Errorf("员工入职后使用独立能力配置，不能恢复为岗位模板"))
+		return
 	} else if req.ToolboxOverride != nil {
+		if employee.RuntimeConfig == nil {
+			writeError(w, http.StatusConflict, fmt.Errorf("员工运行配置缺失，请先完成数据升级"))
+			return
+		}
 		toolbox := normalizeEmployeeToolboxOverride(*req.ToolboxOverride)
-		employee.ToolboxOverride = &toolbox
+		employee.RuntimeConfig.Toolbox = toolbox
 	}
 	employee.UpdatedAt = now
 	if err := s.store.UpdateEmployee(r.Context(), employee); err != nil {

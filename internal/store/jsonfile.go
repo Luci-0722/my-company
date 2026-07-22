@@ -854,6 +854,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadEmployees(); err != nil {
 		return err
 	}
+	if err := s.migrateLoadedEmployeeRuntimeConfigs(); err != nil {
+		return err
+	}
 	if err := s.loadNotices(); err != nil {
 		return err
 	}
@@ -870,6 +873,25 @@ func (s *JSONFileStore) load() error {
 		return err
 	}
 	return s.loadConversations()
+}
+
+func (s *JSONFileStore) migrateLoadedEmployeeRuntimeConfigs() error {
+	changed := false
+	for id, employee := range s.state.Employees {
+		if employee.RuntimeConfig != nil {
+			continue
+		}
+		migrated, err := migrateEmployeeRuntimeConfig(employee, s.settings)
+		if err != nil {
+			return err
+		}
+		s.state.Employees[id] = migrated
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveEmployeesLocked()
 }
 
 func (s *JSONFileStore) loadSettings() error {

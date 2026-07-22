@@ -244,12 +244,63 @@ const (
 	EmployeeStatusInactive EmployeeStatus = "inactive"
 )
 
+// EmployeeRuntimeConfig 是员工入职时冻结的完整运行配置。
+// 岗位模板只用于生成这份快照，员工运行时不再回读模板。
+type EmployeeRuntimeConfig struct {
+	SystemPrompt    string             `json:"systemPrompt"`
+	PromptSources   []PromptSource     `json:"promptSources,omitempty"`
+	Toolbox         AgentToolboxConfig `json:"toolbox"`
+	ModelName       string             `json:"modelName,omitempty"`
+	ReasoningEffort string             `json:"reasoningEffort,omitempty"`
+}
+
+// RuntimeConfigFromAgentConfig 把岗位模板复制为员工自己的运行配置快照。
+func RuntimeConfigFromAgentConfig(config AgentConfig) EmployeeRuntimeConfig {
+	promptSources := append([]PromptSource(nil), config.PromptSources...)
+	return EmployeeRuntimeConfig{
+		SystemPrompt:  config.SystemPrompt,
+		PromptSources: promptSources,
+		Toolbox: AgentToolboxConfig{
+			ToolGroups:    append([]string(nil), config.Toolbox.ToolGroups...),
+			Tools:         append([]string(nil), config.Toolbox.Tools...),
+			DisabledTools: append([]string(nil), config.Toolbox.DisabledTools...),
+			Skills:        append([]string(nil), config.Toolbox.Skills...),
+			MCPServers:    append([]string(nil), config.Toolbox.MCPServers...),
+		},
+		ModelName:       config.ModelName,
+		ReasoningEffort: config.ReasoningEffort,
+	}
+}
+
+// AgentConfig 生成本次运行使用的 Agent 配置。
+func (config EmployeeRuntimeConfig) AgentConfig(id string, name string, description string) AgentConfig {
+	return AgentConfig{
+		ID:            id,
+		Name:          name,
+		Description:   description,
+		Enabled:       true,
+		SystemPrompt:  config.SystemPrompt,
+		PromptSources: append([]PromptSource(nil), config.PromptSources...),
+		Toolbox: AgentToolboxConfig{
+			ToolGroups:    append([]string(nil), config.Toolbox.ToolGroups...),
+			Tools:         append([]string(nil), config.Toolbox.Tools...),
+			DisabledTools: append([]string(nil), config.Toolbox.DisabledTools...),
+			Skills:        append([]string(nil), config.Toolbox.Skills...),
+			MCPServers:    append([]string(nil), config.Toolbox.MCPServers...),
+		},
+		ModelName:       config.ModelName,
+		ReasoningEffort: config.ReasoningEffort,
+	}
+}
+
 // Employee 是公司级员工档案，提供稳定工号、岗位和权限来源。
 type Employee struct {
 	// ID 是全公司唯一工号。
 	ID ID `json:"id"`
-	// AgentType 是员工来源的 Agent 类型。
+	// AgentType 只记录员工入职时使用的岗位模板 ID，不参与运行时解析。
 	AgentType string `json:"agentType"`
+	// RuntimeConfig 是员工入职时冻结的独立运行配置。
+	RuntimeConfig *EmployeeRuntimeConfig `json:"runtimeConfig,omitempty"`
 	// ParticipantID 是当前主会话中的 Agent 实例 ID。
 	ParticipantID string `json:"participantId,omitempty"`
 	// ConversationID 是员工当前所在的主工作会话。

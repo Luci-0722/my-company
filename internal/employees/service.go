@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
@@ -23,7 +24,11 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 		if strings.TrimSpace(participant.EmployeeID) != "" {
 			continue
 		}
-		employee := NewEmployee(conversation, *participant, now)
+		config, err := agentmanager.New(st).FindEnabled(ctx, participant.Type)
+		if err != nil {
+			return conversation, err
+		}
+		employee := NewEmployee(conversation, *participant, config, now)
 		assigned, err := AssignEmployeeID(ctx, st, employee)
 		if err != nil {
 			return conversation, err
@@ -38,11 +43,13 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 	return conversation, nil
 }
 
-// NewEmployee 从会话参与者生成公司员工档案。
-func NewEmployee(conversation domain.Conversation, participant domain.ConversationAgent, now time.Time) domain.Employee {
+// NewEmployee 从会话参与者和岗位模板生成拥有独立运行配置的员工档案。
+func NewEmployee(conversation domain.Conversation, participant domain.ConversationAgent, config domain.AgentConfig, now time.Time) domain.Employee {
 	role := EmployeeRole(conversation, participant)
+	runtimeConfig := domain.RuntimeConfigFromAgentConfig(config)
 	return domain.Employee{
 		AgentType:      participant.Type,
+		RuntimeConfig:  &runtimeConfig,
 		ParticipantID:  participant.ID,
 		ConversationID: conversation.ID,
 		WorkspacePath:  conversation.WorkspacePath,

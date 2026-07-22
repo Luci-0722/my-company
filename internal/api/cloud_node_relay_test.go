@@ -93,7 +93,7 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 		t.Fatal(err)
 	}
 	if err := server.store.CreateEmployee(ctx, domain.Employee{
-		ID: "employee-mobile", AgentType: "001", ParticipantID: "agent-mobile", ConversationID: conversation.ID,
+		ID: "employee-mobile", AgentType: "001", RuntimeConfig: testEmployeeRuntimeConfig(t, server.store, "001"), ParticipantID: "agent-mobile", ConversationID: conversation.ID,
 		WorkspacePath: conversation.WorkspacePath, TeamID: conversation.TeamID, TeamName: conversation.Team.Name,
 		Name: "梁子", Title: "负责人", Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive,
 		Appearance: "style-01", CreatedAt: now, UpdatedAt: now,
@@ -147,7 +147,7 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 		RequestID: "request-configuration", Method: http.MethodGet,
 		Path: "/api/mobile/employees/employee-mobile/configuration",
 	})
-	if configuration.Status != http.StatusOK || !strings.Contains(string(configuration.Body), `"usesDefaultToolbox":true`) {
+	if configuration.Status != http.StatusOK || !strings.Contains(string(configuration.Body), `"usesDefaultToolbox":false`) {
 		t.Fatalf("configuration = %#v body=%s", configuration, configuration.Body)
 	}
 

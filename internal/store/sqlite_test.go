@@ -51,6 +51,111 @@ func TestSQLiteStorePersistsSettingsToConfigYAML(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreMigratesEmployeeRuntimeConfigTransactionally(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "state.db")
+	configPath := filepath.Join(dir, "config.yaml")
+	st, err := NewSQLiteStoreWithConfig(dbPath, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{{
+		ID:           "developer",
+		Name:         "研发工程师",
+		Enabled:      true,
+		SystemPrompt: "模板提示词",
+		Toolbox:      domain.AgentToolboxConfig{Tools: []string{"read", "write"}},
+		ModelName:    "template/model",
+	}}
+	if err := st.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	toolbox := domain.AgentToolboxConfig{Tools: []string{"read", "send_message"}, Skills: []string{"frontend-design"}}
+	now := time.Now().UTC()
+	if err := st.CreateEmployee(ctx, domain.Employee{
+		ID:              "0001",
+		AgentType:       "developer",
+		Name:            "林舟",
+		Role:            domain.EmployeeRoleEmployee,
+		Status:          domain.EmployeeStatusActive,
+		ModelName:       "employee/model",
+		ToolboxOverride: &toolbox,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`PRAGMA user_version = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := NewSQLiteStoreWithConfig(dbPath, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reloaded.Close()
+	employee, err := reloaded.GetEmployee(ctx, "0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if employee.RuntimeConfig == nil {
+		t.Fatal("员工运行配置未迁移")
+	}
+	if employee.RuntimeConfig.SystemPrompt != "模板提示词" || employee.RuntimeConfig.ModelName != "employee/model" {
+		t.Fatalf("runtime config = %#v", employee.RuntimeConfig)
+	}
+	if got := strings.Join(employee.RuntimeConfig.Toolbox.Tools, ","); got != "read,send_message" {
+		t.Fatalf("tools = %q", got)
+	}
+	if employee.ModelName != "" || employee.ToolboxOverride != nil {
+		t.Fatalf("旧覆盖字段未清理: %#v", employee)
+	}
+	var version int
+	if err := reloaded.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != employeeRuntimeConfigMigrationVersion {
+		t.Fatalf("migration version = %d", version)
+	}
+}
+
+func TestSQLiteStoreEmployeeRuntimeConfigMigrationRollsBack(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "state.db")
+	configPath := filepath.Join(dir, "config.yaml")
+	st, err := NewSQLiteStoreWithConfig(dbPath, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.CreateEmployee(ctx, domain.Employee{
+		ID:        "0001",
+		AgentType: "missing-template",
+		Name:      "林舟",
+		Role:      domain.EmployeeRoleEmployee,
+		Status:    domain.EmployeeStatusActive,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`PRAGMA user_version = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSQLiteStoreWithConfig(dbPath, configPath); err == nil || !strings.Contains(err.Error(), "无法迁移独立运行配置") {
+		t.Fatalf("migration error = %v", err)
+	}
+}
+
 func TestSQLiteStoreListChairmanTodosEmptyReturnsNonNilSlice(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

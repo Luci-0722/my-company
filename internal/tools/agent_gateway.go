@@ -85,7 +85,7 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 			return conversation, fmt.Errorf("%s", decision.Reason)
 		}
 		participant = teammanager.NewParticipant(config, conversation.Participants, now)
-		employee = employees.NewEmployee(conversation, participant, now)
+		employee = employees.NewEmployee(conversation, participant, config, now)
 		usedEmployeeIDs := employees.UsedEmployeeIDs(existingEmployees)
 		for _, existingParticipant := range conversation.Participants {
 			if strings.TrimSpace(existingParticipant.EmployeeID) != "" {
@@ -615,7 +615,7 @@ func ensureConversationParticipants(ctx context.Context, exec Execution, convers
 	}
 	participant := teammanager.NewParticipant(config, nil, conversation.CreatedAt)
 	participant.IsLeader = true
-	employee := employees.NewEmployee(conversation, participant, time.Now().UTC())
+	employee := employees.NewEmployee(conversation, participant, config, time.Now().UTC())
 	employee, err = employees.AssignEmployeeID(ctx, exec.Store, employee)
 	if err != nil {
 		return conversation, err

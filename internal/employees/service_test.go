@@ -12,12 +12,20 @@ import (
 func TestBindConversationParticipantsAssignsShortEmployeeIDs(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{
+		{ID: "main", Name: "负责人", Enabled: true, SystemPrompt: "你负责团队。"},
+		{ID: "general", Name: "员工", Enabled: true, SystemPrompt: "你负责执行任务。"},
+	}
+	if err := mem.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	conversation := domain.Conversation{
 		ID: "conv-dev",
 		Team: domain.ConversationTeam{
-			TemplateID:   "dev",
-			Name: "内置团队",
+			TemplateID: "dev",
+			Name:       "内置团队",
 		},
 		Participants: []domain.ConversationAgent{
 			{ID: "main", Type: "main", Name: "负责人", IsLeader: true, JoinedAt: now},

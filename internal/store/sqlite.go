@@ -51,6 +51,10 @@ func NewSQLiteStoreWithConfig(path string, configPath string) (*SQLiteStore, err
 		_ = db.Close()
 		return nil, err
 	}
+	if err := store.migrateEmployeeRuntimeConfigs(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return store, nil
 }
 
@@ -187,6 +191,69 @@ func (s *SQLiteStore) init() error {
 		}
 	}
 	return nil
+}
+
+func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {
+	var version int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return err
+	}
+	if version >= employeeRuntimeConfigMigrationVersion {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.Query(`SELECT id, value_json FROM employees ORDER BY created_at, id`)
+	if err != nil {
+		return err
+	}
+	type employeeRow struct {
+		id       domain.ID
+		employee domain.Employee
+	}
+	var employees []employeeRow
+	for rows.Next() {
+		var id domain.ID
+		var value string
+		if err := rows.Scan(&id, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		var employee domain.Employee
+		if err := json.Unmarshal([]byte(value), &employee); err != nil {
+			rows.Close()
+			return err
+		}
+		migrated, err := migrateEmployeeRuntimeConfig(employee, s.settings)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		employees = append(employees, employeeRow{id: id, employee: migrated})
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, row := range employees {
+		value, err := marshalJSON(row.employee)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE employees SET value_json = ? WHERE id = ?`, value, row.id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, employeeRuntimeConfigMigrationVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {

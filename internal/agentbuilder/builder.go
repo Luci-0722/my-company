@@ -22,19 +22,23 @@ func New(store store.Store) Builder {
 
 // Resolve 返回会话中指定 Agent 的运行时配置。
 func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, requestedID string) (domain.AgentConfig, error) {
-	configID := requestedID
 	participant := findParticipant(conversation.Participants, requestedID)
-	if participant != nil {
-		configID = participant.Type
-	}
-	config, err := agentmanager.New(b.store).Resolve(ctx, configID, conversation.Team.LeaderAgentType)
-	if err != nil {
-		return domain.AgentConfig{}, err
-	}
 	if participant == nil {
-		return config, nil
+		return agentmanager.New(b.store).Resolve(ctx, requestedID, conversation.Team.LeaderAgentType)
 	}
-	return b.applyParticipant(ctx, config, conversation, *participant), nil
+	if b.store == nil || strings.TrimSpace(participant.EmployeeID) == "" {
+		return domain.AgentConfig{}, fmt.Errorf("员工 %s 缺少独立运行配置", participant.ID)
+	}
+	employee, err := b.store.GetEmployee(ctx, domain.ID(participant.EmployeeID))
+	if err != nil {
+		return domain.AgentConfig{}, fmt.Errorf("读取员工 %s 的独立运行配置: %w", participant.EmployeeID, err)
+	}
+	if employee.RuntimeConfig == nil {
+		return domain.AgentConfig{}, fmt.Errorf("员工 %s 缺少独立运行配置", employee.ID)
+	}
+	config := employee.RuntimeConfig.AgentConfig(participant.ID, participant.Name, participant.Description)
+	config = applyRoleCapabilities(config, employee.Role)
+	return applyParticipant(config, conversation, *participant, &employee), nil
 }
 
 func findParticipant(participants []domain.ConversationAgent, requestedID string) *domain.ConversationAgent {
@@ -46,7 +50,7 @@ func findParticipant(participants []domain.ConversationAgent, requestedID string
 	return nil
 }
 
-func (b Builder) applyParticipant(ctx context.Context, config domain.AgentConfig, conversation domain.Conversation, participant domain.ConversationAgent) domain.AgentConfig {
+func applyParticipant(config domain.AgentConfig, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) domain.AgentConfig {
 	config.ID = participant.ID
 	if participant.Name != "" {
 		config.Name = participant.Name
@@ -54,19 +58,32 @@ func (b Builder) applyParticipant(ctx context.Context, config domain.AgentConfig
 	if participant.Description != "" {
 		config.Description = participant.Description
 	}
-	var employee *domain.Employee
-	if participant.EmployeeID != "" && b.store != nil {
-		if loaded, err := b.store.GetEmployee(ctx, domain.ID(participant.EmployeeID)); err == nil {
-			employee = &loaded
-			if strings.TrimSpace(loaded.ModelName) != "" {
-				config.ModelName = strings.TrimSpace(loaded.ModelName)
-			}
-			if loaded.ToolboxOverride != nil {
-				config.Toolbox = *loaded.ToolboxOverride
-			}
+	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)
+	return config
+}
+
+func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) domain.AgentConfig {
+	if role != domain.EmployeeRoleTeamLeader {
+		return config
+	}
+	const recruitEmployee = "recruit_employee"
+	found := false
+	for _, name := range config.Toolbox.Tools {
+		if name == recruitEmployee {
+			found = true
+			break
 		}
 	}
-	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)
+	if !found {
+		config.Toolbox.Tools = append(config.Toolbox.Tools, recruitEmployee)
+	}
+	disabled := config.Toolbox.DisabledTools[:0]
+	for _, name := range config.Toolbox.DisabledTools {
+		if name != recruitEmployee {
+			disabled = append(disabled, name)
+		}
+	}
+	config.Toolbox.DisabledTools = disabled
 	return config
 }
 

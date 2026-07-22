@@ -194,6 +194,13 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 }
 
 func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
+	var modelName string
+	var toolbox *domain.AgentToolboxConfig
+	if employee.RuntimeConfig != nil {
+		modelName = employee.RuntimeConfig.ModelName
+		cloned := employee.RuntimeConfig.Toolbox
+		toolbox = &cloned
+	}
 	return mobileCompanyMember{
 		ID:             string(employee.ID),
 		AgentType:      employee.AgentType,
@@ -208,8 +215,8 @@ func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
 		Status:         employee.Status,
 		Appearance:     employee.Appearance,
 		AvatarURL:      mobileEmployeeAvatarURL(employee.ID),
-		ModelName:      employee.ModelName,
-		Toolbox:        employee.ToolboxOverride,
+		ModelName:      modelName,
+		Toolbox:        toolbox,
 		Description:    employee.Description,
 	}
 }
@@ -508,14 +515,19 @@ func (s *Server) handleMobileUpdateEmployeeConfiguration(w http.ResponseWriter, 
 		writeMobileCompanyLookupError(w, err)
 		return
 	}
+	if employee.RuntimeConfig == nil {
+		writeError(w, http.StatusConflict, fmt.Errorf("员工运行配置缺失，请先完成数据升级"))
+		return
+	}
 	if req.ModelName != nil {
-		employee.ModelName = strings.TrimSpace(*req.ModelName)
+		employee.RuntimeConfig.ModelName = strings.TrimSpace(*req.ModelName)
 	}
 	if req.UseDefault != nil && *req.UseDefault {
-		employee.ToolboxOverride = nil
+		writeError(w, http.StatusBadRequest, fmt.Errorf("员工入职后使用独立能力配置，不能恢复为岗位模板"))
+		return
 	} else if req.ToolboxOverride != nil {
 		toolbox := normalizeEmployeeToolboxOverride(*req.ToolboxOverride)
-		employee.ToolboxOverride = &toolbox
+		employee.RuntimeConfig.Toolbox = toolbox
 	}
 	employee.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateEmployee(r.Context(), employee); err != nil {
@@ -539,19 +551,10 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 	if err != nil {
 		return mobileEmployeeConfigurationResponse{}, err
 	}
-	defaultToolbox := domain.AgentToolboxConfig{}
-	defaultModelName := ""
-	for _, agent := range settings.Agents.Items {
-		if agent.ID == employee.AgentType {
-			defaultToolbox = agent.Toolbox
-			defaultModelName = agent.ModelName
-			break
-		}
+	if employee.RuntimeConfig == nil {
+		return mobileEmployeeConfigurationResponse{}, fmt.Errorf("员工运行配置缺失")
 	}
-	toolbox := defaultToolbox
-	if employee.ToolboxOverride != nil {
-		toolbox = *employee.ToolboxOverride
-	}
+	toolbox := employee.RuntimeConfig.Toolbox
 
 	models := []modelcatalog.Option{}
 	if settings.Model.DefaultModel != "" {
@@ -578,10 +581,10 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 
 	return mobileEmployeeConfigurationResponse{
 		Employee:           mobileCompanyMemberPayload(employee),
-		DefaultModelName:   defaultModelName,
-		UsesDefaultToolbox: employee.ToolboxOverride == nil,
+		DefaultModelName:   "",
+		UsesDefaultToolbox: false,
 		Toolbox:            toolbox,
-		DefaultToolbox:     defaultToolbox,
+		DefaultToolbox:     domain.AgentToolboxConfig{},
 		Models:             models,
 		Tools:              toolOptions,
 		Skills:             skills,
