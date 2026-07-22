@@ -41,6 +41,8 @@ type AgentDefinition struct {
 	Prompt string `json:"prompt"`
 	// Source 标识来源：builtin、user 或 project。
 	Source string `json:"source"`
+	// UserVisible 控制岗位是否出现在普通团队的用户入口。
+	UserVisible bool `json:"userVisible"`
 }
 
 // DiscoverAgentDefinitions 扫描内置、用户级和项目级 agent 定义。
@@ -100,6 +102,7 @@ func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
 		BuiltIn:      definition.Source == "builtin",
 		BuiltInKey:   definition.ID,
 		Enabled:      true,
+		UserVisible:  boolPtr(definition.UserVisible),
 		SystemPrompt: strings.TrimSpace(definition.Prompt),
 		PromptSources: []domain.PromptSource{
 			{Path: "AGENTS.md", Enabled: true},
@@ -212,6 +215,7 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 			MCPServers:    fm.getList("mcp"),
 			Prompt:        body,
 			Source:        source,
+			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),
 		})
 	}
 	return agents, nil
@@ -264,6 +268,7 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 			MCPServers:    fm.getList("mcp"),
 			Prompt:        body,
 			Source:        source,
+			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),
 		})
 	}
 	return agents, nil

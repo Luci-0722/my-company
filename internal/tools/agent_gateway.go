@@ -61,53 +61,25 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	if agentType == "" {
 		return domain.ToolResult{}, fmt.Errorf("position_type is required")
 	}
-	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	if _, err := ensureConversationParticipants(ctx, exec, conversation); err != nil {
-		return domain.ToolResult{}, err
-	}
 	config, err := agentmanager.New(exec.Store).FindEnabled(ctx, agentType)
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("岗位类型 %s 当前不可用", agentType)
 	}
-	var participant domain.ConversationAgent
-	var employee domain.Employee
 	now := time.Now().UTC()
-	existingEmployees, err := exec.Store.ListEmployees(ctx)
+	participant, _, _, err := employees.HireEmployee(ctx, exec.Store, exec.Conversation.ID, employees.HireInput{
+		Config:           config,
+		SourceTemplateID: config.ID,
+		Now:              now,
+		Validate: func(conversation domain.Conversation) error {
+			decision := (permissions.CompanyRolePolicy{}).CanRecruitInTeam(source, conversation.Team, conversation.Participants, agentType)
+			if !decision.Allowed {
+				return fmt.Errorf("%s", decision.Reason)
+			}
+			return nil
+		},
+	})
 	if err != nil {
 		return domain.ToolResult{}, err
-	}
-	if err := exec.Store.UpdateConversationParticipants(ctx, exec.Conversation.ID, func(conversation domain.Conversation) (domain.Conversation, error) {
-		decision := (permissions.CompanyRolePolicy{}).CanRecruitInTeam(source, conversation.Team, conversation.Participants, agentType)
-		if !decision.Allowed {
-			return conversation, fmt.Errorf("%s", decision.Reason)
-		}
-		participant = teammanager.NewParticipant(config, conversation.Participants, now)
-		employee = employees.NewEmployee(conversation, participant, config, now)
-		usedEmployeeIDs := employees.UsedEmployeeIDs(existingEmployees)
-		for _, existingParticipant := range conversation.Participants {
-			if strings.TrimSpace(existingParticipant.EmployeeID) != "" {
-				usedEmployeeIDs[domain.ID(existingParticipant.EmployeeID)] = true
-			}
-		}
-		employeeID, err := employees.NextEmployeeIDFromUsed(employee.Role, usedEmployeeIDs)
-		if err != nil {
-			return conversation, err
-		}
-		employee.ID = employeeID
-		participant.EmployeeID = string(employee.ID)
-		participant.Role = employee.Role
-		conversation.Participants = append(conversation.Participants, participant)
-		return conversation, nil
-	}); err != nil {
-		return domain.ToolResult{}, err
-	}
-	if employee.ID != "" {
-		if err := exec.Store.CreateEmployee(ctx, employee); err != nil {
-			return domain.ToolResult{}, err
-		}
 	}
 	if err := exec.Store.AddMessage(ctx, domain.Message{
 		ID:             domain.NewID("msg"),

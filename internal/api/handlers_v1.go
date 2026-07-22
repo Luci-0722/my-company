@@ -11,12 +11,8 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
-	"nocode_go/internal/employees"
-	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
-	"nocode_go/internal/teammanager"
-	"nocode_go/internal/teams"
 )
 
 func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request) {
@@ -31,21 +27,6 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	now := time.Now().UTC()
-	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamTemplateID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown team template: %s", req.TeamTemplateID))
-		return
-	}
-	if err := validateCreateConversationTeamTemplate(teamConfig); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	manager := teammanager.New(s.store)
-	conversationTeam, err := manager.ConversationTeamFromConfig(r.Context(), teamConfig)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
 	if err := s.ensureUniqueConversationTeamName(r.Context(), req.WorkspacePath, teamName, ""); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errDuplicateTeamName) {
@@ -54,41 +35,9 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, status, err)
 		return
 	}
-	conversationTeam.Name = teamName
-	participants, err := manager.InitialParticipants(r.Context(), conversationTeam, now)
+	conversation, err := s.createTeamConversation(r.Context(), req.WorkspacePath, teamName, req.CreationMode, req.TeamTemplateID, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	conversationID := domain.NewID("conv")
-	conversation := domain.Conversation{
-		ID:            conversationID,
-		Kind:          domain.ConversationKindTeam,
-		Title:         teamName,
-		ThreadID:      domain.NewID("thread"),
-		Team:          conversationTeam,
-		Participants:  participants,
-		WorkspacePath: req.WorkspacePath,
-		CreatedAt:     now,
-		UpdatedAt:     now,
-	}
-	conversation, err = groups.AssignConversationGroupID(r.Context(), s.store, conversation)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	conversation, err = teams.AssignTeamID(r.Context(), s.store, conversation)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"conversation": conversation})
@@ -120,6 +69,10 @@ func (s *Server) handleConversationAction(w http.ResponseWriter, r *http.Request
 		s.handleAddMessage(w, r, domain.ID(parts[0]))
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "pending-inputs":
 		s.handleAddPendingInput(w, r, domain.ID(parts[0]))
+	case r.Method == http.MethodGet && len(parts) == 3 && parts[1] == "employees" && parts[2] == "draft":
+		s.handleConversationEmployeeDraft(w, r, domain.ID(parts[0]))
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "employees":
+		s.handleCreateConversationEmployee(w, r, domain.ID(parts[0]))
 	default:
 		http.NotFound(w, r)
 	}
@@ -167,6 +120,10 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if len(conversation.Participants) == 0 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先为团队创建一名员工"))
 		return
 	}
 	now := time.Now().UTC()

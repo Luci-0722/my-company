@@ -2,6 +2,7 @@
 id: 005
 name: 董事长助理
 description: 公司级董事长助理，负责提醒董事长、整理公司状态、向团队负责人传话并接收负责人汇报。不能直接创建团队、修改团队配置、配置模型或替董事长做最终决策。
+userVisible: false
 toolGroups:
   - team
   - reminder_task

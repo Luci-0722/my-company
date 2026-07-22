@@ -12,12 +12,9 @@ import (
 
 	"nocode_go/internal/application/selfreview"
 	"nocode_go/internal/domain"
-	"nocode_go/internal/employees"
-	"nocode_go/internal/groups"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
-	"nocode_go/internal/teams"
 )
 
 func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Request) {
@@ -48,22 +45,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		return
 	}
 	workspacePath := defaultString(req.WorkspacePath, ".")
-	teamConfig, err := teammanager.New(s.store).Resolve(r.Context(), req.TeamTemplateID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown team template: %s", req.TeamTemplateID))
-		return
-	}
-	if err := validateCreateConversationTeamTemplate(teamConfig); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
 	now := time.Now().UTC()
-	manager := teammanager.New(s.store)
-	conversationTeam, err := manager.ConversationTeamFromConfig(r.Context(), teamConfig)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
 	if err := s.ensureUniqueConversationTeamName(r.Context(), workspacePath, teamName, ""); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errDuplicateTeamName) {
@@ -72,41 +54,9 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, status, err)
 		return
 	}
-	conversationTeam.Name = teamName
-	participants, err := manager.InitialParticipants(r.Context(), conversationTeam, now)
+	conversation, err := s.createTeamConversation(r.Context(), workspacePath, teamName, req.CreationMode, req.TeamTemplateID, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	conversationID := domain.NewID("conv")
-	conversation := domain.Conversation{
-		ID:            conversationID,
-		Kind:          domain.ConversationKindTeam,
-		Title:         teamName,
-		ThreadID:      domain.NewID("thread"),
-		Team:          conversationTeam,
-		Participants:  participants,
-		WorkspacePath: workspacePath,
-		CreatedAt:     now,
-		UpdatedAt:     now,
-	}
-	conversation, err = groups.AssignConversationGroupID(r.Context(), s.store, conversation)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	conversation, err = teams.AssignTeamID(r.Context(), s.store, conversation)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	conversation, err = employees.BindConversationParticipants(r.Context(), s.store, conversation, now)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	if err := s.store.CreateConversation(r.Context(), conversation); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
@@ -142,6 +92,10 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.handleCompatCreateRun(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "self-review":
 		s.handleCompatCreateSelfReview(w, r, conversationID)
+	case r.Method == http.MethodGet && len(parts) == 3 && parts[1] == "employees" && parts[2] == "draft":
+		s.handleConversationEmployeeDraft(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "employees":
+		s.handleCreateConversationEmployee(w, r, conversationID)
 	default:
 		http.NotFound(w, r)
 	}
@@ -261,10 +215,10 @@ func (s *Server) handleCompatUpdateConversationWorkspace(w http.ResponseWriter, 
 
 func (s *Server) handleCompatUpdateConversationTeam(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
 	var req struct {
-		Description           *string                   `json:"description,omitempty"`
-		CollaborationProtocol *string                   `json:"collaborationProtocol,omitempty"`
-		AgentTypes            []domain.TeamAgentConfig  `json:"agentTypes,omitempty"`
-		RestoreDefaults       bool                      `json:"restoreDefaults,omitempty"`
+		Description           *string                  `json:"description,omitempty"`
+		CollaborationProtocol *string                  `json:"collaborationProtocol,omitempty"`
+		AgentTypes            []domain.TeamAgentConfig `json:"agentTypes,omitempty"`
+		RestoreDefaults       bool                     `json:"restoreDefaults,omitempty"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -282,6 +236,10 @@ func (s *Server) handleCompatUpdateConversationTeam(w http.ResponseWriter, r *ht
 	}
 
 	if req.RestoreDefaults {
+		if strings.TrimSpace(conversation.Team.TemplateID) == "" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("自由创建的团队没有模版默认值"))
+			return
+		}
 		manager := teammanager.New(s.store)
 		config, err := manager.Resolve(r.Context(), conversation.Team.TemplateID)
 		if err != nil {

@@ -320,18 +320,25 @@ type AgentSettings struct {
 
 // AgentConfig 是一个可配置、平级的 Agent。
 type AgentConfig struct {
-	ID              string             `json:"id" yaml:"id"`
-	Name            string             `json:"name" yaml:"name"`
-	Description     string             `json:"description" yaml:"description"`
-	BuiltIn         bool               `json:"builtIn" yaml:"builtIn"`
-	BuiltInKey      string             `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
-	Enabled         bool               `json:"enabled" yaml:"enabled"`
+	ID          string `json:"id" yaml:"id"`
+	Name        string `json:"name" yaml:"name"`
+	Description string `json:"description" yaml:"description"`
+	BuiltIn     bool   `json:"builtIn" yaml:"builtIn"`
+	BuiltInKey  string `json:"builtInKey,omitempty" yaml:"builtInKey,omitempty"`
+	Enabled     bool   `json:"enabled" yaml:"enabled"`
+	// UserVisible 控制该岗位是否出现在普通团队的岗位模板和招聘入口。
+	UserVisible     *bool              `json:"userVisible,omitempty" yaml:"userVisible,omitempty"`
 	SystemPrompt    string             `json:"systemPrompt" yaml:"systemPrompt"`
 	PromptSources   []PromptSource     `json:"promptSources" yaml:"promptSources"`
 	Toolbox         AgentToolboxConfig `json:"toolbox" yaml:"toolbox"`
 	ModelName       string             `json:"modelName" yaml:"modelName"`
 	ReasoningEffort string             `json:"reasoningEffort" yaml:"reasoningEffort"`
 	Appearance      string             `json:"appearance" yaml:"appearance"`
+}
+
+// AgentUserVisible 返回岗位是否应该展示给普通团队用户。
+func AgentUserVisible(agent AgentConfig) bool {
+	return agent.UserVisible == nil || *agent.UserVisible
 }
 
 // PromptSource 描述需要合并进系统提示词的 Markdown 文件。

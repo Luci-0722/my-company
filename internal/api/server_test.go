@@ -2192,7 +2192,9 @@ func TestConversationMessageAndRun(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/v1/conversations", map[string]any{
-		"title": "测试会话",
+		"title":          "测试会话",
+		"creationMode":   "template",
+		"teamTemplateId": "team",
 	})
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create conversation status = %d", created.Code)
@@ -2222,12 +2224,133 @@ func TestConversationMessageAndRun(t *testing.T) {
 	}
 }
 
+func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "自由团队",
+		"creation_mode":  "empty",
+		"workspace_path": t.TempDir(),
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create empty team status = %d body=%s", created.Code, created.Body.String())
+	}
+	var createdBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversation := createdBody.Conversation
+	if conversation.Team.TemplateID != "" || len(conversation.Participants) != 0 {
+		t.Fatalf("empty team = %#v", conversation)
+	}
+	if conversation.TeamID == "" || conversation.GroupID == "" {
+		t.Fatalf("empty team ids = team:%q group:%q", conversation.TeamID, conversation.GroupID)
+	}
+	if len(conversation.Team.AgentTypes) < 1 || conversation.Team.AgentTypes[0].Type != "001" {
+		t.Fatalf("empty team recruitable positions = %#v", conversation.Team.AgentTypes)
+	}
+	for _, position := range conversation.Team.AgentTypes {
+		if position.Type == "005" {
+			t.Fatalf("董事长助理不应进入普通团队岗位池: %#v", conversation.Team.AgentTypes)
+		}
+	}
+
+	draft := performJSON(t, handler, http.MethodGet, "/api/conversations/"+string(conversation.ID)+"/employees/draft?template_id=001", nil)
+	if draft.Code != http.StatusOK || !strings.Contains(draft.Body.String(), `"role":"team_leader"`) || !strings.Contains(draft.Body.String(), `"runtimeConfig"`) {
+		t.Fatalf("employee draft status = %d body=%s", draft.Code, draft.Body.String())
+	}
+
+	first := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
+		"source":      "template",
+		"template_id": "001",
+		"name":        "林舟",
+		"gender":      "male",
+		"appearance":  "style-01",
+		"title":       "产品主管",
+		"description": "负责拆解目标和组织协作。",
+	})
+	if first.Code != http.StatusCreated {
+		t.Fatalf("hire first employee status = %d body=%s", first.Code, first.Body.String())
+	}
+	var firstBody struct {
+		Employee     domain.Employee          `json:"employee"`
+		Participant  domain.ConversationAgent `json:"participant"`
+		Conversation domain.Conversation      `json:"conversation"`
+	}
+	decodeBody(t, first, &firstBody)
+	if firstBody.Employee.Role != domain.EmployeeRoleTeamLeader || !firstBody.Participant.IsLeader {
+		t.Fatalf("first employee role = %#v / %#v", firstBody.Employee, firstBody.Participant)
+	}
+	if firstBody.Employee.RuntimeConfig == nil || firstBody.Employee.RuntimeConfig.SystemPrompt != "你是负责人。" {
+		t.Fatalf("first employee runtime config = %#v", firstBody.Employee.RuntimeConfig)
+	}
+
+	customConfig := domain.EmployeeRuntimeConfig{
+		SystemPrompt:    "你负责用户研究。",
+		ModelName:       "custom/model",
+		ReasoningEffort: "high",
+		Toolbox: domain.AgentToolboxConfig{
+			Tools:      []string{"read", "send_message"},
+			Skills:     []string{"agent-browser"},
+			MCPServers: []string{"github"},
+		},
+	}
+	second := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
+		"source":         "custom",
+		"name":           "沈禾",
+		"gender":         "female",
+		"appearance":     "style-02",
+		"title":          "用户研究员",
+		"description":    "研究用户问题。",
+		"runtime_config": customConfig,
+	})
+	if second.Code != http.StatusCreated {
+		t.Fatalf("hire custom employee status = %d body=%s", second.Code, second.Body.String())
+	}
+	var secondBody struct {
+		Employee    domain.Employee          `json:"employee"`
+		Participant domain.ConversationAgent `json:"participant"`
+	}
+	decodeBody(t, second, &secondBody)
+	if secondBody.Employee.Role != domain.EmployeeRoleEmployee || secondBody.Participant.IsLeader {
+		t.Fatalf("second employee role = %#v / %#v", secondBody.Employee, secondBody.Participant)
+	}
+	if secondBody.Employee.AgentType != "" || secondBody.Employee.RuntimeConfig == nil || secondBody.Employee.RuntimeConfig.ModelName != "custom/model" {
+		t.Fatalf("custom employee config = %#v", secondBody.Employee)
+	}
+
+	duplicate := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
+		"source":      "template",
+		"template_id": "001",
+		"name":        "沈禾",
+		"gender":      "female",
+		"appearance":  "style-02",
+		"title":       "重复员工",
+	})
+	if duplicate.Code != http.StatusBadRequest || !strings.Contains(duplicate.Body.String(), "团队中已存在员工") {
+		t.Fatalf("duplicate employee status = %d body=%s", duplicate.Code, duplicate.Body.String())
+	}
+}
+
+func TestCreateConversationRequiresCreationMode(t *testing.T) {
+	server := newTestServer()
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations", map[string]any{
+		"title":          "缺少模式",
+		"workspace_path": t.TempDir(),
+	})
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "请选择空团队或团队模版") {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestCompatConversationMessageAndRun(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title": "测试团队",
+		"title":            "测试团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
 	})
 	if created.Code != http.StatusOK {
 		t.Fatalf("create compat conversation status = %d", created.Code)
@@ -2396,16 +2519,20 @@ func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *test
 	workspace := t.TempDir()
 
 	first := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "支付重构团队",
-		"workspace_path": workspace,
+		"title":            "支付重构团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   workspace,
 	})
 	if first.Code != http.StatusOK {
 		t.Fatalf("first create status = %d body=%s", first.Code, first.Body.String())
 	}
 
 	duplicate := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "支付重构团队",
-		"workspace_path": workspace,
+		"title":            "支付重构团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   workspace,
 	})
 	if duplicate.Code != http.StatusConflict {
 		t.Fatalf("duplicate create status = %d body=%s", duplicate.Code, duplicate.Body.String())
@@ -2419,8 +2546,10 @@ func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *test
 	}
 
 	otherWorkspace := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "支付重构团队",
-		"workspace_path": t.TempDir(),
+		"title":            "支付重构团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   t.TempDir(),
 	})
 	if otherWorkspace.Code != http.StatusOK {
 		t.Fatalf("other workspace create status = %d body=%s", otherWorkspace.Code, otherWorkspace.Body.String())
@@ -2477,8 +2606,10 @@ func TestCompatUpdateWorkspacePathRejectsTeamConversation(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "测试团队",
-		"workspace_path": t.TempDir(),
+		"title":            "测试团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   t.TempDir(),
 	})
 	if created.Code != http.StatusOK {
 		t.Fatalf("create status = %d body=%s", created.Code, created.Body.String())
@@ -2505,6 +2636,7 @@ func TestCompatCreateConversationRequiresTeamName(t *testing.T) {
 
 	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":            "  ",
+		"creation_mode":    "template",
 		"workspace_path":   t.TempDir(),
 		"team_template_id": "team",
 	})
@@ -2522,6 +2654,7 @@ func TestCompatCreateConversationRejectsCompanyOfficeTemplate(t *testing.T) {
 
 	response := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":            "新项目团队",
+		"creation_mode":    "template",
 		"workspace_path":   t.TempDir(),
 		"team_template_id": "company_office",
 	})
@@ -2755,8 +2888,10 @@ func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "权限测试团队",
-		"workspace_path": t.TempDir(),
+		"title":            "权限测试团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   t.TempDir(),
 	})
 	var createdBody struct {
 		Conversation map[string]any `json:"conversation"`
@@ -2805,7 +2940,9 @@ func TestCompatMessageStartedRunCanBeCancelled(t *testing.T) {
 	handler := server.Routes()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title": "取消测试团队",
+		"title":            "取消测试团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
 	})
 	var createdBody struct {
 		Conversation map[string]any `json:"conversation"`
@@ -3551,6 +3688,7 @@ description: 只读探索代码库。
 
 	createResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":            "工具测试团队",
+		"creation_mode":    "template",
 		"team_template_id": "team",
 		"workspace_path":   workspace,
 	})
@@ -3560,6 +3698,7 @@ description: 只读探索代码库。
 
 	rejectResponse := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":            "缺失模板团队",
+		"creation_mode":    "template",
 		"team_template_id": "missing",
 		"workspace_path":   workspace,
 	})
@@ -3574,8 +3713,10 @@ func TestCompatWorkspaceOptions(t *testing.T) {
 	workspace := t.TempDir()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
-		"title":          "工作区测试团队",
-		"workspace_path": workspace,
+		"title":            "工作区测试团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   workspace,
 	})
 	if created.Code != http.StatusOK {
 		t.Fatalf("create conversation status = %d body=%s", created.Code, created.Body.String())
@@ -4821,9 +4962,10 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 		}
 		panic(err)
 	}
+	hiddenAgent := false
 	settings.Agents.Items = []domain.AgentConfig{
 		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
-		{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
+		{ID: "005", Name: "董事长助理", Enabled: true, UserVisible: &hiddenAgent, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
 	}
 	hidden := false
 	settings.Teams.DefaultTeamTemplateID = "team"

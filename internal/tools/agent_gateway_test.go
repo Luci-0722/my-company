@@ -416,6 +416,13 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if !strings.Contains(recruitResult.Content, "已招聘员工") || !strings.Contains(recruitResult.Content, "employee_id: 0001") || !strings.Contains(recruitResult.Content, "name: ") || !strings.Contains(recruitResult.Content, "position_type: 004") {
 		t.Fatalf("recruit result = %q", recruitResult.Content)
 	}
+	hired, err := mem.GetEmployee(ctx, "0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hired.RuntimeConfig == nil || hired.AgentType != "004" || strings.TrimSpace(hired.RuntimeConfig.SystemPrompt) == "" {
+		t.Fatalf("recruited employee should own a frozen runtime config: %#v", hired)
+	}
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil {
 		t.Fatal(err)

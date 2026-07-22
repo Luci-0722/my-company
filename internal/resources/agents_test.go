@@ -218,6 +218,20 @@ func TestBuiltInTeamConfigsUseBundledPositionIDs(t *testing.T) {
 	}
 }
 
+func TestExecutiveAssistantAgentIsHiddenFromTeamEntrances(t *testing.T) {
+	configs := BuiltInAgentConfigs()
+	for _, config := range configs {
+		if config.ID != "005" {
+			continue
+		}
+		if AgentVisible := domain.AgentUserVisible(config); AgentVisible {
+			t.Fatalf("董事长助理不应出现在普通团队岗位入口: %#v", config)
+		}
+		return
+	}
+	t.Fatal("未找到董事长助理岗位")
+}
+
 func containsString(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
