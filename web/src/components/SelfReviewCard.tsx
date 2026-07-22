@@ -1,6 +1,5 @@
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import type { TimelineItem } from '../types/events';
+import { MarkdownContent } from './MarkdownContent';
 
 type Props = {
   item: Extract<TimelineItem, { kind: 'self-review' }>;
@@ -30,9 +29,7 @@ export function SelfReviewCard({ item }: Props) {
         <span className={`self-review-status ${item.status}`}>{statusLabel(item.status)}</span>
       </div>
       <div className="self-review-body">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-          {item.content || 'Generating self review...'}
-        </ReactMarkdown>
+        <MarkdownContent>{item.content || 'Generating self review...'}</MarkdownContent>
       </div>
     </section>
   );

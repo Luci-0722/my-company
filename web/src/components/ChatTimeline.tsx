@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
 import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
 import { FileChangeCard } from './FileChangeCard';
+import { MarkdownContent } from './MarkdownContent';
 import { SelfReviewCard } from './SelfReviewCard';
 import { ToolCallCard } from './ToolCallCard';
 
@@ -41,12 +40,10 @@ function isAtBottom(element: HTMLDivElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_THRESHOLD;
 }
 
-function MarkdownContent({ content }: { content: string }) {
+function MessageMarkdownContent({ content }: { content: string }) {
   return (
     <div className="message-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-        {content}
-      </ReactMarkdown>
+      <MarkdownContent>{content}</MarkdownContent>
     </div>
   );
 }
@@ -77,7 +74,7 @@ function agentNoticeContent(content: string) {
 function AgentNotice({ content }: { content: string }) {
   const notice = agentNoticeContent(content);
   if (!notice) {
-    return <MarkdownContent content={content} />;
+    return <MessageMarkdownContent content={content} />;
   }
   return (
     <div className="system-notice-content">
@@ -274,7 +271,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                     <div className="message-content">
                       {item.role === 'system'
                         ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
-                        : <MarkdownContent content={hasContent ? displayMessage.content : '...'} />}
+                        : <MessageMarkdownContent content={hasContent ? displayMessage.content : '...'} />}
                     </div>
                   )}
                   {hasCollapsedThinking && (
