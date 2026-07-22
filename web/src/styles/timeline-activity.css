@@ -1,0 +1,126 @@
+.timeline-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.timeline-activity-group {
+  width: min(900px, 92%);
+  align-self: flex-start;
+  overflow: hidden;
+  border: 1px solid var(--border, #ddddd6);
+  border-radius: 8px;
+  background: var(--surface, #fbfbf9);
+}
+
+.timeline-activity-group.failed {
+  border-color: color-mix(in srgb, var(--danger, #b42318) 42%, var(--border, #ddddd6));
+}
+
+.timeline-activity-group.cancelled {
+  border-color: color-mix(in srgb, var(--muted, #77776f) 55%, var(--border, #ddddd6));
+}
+
+.timeline-activity-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text, #2f2f2a);
+  cursor: pointer;
+  padding: 11px 12px;
+  text-align: left;
+}
+
+.timeline-activity-toggle:hover,
+.timeline-activity-toggle:focus-visible {
+  background: color-mix(in srgb, var(--surface-soft, #efefeb) 64%, transparent);
+  outline: 0;
+}
+
+.timeline-activity-toggle:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent, #725a3a) 48%, transparent);
+}
+
+.timeline-activity-caret {
+  display: inline-block;
+  flex: 0 0 auto;
+  color: var(--muted, #77776f);
+  font-size: 18px;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform 120ms ease;
+}
+
+.timeline-activity-caret.expanded {
+  transform: rotate(90deg);
+}
+
+.timeline-activity-heading {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.timeline-activity-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.timeline-activity-group.failed .timeline-activity-title {
+  color: var(--danger, #b42318);
+}
+
+.timeline-activity-summary {
+  overflow: hidden;
+  color: var(--muted, #77776f);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-activity-items {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border, #e4e4de);
+  padding: 10px;
+}
+
+.timeline-activity-items > .tool-card,
+.timeline-activity-items > .file-card,
+.timeline-activity-items > .self-review-card,
+.timeline-activity-items > .status-line {
+  width: 100%;
+}
+
+.timeline-activity-thinking {
+  border: 1px solid var(--border, #e4e4de);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-soft, #f1f1ed) 70%, transparent);
+  padding: 10px 12px;
+}
+
+.timeline-activity-thinking-label {
+  color: var(--muted, #77776f);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.timeline-activity-thinking-content {
+  margin-top: 6px;
+  color: var(--text-soft, #575750);
+  font-size: max(13px, calc(var(--chat-font-size, 15px) - 2px));
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .timeline-activity-group {
+    width: 100%;
+  }
+}

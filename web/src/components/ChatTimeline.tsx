@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
+import type { ConversationAgent, ImageAttachment, TimelineItem, TimelineRunStatus } from '../types/events';
+import { buildTimelineRenderEntries, timelineActivitySummary, type TimelineActivity } from './chatTimelineGrouping';
 import { FileChangeCard } from './FileChangeCard';
 import { MarkdownContent } from './MarkdownContent';
 import { SelfReviewCard } from './SelfReviewCard';
@@ -129,6 +130,96 @@ function mergedAssistantMessage(items: TimelineItem[], index: number, item: Extr
   };
 }
 
+function runActivityStatusLabel(status: TimelineRunStatus) {
+  if (status === 'failed') {
+    return '执行失败';
+  }
+  if (status === 'cancelled') {
+    return '执行已中断';
+  }
+  return status === 'completed' ? '已完成' : '正在执行';
+}
+
+function TimelineActivityContent({ activity }: { activity: TimelineActivity }) {
+  if (activity.kind === 'thinking') {
+    return (
+      <div className="timeline-activity-thinking">
+        <div className="timeline-activity-thinking-label">思考过程</div>
+        <div className="timeline-activity-thinking-content">{activity.content}</div>
+      </div>
+    );
+  }
+  const item = activity.item;
+  if (item.kind === 'tool') {
+    return <ToolCallCard item={item} />;
+  }
+  if (item.kind === 'file') {
+    return <FileChangeCard item={item} />;
+  }
+  if (item.kind === 'self-review') {
+    return <SelfReviewCard item={item} />;
+  }
+  return <div className={`status-line ${item.tone ?? ''}`}>{item.text}</div>;
+}
+
+export function RunActivityGroup({ runId, runStatus, responseCompleted, activities, onBeforeLayoutChange }: {
+  runId: string;
+  runStatus: TimelineRunStatus;
+  responseCompleted: boolean;
+  activities: TimelineActivity[];
+  onBeforeLayoutChange?: () => void;
+}) {
+  const contentId = useId();
+  const shouldCollapse = responseCompleted && runStatus !== 'failed' && runStatus !== 'cancelled';
+  const [expanded, setExpanded] = useState(!shouldCollapse);
+  const previousState = useRef({ responseCompleted, runStatus });
+  const summary = timelineActivitySummary(activities);
+
+  useEffect(() => {
+    const previous = previousState.current;
+    const completedNow = responseCompleted
+      && !previous.responseCompleted
+      && runStatus !== 'failed'
+      && runStatus !== 'cancelled';
+    const failedNow = (runStatus === 'failed' || runStatus === 'cancelled')
+      && previous.runStatus !== runStatus;
+    if (completedNow) {
+      onBeforeLayoutChange?.();
+      setExpanded(false);
+    } else if (failedNow) {
+      onBeforeLayoutChange?.();
+      setExpanded(true);
+    }
+    previousState.current = { responseCompleted, runStatus };
+  }, [responseCompleted, runStatus]);
+
+  return (
+    <section className={`timeline-activity-group ${runStatus}`} data-run-id={runId}>
+      <button
+        aria-controls={contentId}
+        aria-expanded={expanded}
+        className="timeline-activity-toggle"
+        onClick={() => {
+          onBeforeLayoutChange?.();
+          setExpanded((current) => !current);
+        }}
+        type="button"
+      >
+        <span aria-hidden="true" className={expanded ? 'timeline-activity-caret expanded' : 'timeline-activity-caret'}>›</span>
+        <span className="timeline-activity-heading">
+          <span className="timeline-activity-title">{runActivityStatusLabel(runStatus)} {summary.count} 项操作</span>
+          <span className="timeline-activity-summary">{summary.detail}</span>
+        </span>
+      </button>
+      {expanded && (
+        <div className="timeline-activity-items" id={contentId}>
+          {activities.map((activity) => <TimelineActivityContent activity={activity} key={activity.id} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachment | null; onClose: () => void }) {
   useEffect(() => {
     if (!attachment) {
@@ -165,12 +256,15 @@ function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachme
 
 export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
+  const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
+  const preserveBottomOnResize = useRef(false);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
   const historyLoadState = useRef({ hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore });
   const lastAutoLoadBeforeKey = useRef<Props['loadBeforeKey'] | symbol>(Symbol('尚未自动加载'));
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+  const renderEntries = useMemo(() => buildTimelineRenderEntries(items), [items]);
 
   historyLoadState.current = { hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore };
 
@@ -231,88 +325,134 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
     return () => timeline.removeEventListener('scroll', updateStickiness);
   }, []);
 
+  useLayoutEffect(() => {
+    const timeline = timelineRef.current;
+    const content = timelineContentRef.current;
+    if (!timeline || !content || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    let animationFrame = 0;
+    const observer = new ResizeObserver(() => {
+      const shouldStayAtBottom = preserveBottomOnResize.current || stickToBottom.current;
+      preserveBottomOnResize.current = false;
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        if (shouldStayAtBottom) {
+          timeline.scrollTop = timeline.scrollHeight;
+          stickToBottom.current = true;
+        }
+        updateJumpToBottom(timeline);
+      });
+    });
+    observer.observe(content);
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, []);
+
   return (
     <>
       <div className="timeline-shell">
         <div className="timeline" ref={timelineRef}>
-          {(hasMoreBefore || historyTrimmed || loadBeforeError) && (
-            <div className="timeline-history-control">
-              {loadBeforeError && <div className="timeline-history-error">{loadBeforeError}</div>}
-              {historyTrimmed && !loadBeforeError && <div className="timeline-history-note">已隐藏更早记录，可继续向上加载。</div>}
-              <button
-                className="timeline-history-button"
-                disabled={loadingBefore || !hasMoreBefore}
-                onClick={onLoadBefore}
-                type="button"
-              >
-                {loadingBefore ? '正在加载更早记录...' : hasMoreBefore ? '加载更早记录' : '暂无更早记录'}
-              </button>
-            </div>
-          )}
-          {items.map((item, index) => {
-            if (isMergedAssistantContinuation(items, index)) {
-              return null;
-            }
-            if (item.kind === 'message') {
-              const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, index, item) : item;
-              const hasContent = displayMessage.content.trim() !== '';
-              const hasAttachments = Boolean(item.attachments?.length);
-              const hasCollapsedThinking = item.role === 'assistant' && Boolean(displayMessage.thinkingContent) && !displayMessage.showingThinking;
-              const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
+          <div className="timeline-content" ref={timelineContentRef}>
+            {(hasMoreBefore || historyTrimmed || loadBeforeError) && (
+              <div className="timeline-history-control">
+                {loadBeforeError && <div className="timeline-history-error">{loadBeforeError}</div>}
+                {historyTrimmed && !loadBeforeError && <div className="timeline-history-note">已隐藏更早记录，可继续向上加载。</div>}
+                <button
+                  className="timeline-history-button"
+                  disabled={loadingBefore || !hasMoreBefore}
+                  onClick={onLoadBefore}
+                  type="button"
+                >
+                  {loadingBefore ? '正在加载更早记录...' : hasMoreBefore ? '加载更早记录' : '暂无更早记录'}
+                </button>
+              </div>
+            )}
+            {renderEntries.map((entry) => {
+              if (entry.kind === 'activity-group') {
+                return (
+                  <RunActivityGroup
+                    activities={entry.activities}
+                    key={`activity-${entry.runId}`}
+                    onBeforeLayoutChange={() => {
+                      preserveBottomOnResize.current = stickToBottom.current;
+                    }}
+                    responseCompleted={entry.responseCompleted}
+                    runId={entry.runId}
+                    runStatus={entry.runStatus}
+                  />
+                );
+              }
+              const { item, itemIndex } = entry;
+              if (isMergedAssistantContinuation(items, itemIndex)) {
+                return null;
+              }
+              if (item.kind === 'message') {
+                const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, itemIndex, item) : item;
+                const hasContent = displayMessage.content.trim() !== '';
+                const hasAttachments = Boolean(item.attachments?.length);
+                const hasCollapsedThinking = item.role === 'assistant'
+                  && Boolean(displayMessage.thinkingContent)
+                  && !displayMessage.showingThinking
+                  && !entry.hideThinking;
+                const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
+                return (
+                  <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
+                    <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
+                    {item.attachments && item.attachments.length > 0 && (
+                      <div className="message-attachments">
+                        {item.attachments.map((attachment, index) => (
+                          <button
+                            aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
+                            className="message-image-button"
+                            key={attachment.id || `${item.id}-${index}`}
+                            onClick={() => setPreviewAttachment(attachment)}
+                            type="button"
+                          >
+                            <img
+                              alt={attachment.name || `上传图片 ${index + 1}`}
+                              className="message-image"
+                              src={attachment.dataUrl}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {(hasContent || shouldShowPlaceholder) && (
+                      <div className="message-content">
+                        {item.role === 'system'
+                          ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
+                          : <MessageMarkdownContent content={hasContent ? displayMessage.content : '...'} />}
+                      </div>
+                    )}
+                    {hasCollapsedThinking && (
+                      <details className="message-thinking">
+                        <summary>显示思考过程</summary>
+                        <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
+                      </details>
+                    )}
+                  </div>
+                );
+              }
+              if (item.kind === 'tool') {
+                return <ToolCallCard key={item.id} item={item} />;
+              }
+              if (item.kind === 'file') {
+                return <FileChangeCard key={item.id} item={item} />;
+              }
+              if (item.kind === 'self-review') {
+                return <SelfReviewCard key={item.id} item={item} />;
+              }
               return (
-                <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
-                  <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
-                  {item.attachments && item.attachments.length > 0 && (
-                    <div className="message-attachments">
-                      {item.attachments.map((attachment, index) => (
-                        <button
-                          aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
-                          className="message-image-button"
-                          key={attachment.id || `${item.id}-${index}`}
-                          onClick={() => setPreviewAttachment(attachment)}
-                          type="button"
-                        >
-                          <img
-                            alt={attachment.name || `上传图片 ${index + 1}`}
-                            className="message-image"
-                            src={attachment.dataUrl}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {(hasContent || shouldShowPlaceholder) && (
-                    <div className="message-content">
-                      {item.role === 'system'
-                        ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
-                        : <MessageMarkdownContent content={hasContent ? displayMessage.content : '...'} />}
-                    </div>
-                  )}
-                  {hasCollapsedThinking && (
-                    <details className="message-thinking">
-                      <summary>显示思考过程</summary>
-                      <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
-                    </details>
-                  )}
+                <div className={`status-line ${item.tone ?? ''}`} key={item.id}>
+                  {item.text}
                 </div>
               );
-            }
-            if (item.kind === 'tool') {
-              return <ToolCallCard key={item.id} item={item} />;
-            }
-            if (item.kind === 'file') {
-              return <FileChangeCard key={item.id} item={item} />;
-            }
-            if (item.kind === 'self-review') {
-              return <SelfReviewCard key={item.id} item={item} />;
-            }
-            return (
-              <div className={`status-line ${item.tone ?? ''}`} key={item.id}>
-                {item.text}
-              </div>
-            );
-          })}
-          {items.length === 0 && <div className="empty-thread">新建对话后，发送一条消息开始。</div>}
+            })}
+            {items.length === 0 && <div className="empty-thread">新建对话后，发送一条消息开始。</div>}
+          </div>
         </div>
         {showJumpToBottom && (
           <button
