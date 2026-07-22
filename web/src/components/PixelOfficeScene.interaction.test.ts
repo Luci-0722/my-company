@@ -1,31 +1,75 @@
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
-const normalActions = pixelOfficeDetailActionLabels({
+const normalActions = pixelOfficeAgentMenuActions({
   isUser: false,
-  usesSeatedWorkstation: false,
-});
-const normalActionText: readonly string[] = normalActions;
-
-if (normalActionText.includes('查看状态')) {
-  throw new Error('员工详情菜单不应展示无效果的“查看状态”按钮');
-}
-
-if (normalActions.join(',') !== '休息一下,发送消息') {
-  throw new Error('普通员工详情菜单应只保留可执行动作');
-}
-
-const seatedActions = pixelOfficeDetailActionLabels({
-  isUser: false,
-  usesSeatedWorkstation: true,
+  canReturnToDesk: false,
 });
 
-if (seatedActions.join(',') !== '回到座位,休息一下,发送消息') {
-  throw new Error('坐席员工详情菜单应保留回到座位、休息和发送消息动作');
+if (normalActions.map(pixelOfficeAgentMenuActionLabel).join(',') !== '快速发送,打开聊天,休息一下') {
+  throw new Error('人物旁菜单应固定提供快速发送、打开聊天和休息动作');
 }
 
-if (pixelOfficeDetailActionLabels({ isUser: true, usesSeatedWorkstation: true }).length !== 0) {
-  throw new Error('用户自己的详情菜单不应展示员工操作按钮');
+const awayFromDeskActions = pixelOfficeAgentMenuActions({
+  isUser: false,
+  canReturnToDesk: true,
+});
+
+if (awayFromDeskActions.map(pixelOfficeAgentMenuActionLabel).join(',') !== '快速发送,打开聊天,休息一下,回到座位') {
+  throw new Error('员工离开工位时人物旁菜单应增加回到座位动作');
+}
+
+if (pixelOfficeAgentMenuActions({ isUser: true, canReturnToDesk: true }).length !== 0) {
+  throw new Error('用户自己不应展示人物旁员工菜单');
+}
+
+if (pixelOfficeActiveDialogueAgentId('agent-clicked', 'agent-nearby') !== 'agent-clicked') {
+  throw new Error('主动打开的快速发送对象不应被附近员工覆盖');
+}
+
+if (pixelOfficeShouldShowNearbyDialogueHint({
+  nearbyDialogueAgentId: 'agent-nearby',
+  actionMenuAgentId: 'agent-clicked',
+  dialogueInputAgentId: null,
+  chatOpen: false,
+})) {
+  throw new Error('人物旁菜单打开时不应同时显示其他附近员工提示');
+}
+
+if (!shouldOpenPixelOfficeAgentMenu(false, false)) {
+  throw new Error('单击普通员工时应打开人物旁菜单');
+}
+
+if (shouldOpenPixelOfficeAgentMenu(true, false)) {
+  throw new Error('拖动员工后不应误开人物旁菜单');
+}
+
+if (shouldOpenPixelOfficeAgentMenu(false, true)) {
+  throw new Error('点击用户自己时不应打开员工操作菜单');
+}
+
+const rightMenuPosition = pixelOfficeAgentMenuPosition({
+  anchorX: 120,
+  anchorY: 180,
+  stageWidth: 800,
+  stageHeight: 500,
+  menuWidth: 150,
+  menuHeight: 180,
+});
+if (rightMenuPosition.side !== 'right' || rightMenuPosition.left !== 138 || rightMenuPosition.top !== 90) {
+  throw new Error('空间充足时人物旁菜单应显示在员工右侧并垂直居中');
+}
+
+const edgeMenuPosition = pixelOfficeAgentMenuPosition({
+  anchorX: 770,
+  anchorY: 20,
+  stageWidth: 800,
+  stageHeight: 500,
+  menuWidth: 150,
+  menuHeight: 180,
+});
+if (edgeMenuPosition.side !== 'left' || edgeMenuPosition.left !== 602 || edgeMenuPosition.top !== 12) {
+  throw new Error('靠近画面边缘时人物旁菜单应翻转到左侧并限制在画面内');
 }
 
 const teamDockEntries = pixelOfficeDockEntries('team');
@@ -38,8 +82,8 @@ if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队聊天,团�
   throw new Error('团队办公室底部入口应保留团队聊天和团队管理');
 }
 
-if (!normalActions.includes('发送消息')) {
-  throw new Error('靠近员工后的发送消息入口必须保留，Alt+Enter 聊天浮层不能被删除');
+if (!normalActions.includes('open-chat')) {
+  throw new Error('人物旁菜单必须保留完整聊天入口');
 }
 
 const navigatorItems = pixelOfficeNavigatorItems({

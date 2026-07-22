@@ -4,14 +4,13 @@ import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShor
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeDetailActionLabels, pixelOfficeDockEntries, pixelOfficeNavigatorItems, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type ReminderTaskAction } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderTaskAction } from './PixelOfficeScene.helpers';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
   OfficeScene,
   OFFICE_TIME_PERIOD_LABELS,
   OFFICE_SPEECH_BUBBLE_MAX_AGE_MS,
-  actorUsesSeatedWorkstation,
   agentChatSpriteSrc,
   agentName,
   agentRole,
@@ -23,7 +22,6 @@ import {
   isTextEditingElement,
   officeAgentsWithAssistantFollower,
   officeSubmitConversationId,
-  officeDisplayRole,
   officeLayoutStorageKey,
   officeProjectName,
   officeRelativeTime,
@@ -80,7 +78,7 @@ function NoticeBadge({ count }: { count: number }) {
   return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
-export { pixelOfficeDetailActionLabels, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
+export { pixelOfficeAgentMenuActions, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
 
 export function PixelOfficeScene({
   conversation,
@@ -128,7 +126,8 @@ export function PixelOfficeScene({
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
   const [, setHoveredAgentId] = useState<string | null>(null);
-  const [inspectedAgentId, setInspectedAgentId] = useState<string | null>(null);
+  const [actionMenuAgentId, setActionMenuAgentId] = useState<string | null>(null);
+  const [actionMenuCanReturnToDesk, setActionMenuCanReturnToDesk] = useState(false);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [reminderBoardOpen, setReminderBoardOpen] = useState(false);
   const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
@@ -151,7 +150,7 @@ export function PixelOfficeScene({
   const [officeNavigatorSelectedId, setOfficeNavigatorSelectedId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatAgentId, setChatAgentId] = useState<string | null>(null);
-  const [dialogueTargetAgentId, setDialogueTargetAgentId] = useState<string | null>(null);
+  const [nearbyDialogueAgentId, setNearbyDialogueAgentId] = useState<string | null>(null);
   const [dialogueInputAgentId, setDialogueInputAgentId] = useState<string | null>(null);
   const [dialogueText, setDialogueText] = useState('');
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
@@ -181,16 +180,20 @@ export function PixelOfficeScene({
     () => officeAgentsWithAssistantFollower(conversation, ownerProfile, assistantFollower),
     [assistantFollower, conversation, ownerProfile],
   );
-  const officeSelectedAgentId = inspectedAgentId || dialogueInputAgentId || dialogueTargetAgentId || '';
+  const officeSelectedAgentId = dialogueInputAgentId || actionMenuAgentId || nearbyDialogueAgentId || '';
   const data = useMemo(
     () => buildAgentData(agents, officeKind, items, agentItemsById || {}, agentRunningRunById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage, { speechFreshAfter }),
     [agentContextUsage, agentItemsById, agentRunningRunById, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent, speechFreshAfter],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
-  const inspectedDatum = data.find((item) => item.agent.id === inspectedAgentId) || null;
-  const chatDatum = data.find((item) => item.agent.id === chatAgentId) || inspectedDatum;
-  const dialogueTargetDatum = data.find((item) => item.agent.id === (dialogueInputAgentId || dialogueTargetAgentId)) || null;
+  const actionMenuDatum = data.find((item) => item.agent.id === actionMenuAgentId) || null;
+  const chatDatum = data.find((item) => item.agent.id === chatAgentId) || actionMenuDatum;
+  const dialogueTargetDatum = data.find((item) => item.agent.id === pixelOfficeActiveDialogueAgentId(dialogueInputAgentId, nearbyDialogueAgentId)) || null;
+  const nearbyDialogueDatum = data.find((item) => item.agent.id === nearbyDialogueAgentId) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const actionMenuRef = useRef<HTMLElement | null>(null);
+  const actionMenuFirstButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionMenuCanReturnToDeskRef = useRef(false);
   const officeVoiceSessionRef = useRef<VoiceRecordingSession | null>(null);
   const officeAutoVoiceSessionRef = useRef<AlwaysOnVoiceSession | null>(null);
   const officeAutoVoiceRecordingRef = useRef(false);
@@ -203,13 +206,16 @@ export function PixelOfficeScene({
   const officeNavigatorButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const chatDatumIndex = chatDatum ? Math.max(0, data.findIndex((item) => item.agent.id === chatDatum.agent.id)) : 0;
   const chatAgentSpriteSrc = agentChatSpriteSrc(chatDatum, chatDatumIndex);
-  const detailDatum = dialogueTargetDatum || inspectedDatum;
-  const detailActionLabels = detailDatum
-    ? pixelOfficeDetailActionLabels({
-      isUser: detailDatum.isUser,
-      usesSeatedWorkstation: actorUsesSeatedWorkstation(detailDatum),
-    })
-    : [];
+  const actionMenuActions = pixelOfficeAgentMenuActions({
+    isUser: actionMenuDatum?.isUser ?? true,
+    canReturnToDesk: actionMenuCanReturnToDesk,
+  });
+  const showNearbyDialogueHint = pixelOfficeShouldShowNearbyDialogueHint({
+    nearbyDialogueAgentId,
+    actionMenuAgentId,
+    dialogueInputAgentId,
+    chatOpen,
+  });
   const task = currentTask(conversation, items);
   const showChairmanTodoDrawer = shouldShowChairmanTodoBoard(officeKind);
   const activeChairmanTodoCount = chairmanTodos.filter((todo) => todo.status !== 'completed' && todo.status !== 'archived').length;
@@ -342,6 +348,14 @@ export function PixelOfficeScene({
     });
   }, [conversation?.id]);
   const handleSceneReady = useCallback(() => setSceneReady(true), []);
+  const handleAgentActionMenuChange = useCallback((agentId: string | null) => {
+    actionMenuRef.current?.removeAttribute('data-positioned');
+    const snapshot = agentId ? sceneRef.current?.getAgentActionMenuSnapshot(agentId) : null;
+    const canReturnToDesk = snapshot?.canReturnToDesk ?? false;
+    actionMenuCanReturnToDeskRef.current = canReturnToDesk;
+    setActionMenuCanReturnToDesk(canReturnToDesk);
+    setActionMenuAgentId(snapshot ? agentId : null);
+  }, []);
   const handleOpenDialogueInput = useCallback((agentId: string) => {
     setDialogueInputAgentId(agentId);
     setDialogueError('');
@@ -364,10 +378,6 @@ export function PixelOfficeScene({
 
   useEffect(() => {
     if (!dialogueInputAgentId) return;
-    if (dialogueTargetAgentId !== dialogueInputAgentId) {
-      closeOfficeDialogueInput();
-      return;
-    }
     const focusInput = () => dialogueInputRef.current?.focus({ preventScroll: true });
     focusInput();
     const frameId = window.requestAnimationFrame(focusInput);
@@ -383,14 +393,22 @@ export function PixelOfficeScene({
       window.clearTimeout(timeoutId);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [dialogueInputAgentId, dialogueTargetAgentId]);
+  }, [dialogueInputAgentId]);
+
+  useEffect(() => {
+    if (!dialogueInputAgentId || data.some((item) => item.agent.id === dialogueInputAgentId)) return;
+    setDialogueInputAgentId(null);
+    setDialogueError('');
+  }, [data, dialogueInputAgentId]);
 
   useEffect(() => {
     setOfficeLayout(readOfficeLayout(conversation?.id));
     setHoveredAgentId(null);
-    setInspectedAgentId(null);
+    setActionMenuAgentId(null);
+    setActionMenuCanReturnToDesk(false);
+    actionMenuCanReturnToDeskRef.current = false;
     setChatAgentId(null);
-    setDialogueTargetAgentId(null);
+    setNearbyDialogueAgentId(null);
     setDialogueInputAgentId(null);
     setDialogueText('');
     setDialogueError('');
@@ -412,7 +430,7 @@ export function PixelOfficeScene({
 
   const openAgentChat = useCallback((agentId: string) => {
     const targetDatum = data.find((item) => item.agent.id === agentId);
-    if (targetDatum?.isUser) return;
+    if (!targetDatum || targetDatum.isUser) return;
     const targetConversationId = officeSubmitConversationId(
       conversation?.id,
       companyOfficeConversation?.id,
@@ -420,11 +438,86 @@ export function PixelOfficeScene({
       assistantFollower?.id,
     );
     setChatAgentId(agentId);
-    setInspectedAgentId(agentId);
+    handleAgentActionMenuChange(null);
     setChatOpen(true);
     onSelectAgent(agentId, targetConversationId);
     focusOfficeChatComposer();
-  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, onSelectAgent]);
+  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, focusOfficeChatComposer, handleAgentActionMenuChange, onSelectAgent]);
+
+  const openQuickAgentDialogue = useCallback((agentId: string) => {
+    const targetDatum = data.find((item) => item.agent.id === agentId);
+    if (!targetDatum || targetDatum.isUser) return;
+    const targetConversationId = officeSubmitConversationId(
+      conversation?.id,
+      companyOfficeConversation?.id,
+      agentId,
+      assistantFollower?.id,
+    );
+    handleAgentActionMenuChange(null);
+    onSelectAgent(agentId, targetConversationId);
+    handleOpenDialogueInput(agentId);
+  }, [assistantFollower?.id, companyOfficeConversation?.id, conversation?.id, data, handleAgentActionMenuChange, handleOpenDialogueInput, onSelectAgent]);
+
+  useEffect(() => {
+    if (!actionMenuAgentId) return;
+    const menu = actionMenuRef.current;
+    const host = hostRef.current;
+    if (!menu || !host) return;
+    let frameId = 0;
+    let cancelled = false;
+    const updatePosition = () => {
+      if (cancelled) return;
+      const snapshot = sceneRef.current?.getAgentActionMenuSnapshot(actionMenuAgentId);
+      if (!snapshot) {
+        handleAgentActionMenuChange(null);
+        return;
+      }
+      if (snapshot.canReturnToDesk !== actionMenuCanReturnToDeskRef.current) {
+        actionMenuCanReturnToDeskRef.current = snapshot.canReturnToDesk;
+        setActionMenuCanReturnToDesk(snapshot.canReturnToDesk);
+      }
+      const position = pixelOfficeAgentMenuPosition({
+        anchorX: snapshot.x,
+        anchorWidth: snapshot.width,
+        anchorY: snapshot.y,
+        stageWidth: host.clientWidth,
+        stageHeight: host.clientHeight,
+        menuWidth: menu.offsetWidth,
+        menuHeight: menu.offsetHeight,
+      });
+      menu.style.left = `${Math.round(position.left)}px`;
+      menu.style.top = `${Math.round(position.top)}px`;
+      menu.dataset.side = position.side;
+      menu.dataset.positioned = 'true';
+      frameId = window.requestAnimationFrame(updatePosition);
+    };
+    updatePosition();
+    const focusFrameId = window.requestAnimationFrame(() => actionMenuFirstButtonRef.current?.focus({ preventScroll: true }));
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+      window.cancelAnimationFrame(focusFrameId);
+    };
+  }, [actionMenuAgentId, handleAgentActionMenuChange]);
+
+  function runAgentMenuAction(action: PixelOfficeAgentMenuAction) {
+    if (!actionMenuAgentId) return;
+    const agentId = actionMenuAgentId;
+    if (action === 'quick-message') {
+      openQuickAgentDialogue(agentId);
+      return;
+    }
+    if (action === 'open-chat') {
+      openAgentChat(agentId);
+      return;
+    }
+    handleAgentActionMenuChange(null);
+    if (action === 'take-break') {
+      sceneRef.current?.commandActorTakeBreak(agentId);
+      return;
+    }
+    sceneRef.current?.commandActorReturnToDesk(agentId);
+  }
 
   const openCurrentTeamChat = useCallback(() => {
     if (!activeConversationId) {
@@ -536,8 +629,13 @@ export function PixelOfficeScene({
   }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
 
   const officeVoiceBlockedByOverlay = useCallback(() => (
-    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId)
-  ), [chatOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId || actionMenuAgentId)
+  ), [actionMenuAgentId, chatOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+
+  useEffect(() => {
+    if (!chatOpen && !officeNavigatorOpen && !taskBoardOpen && !reminderBoardOpen && !teamListOpen && !dialogueInputAgentId) return;
+    handleAgentActionMenuChange(null);
+  }, [chatOpen, dialogueInputAgentId, handleAgentActionMenuChange, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   useEffect(() => {
     officeVoiceBlockedByOverlayRef.current = officeVoiceBlockedByOverlay;
@@ -703,6 +801,11 @@ export function PixelOfficeScene({
       }
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
+        if (actionMenuAgentId) {
+          event.preventDefault();
+          handleAgentActionMenuChange(null);
+          return;
+        }
         if (chatOpen) {
           event.preventDefault();
           setChatOpen(false);
@@ -761,21 +864,20 @@ export function PixelOfficeScene({
       }
       if (chatOpen || dialogueInputAgentId) return;
       const action = officeDialogueShortcutAction(event);
-      if (action === 'none' || !dialogueTargetAgentId) return;
+      if (action === 'none' || !nearbyDialogueAgentId) return;
       event.preventDefault();
       if (action === 'open-chat') {
-        openAgentChat(dialogueTargetAgentId);
+        openAgentChat(nearbyDialogueAgentId);
         return;
       }
-      onSelectAgent(dialogueTargetAgentId);
-      handleOpenDialogueInput(dialogueTargetAgentId);
+      openQuickAgentDialogue(nearbyDialogueAgentId);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatOpen, companyOfficeConversation, dialogueInputAgentId, dialogueTargetAgentId, handleOpenDialogueInput, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
-    const agentId = dialogueInputAgentId || dialogueTargetAgentId;
+    const agentId = dialogueInputAgentId || nearbyDialogueAgentId;
     const text = dialogueText.trim();
     if (!agentId || !text || dialogueSubmitting) return;
     const submitConversationId = officeSubmitConversationId(
@@ -973,11 +1075,10 @@ export function PixelOfficeScene({
       amenityLayout: activeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
-      onSelectAgent,
-      onInspectAgent: setInspectedAgentId,
+      onAgentActionMenuChange: handleAgentActionMenuChange,
       onHoverAgent: setHoveredAgentId,
-      onDialogueTargetChange: setDialogueTargetAgentId,
-      onOpenDialogueInput: handleOpenDialogueInput,
+      onNearbyDialogueTargetChange: setNearbyDialogueAgentId,
+      onOpenDialogueInput: openQuickAgentDialogue,
       onOpenAgentChat: openAgentChat,
       onOpenTaskBoard: () => undefined,
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
@@ -1030,18 +1131,17 @@ export function PixelOfficeScene({
       amenityLayout: activeAmenityLayout,
       mailEvents,
       onReady: handleSceneReady,
-      onSelectAgent,
-      onInspectAgent: setInspectedAgentId,
+      onAgentActionMenuChange: handleAgentActionMenuChange,
       onHoverAgent: setHoveredAgentId,
-      onDialogueTargetChange: setDialogueTargetAgentId,
-      onOpenDialogueInput: handleOpenDialogueInput,
+      onNearbyDialogueTargetChange: setNearbyDialogueAgentId,
+      onOpenDialogueInput: openQuickAgentDialogue,
       onOpenAgentChat: openAgentChat,
       onOpenTaskBoard: () => undefined,
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
     });
-  }, [activeAmenityLayout, activeConversationId, data, handleAgentMove, handleOpenDialogueInput, mailEvents, officeBackgroundStyle, officeKind, officeLayout, officeNavigatorOpen, officeTimePeriod, onSelectAgent, openAgentChat, selectedAgentId, task]);
+  }, [activeAmenityLayout, activeConversationId, data, handleAgentActionMenuChange, handleAgentMove, mailEvents, officeBackgroundStyle, officeKind, officeLayout, officeNavigatorOpen, officeTimePeriod, openAgentChat, openQuickAgentDialogue, selectedAgentId, task]);
 
   return (
     <main className="pixel-office-page" data-decoration-theme={decorationTheme} aria-label="像素办公室团队场景">
@@ -1565,9 +1665,37 @@ export function PixelOfficeScene({
           </section>
         </div>
       )}
-      {dialogueTargetDatum && !dialogueInputAgentId && !chatOpen && (
+      {actionMenuDatum && actionMenuActions.length > 0 && !dialogueInputAgentId && !chatOpen && (
+        <aside
+          ref={actionMenuRef}
+          className="pixel-office-agent-menu"
+          aria-label={`${agentName(actionMenuDatum.agent)} 的操作菜单`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            handleAgentActionMenuChange(null);
+          }}
+        >
+          <span className="pixel-office-agent-menu-name">{agentName(actionMenuDatum.agent)}</span>
+          <div>
+            {actionMenuActions.map((action, index) => (
+              <button
+                key={action}
+                ref={index === 0 ? actionMenuFirstButtonRef : undefined}
+                type="button"
+                onClick={() => runAgentMenuAction(action)}
+              >
+                {pixelOfficeAgentMenuActionLabel(action)}
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
+      {nearbyDialogueDatum && showNearbyDialogueHint && (
         <aside className="pixel-office-dialogue-hint" aria-live="polite">
-          <strong>{agentName(dialogueTargetDatum.agent)}</strong>
+          <strong>{agentName(nearbyDialogueDatum.agent)}</strong>
           <span>Enter 快聊 · Cmd/Alt+Enter 发送消息 · X 教育</span>
         </aside>
       )}
@@ -1601,61 +1729,6 @@ export function PixelOfficeScene({
             </button>
           </div>
         </form>
-      )}
-      {detailDatum && (
-        <aside className="pixel-office-detail" onPointerDown={(event) => event.stopPropagation()}>
-          <strong>{agentName(detailDatum.agent)} - {officeDisplayRole(detailDatum)}</strong>
-          {!detailDatum.isUser && <span>{statusLabel(detailDatum.status)} · {detailDatum.mood}</span>}
-          <p>{detailDatum.work}</p>
-          {!detailDatum.isUser && (
-            <div className="pixel-office-menu-actions">
-              {detailActionLabels.includes('回到座位') && (
-                <button type="button" onClick={() => sceneRef.current?.commandActorReturnToDesk(detailDatum.agent.id)}>回到座位</button>
-              )}
-              {detailActionLabels.includes('休息一下') && (
-                <button type="button" onClick={() => sceneRef.current?.commandActorTakeBreak(detailDatum.agent.id)}>休息一下</button>
-              )}
-              {detailActionLabels.includes('发送消息') && (
-                <button
-                  type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openAgentChat(detailDatum.agent.id);
-                  }}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openAgentChat(detailDatum.agent.id);
-                  }}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openAgentChat(detailDatum.agent.id);
-                  }}
-                >
-                  发送消息
-                </button>
-              )}
-            </div>
-          )}
-          {!detailDatum.isUser && (
-            <dl>
-              <div>
-                <dt>员工 ID</dt>
-                <dd>{detailDatum.agent.employeeId || '未分配'}</dd>
-              </div>
-              <div>
-                <dt>活动数量</dt>
-                <dd>{detailDatum.activityCount}</dd>
-              </div>
-              <div>
-                <dt>Agent Token</dt>
-                <dd>{detailDatum.tokenText}</dd>
-              </div>
-            </dl>
-          )}
-        </aside>
       )}
       {chatOpen && (
         <section className="pixel-office-chat-overlay" aria-label="动画会话聊天界面">

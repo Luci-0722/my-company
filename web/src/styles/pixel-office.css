@@ -288,6 +288,81 @@ to {
   height: 100%;
   image-rendering: pixelated;
 }
+.pixel-office-agent-menu {
+  position: absolute;
+  z-index: 24;
+  visibility: hidden;
+  width: 152px;
+  border: 3px solid var(--office-ui-border);
+  background: var(--office-ui-panel);
+  box-shadow: 4px 4px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 42%);
+  color: var(--office-ui-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  opacity: 0;
+  padding: 6px;
+  transition: opacity 100ms ease;
+}
+.pixel-office-agent-menu[data-positioned="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+.pixel-office-agent-menu::before {
+  position: absolute;
+  top: calc(50% - 7px);
+  width: 11px;
+  height: 11px;
+  border: solid var(--office-ui-border);
+  background: var(--office-ui-panel);
+  content: '';
+  transform: rotate(45deg);
+}
+.pixel-office-agent-menu[data-side="right"]::before {
+  left: -8px;
+  border-width: 0 0 3px 3px;
+}
+.pixel-office-agent-menu[data-side="left"]::before {
+  right: -8px;
+  border-width: 3px 3px 0 0;
+}
+.pixel-office-agent-menu-name {
+  display: block;
+  overflow: hidden;
+  border-bottom: 2px solid var(--office-ui-line);
+  color: var(--office-ui-text);
+  font-size: 13px;
+  font-weight: 950;
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px 3px;
+}
+.pixel-office-agent-menu > div {
+  display: grid;
+  gap: 4px;
+  padding-top: 5px;
+}
+.pixel-office-agent-menu button {
+  width: 100%;
+  min-height: 34px;
+  border: 2px solid var(--office-ui-border);
+  border-radius: 0;
+  background: var(--office-ui-panel-soft);
+  color: var(--office-ui-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: left;
+  padding: 0 9px;
+}
+.pixel-office-agent-menu button:hover,
+.pixel-office-agent-menu button:focus-visible {
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-hover);
+  color: var(--office-ui-text);
+  outline: 2px solid var(--office-ui-panel-soft);
+  outline-offset: -4px;
+}
 .pixel-office-dialogue-hint,
 .pixel-office-dialogue-input {
   position: absolute;
@@ -1261,11 +1336,8 @@ to {
     width: 44px;
     height: 44px;
   }
-.pixel-office-detail {
-    right: 14px;
-    bottom: 92px;
-    width: min(320px, calc(100vw - 28px));
-    padding: 12px;
+.pixel-office-agent-menu {
+    width: 144px;
   }
 .pixel-office-onboarding {
     inset: 108px 14px 104px;
@@ -1656,42 +1728,6 @@ to {
   border-color: #ffd66d;
   outline: 0;
 }
-.pixel-office-detail {
-  position: absolute;
-  right: 22px;
-  bottom: 118px;
-  z-index: 20;
-  display: grid;
-  width: min(320px, calc(100vw - 44px));
-  gap: 8px;
-  border: 4px solid var(--office-ui-border);
-  background: var(--office-ui-panel);
-  color: var(--office-ui-text);
-  box-shadow: 7px 7px 0 var(--office-ui-shadow), inset 0 0 0 2px rgb(255 255 255 / 42%);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  padding: 14px;
-}
-.pixel-office-detail strong {
-  color: var(--office-ui-text);
-  font-size: 18px;
-}
-.pixel-office-detail span {
-  color: var(--office-ui-accent);
-  font-size: 13px;
-  font-weight: 800;
-}
-.pixel-office-detail p {
-  margin: 0;
-  color: var(--office-ui-muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-.pixel-office-menu-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.pixel-office-menu-actions button,
 .pixel-office-task-panel button,
 .pixel-office-task-editor button {
   border: 2px solid var(--office-ui-border);
@@ -1703,8 +1739,6 @@ to {
   font-weight: 800;
   min-height: 30px;
 }
-.pixel-office-menu-actions button:hover,
-.pixel-office-menu-actions button:focus-visible,
 .pixel-office-task-panel button:hover,
 .pixel-office-task-panel button:focus-visible,
 .pixel-office-task-editor button:hover,
@@ -1713,29 +1747,6 @@ to {
   color: var(--office-ui-text);
   border-color: var(--office-ui-border);
   outline: 0;
-}
-.pixel-office-detail dl {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.pixel-office-detail dl div {
-  display: grid;
-  gap: 2px;
-  border-top: 2px solid var(--office-ui-line);
-  padding-top: 6px;
-}
-.pixel-office-detail dt {
-  color: var(--office-ui-muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-.pixel-office-detail dd {
-  overflow-wrap: anywhere;
-  margin: 0;
-  color: var(--office-ui-text);
-  font-size: 12px;
-  line-height: 1.35;
 }
 .pixel-office-todo-drawer {
   position: absolute;

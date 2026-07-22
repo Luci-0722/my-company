@@ -1,6 +1,12 @@
 import type { ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ReminderTask } from '../types/events';
 
-export type PixelOfficeDetailActionLabel = '回到座位' | '休息一下' | '发送消息';
+export type PixelOfficeAgentMenuAction = 'quick-message' | 'open-chat' | 'take-break' | 'return-to-desk';
+
+export type PixelOfficeAgentMenuPosition = {
+  left: number;
+  top: number;
+  side: 'left' | 'right';
+};
 
 export type PixelOfficeDockEntry = {
   id: 'team-chat' | 'team-management' | 'company-communication' | 'company-management';
@@ -94,15 +100,83 @@ export function reminderTaskBoardSummary(tasks: ReminderTask[], fallback: string
   return nextActive?.message?.trim() || fallback;
 }
 
-export function pixelOfficeDetailActionLabels({
+export function pixelOfficeAgentMenuActions({
   isUser,
-  usesSeatedWorkstation,
+  canReturnToDesk,
 }: {
   isUser: boolean;
-  usesSeatedWorkstation: boolean;
-}): PixelOfficeDetailActionLabel[] {
+  canReturnToDesk: boolean;
+}): PixelOfficeAgentMenuAction[] {
   if (isUser) return [];
-  return usesSeatedWorkstation ? ['回到座位', '休息一下', '发送消息'] : ['休息一下', '发送消息'];
+  const actions: PixelOfficeAgentMenuAction[] = ['quick-message', 'open-chat', 'take-break'];
+  if (canReturnToDesk) actions.push('return-to-desk');
+  return actions;
+}
+
+export function pixelOfficeAgentMenuActionLabel(action: PixelOfficeAgentMenuAction) {
+  switch (action) {
+    case 'quick-message': return '快速发送';
+    case 'open-chat': return '打开聊天';
+    case 'take-break': return '休息一下';
+    case 'return-to-desk': return '回到座位';
+  }
+}
+
+export function pixelOfficeActiveDialogueAgentId(dialogueInputAgentId: string | null, nearbyDialogueAgentId: string | null) {
+  return dialogueInputAgentId || nearbyDialogueAgentId;
+}
+
+export function pixelOfficeShouldShowNearbyDialogueHint({
+  nearbyDialogueAgentId,
+  actionMenuAgentId,
+  dialogueInputAgentId,
+  chatOpen,
+}: {
+  nearbyDialogueAgentId: string | null;
+  actionMenuAgentId: string | null;
+  dialogueInputAgentId: string | null;
+  chatOpen: boolean;
+}) {
+  return Boolean(nearbyDialogueAgentId && !actionMenuAgentId && !dialogueInputAgentId && !chatOpen);
+}
+
+export function shouldOpenPixelOfficeAgentMenu(moved: boolean, isUser: boolean) {
+  return !moved && !isUser;
+}
+
+export function pixelOfficeAgentMenuPosition({
+  anchorX,
+  anchorWidth = 0,
+  anchorY,
+  stageWidth,
+  stageHeight,
+  menuWidth,
+  menuHeight,
+  gap = 18,
+  margin = 12,
+}: {
+  anchorX: number;
+  anchorWidth?: number;
+  anchorY: number;
+  stageWidth: number;
+  stageHeight: number;
+  menuWidth: number;
+  menuHeight: number;
+  gap?: number;
+  margin?: number;
+}): PixelOfficeAgentMenuPosition {
+  const anchorLeft = anchorX - anchorWidth / 2;
+  const anchorRight = anchorX + anchorWidth / 2;
+  const fitsRight = anchorRight + gap + menuWidth <= stageWidth - margin;
+  const side = fitsRight ? 'right' : 'left';
+  const idealLeft = side === 'right' ? anchorRight + gap : anchorLeft - gap - menuWidth;
+  const maxLeft = Math.max(margin, stageWidth - margin - menuWidth);
+  const maxTop = Math.max(margin, stageHeight - margin - menuHeight);
+  return {
+    left: Math.min(Math.max(idealLeft, margin), maxLeft),
+    top: Math.min(Math.max(anchorY - menuHeight / 2, margin), maxTop),
+    side,
+  };
 }
 
 export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOfficeDockEntry[] {

@@ -13,6 +13,7 @@ import {
   workstationPersonPath,
 } from '../../utils/officeSpritePaths';
 import type { ContextUsage } from '../Composer';
+import { shouldOpenPixelOfficeAgentMenu } from '../PixelOfficeScene.helpers';
 import type { TeamHomeTab } from '../TeamHome';
 import characterAnimationManifestJson from './characterAnimationManifest.generated.json';
 import type { CharacterAnimationManifest } from './characterAnimationManifest';
@@ -198,10 +199,9 @@ export type OfficeScenePayload = {
   amenityLayout: OfficeAmenityLayout;
   mailEvents: MailEvent[];
   onReady: () => void;
-  onSelectAgent: (agentId: string) => void;
-  onInspectAgent: (agentId: string | null) => void;
+  onAgentActionMenuChange: (agentId: string | null) => void;
   onHoverAgent: (agentId: string | null) => void;
-  onDialogueTargetChange: (agentId: string | null) => void;
+  onNearbyDialogueTargetChange: (agentId: string | null) => void;
   onOpenDialogueInput: (agentId: string) => void;
   onOpenAgentChat: (agentId: string) => void;
   onOpenTaskBoard: () => void;
@@ -897,6 +897,13 @@ export function officeDirectionFromVector(dx: number, dy: number, fallback: Offi
 export type DialogueTargetPoint = OfficePosition & {
   id: string;
   isUser: boolean;
+};
+
+export type AgentActionMenuSnapshot = {
+  x: number;
+  y: number;
+  width: number;
+  canReturnToDesk: boolean;
 };
 
 export function describeDialogueTarget(
@@ -1757,10 +1764,9 @@ export class OfficeScene extends Phaser.Scene {
   private spokenBubbleTexts = new Map<string, Set<string>>();
   private selectedAgentId = '';
   private taskText = '等待新的任务';
-  private onSelectAgent: (agentId: string) => void = () => undefined;
-  private onInspectAgent: (agentId: string | null) => void = () => undefined;
+  private onAgentActionMenuChange: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
-  private onDialogueTargetChange: (agentId: string | null) => void = () => undefined;
+  private onNearbyDialogueTargetChange: (agentId: string | null) => void = () => undefined;
   private onOpenDialogueInput: (agentId: string) => void = () => undefined;
   private onOpenAgentChat: (agentId: string) => void = () => undefined;
   private onReady: () => void = () => undefined;
@@ -1780,7 +1786,7 @@ export class OfficeScene extends Phaser.Scene {
   private officeNavigatorVisible = false;
   private suppressDialogueEnterUntilRelease = false;
   private employeeInteractionCooldown = new Map<string, number>();
-  private dialogueTargetAgentId: string | null = null;
+  private nearbyDialogueAgentId: string | null = null;
   private customAppearanceTexturesLoading = false;
   private bubbleBaselineKey = '';
   private existingOfficeBubblesPrimed = false;
@@ -1811,10 +1817,9 @@ export class OfficeScene extends Phaser.Scene {
     this.amenityLayout = payload.amenityLayout ?? this.amenityLayout;
     this.mailEvents = payload.mailEvents ?? this.mailEvents;
     this.onReady = payload.onReady ?? this.onReady;
-    this.onSelectAgent = payload.onSelectAgent ?? this.onSelectAgent;
-    this.onInspectAgent = payload.onInspectAgent ?? this.onInspectAgent;
+    this.onAgentActionMenuChange = payload.onAgentActionMenuChange ?? this.onAgentActionMenuChange;
     this.onHoverAgent = payload.onHoverAgent ?? this.onHoverAgent;
-    this.onDialogueTargetChange = payload.onDialogueTargetChange ?? this.onDialogueTargetChange;
+    this.onNearbyDialogueTargetChange = payload.onNearbyDialogueTargetChange ?? this.onNearbyDialogueTargetChange;
     this.onOpenDialogueInput = payload.onOpenDialogueInput ?? this.onOpenDialogueInput;
     this.onOpenAgentChat = payload.onOpenAgentChat ?? this.onOpenAgentChat;
     this.onOpenTaskBoard = payload.onOpenTaskBoard ?? this.onOpenTaskBoard;
@@ -1860,7 +1865,7 @@ export class OfficeScene extends Phaser.Scene {
     background.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
     background.setInteractive(new Phaser.Geom.Rectangle(0, 0, SCENE_WIDTH, SCENE_HEIGHT), Phaser.Geom.Rectangle.Contains);
     background.on('pointerdown', () => {
-      this.onInspectAgent(null);
+      this.onAgentActionMenuChange(null);
       this.onHoverAgent(null);
     });
     this.worldRoot.add(background);
@@ -2019,7 +2024,7 @@ export class OfficeScene extends Phaser.Scene {
       moved = false;
       downX = desk.x;
       downY = desk.y;
-      this.onInspectAgent(null);
+      this.onAgentActionMenuChange(null);
     });
     desk.on('pointerover', () => {
       this.tweens.add({ targets: desk, scaleX: 1.018, scaleY: 1.018, duration: 110, ease: 'Quad.easeOut' });
@@ -2073,7 +2078,7 @@ export class OfficeScene extends Phaser.Scene {
     const actor = this.actors.find((item) => item.datum.agent.id === agentId);
     if (!actor) return;
     this.clearActorIdleAction(actor);
-    this.returnActorToDesk(actor, true);
+    this.returnActorToDesk(actor, true, { ignoreDialogueLock: true });
   }
 
   commandActorTakeBreak(agentId: string) {
@@ -2085,6 +2090,21 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     this.sendActorToAmenity(actor, target, { ignoreDialogueLock: true });
+  }
+
+  getAgentActionMenuSnapshot(agentId: string): AgentActionMenuSnapshot | null {
+    const actor = this.actors.find((item) => item.datum.agent.id === agentId);
+    if (!actor || actor.datum.isUser || !this.worldRoot) return null;
+    const hitArea = actor.root.input?.hitArea as Phaser.Geom.Rectangle | undefined;
+    const scale = this.worldRoot.scaleX || 1;
+    const localCenterY = hitArea ? hitArea.y + hitArea.height / 2 : -56;
+    return {
+      x: this.worldRoot.x + actor.root.x * scale,
+      y: this.worldRoot.y + (actor.root.y + localCenterY) * scale,
+      width: Math.max(56, (hitArea?.width || 96) * scale),
+      canReturnToDesk: actorHasTeamWorkstation(actor.datum)
+        && !isSameOfficePosition({ x: actor.root.x, y: actor.root.y }, actor.homePosition),
+    };
   }
 
   private scaleWorld = () => {
@@ -2344,7 +2364,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private startActorStroll(actor: AgentActor) {
-    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
+    if (isDialogueActorLocked(actor.datum.agent.id, this.nearbyDialogueAgentId)) return;
     if (!canAgentStroll(actor.datum) || actor.dragging) return;
     const target = this.pickStrollTarget(actor);
     this.sendActorToTarget(actor, target);
@@ -2370,7 +2390,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private sendActorToTarget(actor: AgentActor, target: { position: OfficePosition; amenity?: OfficeAmenityVisitTarget }, options: { ignoreDialogueLock?: boolean } = {}) {
-    if (!options.ignoreDialogueLock && isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
+    if (!options.ignoreDialogueLock && isDialogueActorLocked(actor.datum.agent.id, this.nearbyDialogueAgentId)) return;
     if (actor.dragging) return;
     const current = { x: actor.root.x, y: actor.root.y };
     const distance = officeDistance(current, target.position);
@@ -2544,9 +2564,9 @@ export class OfficeScene extends Phaser.Scene {
       EMPLOYEE_PROXIMITY_DISTANCE,
     );
     const nextAgentId = target?.id ?? null;
-    if (nextAgentId === this.dialogueTargetAgentId) return;
-    this.dialogueTargetAgentId = nextAgentId;
-    this.onDialogueTargetChange(nextAgentId);
+    if (nextAgentId === this.nearbyDialogueAgentId) return;
+    this.nearbyDialogueAgentId = nextAgentId;
+    this.onNearbyDialogueTargetChange(nextAgentId);
   }
 
   private handleDialogueEnterKey() {
@@ -2560,24 +2580,23 @@ export class OfficeScene extends Phaser.Scene {
     if (!Phaser.Input.Keyboard.JustDown(this.enterKey)) return;
     const action = officeDialogueEnterKeyAction(
       this.enterKey,
-      Boolean(this.dialogueTargetAgentId),
+      Boolean(this.nearbyDialogueAgentId),
       isTextEditingElement(document.activeElement),
       this.officeNavigatorVisible,
     );
-    if (action === 'none' || !this.dialogueTargetAgentId) return;
+    if (action === 'none' || !this.nearbyDialogueAgentId) return;
     if (action === 'open-chat') {
-      this.onOpenAgentChat(this.dialogueTargetAgentId);
+      this.onOpenAgentChat(this.nearbyDialogueAgentId);
       return;
     }
-    this.onSelectAgent(this.dialogueTargetAgentId);
-    this.onOpenDialogueInput(this.dialogueTargetAgentId);
+    this.onOpenDialogueInput(this.nearbyDialogueAgentId);
   }
 
   private handleEducateKey() {
     if (!this.educateKey || !Phaser.Input.Keyboard.JustDown(this.educateKey)) return;
     if (isTextEditingElement(document.activeElement)) return;
-    if (!this.dialogueTargetAgentId) return;
-    const actor = this.actors.find((item) => item.datum.agent.id === this.dialogueTargetAgentId);
+    if (!this.nearbyDialogueAgentId) return;
+    const actor = this.actors.find((item) => item.datum.agent.id === this.nearbyDialogueAgentId);
     if (!actor || actor.datum.isUser || actor.dragging) return;
     if (this.time.now < actor.educateReactionUntil) return;
     if (this.time.now < actor.educateCooldownUntil) {
@@ -2651,8 +2670,8 @@ export class OfficeScene extends Phaser.Scene {
     return Phaser.Utils.Array.GetRandom(candidates.length > 0 ? candidates : pool);
   }
 
-  private returnActorToDesk(actor: AgentActor, urgent: boolean) {
-    if (isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) return;
+  private returnActorToDesk(actor: AgentActor, urgent: boolean, options: { ignoreDialogueLock?: boolean } = {}) {
+    if (!options.ignoreDialogueLock && isDialogueActorLocked(actor.datum.agent.id, this.nearbyDialogueAgentId)) return;
     if (actor.dragging) return;
     actor.targetAmenity = undefined;
     const current = { x: actor.root.x, y: actor.root.y };
@@ -3461,10 +3480,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     root.on('pointerup', () => {
       if (!this.draggedActor && !moved) {
-        this.onInspectAgent(datum.agent.id);
-        if (!datum.isUser) {
-          this.onSelectAgent(datum.agent.id);
-        }
+        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
       }
     });
     root.on('pointerover', () => {
@@ -3476,8 +3492,9 @@ export class OfficeScene extends Phaser.Scene {
     root.on('dragstart', () => {
       moved = false;
       dropSlot = null;
+      this.onAgentActionMenuChange(null);
       const actor = this.actors.find((item) => item.root === root);
-      if (actor && isDialogueActorLocked(actor.datum.agent.id, this.dialogueTargetAgentId)) {
+      if (actor && isDialogueActorLocked(actor.datum.agent.id, this.nearbyDialogueAgentId)) {
         return;
       }
       if (actor) {
@@ -3553,10 +3570,7 @@ export class OfficeScene extends Phaser.Scene {
         this.draggedActor = null;
       }
       if (!moved) {
-        this.onInspectAgent(datum.agent.id);
-        if (!datum.isUser) {
-          this.onSelectAgent(datum.agent.id);
-        }
+        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
       }
     });
 
