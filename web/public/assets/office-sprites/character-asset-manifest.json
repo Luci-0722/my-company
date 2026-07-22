@@ -1,6 +1,6 @@
 {
   "source": "web/scripts/qa-character-assets.mjs",
-  "generatedAt": "2026-06-16T13:56:11.906Z",
+  "generatedAt": "2026-07-22T02:32:23.502Z",
   "appearances": [
     {
       "appearance": "assistant-01",
@@ -271,213 +271,12 @@
       "missing": []
     },
     {
-      "appearance": "assistant-05",
-      "role": "executive_assistant",
-      "portrait": {
-        "path": "/assets/office-sprites/character-bases/assistant-05.png",
-        "status": "independent",
-        "sameAsStanding": false
-      },
-      "characterActions": {
-        "standing": [
-          "/assets/office-sprites/characters/assistant-05/standing/character-assistant-05-standing.png"
-        ],
-        "idle": [
-          "/assets/office-sprites/characters/assistant-05/idle/character-assistant-05-idle-01.png",
-          "/assets/office-sprites/characters/assistant-05/idle/character-assistant-05-idle-02.png",
-          "/assets/office-sprites/characters/assistant-05/idle/character-assistant-05-idle-03.png",
-          "/assets/office-sprites/characters/assistant-05/idle/character-assistant-05-idle-04.png"
-        ],
-        "working": [
-          "/assets/office-sprites/characters/assistant-05/working/character-assistant-05-working-01.png",
-          "/assets/office-sprites/characters/assistant-05/working/character-assistant-05-working-02.png",
-          "/assets/office-sprites/characters/assistant-05/working/character-assistant-05-working-03.png",
-          "/assets/office-sprites/characters/assistant-05/working/character-assistant-05-working-04.png"
-        ],
-        "drowsy": [
-          "/assets/office-sprites/characters/assistant-05/drowsy/character-assistant-05-drowsy-01.png",
-          "/assets/office-sprites/characters/assistant-05/drowsy/character-assistant-05-drowsy-02.png",
-          "/assets/office-sprites/characters/assistant-05/drowsy/character-assistant-05-drowsy-03.png",
-          "/assets/office-sprites/characters/assistant-05/drowsy/character-assistant-05-drowsy-04.png"
-        ],
-        "scolded": [
-          "/assets/office-sprites/characters/assistant-05/scolded/character-assistant-05-scolded-01.png",
-          "/assets/office-sprites/characters/assistant-05/scolded/character-assistant-05-scolded-02.png",
-          "/assets/office-sprites/characters/assistant-05/scolded/character-assistant-05-scolded-03.png",
-          "/assets/office-sprites/characters/assistant-05/scolded/character-assistant-05-scolded-04.png"
-        ],
-        "walk-s": [
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-01.png",
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-02.png",
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-03.png",
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-04.png",
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-05.png",
-          "/assets/office-sprites/characters/assistant-05/walk-s/character-assistant-05-walk-s-06.png"
-        ],
-        "walk-w": [
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-01.png",
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-02.png",
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-03.png",
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-04.png",
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-05.png",
-          "/assets/office-sprites/characters/assistant-05/walk-w/character-assistant-05-walk-w-06.png"
-        ],
-        "walk-n": [
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-01.png",
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-02.png",
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-03.png",
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-04.png",
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-05.png",
-          "/assets/office-sprites/characters/assistant-05/walk-n/character-assistant-05-walk-n-06.png"
-        ]
-      },
-      "derivedCharacterActions": {
-        "walk-e": "walk-w"
-      },
-      "workstationActions": {},
-      "missing": []
-    },
-    {
-      "appearance": "assistant-06",
-      "role": "executive_assistant",
-      "portrait": {
-        "path": "/assets/office-sprites/character-bases/assistant-06.png",
-        "status": "independent",
-        "sameAsStanding": false
-      },
-      "characterActions": {
-        "standing": [
-          "/assets/office-sprites/characters/assistant-06/standing/character-assistant-06-standing.png"
-        ],
-        "idle": [
-          "/assets/office-sprites/characters/assistant-06/idle/character-assistant-06-idle-01.png",
-          "/assets/office-sprites/characters/assistant-06/idle/character-assistant-06-idle-02.png",
-          "/assets/office-sprites/characters/assistant-06/idle/character-assistant-06-idle-03.png",
-          "/assets/office-sprites/characters/assistant-06/idle/character-assistant-06-idle-04.png"
-        ],
-        "working": [
-          "/assets/office-sprites/characters/assistant-06/working/character-assistant-06-working-01.png",
-          "/assets/office-sprites/characters/assistant-06/working/character-assistant-06-working-02.png",
-          "/assets/office-sprites/characters/assistant-06/working/character-assistant-06-working-03.png",
-          "/assets/office-sprites/characters/assistant-06/working/character-assistant-06-working-04.png"
-        ],
-        "drowsy": [
-          "/assets/office-sprites/characters/assistant-06/drowsy/character-assistant-06-drowsy-01.png",
-          "/assets/office-sprites/characters/assistant-06/drowsy/character-assistant-06-drowsy-02.png",
-          "/assets/office-sprites/characters/assistant-06/drowsy/character-assistant-06-drowsy-03.png",
-          "/assets/office-sprites/characters/assistant-06/drowsy/character-assistant-06-drowsy-04.png"
-        ],
-        "scolded": [
-          "/assets/office-sprites/characters/assistant-06/scolded/character-assistant-06-scolded-01.png",
-          "/assets/office-sprites/characters/assistant-06/scolded/character-assistant-06-scolded-02.png",
-          "/assets/office-sprites/characters/assistant-06/scolded/character-assistant-06-scolded-03.png",
-          "/assets/office-sprites/characters/assistant-06/scolded/character-assistant-06-scolded-04.png"
-        ],
-        "walk-s": [
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-01.png",
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-02.png",
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-03.png",
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-04.png",
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-05.png",
-          "/assets/office-sprites/characters/assistant-06/walk-s/character-assistant-06-walk-s-06.png"
-        ],
-        "walk-w": [
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-01.png",
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-02.png",
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-03.png",
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-04.png",
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-05.png",
-          "/assets/office-sprites/characters/assistant-06/walk-w/character-assistant-06-walk-w-06.png"
-        ],
-        "walk-n": [
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-01.png",
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-02.png",
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-03.png",
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-04.png",
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-05.png",
-          "/assets/office-sprites/characters/assistant-06/walk-n/character-assistant-06-walk-n-06.png"
-        ]
-      },
-      "derivedCharacterActions": {
-        "walk-e": "walk-w"
-      },
-      "workstationActions": {},
-      "missing": []
-    },
-    {
-      "appearance": "assistant-07",
-      "role": "executive_assistant",
-      "portrait": {
-        "path": "/assets/office-sprites/character-bases/assistant-07.png",
-        "status": "independent",
-        "sameAsStanding": false
-      },
-      "characterActions": {
-        "standing": [
-          "/assets/office-sprites/characters/assistant-07/standing/character-assistant-07-standing.png"
-        ],
-        "idle": [
-          "/assets/office-sprites/characters/assistant-07/idle/character-assistant-07-idle-01.png",
-          "/assets/office-sprites/characters/assistant-07/idle/character-assistant-07-idle-02.png",
-          "/assets/office-sprites/characters/assistant-07/idle/character-assistant-07-idle-03.png",
-          "/assets/office-sprites/characters/assistant-07/idle/character-assistant-07-idle-04.png"
-        ],
-        "working": [
-          "/assets/office-sprites/characters/assistant-07/working/character-assistant-07-working-01.png",
-          "/assets/office-sprites/characters/assistant-07/working/character-assistant-07-working-02.png",
-          "/assets/office-sprites/characters/assistant-07/working/character-assistant-07-working-03.png",
-          "/assets/office-sprites/characters/assistant-07/working/character-assistant-07-working-04.png"
-        ],
-        "drowsy": [
-          "/assets/office-sprites/characters/assistant-07/drowsy/character-assistant-07-drowsy-01.png",
-          "/assets/office-sprites/characters/assistant-07/drowsy/character-assistant-07-drowsy-02.png",
-          "/assets/office-sprites/characters/assistant-07/drowsy/character-assistant-07-drowsy-03.png",
-          "/assets/office-sprites/characters/assistant-07/drowsy/character-assistant-07-drowsy-04.png"
-        ],
-        "scolded": [
-          "/assets/office-sprites/characters/assistant-07/scolded/character-assistant-07-scolded-01.png",
-          "/assets/office-sprites/characters/assistant-07/scolded/character-assistant-07-scolded-02.png",
-          "/assets/office-sprites/characters/assistant-07/scolded/character-assistant-07-scolded-03.png",
-          "/assets/office-sprites/characters/assistant-07/scolded/character-assistant-07-scolded-04.png"
-        ],
-        "walk-s": [
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-01.png",
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-02.png",
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-03.png",
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-04.png",
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-05.png",
-          "/assets/office-sprites/characters/assistant-07/walk-s/character-assistant-07-walk-s-06.png"
-        ],
-        "walk-w": [
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-01.png",
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-02.png",
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-03.png",
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-04.png",
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-05.png",
-          "/assets/office-sprites/characters/assistant-07/walk-w/character-assistant-07-walk-w-06.png"
-        ],
-        "walk-n": [
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-01.png",
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-02.png",
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-03.png",
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-04.png",
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-05.png",
-          "/assets/office-sprites/characters/assistant-07/walk-n/character-assistant-07-walk-n-06.png"
-        ]
-      },
-      "derivedCharacterActions": {
-        "walk-e": "walk-w"
-      },
-      "workstationActions": {},
-      "missing": []
-    },
-    {
       "appearance": "chairman-01",
       "role": "chairman",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/chairman-01.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -543,8 +342,8 @@
       "role": "chairman",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/chairman-02.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -610,8 +409,8 @@
       "role": "chairman",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/chairman-03.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -740,146 +539,12 @@
       "missing": []
     },
     {
-      "appearance": "chairman-05",
-      "role": "chairman",
-      "portrait": {
-        "path": "/assets/office-sprites/character-bases/chairman-05.png",
-        "status": "independent",
-        "sameAsStanding": false
-      },
-      "characterActions": {
-        "standing": [
-          "/assets/office-sprites/characters/chairman-05/standing/character-chairman-05-standing.png"
-        ],
-        "idle": [
-          "/assets/office-sprites/characters/chairman-05/idle/character-chairman-05-idle-01.png",
-          "/assets/office-sprites/characters/chairman-05/idle/character-chairman-05-idle-02.png",
-          "/assets/office-sprites/characters/chairman-05/idle/character-chairman-05-idle-03.png",
-          "/assets/office-sprites/characters/chairman-05/idle/character-chairman-05-idle-04.png"
-        ],
-        "working": [
-          "/assets/office-sprites/characters/chairman-05/working/character-chairman-05-working-01.png",
-          "/assets/office-sprites/characters/chairman-05/working/character-chairman-05-working-02.png",
-          "/assets/office-sprites/characters/chairman-05/working/character-chairman-05-working-03.png",
-          "/assets/office-sprites/characters/chairman-05/working/character-chairman-05-working-04.png"
-        ],
-        "drowsy": [
-          "/assets/office-sprites/characters/chairman-05/drowsy/character-chairman-05-drowsy-01.png",
-          "/assets/office-sprites/characters/chairman-05/drowsy/character-chairman-05-drowsy-02.png",
-          "/assets/office-sprites/characters/chairman-05/drowsy/character-chairman-05-drowsy-03.png",
-          "/assets/office-sprites/characters/chairman-05/drowsy/character-chairman-05-drowsy-04.png"
-        ],
-        "scolded": [
-          "/assets/office-sprites/characters/chairman-05/scolded/character-chairman-05-scolded-01.png",
-          "/assets/office-sprites/characters/chairman-05/scolded/character-chairman-05-scolded-02.png",
-          "/assets/office-sprites/characters/chairman-05/scolded/character-chairman-05-scolded-03.png",
-          "/assets/office-sprites/characters/chairman-05/scolded/character-chairman-05-scolded-04.png"
-        ],
-        "walk-s": [
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-01.png",
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-02.png",
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-03.png",
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-04.png",
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-05.png",
-          "/assets/office-sprites/characters/chairman-05/walk-s/character-chairman-05-walk-s-06.png"
-        ],
-        "walk-w": [
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-01.png",
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-02.png",
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-03.png",
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-04.png",
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-05.png",
-          "/assets/office-sprites/characters/chairman-05/walk-w/character-chairman-05-walk-w-06.png"
-        ],
-        "walk-n": [
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-01.png",
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-02.png",
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-03.png",
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-04.png",
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-05.png",
-          "/assets/office-sprites/characters/chairman-05/walk-n/character-chairman-05-walk-n-06.png"
-        ]
-      },
-      "derivedCharacterActions": {
-        "walk-e": "walk-w"
-      },
-      "workstationActions": {},
-      "missing": []
-    },
-    {
-      "appearance": "chairman-06",
-      "role": "chairman",
-      "portrait": {
-        "path": "/assets/office-sprites/character-bases/chairman-06.png",
-        "status": "independent",
-        "sameAsStanding": false
-      },
-      "characterActions": {
-        "standing": [
-          "/assets/office-sprites/characters/chairman-06/standing/character-chairman-06-standing.png"
-        ],
-        "idle": [
-          "/assets/office-sprites/characters/chairman-06/idle/character-chairman-06-idle-01.png",
-          "/assets/office-sprites/characters/chairman-06/idle/character-chairman-06-idle-02.png",
-          "/assets/office-sprites/characters/chairman-06/idle/character-chairman-06-idle-03.png",
-          "/assets/office-sprites/characters/chairman-06/idle/character-chairman-06-idle-04.png"
-        ],
-        "working": [
-          "/assets/office-sprites/characters/chairman-06/working/character-chairman-06-working-01.png",
-          "/assets/office-sprites/characters/chairman-06/working/character-chairman-06-working-02.png",
-          "/assets/office-sprites/characters/chairman-06/working/character-chairman-06-working-03.png",
-          "/assets/office-sprites/characters/chairman-06/working/character-chairman-06-working-04.png"
-        ],
-        "drowsy": [
-          "/assets/office-sprites/characters/chairman-06/drowsy/character-chairman-06-drowsy-01.png",
-          "/assets/office-sprites/characters/chairman-06/drowsy/character-chairman-06-drowsy-02.png",
-          "/assets/office-sprites/characters/chairman-06/drowsy/character-chairman-06-drowsy-03.png",
-          "/assets/office-sprites/characters/chairman-06/drowsy/character-chairman-06-drowsy-04.png"
-        ],
-        "scolded": [
-          "/assets/office-sprites/characters/chairman-06/scolded/character-chairman-06-scolded-01.png",
-          "/assets/office-sprites/characters/chairman-06/scolded/character-chairman-06-scolded-02.png",
-          "/assets/office-sprites/characters/chairman-06/scolded/character-chairman-06-scolded-03.png",
-          "/assets/office-sprites/characters/chairman-06/scolded/character-chairman-06-scolded-04.png"
-        ],
-        "walk-s": [
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-01.png",
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-02.png",
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-03.png",
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-04.png",
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-05.png",
-          "/assets/office-sprites/characters/chairman-06/walk-s/character-chairman-06-walk-s-06.png"
-        ],
-        "walk-w": [
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-01.png",
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-02.png",
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-03.png",
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-04.png",
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-05.png",
-          "/assets/office-sprites/characters/chairman-06/walk-w/character-chairman-06-walk-w-06.png"
-        ],
-        "walk-n": [
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-01.png",
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-02.png",
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-03.png",
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-04.png",
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-05.png",
-          "/assets/office-sprites/characters/chairman-06/walk-n/character-chairman-06-walk-n-06.png"
-        ]
-      },
-      "derivedCharacterActions": {
-        "walk-e": "walk-w"
-      },
-      "workstationActions": {},
-      "missing": []
-    },
-    {
       "appearance": "style-01",
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-01.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -991,8 +656,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-02.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1104,8 +769,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-03.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1217,8 +882,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-04.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1330,8 +995,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-05.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1443,8 +1108,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-06.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1556,8 +1221,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-07.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [
@@ -1669,8 +1334,8 @@
       "role": "employee",
       "portrait": {
         "path": "/assets/office-sprites/character-bases/style-08.png",
-        "status": "copied-standing",
-        "sameAsStanding": true
+        "status": "independent",
+        "sameAsStanding": false
       },
       "characterActions": {
         "standing": [

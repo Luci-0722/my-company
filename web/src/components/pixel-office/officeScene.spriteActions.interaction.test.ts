@@ -363,7 +363,7 @@ if ((assistantStandingVisual.bottom - assistantStandingVisual.top) !== (normalSt
 
 const chairmanDatum = {
   ...loafingDatum,
-  agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'chairman-06' },
+  agent: { ...loafingDatum.agent, id: 'chairman-1', type: 'chairman', role: 'chairman', appearance: 'chairman-04' },
 };
 const chairmanStandingVisual = characterSpriteVisual(chairmanDatum, 0, 'standing');
 const chairmanStandingHeight = chairmanStandingVisual.bottom - chairmanStandingVisual.top;
@@ -413,15 +413,10 @@ const allAppearances = [
   'assistant-02',
   'assistant-03',
   'assistant-04',
-  'assistant-05',
-  'assistant-06',
-  'assistant-07',
   'chairman-01',
   'chairman-02',
   'chairman-03',
   'chairman-04',
-  'chairman-05',
-  'chairman-06',
 ] as const;
 
 for (const appearance of allAppearances) {

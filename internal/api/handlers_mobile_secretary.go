@@ -127,7 +127,7 @@ func isMobileSecretaryOfficeAppearance(appearance string) bool {
 
 func isMobileSecretaryAssistantAppearance(appearance string) bool {
 	switch appearance {
-	case "assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07":
+	case "assistant-01", "assistant-02", "assistant-03", "assistant-04":
 		return true
 	default:
 		return false

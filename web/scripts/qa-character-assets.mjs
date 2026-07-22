@@ -21,11 +21,6 @@ const writeMarkdown = process.argv.includes('--write-markdown');
 const failOnCopiedPortrait = process.argv.includes('--fail-on-copied-portrait');
 const strictPortraitAppearances = new Set([
   'chairman-04',
-  'chairman-05',
-  'chairman-06',
-  'assistant-05',
-  'assistant-06',
-  'assistant-07',
 ]);
 
 const requiredCharacterFrameCounts = {

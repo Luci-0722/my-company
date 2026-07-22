@@ -47,7 +47,7 @@ func TestPetHTMLUsesAssistantPortraitCharacterAsset(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
 		`const defaultAssistantAppearance = "assistant-01"`,
-		`const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04", "assistant-05", "assistant-06", "assistant-07"])`,
+		`const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04"])`,
 		`overview && overview.assistantAppearance`,
 		`/assets/office-sprites/character-bases/`,
 		`assistant-01.png`,
