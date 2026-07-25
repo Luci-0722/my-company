@@ -769,6 +769,30 @@ const petHTMLTemplate = `<!doctype html>
       pointer-events: none;
       filter: drop-shadow(0 9px 0 rgba(28, 49, 104, .22));
     }
+    .run-indicator {
+      position: absolute;
+      left: 10px;
+      top: 24px;
+      z-index: 2;
+      color: #e24b2d;
+      font-family: "Courier New", ui-monospace, monospace;
+      font-size: 34px;
+      line-height: 1;
+      font-weight: 950;
+      text-shadow:
+        2px 0 0 #8e291c,
+        0 2px 0 #8e291c,
+        2px 2px 0 rgba(255, 239, 181, .92);
+      opacity: 0;
+      transform: translateY(5px) scale(.72);
+      transform-origin: 50% 100%;
+      pointer-events: none;
+    }
+    .working .run-indicator,
+    .thinking .run-indicator {
+      opacity: 1;
+      animation: run-alert .82s steps(2, end) infinite;
+    }
     .pet-context-menu {
       position: absolute;
       left: 0;
@@ -892,6 +916,10 @@ const petHTMLTemplate = `<!doctype html>
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+    @keyframes run-alert {
+      0%, 100% { transform: translateY(4px) scale(.92); }
+      50% { transform: translateY(-3px) scale(1.06); }
+    }
   </style>
 </head>
 <body>
@@ -904,6 +932,7 @@ const petHTMLTemplate = `<!doctype html>
       <button id="replySend" type="submit">发送</button>
     </form>
     <div class="pet" id="pet" role="button" aria-label="和董事长助理对话" title="拖动移动，左键对话">
+      <span class="run-indicator" aria-hidden="true">!</span>
       <img id="petImage" alt="" />
     </div>
     <div class="pet-context-menu" id="petContextMenu" role="menu" aria-hidden="true">
@@ -937,6 +966,8 @@ const petHTMLTemplate = `<!doctype html>
     let petScale = 1.24;
     let bubbleDetailTimer = null;
     let characterAlphaBounds = null;
+    let replyPending = false;
+    let replyPendingBubbleSignature = "";
     const defaultAssistantAppearance = "assistant-01";
     const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04"]);
     const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
@@ -1102,9 +1133,30 @@ const petHTMLTemplate = `<!doctype html>
     function rootClass(status) {
       return "pet-root " + cleanStatus(status) + (dragState && dragState.active ? " dragging" : "") + (replyOpen ? " reply-open" : "");
     }
+    function bubbleIDSignature(next) {
+      const items = Array.isArray(next && next.bubbles) ? next.bubbles : [];
+      return JSON.stringify(items.map((item) => cleanText(item && item.id)));
+    }
+    function displayStatus(next) {
+      const status = cleanStatus(next && next.status);
+      if (!replyPending) return status;
+      if (status === "working" || status === "thinking") {
+        replyPending = false;
+        return status;
+      }
+      if (status === "attention" || status === "error") {
+        replyPending = false;
+        return status;
+      }
+      if (status === "idle" && bubbleIDSignature(next) !== replyPendingBubbleSignature) {
+        replyPending = false;
+        return status;
+      }
+      return "working";
+    }
     function setReplyOpen(open) {
       replyOpen = open;
-      const status = overview ? overview.status : "idle";
+      const status = displayStatus(overview || {});
       root.className = rootClass(status);
       syncInteractionState();
       if (open) {
@@ -1113,7 +1165,7 @@ const petHTMLTemplate = `<!doctype html>
     }
     function render(next) {
       overview = next;
-      const status = cleanStatus(next.status);
+      const status = displayStatus(next);
       root.className = rootClass(status);
       renderBubbles(next);
       if (!dragState || !dragState.active) {
@@ -1510,6 +1562,9 @@ const petHTMLTemplate = `<!doctype html>
         replyInput.focus();
         return;
       }
+      replyPending = true;
+      replyPendingBubbleSignature = bubbleIDSignature(overview || {});
+      root.className = rootClass("working");
       replySend.disabled = true;
       replyInput.disabled = true;
       try {
@@ -1520,6 +1575,8 @@ const petHTMLTemplate = `<!doctype html>
         setReplyOpen(false);
         await refresh();
       } catch (error) {
+        replyPending = false;
+        root.className = rootClass(displayStatus(overview || {}));
         traceInteraction("reply-error", { message: String(error) });
         replyInput.placeholder = "发送失败，请重试";
       } finally {

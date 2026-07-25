@@ -87,6 +87,20 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 			t.Fatalf("桌宠应默认使用秘书形象：%s", required)
 		}
 	}
+	for _, required := range []string{
+		`class="run-indicator"`,
+		`.working .run-indicator`,
+		`.thinking .run-indicator`,
+		`@keyframes run-alert`,
+		`replyPending = true`,
+		`replyPendingBubbleSignature = bubbleIDSignature(overview || {})`,
+		`root.className = rootClass("working")`,
+		`function displayStatus(next)`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠缺少消息运行中的感叹号反馈：%s", required)
+		}
+	}
 	if strings.Contains(html, `需要时我会在这里提醒你。`) || strings.Contains(html, `overview-`) {
 		t.Fatal("桌宠没有 agent 消息时不应回落显示默认气泡")
 	}
