@@ -2369,7 +2369,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       </span>
                       <span className="desktop-pet-preview-copy">
                         <span className="appearance-label">秘书桌宠</span>
-                        <span className="appearance-hint">启动 NoCode 后自动打开桌宠</span>
+                        <span className="appearance-hint">启动 My Company 后自动打开桌宠</span>
                       </span>
                     </div>
                     <div className="desktop-pet-launch-controls">
