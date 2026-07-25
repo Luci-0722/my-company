@@ -8,7 +8,7 @@ import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
-import { SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
+import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -131,6 +131,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [audioRouting, setAudioRouting] = useState<AudioRoutingSettings>(audioRoutingDraftFromSettings());
   const [audioDevices, setAudioDevices] = useState<AudioDevices>({ inputs: [], outputs: [] });
   const [audioDevicesLoading, setAudioDevicesLoading] = useState(false);
+  const [audioDevicesError, setAudioDevicesError] = useState('');
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
@@ -215,6 +216,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedTranscriptionRef = useRef('');
   const savedTextToSpeechRef = useRef('');
   const savedAudioRoutingRef = useRef('');
+  const audioDevicesLoadedRef = useRef(false);
   const savedProxyRef = useRef('');
   const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
@@ -854,6 +856,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   async function refreshAudioDeviceOptions(showSuccess = false) {
     setAudioDevicesLoading(true);
+    setAudioDevicesError('');
     try {
       const devices = await listAudioDevices();
       setAudioDevices(devices);
@@ -861,7 +864,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setMessage('音频设备列表已刷新');
       }
     } catch (caught) {
-      setError(userFacingError(caught, '音频设备暂时无法读取，请确认 FFmpeg 已安装。'));
+      setAudioDevicesError(userFacingError(caught, '音频设备暂时无法读取，请稍后重试。'));
     } finally {
       setAudioDevicesLoading(false);
     }
@@ -933,7 +936,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedAudioRoutingRef.current = audioRoutingSnapshot(nextAudioRouting);
       })
       .catch((caught) => setError(`加载音频路由配置失败：${userFacingError(caught, '音频路由配置暂时无法加载。')}`));
-    void refreshAudioDeviceOptions();
     const proxySettingsLoad = loadProxySettings()
       .then((proxy) => {
         setProxyHttp(proxy.http);
@@ -1032,6 +1034,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       cancelled = true;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!shouldLoadAudioDevices(tab, speechSettingsTab, audioDevicesLoadedRef.current)) {
+      return;
+    }
+    audioDevicesLoadedRef.current = true;
+    void refreshAudioDeviceOptions();
+  }, [tab, speechSettingsTab]);
 
   useEffect(() => {
     function closeModelMenu(event: MouseEvent) {
@@ -2698,6 +2708,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             {audioDevicesLoading ? '正在刷新...' : '刷新设备'}
                           </button>
                         </div>
+                        {audioDevicesError && (
+                          <p className="field-hint audio-routing-warning" role="status">
+                            {audioDevicesError}
+                          </p>
+                        )}
                         {audioRoutingFeedbackWarning && (
                           <p className="field-hint audio-routing-warning">当前听和说选择了同名设备，虚拟声卡可能形成回声。建议分别选择“虚拟听设备”和“虚拟说设备”。</p>
                         )}
