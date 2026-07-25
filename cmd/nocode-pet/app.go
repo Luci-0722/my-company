@@ -1378,7 +1378,12 @@ const petHTMLTemplate = `<!doctype html>
       const rootRect = root.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
       const left = clamp(cardRect.left - rootRect.left, 8, 82);
-      const top = clamp(cardRect.bottom - rootRect.top + 6, 62, 124);
+      const gap = 6;
+      const detailHeight = bubbleDetail.offsetHeight;
+      const maxTop = Math.max(8, root.clientHeight - detailHeight - 8);
+      const belowTop = cardRect.bottom - rootRect.top + gap;
+      const aboveTop = cardRect.top - rootRect.top - detailHeight - gap;
+      const top = belowTop <= maxTop ? belowTop : clamp(aboveTop, 8, maxTop);
       bubbleDetail.style.left = left + "px";
       bubbleDetail.style.top = top + "px";
       bubbleDetail.classList.add("visible");
@@ -1407,10 +1412,6 @@ const petHTMLTemplate = `<!doctype html>
       for (const item of items) {
         const card = document.createElement("article");
         card.className = "bubble " + item.status + (item.closable ? " has-close" : "");
-        const detailText = [item.title, item.detail].filter(Boolean).join("\n");
-        if (detailText) {
-          card.title = detailText;
-        }
         if (item.closable) {
           const close = document.createElement("button");
           close.className = "bubble-close";

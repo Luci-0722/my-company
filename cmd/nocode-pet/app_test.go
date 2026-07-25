@@ -77,7 +77,7 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	if !strings.Contains(html, `id="petImage"`) {
 		t.Fatal("桌宠页面应保留人物图片")
 	}
-	for _, required := range []string{`id="bubbleStack"`, `id="bubbleDetail"`, `overviewBubbles`, `Array.isArray(next.bubbles)`, `slice(0, 3)`, `className = "bubble-close"`, `nocode.pet.hiddenBubbles`, `persistHiddenBubbleIds()`, `class="bubble-detail-popover"`, `white-space: pre-wrap`, `cleanDetailText(item.detail)`, `card.title = detailText`, `showBubbleDetail(item, card)`, `pointerenter`, `mouseenter`, `bubble-detail-open`} {
+	for _, required := range []string{`id="bubbleStack"`, `id="bubbleDetail"`, `overviewBubbles`, `Array.isArray(next.bubbles)`, `slice(0, 3)`, `className = "bubble-close"`, `nocode.pet.hiddenBubbles`, `persistHiddenBubbleIds()`, `class="bubble-detail-popover"`, `white-space: pre-wrap`, `cleanDetailText(item.detail)`, `showBubbleDetail(item, card)`, `pointerenter`, `mouseenter`, `bubble-detail-open`} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少气泡展示能力：%s", required)
 		}
@@ -147,7 +147,8 @@ func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 		`appendMarkdownInline(title, item.title)`,
 		`appendMarkdownInline(content, item.content)`,
 		`appendMarkdownBlock(bubbleDetail, detailText)`,
-		`card.title = detailText`,
+		`const belowTop = cardRect.bottom - rootRect.top + gap`,
+		`const aboveTop = cardRect.top - rootRect.top - detailHeight - gap`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少安全 Markdown 渲染能力：%s", required)
@@ -159,6 +160,7 @@ func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 		`content.textContent = item.content`,
 		`.innerHTML = detailText`,
 		`.innerHTML = item.content`,
+		`card.title = detailText`,
 	} {
 		if strings.Contains(html, forbidden) {
 			t.Fatalf("桌宠不应直接输出 Markdown 正文：%s", forbidden)
