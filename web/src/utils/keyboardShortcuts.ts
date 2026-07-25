@@ -42,3 +42,7 @@ export function officeVoiceShortcutAction(
 export function shouldCloseSettings(hasUnsavedChanges: boolean, confirmClose: () => boolean) {
   return !hasUnsavedChanges || confirmClose();
 }
+
+export function settingsHaveUnsavedChanges(initialized: boolean, changes: boolean[]) {
+  return initialized && changes.some(Boolean);
+}

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, startCloudNodeBinding, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
-import { shouldCloseSettings } from '../utils/keyboardShortcuts';
+import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
@@ -208,6 +208,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
   const [closeAfterSave, setCloseAfterSave] = useState(false);
+  const [settingsInitialized, setSettingsInitialized] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const savedModelRef = useRef('');
@@ -238,7 +239,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     })
     : false;
   const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
-  const settingsDirty = modelDirty || transcriptionDirty || textToSpeechDirty || audioRoutingDirty || proxyDirty || mcpDirty || agentDirty || teamDirty || companyDirty || channelDirty;
+  const settingsDirty = settingsHaveUnsavedChanges(settingsInitialized, [
+    modelDirty,
+    transcriptionDirty,
+    textToSpeechDirty,
+    audioRoutingDirty,
+    proxyDirty,
+    mcpDirty,
+    agentDirty,
+    teamDirty,
+    companyDirty,
+    channelDirty,
+  ]);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
   const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
@@ -859,12 +871,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!open) {
       return;
     }
+    let cancelled = false;
+    setSettingsInitialized(false);
     setError('');
     setMessage('');
     setProxyHttp('');
     setProxyHttps('');
     setProxyNoProxy('');
-    loadModelSettings()
+    const modelSettingsLoad = loadModelSettings()
       .then((settings) => {
         const nextProviders = settings.providers.length > 0
           ? settings.providers
@@ -896,7 +910,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         selectProvider(active, settings.model);
       })
       .catch((caught) => setError(String(caught)));
-    loadTranscriptionSettings()
+    const transcriptionSettingsLoad = loadTranscriptionSettings()
       .then((settings) => {
         const nextTranscription = transcriptionDraftFromSettings(settings);
         setTranscription(nextTranscription);
@@ -904,7 +918,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedTranscriptionRef.current = transcriptionSnapshot(nextTranscription);
       })
       .catch((caught) => setError(`加载语音转文字配置失败：${userFacingError(caught, '语音转文字配置暂时无法加载。')}`));
-    loadTextToSpeechSettings()
+    const textToSpeechSettingsLoad = loadTextToSpeechSettings()
       .then((settings) => {
         const nextTextToSpeech = textToSpeechDraftFromSettings(settings);
         setTextToSpeech(nextTextToSpeech);
@@ -912,7 +926,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedTextToSpeechRef.current = textToSpeechSnapshot(nextTextToSpeech);
       })
       .catch((caught) => setError(`加载语音合成配置失败：${userFacingError(caught, '语音合成配置暂时无法加载。')}`));
-    loadAudioRoutingSettings()
+    const audioRoutingSettingsLoad = loadAudioRoutingSettings()
       .then((settings) => {
         const nextAudioRouting = audioRoutingDraftFromSettings(settings);
         setAudioRouting(nextAudioRouting);
@@ -920,7 +934,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       })
       .catch((caught) => setError(`加载音频路由配置失败：${userFacingError(caught, '音频路由配置暂时无法加载。')}`));
     void refreshAudioDeviceOptions();
-    loadProxySettings()
+    const proxySettingsLoad = loadProxySettings()
       .then((proxy) => {
         setProxyHttp(proxy.http);
         setProxyHttps(proxy.https);
@@ -928,14 +942,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedProxyRef.current = JSON.stringify({ http: proxy.http, https: proxy.https, noProxy: proxy.noProxy.join(', ') });
       })
       .catch(() => {});
-    loadMcpSettings()
+    const mcpSettingsLoad = loadMcpSettings()
       .then((settings) => {
         setMcpServers(settings.servers);
         setMcpServerName(settings.servers[0]?.name ?? '');
         savedMcpRef.current = JSON.stringify(settings.servers);
       })
       .catch(() => {});
-    loadAgentSettings()
+    const agentSettingsLoad = loadAgentSettings()
       .then((settings) => {
         const normalized = normalizeAgentSettings(settings);
         setAgentSettings(normalized);
@@ -943,7 +957,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setActiveAgentId(normalized.items[0]?.id || '');
       })
       .catch((caught) => setError(String(caught)));
-    loadTeamSettings()
+    const teamSettingsLoad = loadTeamSettings()
       .then((settings) => {
         const normalized = normalizeTeamSettings(settings);
         setTeamSettings(normalized);
@@ -951,7 +965,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setActiveTeamId(firstEditableTeamId(normalized));
       })
       .catch((caught) => setError(String(caught)));
-    loadCompanySettings()
+    const companySettingsLoad = loadCompanySettings()
       .then((settings) => {
         const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
         const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
@@ -986,7 +1000,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     refreshChannels();
     refreshCloudNodeBinding();
     refreshChannelTargets();
-    loadChannelSettings()
+    const channelSettingsLoad = loadChannelSettings()
       .then((settings) => {
         setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
         setChannelDefaultConversationId(settings.defaultConversationId || '');
@@ -998,6 +1012,25 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         });
       })
       .catch(() => {});
+    void Promise.allSettled([
+      modelSettingsLoad,
+      transcriptionSettingsLoad,
+      textToSpeechSettingsLoad,
+      audioRoutingSettingsLoad,
+      proxySettingsLoad,
+      mcpSettingsLoad,
+      agentSettingsLoad,
+      teamSettingsLoad,
+      companySettingsLoad,
+      channelSettingsLoad,
+    ]).then(() => {
+      if (!cancelled) {
+        setSettingsInitialized(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   useEffect(() => {

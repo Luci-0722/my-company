@@ -1,4 +1,4 @@
-import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, shouldCloseSettings } from './keyboardShortcuts';
+import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, settingsHaveUnsavedChanges, shouldCloseSettings } from './keyboardShortcuts';
 
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'quick-dialogue') {
   throw new Error('Enter 应打开办公室快速聊天输入框');
@@ -78,4 +78,16 @@ if (shouldCloseSettings(true, () => false) !== false) {
 
 if (shouldCloseSettings(true, () => true) !== true) {
   throw new Error('设置有未保存内容且用户确认时应退出');
+}
+
+if (settingsHaveUnsavedChanges(false, [true]) !== false) {
+  throw new Error('设置初始化完成前不应把加载中的快照差异判定为未保存内容');
+}
+
+if (settingsHaveUnsavedChanges(true, [false, false]) !== false) {
+  throw new Error('设置初始化完成且没有快照差异时不应提示保存');
+}
+
+if (settingsHaveUnsavedChanges(true, [false, true]) !== true) {
+  throw new Error('设置初始化完成后应保留真实修改提醒');
 }
