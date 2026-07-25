@@ -62,14 +62,25 @@ type petWindow interface {
 }
 
 type petMouseHitState struct {
-	ReplyOpen       bool
-	DetailOpen      bool
-	ContextMenuOpen bool
-	HasBubbles      bool
-	CharacterLeft   int
-	CharacterTop    int
-	CharacterRight  int
-	CharacterBottom int
+	Reply       petHitRect
+	Bubbles     petHitRect
+	Detail      petHitRect
+	ContextMenu petHitRect
+	Character   petHitRect
+}
+
+type petHitRect struct {
+	Left   int
+	Top    int
+	Right  int
+	Bottom int
+}
+
+func (r petHitRect) contains(x int, y int) bool {
+	return r.Right > r.Left &&
+		r.Bottom > r.Top &&
+		x >= r.Left && x <= r.Right &&
+		y >= r.Top && y <= r.Bottom
 }
 
 var (
@@ -174,17 +185,20 @@ func (a *PetApp) Reply(text string) error {
 	return nil
 }
 
-func (a *PetApp) SetInteractionState(replyOpen bool, detailOpen bool, contextMenuOpen bool, hasBubbles bool, characterLeft int, characterTop int, characterRight int, characterBottom int) {
+func (a *PetApp) SetInteractionState(
+	replyLeft int, replyTop int, replyRight int, replyBottom int,
+	bubbleLeft int, bubbleTop int, bubbleRight int, bubbleBottom int,
+	detailLeft int, detailTop int, detailRight int, detailBottom int,
+	contextMenuLeft int, contextMenuTop int, contextMenuRight int, contextMenuBottom int,
+	characterLeft int, characterTop int, characterRight int, characterBottom int,
+) {
 	a.mouseMu.Lock()
 	a.mouseHit = petMouseHitState{
-		ReplyOpen:       replyOpen,
-		DetailOpen:      detailOpen,
-		ContextMenuOpen: contextMenuOpen,
-		HasBubbles:      hasBubbles,
-		CharacterLeft:   characterLeft,
-		CharacterTop:    characterTop,
-		CharacterRight:  characterRight,
-		CharacterBottom: characterBottom,
+		Reply:       petHitRect{Left: replyLeft, Top: replyTop, Right: replyRight, Bottom: replyBottom},
+		Bubbles:     petHitRect{Left: bubbleLeft, Top: bubbleTop, Right: bubbleRight, Bottom: bubbleBottom},
+		Detail:      petHitRect{Left: detailLeft, Top: detailTop, Right: detailRight, Bottom: detailBottom},
+		ContextMenu: petHitRect{Left: contextMenuLeft, Top: contextMenuTop, Right: contextMenuRight, Bottom: contextMenuBottom},
+		Character:   petHitRect{Left: characterLeft, Top: characterTop, Right: characterRight, Bottom: characterBottom},
 	}
 	a.mouseMu.Unlock()
 }
@@ -455,25 +469,11 @@ func (a *PetApp) acceptsMouseAt(windowX int, windowY int, mouseX int, mouseY int
 	state := a.mouseHit
 	a.mouseMu.RUnlock()
 
-	if state.ContextMenuOpen {
-		return true
-	}
-	if state.ReplyOpen && localX >= 0 && localX <= 282 && localY >= 238 && localY <= petWindowHeight {
-		return true
-	}
-	if state.HasBubbles && localX >= 0 && localX <= 384 && localY >= 0 && localY <= 98 {
-		return true
-	}
-	if state.DetailOpen && localX >= 0 && localX <= 384 && localY >= 70 && localY <= 270 {
-		return true
-	}
-	if state.CharacterRight > state.CharacterLeft &&
-		state.CharacterBottom > state.CharacterTop &&
-		localX >= state.CharacterLeft && localX <= state.CharacterRight &&
-		localY >= state.CharacterTop && localY <= state.CharacterBottom {
-		return true
-	}
-	return false
+	return state.Reply.contains(localX, localY) ||
+		state.Bubbles.contains(localX, localY) ||
+		state.Detail.contains(localX, localY) ||
+		state.ContextMenu.contains(localX, localY) ||
+		state.Character.contains(localX, localY)
 }
 
 func absInt(value int) int {
@@ -1110,12 +1110,36 @@ const petHTMLTemplate = `<!doctype html>
       );
       bubbleStack.style.top = top + "px";
     }
+    function elementHitBounds(element, active) {
+      if (!active) {
+        return { left: 0, top: 0, right: 0, bottom: 0 };
+      }
+      const rootRect = root.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        left: clamp(Math.floor(rect.left - rootRect.left), 0, root.clientWidth),
+        top: clamp(Math.floor(rect.top - rootRect.top), 0, root.clientHeight),
+        right: clamp(Math.ceil(rect.right - rootRect.left), 0, root.clientWidth),
+        bottom: clamp(Math.ceil(rect.bottom - rootRect.top), 0, root.clientHeight),
+      };
+    }
     function syncInteractionState() {
       positionBubbleStack();
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
-      const bounds = characterHitBounds();
-      void callPet("SetInteractionState", replyOpen, detailOpen, contextMenuOpen, hasVisibleBubbles(), bounds.left, bounds.top, bounds.right, bounds.bottom).catch((error) => {
+      const replyBounds = elementHitBounds(replyForm, replyOpen);
+      const bubbleBounds = elementHitBounds(bubbleStack, hasVisibleBubbles());
+      const detailBounds = elementHitBounds(bubbleDetail, detailOpen);
+      const contextMenuBounds = elementHitBounds(petContextMenu, contextMenuOpen);
+      const characterBounds = characterHitBounds();
+      void callPet(
+        "SetInteractionState",
+        replyBounds.left, replyBounds.top, replyBounds.right, replyBounds.bottom,
+        bubbleBounds.left, bubbleBounds.top, bubbleBounds.right, bubbleBounds.bottom,
+        detailBounds.left, detailBounds.top, detailBounds.right, detailBounds.bottom,
+        contextMenuBounds.left, contextMenuBounds.top, contextMenuBounds.right, contextMenuBounds.bottom,
+        characterBounds.left, characterBounds.top, characterBounds.right, characterBounds.bottom,
+      ).catch((error) => {
         traceInteraction("interaction-state-error", { message: String(error) });
       });
     }

@@ -193,6 +193,9 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`main.PetApp.SetInteractionState`,
 		`syncInteractionState()`,
 		`hasVisibleBubbles()`,
+		`function elementHitBounds(element, active)`,
+		`const bubbleBounds = elementHitBounds(bubbleStack, hasVisibleBubbles())`,
+		`bubbleBounds.left, bubbleBounds.top, bubbleBounds.right, bubbleBounds.bottom`,
 		`new EventSource(serverURL + "/api/desktop-pet/events")`,
 		`desktop_pet.updated`,
 		`events-error`,
@@ -242,7 +245,7 @@ func TestPetHTMLSyncsCharacterAlphaHitBounds(t *testing.T) {
 		`bubbleStack.style.top = top + "px"`,
 		`positionBubbleStack();`,
 		`petImage.naturalWidth`,
-		`bounds.left, bounds.top, bounds.right, bounds.bottom`,
+		`characterBounds.left, characterBounds.top, characterBounds.right, characterBounds.bottom`,
 		`petImage.addEventListener("load", updateCharacterAlphaBounds)`,
 		`applyPetScale(petScale + delta);` + "\n" + `      syncInteractionState();`,
 	} {
@@ -375,10 +378,19 @@ func TestPetAppMoveWindowToTracesAppliedPosition(t *testing.T) {
 
 func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 	app := NewPetApp("http://127.0.0.1:8765")
+	setState := func(reply petHitRect, bubbles petHitRect, detail petHitRect, contextMenu petHitRect, character petHitRect) {
+		app.SetInteractionState(
+			reply.Left, reply.Top, reply.Right, reply.Bottom,
+			bubbles.Left, bubbles.Top, bubbles.Right, bubbles.Bottom,
+			detail.Left, detail.Top, detail.Right, detail.Bottom,
+			contextMenu.Left, contextMenu.Top, contextMenu.Right, contextMenu.Bottom,
+			character.Left, character.Top, character.Right, character.Bottom,
+		)
+	}
 	if app.acceptsMouseAt(100, 200, 450, 350) {
 		t.Fatal("人物有效区域尚未同步时应保持鼠标穿透")
 	}
-	app.SetInteractionState(false, false, false, false, 320, 90, 380, 300)
+	setState(petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{Left: 320, Top: 90, Right: 380, Bottom: 300})
 
 	if app.acceptsMouseAt(100, 200, 350, 250) {
 		t.Fatal("旧固定命中盒内的人物透明边距不应拦截底层窗口点击")
@@ -389,19 +401,34 @@ func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 	if app.acceptsMouseAt(100, 200, 500, 350) {
 		t.Fatal("人物有效区域右侧的透明区域不应拦截底层窗口点击")
 	}
-	app.SetInteractionState(false, false, false, false, 350, 70, 410, 300)
+	setState(petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{Left: 350, Top: 70, Right: 410, Bottom: 300})
 	if app.acceptsMouseAt(100, 200, 430, 350) || !app.acceptsMouseAt(100, 200, 490, 350) {
 		t.Fatal("人物缩放后应使用最新同步的有效区域")
 	}
 
-	app.SetInteractionState(true, false, false, false, 320, 90, 380, 300)
-	if !app.acceptsMouseAt(100, 200, 120, 450) {
+	setState(
+		petHitRect{Left: 8, Top: 254, Right: 264, Bottom: 296},
+		petHitRect{},
+		petHitRect{},
+		petHitRect{},
+		petHitRect{Left: 320, Top: 90, Right: 380, Bottom: 300},
+	)
+	if !app.acceptsMouseAt(100, 200, 120, 470) {
 		t.Fatal("桌宠输入框打开后，输入区应可交互")
 	}
 
-	app.SetInteractionState(false, false, false, true, 320, 90, 380, 300)
-	if !app.acceptsMouseAt(100, 200, 120, 230) {
-		t.Fatal("存在气泡时，顶部气泡区域应可交互")
+	setState(
+		petHitRect{},
+		petHitRect{Left: 8, Top: 122, Right: 368, Bottom: 192},
+		petHitRect{},
+		petHitRect{},
+		petHitRect{Left: 320, Top: 210, Right: 380, Bottom: 300},
+	)
+	if !app.acceptsMouseAt(100, 200, 120, 350) {
+		t.Fatal("气泡随人物下移后，无需先点击人物也应可交互")
+	}
+	if app.acceptsMouseAt(100, 200, 120, 230) {
+		t.Fatal("气泡移动后不应继续使用旧的顶部固定命中区")
 	}
 	if app.acceptsMouseAt(100, 200, 120, 450) {
 		t.Fatal("只有气泡时，左下透明区域仍应穿透")
