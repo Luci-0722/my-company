@@ -1096,7 +1096,22 @@ const petHTMLTemplate = `<!doctype html>
         bottom: clamp(Math.ceil(contentTop + alpha.bottom * imageScale + padding), 0, root.clientHeight),
       };
     }
+    function positionBubbleStack() {
+      if (!hasVisibleBubbles()) return;
+      const bubbleHeight = bubbleStack.offsetHeight;
+      if (bubbleHeight <= 0) return;
+      const bounds = characterHitBounds();
+      const characterTop = bounds.bottom > bounds.top ? bounds.top : pet.offsetTop;
+      const gap = 8;
+      const top = clamp(
+        Math.round(characterTop - bubbleHeight - gap),
+        8,
+        Math.max(8, root.clientHeight - bubbleHeight - 8),
+      );
+      bubbleStack.style.top = top + "px";
+    }
     function syncInteractionState() {
+      positionBubbleStack();
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
       const bounds = characterHitBounds();
