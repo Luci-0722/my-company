@@ -91,7 +91,7 @@ func audioRoutingSettingsPayload(settings domain.AudioRoutingSettings) map[strin
 func safeAudioDeviceError(err error) error {
 	switch {
 	case errors.Is(err, audioio.ErrFFmpegNotFound):
-		return fmt.Errorf("没有找到 FFmpeg，请先安装或配置 FFmpeg")
+		return fmt.Errorf("音视频组件不可用，请重新安装 My Company")
 	case errors.Is(err, audioio.ErrDeviceNotFound):
 		return fmt.Errorf("已选择的音频设备当前不可用，请刷新设备后重新选择")
 	case strings.Contains(err.Error(), "当前系统暂不支持"):

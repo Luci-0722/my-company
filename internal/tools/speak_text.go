@@ -129,7 +129,7 @@ func safeSpeakTextError(err error) string {
 	case errors.Is(err, audioio.ErrDeviceNotFound):
 		return "已选择的语音输出设备当前不可用，请在语音设置中重新选择。"
 	case errors.Is(err, audioio.ErrFFmpegNotFound):
-		return "没有找到 FFmpeg，请先安装或配置 FFmpeg。"
+		return "音视频组件不可用，请重新安装 My Company。"
 	case errors.Is(err, speaking.ErrSynthesisFailed):
 		return "文字转语音失败，请稍后重试。"
 	case errors.Is(err, speaking.ErrPlaybackFailed):

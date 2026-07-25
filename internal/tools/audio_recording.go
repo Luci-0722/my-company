@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -111,7 +112,7 @@ func (t StartAudioRecordingTool) inputDevice(ctx context.Context, exec Execution
 		return "", fmt.Errorf("读取录音输入设备设置失败")
 	}
 	deviceID := strings.TrimSpace(settings.AudioRouting.ListenInputDeviceID)
-	if deviceID == "" {
+	if deviceID == "" && runtime.GOOS != "windows" {
 		return defaultFFmpegAudioInputDevice, nil
 	}
 	resolver := t.Devices
@@ -124,9 +125,12 @@ func (t StartAudioRecordingTool) inputDevice(ctx context.Context, exec Execution
 			return "", fmt.Errorf("已选择的录音输入设备当前不可用，请在语音设置中重新选择")
 		}
 		if errors.Is(err, audioio.ErrFFmpegNotFound) {
-			return "", fmt.Errorf("没有找到 FFmpeg，请先安装或配置 FFmpeg")
+			return "", fmt.Errorf("音视频组件不可用，请重新安装 My Company")
 		}
 		return "", fmt.Errorf("读取录音输入设备失败，请稍后重试")
+	}
+	if strings.TrimSpace(device.Specifier) == "" {
+		return defaultFFmpegAudioInputDevice, nil
 	}
 	return device.Specifier, nil
 }

@@ -63,9 +63,19 @@ func TestFFmpegRecorderStartsDefaultMicrophoneSegmentCommand(t *testing.T) {
 }
 
 func TestFFmpegRecorderDefaultsToSystemInputAndFiveSecondSegments(t *testing.T) {
-	recorder := FFmpegRecorder{}
+	recorder := FFmpegRecorder{GOOS: "darwin"}
 	args := strings.Join(recorder.args(RecorderStartRequest{}), " ")
 	for _, want := range []string{"-i :0", "-segment_time 5"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("ffmpeg args missing %q: %s", want, args)
+		}
+	}
+}
+
+func TestFFmpegRecorderUsesDirectShowOnWindows(t *testing.T) {
+	recorder := FFmpegRecorder{GOOS: "windows"}
+	args := strings.Join(recorder.args(RecorderStartRequest{InputDevice: `audio=@device_cm_microphone`}), " ")
+	for _, want := range []string{"-f dshow", `-i audio=@device_cm_microphone`, "-segment_time 5"} {
 		if !strings.Contains(args, want) {
 			t.Fatalf("ffmpeg args missing %q: %s", want, args)
 		}

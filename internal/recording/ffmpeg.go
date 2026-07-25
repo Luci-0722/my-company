@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,11 +26,12 @@ type RecorderProcess interface {
 	Wait() error
 }
 
-// FFmpegRecorder 使用 macOS avfoundation 默认麦克风输出分段 WAV。
+// FFmpegRecorder 使用当前平台的 FFmpeg 输入设备输出分段 WAV。
 type FFmpegRecorder struct {
 	FFmpegPath     string
 	SegmentSeconds int
 	PollInterval   time.Duration
+	GOOS           string
 	RunCommand     func(ctx context.Context, name string, args ...string) (RecorderProcess, error)
 }
 
@@ -41,6 +43,13 @@ func (r FFmpegRecorder) Start(ctx context.Context, request RecorderStartRequest)
 	ffmpegPath, err := r.ffmpegPath()
 	if err != nil {
 		return nil, err
+	}
+	if r.goos() == "windows" && strings.TrimSpace(request.InputDevice) == "" {
+		device, err := (audioio.Catalog{FFmpegPath: ffmpegPath}).ResolveInput(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		request.InputDevice = device.Specifier
 	}
 	process, err := r.runCommand(ctx, ffmpegPath, r.args(request)...)
 	if err != nil {
@@ -60,12 +69,17 @@ func (r FFmpegRecorder) Start(ctx context.Context, request RecorderStartRequest)
 }
 
 func (r FFmpegRecorder) args(request RecorderStartRequest) []string {
+	inputFormat := "avfoundation"
+	input := inputDevice(request.InputDevice)
+	if r.goos() == "windows" {
+		inputFormat = "dshow"
+	}
 	return []string{
 		"-hide_banner",
 		"-loglevel", "error",
 		"-y",
-		"-f", "avfoundation",
-		"-i", inputDevice(request.InputDevice),
+		"-f", inputFormat,
+		"-i", input,
 		"-ac", "1",
 		"-ar", "16000",
 		"-f", "segment",
@@ -73,6 +87,13 @@ func (r FFmpegRecorder) args(request RecorderStartRequest) []string {
 		"-reset_timestamps", "1",
 		filepath.Join(request.SegmentDirectory, "%06d.wav"),
 	}
+}
+
+func (r FFmpegRecorder) goos() string {
+	if strings.TrimSpace(r.GOOS) != "" {
+		return strings.TrimSpace(r.GOOS)
+	}
+	return runtime.GOOS
 }
 
 func (r FFmpegRecorder) runCommand(ctx context.Context, name string, args ...string) (RecorderProcess, error) {

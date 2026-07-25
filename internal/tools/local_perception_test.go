@@ -52,11 +52,38 @@ func TestCaptureCameraMissingFFmpegReturnsChineseError(t *testing.T) {
 	if !result.IsError {
 		t.Fatalf("result should be error: %#v", result)
 	}
-	if !strings.Contains(result.Content, "未找到 ffmpeg") {
+	if !strings.Contains(result.Content, "摄像头组件不可用") {
 		t.Fatalf("content = %q", result.Content)
 	}
 	if strings.Contains(result.Content, localPerceptionFFmpegPath) {
 		t.Fatalf("content should not leak ffmpeg path: %q", result.Content)
+	}
+}
+
+func TestWindowsCameraCaptureUsesDirectShow(t *testing.T) {
+	args := cameraCaptureArgs("windows", `video=@device_pnp_camera`, `C:\Temp\camera.png`)
+	if !containsArgSequence(args, "-f", "dshow", "-framerate", "30", "-i", `video=@device_pnp_camera`) {
+		t.Fatalf("ffmpeg args = %#v", args)
+	}
+}
+
+func TestWindowsScreenCaptureUsesSelectedDisplayBounds(t *testing.T) {
+	original := windowsDisplayBounds
+	windowsDisplayBounds = func(index int) (displayBounds, error) {
+		if index != 2 {
+			t.Fatalf("display index = %d", index)
+		}
+		return displayBounds{x: -1920, y: 0, width: 1920, height: 1080}, nil
+	}
+	defer func() { windowsDisplayBounds = original }()
+	args, err := windowsScreenCaptureArgs("2", `C:\Temp\screen.png`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsArgSequence(args, "-f", "gdigrab", "-framerate", "1") ||
+		!containsArgSequence(args, "-offset_x", "-1920", "-offset_y", "0", "-video_size", "1920x1080") ||
+		!containsArgSequence(args, "-i", "desktop", "-frames:v", "1") {
+		t.Fatalf("ffmpeg args = %#v", args)
 	}
 }
 

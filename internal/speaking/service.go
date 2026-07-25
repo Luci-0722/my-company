@@ -82,7 +82,7 @@ func (s *Service) Speak(ctx context.Context, request Request) (Result, error) {
 	}
 	player := s.Player
 	if player == nil {
-		player = FFmpegPlayer{}
+		player = defaultOutputPlayer()
 	}
 	if err := s.acquire(ctx); err != nil {
 		return Result{}, err

@@ -3,9 +3,131 @@ package audioio
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestResolveFFmpegPathPrefersConfiguredThenBundled(t *testing.T) {
+	tempDir := t.TempDir()
+	configured := filepath.Join(tempDir, "configured-ffmpeg")
+	bundled := filepath.Join(tempDir, "ffmpeg")
+	if err := os.WriteFile(configured, []byte("configured"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bundled, []byte("bundled"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(string) (string, error) {
+		return "", errors.New("not found")
+	}
+	got, err := resolveFFmpegPath(configured, filepath.Join(tempDir, "nocode"), "darwin", func(string) string { return "" }, lookup)
+	if err != nil || got != configured {
+		t.Fatalf("configured path = %q, err = %v", got, err)
+	}
+	got, err = resolveFFmpegPath("", filepath.Join(tempDir, "nocode"), "darwin", func(string) string { return "" }, lookup)
+	if err != nil || got != bundled {
+		t.Fatalf("bundled path = %q, err = %v", got, err)
+	}
+}
+
+func TestResolveFFmpegPathFallsBackToEnvironmentAndPATH(t *testing.T) {
+	tempDir := t.TempDir()
+	environment := filepath.Join(tempDir, "environment-ffmpeg")
+	pathBinary := filepath.Join(tempDir, "path-ffmpeg")
+	for _, path := range []string{environment, pathBinary} {
+		if err := os.WriteFile(path, []byte(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := resolveFFmpegPath("", filepath.Join(tempDir, "missing", "nocode"), "darwin", func(name string) string {
+		if name == "NOCODE_FFMPEG_PATH" {
+			return environment
+		}
+		return ""
+	}, func(string) (string, error) {
+		return pathBinary, nil
+	})
+	if err != nil || got != environment {
+		t.Fatalf("environment path = %q, err = %v", got, err)
+	}
+	got, err = resolveFFmpegPath("", filepath.Join(tempDir, "missing", "nocode"), "darwin", func(string) string { return "" }, func(string) (string, error) {
+		return pathBinary, nil
+	})
+	if err != nil || got != pathBinary {
+		t.Fatalf("PATH path = %q, err = %v", got, err)
+	}
+}
+
+func TestResolveFFmpegPathAcceptsPackagedWindowsExecutableWithoutUnixMode(t *testing.T) {
+	tempDir := t.TempDir()
+	bundled := filepath.Join(tempDir, "ffmpeg.exe")
+	if err := os.WriteFile(bundled, []byte("windows"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveFFmpegPath("", filepath.Join(tempDir, "MyCompany.exe"), "windows", func(string) string { return "" }, func(string) (string, error) {
+		return "", errors.New("not found")
+	})
+	if err != nil || got != bundled {
+		t.Fatalf("windows bundled path = %q, err = %v", got, err)
+	}
+}
+
+func TestResolveFFmpegPathRejectsMissingOrNonExecutableConfiguredFile(t *testing.T) {
+	tempDir := t.TempDir()
+	nonExecutable := filepath.Join(tempDir, "ffmpeg")
+	if err := os.WriteFile(nonExecutable, []byte("not executable"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(string) (string, error) {
+		return "", errors.New("not found")
+	}
+	for _, configured := range []string{filepath.Join(tempDir, "missing"), nonExecutable} {
+		if _, err := resolveFFmpegPath(configured, "", "darwin", func(string) string { return "" }, lookup); !errors.Is(err, ErrFFmpegNotFound) {
+			t.Fatalf("configured %q error = %v", configured, err)
+		}
+	}
+}
+
+func TestParseDirectShowDevicesKeepsUnicodeNamesAndAlternativeIDs(t *testing.T) {
+	output := `[dshow @ 000001] "Integrated Camera" (video)
+[dshow @ 000001]   Alternative name "@device_pnp_camera"
+[dshow @ 000001] "麦克风 (USB Audio)" (audio)
+[dshow @ 000001]   Alternative name "@device_cm_audio"
+[dshow @ 000001] "麦克风 (USB Audio)" (audio)`
+	audio, video := parseDirectShowDevices(output)
+	if len(audio) != 2 || len(video) != 1 {
+		t.Fatalf("audio = %#v, video = %#v", audio, video)
+	}
+	if audio[0].name != "麦克风 (USB Audio)" || audio[0].alternative != "@device_cm_audio" {
+		t.Fatalf("first audio = %#v", audio[0])
+	}
+	if video[0].alternative != "@device_pnp_camera" {
+		t.Fatalf("video = %#v", video[0])
+	}
+}
+
+func TestDirectShowDeviceIDsStayDistinctForDuplicateNames(t *testing.T) {
+	devices := directShowDevices([]directShowDevice{
+		{name: "同名麦克风", kind: "audio"},
+		{name: "同名麦克风", kind: "audio"},
+	}, directShowInputPrefix)
+	if len(devices) != 2 || devices[0].ID == devices[1].ID {
+		t.Fatalf("devices = %#v", devices)
+	}
+	if !strings.HasPrefix(devices[0].ID, directShowInputPrefix) {
+		t.Fatalf("device ID = %q", devices[0].ID)
+	}
+}
+
+func TestWindowsOutputDeviceIDRoundTrip(t *testing.T) {
+	id := windowsOutputDeviceID(`{0.0.0.00000000}.{设备 1}`)
+	got, err := decodeWindowsOutputDeviceID(id)
+	if err != nil || got != `{0.0.0.00000000}.{设备 1}` {
+		t.Fatalf("decoded = %q, err = %v", got, err)
+	}
+}
 
 func TestParseInputDevicesKeepsChineseNamesAndDuplicateOrder(t *testing.T) {
 	output := `[AVFoundation indev @ 0x1] AVFoundation video devices:
