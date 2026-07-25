@@ -12,6 +12,15 @@ SetCompressor /SOLID lzma
 !ifndef PET_EXE
   !error "缺少 PET_EXE"
 !endif
+!ifndef FFMPEG_EXE
+  !error "缺少 FFMPEG_EXE"
+!endif
+!ifndef FFMPEG_LICENSE
+  !error "缺少 FFMPEG_LICENSE"
+!endif
+!ifndef FFMPEG_NOTICES
+  !error "缺少 FFMPEG_NOTICES"
+!endif
 !ifndef OUTPUT_FILE
   !error "缺少 OUTPUT_FILE"
 !endif
@@ -50,6 +59,9 @@ Section "My Company" SectionMain
 
   File /oname=MyCompany.exe "${MAIN_EXE}"
   File /oname=nocode-pet.exe "${PET_EXE}"
+  File /oname=ffmpeg.exe "${FFMPEG_EXE}"
+  File /oname=FFmpeg-LICENSE.txt "${FFMPEG_LICENSE}"
+  File /oname=THIRD_PARTY_NOTICES.txt "${FFMPEG_NOTICES}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\My Company"
@@ -74,6 +86,9 @@ Section "Uninstall"
 
   Delete "$INSTDIR\MyCompany.exe"
   Delete "$INSTDIR\nocode-pet.exe"
+  Delete "$INSTDIR\ffmpeg.exe"
+  Delete "$INSTDIR\FFmpeg-LICENSE.txt"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 

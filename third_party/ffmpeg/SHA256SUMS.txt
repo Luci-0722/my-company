@@ -1,0 +1,2 @@
+e8a8e2cf8ad1eb128e89e91520a98915a66fb23fa5da2931577880b740edc43f  darwin-arm64/ffmpeg
+d77f8e6bc2c38d34d2a9620ff0d5cbaf7fe9cf428dd2a8e7153738aa15ddccea  windows-amd64/ffmpeg.exe
