@@ -968,6 +968,8 @@ const petHTMLTemplate = `<!doctype html>
     let characterAlphaBounds = null;
     let replyPending = false;
     let replyPendingBubbleSignature = "";
+    let interactionSyncInFlight = false;
+    let interactionSyncQueued = false;
     const defaultAssistantAppearance = "assistant-01";
     const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04"]);
     const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
@@ -1124,6 +1126,10 @@ const petHTMLTemplate = `<!doctype html>
       };
     }
     function syncInteractionState() {
+      if (interactionSyncInFlight) {
+        interactionSyncQueued = true;
+        return;
+      }
       positionBubbleStack();
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
@@ -1132,6 +1138,7 @@ const petHTMLTemplate = `<!doctype html>
       const detailBounds = elementHitBounds(bubbleDetail, detailOpen);
       const contextMenuBounds = elementHitBounds(petContextMenu, contextMenuOpen);
       const characterBounds = characterHitBounds();
+      interactionSyncInFlight = true;
       void callPet(
         "SetInteractionState",
         replyBounds.left, replyBounds.top, replyBounds.right, replyBounds.bottom,
@@ -1141,6 +1148,11 @@ const petHTMLTemplate = `<!doctype html>
         characterBounds.left, characterBounds.top, characterBounds.right, characterBounds.bottom,
       ).catch((error) => {
         traceInteraction("interaction-state-error", { message: String(error) });
+      }).finally(() => {
+        interactionSyncInFlight = false;
+        if (!interactionSyncQueued) return;
+        interactionSyncQueued = false;
+        syncInteractionState();
       });
     }
     function cleanStatus(value) {
