@@ -301,6 +301,14 @@ export async function updateEmployeeGender(employeeId: string, gender: string): 
   return payload.employee;
 }
 
+export async function updateEmployeePersonality(employeeId: string, personality: string): Promise<Employee> {
+  const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ personality }),
+  });
+  return payload.employee;
+}
+
 export async function updateEmployeeToolbox(employeeId: string, toolboxOverride: AgentToolboxConfig | null): Promise<Employee> {
   const body = toolboxOverride
     ? { toolbox_override: toolboxOverride }
@@ -610,6 +618,7 @@ export type EmployeeDraft = {
   appearance: string;
   title: string;
   description: string;
+  personality: string;
   role: 'team_leader' | 'employee';
   runtimeConfig: EmployeeRuntimeConfig;
 };
@@ -628,6 +637,7 @@ export type CreateConversationEmployeeInput = {
   appearance: string;
   title: string;
   description: string;
+  personality: string;
   runtimeConfig?: EmployeeRuntimeConfig;
 };
 
@@ -642,6 +652,7 @@ export async function createConversationEmployee(conversationId: string, input: 
       appearance: input.appearance,
       title: input.title,
       description: input.description,
+      personality: input.personality,
       runtime_config: input.runtimeConfig,
     }),
   });

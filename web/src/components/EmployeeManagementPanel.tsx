@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeeToolbox } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
+import { EMPLOYEE_PERSONALITY_MAX_LENGTH, EMPLOYEE_PERSONALITY_PRESETS } from '../utils/employeePersonality';
 import {
   employeeAppearanceOptions,
   employeeAppearanceSuccessConfirmLabel,
@@ -170,6 +171,9 @@ export function EmployeeManagementPanel({
   const [modelDraft, setModelDraft] = useState('');
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const [personalityDialogOpen, setPersonalityDialogOpen] = useState(false);
+  const [personalityDraft, setPersonalityDraft] = useState('');
+  const [personalityError, setPersonalityError] = useState('');
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [appearanceSelectionKind, setAppearanceSelectionKind] = useState<'preset' | 'custom'>('preset');
   const [appearanceDraft, setAppearanceDraft] = useState('');
@@ -564,6 +568,12 @@ export function EmployeeManagementPanel({
     setRenameDialogOpen(true);
   }
 
+  function openPersonalityDialog(employee: Employee) {
+    setPersonalityDraft(employee.personality || '');
+    setPersonalityError('');
+    setPersonalityDialogOpen(true);
+  }
+
   async function saveEmployeeName(employee: Employee) {
     const nextName = nameDraft.trim();
     if (!nextName || nextName === (employee.name || '').trim()) {
@@ -584,6 +594,26 @@ export function EmployeeManagementPanel({
       setEmployees((current) => current.map((item) => (item.id === employee.id ? employee : item)));
       onEmployeeUpdated?.(employee);
       setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusyEmployeeId('');
+    }
+  }
+
+  async function saveEmployeePersonality(employee: Employee) {
+    const nextPersonality = personalityDraft.trim();
+    if (nextPersonality === (employee.personality || '').trim()) {
+      setPersonalityDialogOpen(false);
+      return;
+    }
+    setBusyEmployeeId(employee.id);
+    setPersonalityError('');
+    try {
+      const updated = await updateEmployeePersonality(employee.id, nextPersonality);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
+      setPersonalityDialogOpen(false);
+    } catch {
+      setPersonalityError('性格没有保存成功，请稍后再试。');
     } finally {
       setBusyEmployeeId('');
     }
@@ -1111,6 +1141,19 @@ export function EmployeeManagementPanel({
                                       改名
                                     </button>
                                   </span>
+                                ) : item.action === 'configure_personality' ? (
+                                  <span className="employee-basic-value-row">
+                                    <span title={selectedEmployee.personality || '未设置性格'}>{item.value}</span>
+                                    <button
+                                      className="employee-gender-change-button"
+                                      type="button"
+                                      onClick={() => openPersonalityDialog(selectedEmployee)}
+                                      disabled={busyEmployeeId === selectedEmployee.id}
+                                      title="配置员工性格"
+                                    >
+                                      配置
+                                    </button>
+                                  </span>
                                 ) : item.action === 'change_gender' ? (
                                   <span className="employee-basic-value-row">
                                     <span>{item.value}</span>
@@ -1454,6 +1497,75 @@ export function EmployeeManagementPanel({
                           </button>
                         </div>
                       </div>
+                    </section>
+                  </div>
+                )}
+                {selectedEmployee && personalityDialogOpen && (
+                  <div className="employee-model-backdrop employee-appearance-backdrop" role="presentation" onMouseDown={(event) => {
+                    if (event.target === event.currentTarget && busyEmployeeId !== selectedEmployee.id) setPersonalityDialogOpen(false);
+                  }}>
+                    <section className="employee-model-dialog employee-personality-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-personality-title">
+                      <header className="dialog-header">
+                        <div>
+                          <h2 id="employee-personality-title">配置员工性格</h2>
+                          <span>{selectedEmployee.name || selectedEmployee.id}</span>
+                        </div>
+                        <button className="ghost-button" type="button" onClick={() => setPersonalityDialogOpen(false)} disabled={busyEmployeeId === selectedEmployee.id}>关闭</button>
+                      </header>
+                      <div className="employee-model-dialog-body employee-personality-dialog-body">
+                        <p>选择一个预设作为起点，也可以直接填写。留空时不会加载性格提示词。</p>
+                        <div className="employee-personality-presets" aria-label="性格预设">
+                          {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => (
+                            <button
+                              key={preset.id}
+                              className={personalityDraft.trim() === preset.description ? 'active' : ''}
+                              type="button"
+                              onClick={() => setPersonalityDraft(preset.description)}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="employee-personality-editor">
+                          <span>性格描述</span>
+                          <textarea
+                            autoFocus
+                            value={personalityDraft}
+                            onChange={(event) => setPersonalityDraft(event.target.value)}
+                            rows={7}
+                            maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
+                            placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
+                          />
+                          <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
+                        </label>
+                        <div className="employee-personality-note">下一次运行开始生效；不会改变员工职责、权限或安全边界。</div>
+                        <div className="employee-appearance-dialog-actions employee-personality-dialog-actions">
+                          <button className="ghost-button" type="button" onClick={() => setPersonalityDraft('')} disabled={!personalityDraft || busyEmployeeId === selectedEmployee.id}>清空</button>
+                          <button className="ghost-button" type="button" onClick={() => setPersonalityDialogOpen(false)} disabled={busyEmployeeId === selectedEmployee.id}>取消</button>
+                          <button
+                            className="team-employee-config-button"
+                            type="button"
+                            onClick={() => saveEmployeePersonality(selectedEmployee)}
+                            disabled={busyEmployeeId === selectedEmployee.id || personalityDraft.trim() === (selectedEmployee.personality || '').trim()}
+                          >
+                            {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存性格'}
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
+                {personalityError && (
+                  <div className="employee-model-backdrop employee-personality-error-backdrop" role="presentation" onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setPersonalityError('');
+                  }}>
+                    <section className="team-error-dialog employee-personality-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="employee-personality-error-title">
+                      <div className="dialog-header">
+                        <h2 id="employee-personality-error-title">无法保存性格</h2>
+                        <button className="dialog-close" type="button" onClick={() => setPersonalityError('')} aria-label="关闭">×</button>
+                      </div>
+                      <div className="dialog-body team-error-dialog-body"><p>{personalityError}</p></div>
+                      <div className="dialog-actions"><button className="team-error-confirm-button" type="button" onClick={() => setPersonalityError('')}>知道了</button></div>
                     </section>
                   </div>
                 )}

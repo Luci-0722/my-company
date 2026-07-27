@@ -14,6 +14,7 @@ import { employeeModelOptionValue } from './EmployeeManagementPanel.helpers';
 import { employeeAppearanceValuesForGender } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { employeeCreationFailureMessage, teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
+import { EMPLOYEE_PERSONALITY_MAX_LENGTH, EMPLOYEE_PERSONALITY_PRESETS } from '../utils/employeePersonality';
 
 type Props = {
   open: boolean;
@@ -61,6 +62,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const [appearance, setAppearance] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [personality, setPersonality] = useState('');
   const [runtimeConfig, setRuntimeConfig] = useState<EmployeeRuntimeConfig>(emptyRuntimeConfig);
   const [role, setRole] = useState<'team_leader' | 'employee'>('employee');
   const [capabilityDialog, setCapabilityDialog] = useState<CapabilityDialog | null>(null);
@@ -140,6 +142,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     if (includeConfig) {
       setTitle(draft.title);
       setDescription(draft.description);
+      setPersonality(draft.personality || '');
       setRuntimeConfig(draft.runtimeConfig);
     }
   }
@@ -238,6 +241,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
       appearance,
       title: title.trim(),
       description: description.trim(),
+      personality: personality.trim(),
       runtimeConfig: source === 'custom' ? runtimeConfig : undefined,
     };
     if (!input.name || !input.title || !input.appearance || (source === 'template' && !templateId) || (source === 'custom' && !runtimeConfig.systemPrompt.trim())) {
@@ -296,6 +300,29 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
               <label><span>形象</span><select value={appearance} onChange={(event) => setAppearance(event.target.value)}>{appearanceOptions.map((item, index) => <option key={item} value={item}>形象 {index + 1}</option>)}</select></label>
               <label className="wide"><span>岗位</span><input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} /></label>
               <label className="wide"><span>工作说明</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} /></label>
+              <div className="wide employee-create-personality">
+                <span>性格（可选）</span>
+                <div className="employee-personality-presets" aria-label="性格预设">
+                  {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      className={personality.trim() === preset.description ? 'active' : ''}
+                      type="button"
+                      onClick={() => setPersonality(preset.description)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={personality}
+                  onChange={(event) => setPersonality(event.target.value)}
+                  rows={4}
+                  maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
+                  placeholder="留空时不加载性格提示词，也可以选择预设后继续修改。"
+                />
+                <em>{personality.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
+              </div>
             </div>
             {role === 'team_leader' && <p className="employee-create-role-note">这是团队第一名员工，创建后自动成为主管，并获得招聘和团队通讯能力。</p>}
           </section>

@@ -297,7 +297,8 @@
 
 .employee-create-field,
 .employee-create-config-grid label,
-.employee-create-profile-grid label {
+.employee-create-profile-grid label,
+.employee-create-personality {
   display: grid;
   gap: 6px;
   color: #4c4237;
@@ -319,6 +320,28 @@
   color: #30291f;
   font: inherit;
   padding: 9px 10px;
+}
+
+.employee-create-personality textarea {
+  width: 100%;
+  min-height: 86px;
+  border: 1px solid #a9977f;
+  border-radius: 4px;
+  background: #fffdf8;
+  color: #30291f;
+  font: inherit;
+  line-height: 1.55;
+  padding: 9px 10px;
+  resize: vertical;
+}
+
+.employee-create-personality > em,
+.employee-personality-editor > em {
+  justify-self: end;
+  color: #756b5f;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
 }
 
 .employee-create-section {
@@ -1733,6 +1756,92 @@
 }
 .employee-rename-dialog {
   width: min(420px, 100%);
+}
+.employee-personality-dialog {
+  width: min(640px, 100%);
+}
+.employee-personality-dialog-body {
+  overflow-y: auto;
+}
+.employee-personality-dialog-body > p {
+  margin: 0;
+}
+.employee-personality-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.employee-personality-presets button {
+  min-height: 32px;
+  border: 2px solid var(--office-ui-line, #a98b62);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 5px 10px;
+}
+.employee-personality-presets button:hover,
+.employee-personality-presets button:focus-visible {
+  border-color: var(--office-ui-border, var(--pixel-ink));
+  background: var(--office-ui-hover, #f4dc9a);
+}
+.employee-personality-presets button.active {
+  border-color: var(--office-ui-accent-dark, #744831);
+  background: var(--office-ui-highlight, #e7efc9);
+}
+.employee-personality-presets button:focus-visible {
+  outline: 2px solid var(--office-ui-accent, #b94a3f);
+  outline-offset: 2px;
+}
+.employee-personality-editor {
+  display: grid;
+  gap: 6px;
+}
+.employee-personality-editor > span {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 12px;
+  font-weight: 950;
+}
+.employee-personality-editor textarea {
+  width: 100%;
+  min-height: 138px;
+  border: 2px solid var(--office-ui-line, #a98b62);
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px 12px;
+  resize: vertical;
+}
+.employee-personality-editor textarea:focus {
+  border-color: var(--office-ui-border, var(--pixel-ink));
+  outline: 2px solid var(--office-ui-accent, #b94a3f);
+  outline-offset: 1px;
+}
+.employee-personality-note {
+  border-top: 1px solid var(--office-ui-line, #c7aa74);
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 850;
+  padding-top: 10px;
+}
+.employee-personality-dialog-actions {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+}
+.employee-personality-dialog-actions > :nth-child(2) {
+  justify-self: end;
+}
+.employee-personality-error-backdrop {
+  z-index: 104;
+}
+.employee-personality-error-dialog {
+  width: min(420px, calc(100vw - 48px));
 }
 .employee-appearance-success-dialog {
   width: min(300px, calc(100vw - 48px));

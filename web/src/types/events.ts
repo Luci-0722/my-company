@@ -131,6 +131,7 @@ export type Employee = {
   appearance?: string;
   customAppearanceImage?: string;
   gender?: string;
+  personality?: string;
   modelName?: string;
   toolboxOverride?: AgentToolboxConfig | null;
   description?: string;

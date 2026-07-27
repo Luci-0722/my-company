@@ -1,6 +1,7 @@
 import type { Employee, ModelOption } from '../types/events';
 import { agentOfficeAppearance, employeeAppearanceValuesForGender, genderFromAppearance } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
+import { employeePersonalitySummary } from '../utils/employeePersonality';
 
 type NoticeClearButtonSummary = {
   totalUnread?: number;
@@ -36,7 +37,7 @@ export function employeeCurrentGender(employee: Pick<Employee, 'gender' | 'appea
 }
 
 export function employeeBasicInfoItems(employee: Employee) {
-  return [
+  const items = [
     { label: '姓名', value: employee.name || employee.id, action: 'rename' },
     { label: '工号', value: employee.id },
     { label: '性别', value: employeeGenderLabel(employeeCurrentGender(employee)), action: 'change_gender' },
@@ -45,6 +46,14 @@ export function employeeBasicInfoItems(employee: Employee) {
     { label: '团队', value: employee.teamName || '-', subValue: employee.teamId || '-' },
     { label: '状态', value: employeeStatusLabel(employee.status) },
   ];
+  if (employee.role !== 'chairman') {
+    items.splice(3, 0, {
+      label: '性格',
+      value: employeePersonalitySummary(employee.personality),
+      action: 'configure_personality',
+    });
+  }
+  return items;
 }
 
 export function employeePreferredSelectionId(employees: Employee[], conversationId: string, agentId: string) {

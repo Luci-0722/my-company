@@ -1,6 +1,7 @@
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
+import { EMPLOYEE_PERSONALITY_PRESETS, employeePersonalitySummary } from '../utils/employeePersonality';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
 
 if (APPEARANCE_GENDER_MANIFEST_SOURCE !== 'web/public/assets/office-sprites/appearance-genders') {
@@ -78,12 +79,13 @@ const basicItems = employeeBasicInfoItems({
   role: 'employee',
   status: 'active',
   gender: 'female',
+  personality: '专业稳重，表达冷静可靠；先给结论，再说明依据、风险和下一步。',
   createdAt: '',
   updatedAt: '',
 });
 
-if (basicItems.map((item) => item.label).join(',') !== '姓名,工号,性别,岗位,Role,团队,状态') {
-  throw new Error('基本信息区应集中展示姓名、工号、性别、岗位、Role、团队和状态');
+if (basicItems.map((item) => item.label).join(',') !== '姓名,工号,性别,性格,岗位,Role,团队,状态') {
+  throw new Error('基本信息区应集中展示姓名、工号、性别、性格、岗位、Role、团队和状态');
 }
 
 if (basicItems[2]?.value !== '女') {
@@ -94,8 +96,20 @@ if (basicItems[2]?.action !== 'change_gender') {
   throw new Error('变性按钮应跟随基本信息里的性别字段展示');
 }
 
-if (basicItems[5]?.value !== '开发团队' || basicItems[5]?.subValue !== 'T0002') {
+if (basicItems[3]?.action !== 'configure_personality' || !basicItems[3]?.value.endsWith('…')) {
+  throw new Error('员工基本信息应展示性格摘要并提供独立配置入口');
+}
+
+if (basicItems[6]?.value !== '开发团队' || basicItems[6]?.subValue !== 'T0002') {
   throw new Error('团队信息应在基本信息区保留团队名称和团队编号');
+}
+
+if (EMPLOYEE_PERSONALITY_PRESETS.map((preset) => preset.label).join(',') !== '专业稳重,温和耐心,直接高效,活泼机灵,谨慎细致') {
+  throw new Error('性格配置应提供五个明确且可继续编辑的预设');
+}
+
+if (employeePersonalitySummary('') !== '未设置') {
+  throw new Error('未配置性格的员工应明确显示“未设置”');
 }
 
 const employeeDirectoryPhoto = employeeDirectoryAvatarSrc({
@@ -147,6 +161,10 @@ const chairmanEmployee = {
   role: 'chairman',
   appearance: 'chairman-01',
 };
+
+if (employeeBasicInfoItems(chairmanEmployee).some((item) => item.label === '性格')) {
+  throw new Error('董事长代表用户本人，不应显示员工性格配置');
+}
 
 if (employeePreferredSelectionId([chairmanEmployee, assistantEmployee], '', '') !== '0001') {
   throw new Error('董事长办公室打开聊天页时，未指定联系人应默认选中董事长助理会话');
