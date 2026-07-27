@@ -128,6 +128,52 @@ func (m *Manager) DoSocialRequest(ctx context.Context, method, path string, body
 	return m.doSocialHTTP(ctx, credential.ServerURL, method, path, credential.AccessToken, body)
 }
 
+// ServeSocialEvents 把云端 SSE 事件流转发给本地前端，Token 始终留在 Go 后端。
+func (m *Manager) ServeSocialEvents(w http.ResponseWriter, r *http.Request) error {
+	credential, err := m.loadAccountCredential()
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, credential.ServerURL+"/v1/events", nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+credential.AccessToken)
+	eventClient := *m.client
+	eventClient.Timeout = 0
+	response, err := eventClient.Do(request)
+	if err != nil {
+		return ErrRemoteUnavailable
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return ErrRemoteRejected
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	controller := http.NewResponseController(w)
+	buffer := make([]byte, 4096)
+	for {
+		count, readErr := response.Body.Read(buffer)
+		if count > 0 {
+			if _, err := w.Write(buffer[:count]); err != nil {
+				return err
+			}
+			if err := controller.Flush(); err != nil {
+				return err
+			}
+		}
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) || r.Context().Err() != nil {
+				return nil
+			}
+			return readErr
+		}
+	}
+}
+
 // LogoutAccount 撤销当前云端会话并删除本地 Token 文件。
 func (m *Manager) LogoutAccount(ctx context.Context) error {
 	m.operationMu.Lock()

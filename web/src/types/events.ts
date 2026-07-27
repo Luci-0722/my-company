@@ -263,6 +263,20 @@ export type Message = {
   attachments: ImageAttachment[];
   createdAt: string;
   runId?: string | null;
+  senderKind?: 'local_chairman' | 'external_chairman' | 'employee';
+  senderUserId?: string;
+  senderCompanyId?: string;
+  senderCompanyName?: string;
+  senderDisplayName?: string;
+  senderAppearance?: string;
+  replyToMessageId?: string;
+  replyAudience?: {
+    userId: string;
+    companyId: string;
+    companyName: string;
+    displayName: string;
+    chairmanAppearance?: string;
+  };
 };
 
 export type MessageNoticeScope = 'conversation' | 'company' | 'management';
@@ -568,7 +582,7 @@ export type LoadConversationPayload = {
 export type TimelineRunStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export type TimelineItem =
-  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string }
+  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string } }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'tool'; runId?: string; runStatus?: TimelineRunStatus; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; changeType?: string; diff?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }

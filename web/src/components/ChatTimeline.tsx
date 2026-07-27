@@ -401,6 +401,12 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                 return (
                   <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
                     <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
+                    {item.senderKind === 'external_chairman' && (
+                      <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
+                    )}
+                    {item.replyAudience && (
+                      <div className="message-source-badge reply">回复给：{item.replyAudience.companyName}董事长 {item.replyAudience.displayName}</div>
+                    )}
                     {item.attachments && item.attachments.length > 0 && (
                       <div className="message-attachments">
                         {item.attachments.map((attachment, index) => (

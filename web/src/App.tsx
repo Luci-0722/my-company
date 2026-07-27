@@ -50,6 +50,7 @@ import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
+import { SocialVisitorPanel } from './components/SocialVisitorPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
@@ -262,7 +263,7 @@ function backgroundMusicScene({
   teamHomeTab,
 }: {
   showOwnerSetup: boolean;
-  page: 'chat' | 'settings' | 'employees';
+  page: 'chat' | 'settings' | 'employees' | 'social';
   sessionView: 'office' | 'workspace';
   officeConversationKind?: Conversation['kind'];
   teamHomeTab: TeamHomeTab;
@@ -326,6 +327,13 @@ function messageToItem(message: Message, runStatus?: TimelineRunStatus): Timelin
     runStatus,
     thinkingContent,
     createdAt: message.createdAt,
+    senderKind: message.senderKind,
+    senderCompanyName: message.senderCompanyName,
+    senderDisplayName: message.senderDisplayName,
+    replyAudience: message.replyAudience ? {
+      companyName: message.replyAudience.companyName,
+      displayName: message.replyAudience.displayName,
+    } : undefined,
   };
 }
 
@@ -1086,7 +1094,7 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<'chat' | 'settings' | 'employees'>('chat');
+  const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>('chat');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('companyInfo');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
@@ -3140,6 +3148,14 @@ function App() {
     />
   );
 
+  const socialVisitorPanel = page === 'social' && (
+    <SocialVisitorPanel
+      chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
+      onClose={() => setPage('chat')}
+      onError={setError}
+    />
+  );
+
   const ownerSetupPanel = showOwnerSetup && (
     <section className="assistant-activation-panel owner-setup-panel" aria-label="董事长身份确认">
       <form
@@ -3450,6 +3466,7 @@ function App() {
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
       {employeeManagementPanel}
+      {socialVisitorPanel}
     </>
   );
 
@@ -3494,6 +3511,7 @@ function App() {
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
           onOpenCompanyChat={openCompanyMembersChat}
+          onOpenFriendsVisitors={() => setPage('social')}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}

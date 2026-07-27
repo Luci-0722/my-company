@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"nocode_go/internal/cloudnode"
+
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 const localSocialBodyLimit = 128 << 10
@@ -18,6 +20,27 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 	}
 	localPath := strings.TrimPrefix(r.URL.Path, "/api/social")
 	switch {
+	case r.Method == http.MethodGet && localPath == "/events":
+		if err := s.cloudNodeManager.ServeSocialEvents(w, r); err != nil {
+			writeError(w, http.StatusBadGateway, fmt.Errorf("在线状态连接已断开"))
+		}
+		return
+	case r.Method == http.MethodGet && localPath == "/card-qr":
+		status, err := s.cloudNodeManager.AccountStatus()
+		friendCode, _ := status.Profile["friend_code"].(string)
+		if err != nil || !status.LoggedIn || strings.TrimSpace(friendCode) == "" {
+			writeError(w, http.StatusUnauthorized, fmt.Errorf("请先登录在线账号"))
+			return
+		}
+		image, err := qrcode.Encode("my-company://friends/add?code="+friendCode, qrcode.Medium, 256)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, fmt.Errorf("生成好友二维码失败"))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(image)
+		return
 	case r.Method == http.MethodGet && localPath == "/session":
 		status, err := s.cloudNodeManager.AccountStatus()
 		if err != nil {
@@ -99,6 +122,8 @@ func socialProxyPath(method, localPath string) (string, bool) {
 		return "/v1/companies/" + parts[1] + "/visitor-grants/" + parts[3], true
 	case method == http.MethodGet && len(parts) == 4 && parts[0] == "visitor" && parts[1] == "companies" && parts[3] == "snapshot":
 		return "/v1/visitor/companies/" + parts[2] + "/snapshot", true
+	case (method == http.MethodPost || method == http.MethodDelete) && len(parts) == 4 && parts[0] == "visitor" && parts[1] == "companies" && parts[3] == "presence":
+		return "/v1/visitor/companies/" + parts[2] + "/presence", true
 	case method == http.MethodGet && len(parts) == 5 && parts[0] == "visitor" && parts[1] == "companies" && parts[3] == "conversations":
 		return "/v1/visitor/companies/" + parts[2] + "/conversations/" + parts[4], true
 	case method == http.MethodPost && len(parts) == 8 && parts[0] == "visitor" && parts[1] == "companies" &&

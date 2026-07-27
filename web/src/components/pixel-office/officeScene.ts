@@ -173,6 +173,7 @@ export type Props = {
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
   onOpenCompanyChat: (conversationId?: string, agentId?: string) => void;
+  onOpenFriendsVisitors: () => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;

@@ -128,6 +128,7 @@ export function PixelOfficeScene({
   onCreateConversation,
   onSelectConversation,
   onOpenCompanyChat,
+  onOpenFriendsVisitors,
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
@@ -1370,6 +1371,9 @@ export function PixelOfficeScene({
           }
           if (entry.id === 'company-management') {
             return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
+          }
+          if (entry.id === 'friends-visitors') {
+            return renderDockButton(entry.id, onOpenFriendsVisitors, entry.title, entry.description, entry.iconSrc);
           }
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}
