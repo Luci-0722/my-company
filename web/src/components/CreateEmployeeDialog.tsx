@@ -23,6 +23,7 @@ type Props = {
 };
 
 type CreationSource = 'template' | 'custom';
+type CapabilityDialog = 'tools' | 'skills' | 'mcp';
 
 const REASONING_OPTIONS = [
   { value: '', label: '使用模型默认值' },
@@ -62,6 +63,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const [description, setDescription] = useState('');
   const [runtimeConfig, setRuntimeConfig] = useState<EmployeeRuntimeConfig>(emptyRuntimeConfig);
   const [role, setRole] = useState<'team_leader' | 'employee'>('employee');
+  const [capabilityDialog, setCapabilityDialog] = useState<CapabilityDialog | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +72,8 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const visibleTemplates = useMemo(() => templates.filter(teamAgentTemplateVisible), [templates]);
   const availableToolNames = useMemo(() => toolOptions.map((item) => item.name), [toolOptions]);
   const availableSkillNames = useMemo(() => skillOptions.map((item) => item.name), [skillOptions]);
-  const availableMcpNames = useMemo(() => mcpServers.filter((item) => item.enabled).map((item) => item.name), [mcpServers]);
+  const availableMcpServers = useMemo(() => mcpServers.filter((item) => item.enabled), [mcpServers]);
+  const availableMcpNames = useMemo(() => availableMcpServers.map((item) => item.name), [availableMcpServers]);
   const toolGroups = useMemo(() => {
     const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
     const groupIndexes = new Map<string, number>();
@@ -101,6 +104,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     let cancelled = false;
     setLoading(true);
     setError('');
+    setCapabilityDialog(null);
     Promise.all([loadAgentSettings(), listAllModelOptions(), listToolOptions(), listSkills(conversation?.workspacePath), loadMcpSettings()])
       .then(async ([agentSettings, models, tools, skills, mcp]) => {
         if (cancelled) return;
@@ -108,7 +112,9 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
         const nextTemplateId = nextTemplates[0]?.id || '';
         setTemplates(agentSettings.items || []);
         setToolOptions(tools || []);
-        setSkillOptions((skills || []).filter((item) => !item.disableModelInvocation));
+        setSkillOptions([...new Map((skills || [])
+          .filter((item) => !item.disableModelInvocation)
+          .map((item) => [item.name, item])).values()]);
         setMcpServers(mcp.servers || []);
         setModelOptions([...new Set((models || []).map(employeeModelOptionValue).filter(Boolean))]);
         setSource(nextTemplateId ? 'template' : 'custom');
@@ -317,7 +323,44 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                 </div>
               </section>
               <section className="employee-create-section">
-                <div className="employee-create-section-header"><strong>Tools</strong><span>{selectedTools.size}/{toolOptions.length}</span></div>
+                <div className="employee-create-section-header"><strong>能力配置</strong></div>
+                <div className="employee-create-capability-summaries">
+                  <button type="button" onClick={() => setCapabilityDialog('tools')}>
+                    <span><strong>Tools</strong><em>按工具组配置员工可用工具</em></span>
+                    <b>{selectedTools.size}/{toolOptions.length}</b>
+                    <i>配置</i>
+                  </button>
+                  <button type="button" onClick={() => setCapabilityDialog('skills')}>
+                    <span><strong>Skills</strong><em>选择员工可以调用的技能</em></span>
+                    <b>{selectedSkills.size}/{skillOptions.length}</b>
+                    <i>配置</i>
+                  </button>
+                  <button type="button" onClick={() => setCapabilityDialog('mcp')}>
+                    <span><strong>MCP</strong><em>选择已启用的 MCP 服务</em></span>
+                    <b>{selectedMcpServers.size}/{availableMcpNames.length}</b>
+                    <i>配置</i>
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+        <footer className="dialog-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={saving}>取消</button><button className="primary-button" type="button" onClick={submit} disabled={loading || saving}>{saving ? '创建中...' : role === 'team_leader' ? '创建主管' : '添加员工'}</button></footer>
+      </section>
+      {capabilityDialog && (
+        <div className="modal-backdrop employee-create-capability-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setCapabilityDialog(null);
+        }}>
+          <section className="employee-create-capability-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-create-capability-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header className="dialog-header">
+              <div>
+                <h2 id="employee-create-capability-title">配置 {capabilityDialog === 'tools' ? 'Tools' : capabilityDialog === 'skills' ? 'Skills' : 'MCP'}</h2>
+                <span>{name || title || '新员工'}</span>
+              </div>
+              <button className="dialog-close" type="button" onClick={() => setCapabilityDialog(null)} aria-label="关闭">×</button>
+            </header>
+            <div className="employee-create-capability-dialog-body">
+              {capabilityDialog === 'tools' && (
                 <div className="employee-create-tool-groups">
                   {toolGroups.map((group) => {
                     const optionalTools = group.tools.filter((tool) => !toolLocked(tool));
@@ -333,7 +376,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                             const locked = toolLocked(tool);
                             const selected = locked || selectedTools.has(tool.name);
                             return (
-                              <label className={selected ? 'employee-create-tool-option active' : 'employee-create-tool-option'} key={tool.name}>
+                              <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={tool.name}>
                                 <input type="checkbox" checked={selected} disabled={locked} onChange={() => toggleTool(tool.name)} />
                                 <span><strong>{tool.displayName || tool.name}</strong><em>{tool.description}</em></span>
                                 {locked && <b>必备</b>}
@@ -344,17 +387,44 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                       </section>
                     );
                   })}
+                  {toolGroups.length === 0 && <div className="empty-projects">暂无可配置 Tools。</div>}
                 </div>
-              </section>
-              <section className="employee-create-section employee-create-split">
-                <div><div className="employee-create-section-header"><strong>Skills</strong><span>{selectedSkills.size}/{skillOptions.length}</span></div><div className="employee-create-simple-list">{skillOptions.map((item) => <label key={item.name}><input type="checkbox" checked={selectedSkills.has(item.name)} onChange={() => toggleCapability('skills', item.name)} /><span>{item.label}</span></label>)}</div></div>
-                <div><div className="employee-create-section-header"><strong>MCP</strong><span>{selectedMcpServers.size}/{availableMcpNames.length}</span></div><div className="employee-create-simple-list">{mcpServers.filter((item) => item.enabled).map((item) => <label key={item.name}><input type="checkbox" checked={selectedMcpServers.has(item.name)} onChange={() => toggleCapability('mcpServers', item.name)} /><span>{item.name}</span></label>)}</div></div>
-              </section>
-            </>
-          )}
+              )}
+              {capabilityDialog === 'skills' && (
+                <div className="employee-create-capability-options">
+                  {skillOptions.map((item) => {
+                    const selected = selectedSkills.has(item.name);
+                    return (
+                      <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={item.name}>
+                        <input type="checkbox" checked={selected} onChange={() => toggleCapability('skills', item.name)} />
+                        <span><strong>{item.label || item.name}</strong><em>{item.description || item.sourceLabel}</em></span>
+                      </label>
+                    );
+                  })}
+                  {skillOptions.length === 0 && <div className="empty-projects">暂无可配置 Skills。</div>}
+                </div>
+              )}
+              {capabilityDialog === 'mcp' && (
+                <div className="employee-create-capability-options">
+                  {availableMcpServers.map((item) => {
+                    const selected = selectedMcpServers.has(item.name);
+                    return (
+                      <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={item.name}>
+                        <input type="checkbox" checked={selected} onChange={() => toggleCapability('mcpServers', item.name)} />
+                        <span><strong>{item.name}</strong><em>{item.type === 'stdio' ? '本地进程' : item.type.toUpperCase()}</em></span>
+                      </label>
+                    );
+                  })}
+                  {availableMcpServers.length === 0 && <div className="empty-projects">暂无已启用的 MCP 服务。</div>}
+                </div>
+              )}
+            </div>
+            <footer className="dialog-actions">
+              <button className="primary-button" type="button" onClick={() => setCapabilityDialog(null)}>完成</button>
+            </footer>
+          </section>
         </div>
-        <footer className="dialog-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={saving}>取消</button><button className="primary-button" type="button" onClick={submit} disabled={loading || saving}>{saving ? '创建中...' : role === 'team_leader' ? '创建主管' : '添加员工'}</button></footer>
-      </section>
+      )}
       {error && (
         <div className="modal-backdrop employee-create-error-backdrop" role="presentation" onMouseDown={() => setError('')}>
           <section className="team-error-dialog employee-create-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="employee-create-error-title" onMouseDown={(event) => event.stopPropagation()}>
