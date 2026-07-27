@@ -50,6 +50,30 @@ func (m *Manager) LoginAccount(ctx context.Context, body []byte) (SocialResponse
 	return m.authenticateAccount(ctx, "/v1/auth/login", body, http.StatusOK)
 }
 
+// ClaimCurrentCompany 同时使用本地节点密钥和登录账号，显式认领当前已绑定公司。
+func (m *Manager) ClaimCurrentCompany(ctx context.Context) (SocialResponse, error) {
+	m.operationMu.Lock()
+	defer m.operationMu.Unlock()
+	account, err := m.loadAccountCredential()
+	if err != nil {
+		return SocialResponse{}, err
+	}
+	node, err := m.loadCredential()
+	if err != nil {
+		return SocialResponse{}, err
+	}
+	body, _ := json.Marshal(map[string]string{"node_secret": node.NodeSecret})
+	response, err := m.doSocialHTTP(ctx, account.ServerURL, http.MethodPost, "/v1/companies/claim-current", account.AccessToken, body)
+	if err != nil || response.Status != http.StatusUnauthorized {
+		return response, err
+	}
+	account, err = m.refreshAccount(ctx, account)
+	if err != nil {
+		return response, err
+	}
+	return m.doSocialHTTP(ctx, account.ServerURL, http.MethodPost, "/v1/companies/claim-current", account.AccessToken, body)
+}
+
 func (m *Manager) authenticateAccount(ctx context.Context, path string, body []byte, successStatus int) (SocialResponse, error) {
 	m.operationMu.Lock()
 	defer m.operationMu.Unlock()

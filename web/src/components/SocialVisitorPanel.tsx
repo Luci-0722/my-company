@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  claimCurrentCompany,
   loadCloudCompanyId,
   loadFriendRequests,
   loadFriends,
@@ -409,6 +410,14 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
             <section>
               <div className="social-section-heading"><div><h2>我的访客</h2><p>授权范围固定为整家公司，不支持指定员工或团队。</p></div></div>
               {!companyId && <div className="social-warning">当前公司尚未绑定云端节点。请先在公司设置中完成手机二维码连接。</div>}
+              {companyId && (
+                <div className="social-claim-company">
+                  <div><strong>当前云端公司</strong><small>{companyId}</small></div>
+                  <button type="button" onClick={() => runAction('claim-company', claimCurrentCompany)} disabled={busy === 'claim-company'}>
+                    {busy === 'claim-company' ? '认领中…' : '用当前账号认领这家公司'}
+                  </button>
+                </div>
+              )}
               <div className="social-list">
                 {grants.map((grant) => <div className="social-list-row" key={grant.visitor.user_id}><div className={`social-avatar ${presentVisitors[grant.visitor.user_id] ? 'present' : ''}`}>{grant.visitor.display_name.slice(0, 1)}</div><div><strong>{grant.visitor.display_name}</strong><small>{accessLabels[grant.access_level]} · {presentVisitors[grant.visitor.user_id] ? '正在公司内' : '未在公司内'}</small></div><select value={grant.access_level} onChange={(event) => setPendingGrant({ friend: { profile: grant.visitor, created_at: grant.updated_at }, level: event.target.value as VisitorAccessLevel })}><option value="view">只看</option><option value="message">能发消息</option><option value="full">完全权限</option></select><button type="button" className="social-danger-link" onClick={() => runAction(`revoke-${grant.visitor.user_id}`, () => revokeVisitorGrant(companyId, grant.visitor.user_id))}>踢出并撤权</button></div>)}
               </div>

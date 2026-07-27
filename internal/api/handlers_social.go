@@ -72,6 +72,10 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
+	case r.Method == http.MethodPost && localPath == "/claim-company":
+		response, err := s.cloudNodeManager.ClaimCurrentCompany(r.Context())
+		s.writeSocialProxyResponse(w, response, err)
+		return
 	}
 
 	remotePath, allowed := socialProxyPath(r.Method, localPath)

@@ -346,6 +346,35 @@
   border-style: solid;
 }
 
+.social-claim-company {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  background: #dfe8df;
+  border: 1px solid #8aa08c;
+}
+
+.social-claim-company > div {
+  display: grid;
+  gap: 4px;
+}
+
+.social-claim-company small {
+  color: #637267;
+  font-family: ui-monospace, monospace;
+}
+
+.social-claim-company button {
+  min-height: 36px;
+  color: #244f43;
+  background: #f6f0e3;
+  border: 2px solid #4d6d61;
+  font-weight: 750;
+}
+
 .social-subheading {
   margin-top: 32px;
   font-size: 17px;

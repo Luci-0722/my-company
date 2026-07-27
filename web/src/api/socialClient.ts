@@ -128,6 +128,10 @@ export function logoutSocial() {
   return socialRequest<void>('/auth/logout', { method: 'POST' });
 }
 
+export async function claimCurrentCompany() {
+  await socialRequest('/claim-company', { method: 'POST' });
+}
+
 export async function loadSocialProfile() {
   const payload = await socialRequest<Envelope<{ profile: SocialProfile }>>('/profile');
   return payload.data.profile;
