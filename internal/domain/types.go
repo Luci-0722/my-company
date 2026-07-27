@@ -325,6 +325,8 @@ type Employee struct {
 	CustomAppearanceImage string `json:"customAppearanceImage,omitempty"`
 	// Gender 是员工性别，会写入运行时系统提示词。
 	Gender EmployeeGender `json:"gender,omitempty"`
+	// Personality 是员工独立性格描述，会作为单独区块写入运行时系统提示词。
+	Personality string `json:"personality,omitempty"`
 	// ModelName 是该员工运行时优先使用的模型，空值表示使用岗位或全局默认模型。
 	ModelName string `json:"modelName,omitempty"`
 	// ToolboxOverride 是该员工运行时能力覆盖；空值表示继承岗位工具箱。

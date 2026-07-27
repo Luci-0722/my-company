@@ -233,6 +233,7 @@ func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {
 			rows.Close()
 			return err
 		}
+		migrated = migrateEmployeePersonality(migrated, s.settings)
 		employees = append(employees, employeeRow{id: id, employee: migrated})
 	}
 	if err := rows.Close(); err != nil {

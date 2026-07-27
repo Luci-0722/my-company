@@ -7,7 +7,7 @@ import (
 	"nocode_go/internal/domain"
 )
 
-const employeeRuntimeConfigMigrationVersion = 1
+const employeeRuntimeConfigMigrationVersion = 2
 
 // migrateEmployeeRuntimeConfig 把旧员工依赖岗位模板的配置冻结为个人运行配置。
 func migrateEmployeeRuntimeConfig(employee domain.Employee, settings domain.Settings) (domain.Employee, error) {
@@ -32,6 +32,15 @@ func migrateEmployeeRuntimeConfig(employee domain.Employee, settings domain.Sett
 		return employee, nil
 	}
 	return domain.Employee{}, fmt.Errorf("员工 %s 的来源岗位模板 %s 不存在，无法迁移独立运行配置", employee.ID, templateID)
+}
+
+// migrateEmployeePersonality 把旧公司配置里的秘书性格归并到统一员工档案。
+func migrateEmployeePersonality(employee domain.Employee, settings domain.Settings) domain.Employee {
+	if employee.Role != domain.EmployeeRoleExecutiveAssistant || strings.TrimSpace(employee.Personality) != "" {
+		return employee
+	}
+	employee.Personality = domain.AssistantPersonalityDescription(settings.Company.Assistant.Personality)
+	return employee
 }
 
 func cloneAgentToolbox(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {

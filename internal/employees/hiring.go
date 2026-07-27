@@ -18,6 +18,7 @@ type HireInput struct {
 	Name             string
 	Title            string
 	Description      string
+	Personality      string
 	Gender           domain.EmployeeGender
 	Appearance       string
 	Now              time.Time
@@ -82,6 +83,7 @@ func HireEmployee(ctx context.Context, st store.Store, conversationID domain.ID,
 		}
 		employee = NewEmployee(conversation, participant, input.Config, now)
 		employee.AgentType = strings.TrimSpace(input.SourceTemplateID)
+		employee.Personality = strings.TrimSpace(input.Personality)
 		usedEmployeeIDs := UsedEmployeeIDs(existingEmployees)
 		for _, existing := range conversation.Participants {
 			if strings.TrimSpace(existing.EmployeeID) != "" {

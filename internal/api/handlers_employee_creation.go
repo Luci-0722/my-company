@@ -26,6 +26,7 @@ type createConversationEmployeeRequest struct {
 	Appearance    string                        `json:"appearance"`
 	Title         string                        `json:"title"`
 	Description   string                        `json:"description"`
+	Personality   string                        `json:"personality"`
 	RuntimeConfig *domain.EmployeeRuntimeConfig `json:"runtime_config"`
 }
 
@@ -62,6 +63,7 @@ func (s *Server) handleConversationEmployeeDraft(w http.ResponseWriter, r *http.
 			"appearance":    participant.Appearance,
 			"title":         config.Name,
 			"description":   config.Description,
+			"personality":   "",
 			"role":          role,
 			"runtimeConfig": runtimeConfig,
 		},
@@ -127,6 +129,11 @@ func (s *Server) handleCreateConversationEmployee(w http.ResponseWriter, r *http
 		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入员工岗位"))
 		return
 	}
+	personality, err := normalizeEmployeePersonality(req.Personality)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	role := domain.EmployeeRoleEmployee
 	if len(conversation.Participants) == 0 {
 		role = domain.EmployeeRoleTeamLeader
@@ -146,6 +153,7 @@ func (s *Server) handleCreateConversationEmployee(w http.ResponseWriter, r *http
 		Name:             name,
 		Title:            title,
 		Description:      strings.TrimSpace(req.Description),
+		Personality:      personality,
 		Gender:           gender,
 		Appearance:       appearance,
 		Now:              time.Now().UTC(),

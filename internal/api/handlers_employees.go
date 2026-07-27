@@ -8,11 +8,15 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"nocode_go/internal/domain"
 )
 
-const maxCustomAppearanceImageSize = 2 * 1024 * 1024
+const (
+	maxCustomAppearanceImageSize = 2 * 1024 * 1024
+	maxEmployeePersonalityLength = 500
+)
 
 func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 	employees, err := s.store.ListEmployees(r.Context())
@@ -57,6 +61,7 @@ func employeePayload(employee domain.Employee) map[string]any {
 		"appearance":            employee.Appearance,
 		"customAppearanceImage": employee.CustomAppearanceImage,
 		"gender":                employee.Gender,
+		"personality":           employee.Personality,
 		"modelName":             modelName,
 		"toolboxOverride":       toolbox,
 		"description":           employee.Description,
@@ -150,6 +155,14 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			employee.Appearance = options[0]
 		}
 	}
+	if req.Personality != nil {
+		personality, err := normalizeEmployeePersonality(*req.Personality)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		employee.Personality = personality
+	}
 	if req.Appearance != nil {
 		appearance := strings.TrimSpace(*req.Appearance)
 		gender := domain.NormalizeEmployeeGender(employee.Gender)
@@ -221,6 +234,14 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+}
+
+func normalizeEmployeePersonality(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > maxEmployeePersonalityLength {
+		return "", fmt.Errorf("性格描述不能超过 %d 个字", maxEmployeePersonalityLength)
+	}
+	return value, nil
 }
 
 func (s *Server) enqueueEmployeeNameChangeNotice(ctx context.Context, employee domain.Employee, now time.Time) error {

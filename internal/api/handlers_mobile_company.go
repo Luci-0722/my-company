@@ -57,6 +57,7 @@ type mobileCompanyMember struct {
 	ModelName      string                     `json:"modelName"`
 	Toolbox        *domain.AgentToolboxConfig `json:"toolboxOverride,omitempty"`
 	Description    string                     `json:"description,omitempty"`
+	Personality    string                     `json:"personality,omitempty"`
 }
 
 type mobileCompanyChatProfile struct {
@@ -218,6 +219,7 @@ func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
 		ModelName:      modelName,
 		Toolbox:        toolbox,
 		Description:    employee.Description,
+		Personality:    employee.Personality,
 	}
 }
 

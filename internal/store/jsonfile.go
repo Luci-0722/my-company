@@ -878,12 +878,17 @@ func (s *JSONFileStore) load() error {
 func (s *JSONFileStore) migrateLoadedEmployeeRuntimeConfigs() error {
 	changed := false
 	for id, employee := range s.state.Employees {
-		if employee.RuntimeConfig != nil {
-			continue
+		migrated := employee
+		if employee.RuntimeConfig == nil {
+			var err error
+			migrated, err = migrateEmployeeRuntimeConfig(employee, s.settings)
+			if err != nil {
+				return err
+			}
 		}
-		migrated, err := migrateEmployeeRuntimeConfig(employee, s.settings)
-		if err != nil {
-			return err
+		migrated = migrateEmployeePersonality(migrated, s.settings)
+		if reflect.DeepEqual(employee, migrated) {
+			continue
 		}
 		s.state.Employees[id] = migrated
 		changed = true

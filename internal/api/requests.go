@@ -77,6 +77,7 @@ type updateEmployeeModelRequest struct {
 	Appearance            *string                    `json:"appearance"`
 	CustomAppearanceImage *string                    `json:"custom_appearance_image"`
 	Gender                *domain.EmployeeGender     `json:"gender"`
+	Personality           *string                    `json:"personality"`
 	ToolboxOverride       *domain.AgentToolboxConfig `json:"toolbox_override"`
 	UseDefaultToolbox     *bool                      `json:"use_default_toolbox"`
 }

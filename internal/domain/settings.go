@@ -205,6 +205,40 @@ type AssistantPersonality struct {
 	Boundaries    []string `json:"boundaries" yaml:"boundaries"`
 }
 
+// AssistantPersonalityDescription 把旧的结构化秘书性格整理为统一的员工性格描述。
+func AssistantPersonalityDescription(personality AssistantPersonality) string {
+	lines := make([]string, 0, 6)
+	if summary := strings.TrimSpace(personality.Summary); summary != "" {
+		lines = append(lines, summary)
+	}
+	if traits := trimmedNonEmptyStrings(personality.Traits); len(traits) > 0 {
+		lines = append(lines, "性格特质："+strings.Join(traits, "、"))
+	}
+	if style := strings.TrimSpace(personality.SpeakingStyle); style != "" {
+		lines = append(lines, "说话方式："+style)
+	}
+	if style := strings.TrimSpace(personality.WorkStyle); style != "" {
+		lines = append(lines, "工作方式："+style)
+	}
+	if quirks := trimmedNonEmptyStrings(personality.Quirks); len(quirks) > 0 {
+		lines = append(lines, "个人习惯："+strings.Join(quirks, "；"))
+	}
+	if boundaries := trimmedNonEmptyStrings(personality.Boundaries); len(boundaries) > 0 {
+		lines = append(lines, "行为边界："+strings.Join(boundaries, "；"))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func trimmedNonEmptyStrings(values []string) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	return result
+}
+
 // ModelSettings 保存模型供应商和默认模型配置。
 type ModelSettings struct {
 	ProviderName           string             `json:"providerName" yaml:"providerName"`

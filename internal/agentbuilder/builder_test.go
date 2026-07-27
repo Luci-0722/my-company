@@ -302,6 +302,83 @@ func TestResolveInjectsEmployeeGenderIntoSystemPrompt(t *testing.T) {
 	}
 }
 
+func TestResolveInjectsEmployeePersonalityAsIndependentPromptBlock(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Agents.Items = []domain.AgentConfig{{
+		ID:           "general",
+		Name:         "通用工程师",
+		Enabled:      true,
+		SystemPrompt: "你负责实现任务。",
+	}}
+	if err := memory.SaveSettings(ctx, settings); err != nil {
+		t.Fatalf("SaveSettings() error = %v", err)
+	}
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-agent-builder-personality",
+		Team: domain.ConversationTeam{
+			Name:            "开发团队",
+			LeaderAgentType: "general",
+			AgentTypes:      []domain.TeamAgentConfig{{Type: "general"}},
+		},
+		Participants: []domain.ConversationAgent{{
+			ID:         "general-personality",
+			Type:       "general",
+			Name:       "沈岚",
+			EmployeeID: "emp-personality",
+			JoinedAt:   now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID:             "emp-personality",
+		AgentType:      "general",
+		RuntimeConfig:  runtimeConfig(settings.Agents.Items[0]),
+		ParticipantID:  "general-personality",
+		ConversationID: conversation.ID,
+		Name:           "沈岚",
+		Title:          "前端工程师",
+		Role:           domain.EmployeeRoleEmployee,
+		Status:         domain.EmployeeStatusActive,
+		Personality:    "直接高效，先说结论再列下一步。",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}); err != nil {
+		t.Fatalf("CreateEmployee() error = %v", err)
+	}
+
+	config, err := New(memory).Resolve(ctx, conversation, "general-personality")
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	for _, want := range []string{
+		"# 当前 Agent 身份",
+		"# 性格",
+		"不改变岗位职责、权限、安全边界",
+		"直接高效，先说结论再列下一步。",
+		"你负责实现任务。",
+	} {
+		if !strings.Contains(config.SystemPrompt, want) {
+			t.Fatalf("系统提示词缺少 %q:\n%s", want, config.SystemPrompt)
+		}
+	}
+	if strings.Count(config.SystemPrompt, "# 性格") != 1 {
+		t.Fatalf("性格区块重复:\n%s", config.SystemPrompt)
+	}
+	if strings.Index(config.SystemPrompt, "# 性格") > strings.Index(config.SystemPrompt, "你负责实现任务。") {
+		t.Fatalf("性格区块应位于岗位基础提示词之前:\n%s", config.SystemPrompt)
+	}
+}
+
+func TestResolveSkipsEmptyEmployeePersonalityPromptBlock(t *testing.T) {
+	if got := renderEmployeePersonalityPrompt(&domain.Employee{}); got != "" {
+		t.Fatalf("空性格不应生成提示词区块: %q", got)
+	}
+}
+
 func runtimeConfig(config domain.AgentConfig) *domain.EmployeeRuntimeConfig {
 	runtimeConfig := domain.RuntimeConfigFromAgentConfig(config)
 	return &runtimeConfig

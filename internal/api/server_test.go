@@ -1750,6 +1750,14 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if body.Conversation.Team.TemplateID != "company_office" || body.Conversation.Team.Name != "董事长办公室" {
 		t.Fatalf("conversation team = %#v", body.Conversation.Team)
 	}
+	assistantEmployee, err := memStore.GetEmployee(context.Background(), domain.ID(assistant.EmployeeID))
+	if err != nil {
+		t.Fatalf("get assistant employee: %v", err)
+	}
+	if !strings.Contains(assistantEmployee.Personality, "冷静但会用短句催办。") ||
+		!strings.Contains(assistantEmployee.Personality, "说话方式：先结论后提醒。") {
+		t.Fatalf("assistant personality = %q", assistantEmployee.Personality)
+	}
 
 	second := performJSON(t, handler, http.MethodPost, "/api/settings/company/assistant/generate", map[string]any{
 		"workspace_path": workspace,
@@ -2350,6 +2358,7 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 		"appearance":  "style-01",
 		"title":       "产品主管",
 		"description": "负责拆解目标和组织协作。",
+		"personality": "专业稳重，先给结论再解释依据。",
 	})
 	if first.Code != http.StatusCreated {
 		t.Fatalf("hire first employee status = %d body=%s", first.Code, first.Body.String())
@@ -2365,6 +2374,9 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 	}
 	if firstBody.Employee.RuntimeConfig == nil || firstBody.Employee.RuntimeConfig.SystemPrompt != "你是负责人。" {
 		t.Fatalf("first employee runtime config = %#v", firstBody.Employee.RuntimeConfig)
+	}
+	if firstBody.Employee.Personality != "专业稳重，先给结论再解释依据。" {
+		t.Fatalf("first employee personality = %q", firstBody.Employee.Personality)
 	}
 
 	customConfig := domain.EmployeeRuntimeConfig{
@@ -4209,6 +4221,47 @@ func TestUpdateEmployeeNameUpdatesParticipantAndEnqueuesMemory(t *testing.T) {
 	}
 	if !strings.Contains(drained[0].Content, "你的姓名已经更改为“新名字”") {
 		t.Fatalf("name change inbox content = %q", drained[0].Content)
+	}
+}
+
+func TestUpdateEmployeePersonalityPersistsInEmployeeRecord(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC()
+	if err := server.store.CreateEmployee(context.Background(), domain.Employee{
+		ID:        "emp-personality",
+		AgentType: "001",
+		Name:      "测试员工",
+		Title:     "工程师",
+		Role:      domain.EmployeeRoleEmployee,
+		Status:    domain.EmployeeStatusActive,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create employee: %v", err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-personality", map[string]any{
+		"personality": "  温和耐心，解释问题时先确认对方是否理解。  ",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch personality status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(context.Background(), "emp-personality")
+	if err != nil {
+		t.Fatalf("reload employee: %v", err)
+	}
+	if reloaded.Personality != "温和耐心，解释问题时先确认对方是否理解。" {
+		t.Fatalf("employee personality = %q", reloaded.Personality)
+	}
+	if !strings.Contains(response.Body.String(), `"personality":"温和耐心，解释问题时先确认对方是否理解。"`) {
+		t.Fatalf("response should include personality: %s", response.Body.String())
+	}
+
+	tooLong := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-personality", map[string]any{
+		"personality": strings.Repeat("性", maxEmployeePersonalityLength+1),
+	})
+	if tooLong.Code != http.StatusBadRequest || !strings.Contains(tooLong.Body.String(), "性格描述不能超过 500 个字") {
+		t.Fatalf("too long personality status = %d body=%s", tooLong.Code, tooLong.Body.String())
 	}
 }
 

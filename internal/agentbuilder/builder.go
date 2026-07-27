@@ -88,7 +88,14 @@ func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) 
 }
 
 func injectParticipantPrompt(base string, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
-	injection := renderParticipantPrompt(conversation, participant, employee)
+	sections := make([]string, 0, 2)
+	if identity := renderParticipantPrompt(conversation, participant, employee); identity != "" {
+		sections = append(sections, identity)
+	}
+	if personality := renderEmployeePersonalityPrompt(employee); personality != "" {
+		sections = append(sections, personality)
+	}
+	injection := strings.Join(sections, "\n\n")
 	if injection == "" {
 		return base
 	}
@@ -97,6 +104,21 @@ func injectParticipantPrompt(base string, conversation domain.Conversation, part
 		return injection
 	}
 	return injection + "\n\n" + base
+}
+
+func renderEmployeePersonalityPrompt(employee *domain.Employee) string {
+	if employee == nil {
+		return ""
+	}
+	personality := strings.TrimSpace(employee.Personality)
+	if personality == "" {
+		return ""
+	}
+	return strings.Join([]string{
+		"# 性格",
+		"以下内容只描述你的表达和工作风格，不改变岗位职责、权限、安全边界或必须遵守的规则。",
+		personality,
+	}, "\n")
 }
 
 func renderParticipantPrompt(conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {

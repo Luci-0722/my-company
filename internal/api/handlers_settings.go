@@ -943,10 +943,36 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 	if err != nil {
 		return domain.Conversation{}, err
 	}
+	if err := s.saveGeneratedAssistantPersonality(ctx, conversation, assistant.Personality); err != nil {
+		return domain.Conversation{}, err
+	}
 	if err := s.store.CreateConversation(ctx, conversation); err != nil {
 		return domain.Conversation{}, err
 	}
 	return conversation, nil
+}
+
+func (s *Server) saveGeneratedAssistantPersonality(ctx context.Context, conversation domain.Conversation, personality domain.AssistantPersonality) error {
+	description := domain.AssistantPersonalityDescription(personality)
+	if description == "" {
+		return nil
+	}
+	for _, participant := range conversation.Participants {
+		if participant.Role != domain.EmployeeRoleExecutiveAssistant || strings.TrimSpace(participant.EmployeeID) == "" {
+			continue
+		}
+		employee, err := s.store.GetEmployee(ctx, domain.ID(participant.EmployeeID))
+		if err != nil {
+			return fmt.Errorf("读取董事长助理员工档案失败: %w", err)
+		}
+		employee.Personality = description
+		employee.UpdatedAt = time.Now().UTC()
+		if err := s.store.UpdateEmployee(ctx, employee); err != nil {
+			return fmt.Errorf("保存董事长助理性格失败: %w", err)
+		}
+		return nil
+	}
+	return fmt.Errorf("董事长助理缺少员工档案")
 }
 
 func (s *Server) resolveAssistantPositionID(ctx context.Context, assistant domain.AssistantProfile) (string, error) {

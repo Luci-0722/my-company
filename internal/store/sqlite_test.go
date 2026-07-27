@@ -124,6 +124,57 @@ func TestSQLiteStoreMigratesEmployeeRuntimeConfigTransactionally(t *testing.T) {
 	}
 }
 
+func TestSQLiteStoreMigratesAssistantPersonalityIntoEmployee(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "state.db")
+	configPath := filepath.Join(dir, "config.yaml")
+	st, err := NewSQLiteStoreWithConfig(dbPath, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := domain.DefaultSettings()
+	settings.Company.Assistant.Personality = domain.AssistantPersonality{
+		Summary:       "冷静可靠。",
+		SpeakingStyle: "先说结论。",
+	}
+	if err := st.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	runtimeConfig := domain.EmployeeRuntimeConfig{SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{}}
+	if err := st.CreateEmployee(ctx, domain.Employee{
+		ID:            "0001",
+		RuntimeConfig: &runtimeConfig,
+		Name:          "苏晚",
+		Role:          domain.EmployeeRoleExecutiveAssistant,
+		Status:        domain.EmployeeStatusActive,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`PRAGMA user_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := NewSQLiteStoreWithConfig(dbPath, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reloaded.Close()
+	employee, err := reloaded.GetEmployee(ctx, "0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(employee.Personality, "冷静可靠。") || !strings.Contains(employee.Personality, "说话方式：先说结论。") {
+		t.Fatalf("秘书性格未迁移到员工档案: %q", employee.Personality)
+	}
+}
+
 func TestSQLiteStoreEmployeeRuntimeConfigMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
