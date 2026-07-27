@@ -282,13 +282,13 @@
 }
 
 .employee-create-source span,
-.employee-create-capabilities label > span {
+.employee-create-tool-option > span {
   display: grid;
   gap: 3px;
 }
 
 .employee-create-source em,
-.employee-create-capabilities em {
+.employee-create-tool-option em {
   color: #74695d;
   font-size: 12px;
   font-style: normal;
@@ -379,22 +379,38 @@
   gap: 12px;
 }
 
-.employee-create-capabilities {
+.employee-create-tool-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
-.employee-create-capabilities label {
+.employee-create-tool-group {
+  background: #f6e7ce;
+}
+
+.employee-create-tool-option {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px;
-  border-bottom: 1px solid #e0d5c3;
-  padding: 8px 4px;
+  border: 2px solid #caa96f;
+  border-radius: 4px;
+  background: #fff7df;
+  cursor: pointer;
+  padding: 9px 10px;
 }
 
-.employee-create-capabilities b {
+.employee-create-tool-option.active {
+  border-color: #7c9c55;
+  background: #e7efc9;
+}
+
+.employee-create-tool-option input {
+  margin-top: 2px;
+}
+
+.employee-create-tool-option b {
+  align-self: center;
   color: #8f352f;
   font-size: 11px;
 }
@@ -459,7 +475,6 @@
 
 @media (max-width: 760px) {
   .employee-create-source,
-  .employee-create-capabilities,
   .employee-create-config-grid,
   .employee-create-split {
     grid-template-columns: 1fr;

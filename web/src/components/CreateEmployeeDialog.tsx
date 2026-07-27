@@ -40,6 +40,13 @@ function effectiveNames(configured: string[], available: string[]) {
   return configured.includes('*') ? available : configured;
 }
 
+function toolboxToolSelected(toolbox: EmployeeRuntimeConfig['toolbox'], tool: ToolOption) {
+  if (tool.required) return true;
+  if ((toolbox.disabledTools || []).includes(tool.name)) return false;
+  if ((toolbox.tools || []).includes('*') || (toolbox.tools || []).includes(tool.name)) return true;
+  return Boolean(tool.groupId && (toolbox.toolGroups || []).includes(tool.groupId));
+}
+
 export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }: Props) {
   const [source, setSource] = useState<CreationSource>('template');
   const [templates, setTemplates] = useState<AgentConfig[]>([]);
@@ -64,7 +71,27 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const availableToolNames = useMemo(() => toolOptions.map((item) => item.name), [toolOptions]);
   const availableSkillNames = useMemo(() => skillOptions.map((item) => item.name), [skillOptions]);
   const availableMcpNames = useMemo(() => mcpServers.filter((item) => item.enabled).map((item) => item.name), [mcpServers]);
-  const selectedTools = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.tools || [], availableToolNames)), [availableToolNames, runtimeConfig.toolbox.tools]);
+  const toolGroups = useMemo(() => {
+    const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
+    const groupIndexes = new Map<string, number>();
+    toolOptions.forEach((tool) => {
+      const id = tool.groupId || 'other';
+      if (!groupIndexes.has(id)) {
+        groupIndexes.set(id, groups.length);
+        groups.push({
+          id,
+          name: tool.groupName || '其他工具',
+          description: tool.groupDescription || '',
+          tools: [],
+        });
+      }
+      groups[groupIndexes.get(id)!].tools.push(tool);
+    });
+    return groups;
+  }, [toolOptions]);
+  const selectedTools = useMemo(() => new Set(toolOptions
+    .filter((tool) => tool.required || (role === 'team_leader' && tool.name === 'recruit_employee') || toolboxToolSelected(runtimeConfig.toolbox, tool))
+    .map((tool) => tool.name)), [role, runtimeConfig.toolbox, toolOptions]);
   const selectedSkills = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.skills || [], availableSkillNames)), [availableSkillNames, runtimeConfig.toolbox.skills]);
   const selectedMcpServers = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.mcpServers || [], availableMcpNames)), [availableMcpNames, runtimeConfig.toolbox.mcpServers]);
   const appearanceOptions = useMemo(() => employeeAppearanceValuesForGender(role, templateId, gender), [gender, role, templateId]);
@@ -133,12 +160,56 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
 
   function toggleTool(name: string) {
     const option = toolOptions.find((item) => item.name === name);
-    const locked = option?.required || (role === 'team_leader' && name === 'recruit_employee');
-    if (locked) return;
+    if (!option || toolLocked(option)) return;
     setRuntimeConfig((current) => {
-      const selected = new Set(effectiveNames(current.toolbox.tools || [], availableToolNames));
-      if (selected.has(name)) selected.delete(name); else selected.add(name);
-      return { ...current, toolbox: { ...current.toolbox, toolGroups: [], disabledTools: [], tools: [...selected] } };
+      const disabledTools = new Set(current.toolbox.disabledTools || []);
+      const tools = current.toolbox.tools.includes('*') ? [...availableToolNames] : [...current.toolbox.tools];
+      let nextTools = tools;
+      if (toolboxToolSelected(current.toolbox, option)) {
+        nextTools = tools.filter((tool) => tool !== name);
+        disabledTools.add(name);
+      } else {
+        disabledTools.delete(name);
+        if (!tools.includes(name)) nextTools = [...tools, name];
+      }
+      return {
+        ...current,
+        toolbox: {
+          ...current.toolbox,
+          tools: nextTools,
+          disabledTools: [...disabledTools],
+        },
+      };
+    });
+  }
+
+  function toolLocked(tool: ToolOption) {
+    return Boolean(tool.required || (role === 'team_leader' && tool.name === 'recruit_employee'));
+  }
+
+  function toggleToolGroup(groupId: string, enabled: boolean) {
+    setRuntimeConfig((current) => {
+      const toolGroupIds = new Set(current.toolbox.toolGroups || []);
+      const disabledTools = new Set(current.toolbox.disabledTools || []);
+      const group = toolGroups.find((item) => item.id === groupId);
+      if (!group) return current;
+      if (enabled) {
+        toolGroupIds.add(groupId);
+        group.tools.forEach((tool) => disabledTools.delete(tool.name));
+      } else {
+        toolGroupIds.delete(groupId);
+        group.tools.forEach((tool) => {
+          if (!toolLocked(tool)) disabledTools.add(tool.name);
+        });
+      }
+      return {
+        ...current,
+        toolbox: {
+          ...current.toolbox,
+          toolGroups: [...toolGroupIds],
+          disabledTools: [...disabledTools],
+        },
+      };
     });
   }
 
@@ -247,10 +318,31 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
               </section>
               <section className="employee-create-section">
                 <div className="employee-create-section-header"><strong>Tools</strong><span>{selectedTools.size}/{toolOptions.length}</span></div>
-                <div className="employee-create-capabilities">
-                  {toolOptions.map((item) => {
-                    const locked = Boolean(item.required || (role === 'team_leader' && item.name === 'recruit_employee'));
-                    return <label key={item.name}><input type="checkbox" checked={locked || selectedTools.has(item.name)} disabled={locked} onChange={() => toggleTool(item.name)} /><span><strong>{item.displayName || item.name}</strong><em>{item.description}</em></span>{locked && <b>必备</b>}</label>;
+                <div className="employee-create-tool-groups">
+                  {toolGroups.map((group) => {
+                    const optionalTools = group.tools.filter((tool) => !toolLocked(tool));
+                    const groupChecked = optionalTools.length > 0 && optionalTools.every((tool) => selectedTools.has(tool.name));
+                    return (
+                      <section className="employee-capability-group employee-create-tool-group" key={group.id}>
+                        <label className="employee-capability-group-header">
+                          <input type="checkbox" checked={groupChecked} disabled={optionalTools.length === 0} onChange={(event) => toggleToolGroup(group.id, event.target.checked)} />
+                          <span><strong>{group.name}</strong><em>{group.description}</em></span>
+                        </label>
+                        <div className="employee-capability-group-options">
+                          {group.tools.map((tool) => {
+                            const locked = toolLocked(tool);
+                            const selected = locked || selectedTools.has(tool.name);
+                            return (
+                              <label className={selected ? 'employee-create-tool-option active' : 'employee-create-tool-option'} key={tool.name}>
+                                <input type="checkbox" checked={selected} disabled={locked} onChange={() => toggleTool(tool.name)} />
+                                <span><strong>{tool.displayName || tool.name}</strong><em>{tool.description}</em></span>
+                                {locked && <b>必备</b>}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
                   })}
                 </div>
               </section>
