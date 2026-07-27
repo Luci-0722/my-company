@@ -4,6 +4,7 @@ import {
   loadCloudCompanyId,
   loadFriendRequests,
   loadFriends,
+  loadManagedCompanies,
   loadSocialProfile,
   loadVisitableCompanies,
   loadVisitorCompany,
@@ -85,12 +86,13 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
 
   const refresh = useCallback(async () => {
-    const [nextProfile, nextFriends, nextRequests, nextCompanies, nextCompanyId] = await Promise.all([
+    const [nextProfile, nextFriends, nextRequests, nextCompanies, nextCompanyId, managedCompanies] = await Promise.all([
       loadSocialProfile(),
       loadFriends(),
       loadFriendRequests(),
       loadVisitableCompanies(),
       loadCloudCompanyId(),
+      loadManagedCompanies(),
     ]);
     setProfile(nextProfile);
     setFriends(nextFriends);
@@ -98,6 +100,11 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
     setCompanies(nextCompanies);
     setCompanyId(nextCompanyId);
     if (nextCompanyId) {
+      const isOwner = managedCompanies.some((company) => company.id === nextCompanyId && company.role === 'owner');
+      if (!isOwner) {
+        // 修复已经登录但尚未关联的本地账号，用户不需要再次执行“认领”。
+        await claimCurrentCompany();
+      }
       const [nextGrants, accepting] = await Promise.all([
         loadVisitorGrants(nextCompanyId),
         loadVisitorReception(nextCompanyId),
@@ -106,6 +113,7 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
       setReceptionAccepting(accepting);
     } else {
       setGrants([]);
+      setReceptionAccepting(true);
     }
   }, []);
 
@@ -433,27 +441,26 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
               <div className="social-section-heading"><div><h2>我的访客</h2><p>授权范围固定为整家公司，不支持指定员工或团队。</p></div></div>
               {!companyId && <div className="social-warning">当前公司尚未绑定云端节点。请先在公司设置中完成手机二维码连接。</div>}
               {companyId && (
-                <div className="social-claim-company">
-                  <div><strong>当前云端公司</strong><small>{companyId}</small></div>
-                  <div className="social-row-actions">
-                    <button type="button" onClick={() => runAction('reception', async () => {
-                      await setVisitorReception(companyId, !receptionAccepting);
-                      setReceptionAccepting(!receptionAccepting);
-                      if (receptionAccepting) setPresentVisitors({});
-                    })}>{receptionAccepting ? '暂停接待' : '恢复接待'}</button>
-                    <button type="button" onClick={() => runAction('claim-company', claimCurrentCompany)} disabled={busy === 'claim-company'}>
-                      {busy === 'claim-company' ? '认领中…' : '用当前账号认领这家公司'}
-                    </button>
+                <>
+                  <div className="social-claim-company">
+                    <div><strong>当前公司</strong><small>{companyId}</small></div>
+                    <div className="social-row-actions">
+                      <button type="button" onClick={() => runAction('reception', async () => {
+                        await setVisitorReception(companyId, !receptionAccepting);
+                        setReceptionAccepting(!receptionAccepting);
+                        if (receptionAccepting) setPresentVisitors({});
+                      })}>{receptionAccepting ? '暂停接待' : '恢复接待'}</button>
+                    </div>
                   </div>
-                </div>
+                  <div className="social-list">
+                    {grants.map((grant) => <div className="social-list-row" key={grant.visitor.user_id}><div className={`social-avatar ${presentVisitors[grant.visitor.user_id] ? 'present' : ''}`}>{grant.visitor.display_name.slice(0, 1)}</div><div><strong>{grant.visitor.display_name}</strong><small>{accessLabels[grant.access_level]} · {presentVisitors[grant.visitor.user_id] ? '正在公司内' : '未在公司内'}</small></div><select value={grant.access_level} onChange={(event) => setPendingGrant({ friend: { profile: grant.visitor, created_at: grant.updated_at }, level: event.target.value as VisitorAccessLevel })}><option value="view">只看</option><option value="message">能发消息</option><option value="full">完全权限</option></select><button type="button" className="social-danger-link" onClick={() => runAction(`revoke-${grant.visitor.user_id}`, () => revokeVisitorGrant(companyId, grant.visitor.user_id))}>踢出并撤权</button></div>)}
+                  </div>
+                  <h3 className="social-subheading">给好友授权</h3>
+                  <div className="social-list">
+                    {friends.filter((friend) => !grants.some((grant) => grant.visitor.user_id === friend.profile.user_id)).map((friend) => <div className="social-list-row" key={friend.profile.user_id}><div className="social-avatar">{friend.profile.display_name.slice(0, 1)}</div><div><strong>{friend.profile.display_name}</strong><small>尚未获得访问权</small></div><div className="social-row-actions">{(['view', 'message', 'full'] as VisitorAccessLevel[]).map((level) => <button type="button" key={level} onClick={() => setPendingGrant({ friend, level })}>{accessLabels[level]}</button>)}</div></div>)}
+                  </div>
+                </>
               )}
-              <div className="social-list">
-                {grants.map((grant) => <div className="social-list-row" key={grant.visitor.user_id}><div className={`social-avatar ${presentVisitors[grant.visitor.user_id] ? 'present' : ''}`}>{grant.visitor.display_name.slice(0, 1)}</div><div><strong>{grant.visitor.display_name}</strong><small>{accessLabels[grant.access_level]} · {presentVisitors[grant.visitor.user_id] ? '正在公司内' : '未在公司内'}</small></div><select value={grant.access_level} onChange={(event) => setPendingGrant({ friend: { profile: grant.visitor, created_at: grant.updated_at }, level: event.target.value as VisitorAccessLevel })}><option value="view">只看</option><option value="message">能发消息</option><option value="full">完全权限</option></select><button type="button" className="social-danger-link" onClick={() => runAction(`revoke-${grant.visitor.user_id}`, () => revokeVisitorGrant(companyId, grant.visitor.user_id))}>踢出并撤权</button></div>)}
-              </div>
-              <h3 className="social-subheading">给好友授权</h3>
-              <div className="social-list">
-                {friends.filter((friend) => !grants.some((grant) => grant.visitor.user_id === friend.profile.user_id)).map((friend) => <div className="social-list-row" key={friend.profile.user_id}><div className="social-avatar">{friend.profile.display_name.slice(0, 1)}</div><div><strong>{friend.profile.display_name}</strong><small>尚未获得访问权</small></div><div className="social-row-actions">{(['view', 'message', 'full'] as VisitorAccessLevel[]).map((level) => <button type="button" key={level} disabled={!companyId} onClick={() => setPendingGrant({ friend, level })}>{accessLabels[level]}</button>)}</div></div>)}
-              </div>
             </section>
           )}
           {tab === 'companies' && (

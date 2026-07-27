@@ -35,3 +35,10 @@ func TestSocialProxyPathAllowsOnlyVisitorSnapshotConversationAndMessage(t *testi
 		}
 	}
 }
+
+func TestSocialProxyPathAllowsManagedCompanySummary(t *testing.T) {
+	remote, ok := socialProxyPath(http.MethodGet, "/companies")
+	if !ok || remote != "/v1/companies" {
+		t.Fatalf("GET /companies -> %q, %v", remote, ok)
+	}
+}

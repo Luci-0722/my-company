@@ -108,6 +108,10 @@ func (m *Manager) authenticateAccount(ctx context.Context, path string, body []b
 		Profile:      envelope.Data.Profile,
 		UpdatedAt:    m.now().UTC(),
 	}
+	if err := m.associateBoundCompany(ctx, credential); err != nil {
+		_, _ = m.doSocialHTTP(ctx, credential.ServerURL, http.MethodPost, "/v1/auth/logout", credential.AccessToken, nil)
+		return SocialResponse{}, err
+	}
 	if err := m.saveAccountCredential(credential); err != nil {
 		return SocialResponse{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
 	}
@@ -115,6 +119,33 @@ func (m *Manager) authenticateAccount(ctx context.Context, path string, body []b
 		"user": credential.User, "profile": credential.Profile,
 	}})
 	return SocialResponse{Status: successStatus, ContentType: "application/json", Body: safeBody}, nil
+}
+
+// associateBoundCompany 用账号会话和本机节点密钥自动确认当前公司的所有者。
+func (m *Manager) associateBoundCompany(ctx context.Context, account accountCredential) error {
+	node, err := m.loadCredential()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrCredentialStorage, err)
+	}
+	body, _ := json.Marshal(map[string]string{"node_secret": node.NodeSecret})
+	response, err := m.doSocialHTTP(
+		ctx,
+		account.ServerURL,
+		http.MethodPost,
+		"/v1/companies/claim-current",
+		account.AccessToken,
+		body,
+	)
+	if err != nil {
+		return err
+	}
+	if response.Status < 200 || response.Status >= 300 {
+		return ErrRemoteRejected
+	}
+	return nil
 }
 
 // AccountStatus 返回本地保存的登录摘要。

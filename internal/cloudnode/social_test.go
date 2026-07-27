@@ -1,14 +1,18 @@
 package cloudnode
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAccountTokensAreStoredWithRestrictedPermissionsAndRotated(t *testing.T) {
@@ -62,6 +66,104 @@ func TestAccountTokensAreStoredWithRestrictedPermissionsAndRotated(t *testing.T)
 	content, _ := os.ReadFile(filepath.Join(directory, "cloud-account.json"))
 	if json.Unmarshal(content, &saved) != nil || saved["accessToken"] != "access-new" || saved["refreshToken"] != "refresh-new" {
 		t.Fatalf("轮换后的 Token 未原子保存: %s", content)
+	}
+}
+
+func TestLoginAutomaticallyAssociatesBoundCompany(t *testing.T) {
+	nodeSecret := nodeSecretPrefix + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	var claimCalled bool
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/auth/login":
+			_, _ = w.Write([]byte(`{"data":{"user":{"id":"user-1","email":"owner@example.com"},"profile":{"display_name":"本公司董事长"},"tokens":{"access_token":"access-owner","refresh_token":"refresh-owner"}}}`))
+		case "/v1/companies/claim-current":
+			if r.Header.Get("Authorization") != "Bearer access-owner" {
+				t.Fatalf("自动关联未使用刚登录账号的 Access Token")
+			}
+			var request struct {
+				NodeSecret string `json:"node_secret"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Fatal(err)
+			}
+			if request.NodeSecret != nodeSecret {
+				t.Fatalf("自动关联节点密钥 = %q, want %q", request.NodeSecret, nodeSecret)
+			}
+			claimCalled = true
+			_, _ = w.Write([]byte(`{"data":{"company":{"id":"company-1","role":"owner"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer remote.Close()
+
+	directory := t.TempDir()
+	manager := NewManager(filepath.Join(directory, "cloud-node.json"), remote.URL)
+	if err := manager.saveCredential(storedCredential{
+		Version:    1,
+		ServerURL:  remote.URL,
+		NodeSecret: nodeSecret,
+		Company:    CompanyReference{ID: "company-1", Name: "我的公司"},
+		Node:       NodeReference{ID: "node-1", CompanyID: "company-1", Status: "active"},
+		CreatedAt:  time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := manager.LoginAccount(context.Background(), []byte(`{"email":"owner@example.com","password":"password-123"}`))
+	if err != nil || response.Status != http.StatusOK {
+		t.Fatalf("LoginAccount() response=%#v err=%v", response, err)
+	}
+	if !claimCalled {
+		t.Fatal("登录成功后未自动关联当前公司")
+	}
+	if _, err := os.Stat(filepath.Join(directory, "cloud-account.json")); err != nil {
+		t.Fatalf("自动关联成功后未保存账号凭据: %v", err)
+	}
+}
+
+func TestLoginDoesNotPersistAccountWhenCompanyAssociationFails(t *testing.T) {
+	nodeSecret := nodeSecretPrefix + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))
+	var logoutCalled bool
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/auth/login":
+			_, _ = w.Write([]byte(`{"data":{"user":{"id":"user-1"},"profile":{"display_name":"董事长"},"tokens":{"access_token":"access-owner","refresh_token":"refresh-owner"}}}`))
+		case "/v1/companies/claim-current":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":"company_owner_conflict"}}`))
+		case "/v1/auth/logout":
+			logoutCalled = true
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer remote.Close()
+
+	directory := t.TempDir()
+	manager := NewManager(filepath.Join(directory, "cloud-node.json"), remote.URL)
+	if err := manager.saveCredential(storedCredential{
+		Version:    1,
+		ServerURL:  remote.URL,
+		NodeSecret: nodeSecret,
+		Company:    CompanyReference{ID: "company-1", Name: "我的公司"},
+		Node:       NodeReference{ID: "node-1", CompanyID: "company-1", Status: "active"},
+		CreatedAt:  time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := manager.LoginAccount(context.Background(), []byte(`{"email":"owner@example.com","password":"password-123"}`)); !errors.Is(err, ErrRemoteRejected) {
+		t.Fatalf("LoginAccount() error = %v, want ErrRemoteRejected", err)
+	}
+	if !logoutCalled {
+		t.Fatal("自动关联失败后未撤销刚创建的云端会话")
+	}
+	if _, err := os.Stat(filepath.Join(directory, "cloud-account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("自动关联失败后不应保存账号凭据: %v", err)
 	}
 }
 

@@ -2,6 +2,13 @@ const SOCIAL_BASE = '/api/social';
 
 export type VisitorAccessLevel = 'view' | 'message' | 'full';
 
+export type SocialManagedCompany = {
+  id: string;
+  name: string;
+  role: string;
+  status: string;
+};
+
 export type SocialProfile = {
   user_id: string;
   email?: string;
@@ -188,6 +195,11 @@ export async function setVisitorReception(companyId: string, accepting: boolean)
 
 export async function loadVisitableCompanies() {
   const payload = await socialRequest<Envelope<{ companies: VisitorGrant[] }>>('/visitable-companies');
+  return payload.data.companies;
+}
+
+export async function loadManagedCompanies() {
+  const payload = await socialRequest<Envelope<{ companies: SocialManagedCompany[] }>>('/companies');
   return payload.data.companies;
 }
 
