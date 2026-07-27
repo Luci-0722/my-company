@@ -762,7 +762,7 @@ body.resizing-sidebar {
 }
 
 .team-error-backdrop {
-  z-index: 40;
+  z-index: 1600;
 }
 
 .office-workspace-backdrop {
