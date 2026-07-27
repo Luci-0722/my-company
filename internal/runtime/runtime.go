@@ -1117,6 +1117,20 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 	if restoreErr := r.leavePermissionWait(ctx, state, coordinator); restoreErr != nil && err == nil {
 		err = restoreErr
 	}
+	if err == nil {
+		eventType := domain.EventToolPermissionRejected
+		if decision.Allowed {
+			eventType = domain.EventToolPermissionApproved
+		}
+		if publishErr := r.publish(ctx, eventType, state.Run.ID, map[string]any{
+			"permissionId": request.ID,
+			"toolCallId":   call.ID,
+			"name":         call.Name,
+			"reason":       decision.Reason,
+		}); publishErr != nil {
+			return permissions.Decision{}, publishErr
+		}
+	}
 	return decision, err
 }
 

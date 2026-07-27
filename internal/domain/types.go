@@ -585,6 +585,10 @@ const (
 	EventToolStarted EventType = "tool.started"
 	// EventToolPermissionRequired 在工具需要用户授权时发出。
 	EventToolPermissionRequired EventType = "tool.permission_required"
+	// EventToolPermissionApproved 表示公司所有者批准了工具调用。
+	EventToolPermissionApproved EventType = "tool.permission_approved"
+	// EventToolPermissionRejected 表示公司所有者拒绝了工具调用。
+	EventToolPermissionRejected EventType = "tool.permission_rejected"
 	// EventToolCompleted 在工具成功完成后发出。
 	EventToolCompleted EventType = "tool.completed"
 	// EventToolImage 在工具产生临时图片预览时发出，只用于实时前端展示，不持久化。
