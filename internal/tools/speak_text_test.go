@@ -18,6 +18,12 @@ func TestBuiltinsIncludeSpeakText(t *testing.T) {
 	}
 }
 
+func TestDefaultSpeakTextServiceUsesPlatformPlayer(t *testing.T) {
+	if defaultSpeakTextServiceValue.Player != nil {
+		t.Fatalf("default player = %T, should be selected by platform", defaultSpeakTextServiceValue.Player)
+	}
+}
+
 func TestSpeakTextSpecOnlyAcceptsTextWithoutPermissionPrompt(t *testing.T) {
 	spec := (SpeakTextTool{}).Spec()
 	if spec.PermissionMode != PermissionNone {

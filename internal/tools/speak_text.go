@@ -27,7 +27,6 @@ type speakTextService interface {
 
 var defaultSpeakTextServiceValue = &speaking.Service{
 	Devices: audioio.Catalog{},
-	Player:  speaking.FFmpegPlayer{},
 }
 
 // SpeakTextTool 把指定文字合成为语音并输出到绑定声卡。

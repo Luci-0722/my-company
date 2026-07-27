@@ -21,6 +21,12 @@ func newTestWASAPISession(ctx context.Context) *wasapiOutputSession {
 	}
 }
 
+func TestDefaultOutputPlayerUsesWASAPIOnWindows(t *testing.T) {
+	if _, ok := defaultOutputPlayer().(WASAPIPlayer); !ok {
+		t.Fatalf("default output player = %T", defaultOutputPlayer())
+	}
+}
+
 func TestWASAPISessionWritesAndCloses(t *testing.T) {
 	session := newTestWASAPISession(context.Background())
 	var received []byte
