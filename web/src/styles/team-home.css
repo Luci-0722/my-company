@@ -1758,84 +1758,216 @@
   width: min(420px, 100%);
 }
 .employee-personality-dialog {
-  width: min(640px, 100%);
+  width: min(620px, 100%);
 }
 .employee-personality-dialog-body {
+  display: grid;
+  gap: 14px;
   overflow-y: auto;
 }
-.employee-personality-dialog-body > p {
+.employee-personality-intro {
   margin: 0;
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.5;
 }
-.employee-personality-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.employee-personality-workspace {
+  display: grid;
+  grid-template-columns: 154px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
 }
-.employee-personality-presets button {
-  min-height: 32px;
-  border: 2px solid var(--office-ui-line, #a98b62);
+.employee-personality-preset-panel,
+.employee-personality-editor {
+  min-width: 0;
+  border: 1px solid var(--office-ui-line, #c7aa74);
   border-radius: 4px;
   background: var(--office-ui-panel-soft, #fff7df);
+}
+.employee-personality-preset-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+}
+.employee-personality-section-heading,
+.employee-personality-editor-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.employee-personality-section-heading strong,
+.employee-personality-editor-heading strong {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 12px;
+  font-weight: 950;
+}
+.employee-personality-section-heading span,
+.employee-personality-editor-heading em {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.employee-personality-presets {
+  display: grid;
+  gap: 5px;
+}
+.employee-personality-presets button {
+  display: flex;
+  min-height: 31px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
   color: var(--office-ui-text, var(--pixel-ink));
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  font-weight: 900;
-  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 850;
+  padding: 5px 8px;
+  text-align: left;
 }
 .employee-personality-presets button:hover,
 .employee-personality-presets button:focus-visible {
-  border-color: var(--office-ui-border, var(--pixel-ink));
+  border-color: var(--office-ui-line, #a98b62);
   background: var(--office-ui-hover, #f4dc9a);
 }
 .employee-personality-presets button.active {
   border-color: var(--office-ui-accent-dark, #744831);
   background: var(--office-ui-highlight, #e7efc9);
+  font-weight: 950;
+}
+.employee-personality-presets button b {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 12px;
+}
+.employee-personality-presets button.active b {
+  color: var(--office-ui-accent-dark, #744831);
 }
 .employee-personality-presets button:focus-visible {
   outline: 2px solid var(--office-ui-accent, #b94a3f);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 .employee-personality-editor {
   display: grid;
-  gap: 6px;
-}
-.employee-personality-editor > span {
-  color: var(--office-ui-text, var(--pixel-ink));
-  font-size: 12px;
-  font-weight: 950;
+  gap: 9px;
+  padding: 12px;
 }
 .employee-personality-editor textarea {
   width: 100%;
-  min-height: 138px;
-  border: 2px solid var(--office-ui-line, #a98b62);
-  border-radius: 4px;
-  background: var(--office-ui-panel-soft, #fff7df);
+  min-height: 154px;
+  border: 1px solid var(--office-ui-line, #a98b62);
+  border-radius: 3px;
+  background: var(--office-ui-panel, #fffdf5);
   color: var(--office-ui-text, var(--pixel-ink));
   font: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 10px;
   resize: vertical;
 }
 .employee-personality-editor textarea:focus {
-  border-color: var(--office-ui-border, var(--pixel-ink));
-  outline: 2px solid var(--office-ui-accent, #b94a3f);
+  border-color: var(--office-ui-accent-dark, #744831);
+  outline: 2px solid color-mix(in srgb, var(--office-ui-accent, #b94a3f) 42%, transparent);
   outline-offset: 1px;
 }
 .employee-personality-note {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.employee-personality-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   border-top: 1px solid var(--office-ui-line, #c7aa74);
+  background: var(--office-ui-panel-soft, #fff7df);
+  padding: 12px 16px;
+}
+.employee-personality-dialog-actions > div {
+  display: flex;
+  gap: 8px;
+}
+.employee-personality-dialog-actions button {
+  min-height: 32px;
+}
+.employee-personality-clear-button {
+  border: 0;
+  background: transparent;
+  color: var(--office-ui-muted, #6d5d49);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 0 4px;
+}
+.employee-personality-clear-button:hover:not(:disabled),
+.employee-personality-clear-button:focus-visible {
+  color: var(--office-ui-accent-dark, #744831);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.employee-personality-clear-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+.employee-personality-dialog-header {
+  min-height: 58px;
+  padding: 11px 16px;
+}
+.employee-personality-dialog-header > div {
+  display: grid;
+  gap: 3px;
+}
+.employee-personality-dialog-header h2 {
+  font-size: 17px;
+}
+.employee-personality-dialog-header span {
   color: var(--office-ui-muted, #6d5d49);
   font-size: 11px;
   font-weight: 850;
-  padding-top: 10px;
 }
-.employee-personality-dialog-actions {
+.employee-personality-close {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--office-ui-muted, #6d5d49);
+  cursor: pointer;
+  font: inherit;
+  font-size: 21px;
+  line-height: 1;
 }
-.employee-personality-dialog-actions > :nth-child(2) {
-  justify-self: end;
+.employee-personality-close:hover:not(:disabled),
+.employee-personality-close:focus-visible {
+  border-color: var(--office-ui-line, #a98b62);
+  background: var(--office-ui-hover, #f4dc9a);
+  color: var(--office-ui-text, var(--pixel-ink));
+  outline: 0;
+}
+.employee-personality-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+@media (max-width: 620px) {
+  .employee-personality-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .employee-personality-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .employee-personality-error-backdrop {
   z-index: 104;

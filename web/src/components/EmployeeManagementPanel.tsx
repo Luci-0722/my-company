@@ -1505,42 +1505,81 @@ export function EmployeeManagementPanel({
                     if (event.target === event.currentTarget && busyEmployeeId !== selectedEmployee.id) setPersonalityDialogOpen(false);
                   }}>
                     <section className="employee-model-dialog employee-personality-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-personality-title">
-                      <header className="dialog-header">
+                      <header className="dialog-header employee-personality-dialog-header">
                         <div>
-                          <h2 id="employee-personality-title">配置员工性格</h2>
-                          <span>{selectedEmployee.name || selectedEmployee.id}</span>
+                          <h2 id="employee-personality-title">员工性格</h2>
+                          <span>
+                            {selectedEmployee.name || selectedEmployee.id}
+                            {' · '}
+                            {(selectedEmployee.personality || '').trim() ? '已设置' : '未设置'}
+                          </span>
                         </div>
-                        <button className="ghost-button" type="button" onClick={() => setPersonalityDialogOpen(false)} disabled={busyEmployeeId === selectedEmployee.id}>关闭</button>
+                        <button
+                          className="employee-personality-close"
+                          type="button"
+                          aria-label="关闭性格配置"
+                          onClick={() => setPersonalityDialogOpen(false)}
+                          disabled={busyEmployeeId === selectedEmployee.id}
+                        >
+                          ×
+                        </button>
                       </header>
                       <div className="employee-model-dialog-body employee-personality-dialog-body">
-                        <p>选择一个预设作为起点，也可以直接填写。留空时不会加载性格提示词。</p>
-                        <div className="employee-personality-presets" aria-label="性格预设">
-                          {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => (
-                            <button
-                              key={preset.id}
-                              className={personalityDraft.trim() === preset.description ? 'active' : ''}
-                              type="button"
-                              onClick={() => setPersonalityDraft(preset.description)}
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
+                        <p className="employee-personality-intro">
+                          选择一种表达风格作为起点，或直接编写自定义描述。
+                        </p>
+                        <div className="employee-personality-workspace">
+                          <section className="employee-personality-preset-panel" aria-labelledby="employee-personality-preset-title">
+                            <div className="employee-personality-section-heading">
+                              <strong id="employee-personality-preset-title">风格预设</strong>
+                              <span>点击即可填入</span>
+                            </div>
+                            <div className="employee-personality-presets" aria-label="性格预设">
+                              {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => {
+                                const active = personalityDraft.trim() === preset.description;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    className={active ? 'active' : ''}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setPersonalityDraft(preset.description)}
+                                  >
+                                    <span>{preset.label}</span>
+                                    <b aria-hidden="true">{active ? '✓' : '›'}</b>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </section>
+                          <label className="employee-personality-editor">
+                            <span className="employee-personality-editor-heading">
+                              <strong>自定义描述</strong>
+                              <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
+                            </span>
+                            <textarea
+                              value={personalityDraft}
+                              onChange={(event) => setPersonalityDraft(event.target.value)}
+                              rows={6}
+                              maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
+                              placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
+                            />
+                            <span className="employee-personality-note">
+                              保存后在下一次运行中生效，仅影响表达和工作风格。
+                            </span>
+                          </label>
                         </div>
-                        <label className="employee-personality-editor">
-                          <span>性格描述</span>
-                          <textarea
-                            autoFocus
-                            value={personalityDraft}
-                            onChange={(event) => setPersonalityDraft(event.target.value)}
-                            rows={7}
-                            maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
-                            placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
-                          />
-                          <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
-                        </label>
-                        <div className="employee-personality-note">下一次运行开始生效；不会改变员工职责、权限或安全边界。</div>
-                        <div className="employee-appearance-dialog-actions employee-personality-dialog-actions">
-                          <button className="ghost-button" type="button" onClick={() => setPersonalityDraft('')} disabled={!personalityDraft || busyEmployeeId === selectedEmployee.id}>清空</button>
+                      </div>
+                      <footer className="employee-personality-dialog-actions">
+                        <button
+                          className="employee-personality-clear-button"
+                          type="button"
+                          onClick={() => setPersonalityDraft('')}
+                          disabled={!personalityDraft || busyEmployeeId === selectedEmployee.id}
+                        >
+                          清除内容
+                        </button>
+                        <div>
                           <button className="ghost-button" type="button" onClick={() => setPersonalityDialogOpen(false)} disabled={busyEmployeeId === selectedEmployee.id}>取消</button>
                           <button
                             className="team-employee-config-button"
@@ -1551,7 +1590,7 @@ export function EmployeeManagementPanel({
                             {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存性格'}
                           </button>
                         </div>
-                      </div>
+                      </footer>
                     </section>
                   </div>
                 )}
