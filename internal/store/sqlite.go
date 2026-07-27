@@ -216,6 +216,8 @@ func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {
 		employee domain.Employee
 	}
 	var employees []employeeRow
+	assistantPersonalityStored := false
+	legacyAssistantPersonality := domain.AssistantPersonalityDescription(s.settings.Company.Assistant.Personality)
 	for rows.Next() {
 		var id domain.ID
 		var value string
@@ -234,6 +236,9 @@ func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {
 			return err
 		}
 		migrated = migrateEmployeePersonality(migrated, s.settings)
+		if migrated.Role == domain.EmployeeRoleExecutiveAssistant && strings.TrimSpace(migrated.Personality) != "" {
+			assistantPersonalityStored = true
+		}
 		employees = append(employees, employeeRow{id: id, employee: migrated})
 	}
 	if err := rows.Close(); err != nil {
@@ -254,7 +259,14 @@ func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {
 	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, employeeRuntimeConfigMigrationVersion)); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if assistantPersonalityStored && legacyAssistantPersonality != "" {
+		s.settings.Company.Assistant.Personality = domain.AssistantPersonality{}
+		return s.saveSettings()
+	}
+	return nil
 }
 
 func (s *SQLiteStore) CreateEmployee(ctx context.Context, employee domain.Employee) error {

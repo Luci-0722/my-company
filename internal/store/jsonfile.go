@@ -877,6 +877,8 @@ func (s *JSONFileStore) load() error {
 
 func (s *JSONFileStore) migrateLoadedEmployeeRuntimeConfigs() error {
 	changed := false
+	assistantPersonalityStored := false
+	legacyAssistantPersonality := domain.AssistantPersonalityDescription(s.settings.Company.Assistant.Personality)
 	for id, employee := range s.state.Employees {
 		migrated := employee
 		if employee.RuntimeConfig == nil {
@@ -887,16 +889,25 @@ func (s *JSONFileStore) migrateLoadedEmployeeRuntimeConfigs() error {
 			}
 		}
 		migrated = migrateEmployeePersonality(migrated, s.settings)
+		if migrated.Role == domain.EmployeeRoleExecutiveAssistant && strings.TrimSpace(migrated.Personality) != "" {
+			assistantPersonalityStored = true
+		}
 		if reflect.DeepEqual(employee, migrated) {
 			continue
 		}
 		s.state.Employees[id] = migrated
 		changed = true
 	}
-	if !changed {
-		return nil
+	if changed {
+		if err := s.saveEmployeesLocked(); err != nil {
+			return err
+		}
 	}
-	return s.saveEmployeesLocked()
+	if assistantPersonalityStored && legacyAssistantPersonality != "" {
+		s.settings.Company.Assistant.Personality = domain.AssistantPersonality{}
+		return s.saveSettingsLocked()
+	}
+	return nil
 }
 
 func (s *JSONFileStore) loadSettings() error {

@@ -173,6 +173,13 @@ func TestSQLiteStoreMigratesAssistantPersonalityIntoEmployee(t *testing.T) {
 	if !strings.Contains(employee.Personality, "冷静可靠。") || !strings.Contains(employee.Personality, "说话方式：先说结论。") {
 		t.Fatalf("秘书性格未迁移到员工档案: %q", employee.Personality)
 	}
+	reloadedSettings, err := reloaded.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if description := domain.AssistantPersonalityDescription(reloadedSettings.Company.Assistant.Personality); description != "" {
+		t.Fatalf("配置文件不应继续保存秘书性格: %q", description)
+	}
 }
 
 func TestSQLiteStoreEmployeeRuntimeConfigMigrationRollsBack(t *testing.T) {

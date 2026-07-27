@@ -1731,6 +1731,9 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 	if !body.Settings.Assistant.Generated || body.Settings.Assistant.Name != "许清禾" || body.Settings.Assistant.Title != "董事长助理" {
 		t.Fatalf("assistant = %#v", body.Settings.Assistant)
 	}
+	if description := domain.AssistantPersonalityDescription(body.Settings.Assistant.Personality); description != "" {
+		t.Fatalf("assistant personality should only persist in employee database: %q", description)
+	}
 	if body.Settings.Assistant.Appearance != "assistant-01" {
 		t.Fatalf("assistant appearance = %q", body.Settings.Assistant.Appearance)
 	}

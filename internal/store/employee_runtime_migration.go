@@ -7,7 +7,7 @@ import (
 	"nocode_go/internal/domain"
 )
 
-const employeeRuntimeConfigMigrationVersion = 2
+const employeeRuntimeConfigMigrationVersion = 3
 
 // migrateEmployeeRuntimeConfig 把旧员工依赖岗位模板的配置冻结为个人运行配置。
 func migrateEmployeeRuntimeConfig(employee domain.Employee, settings domain.Settings) (domain.Employee, error) {

@@ -256,7 +256,14 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if settings.Company.Assistant.Generated {
-		conversation, _ := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant, workspacePath)
+		conversation, ensureErr := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant, workspacePath)
+		if ensureErr == nil {
+			settings, err = s.clearStoredAssistantPersonality(r.Context())
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"settings":     settings.Company,
 			"conversation": conversation,
@@ -285,6 +292,11 @@ func (s *Server) handleGenerateAssistant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	conversation, err := s.ensureAssistantConversation(r.Context(), settings.Company.Assistant, workspacePath)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	settings, err = s.clearStoredAssistantPersonality(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -888,6 +900,9 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 		}
 		for _, participant := range conversation.Participants {
 			if participant.ID == assistantID || participant.Type == assistantID {
+				if err := s.saveGeneratedAssistantPersonality(ctx, conversation, assistant.Personality); err != nil {
+					return domain.Conversation{}, err
+				}
 				return conversation, nil
 			}
 		}
@@ -950,6 +965,13 @@ func (s *Server) ensureAssistantConversation(ctx context.Context, assistant doma
 		return domain.Conversation{}, err
 	}
 	return conversation, nil
+}
+
+func (s *Server) clearStoredAssistantPersonality(ctx context.Context) (domain.Settings, error) {
+	return s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.Assistant.Personality = domain.AssistantPersonality{}
+		return settings, nil
+	})
 }
 
 func (s *Server) saveGeneratedAssistantPersonality(ctx context.Context, conversation domain.Conversation, personality domain.AssistantPersonality) error {

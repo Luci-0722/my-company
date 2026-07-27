@@ -49,7 +49,7 @@ type AssistantProfile struct {
 	Title           string                 `json:"title" yaml:"title"`
 	Age             int                    `json:"age" yaml:"age"`
 	Appearance      string                 `json:"appearance" yaml:"appearance"`
-	Personality     AssistantPersonality   `json:"personality" yaml:"personality"`
+	Personality     AssistantPersonality   `json:"personality,omitempty" yaml:"personality,omitempty"`
 	ModelName       string                 `json:"modelName" yaml:"modelName"`
 	ReasoningEffort string                 `json:"reasoningEffort" yaml:"reasoningEffort"`
 	Enabled         bool                   `json:"enabled" yaml:"enabled"`
