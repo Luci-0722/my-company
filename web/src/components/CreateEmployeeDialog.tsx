@@ -14,7 +14,7 @@ import { employeeModelOptionValue } from './EmployeeManagementPanel.helpers';
 import { employeeAppearanceValuesForGender } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { employeeCreationFailureMessage, teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
-import { EMPLOYEE_PERSONALITY_MAX_LENGTH, EMPLOYEE_PERSONALITY_PRESETS } from '../utils/employeePersonality';
+import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
 
 type Props = {
   open: boolean;
@@ -302,24 +302,12 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
               <label className="wide"><span>工作说明</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} /></label>
               <div className="wide employee-create-personality">
                 <span>性格（可选）</span>
-                <div className="employee-personality-presets" aria-label="性格预设">
-                  {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      className={personality.trim() === preset.description ? 'active' : ''}
-                      type="button"
-                      onClick={() => setPersonality(preset.description)}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
                 <textarea
                   value={personality}
                   onChange={(event) => setPersonality(event.target.value)}
                   rows={4}
                   maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
-                  placeholder="留空时不加载性格提示词，也可以选择预设后继续修改。"
+                  placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
                 />
                 <em>{personality.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
               </div>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
-import { EMPLOYEE_PERSONALITY_MAX_LENGTH, EMPLOYEE_PERSONALITY_PRESETS } from '../utils/employeePersonality';
+import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
 import {
   employeeAppearanceOptions,
   employeeAppearanceSuccessConfirmLabel,
@@ -1525,50 +1525,19 @@ export function EmployeeManagementPanel({
                         </button>
                       </header>
                       <div className="employee-model-dialog-body employee-personality-dialog-body">
-                        <p className="employee-personality-intro">
-                          选择一种表达风格作为起点，或直接编写自定义描述。
-                        </p>
-                        <div className="employee-personality-workspace">
-                          <section className="employee-personality-preset-panel" aria-labelledby="employee-personality-preset-title">
-                            <div className="employee-personality-section-heading">
-                              <strong id="employee-personality-preset-title">风格预设</strong>
-                              <span>点击即可填入</span>
-                            </div>
-                            <div className="employee-personality-presets" aria-label="性格预设">
-                              {EMPLOYEE_PERSONALITY_PRESETS.map((preset) => {
-                                const active = personalityDraft.trim() === preset.description;
-                                return (
-                                  <button
-                                    key={preset.id}
-                                    className={active ? 'active' : ''}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => setPersonalityDraft(preset.description)}
-                                  >
-                                    <span>{preset.label}</span>
-                                    <b aria-hidden="true">{active ? '✓' : '›'}</b>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </section>
-                          <label className="employee-personality-editor">
-                            <span className="employee-personality-editor-heading">
-                              <strong>自定义描述</strong>
-                              <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
-                            </span>
-                            <textarea
-                              value={personalityDraft}
-                              onChange={(event) => setPersonalityDraft(event.target.value)}
-                              rows={6}
-                              maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
-                              placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
-                            />
-                            <span className="employee-personality-note">
-                              保存后在下一次运行中生效，仅影响表达和工作风格。
-                            </span>
-                          </label>
-                        </div>
+                        <label className="employee-personality-editor">
+                          <span className="employee-personality-editor-heading">
+                            <strong>性格描述</strong>
+                            <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
+                          </span>
+                          <textarea
+                            value={personalityDraft}
+                            onChange={(event) => setPersonalityDraft(event.target.value)}
+                            rows={7}
+                            maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
+                            placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
+                          />
+                        </label>
                       </div>
                       <footer className="employee-personality-dialog-actions">
                         <button
