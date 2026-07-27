@@ -1525,19 +1525,19 @@ export function EmployeeManagementPanel({
                         </button>
                       </header>
                       <div className="employee-model-dialog-body employee-personality-dialog-body">
-                        <label className="employee-personality-editor">
-                          <span className="employee-personality-editor-heading">
-                            <strong>性格描述</strong>
-                            <em>{personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}</em>
-                          </span>
+                        <div className="employee-personality-editor">
                           <textarea
+                            aria-label="性格描述"
                             value={personalityDraft}
                             onChange={(event) => setPersonalityDraft(event.target.value)}
                             rows={7}
                             maxLength={EMPLOYEE_PERSONALITY_MAX_LENGTH}
                             placeholder="例如：冷静专业，习惯先给结论，再整理风险和下一步。"
                           />
-                        </label>
+                          <span className="employee-personality-character-count">
+                            {personalityDraft.length}/{EMPLOYEE_PERSONALITY_MAX_LENGTH}
+                          </span>
+                        </div>
                       </div>
                       <footer className="employee-personality-dialog-actions">
                         <button

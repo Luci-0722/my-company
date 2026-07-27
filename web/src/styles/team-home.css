@@ -1765,29 +1765,11 @@
   overflow-y: auto;
 }
 .employee-personality-editor {
-  display: grid;
-  gap: 9px;
+  position: relative;
   min-width: 0;
 }
-.employee-personality-editor-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.employee-personality-editor-heading strong {
-  color: var(--office-ui-text, var(--pixel-ink));
-  font-size: 12px;
-  font-weight: 950;
-}
-.employee-personality-editor-heading em {
-  color: var(--office-ui-muted, #6d5d49);
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 850;
-  white-space: nowrap;
-}
 .employee-personality-editor textarea {
+  display: block;
   width: 100%;
   min-height: 184px;
   border: 1px solid var(--office-ui-line, #a98b62);
@@ -1797,13 +1779,23 @@
   font: inherit;
   font-size: 12px;
   line-height: 1.55;
-  padding: 10px;
-  resize: vertical;
+  padding: 10px 10px 30px;
+  resize: none;
 }
 .employee-personality-editor textarea:focus {
   border-color: var(--office-ui-accent-dark, #744831);
   outline: 2px solid color-mix(in srgb, var(--office-ui-accent, #b94a3f) 42%, transparent);
   outline-offset: 1px;
+}
+.employee-personality-character-count {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 1;
+  pointer-events: none;
 }
 .employee-personality-dialog-actions {
   display: flex;
