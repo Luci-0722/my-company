@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { listEmployees, transcribeAudio, type ReminderTaskCreateInput } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
+import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
@@ -113,6 +114,7 @@ export function PixelOfficeScene({
   agentContextUsage,
   companyName,
   ownerProfile,
+  onlineVisitors = [],
   decorationTheme,
   chairmanOfficeStyle,
   projectOfficeStyle,
@@ -1378,6 +1380,19 @@ export function PixelOfficeScene({
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}
       </nav>
+      {officeKind === 'company' && onlineVisitors.length > 0 && (
+        <aside className="pixel-office-visitors" aria-label="当前访客">
+          <strong>来访董事长</strong>
+          <div>
+            {onlineVisitors.map((visitor) => (
+              <span key={visitor.id} title={`${visitor.displayName} 正在公司内`}>
+                <img src={officeCharacterPortraitPath(visitor.chairmanAppearance)} alt="" />
+                <em>{visitor.displayName}</em>
+              </span>
+            ))}
+          </div>
+        </aside>
+      )}
       {officeVoiceState !== 'idle' && (
         <aside className={`pixel-office-voice-status ${officeVoiceState}`} aria-live="polite">
           <span aria-hidden="true" />

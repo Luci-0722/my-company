@@ -158,6 +158,7 @@ export type Props = {
   agentContextUsage: Record<string, ContextUsage>;
   companyName?: string;
   ownerProfile?: OwnerProfile;
+  onlineVisitors?: Array<{ id: string; displayName: string; chairmanAppearance: string }>;
   decorationTheme: string;
   chairmanOfficeStyle: OfficeBackgroundStyle;
   projectOfficeStyle: OfficeBackgroundStyle;

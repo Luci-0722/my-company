@@ -38,6 +38,7 @@ import {
   type ConversationCreationMode,
   type ReminderTaskCreateInput,
 } from './api/client';
+import { socialSession, type SocialProfile } from './api/socialClient';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
@@ -1094,6 +1095,7 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+  const [officeVisitors, setOfficeVisitors] = useState<Record<string, SocialProfile>>({});
   const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>(() =>
     window.location.hash.startsWith('#/friends/add') ? 'social' : 'chat',
   );
@@ -1167,6 +1169,37 @@ function App() {
   const officeSpeechPlayedRef = useRef(new Set<string>());
   const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechStopVersionRef = useRef(0);
+
+  useEffect(() => {
+    let eventSource: EventSource | null = null;
+    let cancelled = false;
+    socialSession().then((session) => {
+      if (cancelled || !session.loggedIn) return;
+      eventSource = new EventSource('/api/social/events');
+      eventSource.addEventListener('update', (event) => {
+        try {
+          const update = JSON.parse((event as MessageEvent<string>).data) as {
+            type?: string;
+            data?: { visitor?: SocialProfile };
+          };
+          const visitor = update.data?.visitor;
+          if (!visitor) return;
+          setOfficeVisitors((current) => {
+            const next = { ...current };
+            if (update.type === 'visitor.exited') delete next[visitor.user_id];
+            else if (update.type === 'visitor.entered' || update.type === 'visitor.activity') next[visitor.user_id] = visitor;
+            return next;
+          });
+        } catch {
+          // 忽略单条无效在线事件，后续事件仍会继续接收。
+        }
+      });
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      eventSource?.close();
+    };
+  }, []);
 
   const loadOfficeSpeechSettings = useCallback(async () => {
     const settings = await loadTextToSpeechSettings();
@@ -3498,6 +3531,11 @@ function App() {
           agentContextUsage={agentContextUsage}
           companyName={companySettings?.name}
           ownerProfile={companySettings?.owner}
+          onlineVisitors={Object.values(officeVisitors).map((visitor) => ({
+            id: visitor.user_id,
+            displayName: visitor.display_name,
+            chairmanAppearance: visitor.chairman_appearance,
+          }))}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
