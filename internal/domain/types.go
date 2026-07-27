@@ -69,8 +69,58 @@ type Message struct {
 	ToolResult *ToolResult `json:"toolResult,omitempty"`
 	// RunID 将 assistant 或 tool 消息关联到生成它们的 run。
 	RunID ID `json:"runId,omitempty"`
+	// SenderKind 标识消息的可信来源类型；旧消息为空时由前端视为本公司董事长。
+	SenderKind string `json:"senderKind,omitempty"`
+	// SenderUserID 是外部董事长对应的云端账号。
+	SenderUserID string `json:"senderUserId,omitempty"`
+	// SenderCompanyID 是外部董事长选择的来源公司。
+	SenderCompanyID string `json:"senderCompanyId,omitempty"`
+	// SenderCompanyName 是来源公司的服务端可信名称。
+	SenderCompanyName string `json:"senderCompanyName,omitempty"`
+	// SenderDisplayName 是发送者的服务端可信公开昵称。
+	SenderDisplayName string `json:"senderDisplayName,omitempty"`
+	// SenderAppearance 是发送者的服务端可信董事长形象。
+	SenderAppearance string `json:"senderAppearance,omitempty"`
+	// ReplyToMessageID 指向员工当前回复所对应的外部消息。
+	ReplyToMessageID ID `json:"replyToMessageId,omitempty"`
+	// ReplyAudience 标识员工回复应展示给哪位外部董事长。
+	ReplyAudience *MessageReplyAudience `json:"replyAudience,omitempty"`
 	// CreatedAt 记录消息创建时间。
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+const (
+	MessageSenderLocalChairman    = "local_chairman"
+	MessageSenderExternalChairman = "external_chairman"
+	MessageSenderEmployee         = "employee"
+)
+
+// MessageReplyAudience 是员工回复继承的可信外部受众。
+type MessageReplyAudience struct {
+	UserID             string `json:"userId"`
+	CompanyID          string `json:"companyId"`
+	CompanyName        string `json:"companyName"`
+	DisplayName        string `json:"displayName"`
+	ChairmanAppearance string `json:"chairmanAppearance,omitempty"`
+}
+
+// ExternalChairmanSource 描述由云端中继提供的可信外部董事长身份。
+type ExternalChairmanSource struct {
+	UserID             string
+	CompanyID          string
+	CompanyName        string
+	DisplayName        string
+	ChairmanAppearance string
+}
+
+// ApplyExternalChairmanSource 把可信来源写入消息，调用方不得使用客户端自报身份。
+func (m *Message) ApplyExternalChairmanSource(source ExternalChairmanSource) {
+	m.SenderKind = MessageSenderExternalChairman
+	m.SenderUserID = source.UserID
+	m.SenderCompanyID = source.CompanyID
+	m.SenderCompanyName = source.CompanyName
+	m.SenderDisplayName = source.DisplayName
+	m.SenderAppearance = source.ChairmanAppearance
 }
 
 // AgentInboxMode 表示 inbox 消息被取出后的执行方式。

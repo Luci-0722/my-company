@@ -49,6 +49,7 @@ const groupMessageTargetName = "group"
 
 type deliveryOptions struct {
 	rejectActiveAgent bool
+	externalSender    *domain.ExternalChairmanSource
 }
 
 // messagePersistenceError 标记用户消息持久化失败，供 reservation 回滚使用。
@@ -87,6 +88,14 @@ func (s *Service) DeliverUserMessageWhenIdle(ctx context.Context, conversationID
 	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{rejectActiveAgent: true})
 }
 
+// DeliverExternalChairmanMessageWhenIdle 使用服务端可信身份向原公司会话投递访客消息。
+func (s *Service) DeliverExternalChairmanMessageWhenIdle(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string, source domain.ExternalChairmanSource) (UserMessageResult, error) {
+	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{
+		rejectActiveAgent: true,
+		externalSender:    &source,
+	})
+}
+
 func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string, options deliveryOptions) (UserMessageResult, error) {
 	if s == nil || s.Store == nil {
 		return UserMessageResult{}, fmt.Errorf("missing conversation gateway")
@@ -100,7 +109,7 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		return UserMessageResult{}, err
 	}
 	if strings.EqualFold(targetAgentID, groupMessageTargetName) {
-		return s.deliverUserGroupMessage(ctx, conversation, content, reasoningEffort, toolPermissionMode)
+		return s.deliverUserGroupMessage(ctx, conversation, content, reasoningEffort, toolPermissionMode, options.externalSender)
 	}
 	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
 		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
@@ -112,6 +121,9 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		Role:           domain.RoleUser,
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
+	}
+	if options.externalSender != nil {
+		message.ApplyExternalChairmanSource(*options.externalSender)
 	}
 	preferredRunID, runAlreadyCreated, err := s.reserveUserMessageRun(
 		ctx,
@@ -211,7 +223,7 @@ func (s *Service) cancelReservedRun(ctx context.Context, runID domain.ID) error 
 	return s.Store.UpdateRun(ctx, run)
 }
 
-func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string, externalSender *domain.ExternalChairmanSource) (UserMessageResult, error) {
 	if len(conversation.Participants) == 0 {
 		return UserMessageResult{}, fmt.Errorf("group has no recipients")
 	}
@@ -222,6 +234,9 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		Role:           domain.RoleUser,
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
+	}
+	if externalSender != nil {
+		publicMessage.ApplyExternalChairmanSource(*externalSender)
 	}
 	if err := s.Store.AddMessage(ctx, publicMessage); err != nil {
 		return UserMessageResult{}, err
@@ -238,6 +253,9 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 			AgentID:        participant.ID,
 			Role:           domain.RoleUser,
 			CreatedAt:      publicMessage.CreatedAt,
+		}
+		if externalSender != nil {
+			notice.ApplyExternalChairmanSource(*externalSender)
 		}
 		notice.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,

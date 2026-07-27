@@ -119,6 +119,11 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/cloud/node-binding", s.handleCloudNodeBindingStatus)
 	mux.HandleFunc("POST /api/cloud/node-binding", s.handleCloudNodeBindingStart)
 	mux.HandleFunc("POST /api/cloud/node-binding/poll", s.handleCloudNodeBindingPoll)
+	mux.HandleFunc("GET /api/social/", s.handleSocial)
+	mux.HandleFunc("POST /api/social/", s.handleSocial)
+	mux.HandleFunc("PUT /api/social/", s.handleSocial)
+	mux.HandleFunc("PATCH /api/social/", s.handleSocial)
+	mux.HandleFunc("DELETE /api/social/", s.handleSocial)
 }
 
 // registerCompatConversationRoutes 注册旧前端会话和 run API。

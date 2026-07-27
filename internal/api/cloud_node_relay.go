@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/cloudnode"
+	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
 
@@ -30,6 +31,27 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 	}
 
 	switch {
+	case request.Method == http.MethodGet && request.Path == "/api/visitor/snapshot":
+		if !s.validateVisitorRelay(w, request) {
+			break
+		}
+		s.handleVisitorCompanySnapshot(w, r)
+	case strings.HasPrefix(request.Path, "/api/visitor/conversations/"):
+		if !s.validateVisitorRelay(w, request) {
+			break
+		}
+		conversationID, targetID, messageRoute, ok := visitorConversationRoute(request.Path)
+		if !ok {
+			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
+			break
+		}
+		if request.Method == http.MethodGet && !messageRoute {
+			s.handleVisitorConversation(w, r, conversationID)
+		} else if request.Method == http.MethodPost && messageRoute {
+			s.handleVisitorMessage(w, r, conversationID, targetID, *request.Visitor)
+		} else {
+			writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
+		}
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/directory":
 		s.handleMobileCompanyDirectory(w, r)
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary":
@@ -80,6 +102,37 @@ func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.R
 		writeError(w, http.StatusNotFound, fmt.Errorf("云端请求的本地能力不存在"))
 	}
 	return w.response(request.RequestID)
+}
+
+func (s *Server) validateVisitorRelay(w http.ResponseWriter, request cloudnode.RelayRequest) bool {
+	if request.Visitor == nil ||
+		(request.Visitor.AccessLevel != "view" && request.Visitor.AccessLevel != "message" && request.Visitor.AccessLevel != "full") {
+		writeError(w, http.StatusForbidden, fmt.Errorf("访客身份或权限无效"))
+		return false
+	}
+	if s.cloudNodeManager == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("公司尚未连接在线服务"))
+		return false
+	}
+	status, err := s.cloudNodeManager.CurrentStatus()
+	if err != nil || status.Company == nil || status.Company.ID != request.Visitor.CompanyID {
+		writeError(w, http.StatusForbidden, fmt.Errorf("访客请求的公司与当前节点不匹配"))
+		return false
+	}
+	return true
+}
+
+func visitorConversationRoute(path string) (domain.ID, string, bool, bool) {
+	rest := strings.TrimPrefix(path, "/api/visitor/conversations/")
+	parts := strings.Split(rest, "/")
+	if len(parts) == 1 && strings.TrimSpace(parts[0]) != "" {
+		return domain.ID(parts[0]), "", false, true
+	}
+	if len(parts) == 4 && parts[1] == "targets" && parts[3] == "messages" &&
+		strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[2]) != "" {
+		return domain.ID(parts[0]), parts[2], true, true
+	}
+	return "", "", false, false
 }
 
 type cloudNodeRelayWriter struct {

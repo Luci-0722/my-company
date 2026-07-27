@@ -36,12 +36,24 @@ var errInvalidRelayProtocol = errors.New("云端中继协议无效")
 
 // RelayRequest 是云端请求的受限本地 HTTP 语义。
 type RelayRequest struct {
-	Version   int    `json:"version"`
-	Type      string `json:"type"`
-	RequestID string `json:"request_id"`
-	Method    string `json:"method"`
-	Path      string `json:"path"`
-	Body      []byte `json:"body"`
+	Version   int              `json:"version"`
+	Type      string           `json:"type"`
+	RequestID string           `json:"request_id"`
+	Method    string           `json:"method"`
+	Path      string           `json:"path"`
+	Body      []byte           `json:"body"`
+	Visitor   *VisitorIdentity `json:"visitor,omitempty"`
+}
+
+// VisitorIdentity 是云端完成认证和全局授权校验后附加的访客上下文。
+type VisitorIdentity struct {
+	UserID             string `json:"user_id"`
+	CompanyID          string `json:"company_id"`
+	SourceCompanyID    string `json:"source_company_id,omitempty"`
+	SourceCompanyName  string `json:"source_company_name,omitempty"`
+	DisplayName        string `json:"display_name"`
+	ChairmanAppearance string `json:"chairman_appearance,omitempty"`
+	AccessLevel        string `json:"access_level"`
 }
 
 // RelayResponse 是本地节点返回给云端的响应。
@@ -235,6 +247,10 @@ func validateRelayEnvelope(request RelayRequest) error {
 
 func allowedRelayCapability(request RelayRequest) bool {
 	switch {
+	case request.Method == http.MethodGet && request.Path == "/api/visitor/snapshot":
+		return validVisitorRelayIdentity(request.Visitor) && len(request.Body) == 0
+	case strings.HasPrefix(request.Path, "/api/visitor/conversations/"):
+		return allowedVisitorConversationRelay(request)
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/directory":
 		return len(request.Body) == 0
 	case request.Method == http.MethodGet && request.Path == "/api/mobile/secretary":
@@ -252,6 +268,32 @@ func allowedRelayCapability(request RelayRequest) bool {
 	default:
 		return false
 	}
+}
+
+func allowedVisitorConversationRelay(request RelayRequest) bool {
+	if !validVisitorRelayIdentity(request.Visitor) {
+		return false
+	}
+	rest := strings.TrimPrefix(request.Path, "/api/visitor/conversations/")
+	parts := strings.Split(rest, "/")
+	if len(parts) == 1 && validRelayPathID(parts[0]) {
+		return request.Method == http.MethodGet && len(request.Body) == 0
+	}
+	if len(parts) != 4 || !validRelayPathID(parts[0]) || parts[1] != "targets" || !validRelayPathID(parts[2]) || parts[3] != "messages" {
+		return false
+	}
+	return request.Method == http.MethodPost &&
+		(request.Visitor.AccessLevel == "message" || request.Visitor.AccessLevel == "full")
+}
+
+func validVisitorRelayIdentity(identity *VisitorIdentity) bool {
+	if identity == nil {
+		return false
+	}
+	return strings.TrimSpace(identity.UserID) != "" &&
+		strings.TrimSpace(identity.CompanyID) != "" &&
+		strings.TrimSpace(identity.DisplayName) != "" &&
+		(identity.AccessLevel == "view" || identity.AccessLevel == "message" || identity.AccessLevel == "full")
 }
 
 func relayBodyLimit(request RelayRequest) int {
