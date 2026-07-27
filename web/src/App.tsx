@@ -4,6 +4,7 @@ import {
   archiveChairmanTodo,
   archiveReminderTask,
   cancelReminderTask,
+  createReminderTask,
   createChairmanTodo,
   createConversation,
   createMessage,
@@ -35,6 +36,7 @@ import {
   saveTextToSpeechSettings,
   updateChairmanTodo,
   type ConversationCreationMode,
+  type ReminderTaskCreateInput,
 } from './api/client';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
@@ -1373,6 +1375,11 @@ function App() {
   async function pauseReminder(id: string) {
     const task = await pauseReminderTask(id);
     setReminderTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+  }
+
+  async function addReminder(input: ReminderTaskCreateInput) {
+    const task = await createReminderTask(input);
+    setReminderTasks((current) => [task, ...current.filter((item) => item.id !== task.id)]);
   }
 
   async function resumeReminder(id: string) {
@@ -3497,6 +3504,7 @@ function App() {
           onResumeReminder={resumeReminder}
           onCancelReminder={cancelReminder}
           onArchiveReminder={archiveReminder}
+          onCreateReminder={addReminder}
           onRefreshReminders={refreshReminderTasks}
           onSubmitToAgent={sendOfficeMessageToAgent}
         />

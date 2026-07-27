@@ -11,6 +11,16 @@ import (
 	"nocode_go/internal/store"
 )
 
+type createReminderRequest struct {
+	Message          string                      `json:"message"`
+	TargetEmployeeID domain.ID                   `json:"targetEmployeeId"`
+	ScheduleType     domain.ReminderScheduleType `json:"scheduleType"`
+	IntervalSeconds  int                         `json:"intervalSeconds"`
+	CronExpression   string                      `json:"cronExpression"`
+	TimeZone         string                      `json:"timeZone"`
+	RepeatCount      int                         `json:"repeatCount"`
+}
+
 func (s *Server) handleListReminders(w http.ResponseWriter, r *http.Request) {
 	filter := domain.ReminderTaskFilter{
 		Status:           domain.ReminderTaskStatus(strings.TrimSpace(r.URL.Query().Get("status"))),
@@ -25,6 +35,33 @@ func (s *Server) handleListReminders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reminders": tasks})
+}
+
+func (s *Server) handleCreateReminder(w http.ResponseWriter, r *http.Request) {
+	var req createReminderRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("提醒任务内容格式不正确"))
+		return
+	}
+	target, err := reminder.ResolveEmployeeTarget(r.Context(), s.store, req.TargetEmployeeID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	task, err := reminder.CreateTask(r.Context(), s.store, reminder.CreateInput{
+		Message:         req.Message,
+		ScheduleType:    req.ScheduleType,
+		IntervalSeconds: req.IntervalSeconds,
+		CronExpression:  req.CronExpression,
+		TimeZone:        req.TimeZone,
+		RepeatCount:     req.RepeatCount,
+		Target:          target,
+	}, time.Now())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"reminder": task})
 }
 
 func (s *Server) handleReminderAction(w http.ResponseWriter, r *http.Request) {

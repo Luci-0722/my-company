@@ -1,4 +1,4 @@
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const normalActions = pixelOfficeAgentMenuActions({
@@ -260,4 +260,20 @@ if (reminderTaskBoardSummary(reminderTasks, '暂无提醒') !== '检查发布进
 
 if (reminderTaskBoardSummary([{ ...reminderTasks[0], status: 'completed' }], '暂无提醒') !== '检查发布进度') {
   throw new Error('只有已结束提醒时，摘要也应展示真实提醒内容');
+}
+
+if (reminderIntervalSeconds(5, 'minutes') !== 300 || reminderIntervalSeconds(2, 'days') !== 172800 || reminderIntervalSeconds(0, 'hours') !== 0) {
+  throw new Error('提醒间隔应正确换算成秒，并拒绝非正整数');
+}
+
+if (reminderCalendarCron('daily', '09:05') !== '0 5 9 * * *' || reminderCalendarCron('weekly', '18:30', '1') !== '0 30 18 * * 1') {
+  throw new Error('常用日历规则应生成含秒的六段 Cron');
+}
+
+if (reminderCalendarCron('daily', '25:00') !== '' || reminderCalendarCron('weekly', '09:00', '7') !== '') {
+  throw new Error('常用日历规则应拒绝无效时间和星期');
+}
+
+if (reminderRepeatCount('once', 9) !== 1 || reminderRepeatCount('forever', 9) !== 0 || reminderRepeatCount('count', 3) !== 3 || reminderRepeatCount('count', 0) !== -1) {
+  throw new Error('提醒重复方式应分别映射为单次、无限和固定次数');
 }

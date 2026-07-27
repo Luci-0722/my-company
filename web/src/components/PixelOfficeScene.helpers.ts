@@ -52,6 +52,41 @@ export function chairmanTodoBoardSummary(todos: ChairmanTodo[], fallback: string
 }
 
 export type ReminderTaskAction = 'pause' | 'resume' | 'cancel' | 'archive';
+export type ReminderIntervalUnit = 'seconds' | 'minutes' | 'hours' | 'days';
+export type ReminderRepeatMode = 'once' | 'count' | 'forever';
+
+const REMINDER_INTERVAL_UNIT_SECONDS: Record<ReminderIntervalUnit, number> = {
+  seconds: 1,
+  minutes: 60,
+  hours: 3600,
+  days: 86400,
+};
+
+export function reminderIntervalSeconds(value: number, unit: ReminderIntervalUnit) {
+  if (!Number.isInteger(value) || value <= 0) return 0;
+  return value * REMINDER_INTERVAL_UNIT_SECONDS[unit];
+}
+
+export function reminderCalendarCron(mode: 'daily' | 'weekly', time: string, weekday = '1') {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time.trim());
+  if (!match) return '';
+  const [, hour, minute] = match;
+  if (mode === 'daily') return `0 ${Number(minute)} ${Number(hour)} * * *`;
+  if (!/^[0-6]$/.test(weekday)) return '';
+  return `0 ${Number(minute)} ${Number(hour)} * * ${weekday}`;
+}
+
+export function reminderRepeatCount(mode: ReminderRepeatMode, count: number) {
+  if (mode === 'once') return 1;
+  if (mode === 'forever') return 0;
+  return Number.isInteger(count) && count > 0 ? count : -1;
+}
+
+export function reminderRepeatLabel(mode: ReminderRepeatMode, count: number) {
+  if (mode === 'once') return '仅提醒 1 次';
+  if (mode === 'forever') return '一直重复';
+  return `共 ${count} 次`;
+}
 
 export function reminderTaskActionLabels(task: ReminderTask): ReminderTaskAction[] {
   if (task.status === 'active') return ['pause', 'cancel'];

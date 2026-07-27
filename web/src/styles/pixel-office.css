@@ -2040,6 +2040,178 @@ to {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
 }
+.pixel-office-reminder-new-button {
+  background: #f5cf69 !important;
+  box-shadow: inset 0 -3px 0 rgb(176 112 40 / 36%);
+}
+.pixel-office-reminder-empty {
+  text-align: center;
+  padding: 18px !important;
+}
+.pixel-office-reminder-empty span {
+  margin: 0 0 10px !important;
+}
+.pixel-office-reminder-empty button {
+  min-height: 32px;
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  padding: 0 12px;
+}
+.pixel-office-reminder-editor-backdrop {
+  background:
+    linear-gradient(rgb(9 16 22 / 58%), rgb(9 16 22 / 58%)),
+    repeating-linear-gradient(0deg, transparent 0 5px, rgb(255 255 255 / 3%) 5px 6px);
+}
+.pixel-office-reminder-editor {
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(820px, calc(100vh - 40px));
+  gap: 12px;
+  padding: 16px;
+}
+.pixel-office-reminder-editor header {
+  margin: -16px -16px 2px;
+  padding: 12px 14px;
+}
+.pixel-office-reminder-field {
+  display: grid;
+  gap: 6px;
+  color: #344652;
+  font: 800 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.pixel-office-reminder-field > span,
+.pixel-office-reminder-rule legend,
+.pixel-office-reminder-repeat legend {
+  color: var(--office-ui-frame-2);
+  font-size: 12px;
+  font-weight: 950;
+}
+.pixel-office-reminder-field > em,
+.pixel-office-reminder-field-error {
+  color: #a63e32;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+}
+.pixel-office-reminder-editor [aria-invalid="true"] {
+  border-color: #c95642;
+  box-shadow: 3px 3px 0 rgb(201 86 66 / 24%);
+}
+.pixel-office-reminder-editor > .pixel-office-reminder-target-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 10px;
+}
+.pixel-office-reminder-rule,
+.pixel-office-reminder-repeat {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  border: 2px solid var(--office-ui-line);
+  background: rgb(255 255 255 / 38%);
+  padding: 10px;
+}
+.pixel-office-reminder-rule legend,
+.pixel-office-reminder-repeat legend {
+  padding: 0 5px;
+}
+.pixel-office-reminder-rule-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 2px solid var(--office-ui-border);
+  background: var(--office-ui-border);
+}
+.pixel-office-reminder-rule-tabs button {
+  min-height: 34px;
+  border-width: 0 1px;
+  background: #f7f1dc;
+  color: #40515f;
+  padding: 0 6px;
+}
+.pixel-office-reminder-rule-tabs button.active {
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  box-shadow: inset 0 -4px 0 #f5cf69;
+}
+.pixel-office-reminder-editor > fieldset > .pixel-office-reminder-inline-fields {
+  display: grid;
+  grid-template-columns: auto minmax(90px, 1fr) minmax(110px, 0.8fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: #40515f;
+  font-size: 12px;
+  font-weight: 850;
+}
+.pixel-office-reminder-editor > fieldset > .pixel-office-reminder-cron-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 8px;
+}
+.pixel-office-reminder-editor > .pixel-office-reminder-repeat > div {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.pixel-office-reminder-repeat label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  border: 2px solid var(--office-ui-line);
+  background: rgb(255 255 255 / 72%);
+  color: #40515f;
+  cursor: pointer;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 900;
+}
+.pixel-office-reminder-repeat label.active {
+  border-color: var(--office-ui-border);
+  background: #f5cf69;
+  color: #283642;
+  box-shadow: 3px 3px 0 rgb(47 62 74 / 18%);
+}
+.pixel-office-reminder-repeat label input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+.pixel-office-reminder-repeat > div > input {
+  width: 92px;
+}
+.pixel-office-reminder-editor > .pixel-office-reminder-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  border: 2px dashed #bb8a40;
+  background: #fff7d8;
+  padding: 10px 12px;
+}
+.pixel-office-reminder-summary span {
+  border: 2px solid var(--office-ui-border);
+  background: #f5cf69;
+  color: #283642;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 950;
+}
+.pixel-office-reminder-summary strong {
+  color: #31414d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pixel-office-reminder-editor > .pixel-office-reminder-editor-actions {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 0.36fr);
+  justify-content: end;
+  gap: 8px;
+}
+.pixel-office-reminder-editor-actions button:last-child {
+  background: var(--office-ui-frame);
+  color: var(--office-ui-accent-text);
+  box-shadow: inset 0 -4px 0 rgb(91 43 37 / 28%);
+}
 @media (max-width: 720px) {
   .pixel-office-todo-drawer {
     top: auto;
@@ -2080,6 +2252,25 @@ to {
   }
   .pixel-office-task-actions button {
     flex: 1;
+  }
+  .pixel-office-reminder-editor > .pixel-office-reminder-target-grid,
+  .pixel-office-reminder-editor > fieldset > .pixel-office-reminder-cron-fields,
+  .pixel-office-reminder-editor > .pixel-office-reminder-summary,
+  .pixel-office-reminder-editor > .pixel-office-reminder-editor-actions {
+    grid-template-columns: 1fr;
+  }
+  .pixel-office-reminder-rule-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pixel-office-reminder-editor > fieldset > .pixel-office-reminder-inline-fields {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pixel-office-reminder-editor > .pixel-office-reminder-repeat > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .pixel-office-reminder-repeat > div > input {
+    width: 100%;
   }
 }
 .pixel-office-chat-overlay {

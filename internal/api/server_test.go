@@ -252,6 +252,88 @@ func TestReminderAPIListAndActions(t *testing.T) {
 	}
 }
 
+func TestReminderAPICreatesTasksForCompanyEmployees(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:       "conv-reminder-create",
+		Title:    "发布团队",
+		ThreadID: "thread-reminder-create",
+		TeamID:   "team-release",
+		Participants: []domain.ConversationAgent{{
+			ID: "agent-release", EmployeeID: "0007", Name: "张明", JoinedAt: now,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	employee := domain.Employee{
+		ID: "0007", ParticipantID: "agent-release", ConversationID: conversation.ID,
+		TeamID: "team-release", TeamName: "发布团队", Name: "张明", Title: "发布经理",
+		Status: domain.EmployeeStatusActive, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := server.store.CreateEmployee(ctx, employee); err != nil {
+		t.Fatal(err)
+	}
+
+	create := performJSON(t, handler, http.MethodPost, "/api/reminders", map[string]any{
+		"message":          "检查发布进度",
+		"targetEmployeeId": "0007",
+		"scheduleType":     "interval",
+		"intervalSeconds":  300,
+		"repeatCount":      1,
+	})
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create status = %d body=%s", create.Code, create.Body.String())
+	}
+	var created struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, create, &created)
+	if created.Reminder.TargetEmployeeID != employee.ID ||
+		created.Reminder.ConversationID != conversation.ID ||
+		created.Reminder.TargetAgentID != "agent-release" ||
+		created.Reminder.IntervalSeconds != 300 ||
+		created.Reminder.RepeatCount != 1 {
+		t.Fatalf("created reminder = %#v", created.Reminder)
+	}
+
+	cronCreate := performJSON(t, handler, http.MethodPost, "/api/reminders", map[string]any{
+		"message":          "整理日报",
+		"targetEmployeeId": "0007",
+		"scheduleType":     "cron",
+		"cronExpression":   "0 0 9 * * *",
+		"repeatCount":      0,
+	})
+	if cronCreate.Code != http.StatusCreated {
+		t.Fatalf("cron create status = %d body=%s", cronCreate.Code, cronCreate.Body.String())
+	}
+	var cronBody struct {
+		Reminder domain.ReminderTask `json:"reminder"`
+	}
+	decodeBody(t, cronCreate, &cronBody)
+	if cronBody.Reminder.TimeZone != domain.ReminderSystemTimeZone || cronBody.Reminder.RepeatCount != 0 {
+		t.Fatalf("cron reminder = %#v", cronBody.Reminder)
+	}
+
+	for _, request := range []map[string]any{
+		{"message": "", "targetEmployeeId": "0007", "scheduleType": "interval", "intervalSeconds": 1, "repeatCount": 1},
+		{"message": "提醒", "targetEmployeeId": "missing", "scheduleType": "interval", "intervalSeconds": 1, "repeatCount": 1},
+		{"message": "提醒", "targetEmployeeId": "0007", "scheduleType": "cron", "cronExpression": "bad", "repeatCount": 1},
+		{"message": "提醒", "targetEmployeeId": "0007", "scheduleType": "cron", "cronExpression": "@daily", "timeZone": "Mars/Olympus", "repeatCount": 1},
+		{"message": "提醒", "targetEmployeeId": "0007", "scheduleType": "interval", "intervalSeconds": 1, "repeatCount": -1},
+	} {
+		response := performJSON(t, handler, http.MethodPost, "/api/reminders", request)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("invalid create status = %d body=%s request=%#v", response.Code, response.Body.String(), request)
+		}
+	}
+}
+
 func TestReminderAPIResumeCronSkipsMissedOccurrences(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

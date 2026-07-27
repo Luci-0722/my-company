@@ -45,7 +45,6 @@ func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain
 	if message == "" {
 		return reminderResult(exec, "参数 message 不能为空", true), nil
 	}
-	now := time.Now().UTC()
 	scheduleType := domain.ReminderScheduleType(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "schedule_type")))
 	intervalSeconds, intervalProvided, err := reminderIntegerArgument(exec.Call.Arguments, "interval_seconds")
 	if err != nil {
@@ -59,44 +58,42 @@ func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain
 		return reminderResult(exec, "repeat_count 必须大于 0；不传表示无限重复", true), nil
 	}
 
-	task := domain.ReminderTask{
-		ID:           domain.NewID("remtask"),
-		Message:      message,
-		ScheduleType: scheduleType,
-		RepeatCount:  repeatCount,
-		Status:       domain.ReminderTaskStatusActive,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
+	intervalSecondsForTask := 0
+	cronExpression := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "cron_expression"))
+	timeZone := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "timezone"))
 	switch scheduleType {
 	case domain.ReminderScheduleInterval:
 		if !intervalProvided {
 			return reminderResult(exec, "interval 调度必须提供 interval_seconds", true), nil
 		}
-		task.IntervalSeconds = intervalSeconds
-		task.CronExpression = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "cron_expression"))
-		task.TimeZone = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "timezone"))
+		intervalSecondsForTask = intervalSeconds
 	case domain.ReminderScheduleCron:
 		if intervalProvided {
 			return reminderResult(exec, "cron 调度不能提供 interval_seconds", true), nil
 		}
-		task.CronExpression = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "cron_expression"))
-		task.TimeZone = strings.TrimSpace(stringArgAny(exec.Call.Arguments, "timezone"))
 	default:
 		return reminderResult(exec, "schedule_type 只能是 interval 或 cron", true), nil
-	}
-	if err := reminder.PrepareSchedule(&task, now); err != nil {
-		return reminderResult(exec, err.Error(), true), nil
 	}
 	target, err := resolveReminderTarget(ctx, exec)
 	if err != nil {
 		return reminderResult(exec, err.Error(), true), nil
 	}
-	task.ConversationID = target.ConversationID
-	task.TargetAgentID = target.AgentID
-	task.TargetEmployeeID = target.EmployeeID
-	if err := exec.Store.CreateReminderTask(ctx, task); err != nil {
-		return reminderResult(exec, fmt.Sprintf("注册提醒失败: %v", err), true), nil
+	task, err := reminder.CreateTask(ctx, exec.Store, reminder.CreateInput{
+		Message:         message,
+		ScheduleType:    scheduleType,
+		IntervalSeconds: intervalSecondsForTask,
+		CronExpression:  cronExpression,
+		TimeZone:        timeZone,
+		RepeatCount:     repeatCount,
+		Target: reminder.Target{
+			ConversationID: target.ConversationID,
+			AgentID:        target.AgentID,
+			EmployeeID:     target.EmployeeID,
+			EmployeeName:   target.EmployeeName,
+		},
+	}, time.Now())
+	if err != nil {
+		return reminderResult(exec, err.Error(), true), nil
 	}
 	return reminderResult(exec, renderReminderTaskCreated(task, target.EmployeeName), false), nil
 }
@@ -246,27 +243,15 @@ func resolveReminderTarget(ctx context.Context, exec Execution) (reminderTarget,
 		}
 		return target, nil
 	}
-	employee, err := exec.Store.GetEmployee(ctx, targetEmployeeID)
+	target, err := reminder.ResolveEmployeeTarget(ctx, exec.Store, targetEmployeeID)
 	if err != nil {
-		return reminderTarget{}, fmt.Errorf("找不到目标员工 %s", targetEmployeeID)
-	}
-	conversationID := employee.ConversationID
-	if conversationID == "" {
-		conversationID = exec.Conversation.ID
-	}
-	conversation, err := exec.Store.GetConversation(ctx, conversationID)
-	if err != nil {
-		return reminderTarget{}, fmt.Errorf("读取目标员工会话失败: %v", err)
-	}
-	participant, ok := findConversationAgentByEmployeeID(conversation.Participants, targetEmployeeID)
-	if !ok {
-		return reminderTarget{}, fmt.Errorf("目标员工 %s 不在会话参与者中，无法注册提醒", targetEmployeeID)
+		return reminderTarget{}, err
 	}
 	return reminderTarget{
-		ConversationID: conversation.ID,
-		AgentID:        participant.ID,
-		EmployeeID:     employee.ID,
-		EmployeeName:   employee.Name,
+		ConversationID: target.ConversationID,
+		AgentID:        target.AgentID,
+		EmployeeID:     target.EmployeeID,
+		EmployeeName:   target.EmployeeName,
 	}, nil
 }
 

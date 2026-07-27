@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { transcribeAudio } from '../api/client';
+import { listEmployees, transcribeAudio, type ReminderTaskCreateInput } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderTaskAction } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
+import type { Employee } from '../types/events';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -70,6 +71,24 @@ function isOfficeVoiceSpaceKey(event: Pick<globalThis.KeyboardEvent, 'key'>) {
 }
 
 const OFFICE_VOICE_METER_BARS = [0.42, 0.7, 1, 0.74, 0.48] as const;
+type ReminderRuleMode = 'interval' | 'daily' | 'weekly' | 'cron';
+
+function initialReminderDraft() {
+  return {
+    message: '',
+    teamId: '',
+    targetEmployeeId: '',
+    ruleMode: 'interval' as ReminderRuleMode,
+    intervalValue: '30',
+    intervalUnit: 'minutes' as ReminderIntervalUnit,
+    calendarTime: '09:00',
+    weekday: '1',
+    cronExpression: '0 0 9 * * *',
+    timeZone: 'Local',
+    repeatMode: 'once' as ReminderRepeatMode,
+    repeatCount: '3',
+  };
+}
 
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) {
@@ -119,6 +138,7 @@ export function PixelOfficeScene({
   onResumeReminder,
   onCancelReminder,
   onArchiveReminder,
+  onCreateReminder,
   onRefreshReminders,
   onSubmitToAgent,
 }: Props) {
@@ -133,6 +153,14 @@ export function PixelOfficeScene({
   const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
   const [chairmanTodoSavingId, setChairmanTodoSavingId] = useState<string | null>(null);
   const [reminderTaskSavingId, setReminderTaskSavingId] = useState<string | null>(null);
+  const [reminderEditorOpen, setReminderEditorOpen] = useState(false);
+  const [reminderSaving, setReminderSaving] = useState(false);
+  const [reminderEmployees, setReminderEmployees] = useState<Employee[]>([]);
+  const [reminderEmployeesLoading, setReminderEmployeesLoading] = useState(false);
+  const [reminderError, setReminderError] = useState('');
+  const [reminderFormErrors, setReminderFormErrors] = useState<Record<string, string>>({});
+  const [reminderDraft, setReminderDraft] = useState(initialReminderDraft);
+  const reminderMessageRef = useRef<HTMLTextAreaElement | null>(null);
   const [chairmanTodoEditingId, setChairmanTodoEditingId] = useState<string | null>(null);
   const [chairmanTodoEditorOpen, setChairmanTodoEditorOpen] = useState(false);
   const [chairmanTodoError, setChairmanTodoError] = useState('');
@@ -224,6 +252,40 @@ export function PixelOfficeScene({
   const visibleReminderTaskCount = reminderTasks.length;
   const chairmanTodoHeadline = chairmanTodoBoardSummary(chairmanTodos, activeChairmanTodoCount ? '请选择一条待办' : '暂无待办');
   const reminderTaskHeadline = reminderTaskBoardSummary(reminderTasks, activeReminderTaskCount ? '请选择一条提醒' : '暂无提醒');
+  const activeReminderEmployees = useMemo(
+    () => reminderEmployees.filter((employee) => employee.status === 'active' && employee.conversationId && employee.participantId),
+    [reminderEmployees],
+  );
+  const reminderTeams = useMemo(() => {
+    const seen = new Set<string>();
+    return activeReminderEmployees.flatMap((employee) => {
+      const id = employee.teamId || employee.conversationId;
+      if (!id || seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, name: employee.teamName || '未命名团队' }];
+    });
+  }, [activeReminderEmployees]);
+  const reminderTeamEmployees = useMemo(
+    () => activeReminderEmployees.filter((employee) => (employee.teamId || employee.conversationId) === reminderDraft.teamId),
+    [activeReminderEmployees, reminderDraft.teamId],
+  );
+  const selectedReminderEmployee = activeReminderEmployees.find((employee) => employee.id === reminderDraft.targetEmployeeId) || null;
+  const reminderDraftSummary = useMemo(() => {
+    const target = selectedReminderEmployee?.name || '未选择成员';
+    let schedule = '未设置执行规则';
+    if (reminderDraft.ruleMode === 'interval') {
+      const unitLabel: Record<ReminderIntervalUnit, string> = { seconds: '秒', minutes: '分钟', hours: '小时', days: '天' };
+      schedule = `每隔 ${reminderDraft.intervalValue || '—'} ${unitLabel[reminderDraft.intervalUnit]}`;
+    } else if (reminderDraft.ruleMode === 'daily') {
+      schedule = `每天 ${reminderDraft.calendarTime}`;
+    } else if (reminderDraft.ruleMode === 'weekly') {
+      const weekdayLabel: Record<string, string> = { '0': '周日', '1': '周一', '2': '周二', '3': '周三', '4': '周四', '5': '周五', '6': '周六' };
+      schedule = `每${weekdayLabel[reminderDraft.weekday]} ${reminderDraft.calendarTime}`;
+    } else {
+      schedule = `Cron ${reminderDraft.cronExpression.trim() || '未填写'}`;
+    }
+    return `${schedule} 提醒${target}，${reminderRepeatLabel(reminderDraft.repeatMode, Number(reminderDraft.repeatCount))}`;
+  }, [reminderDraft, selectedReminderEmployee]);
   const projectGroups = useMemo(() => groupConversationsByProject(teamConversations), [teamConversations]);
   const officeNavigatorItems = useMemo(() => pixelOfficeNavigatorItems({
     companyOfficeConversation,
@@ -245,6 +307,23 @@ export function PixelOfficeScene({
   useEffect(() => {
     setSceneEnteredAt(new Date());
   }, [activeConversationId, officeKind]);
+
+  useEffect(() => {
+    if (!reminderEditorOpen) return;
+    const timer = window.setTimeout(() => reminderMessageRef.current?.focus({ preventScroll: true }), 0);
+    function handleReminderEditorKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape' || reminderSaving) return;
+      event.preventDefault();
+      setReminderEditorOpen(false);
+      setReminderFormErrors({});
+      setReminderDraft(initialReminderDraft());
+    }
+    window.addEventListener('keydown', handleReminderEditorKeyDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', handleReminderEditorKeyDown, true);
+    };
+  }, [reminderEditorOpen, reminderSaving]);
 
   useEffect(() => {
     if (!officeNavigatorOpen) return;
@@ -936,6 +1015,11 @@ export function PixelOfficeScene({
 
   function closeReminderDrawer() {
     setReminderBoardOpen(false);
+    if (!reminderSaving) {
+      setReminderEditorOpen(false);
+      setReminderFormErrors({});
+      setReminderDraft(initialReminderDraft());
+    }
   }
 
   function toggleReminderDrawer() {
@@ -945,7 +1029,92 @@ export function PixelOfficeScene({
     }
     closeChairmanTodoDrawer();
     setReminderBoardOpen(true);
-    onRefreshReminders().catch(() => setChairmanTodoError('提醒任务刷新失败，请稍后再试。'));
+    onRefreshReminders().catch(() => setReminderError('提醒任务刷新失败，请稍后再试。'));
+  }
+
+  async function openNewReminder() {
+    setReminderEditorOpen(true);
+    setReminderFormErrors({});
+    setReminderDraft(initialReminderDraft());
+    setReminderEmployeesLoading(true);
+    try {
+      const employees = await listEmployees();
+      const activeEmployees = employees.filter((employee) => employee.status === 'active' && employee.conversationId && employee.participantId);
+      const currentTeamEmployee = activeEmployees.find((employee) => (
+        employee.teamId === conversation?.teamId || employee.conversationId === conversation?.id
+      ));
+      const defaultTeamId = currentTeamEmployee
+        ? (currentTeamEmployee.teamId || currentTeamEmployee.conversationId)
+        : (activeEmployees[0]?.teamId || activeEmployees[0]?.conversationId || '');
+      setReminderEmployees(employees);
+      setReminderDraft((current) => ({ ...current, teamId: defaultTeamId, targetEmployeeId: '' }));
+    } catch {
+      setReminderError('员工列表加载失败，请稍后再试。');
+    } finally {
+      setReminderEmployeesLoading(false);
+    }
+  }
+
+  function closeReminderEditor() {
+    if (reminderSaving) return;
+    setReminderEditorOpen(false);
+    setReminderFormErrors({});
+    setReminderDraft(initialReminderDraft());
+  }
+
+  async function submitReminder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (reminderSaving) return;
+    const errors: Record<string, string> = {};
+    const message = reminderDraft.message.trim();
+    if (!message) errors.message = '请输入提醒内容。';
+    if (!reminderDraft.teamId) errors.team = '请选择所属团队。';
+    if (!reminderDraft.targetEmployeeId) errors.target = '请选择提醒成员。';
+
+    let scheduleType: ReminderTaskCreateInput['scheduleType'] = 'interval';
+    let intervalSeconds: number | undefined;
+    let cronExpression: string | undefined;
+    let timeZone: string | undefined;
+    if (reminderDraft.ruleMode === 'interval') {
+      intervalSeconds = reminderIntervalSeconds(Number(reminderDraft.intervalValue), reminderDraft.intervalUnit);
+      if (!intervalSeconds) errors.schedule = '间隔必须是大于 0 的整数。';
+    } else if (reminderDraft.ruleMode === 'daily' || reminderDraft.ruleMode === 'weekly') {
+      scheduleType = 'cron';
+      cronExpression = reminderCalendarCron(reminderDraft.ruleMode, reminderDraft.calendarTime, reminderDraft.weekday);
+      timeZone = 'Local';
+      if (!cronExpression) errors.schedule = '请选择有效的提醒时间。';
+    } else {
+      scheduleType = 'cron';
+      cronExpression = reminderDraft.cronExpression.trim();
+      timeZone = reminderDraft.timeZone.trim() || 'Local';
+      if (!cronExpression) errors.schedule = '请输入 Cron 表达式。';
+    }
+    const repeatCount = reminderRepeatCount(reminderDraft.repeatMode, Number(reminderDraft.repeatCount));
+    if (repeatCount < 0) errors.repeat = '固定次数必须是大于 0 的整数。';
+    if (Object.keys(errors).length > 0) {
+      setReminderFormErrors(errors);
+      return;
+    }
+
+    setReminderSaving(true);
+    setReminderFormErrors({});
+    try {
+      await onCreateReminder({
+        message,
+        targetEmployeeId: reminderDraft.targetEmployeeId,
+        scheduleType,
+        intervalSeconds,
+        cronExpression,
+        timeZone,
+        repeatCount,
+      });
+      setReminderEditorOpen(false);
+      setReminderDraft(initialReminderDraft());
+    } catch {
+      setReminderError('提醒任务创建失败，请检查执行规则后再试。');
+    } finally {
+      setReminderSaving(false);
+    }
   }
 
   function editChairmanTodo(todoId: string) {
@@ -1023,7 +1192,7 @@ export function PixelOfficeScene({
 
   async function updateReminderTask(taskId: string, action: ReminderTaskAction) {
     setReminderTaskSavingId(taskId);
-    setChairmanTodoError('');
+    setReminderError('');
     try {
       if (action === 'pause') {
         await onPauseReminder(taskId);
@@ -1035,7 +1204,7 @@ export function PixelOfficeScene({
         await onCancelReminder(taskId);
       }
     } catch {
-      setChairmanTodoError('提醒任务更新失败，请稍后再试。');
+      setReminderError('提醒任务更新失败，请稍后再试。');
     } finally {
       setReminderTaskSavingId(null);
     }
@@ -1518,7 +1687,10 @@ export function PixelOfficeScene({
                   <strong>{visibleReminderTaskCount} 项提醒</strong>
                 </div>
                 <div className="pixel-office-task-header-actions">
-                  <button type="button" onClick={() => onRefreshReminders().catch(() => setChairmanTodoError('提醒任务刷新失败，请稍后再试。'))} disabled={reminderTasksLoading}>
+                  <button type="button" className="pixel-office-reminder-new-button" onClick={() => openNewReminder().catch(() => undefined)} disabled={reminderTasksLoading}>
+                    ＋ 新建
+                  </button>
+                  <button type="button" onClick={() => onRefreshReminders().catch(() => setReminderError('提醒任务刷新失败，请稍后再试。'))} disabled={reminderTasksLoading}>
                     {reminderTasksLoading ? '刷新中...' : '刷新'}
                   </button>
                   <button type="button" aria-label="收起定时提醒" onClick={closeReminderDrawer}>×</button>
@@ -1531,7 +1703,10 @@ export function PixelOfficeScene({
               </p>
               <ul className="pixel-office-task-list pixel-office-reminder-list">
                 {reminderTasks.length === 0 && (
-                  <li className="empty">暂无提醒任务</li>
+                  <li className="empty pixel-office-reminder-empty">
+                    <span>暂无提醒任务</span>
+                    <button type="button" onClick={() => openNewReminder().catch(() => undefined)}>＋ 新建第一条提醒</button>
+                  </li>
                 )}
                 {reminderTasks.map((task) => (
                   <li key={task.id} className={`status-${task.status}`}>
@@ -1566,6 +1741,222 @@ export function PixelOfficeScene({
             </section>
           )}
         </aside>
+      )}
+      {showChairmanTodoDrawer && reminderBoardOpen && reminderEditorOpen && (
+        <div className="pixel-office-task-editor-backdrop pixel-office-reminder-editor-backdrop" role="presentation" onMouseDown={closeReminderEditor}>
+          <form
+            className="pixel-office-task-form pixel-office-task-editor pixel-office-reminder-editor"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pixel-office-reminder-editor-title"
+            onSubmit={submitReminder}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header>
+              <div>
+                <span>定时提醒</span>
+                <strong id="pixel-office-reminder-editor-title">新建提醒任务</strong>
+              </div>
+              <button type="button" aria-label="关闭新建提醒" onClick={closeReminderEditor} disabled={reminderSaving}>×</button>
+            </header>
+
+            <label className="pixel-office-reminder-field">
+              <span>提醒内容</span>
+              <textarea
+                ref={reminderMessageRef}
+                value={reminderDraft.message}
+                onChange={(event) => setReminderDraft((current) => ({ ...current, message: event.target.value }))}
+                placeholder="例如：检查今日发布进度，并整理风险项"
+                aria-invalid={Boolean(reminderFormErrors.message)}
+                disabled={reminderSaving}
+              />
+              {reminderFormErrors.message && <em>{reminderFormErrors.message}</em>}
+            </label>
+
+            <section className="pixel-office-reminder-target-grid" aria-label="提醒对象">
+              <label className="pixel-office-reminder-field">
+                <span>所属团队</span>
+                <select
+                  value={reminderDraft.teamId}
+                  onChange={(event) => setReminderDraft((current) => ({ ...current, teamId: event.target.value, targetEmployeeId: '' }))}
+                  aria-invalid={Boolean(reminderFormErrors.team)}
+                  disabled={reminderSaving || reminderEmployeesLoading}
+                >
+                  <option value="">{reminderEmployeesLoading ? '正在读取团队...' : '请选择团队'}</option>
+                  {reminderTeams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </select>
+                {reminderFormErrors.team && <em>{reminderFormErrors.team}</em>}
+              </label>
+              <label className="pixel-office-reminder-field">
+                <span>提醒成员</span>
+                <select
+                  value={reminderDraft.targetEmployeeId}
+                  onChange={(event) => setReminderDraft((current) => ({ ...current, targetEmployeeId: event.target.value }))}
+                  aria-invalid={Boolean(reminderFormErrors.target)}
+                  disabled={reminderSaving || reminderEmployeesLoading || !reminderDraft.teamId}
+                >
+                  <option value="">请选择团队成员</option>
+                  {reminderTeamEmployees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name} · {employee.title || '员工'} · {employee.id}
+                    </option>
+                  ))}
+                </select>
+                {reminderFormErrors.target && <em>{reminderFormErrors.target}</em>}
+              </label>
+            </section>
+
+            <fieldset className="pixel-office-reminder-rule">
+              <legend>执行规则</legend>
+              <div className="pixel-office-reminder-rule-tabs" role="tablist" aria-label="执行规则类型">
+                {([
+                  ['interval', '固定间隔'],
+                  ['daily', '每天'],
+                  ['weekly', '每周'],
+                  ['cron', '高级 Cron'],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={reminderDraft.ruleMode === mode ? 'active' : ''}
+                    aria-pressed={reminderDraft.ruleMode === mode}
+                    onClick={() => setReminderDraft((current) => ({ ...current, ruleMode: mode }))}
+                    disabled={reminderSaving}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {reminderDraft.ruleMode === 'interval' && (
+                <div className="pixel-office-reminder-inline-fields">
+                  <span>每隔</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={reminderDraft.intervalValue}
+                    onChange={(event) => setReminderDraft((current) => ({ ...current, intervalValue: event.target.value }))}
+                    aria-label="提醒间隔数值"
+                    aria-invalid={Boolean(reminderFormErrors.schedule)}
+                    disabled={reminderSaving}
+                  />
+                  <select
+                    value={reminderDraft.intervalUnit}
+                    onChange={(event) => setReminderDraft((current) => ({ ...current, intervalUnit: event.target.value as ReminderIntervalUnit }))}
+                    aria-label="提醒间隔单位"
+                    disabled={reminderSaving}
+                  >
+                    <option value="seconds">秒</option>
+                    <option value="minutes">分钟</option>
+                    <option value="hours">小时</option>
+                    <option value="days">天</option>
+                  </select>
+                  <span>提醒一次</span>
+                </div>
+              )}
+              {(reminderDraft.ruleMode === 'daily' || reminderDraft.ruleMode === 'weekly') && (
+                <div className="pixel-office-reminder-inline-fields">
+                  {reminderDraft.ruleMode === 'weekly' && (
+                    <select
+                      value={reminderDraft.weekday}
+                      onChange={(event) => setReminderDraft((current) => ({ ...current, weekday: event.target.value }))}
+                      aria-label="每周提醒日期"
+                      disabled={reminderSaving}
+                    >
+                      <option value="1">周一</option>
+                      <option value="2">周二</option>
+                      <option value="3">周三</option>
+                      <option value="4">周四</option>
+                      <option value="5">周五</option>
+                      <option value="6">周六</option>
+                      <option value="0">周日</option>
+                    </select>
+                  )}
+                  <input
+                    type="time"
+                    value={reminderDraft.calendarTime}
+                    onChange={(event) => setReminderDraft((current) => ({ ...current, calendarTime: event.target.value }))}
+                    aria-label="日历提醒时间"
+                    aria-invalid={Boolean(reminderFormErrors.schedule)}
+                    disabled={reminderSaving}
+                  />
+                  <span>系统本地时区</span>
+                </div>
+              )}
+              {reminderDraft.ruleMode === 'cron' && (
+                <div className="pixel-office-reminder-cron-fields">
+                  <label className="pixel-office-reminder-field">
+                    <span>Cron 表达式</span>
+                    <input
+                      value={reminderDraft.cronExpression}
+                      onChange={(event) => setReminderDraft((current) => ({ ...current, cronExpression: event.target.value }))}
+                      placeholder="0 0 9 * * *"
+                      aria-invalid={Boolean(reminderFormErrors.schedule)}
+                      disabled={reminderSaving}
+                    />
+                  </label>
+                  <label className="pixel-office-reminder-field">
+                    <span>时区</span>
+                    <input
+                      value={reminderDraft.timeZone}
+                      onChange={(event) => setReminderDraft((current) => ({ ...current, timeZone: event.target.value }))}
+                      placeholder="Local 或 Asia/Shanghai"
+                      disabled={reminderSaving}
+                    />
+                  </label>
+                </div>
+              )}
+              {reminderFormErrors.schedule && <em className="pixel-office-reminder-field-error">{reminderFormErrors.schedule}</em>}
+            </fieldset>
+
+            <fieldset className="pixel-office-reminder-repeat">
+              <legend>重复方式</legend>
+              <div>
+                {([
+                  ['once', '仅 1 次'],
+                  ['count', '固定次数'],
+                  ['forever', '一直重复'],
+                ] as const).map(([mode, label]) => (
+                  <label key={mode} className={reminderDraft.repeatMode === mode ? 'active' : ''}>
+                    <input
+                      type="radio"
+                      name="reminder-repeat-mode"
+                      value={mode}
+                      checked={reminderDraft.repeatMode === mode}
+                      onChange={() => setReminderDraft((current) => ({ ...current, repeatMode: mode }))}
+                      disabled={reminderSaving}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+                {reminderDraft.repeatMode === 'count' && (
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={reminderDraft.repeatCount}
+                    onChange={(event) => setReminderDraft((current) => ({ ...current, repeatCount: event.target.value }))}
+                    aria-label="提醒固定次数"
+                    aria-invalid={Boolean(reminderFormErrors.repeat)}
+                    disabled={reminderSaving}
+                  />
+                )}
+              </div>
+              {reminderFormErrors.repeat && <em className="pixel-office-reminder-field-error">{reminderFormErrors.repeat}</em>}
+            </fieldset>
+
+            <div className="pixel-office-reminder-summary" aria-live="polite">
+              <span>任务预览</span>
+              <strong>{reminderDraftSummary}</strong>
+            </div>
+            <div className="pixel-office-task-editor-actions pixel-office-reminder-editor-actions">
+              <button type="button" onClick={closeReminderEditor} disabled={reminderSaving}>取消</button>
+              <button type="submit" disabled={reminderSaving || reminderEmployeesLoading}>
+                {reminderSaving ? '创建中...' : '创建提醒'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
       {showChairmanTodoDrawer && taskBoardOpen && chairmanTodoEditorOpen && (
         <div className="pixel-office-task-editor-backdrop" role="presentation">
@@ -1661,6 +2052,25 @@ export function PixelOfficeScene({
               <button className="primary-button" type="button" onClick={() => setChairmanTodoError('')}>
                 知道了
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {reminderError && (
+        <div className="prompt-editor-backdrop">
+          <section className="config-editor-dialog settings-notice-dialog" role="alertdialog" aria-modal="true" aria-label="提醒任务操作失败">
+            <div className="prompt-editor-header">
+              <div>
+                <h3>提醒任务操作失败</h3>
+                <span>定时提醒</span>
+              </div>
+              <button className="ghost-button" type="button" onClick={() => setReminderError('')}>关闭</button>
+            </div>
+            <div className="config-editor-body settings-notice-body">
+              <p>{reminderError}</p>
+            </div>
+            <div className="prompt-editor-actions">
+              <button className="primary-button" type="button" onClick={() => setReminderError('')}>知道了</button>
             </div>
           </section>
         </div>

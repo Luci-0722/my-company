@@ -159,6 +159,24 @@ export function reminderTaskListFromPayload(payload: { reminders?: ReminderTask[
   return Array.isArray(payload.reminders) ? payload.reminders : [];
 }
 
+export type ReminderTaskCreateInput = {
+  message: string;
+  targetEmployeeId: string;
+  scheduleType: 'interval' | 'cron';
+  intervalSeconds?: number;
+  cronExpression?: string;
+  timeZone?: string;
+  repeatCount: number;
+};
+
+export async function createReminderTask(input: ReminderTaskCreateInput): Promise<ReminderTask> {
+  const payload = await request<{ reminder: ReminderTask }>('/api/reminders', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return payload.reminder;
+}
+
 export async function listReminderTasks(params: { status?: ReminderTaskStatus | 'all'; conversationId?: string; targetAgentId?: string; targetEmployeeId?: string; includeArchived?: boolean } = {}): Promise<ReminderTask[]> {
   const query = new URLSearchParams();
   if (params.status && params.status !== 'all') query.set('status', params.status);
