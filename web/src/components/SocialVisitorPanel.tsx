@@ -9,6 +9,7 @@ import {
   loadVisitorCompany,
   loadVisitorConversation,
   loadVisitorGrants,
+  loadVisitorReception,
   loginSocial,
   logoutSocial,
   registerSocial,
@@ -16,6 +17,7 @@ import {
   resolveFriendRequest,
   revokeVisitorGrant,
   saveVisitorGrant,
+  setVisitorReception,
   sendFriendRequest,
   sendVisitorMessage,
   socialSession,
@@ -78,6 +80,7 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
   const [visitorTarget, setVisitorTarget] = useState('group');
   const [visitorDraft, setVisitorDraft] = useState('');
   const [presentVisitors, setPresentVisitors] = useState<Record<string, SocialProfile>>({});
+  const [receptionAccepting, setReceptionAccepting] = useState(true);
 
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
 
@@ -95,7 +98,12 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
     setCompanies(nextCompanies);
     setCompanyId(nextCompanyId);
     if (nextCompanyId) {
-      setGrants(await loadVisitorGrants(nextCompanyId));
+      const [nextGrants, accepting] = await Promise.all([
+        loadVisitorGrants(nextCompanyId),
+        loadVisitorReception(nextCompanyId),
+      ]);
+      setGrants(nextGrants);
+      setReceptionAccepting(accepting);
     } else {
       setGrants([]);
     }
@@ -131,6 +139,15 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
         }
         if (update.type?.startsWith('friend') || update.type?.startsWith('visitor_grant')) {
           refresh().catch(report);
+        }
+        if (update.type === 'visitor_reception.changed' && update.data?.company_id === visitedGrant?.company_id) {
+          const accepting = Boolean((update.data as { accepting?: boolean }).accepting);
+          if (!accepting) {
+            setVisitedGrant(null);
+            setVisitedCompany(null);
+            setVisitedConversation(null);
+            onError('公司主人已暂停接待。');
+          }
         }
         if (update.type === 'visitor_grant.revoked' && update.data?.company_id === visitedGrant?.company_id) {
           setVisitedGrant(null);
@@ -418,9 +435,16 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
               {companyId && (
                 <div className="social-claim-company">
                   <div><strong>当前云端公司</strong><small>{companyId}</small></div>
-                  <button type="button" onClick={() => runAction('claim-company', claimCurrentCompany)} disabled={busy === 'claim-company'}>
-                    {busy === 'claim-company' ? '认领中…' : '用当前账号认领这家公司'}
-                  </button>
+                  <div className="social-row-actions">
+                    <button type="button" onClick={() => runAction('reception', async () => {
+                      await setVisitorReception(companyId, !receptionAccepting);
+                      setReceptionAccepting(!receptionAccepting);
+                      if (receptionAccepting) setPresentVisitors({});
+                    })}>{receptionAccepting ? '暂停接待' : '恢复接待'}</button>
+                    <button type="button" onClick={() => runAction('claim-company', claimCurrentCompany)} disabled={busy === 'claim-company'}>
+                      {busy === 'claim-company' ? '认领中…' : '用当前账号认领这家公司'}
+                    </button>
+                  </div>
                 </div>
               )}
               <div className="social-list">
@@ -436,7 +460,7 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
             <section>
               <div className="social-section-heading"><div><h2>可访问的公司</h2><p>公司内容保存在主人电脑；主人离线时只显示“公司离线”。</p></div></div>
               <div className="social-company-grid">
-                {companies.map((company) => <button type="button" key={company.company_id} disabled={!company.node_online || busy === `company-${company.company_id}`} onClick={() => openCompany(company)}><span className={`company-online-dot ${company.node_online ? 'online' : ''}`} /><strong>{company.company_name}</strong><small>{accessLabels[company.access_level]} · {company.node_online ? '进入公司' : '公司离线'}</small></button>)}
+                {companies.map((company) => <button type="button" key={company.company_id} disabled={!company.node_online || !company.reception_open || busy === `company-${company.company_id}`} onClick={() => openCompany(company)}><span className={`company-online-dot ${company.node_online && company.reception_open ? 'online' : ''}`} /><strong>{company.company_name}</strong><small>{accessLabels[company.access_level]} · {!company.node_online ? '公司离线' : company.reception_open ? '进入公司' : '暂停接待'}</small></button>)}
                 {!companies.length && <div className="social-empty">好友还没有向你开放公司访问权。</div>}
               </div>
             </section>

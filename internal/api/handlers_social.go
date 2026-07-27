@@ -122,6 +122,8 @@ func socialProxyPath(method, localPath string) (string, bool) {
 		return "/v1/friends/" + parts[1], true
 	case method == http.MethodGet && len(parts) == 3 && parts[0] == "companies" && parts[2] == "visitor-grants":
 		return "/v1/companies/" + parts[1] + "/visitor-grants", true
+	case (method == http.MethodGet || method == http.MethodPut) && len(parts) == 3 && parts[0] == "companies" && parts[2] == "visitor-reception":
+		return "/v1/companies/" + parts[1] + "/visitor-reception", true
 	case (method == http.MethodPut || method == http.MethodDelete) && len(parts) == 4 && parts[0] == "companies" && parts[2] == "visitor-grants":
 		return "/v1/companies/" + parts[1] + "/visitor-grants/" + parts[3], true
 	case method == http.MethodGet && len(parts) == 4 && parts[0] == "visitor" && parts[1] == "companies" && parts[3] == "snapshot":

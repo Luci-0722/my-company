@@ -31,6 +31,7 @@ export type VisitorGrant = {
   status: string;
   node_id?: string;
   node_online: boolean;
+  reception_open: boolean;
   updated_at: string;
 };
 
@@ -172,6 +173,17 @@ export async function saveVisitorGrant(companyId: string, visitorUserId: string,
 
 export async function revokeVisitorGrant(companyId: string, visitorUserId: string) {
   await socialRequest<void>(`/companies/${encodeURIComponent(companyId)}/visitor-grants/${encodeURIComponent(visitorUserId)}`, { method: 'DELETE' });
+}
+
+export async function loadVisitorReception(companyId: string) {
+  const payload = await socialRequest<Envelope<{ accepting: boolean }>>(`/companies/${encodeURIComponent(companyId)}/visitor-reception`);
+  return payload.data.accepting;
+}
+
+export async function setVisitorReception(companyId: string, accepting: boolean) {
+  await socialRequest(`/companies/${encodeURIComponent(companyId)}/visitor-reception`, {
+    method: 'PUT', body: JSON.stringify({ accepting }),
+  });
 }
 
 export async function loadVisitableCompanies() {
