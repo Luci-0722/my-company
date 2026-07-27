@@ -1112,6 +1112,26 @@ const petHTMLTemplate = `<!doctype html>
       );
       bubbleStack.style.top = top + "px";
     }
+    function positionReplyFormNearCharacter() {
+      const bounds = characterHitBounds();
+      const formWidth = replyForm.offsetWidth;
+      const formHeight = replyForm.offsetHeight;
+      if (bounds.bottom <= bounds.top || formWidth <= 0 || formHeight <= 0) return;
+      const gap = 8;
+      const left = clamp(
+        Math.round(bounds.left - formWidth - gap),
+        8,
+        Math.max(8, root.clientWidth - formWidth - 8),
+      );
+      const top = clamp(
+        Math.round(bounds.bottom - formHeight),
+        8,
+        Math.max(8, root.clientHeight - formHeight - 8),
+      );
+      replyForm.style.left = left + "px";
+      replyForm.style.top = top + "px";
+      replyForm.style.bottom = "auto";
+    }
     function elementHitBounds(element, active) {
       if (!active) {
         return { left: 0, top: 0, right: 0, bottom: 0 };
@@ -1131,6 +1151,7 @@ const petHTMLTemplate = `<!doctype html>
         return;
       }
       positionBubbleStack();
+      positionReplyFormNearCharacter();
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
       const replyBounds = elementHitBounds(replyForm, replyOpen);
