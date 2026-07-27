@@ -127,16 +127,26 @@
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  border: 1px solid #b9aa93;
-  background: #f7edda;
+  border: 3px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #ead6b4;
+  box-shadow: 3px 3px 0 var(--pixel-shadow), inset 0 0 0 1px rgb(255 255 255 / 30%);
   cursor: pointer;
-  padding: 12px;
+  padding: 10px;
+}
+
+.conversation-creation-modes label:hover,
+.conversation-creation-modes label.active {
+  background: #efd39e;
 }
 
 .conversation-creation-modes label.active {
-  border-color: #8f352f;
-  background: #f1dfbf;
-  box-shadow: inset 3px 0 #b94a3f;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.conversation-creation-modes label:focus-within {
+  outline: 3px solid var(--pixel-gold);
+  outline-offset: 1px;
 }
 
 .conversation-creation-modes input {
