@@ -51,6 +51,11 @@ function messageText(content: Array<{ type: string; text?: string }>) {
   return content.filter((block) => block.type === 'text').map((block) => block.text || '').join('\n').trim();
 }
 
+function invitedFriendCode() {
+  const query = window.location.hash.split('?')[1] || '';
+  return new URLSearchParams(query).get('code')?.trim().toUpperCase() || '';
+}
+
 export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Props) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -64,7 +69,7 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
   const [grants, setGrants] = useState<VisitorGrant[]>([]);
   const [companies, setCompanies] = useState<VisitorGrant[]>([]);
   const [companyId, setCompanyId] = useState('');
-  const [friendCode, setFriendCode] = useState('');
+  const [friendCode, setFriendCode] = useState(invitedFriendCode);
   const [busy, setBusy] = useState('');
   const [pendingGrant, setPendingGrant] = useState<{ friend: SocialFriend; level: VisitorAccessLevel } | null>(null);
   const [visitedGrant, setVisitedGrant] = useState<VisitorGrant | null>(null);

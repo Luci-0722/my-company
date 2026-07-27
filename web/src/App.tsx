@@ -1094,7 +1094,9 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>('chat');
+  const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>(() =>
+    window.location.hash.startsWith('#/friends/add') ? 'social' : 'chat',
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('companyInfo');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
