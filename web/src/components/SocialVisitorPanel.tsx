@@ -311,7 +311,7 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
               <label><span>公开昵称</span><input required maxLength={80} value={authForm.displayName} onChange={(event) => setAuthForm({ ...authForm, displayName: event.target.value })} /></label>
             )}
             <label><span>邮箱</span><input required type="email" autoComplete="email" value={authForm.email} onChange={(event) => setAuthForm({ ...authForm, email: event.target.value })} /></label>
-            <label><span>密码</span><input required minLength={10} type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={authForm.password} onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })} /></label>
+            <label><span>密码</span><input required minLength={8} type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={authForm.password} onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })} /></label>
             <button className="social-primary" type="submit" disabled={authBusy}>{authBusy ? '请稍候…' : authMode === 'login' ? '登录并开启在线模式' : '注册并开启在线模式'}</button>
           </form>
         </section>
