@@ -402,68 +402,10 @@
 
 .official-scene-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 22px;
   max-width: 1380px;
   margin: 0 auto;
-}
-
-.official-workflow-friend {
-  display: grid;
-  grid-template-columns: minmax(540px, 1.35fr) minmax(320px, .65fr);
-  max-width: 1380px;
-  margin: 0 auto 22px;
-  overflow: hidden;
-  border: 1px solid #2d3137;
-  border-radius: 12px;
-  background: var(--mc-surface);
-  color: inherit;
-}
-
-.official-workflow-friend > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 330px;
-  border-right: 1px solid #2d3137;
-  object-fit: cover;
-  object-position: top left;
-}
-
-.official-workflow-friend > div {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: clamp(32px, 5vw, 64px);
-}
-
-.official-workflow-friend span {
-  margin-bottom: 24px;
-  color: var(--mc-accent);
-  font-size: 13px;
-  font-weight: 820;
-}
-
-.official-workflow-friend h3 {
-  margin: 0;
-  color: #f0f0ec;
-  font-size: clamp(30px, 3.2vw, 46px);
-  font-weight: 780;
-  letter-spacing: -0.035em;
-  line-height: 1.16;
-}
-
-.official-workflow-friend p {
-  margin: 20px 0 0;
-  color: var(--mc-muted);
-  font-size: 16px;
-  line-height: 1.75;
-}
-
-.official-workflow-friend b {
-  margin-top: 30px;
-  color: var(--mc-accent);
-  font-size: 14px;
 }
 
 .official-scene,
@@ -587,6 +529,10 @@
   margin: 0 auto;
 }
 
+.official-friend-showcase > * {
+  min-width: 0;
+}
+
 .official-friend-showcase figure {
   margin: 0;
   overflow: hidden;
@@ -623,11 +569,14 @@
 .official-friend-side {
   display: grid;
   gap: 22px;
+  min-width: 0;
 }
 
 .official-friend-notes {
-  border-top: 1px solid #35393e;
-  padding: 25px 4px 0;
+  border: 1px solid #35393e;
+  border-radius: 12px;
+  background: #111313;
+  padding: 26px;
 }
 
 .official-friend-notes h3 {
@@ -929,21 +878,13 @@
     grid-template-columns: 1fr;
   }
 
-  .official-workflow-friend {
-    grid-template-columns: 1fr;
-  }
-
-  .official-workflow-friend > img {
-    height: auto;
-    min-height: 0;
-    aspect-ratio: 1800 / 987;
-    border-right: 0;
-    border-bottom: 1px solid #2d3137;
-  }
-
   .official-scene {
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(260px, 0.78fr);
+  }
+
+  .official-friend-side {
+    grid-template-columns: 1fr;
   }
 
   .official-scene > img {

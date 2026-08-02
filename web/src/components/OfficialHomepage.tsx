@@ -13,13 +13,20 @@ const workScenes = [
   },
   {
     number: '02',
+    title: '通过完整邮箱添加好友',
+    text: '双方确认后进入好友列表。对方在线时可以直接聊天，消息历史保存在双方本机。',
+    image: '/assets/official-home/mc-add-friend.jpg',
+    alt: 'My Company 通过邮箱添加好友',
+  },
+  {
+    number: '03',
     title: '直接找任何员工沟通',
     text: '公司目录、私聊、能力配置和个人上下文放在一起。你可以找负责人，也可以直接追问正在执行的员工。',
     image: '/assets/official-home/mc-member-chat.jpg',
     alt: 'My Company 员工聊天界面',
   },
   {
-    number: '03',
+    number: '04',
     title: '交付过程随时可以验收',
     text: '运行状态、Token 消耗、Git 状态、审查、终端和项目文件集中展示，结果不是一句“已完成”。',
     image: '/assets/official-home/mc-team-overview.jpg',
@@ -125,15 +132,6 @@ export function OfficialHomepage() {
           <p>从办公室进入每一次真实执行</p>
           <h2>不是聊天窗口，<br />是一套公司工作流</h2>
         </header>
-        <a className="official-workflow-friend" href="#friends">
-          <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过邮箱添加好友" />
-          <div>
-            <span>好友通讯</span>
-            <h3>通过完整邮箱添加好友</h3>
-            <p>双方确认后进入好友列表。对方在线时可以直接聊天，消息历史保存在双方本机。</p>
-            <b>查看好友聊天工作台 ↓</b>
-          </div>
-        </a>
         <div className="official-scene-grid">
           {workScenes.map((scene) => (
             <article className="official-scene" key={scene.number}>
