@@ -522,10 +522,10 @@
 
 .official-friend-showcase {
   display: grid;
-  grid-template-columns: minmax(580px, 1.4fr) minmax(330px, .68fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 22px;
-  max-width: 1380px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -816,14 +816,6 @@
     border-bottom: 1px solid #2d3137;
   }
 
-  .official-friend-showcase {
-    grid-template-columns: 1fr;
-  }
-
-  .official-friend-side {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, .8fr);
-    align-items: start;
-  }
 }
 
 @media (max-width: 900px) {
@@ -884,6 +876,10 @@
   }
 
   .official-friend-side {
+    grid-template-columns: 1fr;
+  }
+
+  .official-friend-showcase {
     grid-template-columns: 1fr;
   }
 
