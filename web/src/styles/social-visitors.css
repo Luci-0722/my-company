@@ -238,7 +238,8 @@
   line-height: 1.25;
 }
 
-.social-workbench-header .settings-header-right button {
+.social-workbench-header .settings-header-right button,
+.social-loading-shell > .settings-header > button {
   min-height: 32px;
   padding: 0 11px;
   color: var(--office-ui-text, #262b33);
