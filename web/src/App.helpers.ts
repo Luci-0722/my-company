@@ -2,6 +2,42 @@ import type { Conversation, Employee } from './types/events';
 
 const GROUP_CHAT_ID = 'group';
 
+export type FriendUnreadCounts = Record<string, number>;
+
+export function normalizeFriendUnreadCounts(value: unknown): FriendUnreadCounts {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(value).flatMap(([friendUserId, count]) => {
+    const normalized = typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    return friendUserId && normalized > 0 ? [[friendUserId, normalized]] : [];
+  }));
+}
+
+export function incrementFriendUnread(counts: FriendUnreadCounts, friendUserId: string): FriendUnreadCounts {
+  if (!friendUserId) {
+    return counts;
+  }
+  return { ...counts, [friendUserId]: (counts[friendUserId] || 0) + 1 };
+}
+
+export function clearFriendUnread(counts: FriendUnreadCounts, friendUserId: string): FriendUnreadCounts {
+  if (!friendUserId || !counts[friendUserId]) {
+    return counts;
+  }
+  const next = { ...counts };
+  delete next[friendUserId];
+  return next;
+}
+
+export function totalFriendUnread(counts: FriendUnreadCounts) {
+  return Object.values(counts).reduce((total, count) => total + count, 0);
+}
+
+export function shouldCountIncomingFriendMessage(page: string, activeFriendUserId: string, senderUserId: string) {
+  return Boolean(senderUserId) && (page !== 'social' || activeFriendUserId !== senderUserId);
+}
+
 export function agentSelectValueForConversation(activeAgentId: string, conversation: Conversation | null, pendingAgentId: string | null | undefined = '') {
   const agents = conversation?.participants || [];
   const pending = pendingAgentId || '';

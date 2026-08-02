@@ -169,6 +169,7 @@ export type Props = {
   reminderTasks: ReminderTask[];
   reminderTasksLoading: boolean;
   chatPanel: ReactNode;
+  friendUnreadCount?: number;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;

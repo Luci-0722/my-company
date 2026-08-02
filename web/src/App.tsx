@@ -51,6 +51,7 @@ import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
 import { FriendsPanel } from './components/FriendsPanel';
+import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
@@ -61,7 +62,17 @@ import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimeline
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
 import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
-import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
+import {
+  agentSelectValueForConversation,
+  clearFriendUnread,
+  conversationsWithEmployeeAppearance,
+  incrementFriendUnread,
+  normalizeFriendUnreadCounts,
+  officeSpeechFailureNotice,
+  shouldCountIncomingFriendMessage,
+  totalFriendUnread,
+  type FriendUnreadCounts,
+} from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -78,6 +89,7 @@ const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
 const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
 const SKIP_EVENT_REPLAY_AFTER = Number.MAX_SAFE_INTEGER;
+const FRIEND_UNREAD_STORAGE_PREFIX = 'nocode-friend-unread:';
 
 type OfficeChatTarget = {
   conversationId: string;
@@ -1081,6 +1093,17 @@ function applyTimelineWindow(items: TimelineItem[], onTrimmed: () => void) {
   return trimmed.items;
 }
 
+function readStoredFriendUnread(accountUserId: string): FriendUnreadCounts {
+  if (!accountUserId) {
+    return {};
+  }
+  try {
+    return normalizeFriendUnreadCounts(JSON.parse(localStorage.getItem(`${FRIEND_UNREAD_STORAGE_PREFIX}${accountUserId}`) || '{}'));
+  } catch {
+    return {};
+  }
+}
+
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
@@ -1097,6 +1120,7 @@ function App() {
   const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>(() =>
     window.location.hash.startsWith('#/friends/add') ? 'social' : 'chat',
   );
+  const [friendUnreadState, setFriendUnreadState] = useState<{ accountUserId: string; counts: FriendUnreadCounts }>({ accountUserId: '', counts: {} });
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('companyInfo');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
   const [teamHomeTab, setTeamHomeTab] = useState<TeamHomeTab>('overview');
@@ -1161,12 +1185,34 @@ function App() {
   const sessionViewRef = useRef<'office' | 'workspace'>(sessionView);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
+  const pageRef = useRef(page);
+  const activeFriendUserIdRef = useRef('');
   const officeSpeechBuffersRef = useRef(new Map<string, PushedSpeechBuffer>());
   const officeSpeechQueueRef = useRef<string[]>([]);
   const officeSpeechActiveRef = useRef('');
   const officeSpeechPlayedRef = useRef(new Set<string>());
   const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechStopVersionRef = useRef(0);
+
+  const handleFriendAccountChange = useCallback((accountUserId: string) => {
+    setFriendUnreadState((current) => {
+      if (current.accountUserId === accountUserId) {
+        return current;
+      }
+      return { accountUserId, counts: readStoredFriendUnread(accountUserId) };
+    });
+  }, []);
+
+  const handleActiveFriendChange = useCallback((friendUserId: string) => {
+    activeFriendUserIdRef.current = friendUserId;
+  }, []);
+
+  const markFriendConversationRead = useCallback((friendUserId: string) => {
+    setFriendUnreadState((current) => {
+      const counts = clearFriendUnread(current.counts, friendUserId);
+      return counts === current.counts ? current : { ...current, counts };
+    });
+  }, []);
 
   const loadOfficeSpeechSettings = useCallback(async () => {
     const settings = await loadTextToSpeechSettings();
@@ -1495,6 +1541,53 @@ function App() {
       }
     }, MESSAGE_NOTICE_REFRESH_DELAY_MS);
   }
+
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
+    const { accountUserId, counts } = friendUnreadState;
+    if (!accountUserId) {
+      return;
+    }
+    localStorage.setItem(`${FRIEND_UNREAD_STORAGE_PREFIX}${accountUserId}`, JSON.stringify(counts));
+  }, [friendUnreadState]);
+
+  useEffect(() => {
+    socialSession()
+      .then((session) => handleFriendAccountChange(session.loggedIn ? session.profile?.user_id || '' : ''))
+      .catch(() => handleFriendAccountChange(''));
+  }, [handleFriendAccountChange]);
+
+  useEffect(() => {
+    if (!friendUnreadState.accountUserId) {
+      return;
+    }
+    const source = new EventSource('/api/social/events');
+    source.addEventListener('update', (event) => {
+      try {
+        const update = JSON.parse((event as MessageEvent<string>).data) as {
+          type?: string;
+          data?: { sender?: SocialProfile };
+        };
+        if (update.type !== 'friend_message.incoming') {
+          return;
+        }
+        const senderUserId = update.data?.sender?.user_id || '';
+        if (!shouldCountIncomingFriendMessage(pageRef.current, activeFriendUserIdRef.current, senderUserId)) {
+          return;
+        }
+        setFriendUnreadState((current) => ({
+          ...current,
+          counts: incrementFriendUnread(current.counts, senderUserId),
+        }));
+      } catch {
+        // 忽略单条无效事件，保持好友消息监听继续运行。
+      }
+    });
+    return () => source.close();
+  }, [friendUnreadState.accountUserId]);
 
   useEffect(() => {
     refreshConversations().catch((caught) => setError(errorMessage(caught)));
@@ -3154,6 +3247,10 @@ function App() {
     <FriendsPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+      unreadByFriend={friendUnreadState.counts}
+      onAccountChange={handleFriendAccountChange}
+      onActiveFriendChange={handleActiveFriendChange}
+      onConversationRead={markFriendConversationRead}
       onClose={() => setPage('chat')}
       onError={setError}
     />
@@ -3510,6 +3607,7 @@ function App() {
           reminderTasks={reminderTasks}
           reminderTasksLoading={reminderTasksLoading}
           chatPanel={companyMemberChatPanel}
+          friendUnreadCount={totalFriendUnread(friendUnreadState.counts)}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}

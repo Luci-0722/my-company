@@ -124,6 +124,7 @@ export function PixelOfficeScene({
   reminderTasks,
   reminderTasksLoading,
   chatPanel,
+  friendUnreadCount = 0,
   onSelectAgent,
   onCreateConversation,
   onSelectConversation,
@@ -1373,7 +1374,7 @@ export function PixelOfficeScene({
             return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
           }
           if (entry.id === 'friends') {
-            return renderDockButton(entry.id, onOpenFriends, entry.title, entry.description, entry.iconSrc);
+            return renderDockButton(entry.id, onOpenFriends, entry.title, entry.description, entry.iconSrc, friendUnreadCount);
           }
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}

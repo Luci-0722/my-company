@@ -24,6 +24,10 @@ import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 type Props = {
   chairmanAppearance: string;
   decorationTheme?: string;
+  unreadByFriend: Record<string, number>;
+  onAccountChange: (userId: string) => void;
+  onActiveFriendChange: (userId: string) => void;
+  onConversationRead: (userId: string) => void;
   onClose: () => void;
   onError: (message: string) => void;
 };
@@ -55,7 +59,16 @@ function candidateStatus(candidate: SocialFriendCandidate) {
   }
 }
 
-export function FriendsPanel({ chairmanAppearance, decorationTheme = 'classic', onClose, onError }: Props) {
+export function FriendsPanel({
+  chairmanAppearance,
+  decorationTheme = 'classic',
+  unreadByFriend,
+  onAccountChange,
+  onActiveFriendChange,
+  onConversationRead,
+  onClose,
+  onError,
+}: Props) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -72,7 +85,6 @@ export function FriendsPanel({ chairmanAppearance, decorationTheme = 'classic', 
   const [candidate, setCandidate] = useState<SocialFriendCandidate | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState('');
-  const [unread, setUnread] = useState<Record<string, number>>({});
   const [emailCopied, setEmailCopied] = useState(false);
 
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
@@ -110,8 +122,24 @@ export function FriendsPanel({ chairmanAppearance, decorationTheme = 'classic', 
   useEffect(() => {
     if (!loggedIn || !selectedFriendId) return;
     refreshMessages(selectedFriendId).catch(report);
-    setUnread((current) => ({ ...current, [selectedFriendId]: 0 }));
-  }, [loggedIn, refreshMessages, report, selectedFriendId]);
+    onConversationRead(selectedFriendId);
+  }, [loggedIn, onConversationRead, refreshMessages, report, selectedFriendId]);
+
+  useEffect(() => {
+    if (sessionLoading) return;
+    if (!loggedIn) {
+      onAccountChange('');
+      return;
+    }
+    if (profile?.user_id) {
+      onAccountChange(profile.user_id);
+    }
+  }, [loggedIn, onAccountChange, profile?.user_id, sessionLoading]);
+
+  useEffect(() => {
+    onActiveFriendChange(view === 'chat' ? selectedFriendId : '');
+    return () => onActiveFriendChange('');
+  }, [onActiveFriendChange, selectedFriendId, view]);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -125,7 +153,6 @@ export function FriendsPanel({ chairmanAppearance, decorationTheme = 'classic', 
         if (update.type === 'friend_message.incoming') {
           const senderId = update.data?.sender?.user_id || '';
           if (senderId === selectedFriendId) refreshMessages(senderId).catch(report);
-          else if (senderId) setUnread((current) => ({ ...current, [senderId]: (current[senderId] || 0) + 1 }));
           return;
         }
         if (update.type === 'friend_message.delivered') {
@@ -273,7 +300,7 @@ export function FriendsPanel({ chairmanAppearance, decorationTheme = 'classic', 
             <label className="friend-search"><span className="visually-hidden">筛选好友</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="筛选好友" /></label>
             <div className="friend-quick-actions"><button type="button" className={view === 'add' ? 'active' : ''} onClick={() => setView('add')}>添加好友</button><button type="button" className={view === 'requests' ? 'active' : ''} onClick={() => setView('requests')}>好友请求{incomingRequests.length > 0 && <em>{incomingRequests.length}</em>}</button></div>
             <div className="friend-list" aria-label="好友列表">
-              {filteredFriends.map((friend) => <button type="button" key={friend.profile.user_id} className={view === 'chat' && selectedFriendId === friend.profile.user_id ? 'active' : ''} onClick={() => { setSelectedFriendId(friend.profile.user_id); setView('chat'); }}><span className="friend-avatar"><img src={profileAvatar(friend.profile)} alt="" /><i className={friend.online ? 'online' : ''} /></span><span><strong>{friend.profile.display_name}</strong><small>{friend.online ? '在线 · 可以聊天' : '离线'}</small></span>{(unread[friend.profile.user_id] || 0) > 0 && <em>{unread[friend.profile.user_id]}</em>}</button>)}
+              {filteredFriends.map((friend) => <button type="button" key={friend.profile.user_id} className={view === 'chat' && selectedFriendId === friend.profile.user_id ? 'active' : ''} onClick={() => { setSelectedFriendId(friend.profile.user_id); setView('chat'); }}><span className="friend-avatar"><img src={profileAvatar(friend.profile)} alt="" /><i className={friend.online ? 'online' : ''} /></span><span><strong>{friend.profile.display_name}</strong><small>{friend.online ? '在线 · 可以聊天' : '离线'}</small></span>{(unreadByFriend[friend.profile.user_id] || 0) > 0 && <em>{unreadByFriend[friend.profile.user_id]}</em>}</button>)}
               {!filteredFriends.length && <p className="friend-list-empty">{friends.length ? '没有匹配的好友' : '还没有好友，先添加一位吧'}</p>}
             </div>
             <div className="friend-self"><span className="friend-avatar"><img src={profileAvatar(profile)} alt="" /><i className="online" /></span><span className="friend-self-profile"><strong>{profile?.display_name}</strong><button type="button" className="friend-email-copy" onClick={copyEmail} title="复制登录邮箱"><span>{profile?.email}</span><em>{emailCopied ? '已复制' : '复制'}</em></button></span><button type="button" className="friend-logout" disabled={busy === 'logout'} onClick={() => runAction('logout', async () => { await logoutSocial(); setLoggedIn(false); })}>{busy === 'logout' ? '退出中…' : '退出登录'}</button></div>

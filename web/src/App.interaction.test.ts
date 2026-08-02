@@ -1,4 +1,13 @@
-import { agentSelectValueForConversation, conversationsWithEmployeeAppearance, officeSpeechFailureNotice } from './App.helpers';
+import {
+  agentSelectValueForConversation,
+  clearFriendUnread,
+  conversationsWithEmployeeAppearance,
+  incrementFriendUnread,
+  normalizeFriendUnreadCounts,
+  officeSpeechFailureNotice,
+  shouldCountIncomingFriendMessage,
+  totalFriendUnread,
+} from './App.helpers';
 import type { Conversation, Employee } from './types/events';
 
 const conversations: Conversation[] = [
@@ -74,4 +83,26 @@ if (officeSpeechFailureNotice(new Error('Error: 文字转语音失败，请稍�
 
 if (officeSpeechFailureNotice('<!doctype html>bad gateway') !== '文字转语音失败，请稍后重试。') {
   throw new Error('秘书语音失败提示不应暴露后端 HTML 响应');
+}
+
+const restoredFriendUnread = normalizeFriendUnreadCounts({ 'friend-a': 2.8, 'friend-b': -1, 'friend-c': '3' });
+if (JSON.stringify(restoredFriendUnread) !== JSON.stringify({ 'friend-a': 2 })) {
+  throw new Error('恢复好友未读数时应忽略无效值并取整数');
+}
+
+const incrementedFriendUnread = incrementFriendUnread(restoredFriendUnread, 'friend-b');
+if (totalFriendUnread(incrementedFriendUnread) !== 3) {
+  throw new Error('收到好友消息后入口未读总数应增加');
+}
+
+if (clearFriendUnread(incrementedFriendUnread, 'friend-a')['friend-a']) {
+  throw new Error('打开好友会话后应清除该好友的未读数');
+}
+
+if (shouldCountIncomingFriendMessage('social', 'friend-a', 'friend-a')) {
+  throw new Error('正在查看的好友发来消息时不应显示未读红点');
+}
+
+if (!shouldCountIncomingFriendMessage('chat', '', 'friend-a')) {
+  throw new Error('好友通讯关闭时收到消息必须显示未读红点');
 }
