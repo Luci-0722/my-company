@@ -35,6 +35,8 @@ type Server struct {
 	staticFiles       fs.FS
 	weixinPoller      *channels.Poller
 	cloudNodeManager  *cloudnode.Manager
+	friendEvents      *localFriendEventBroker
+	friendLoopOnce    sync.Once
 	mu                sync.Mutex
 	runCancels        map[domain.ID]context.CancelFunc
 
@@ -47,14 +49,15 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	noticeService := notices.Service{Store: store}
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt, Notices: noticeService}
 	server := &Server{
-		store:       store,
-		events:      events,
-		permissions: permissions,
-		runtime:     rt,
-		inbox:       inbox,
-		gateway:     messageGateway,
-		notices:     noticeService,
-		runCancels:  make(map[domain.ID]context.CancelFunc),
+		store:        store,
+		events:       events,
+		permissions:  permissions,
+		runtime:      rt,
+		inbox:        inbox,
+		gateway:      messageGateway,
+		notices:      noticeService,
+		runCancels:   make(map[domain.ID]context.CancelFunc),
+		friendEvents: newLocalFriendEventBroker(),
 	}
 	server.launchDesktopPet = func(ctx context.Context, serverURL string) error {
 		return desktoppet.Launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})
@@ -85,6 +88,9 @@ func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
 // SetCloudNodeManager 注入云端节点绑定管理器。
 func (s *Server) SetCloudNodeManager(manager *cloudnode.Manager) {
 	s.cloudNodeManager = manager
+	if manager != nil {
+		s.startFriendEventLoop()
+	}
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

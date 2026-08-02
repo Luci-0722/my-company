@@ -170,6 +170,16 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS friend_messages (
+			id TEXT PRIMARY KEY,
+			account_user_id TEXT NOT NULL,
+			friend_user_id TEXT NOT NULL,
+			direction TEXT NOT NULL,
+			content TEXT NOT NULL,
+			status TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
@@ -184,6 +194,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_audio_recordings_status_started ON audio_recordings(status, started_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_audio_recording_segments_recording ON audio_recording_segments(recording_id, segment_index, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_friend_messages_friend_created ON friend_messages(account_user_id, friend_user_id, created_at, id)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
@@ -191,6 +202,59 @@ func (s *SQLiteStore) init() error {
 		}
 	}
 	return nil
+}
+
+func (s *SQLiteStore) UpsertFriendMessage(ctx context.Context, message domain.FriendMessage) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO friend_messages (id, account_user_id, friend_user_id, direction, content, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			account_user_id = excluded.account_user_id,
+			friend_user_id = excluded.friend_user_id,
+			direction = excluded.direction,
+			content = excluded.content,
+			status = excluded.status,
+			updated_at = excluded.updated_at
+	`, message.ID, message.AccountUserID, message.FriendUserID, message.Direction, message.Content, message.Status,
+		message.CreatedAt.UTC().Format(time.RFC3339Nano), message.UpdatedAt.UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+func (s *SQLiteStore) UpdateFriendMessageStatus(ctx context.Context, messageID string, status domain.FriendMessageStatus) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE friend_messages SET status = ?, updated_at = ? WHERE id = ?`,
+		status, time.Now().UTC().Format(time.RFC3339Nano), messageID)
+	return sqliteRequireAffected(result, err)
+}
+
+func (s *SQLiteStore) ListFriendMessages(ctx context.Context, accountUserID, friendUserID string) ([]domain.FriendMessage, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, account_user_id, friend_user_id, direction, content, status, created_at, updated_at
+		FROM friend_messages
+		WHERE account_user_id = ? AND friend_user_id = ?
+		ORDER BY created_at, id
+	`, accountUserID, friendUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	messages := make([]domain.FriendMessage, 0)
+	for rows.Next() {
+		var message domain.FriendMessage
+		var createdAt, updatedAt string
+		if err := rows.Scan(&message.ID, &message.AccountUserID, &message.FriendUserID, &message.Direction, &message.Content, &message.Status, &createdAt, &updatedAt); err != nil {
+			return nil, err
+		}
+		message.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+		if err != nil {
+			return nil, err
+		}
+		message.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
 }
 
 func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {

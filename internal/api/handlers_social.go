@@ -21,9 +21,7 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 	localPath := strings.TrimPrefix(r.URL.Path, "/api/social")
 	switch {
 	case r.Method == http.MethodGet && localPath == "/events":
-		if err := s.cloudNodeManager.ServeSocialEvents(w, r); err != nil {
-			writeError(w, http.StatusBadGateway, fmt.Errorf("在线状态连接已断开"))
-		}
+		s.serveFriendEvents(w, r)
 		return
 	case r.Method == http.MethodGet && localPath == "/card-qr":
 		status, err := s.cloudNodeManager.AccountStatus()
@@ -75,6 +73,11 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && localPath == "/claim-company":
 		response, err := s.cloudNodeManager.ClaimCurrentCompany(r.Context())
 		s.writeSocialProxyResponse(w, response, err)
+		return
+	}
+	parts := splitSocialPath(localPath)
+	if len(parts) == 3 && parts[0] == "friends" && parts[2] == "messages" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
+		s.handleLocalFriendMessages(w, r, parts[1])
 		return
 	}
 

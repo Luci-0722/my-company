@@ -1,6 +1,7 @@
 package cloudnode
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -227,6 +228,58 @@ func (m *Manager) ServeSocialEvents(w http.ResponseWriter, r *http.Request) erro
 			return readErr
 		}
 	}
+}
+
+// StreamSocialEvents 在 Go 后台消费好友事件，页面关闭时仍保持在线并可靠落盘。
+func (m *Manager) StreamSocialEvents(ctx context.Context, handle func([]byte) error) error {
+	credential, err := m.loadAccountCredential()
+	if err != nil {
+		return err
+	}
+	response, err := m.openSocialEventStream(ctx, credential)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	scanner := bufio.NewScanner(response.Body)
+	scanner.Buffer(make([]byte, 4096), socialResponseLimit)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		payload := bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:")))
+		if len(payload) == 0 {
+			continue
+		}
+		content := append([]byte(nil), payload...)
+		if err := handle(content); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil && ctx.Err() == nil {
+		return ErrRemoteUnavailable
+	}
+	return ctx.Err()
+}
+
+func (m *Manager) openSocialEventStream(ctx context.Context, credential accountCredential) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, credential.ServerURL+"/v1/events", nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+credential.AccessToken)
+	eventClient := *m.client
+	eventClient.Timeout = 0
+	response, err := eventClient.Do(request)
+	if err != nil {
+		return nil, ErrRemoteUnavailable
+	}
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
+		return nil, ErrRemoteRejected
+	}
+	return response, nil
 }
 
 // LogoutAccount 撤销当前云端会话并删除本地 Token 文件。
