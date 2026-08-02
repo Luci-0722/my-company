@@ -32,6 +32,7 @@ export type AgentOfficeDatum = {
   agent: ConversationAgent;
   officeKind: 'team' | 'company';
   isUser: boolean;
+  isVisitor?: boolean;
   status: AgentOfficeStatus;
   work: string;
   thinking: string;
@@ -486,6 +487,9 @@ export const WALK_SPOTS: OfficePosition[] = [
 export const OFFICE_USER_PATROL_POSITION: OfficePosition = { x: 430, y: 535 };
 export const COMPANY_OWNER_POSITION: OfficePosition = { x: 690, y: 500 };
 export const COMPANY_ASSISTANT_POSITION: OfficePosition = { x: 430, y: 540 };
+export const COMPANY_VISITOR_POSITIONS: OfficePosition[] = [
+  { x: 285, y: 710 }, { x: 410, y: 755 }, { x: 535, y: 710 }, { x: 660, y: 755 },
+];
 export const COMPANY_BOSS_DESK_POSITION: OfficePosition = { x: 640, y: 690 };
 export const OFFICE_AMENITY_CATALOG: OfficeAmenityCatalogItem[] = [
   {
@@ -901,6 +905,7 @@ export function officeDirectionFromVector(dx: number, dy: number, fallback: Offi
 export type DialogueTargetPoint = OfficePosition & {
   id: string;
   isUser: boolean;
+  isVisitor?: boolean;
 };
 
 export type AgentActionMenuSnapshot = {
@@ -917,7 +922,7 @@ export function describeDialogueTarget(
 ) {
   if (!user) return null;
   const availableCandidates = candidates
-    .filter((candidate) => !candidate.isUser && candidate.id !== user.id)
+    .filter((candidate) => !candidate.isUser && !candidate.isVisitor && candidate.id !== user.id)
     .map((candidate) => ({
       id: candidate.id,
       distance: officeDistance(user, candidate),
@@ -952,7 +957,7 @@ export function shouldClearBlockedIdleAction(actionMode: IdleAction | undefined,
 }
 
 export function isExecutiveAssistantDatum(datum: AgentOfficeDatum) {
-  return datum.officeKind === 'company' && !datum.isUser;
+  return datum.officeKind === 'company' && !datum.isUser && !datum.isVisitor;
 }
 
 export function actorUsesSeatedWorkstation(datum: AgentOfficeDatum) {
@@ -1126,6 +1131,36 @@ export function buildAgentData(
       mood,
     };
   });
+}
+
+export function buildVisitorAgentData(
+  visitors: Array<{ id: string; displayName: string; chairmanAppearance: string }>,
+  officeKind: 'team' | 'company',
+): AgentOfficeDatum[] {
+  if (officeKind !== 'company') return [];
+  return visitors.map((visitor) => ({
+    agent: {
+      id: `__office_visitor__:${visitor.id}`,
+      type: 'visitor',
+      name: visitor.displayName,
+      title: '来访董事长',
+      description: '来访董事长',
+      joinedAt: new Date(0).toISOString(),
+      appearance: visitor.chairmanAppearance || 'chairman-01',
+    },
+    officeKind: 'company',
+    isUser: false,
+    isVisitor: true,
+    status: 'idle',
+    work: '正在参观公司',
+    thinking: '',
+    thinkingKey: '',
+    speech: '',
+    speechKey: '',
+    activityCount: 0,
+    tokenText: '',
+    mood: '来访',
+  }));
 }
 
 export function buildMailEvents(items: TimelineItem[]): MailEvent[] {
@@ -1591,7 +1626,7 @@ function applyActorHitArea(root: Phaser.GameObjects.Container, bounds: { width: 
 export function actorVisualKey(datum: AgentOfficeDatum, index: number) {
   return [
     datum.officeKind,
-    datum.isUser ? 'user' : 'agent',
+    datum.isUser ? 'user' : datum.isVisitor ? 'visitor' : 'agent',
     characterAnimationFrameKeys(datum, index, 'standing')[0],
     customAppearanceTextureKey(datum.agent),
     agentName(datum.agent),
@@ -1607,6 +1642,7 @@ export function agentRole(agent: ConversationAgent) {
 
 export function officeDisplayRole(datum: AgentOfficeDatum) {
   if (datum.isUser) return datum.agent.description?.trim() || '老板';
+  if (datum.isVisitor) return '来访董事长';
   return agentRole(datum.agent);
 }
 
@@ -2290,6 +2326,10 @@ export class OfficeScene extends Phaser.Scene {
     if (datum.officeKind === 'company' && datum.isUser) {
       return clampOfficeUserPosition(savedPosition ?? COMPANY_OWNER_POSITION);
     }
+    if (datum.isVisitor) {
+      const visitorIndex = Math.max(0, this.agentData.filter((candidate) => candidate.isVisitor).findIndex((candidate) => candidate.agent.id === datum.agent.id));
+      return clampOfficePosition(savedPosition ?? COMPANY_VISITOR_POSITIONS[visitorIndex % COMPANY_VISITOR_POSITIONS.length]);
+    }
     if (datum.officeKind === 'company') {
       return clampOfficePosition(savedPosition ?? COMPANY_ASSISTANT_POSITION);
     }
@@ -2542,7 +2582,7 @@ export class OfficeScene extends Phaser.Scene {
     const user = this.officeUserActor();
     if (!user || user.dragging) return;
     for (const actor of this.actors) {
-      if (actor === user || actor.datum.isUser || actor.dragging) continue;
+      if (actor === user || actor.datum.isUser || actor.datum.isVisitor || actor.dragging) continue;
       const distance = officeDistance({ x: user.root.x, y: user.root.y }, { x: actor.root.x, y: actor.root.y });
       if (distance > EMPLOYEE_PROXIMITY_DISTANCE) continue;
       const nextAllowedAt = this.employeeInteractionCooldown.get(actor.datum.agent.id) || 0;
@@ -2564,6 +2604,7 @@ export class OfficeScene extends Phaser.Scene {
           x: actor.root.x,
           y: actor.root.y,
           isUser: actor.datum.isUser,
+          isVisitor: actor.datum.isVisitor,
         })),
       EMPLOYEE_PROXIMITY_DISTANCE,
     );
@@ -3484,7 +3525,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     root.on('pointerup', () => {
       if (!this.draggedActor && !moved) {
-        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
+        this.onAgentActionMenuChange(!datum.isVisitor && shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
       }
     });
     root.on('pointerover', () => {
@@ -3497,6 +3538,7 @@ export class OfficeScene extends Phaser.Scene {
       moved = false;
       dropSlot = null;
       this.onAgentActionMenuChange(null);
+      if (datum.isVisitor) return;
       const actor = this.actors.find((item) => item.root === root);
       if (actor && isDialogueActorLocked(actor.datum.agent.id, this.nearbyDialogueAgentId)) {
         return;
@@ -3574,7 +3616,7 @@ export class OfficeScene extends Phaser.Scene {
         this.draggedActor = null;
       }
       if (!moved) {
-        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
+        this.onAgentActionMenuChange(!datum.isVisitor && shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
       }
     });
 

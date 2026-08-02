@@ -1183,6 +1183,7 @@
 }
 
 .visitor-office-floor {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   align-content: start;
@@ -1193,6 +1194,35 @@
   background-image: linear-gradient(rgb(246 228 197 / 18%), rgb(246 228 197 / 18%)), url('/assets/office-backgrounds/time-themes/project-style-01-evening.png');
   background-position: center;
   background-size: cover;
+}
+
+.visitor-self-character {
+  position: absolute;
+  left: 34px;
+  bottom: 24px;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.visitor-self-character img {
+  width: 74px;
+  height: 104px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 1px rgb(56 39 23 / 22%));
+}
+
+.visitor-self-character strong {
+  margin-top: -4px;
+  padding: 3px 6px;
+  color: #252833;
+  background: rgb(255 248 232 / 88%);
+  border: 1px solid #8e775d;
+  font-size: 10px;
+  font-weight: 950;
+  white-space: nowrap;
 }
 
 .visitor-office-floor > button {
@@ -2119,58 +2149,6 @@
 
 .social-loading {
   margin: auto;
-}
-
-.pixel-office-visitors {
-  position: absolute;
-  z-index: 25;
-  top: 82px;
-  right: 18px;
-  min-width: 150px;
-  padding: 9px 10px;
-  color: #f8eed9;
-  background: rgba(43, 55, 49, 0.94);
-  border: 2px solid #1e2c27;
-  box-shadow: 4px 4px 0 rgba(25, 20, 16, 0.34);
-}
-
-.pixel-office-visitors > strong {
-  display: block;
-  margin-bottom: 7px;
-  color: #c9d8cf;
-  font-size: 11px;
-}
-
-.pixel-office-visitors > div {
-  display: flex;
-  gap: 8px;
-}
-
-.pixel-office-visitors span {
-  width: 52px;
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-}
-
-.pixel-office-visitors img {
-  width: 42px;
-  height: 42px;
-  object-fit: cover;
-  object-position: top;
-  background: #e7dac1;
-  border: 2px solid #bba273;
-}
-
-.pixel-office-visitors em {
-  width: 100%;
-  overflow: hidden;
-  color: #fff7e9;
-  font-size: 10px;
-  font-style: normal;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 820px) {

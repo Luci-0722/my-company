@@ -308,7 +308,7 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
   }
 
   if (visitingCompany) {
-    return <VisitorCompanyPanel grant={visitingCompany} sourceCompanyId={companyId} decorationTheme={decorationTheme} onBack={() => setVisitingCompany(null)} onError={onError} />;
+    return <VisitorCompanyPanel grant={visitingCompany} sourceCompanyId={companyId} visitorProfile={profile!} decorationTheme={decorationTheme} onBack={() => setVisitingCompany(null)} onError={onError} />;
   }
 
   return (

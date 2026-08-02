@@ -6,11 +6,13 @@ import {
   type VisitorCompanySnapshot,
   type VisitorEmployee,
   type VisitorGrant,
+  type SocialProfile,
 } from '../api/socialClient';
 
 type Props = {
   grant: VisitorGrant;
   sourceCompanyId: string;
+  visitorProfile: SocialProfile;
   decorationTheme: string;
   onBack: () => void;
   onError: (message: string) => void;
@@ -31,7 +33,7 @@ function userFacingError(caught: unknown) {
   return (caught instanceof Error ? caught.message : String(caught || '读取公司失败')).replace(/^Error:\s*/i, '');
 }
 
-export function VisitorCompanyPanel({ grant, sourceCompanyId, decorationTheme, onBack, onError }: Props) {
+export function VisitorCompanyPanel({ grant, sourceCompanyId, visitorProfile, decorationTheme, onBack, onError }: Props) {
   const [snapshot, setSnapshot] = useState<VisitorCompanySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -57,10 +59,21 @@ export function VisitorCompanyPanel({ grant, sourceCompanyId, decorationTheme, o
   }
 
   useEffect(() => {
+    let stopped = false;
+    let pendingPresence = Promise.resolve();
+    const announcePresence = () => {
+      pendingPresence = pendingPresence.finally(() => {
+        if (stopped) return undefined;
+        return updateVisitorPresence(grant.company_id, true).catch(() => undefined);
+      });
+    };
     loadCompany();
-    updateVisitorPresence(grant.company_id, true).catch(() => undefined);
+    announcePresence();
+    const heartbeat = window.setInterval(announcePresence, 15_000);
     return () => {
-      updateVisitorPresence(grant.company_id, false).catch(() => undefined);
+      stopped = true;
+      window.clearInterval(heartbeat);
+      pendingPresence.finally(() => updateVisitorPresence(grant.company_id, false).catch(() => undefined));
     };
   }, [grant.company_id]);
 
@@ -133,6 +146,7 @@ export function VisitorCompanyPanel({ grant, sourceCompanyId, decorationTheme, o
               <div className="visitor-office-floor">
                 {visibleEmployees.map((employee) => <button type="button" key={employee.id} className={selectedEmployeeId === employee.id ? 'active' : ''} onClick={() => { setSelectedEmployeeId(employee.id); setSentNotice(''); }}><img src={employeeAvatar(employee)} alt="" /><strong>{employee.name}</strong><span>{employee.title}</span></button>)}
                 {!visibleEmployees.length && <div className="visitor-office-empty">这个团队还没有员工</div>}
+                <div className="visitor-self-character" aria-label={`${visitorProfile.display_name} 正在访问公司`}><img src={`/assets/office-sprites/character-bases/${encodeURIComponent(visitorProfile.chairman_appearance || 'chairman-01')}.png`} alt="" /><strong>{visitorProfile.display_name} · 来访董事长</strong></div>
               </div>
               <footer className="visitor-employee-contact">
                 {selectedEmployee ? <>

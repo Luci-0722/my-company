@@ -1194,6 +1194,10 @@ function App() {
           // 忽略单条无效在线事件，后续事件仍会继续接收。
         }
       });
+      eventSource.addEventListener('error', () => {
+        // 在线事件断开期间可能错过离场通知；先清空访客，仍在线的访客会通过心跳重新出现。
+        setOfficeVisitors({});
+      });
     }).catch(() => undefined);
     return () => {
       cancelled = true;

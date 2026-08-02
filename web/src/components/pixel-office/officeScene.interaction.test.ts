@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, buildVisitorAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -18,6 +18,19 @@ if (!isDialogueActorLocked(nearbyEmployee.id, nearbyEmployee.id)) {
 
 if (describeDialogueTarget(user, [fartherEmployee], 80) !== null) {
   throw new Error('距离过远时不应保留对话对象');
+}
+
+const nearbyVisitor = { id: 'visitor-a', x: 120, y: 100, isUser: false, isVisitor: true };
+if (describeDialogueTarget(user, [nearbyVisitor, nearbyEmployee], 118)?.id !== nearbyEmployee.id) {
+  throw new Error('来访董事长不应被当成本公司员工触发快速对话');
+}
+
+const visitorData = buildVisitorAgentData([{ id: 'user-a', displayName: '路测', chairmanAppearance: 'chairman-01' }], 'company');
+if (visitorData.length !== 1 || !visitorData[0]?.isVisitor || visitorData[0]?.agent.name !== '路测') {
+  throw new Error('公司场景应把在线访客转换成独立的来访董事长人物');
+}
+if (buildVisitorAgentData([{ id: 'user-a', displayName: '路测', chairmanAppearance: 'chairman-01' }], 'team').length !== 0) {
+  throw new Error('来访董事长只应出现在对方公司的董事长办公室场景');
 }
 
 if (officeDialogueEnterKeyAction({ altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, true, false) !== 'quick-dialogue') {
