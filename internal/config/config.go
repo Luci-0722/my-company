@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const defaultCloudServerURL = "https://api.usemycompany.com"
+
 // Config 是后端启动所需的运行配置。
 type Config struct {
 	Host           string
@@ -34,7 +36,7 @@ func Load() Config {
 		ConfigPath:     envString("NOCODE_CONFIG_PATH", defaultConfigPath()),
 		LogLevel:       envString("NOCODE_LOG_LEVEL", "info"),
 		LogFormat:      envString("NOCODE_LOG_FORMAT", "text"),
-		CloudServerURL: envString("NOCODE_CLOUD_SERVER_URL", ""),
+		CloudServerURL: envString("NOCODE_CLOUD_SERVER_URL", defaultCloudServerURL),
 		CloudNodePath:  envString("NOCODE_CLOUD_NODE_PATH", defaultCloudNodePath()),
 		MaxIterations:  envInt("NOCODE_MAX_ITERATIONS", 0),
 		MaxToolCalls:   envInt("NOCODE_MAX_TOOL_CALLS", 0),

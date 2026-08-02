@@ -143,7 +143,7 @@ $env:NOCODE_STATE_PATH="$env:USERPROFILE\.nocode\workspaces"
 ```text
 NOCODE_HOST              HTTP 监听地址，默认 127.0.0.1
 NOCODE_PORT              HTTP 监听端口，默认 8765
-NOCODE_CLOUD_SERVER_URL  云端控制面默认地址，也可以在“远程办公”中填写
+NOCODE_CLOUD_SERVER_URL  云端控制面地址，应用已内置正式地址，仅供开发和私有部署覆盖
 NOCODE_CLOUD_NODE_PATH   云端节点凭据文件，默认 $HOME/.nocode/cloud-node.json
 NOCODE_MODEL             默认模型，默认空，需要在设置中配置
 NOCODE_CONFIG_PATH       YAML 配置文件路径，默认 $HOME/.nocode/config.yaml

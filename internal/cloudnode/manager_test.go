@@ -71,7 +71,7 @@ func TestManagerCompletesBindingWithoutExposingSecrets(t *testing.T) {
 	manager := NewManager(credentialPath, remote.URL)
 	manager.now = func() time.Time { return now }
 
-	pending, err := manager.StartBinding(context.Background(), remote.URL, "我的公司", "MacBook Pro", "darwin-arm64", "")
+	pending, err := manager.StartBinding(context.Background(), "我的公司", "MacBook Pro", "darwin-arm64", "")
 	if err != nil {
 		t.Fatalf("StartBinding() error = %v", err)
 	}
@@ -126,16 +126,16 @@ func TestManagerCompletesBindingWithoutExposingSecrets(t *testing.T) {
 }
 
 func TestManagerRejectsPublicPlainHTTPServer(t *testing.T) {
-	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "")
-	_, err := manager.StartBinding(context.Background(), "http://example.com", "我的公司", "Mac", "darwin-arm64", "")
+	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "http://example.com")
+	_, err := manager.StartBinding(context.Background(), "我的公司", "Mac", "darwin-arm64", "")
 	if err != ErrInvalidServerURL {
 		t.Fatalf("StartBinding() error = %v", err)
 	}
 }
 
 func TestManagerRejectsEmptyCompanyName(t *testing.T) {
-	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "")
-	_, err := manager.StartBinding(context.Background(), "http://localhost:8080", " ", "Mac", "darwin-arm64", "")
+	manager := NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "http://localhost:8080")
+	_, err := manager.StartBinding(context.Background(), " ", "Mac", "darwin-arm64", "")
 	if err != ErrInvalidCompanyName {
 		t.Fatalf("StartBinding() error = %v", err)
 	}

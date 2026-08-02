@@ -149,7 +149,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 		return Status{
 			Status:    "disconnected",
 			ServerURL: m.defaultServerURL,
-			Message:   "填写云端 Server 地址后发起连接。",
+			Message:   "连接云端后，手机扫码即可访问这台电脑上的公司。",
 		}, nil
 	}
 	if err != nil {
@@ -159,7 +159,7 @@ func (m *Manager) CurrentStatus() (Status, error) {
 }
 
 // StartBinding 生成本地节点密钥并向云端创建一次性绑定会话。
-func (m *Manager) StartBinding(ctx context.Context, rawServerURL, companyName, displayName, platform, appVersion string) (Status, error) {
+func (m *Manager) StartBinding(ctx context.Context, companyName, displayName, platform, appVersion string) (Status, error) {
 	m.operationMu.Lock()
 	defer m.operationMu.Unlock()
 
@@ -168,7 +168,7 @@ func (m *Manager) StartBinding(ctx context.Context, rawServerURL, companyName, d
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Status{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
 	}
-	serverURL, err := normalizeServerURL(rawServerURL)
+	serverURL, err := normalizeServerURL(m.defaultServerURL)
 	if err != nil {
 		return Status{}, err
 	}

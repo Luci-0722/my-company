@@ -14,7 +14,7 @@ iOS App 源码已经拆分到独立私有仓库 [Luci-0722/my-company-ios](https
 
 ## 云端公司访问
 
-Mac 设置页的“远程办公”已经可以填写 My Company Server 地址、生成一次性二维码、轮询扫码结果，并把长期节点密钥保存到权限为 `0600` 的 `$HOME/.nocode/cloud-node.json`。绑定完成后，Mac 会主动建立 `my-company-node.v1` WSS 连接，自动维持心跳并在断线后重连；设置页会分别显示“公网在线”和“正在重连”。服务端协议维护在私有仓库 [Luci-0722/my-company-server](https://github.com/Luci-0722/my-company-server)。
+Mac 设置页的“远程办公”会使用应用内置的云端地址生成一次性二维码、轮询扫码结果，并把长期节点密钥保存到权限为 `0600` 的 `$HOME/.nocode/cloud-node.json`。绑定完成后，Mac 会主动建立 `my-company-node.v1` WSS 连接，自动维持心跳并在断线后重连；设置页会分别显示“公网在线”和“正在重连”。服务端协议维护在私有仓库 [Luci-0722/my-company-server](https://github.com/Luci-0722/my-company-server)。
 
 云端只允许通过该连接读取秘书会话、发送秘书消息和读取当前秘书头像。本地执行器使用硬编码白名单，不会把云端请求交给通用路由，因此文件、终端、设置和管理接口都不会进入公网通道。
 

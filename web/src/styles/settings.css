@@ -3068,37 +3068,13 @@
 }
 
 .cloud-node-card {
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  grid-template-columns: minmax(0, 1fr) 180px;
 }
 
 .cloud-node-side {
   display: grid;
-  align-content: start;
+  align-content: center;
   gap: 12px;
-}
-
-.cloud-node-server-field {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.cloud-node-server-field input {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  padding: 10px 11px;
-}
-
-.cloud-node-server-field input:focus {
-  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
-  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  outline-offset: 1px;
 }
 
 .cloud-node-qr-block,

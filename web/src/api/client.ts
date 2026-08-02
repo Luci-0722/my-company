@@ -536,10 +536,10 @@ export async function loadCloudNodeBinding(): Promise<CloudNodeBindingStatus> {
   return await request<CloudNodeBindingStatus>('/api/cloud/node-binding');
 }
 
-export async function startCloudNodeBinding(serverUrl: string, companyName: string): Promise<CloudNodeBindingStatus> {
+export async function startCloudNodeBinding(companyName: string): Promise<CloudNodeBindingStatus> {
   return await request<CloudNodeBindingStatus>('/api/cloud/node-binding', {
     method: 'POST',
-    body: JSON.stringify({ serverUrl, companyName }),
+    body: JSON.stringify({ companyName }),
   });
 }
 

@@ -24,27 +24,27 @@ func TestCloudNodeBindingStatusStartsDisconnected(t *testing.T) {
 	}
 }
 
-func TestCloudNodeBindingRejectsUnsafeServerURLWithoutLeakingDetails(t *testing.T) {
+func TestCloudNodeBindingRejectsInvalidCloudConfigWithoutLeakingDetails(t *testing.T) {
 	server := newTestServer()
-	server.SetCloudNodeManager(cloudnode.NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), ""))
-	request := httptest.NewRequest(http.MethodPost, "/api/cloud/node-binding", strings.NewReader(`{"serverUrl":"http://public.example.test","companyName":"我的公司"}`))
+	server.SetCloudNodeManager(cloudnode.NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "http://public.example.test"))
+	request := httptest.NewRequest(http.MethodPost, "/api/cloud/node-binding", strings.NewReader(`{"companyName":"我的公司"}`))
 	request = request.WithContext(context.Background())
 	response := httptest.NewRecorder()
 
 	server.Routes().ServeHTTP(response, request)
 
-	if response.Code != http.StatusBadRequest {
+	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("response = %d %s", response.Code, response.Body.String())
 	}
-	if strings.Contains(response.Body.String(), "cloud-node.json") || strings.Contains(response.Body.String(), "public.example.test") {
+	if strings.Contains(response.Body.String(), "cloud-node.json") || strings.Contains(response.Body.String(), "public.example.test") || strings.Contains(response.Body.String(), "Server") {
 		t.Fatalf("response leaked internal details: %s", response.Body.String())
 	}
 }
 
 func TestCloudNodeBindingRequiresCompanyName(t *testing.T) {
 	server := newTestServer()
-	server.SetCloudNodeManager(cloudnode.NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), ""))
-	request := httptest.NewRequest(http.MethodPost, "/api/cloud/node-binding", strings.NewReader(`{"serverUrl":"http://localhost:8080","companyName":" "}`))
+	server.SetCloudNodeManager(cloudnode.NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "http://localhost:8080"))
+	request := httptest.NewRequest(http.MethodPost, "/api/cloud/node-binding", strings.NewReader(`{"companyName":" "}`))
 	response := httptest.NewRecorder()
 
 	server.Routes().ServeHTTP(response, request)

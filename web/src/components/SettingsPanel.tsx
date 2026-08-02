@@ -240,7 +240,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelLoading, setChannelLoading] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [cloudNodeBinding, setCloudNodeBinding] = useState<CloudNodeBindingStatus | null>(null);
-  const [cloudNodeServerUrl, setCloudNodeServerUrl] = useState('');
   const [cloudNodeBusy, setCloudNodeBusy] = useState(false);
   const [channelDefaultWorkspacePath, setChannelDefaultWorkspacePath] = useState('');
   const [channelDefaultConversationId, setChannelDefaultConversationId] = useState('');
@@ -634,7 +633,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     try {
       const status = await loadCloudNodeBinding();
       setCloudNodeBinding(status);
-      setCloudNodeServerUrl((current) => current || status.serverUrl || '');
     } catch (caught) {
       setError(userFacingError(caught, '云端节点状态暂时无法读取。'));
     }
@@ -650,9 +648,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setError('');
     setMessage('');
     try {
-      const status = await startCloudNodeBinding(cloudNodeServerUrl.trim(), companyName);
+      const status = await startCloudNodeBinding(companyName);
       setCloudNodeBinding(status);
-      setCloudNodeServerUrl(status.serverUrl || cloudNodeServerUrl.trim());
       setMessage('二维码已生成，请使用手机 App 扫描。');
     } catch (caught) {
       setError(userFacingError(caught, '云端节点连接暂时无法发起。'));
@@ -3409,15 +3406,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     </div>
                   </div>
                   <div className="cloud-node-side">
-                    <label className="cloud-node-server-field">
-                      <span>云端 Server 地址</span>
-                      <input
-                        value={cloudNodeServerUrl}
-                        onChange={(event) => setCloudNodeServerUrl(event.target.value)}
-                        placeholder="https://cloud.example.com"
-                        disabled={cloudNodeBusy || cloudNodeBinding?.status === 'pending' || cloudNodeBinding?.status === 'connected'}
-                      />
-                    </label>
                     {cloudNodeBinding?.status === 'pending' ? (
                       <button className="secondary-button" type="button" onClick={handlePollCloudNodeBinding} disabled={cloudNodeBusy}>
                         {cloudNodeBusy ? '检查中' : '立即检查'}
@@ -3425,7 +3413,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     ) : cloudNodeBinding?.status === 'connected' ? (
                       <button className="secondary-button" type="button" disabled>{cloudNodeBinding.online ? '公网在线' : '重连中'}</button>
                     ) : (
-                      <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !cloudNodeServerUrl.trim() || !companySettings?.name.trim()}>
+                      <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !companySettings?.name.trim()}>
                         {cloudNodeBusy ? '连接中' : '连接云端'}
                       </button>
                     )}

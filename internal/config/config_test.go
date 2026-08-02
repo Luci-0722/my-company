@@ -33,6 +33,9 @@ func TestLoadDefaultsStatePathToHomeNocode(t *testing.T) {
 	if cfg.LogFormat != "text" {
 		t.Fatalf("LogFormat = %q, want text", cfg.LogFormat)
 	}
+	if cfg.CloudServerURL != defaultCloudServerURL {
+		t.Fatalf("CloudServerURL = %q, want %q", cfg.CloudServerURL, defaultCloudServerURL)
+	}
 }
 
 func TestLoadAllowsCloudNodeOverride(t *testing.T) {
