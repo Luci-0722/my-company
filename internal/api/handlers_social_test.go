@@ -10,7 +10,7 @@ func TestSocialProxyPathDeniesAdministrativeLocalAPIs(t *testing.T) {
 		"/settings/company",
 		"/permissions/permission-1/approve",
 		"/project-files",
-		"/visitor/companies/company-1/employees/employee-1/configuration",
+		"/companies/company-1/admin-secrets",
 	} {
 		if remote, ok := socialProxyPath(http.MethodGet, path); ok {
 			t.Fatalf("不应代理管理能力 %q -> %q", path, remote)
@@ -18,15 +18,16 @@ func TestSocialProxyPathDeniesAdministrativeLocalAPIs(t *testing.T) {
 	}
 }
 
-func TestSocialProxyPathAllowsOnlyVisitorSnapshotConversationAndMessage(t *testing.T) {
+func TestSocialProxyPathAllowsFriendEndpoints(t *testing.T) {
 	cases := []struct {
 		method string
 		local  string
 		remote string
 	}{
-		{http.MethodGet, "/visitor/companies/company-1/snapshot", "/v1/visitor/companies/company-1/snapshot"},
-		{http.MethodGet, "/visitor/companies/company-1/conversations/conv-1", "/v1/visitor/companies/company-1/conversations/conv-1"},
-		{http.MethodPost, "/visitor/companies/company-1/conversations/conv-1/targets/agent-1/messages", "/v1/visitor/companies/company-1/conversations/conv-1/targets/agent-1/messages"},
+		{http.MethodGet, "/friend-candidates", "/v1/friend-candidates"},
+		{http.MethodGet, "/friend-requests", "/v1/friend-requests"},
+		{http.MethodPost, "/friend-requests/request-1/accept", "/v1/friend-requests/request-1/accept"},
+		{http.MethodDelete, "/friends/user-1", "/v1/friends/user-1"},
 	}
 	for _, testCase := range cases {
 		remote, ok := socialProxyPath(testCase.method, testCase.local)

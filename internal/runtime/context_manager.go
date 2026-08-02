@@ -2,8 +2,6 @@ package runtime
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -48,7 +46,7 @@ func (m DefaultContextManager) PrepareRunContext(ctx context.Context, runtime *R
 
 // ModelMessages 在每次模型调用前从冻结上下文和 run 内新增消息生成模型可见消息。
 func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
-	baseMessages := injectTrustedSenderContext(runContextMessages(state))
+	baseMessages := runContextMessages(state)
 	config := m.contextCompressionConfig(runtime, state)
 	shouldCompress, err := m.shouldCompress(ctx, runtime, state, baseMessages, config)
 	if err != nil {
@@ -61,31 +59,6 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 		}
 	}
 	return sanitizeToolMessageSequence(baseMessages), nil
-}
-
-func injectTrustedSenderContext(messages []domain.Message) []domain.Message {
-	result := append([]domain.Message(nil), messages...)
-	for index := range result {
-		message := result[index]
-		if message.Role != domain.RoleUser || message.SenderKind != domain.MessageSenderExternalChairman {
-			continue
-		}
-		message.Content = append([]domain.ContentBlock(nil), message.Content...)
-		prefix := fmt.Sprintf(
-			"【可信来源：这是来自「%s」董事长 %s 的消息】\n",
-			strings.TrimSpace(message.SenderCompanyName),
-			strings.TrimSpace(message.SenderDisplayName),
-		)
-		for blockIndex := range message.Content {
-			if message.Content[blockIndex].Type != domain.ContentText {
-				continue
-			}
-			message.Content[blockIndex].Text = prefix + message.Content[blockIndex].Text
-			break
-		}
-		result[index] = message
-	}
-	return result
 }
 
 // FinishRunContext 完成当前 run 的上下文生命周期。

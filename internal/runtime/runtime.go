@@ -757,7 +757,6 @@ func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *doma
 		RunID:            state.Run.ID,
 		CreatedAt:        time.Now().UTC(),
 	}
-	applyReplyAudience(state, &message)
 	if err := r.Store.AddMessage(ctx, message); err != nil {
 		return r.failRun(ctx, state, err)
 	}
@@ -842,34 +841,11 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 		RunID:            state.Run.ID,
 		CreatedAt:        time.Now().UTC(),
 	}
-	applyReplyAudience(state, &message)
 	if err := r.Store.AddMessage(ctx, message); err != nil {
 		return err
 	}
 	state.Messages = append(state.Messages, message)
 	return nil
-}
-
-func applyReplyAudience(state *domain.AgentState, message *domain.Message) {
-	if state == nil || message == nil || state.Run.UserMessageID == "" {
-		return
-	}
-	for index := len(state.Messages) - 1; index >= 0; index-- {
-		source := state.Messages[index]
-		if source.ID != state.Run.UserMessageID || source.SenderKind != domain.MessageSenderExternalChairman {
-			continue
-		}
-		message.SenderKind = domain.MessageSenderEmployee
-		message.ReplyToMessageID = source.ID
-		message.ReplyAudience = &domain.MessageReplyAudience{
-			UserID:             source.SenderUserID,
-			CompanyID:          source.SenderCompanyID,
-			CompanyName:        source.SenderCompanyName,
-			DisplayName:        source.SenderDisplayName,
-			ChairmanAppearance: source.SenderAppearance,
-		}
-		return
-	}
 }
 
 func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls []domain.ToolCall) error {

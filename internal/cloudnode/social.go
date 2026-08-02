@@ -167,7 +167,7 @@ func (m *Manager) AccountStatus() (AccountStatus, error) {
 	}, nil
 }
 
-// DoSocialRequest 使用本地 Access Token 代理固定的好友与访客 API，并自动轮换 Token。
+// DoSocialRequest 使用本地 Access Token 代理固定的好友 API，并自动轮换 Token。
 func (m *Manager) DoSocialRequest(ctx context.Context, method, path string, body []byte) (SocialResponse, error) {
 	m.operationMu.Lock()
 	defer m.operationMu.Unlock()
