@@ -201,6 +201,25 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
     }
   }
 
+  async function resolveCompanyInvitation(invitationId: string, action: 'accept' | 'reject') {
+    const actionKey = `${action}-${invitationId}`;
+    setBusy(actionKey);
+    try {
+      await resolveVisitorInvitation(invitationId, action);
+      setVisitorInvitations((current) => current.filter((invitation) => invitation.id !== invitationId));
+      const [nextInvitations] = await Promise.all([
+        loadVisitorInvitations(),
+        refreshDirectory(),
+      ]);
+      setVisitorInvitations(nextInvitations);
+    } catch (caught) {
+      loadVisitorInvitations().then(setVisitorInvitations).catch(() => undefined);
+      report(caught);
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function submitMessage(event: FormEvent) {
     event.preventDefault();
     if (!selectedFriend || !selectedFriend.online || !draft.trim() || busy === 'message') return;
@@ -340,7 +359,7 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
             {view === 'chat' && !selectedFriend && <div className="friend-placeholder"><img src="/assets/ui-icons/pixel-office-actions/friends-visitors.png" alt="" /><h2>选择一位好友开始聊天</h2><p>对方在线时才可以发送消息。</p></div>}
             {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>用好友码找到对方</h2><p>好友关系需要对方确认，不会自动获得任何公司访问权限。</p><form onSubmit={(event) => { event.preventDefault(); runAction('friend-code', async () => { await sendFriendRequest(friendCode); setFriendCode(''); setView('requests'); }); }}><input value={friendCode} onChange={(event) => setFriendCode(event.target.value.toUpperCase())} maxLength={12} placeholder="输入 10 位好友码" required /><button className="social-primary" disabled={busy === 'friend-code'}>发送好友请求</button></form><button type="button" className="friend-copy-invite" onClick={() => navigator.clipboard.writeText(`${location.origin}/#/friends/add?code=${profile?.friend_code || ''}`).catch(report)}>复制我的邀请链接</button></section>}
             {view === 'requests' && <section className="friend-utility"><span>好友请求</span><h2>等待双方确认</h2><p>接受后可以在彼此在线时聊天。</p><div className="friend-request-list">{requests.map((request) => <article key={request.id}><span className="friend-avatar"><img src={profileAvatar(request.profile)} alt="" /></span><div><strong>{request.profile.display_name}</strong><small>{request.direction === 'incoming' ? '想添加你为好友' : '等待对方确认'}</small></div>{request.direction === 'incoming' && <footer><button type="button" onClick={() => runAction(request.id, () => resolveFriendRequest(request.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => runAction(request.id, () => resolveFriendRequest(request.id, 'accept'))}>接受</button></footer>}</article>)}{!requests.length && <div className="social-empty">没有待处理的好友请求。</div>}</div></section>}
-            {view === 'more' && <section className="friend-utility friend-more-page"><span>更多</span><h2>访客、公司与名片</h2><p>好友关系和公司访问权限彼此独立；只有接受邀请后才会创建访问授权。</p><div className="friend-more-grid"><article><strong>我的名片</strong><img src="/api/social/card-qr" alt="好友码二维码" /><small>好友码 {profile?.friend_code}</small></article><article><strong>公司访问邀请</strong>{visitorInvitations.map((invitation) => <div className="visitor-invitation-row" key={invitation.id}><p>{invitation.company_name}<small>{invitation.inviter.display_name} 邀请你</small></p><footer><button type="button" onClick={() => runAction(`reject-${invitation.id}`, () => resolveVisitorInvitation(invitation.id, 'reject'))}>拒绝</button><button type="button" onClick={() => runAction(`accept-${invitation.id}`, () => resolveVisitorInvitation(invitation.id, 'accept'))}>接受</button></footer></div>)}{!visitorInvitations.length && <small>没有待处理的公司邀请</small>}</article><article><strong>可访问的公司</strong>{companies.map((company) => <p key={company.company_id}>{company.company_name}<small>{company.node_online ? '在线' : '公司离线'}</small></p>)}{!companies.length && <small>还没有公司访问权限</small>}</article><article><strong>隐私说明</strong><p>好友消息正文不上传云端数据库。</p><p>换设备或重装后不会自动恢复历史。</p></article></div></section>}
+            {view === 'more' && <section className="friend-utility friend-more-page"><span>更多</span><h2>访客、公司与名片</h2><p>好友关系和公司访问权限彼此独立；只有接受邀请后才会创建访问授权。</p><div className="friend-more-grid"><article><strong>我的名片</strong><img src="/api/social/card-qr" alt="好友码二维码" /><small>好友码 {profile?.friend_code}</small></article><article><strong>公司访问邀请</strong>{visitorInvitations.map((invitation) => { const resolving = busy === `accept-${invitation.id}` || busy === `reject-${invitation.id}`; return <div className="visitor-invitation-row" key={invitation.id}><p>{invitation.company_name}<small>{invitation.inviter.display_name} 邀请你</small></p><footer><button type="button" disabled={resolving} onClick={() => resolveCompanyInvitation(invitation.id, 'reject')}>拒绝</button><button type="button" disabled={resolving} onClick={() => resolveCompanyInvitation(invitation.id, 'accept')}>{busy === `accept-${invitation.id}` ? '接受中…' : '接受'}</button></footer></div>; })}{!visitorInvitations.length && <small>没有待处理的公司邀请</small>}</article><article><strong>可访问的公司</strong>{companies.map((company) => <p key={company.company_id}>{company.company_name}<small>{company.node_online ? '在线' : '公司离线'}</small></p>)}{!companies.length && <small>还没有公司访问权限</small>}</article><article><strong>隐私说明</strong><p>好友消息正文不上传云端数据库。</p><p>换设备或重装后不会自动恢复历史。</p></article></div></section>}
           </section>
         </div>
         {pendingCompanyInvite && selectedFriend && <div className="friend-invite-backdrop"><section className="friend-invite-dialog" role="dialog" aria-modal="true"><span>公司访问邀请</span><h2>邀请 {selectedFriend.profile.display_name} 访问当前公司？</h2><p>对方接受后才会创建授权。好友关系本身不会开放公司内容。</p><label><span>访问权限</span><select value={inviteAccess} onChange={(event) => setInviteAccess(event.target.value as VisitorAccessLevel)}><option value="view">只看</option><option value="message">可发消息</option><option value="full">完全权限</option></select></label><footer><button type="button" onClick={() => setPendingCompanyInvite(false)}>取消</button><button className="social-primary" type="button" onClick={() => runAction('company-invite', async () => { await createVisitorInvitation(companyId, selectedFriend.profile.user_id, inviteAccess); setPendingCompanyInvite(false); })}>发送邀请</button></footer></section></div>}
