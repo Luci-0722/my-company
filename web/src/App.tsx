@@ -38,7 +38,6 @@ import {
   type ConversationCreationMode,
   type ReminderTaskCreateInput,
 } from './api/client';
-import { socialSession, type SocialProfile } from './api/socialClient';
 import { ChatTimeline } from './components/ChatTimeline';
 import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
@@ -51,7 +50,7 @@ import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
-import { SocialVisitorPanel } from './components/SocialVisitorPanel';
+import { FriendsPanel } from './components/FriendsPanel';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
@@ -1095,7 +1094,6 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [officeVisitors, setOfficeVisitors] = useState<Record<string, SocialProfile>>({});
   const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>(() =>
     window.location.hash.startsWith('#/friends/add') ? 'social' : 'chat',
   );
@@ -1169,41 +1167,6 @@ function App() {
   const officeSpeechPlayedRef = useRef(new Set<string>());
   const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechStopVersionRef = useRef(0);
-
-  useEffect(() => {
-    let eventSource: EventSource | null = null;
-    let cancelled = false;
-    socialSession().then((session) => {
-      if (cancelled || !session.loggedIn) return;
-      eventSource = new EventSource('/api/social/events');
-      eventSource.addEventListener('update', (event) => {
-        try {
-          const update = JSON.parse((event as MessageEvent<string>).data) as {
-            type?: string;
-            data?: { visitor?: SocialProfile };
-          };
-          const visitor = update.data?.visitor;
-          if (!visitor) return;
-          setOfficeVisitors((current) => {
-            const next = { ...current };
-            if (update.type === 'visitor.exited') delete next[visitor.user_id];
-            else if (update.type === 'visitor.entered' || update.type === 'visitor.activity') next[visitor.user_id] = visitor;
-            return next;
-          });
-        } catch {
-          // 忽略单条无效在线事件，后续事件仍会继续接收。
-        }
-      });
-      eventSource.addEventListener('error', () => {
-        // 在线事件断开期间可能错过离场通知；先清空访客，仍在线的访客会通过心跳重新出现。
-        setOfficeVisitors({});
-      });
-    }).catch(() => undefined);
-    return () => {
-      cancelled = true;
-      eventSource?.close();
-    };
-  }, []);
 
   const loadOfficeSpeechSettings = useCallback(async () => {
     const settings = await loadTextToSpeechSettings();
@@ -3187,8 +3150,8 @@ function App() {
     />
   );
 
-  const socialVisitorPanel = page === 'social' && (
-    <SocialVisitorPanel
+  const friendsPanel = page === 'social' && (
+    <FriendsPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       onClose={() => setPage('chat')}
@@ -3506,7 +3469,7 @@ function App() {
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
       {employeeManagementPanel}
-      {socialVisitorPanel}
+      {friendsPanel}
     </>
   );
 
@@ -3536,11 +3499,6 @@ function App() {
           agentContextUsage={agentContextUsage}
           companyName={companySettings?.name}
           ownerProfile={companySettings?.owner}
-          onlineVisitors={Object.values(officeVisitors).map((visitor) => ({
-            id: visitor.user_id,
-            displayName: visitor.display_name,
-            chairmanAppearance: visitor.chairman_appearance,
-          }))}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           chairmanOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.chairmanOfficeStyle)}
           projectOfficeStyle={normalizeOfficeBackgroundStyle(companySettings?.projectOfficeStyle)}
@@ -3556,7 +3514,7 @@ function App() {
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
           onOpenCompanyChat={openCompanyMembersChat}
-          onOpenFriendsVisitors={() => setPage('social')}
+          onOpenFriends={() => setPage('social')}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}

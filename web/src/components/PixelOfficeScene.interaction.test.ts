@@ -83,9 +83,9 @@ if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公�
 }
 
 const companyDockEntries = pixelOfficeDockEntries('company');
-const friendsEntry = companyDockEntries.find((entry) => entry.id === 'friends-visitors');
+const friendsEntry = companyDockEntries.find((entry) => entry.id === 'friends');
 if (!friendsEntry?.iconSrc.endsWith('/friends-visitors.png')) {
-  throw new Error('好友与访客入口必须使用独立图案，不能继续复用公司通讯电话图案');
+  throw new Error('好友通讯入口必须使用独立图案，不能继续复用公司通讯电话图案');
 }
 
 if (!normalActions.includes('open-chat')) {

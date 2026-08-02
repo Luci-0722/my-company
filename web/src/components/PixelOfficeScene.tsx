@@ -16,7 +16,6 @@ import {
   agentName,
   agentRole,
   buildAgentData,
-  buildVisitorAgentData,
   buildMailEvents,
   compactText,
   currentTask,
@@ -114,7 +113,6 @@ export function PixelOfficeScene({
   agentContextUsage,
   companyName,
   ownerProfile,
-  onlineVisitors = [],
   decorationTheme,
   chairmanOfficeStyle,
   projectOfficeStyle,
@@ -130,7 +128,7 @@ export function PixelOfficeScene({
   onCreateConversation,
   onSelectConversation,
   onOpenCompanyChat,
-  onOpenFriendsVisitors,
+  onOpenFriends,
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
@@ -213,11 +211,8 @@ export function PixelOfficeScene({
   );
   const officeSelectedAgentId = dialogueInputAgentId || actionMenuAgentId || nearbyDialogueAgentId || '';
   const data = useMemo(
-    () => [
-      ...buildAgentData(agents, officeKind, items, agentItemsById || {}, agentRunningRunById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage, { speechFreshAfter }),
-      ...buildVisitorAgentData(onlineVisitors, officeKind),
-    ],
-    [agentContextUsage, agentItemsById, agentRunningRunById, agents, contextUsage, items, officeKind, officeSelectedAgentId, onlineVisitors, runningRunByAgent, speechFreshAfter],
+    () => buildAgentData(agents, officeKind, items, agentItemsById || {}, agentRunningRunById || {}, runningRunByAgent, officeSelectedAgentId, contextUsage, agentContextUsage, { speechFreshAfter }),
+    [agentContextUsage, agentItemsById, agentRunningRunById, agents, contextUsage, items, officeKind, officeSelectedAgentId, runningRunByAgent, speechFreshAfter],
   );
   const mailEvents = useMemo(() => buildMailEvents(items), [items]);
   const actionMenuDatum = data.find((item) => item.agent.id === actionMenuAgentId) || null;
@@ -1377,8 +1372,8 @@ export function PixelOfficeScene({
           if (entry.id === 'company-management') {
             return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
           }
-          if (entry.id === 'friends-visitors') {
-            return renderDockButton(entry.id, onOpenFriendsVisitors, entry.title, entry.description, entry.iconSrc);
+          if (entry.id === 'friends') {
+            return renderDockButton(entry.id, onOpenFriends, entry.title, entry.description, entry.iconSrc);
           }
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}
