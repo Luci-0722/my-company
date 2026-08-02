@@ -514,6 +514,94 @@
   padding: 12px 15px;
 }
 
+.official-friends {
+  border-bottom: 1px solid #2e3237;
+  background: #080909;
+  padding: clamp(78px, 10vw, 148px) clamp(22px, 5vw, 76px);
+}
+
+.official-friend-showcase {
+  display: grid;
+  grid-template-columns: minmax(580px, 1.4fr) minmax(330px, .68fr);
+  align-items: start;
+  gap: 22px;
+  max-width: 1380px;
+  margin: 0 auto;
+}
+
+.official-friend-showcase figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #35393e;
+  border-radius: 12px;
+  background: #111313;
+}
+
+.official-friend-showcase img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1800 / 987;
+  border-bottom: 1px solid #35393e;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.official-friend-showcase figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 54px;
+  color: #929694;
+  font-size: 12px;
+  padding: 12px 15px;
+}
+
+.official-friend-showcase figcaption strong {
+  color: #e7e9e5;
+  font-size: 13px;
+}
+
+.official-friend-side {
+  display: grid;
+  gap: 22px;
+}
+
+.official-friend-notes {
+  border-top: 1px solid #35393e;
+  padding: 25px 4px 0;
+}
+
+.official-friend-notes h3 {
+  margin: 0;
+  color: #f0f0ec;
+  font-size: clamp(24px, 2.2vw, 32px);
+  line-height: 1.25;
+}
+
+.official-friend-notes ul {
+  display: grid;
+  gap: 13px;
+  margin: 22px 0 0;
+  padding: 0;
+  color: #b4b7b4;
+  font-size: 15px;
+  line-height: 1.65;
+  list-style: none;
+}
+
+.official-friend-notes li {
+  position: relative;
+  padding-left: 22px;
+}
+
+.official-friend-notes li::before {
+  position: absolute;
+  left: 0;
+  color: var(--mc-accent);
+  content: "→";
+}
+
 .official-systems {
   background: #080909;
 }
@@ -720,6 +808,15 @@
     border-right: 0;
     border-bottom: 1px solid #2d3137;
   }
+
+  .official-friend-showcase {
+    grid-template-columns: 1fr;
+  }
+
+  .official-friend-side {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, .8fr);
+    align-items: start;
+  }
 }
 
 @media (max-width: 900px) {
@@ -889,6 +986,7 @@
 
   .official-scenes,
   .official-systems,
+  .official-friends,
   .official-employee,
   .official-mobile-office,
   .official-download {
@@ -915,6 +1013,16 @@
   .official-system-grid,
   .official-download-grid {
     grid-template-columns: 1fr;
+  }
+
+  .official-friend-side {
+    grid-template-columns: 1fr;
+  }
+
+  .official-friend-showcase figcaption {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
   }
 
   .official-phone-frame {

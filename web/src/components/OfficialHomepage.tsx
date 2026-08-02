@@ -65,6 +65,7 @@ export function OfficialHomepage() {
         <div className="official-nav-links">
           <a href="#product">产品</a>
           <a href="#workflow">工作方式</a>
+          <a href="#friends">好友通讯</a>
           <a href="#systems">公司能力</a>
         </div>
         <a className="official-nav-action" href="#download">下载</a>
@@ -79,6 +80,7 @@ export function OfficialHomepage() {
             <span>本地优先</span>
             <span>多 Agent 协作</span>
             <span>真实工作区</span>
+            <span>好友通讯</span>
             <span>手机秘书</span>
           </div>
           <div className="official-hero-actions">
@@ -101,7 +103,7 @@ export function OfficialHomepage() {
         <span><b>01</b> 本机保存公司数据</span>
         <span><b>02</b> 团队并行推进项目</span>
         <span><b>03</b> 文件和终端真实执行</span>
-        <span><b>04</b> 离开电脑继续指挥</span>
+        <span><b>04</b> 好友在线直接沟通</span>
       </div>
 
       <section className="official-statement" id="product">
@@ -148,6 +150,33 @@ export function OfficialHomepage() {
           <img loading="lazy" src="/assets/official-home/mc-member-profile.jpg" alt="My Company 员工档案" />
           <figcaption>员工档案 / 0001 / 董事长助理</figcaption>
         </figure>
+      </section>
+
+      <section className="official-friends" id="friends">
+        <header className="official-section-heading">
+          <p>好友通讯</p>
+          <h2>添加好友，<br />在线时直接聊天</h2>
+        </header>
+        <div className="official-friend-showcase">
+          <figure className="official-friend-primary">
+            <img loading="lazy" src="/assets/official-home/mc-friend-chat.jpg" alt="My Company 好友聊天工作台" />
+            <figcaption><strong>好友聊天工作台</strong><span>在线状态 · 本机历史 · 送达确认</span></figcaption>
+          </figure>
+          <div className="official-friend-side">
+            <figure>
+              <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过邮箱添加好友" />
+              <figcaption><strong>邮箱精确查找</strong><span>保护隐私，不做模糊推荐</span></figcaption>
+            </figure>
+            <div className="official-friend-notes">
+              <h3>双方确认后才开始聊天</h3>
+              <ul>
+                <li>通过完整邮箱查找并发送好友请求</li>
+                <li>只在对方在线时投递，不做云端离线队列</li>
+                <li>消息正文保存在双方本机，落盘后显示已送达</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="official-systems" id="systems">
