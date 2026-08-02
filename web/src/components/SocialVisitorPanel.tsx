@@ -77,6 +77,7 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [pendingCompanyInvite, setPendingCompanyInvite] = useState(false);
   const [inviteAccess, setInviteAccess] = useState<VisitorAccessLevel>('message');
+  const [friendCodeCopied, setFriendCodeCopied] = useState(false);
 
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
   const selectedFriend = friends.find((friend) => friend.profile.user_id === selectedFriendId) || null;
@@ -234,6 +235,18 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
     }
   }
 
+  async function copyFriendCode() {
+    const code = profile?.friend_code?.trim();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setFriendCodeCopied(true);
+      window.setTimeout(() => setFriendCodeCopied(false), 1600);
+    } catch (caught) {
+      report(caught);
+    }
+  }
+
   if (sessionLoading) {
     return (
       <main className="settings-page social-management-page" data-decoration-theme={decorationTheme}>
@@ -290,7 +303,7 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
               {!filteredFriends.length && <p className="friend-list-empty">{friends.length ? '没有匹配的好友' : '还没有好友，先添加一位吧'}</p>}
             </div>
             <button type="button" className={`friend-more ${view === 'more' ? 'active' : ''}`} onClick={() => setView('more')}>更多 · 访客与名片</button>
-            <div className="friend-self"><span className="friend-avatar"><img src={profileAvatar(profile)} alt="" /><i className="online" /></span><span><strong>{profile?.display_name}</strong><small>{profile?.friend_code}</small></span></div>
+            <div className="friend-self"><span className="friend-avatar"><img src={profileAvatar(profile)} alt="" /><i className="online" /></span><span><strong>{profile?.display_name}</strong><button type="button" className="friend-code-copy" onClick={copyFriendCode} aria-label={`复制好友码 ${profile?.friend_code || ''}`}><code>{profile?.friend_code}</code><em>{friendCodeCopied ? '已复制' : '复制'}</em></button></span></div>
           </aside>
 
           <section className="friend-main">
