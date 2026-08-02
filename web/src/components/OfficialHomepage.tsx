@@ -125,6 +125,15 @@ export function OfficialHomepage() {
           <p>从办公室进入每一次真实执行</p>
           <h2>不是聊天窗口，<br />是一套公司工作流</h2>
         </header>
+        <a className="official-workflow-friend" href="#friends">
+          <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过邮箱添加好友" />
+          <div>
+            <span>好友通讯</span>
+            <h3>通过完整邮箱添加好友</h3>
+            <p>双方确认后进入好友列表。对方在线时可以直接聊天，消息历史保存在双方本机。</p>
+            <b>查看好友聊天工作台 ↓</b>
+          </div>
+        </a>
         <div className="official-scene-grid">
           {workScenes.map((scene) => (
             <article className="official-scene" key={scene.number}>
