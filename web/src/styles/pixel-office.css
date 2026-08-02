@@ -1098,6 +1098,20 @@ to {
   cursor: wait;
   opacity: 0.72;
 }
+.first-team-panel .assistant-activation-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assistant-activation-actions button.first-team-defer-button {
+  background: #f5e5c7;
+  color: #5f5444;
+}
+.assistant-activation-actions button.first-team-defer-button:hover,
+.assistant-activation-actions button.first-team-defer-button:focus-visible {
+  background: #fff8e8;
+  color: #17202c;
+}
 .pixel-office-furnishing-panel {
   top: 88px;
   right: 24px;

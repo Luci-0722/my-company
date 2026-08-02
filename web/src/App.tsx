@@ -90,6 +90,7 @@ const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
 const SKIP_EVENT_REPLAY_AFTER = Number.MAX_SAFE_INTEGER;
 const FRIEND_UNREAD_STORAGE_PREFIX = 'nocode-friend-unread:';
+const FIRST_TEAM_CREATION_DEFERRED_KEY = 'nocode-first-team-creation-deferred';
 
 type OfficeChatTarget = {
   conversationId: string;
@@ -1129,6 +1130,9 @@ function App() {
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
   const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [firstTeamCreationDeferred, setFirstTeamCreationDeferred] = useState(
+    () => localStorage.getItem(FIRST_TEAM_CREATION_DEFERRED_KEY) === 'true',
+  );
   const [createEmployeeOpen, setCreateEmployeeOpen] = useState(false);
   const [defaultTeamTemplateId, setDefaultTeamTemplateId] = useState('');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
@@ -2931,7 +2935,12 @@ function App() {
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const showAssistantActivation = Boolean(companySettings) && !showOwnerSetup && (!assistantGenerated || !assistantConversation);
   const hasTeamConversation = conversations.some((conversation) => conversation.kind !== 'company');
-  const showFirstTeamCreation = Boolean(companySettings) && !showOwnerSetup && assistantGenerated && Boolean(assistantConversation) && !hasTeamConversation;
+  const showFirstTeamCreation = Boolean(companySettings)
+    && !showOwnerSetup
+    && assistantGenerated
+    && Boolean(assistantConversation)
+    && !hasTeamConversation
+    && !firstTeamCreationDeferred;
   const companySetupConversation = useMemo<Conversation>(() => {
     const now = new Date(0).toISOString();
     return {
@@ -3483,6 +3492,16 @@ function App() {
               <p>董事长办公室已经就绪。现在创建第一个团队，每个团队将专门负责一个项目。</p>
             </div>
             <div className="assistant-activation-actions">
+              <button
+                className="first-team-defer-button"
+                type="button"
+                onClick={() => {
+                  localStorage.setItem(FIRST_TEAM_CREATION_DEFERRED_KEY, 'true');
+                  setFirstTeamCreationDeferred(true);
+                }}
+              >
+                稍后创建
+              </button>
               <button type="button" onClick={() => setNewConversationOpen(true)}>创建团队</button>
             </div>
           </div>
