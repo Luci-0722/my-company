@@ -243,7 +243,12 @@ export async function createVisitorInvitation(companyId: string, friendUserId: s
 }
 
 export async function resolveVisitorInvitation(invitationId: string, action: 'accept' | 'reject') {
-  await socialRequest(`/visitor-invitations/${encodeURIComponent(invitationId)}/${action}`, { method: 'POST' });
+  if (action === 'reject') {
+    await socialRequest<void>(`/visitor-invitations/${encodeURIComponent(invitationId)}/reject`, { method: 'POST' });
+    return undefined;
+  }
+  const payload = await socialRequest<Envelope<{ grant: VisitorGrant }>>(`/visitor-invitations/${encodeURIComponent(invitationId)}/accept`, { method: 'POST' });
+  return payload.data.grant;
 }
 
 export async function loadManagedCompanies() {

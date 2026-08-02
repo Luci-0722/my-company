@@ -15,9 +15,35 @@ import (
 )
 
 type visitorCompanySnapshot struct {
-	CompanyName   string                `json:"companyName"`
-	Conversations []domain.Conversation `json:"conversations"`
-	Employees     []domain.Employee     `json:"employees"`
+	CompanyName   string                       `json:"companyName"`
+	Conversations []visitorConversationSummary `json:"conversations"`
+	Employees     []visitorEmployeeSummary     `json:"employees"`
+}
+
+type visitorConversationSummary struct {
+	ID           domain.ID                   `json:"id"`
+	GroupID      string                      `json:"groupId,omitempty"`
+	TeamID       string                      `json:"teamId,omitempty"`
+	Kind         domain.ConversationKind     `json:"kind,omitempty"`
+	Title        string                      `json:"title"`
+	Participants []visitorParticipantSummary `json:"participants,omitempty"`
+}
+
+type visitorParticipantSummary struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Title      string `json:"title,omitempty"`
+	Appearance string `json:"appearance,omitempty"`
+}
+
+type visitorEmployeeSummary struct {
+	ID             domain.ID `json:"id"`
+	Name           string    `json:"name"`
+	Title          string    `json:"title"`
+	TeamName       string    `json:"teamName"`
+	ConversationID domain.ID `json:"conversationId"`
+	ParticipantID  string    `json:"participantId"`
+	Appearance     string    `json:"appearance,omitempty"`
 }
 
 type visitorConversationSnapshot struct {
@@ -57,8 +83,38 @@ func (s *Server) handleVisitorCompanySnapshot(w http.ResponseWriter, r *http.Req
 		companyName = "我的公司"
 	}
 	writeJSON(w, http.StatusOK, visitorCompanySnapshot{
-		CompanyName: companyName, Conversations: conversations, Employees: employees,
+		CompanyName:   companyName,
+		Conversations: visitorConversationSummaries(conversations),
+		Employees:     visitorEmployeeSummaries(employees),
 	})
+}
+
+func visitorConversationSummaries(conversations []domain.Conversation) []visitorConversationSummary {
+	summaries := make([]visitorConversationSummary, 0, len(conversations))
+	for _, conversation := range conversations {
+		participants := make([]visitorParticipantSummary, 0, len(conversation.Participants))
+		for _, participant := range conversation.Participants {
+			participants = append(participants, visitorParticipantSummary{
+				ID: participant.ID, Name: participant.Name, Title: participant.Title, Appearance: participant.Appearance,
+			})
+		}
+		summaries = append(summaries, visitorConversationSummary{
+			ID: conversation.ID, GroupID: conversation.GroupID, TeamID: conversation.TeamID,
+			Kind: conversation.Kind, Title: conversation.Title, Participants: participants,
+		})
+	}
+	return summaries
+}
+
+func visitorEmployeeSummaries(employees []domain.Employee) []visitorEmployeeSummary {
+	summaries := make([]visitorEmployeeSummary, 0, len(employees))
+	for _, employee := range employees {
+		summaries = append(summaries, visitorEmployeeSummary{
+			ID: employee.ID, Name: employee.Name, Title: employee.Title, TeamName: employee.TeamName,
+			ConversationID: employee.ConversationID, ParticipantID: employee.ParticipantID, Appearance: employee.Appearance,
+		})
+	}
+	return summaries
 }
 
 func (s *Server) handleVisitorConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
