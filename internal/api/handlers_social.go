@@ -106,6 +106,7 @@ func socialProxyPath(method, localPath string) (string, bool) {
 			"/friend-requests":     "/v1/friend-requests",
 			"/friends":             "/v1/friends",
 			"/visitable-companies": "/v1/visitable-companies",
+			"/visitor-invitations": "/v1/visitor-invitations",
 		},
 		http.MethodPatch: {
 			"/profile": "/v1/me/profile",
@@ -124,6 +125,10 @@ func socialProxyPath(method, localPath string) (string, bool) {
 		return "/v1/friend-requests/" + parts[1] + "/" + parts[2], true
 	case method == http.MethodDelete && len(parts) == 2 && parts[0] == "friends":
 		return "/v1/friends/" + parts[1], true
+	case method == http.MethodPost && len(parts) == 4 && parts[0] == "companies" && parts[2] == "visitor-invitations":
+		return "/v1/companies/" + parts[1] + "/visitor-invitations/" + parts[3], true
+	case method == http.MethodPost && len(parts) == 3 && parts[0] == "visitor-invitations" && (parts[2] == "accept" || parts[2] == "reject"):
+		return "/v1/visitor-invitations/" + parts[1] + "/" + parts[2], true
 	case method == http.MethodGet && len(parts) == 3 && parts[0] == "companies" && parts[2] == "visitor-grants":
 		return "/v1/companies/" + parts[1] + "/visitor-grants", true
 	case (method == http.MethodGet || method == http.MethodPut) && len(parts) == 3 && parts[0] == "companies" && parts[2] == "visitor-reception":

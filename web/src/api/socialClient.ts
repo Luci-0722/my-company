@@ -20,6 +20,17 @@ export type SocialProfile = {
 export type SocialFriend = {
   profile: SocialProfile;
   created_at: string;
+  online: boolean;
+};
+
+export type FriendMessage = {
+  id: string;
+  friend_user_id: string;
+  direction: 'incoming' | 'outgoing';
+  content: string;
+  status: 'sending' | 'delivered' | 'failed';
+  created_at: string;
+  updated_at: string;
 };
 
 export type SocialFriendRequest = {
@@ -40,6 +51,16 @@ export type VisitorGrant = {
   node_online: boolean;
   reception_open: boolean;
   updated_at: string;
+};
+
+export type VisitorInvitation = {
+  id: string;
+  company_id: string;
+  company_name: string;
+  inviter: SocialProfile;
+  access_level: VisitorAccessLevel;
+  status: string;
+  created_at: string;
 };
 
 export type VisitorConversation = {
@@ -154,6 +175,18 @@ export async function removeFriend(userId: string) {
   await socialRequest<void>(`/friends/${encodeURIComponent(userId)}`, { method: 'DELETE' });
 }
 
+export async function loadFriendMessages(userId: string) {
+  const payload = await socialRequest<Envelope<{ messages: FriendMessage[] }>>(`/friends/${encodeURIComponent(userId)}/messages`);
+  return payload.data.messages;
+}
+
+export async function sendFriendMessage(userId: string, id: string, content: string) {
+  const payload = await socialRequest<Envelope<{ message: FriendMessage }>>(`/friends/${encodeURIComponent(userId)}/messages`, {
+    method: 'POST', body: JSON.stringify({ id, content }),
+  });
+  return payload.data.message;
+}
+
 export async function loadFriendRequests() {
   const payload = await socialRequest<Envelope<{ requests: SocialFriendRequest[] }>>('/friend-requests');
   return payload.data.requests;
@@ -196,6 +229,21 @@ export async function setVisitorReception(companyId: string, accepting: boolean)
 export async function loadVisitableCompanies() {
   const payload = await socialRequest<Envelope<{ companies: VisitorGrant[] }>>('/visitable-companies');
   return payload.data.companies;
+}
+
+export async function loadVisitorInvitations() {
+  const payload = await socialRequest<Envelope<{ invitations: VisitorInvitation[] }>>('/visitor-invitations');
+  return payload.data.invitations;
+}
+
+export async function createVisitorInvitation(companyId: string, friendUserId: string, accessLevel: VisitorAccessLevel) {
+  await socialRequest(`/companies/${encodeURIComponent(companyId)}/visitor-invitations/${encodeURIComponent(friendUserId)}`, {
+    method: 'POST', body: JSON.stringify({ access_level: accessLevel }),
+  });
+}
+
+export async function resolveVisitorInvitation(invitationId: string, action: 'accept' | 'reject') {
+  await socialRequest(`/visitor-invitations/${encodeURIComponent(invitationId)}/${action}`, { method: 'POST' });
 }
 
 export async function loadManagedCompanies() {
