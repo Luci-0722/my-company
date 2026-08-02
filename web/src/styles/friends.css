@@ -382,6 +382,116 @@
   color: #913b32;
 }
 
+.friend-remove-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(43, 37, 30, .68);
+}
+
+.friend-remove-dialog {
+  width: min(540px, 100%);
+  overflow: hidden;
+  border: 4px solid #4d4438;
+  border-radius: 4px;
+  background: #f8f3e9;
+  box-shadow: 10px 10px 0 rgba(35, 30, 25, .3);
+}
+
+.friend-remove-dialog > header {
+  min-height: 66px;
+  padding: 12px 14px 12px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 3px solid #5c5142;
+  background: #e4c18e;
+}
+
+.friend-remove-dialog h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.friend-remove-dialog button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid #8d7e69;
+  border-radius: 3px;
+  background: #fffdf8;
+  color: #282b31;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.friend-remove-dialog button:focus-visible {
+  outline: 3px solid rgba(47, 117, 101, .32);
+  outline-offset: 2px;
+}
+
+.friend-remove-dialog button:disabled {
+  cursor: wait;
+  opacity: .58;
+}
+
+.friend-remove-dialog > header button {
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.friend-remove-body {
+  padding: 24px 24px 22px;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 17px;
+}
+
+.friend-remove-body > div {
+  min-width: 0;
+}
+
+.friend-remove-body strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.friend-remove-body p {
+  margin: 8px 0 0;
+  color: #71685d;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.friend-remove-dialog > footer {
+  padding: 14px 20px 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 2px solid #cfc3b1;
+  background: #f1eadf;
+}
+
+.friend-remove-dialog .friend-remove-confirm {
+  border-color: #7f352d;
+  background: #ae4639;
+  color: #fff;
+  box-shadow: 3px 3px 0 #8c816f;
+}
+
+.friend-remove-dialog .friend-remove-confirm:hover:not(:disabled),
+.friend-remove-dialog .friend-remove-confirm:focus-visible {
+  background: #963a30;
+}
+
 .friend-message-list {
   min-height: 0;
   flex: 1;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   findFriendCandidate,
   loadFriendMessages,
@@ -86,6 +86,8 @@ export function FriendsPanel({
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState('');
   const [emailCopied, setEmailCopied] = useState(false);
+  const [friendToRemove, setFriendToRemove] = useState<SocialFriend | null>(null);
+  const removeCancelRef = useRef<HTMLButtonElement>(null);
 
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
   const selectedFriend = friends.find((friend) => friend.profile.user_id === selectedFriendId) || null;
@@ -140,6 +142,16 @@ export function FriendsPanel({
     onActiveFriendChange(view === 'chat' ? selectedFriendId : '');
     return () => onActiveFriendChange('');
   }, [onActiveFriendChange, selectedFriendId, view]);
+
+  useEffect(() => {
+    if (!friendToRemove) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusTimer = window.setTimeout(() => removeCancelRef.current?.focus(), 0);
+    return () => {
+      window.clearTimeout(focusTimer);
+      trigger?.focus();
+    };
+  }, [friendToRemove]);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -271,6 +283,24 @@ export function FriendsPanel({
     }
   }
 
+  async function confirmRemoveFriend() {
+    if (!friendToRemove) return;
+    const friendUserId = friendToRemove.profile.user_id;
+    const actionKey = `remove-${friendUserId}`;
+    if (busy === actionKey) return;
+    setBusy(actionKey);
+    try {
+      await removeFriend(friendUserId);
+      setFriendToRemove(null);
+      setSelectedFriendId('');
+      await refreshDirectory();
+    } catch (caught) {
+      report(caught);
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function copyEmail() {
     if (!profile?.email) return;
     try {
@@ -306,12 +336,50 @@ export function FriendsPanel({
             <div className="friend-self"><span className="friend-avatar"><img src={profileAvatar(profile)} alt="" /><i className="online" /></span><span className="friend-self-profile"><strong>{profile?.display_name}</strong><button type="button" className="friend-email-copy" onClick={copyEmail} title="复制登录邮箱"><span>{profile?.email}</span><em>{emailCopied ? '已复制' : '复制'}</em></button></span><button type="button" className="friend-logout" disabled={busy === 'logout'} onClick={() => runAction('logout', async () => { await logoutSocial(); setLoggedIn(false); })}>{busy === 'logout' ? '退出中…' : '退出登录'}</button></div>
           </aside>
           <section className="friend-main">
-            {view === 'chat' && selectedFriend && <><header className="friend-chat-header"><span className="friend-avatar large"><img src={profileAvatar(selectedFriend.profile)} alt="" /><i className={selectedFriend.online ? 'online' : ''} /></span><div><h2>{selectedFriend.profile.display_name}</h2><p>{selectedFriend.online ? '在线 · 消息落盘后显示已送达' : '离线 · 当前不能发送消息'}</p></div><div className="friend-chat-actions"><button type="button" className="danger" onClick={() => runAction(`remove-${selectedFriend.profile.user_id}`, async () => { await removeFriend(selectedFriend.profile.user_id); setSelectedFriendId(''); })}>删除好友</button></div></header><div className="friend-message-list">{!messages.length && <div className="friend-chat-empty"><img src="/assets/ui-icons/pixel-office-actions/company-communication.png" alt="" /><strong>开始和 {selectedFriend.profile.display_name} 聊天</strong><span>消息只保存在你们各自的电脑上</span></div>}{messages.map((message) => { const outgoing = message.direction === 'outgoing'; const author = outgoing ? profile : selectedFriend.profile; return <article key={message.id} className={`friend-message ${message.direction}`}><span className="friend-message-avatar"><img src={profileAvatar(author)} alt="" /></span><div className="friend-message-content"><strong className="friend-message-author">{author?.display_name || (outgoing ? '我' : '好友')}</strong><div className="friend-message-bubble">{message.content}</div><footer><time>{messageTime(message.created_at)}</time>{outgoing && <span className={message.status}>{message.status === 'sending' ? '发送中' : message.status === 'delivered' ? '已送达' : '发送失败'}</span>}{message.status === 'failed' && <button type="button" disabled={!selectedFriend.online || busy === `retry-${message.id}`} onClick={() => retryMessage(message)}>重试</button>}</footer></div></article>; })}</div><form className="friend-composer" onSubmit={submitMessage}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} maxLength={4000} disabled={!selectedFriend.online} placeholder={selectedFriend.online ? `给 ${selectedFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>{selectedFriend.online ? 'Enter 发送 · Shift+Enter 换行' : '好友上线后才能发送'}</span><button className="social-primary" disabled={!selectedFriend.online || !draft.trim() || busy === 'message'}>{busy === 'message' ? '发送中…' : '发送'}</button></div></form></>}
+            {view === 'chat' && selectedFriend && <><header className="friend-chat-header"><span className="friend-avatar large"><img src={profileAvatar(selectedFriend.profile)} alt="" /><i className={selectedFriend.online ? 'online' : ''} /></span><div><h2>{selectedFriend.profile.display_name}</h2><p>{selectedFriend.online ? '在线 · 消息落盘后显示已送达' : '离线 · 当前不能发送消息'}</p></div><div className="friend-chat-actions"><button type="button" className="danger" onClick={() => setFriendToRemove(selectedFriend)}>删除好友</button></div></header><div className="friend-message-list">{!messages.length && <div className="friend-chat-empty"><img src="/assets/ui-icons/pixel-office-actions/company-communication.png" alt="" /><strong>开始和 {selectedFriend.profile.display_name} 聊天</strong><span>消息只保存在你们各自的电脑上</span></div>}{messages.map((message) => { const outgoing = message.direction === 'outgoing'; const author = outgoing ? profile : selectedFriend.profile; return <article key={message.id} className={`friend-message ${message.direction}`}><span className="friend-message-avatar"><img src={profileAvatar(author)} alt="" /></span><div className="friend-message-content"><strong className="friend-message-author">{author?.display_name || (outgoing ? '我' : '好友')}</strong><div className="friend-message-bubble">{message.content}</div><footer><time>{messageTime(message.created_at)}</time>{outgoing && <span className={message.status}>{message.status === 'sending' ? '发送中' : message.status === 'delivered' ? '已送达' : '发送失败'}</span>}{message.status === 'failed' && <button type="button" disabled={!selectedFriend.online || busy === `retry-${message.id}`} onClick={() => retryMessage(message)}>重试</button>}</footer></div></article>; })}</div><form className="friend-composer" onSubmit={submitMessage}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} maxLength={4000} disabled={!selectedFriend.online} placeholder={selectedFriend.online ? `给 ${selectedFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>{selectedFriend.online ? 'Enter 发送 · Shift+Enter 换行' : '好友上线后才能发送'}</span><button className="social-primary" disabled={!selectedFriend.online || !draft.trim() || busy === 'message'}>{busy === 'message' ? '发送中…' : '发送'}</button></div></form></>}
             {view === 'chat' && !selectedFriend && <div className="friend-placeholder"><img src="/assets/ui-icons/pixel-office-actions/friends-visitors.png" alt="" /><h2>选择一位好友开始聊天</h2><p>对方在线时才可以发送消息。</p></div>}
             {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>用完整邮箱查找对方</h2><p>为保护隐私，只支持精确匹配，不提供模糊搜索或通讯录推荐。</p><form onSubmit={searchCandidate}><input type="email" value={candidateEmail} onChange={(event) => { setCandidateEmail(event.target.value); setCandidate(null); }} placeholder="输入对方的完整登录邮箱" required /><button className="social-primary" disabled={busy === 'candidate-search'}>{busy === 'candidate-search' ? '查找中…' : '查找好友'}</button></form>{candidate && <article className="friend-candidate"><span className="friend-avatar large"><img src={profileAvatar(candidate.profile)} alt="" /></span><div><strong>{candidate.profile.display_name}</strong><small>{candidate.profile.email}</small><p>{candidateStatus(candidate)}</p></div>{candidate.relationship === 'none' && <button type="button" className="social-primary compact" disabled={busy === 'candidate-request'} onClick={() => runAction('candidate-request', async () => { await sendFriendRequest(candidate.profile.user_id); setCandidate({ ...candidate, relationship: 'outgoing_pending' }); })}>发送好友请求</button>}{candidate.relationship === 'incoming_pending' && <button type="button" onClick={() => setView('requests')}>去处理请求</button>}</article>}</section>}
             {view === 'requests' && <section className="friend-utility"><span>好友请求</span><h2>等待双方确认</h2><p>接受后可以在彼此在线时聊天。</p><div className="friend-request-list">{requests.map((request) => <article key={request.id}><span className="friend-avatar"><img src={profileAvatar(request.profile)} alt="" /></span><div><strong>{request.profile.display_name}</strong><small>{request.direction === 'incoming' ? '想添加你为好友' : '等待对方确认'}</small></div>{request.direction === 'incoming' && <footer><button type="button" onClick={() => runAction(request.id, () => resolveFriendRequest(request.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => runAction(request.id, () => resolveFriendRequest(request.id, 'accept'))}>接受</button></footer>}</article>)}{!requests.length && <div className="social-empty">没有待处理的好友请求。</div>}</div></section>}
           </section>
         </div>
+        {friendToRemove && (() => {
+          const actionKey = `remove-${friendToRemove.profile.user_id}`;
+          const removing = busy === actionKey;
+          return <div className="friend-remove-backdrop" role="presentation" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !removing) setFriendToRemove(null);
+          }}>
+            <section
+              className="friend-remove-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="friend-remove-title"
+              aria-describedby="friend-remove-description"
+              onMouseDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && !removing) {
+                  event.stopPropagation();
+                  setFriendToRemove(null);
+                }
+              }}
+            >
+              <header>
+                <h2 id="friend-remove-title">删除好友</h2>
+                <button type="button" aria-label="关闭删除确认" disabled={removing} onClick={() => setFriendToRemove(null)}>×</button>
+              </header>
+              <div className="friend-remove-body">
+                <span className="friend-avatar large"><img src={profileAvatar(friendToRemove.profile)} alt="" /></span>
+                <div>
+                  <strong>确定删除“{friendToRemove.profile.display_name}”吗？</strong>
+                  <p id="friend-remove-description">删除后，你们将不能继续聊天或看到彼此的在线状态。双方电脑中已有的聊天记录会保留。</p>
+                </div>
+              </div>
+              <footer>
+                <button ref={removeCancelRef} type="button" disabled={removing} onClick={() => setFriendToRemove(null)}>取消</button>
+                <button className="friend-remove-confirm" type="button" disabled={removing} onClick={confirmRemoveFriend}>{removing ? '正在删除…' : '确认删除'}</button>
+              </footer>
+            </section>
+          </div>;
+        })()}
       </section>
     </main>
   );
