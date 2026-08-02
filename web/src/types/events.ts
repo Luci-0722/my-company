@@ -416,6 +416,14 @@ export type ProxySettings = {
   noProxy: string[];
 };
 
+export type WebSearchSettings = {
+  provider: 'tavily';
+  apiKey: string;
+  apiKeyConfigured: boolean;
+  maxResults: number;
+  searchDepth: 'basic' | 'advanced';
+};
+
 export type McpEnvItem = {
   name: string;
   value: string;

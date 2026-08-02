@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
 
@@ -954,6 +954,26 @@ export async function saveProxySettings(http: string, https: string, noProxy: st
     body: JSON.stringify({ http, https, no_proxy: noProxy }),
   });
   return payload.settings;
+}
+
+export async function loadWebSearchSettings(): Promise<WebSearchSettings> {
+  const payload = await request<{ settings: WebSearchSettings }>('/api/settings/web-search');
+  return payload.settings;
+}
+
+export async function saveWebSearchSettings(settings: WebSearchSettings): Promise<WebSearchSettings> {
+  const payload = await request<{ settings: WebSearchSettings }>('/api/settings/web-search', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+  return payload.settings;
+}
+
+export async function testWebSearchSettings(settings: Pick<WebSearchSettings, 'provider' | 'apiKey' | 'searchDepth'>): Promise<void> {
+  await request<{ ok: boolean }>('/api/settings/web-search/test', {
+    method: 'POST',
+    body: JSON.stringify(settings),
+  });
 }
 
 export async function loadMcpSettings(): Promise<McpSettings> {

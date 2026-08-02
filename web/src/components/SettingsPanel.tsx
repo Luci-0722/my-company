@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, startCloudNodeBinding, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
-import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WorkspaceOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
+import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
@@ -83,6 +83,16 @@ function audioRoutingDraftFromSettings(settings?: Partial<AudioRoutingSettings>)
   };
 }
 
+function webSearchDraftFromSettings(settings?: Partial<WebSearchSettings>): WebSearchSettings {
+  return {
+    provider: 'tavily',
+    apiKey: settings?.apiKey || '',
+    apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+    maxResults: settings?.maxResults || 5,
+    searchDepth: settings?.searchDepth === 'advanced' ? 'advanced' : 'basic',
+  };
+}
+
 function normalizeTextToSpeechPlaybackMode(value: string | undefined): TextToSpeechSettings['playbackMode'] {
   return value === 'interrupt' ? 'interrupt' : DEFAULT_TTS_PLAYBACK_MODE;
 }
@@ -143,6 +153,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [proxyHttps, setProxyHttps] = useState('');
   const [proxyNoProxy, setProxyNoProxy] = useState('');
   const [proxySaving, setProxySaving] = useState(false);
+  const [webSearch, setWebSearch] = useState<WebSearchSettings>(webSearchDraftFromSettings());
+  const [showWebSearchApiKey, setShowWebSearchApiKey] = useState(false);
+  const [webSearchTesting, setWebSearchTesting] = useState(false);
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
   const [mcpSaving, setMcpSaving] = useState(false);
@@ -218,6 +231,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedAudioRoutingRef = useRef('');
   const audioDevicesLoadedRef = useRef(false);
   const savedProxyRef = useRef('');
+  const savedWebSearchRef = useRef('');
   const savedMcpRef = useRef('');
   const savedAgentRef = useRef('');
   const savedTeamRef = useRef('');
@@ -229,6 +243,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const textToSpeechDirty = savedTextToSpeechRef.current !== '' && savedTextToSpeechRef.current !== currentTextToSpeechSnapshot();
   const audioRoutingDirty = savedAudioRoutingRef.current !== '' && savedAudioRoutingRef.current !== currentAudioRoutingSnapshot();
   const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
+  const webSearchDirty = savedWebSearchRef.current !== '' && savedWebSearchRef.current !== currentWebSearchSnapshot();
   const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
   const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
   const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
@@ -247,6 +262,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     textToSpeechDirty,
     audioRoutingDirty,
     proxyDirty,
+    webSearchDirty,
     mcpDirty,
     agentDirty,
     teamDirty,
@@ -255,7 +271,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   ]);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
   const settingsFormRef = useRef<HTMLFormElement | null>(null);
-  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
+  const savingSettings = saving || proxySaving || webSearchTesting || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
   const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
   const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
   const activeDecorationTheme = COMPANY_DECORATION_THEMES.find((theme) => theme.id === companyDecorationTheme) || COMPANY_DECORATION_THEMES[0];
@@ -344,6 +360,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function currentProxySnapshot() {
     return JSON.stringify({ http: proxyHttp, https: proxyHttps, noProxy: proxyNoProxy });
+  }
+
+  function webSearchSnapshot(value: WebSearchSettings) {
+    return JSON.stringify({
+      provider: value.provider,
+      apiKey: value.apiKey.trim(),
+      apiKeyConfigured: value.apiKeyConfigured,
+      maxResults: value.maxResults,
+      searchDepth: value.searchDepth,
+    });
+  }
+
+  function currentWebSearchSnapshot() {
+    return webSearchSnapshot(webSearch);
   }
 
   function currentMcpSnapshot() {
@@ -944,6 +974,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         savedProxyRef.current = JSON.stringify({ http: proxy.http, https: proxy.https, noProxy: proxy.noProxy.join(', ') });
       })
       .catch(() => {});
+    const webSearchSettingsLoad = loadWebSearchSettings()
+      .then((settings) => {
+        const nextWebSearch = webSearchDraftFromSettings(settings);
+        setWebSearch(nextWebSearch);
+        setShowWebSearchApiKey(false);
+        savedWebSearchRef.current = webSearchSnapshot(nextWebSearch);
+      })
+      .catch((caught) => setError(`加载联网搜索配置失败：${userFacingError(caught, '联网搜索配置暂时无法加载。')}`));
     const mcpSettingsLoad = loadMcpSettings()
       .then((settings) => {
         setMcpServers(settings.servers);
@@ -1020,6 +1058,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       textToSpeechSettingsLoad,
       audioRoutingSettingsLoad,
       proxySettingsLoad,
+      webSearchSettingsLoad,
       mcpSettingsLoad,
       agentSettingsLoad,
       teamSettingsLoad,
@@ -1306,16 +1345,37 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setMessage('');
     try {
       const noProxy = proxyNoProxy.split(',').map((item) => item.trim()).filter(Boolean);
-      const settings = await saveProxySettings(proxyHttp, proxyHttps, noProxy);
-      setProxyHttp(settings.http);
-      setProxyHttps(settings.https);
-      setProxyNoProxy(settings.noProxy.join(', '));
-      savedProxyRef.current = JSON.stringify({ http: settings.http, https: settings.https, noProxy: settings.noProxy.join(', ') });
-      setMessage('代理设置已保存');
+      const [proxySettings, webSearchSettings] = await Promise.all([
+        saveProxySettings(proxyHttp, proxyHttps, noProxy),
+        saveWebSearchSettings(webSearch),
+      ]);
+      setProxyHttp(proxySettings.http);
+      setProxyHttps(proxySettings.https);
+      setProxyNoProxy(proxySettings.noProxy.join(', '));
+      savedProxyRef.current = JSON.stringify({ http: proxySettings.http, https: proxySettings.https, noProxy: proxySettings.noProxy.join(', ') });
+      const nextWebSearch = webSearchDraftFromSettings(webSearchSettings);
+      setWebSearch(nextWebSearch);
+      setShowWebSearchApiKey(false);
+      savedWebSearchRef.current = webSearchSnapshot(nextWebSearch);
+      setMessage('网络设置已保存');
     } catch (caught) {
-      setError(String(caught));
+      setError(userFacingError(caught, '网络设置暂时保存失败，请稍后再试。'));
     } finally {
       setProxySaving(false);
+    }
+  }
+
+  async function testWebSearchConnection() {
+    setWebSearchTesting(true);
+    setError('');
+    setMessage('');
+    try {
+      await testWebSearchSettings(webSearch);
+      setMessage('联网搜索连接正常');
+    } catch (caught) {
+      setError(userFacingError(caught, '联网搜索连接测试失败，请检查服务配置。'));
+    } finally {
+      setWebSearchTesting(false);
     }
   }
 
@@ -2211,8 +2271,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         );
       case 'proxy':
         return (
-          <button className="primary-button" type="submit" disabled={proxySaving}>
-            {proxySaving ? '保存中...' : '保存代理设置'}
+          <button className={'primary-button' + (proxyDirty || webSearchDirty ? ' dirty' : '')} type="submit" disabled={proxySaving || webSearchTesting}>
+            {proxySaving ? '保存中...' : '保存网络设置'}
           </button>
         );
       case 'mcp':
@@ -3347,44 +3407,144 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
             {tab === 'proxy' && (
               <div className="settings-section">
-                <h3 className="settings-section-title">网络代理</h3>
-                <p className="settings-section-desc">配置 HTTP/HTTPS 代理，影响模型 API 调用、网页搜索和抓取工具。</p>
+                <h3 className="settings-section-title">公司网络</h3>
+                <p className="settings-section-desc">统一配置联网出口和员工使用的网页搜索服务。</p>
 
-                <label className="field">
-                  <span>HTTP 代理</span>
-                  <input
-                    name="proxy_http"
-                    value={proxyHttp}
-                    onChange={(event) => setProxyHttp(event.target.value)}
-                    placeholder="http://127.0.0.1:7890"
-                    autoComplete="url"
-                  />
-                </label>
+                <div className="network-settings-stack">
+                  <section className="network-settings-block" aria-labelledby="network-proxy-title">
+                    <div className="network-settings-heading">
+                      <h4 id="network-proxy-title">网络代理</h4>
+                      <p>影响模型 API、联网搜索和网页抓取。</p>
+                    </div>
 
-                <label className="field">
-                  <span>HTTPS 代理</span>
-                  <input
-                    name="proxy_https"
-                    value={proxyHttps}
-                    onChange={(event) => setProxyHttps(event.target.value)}
-                    placeholder="http://127.0.0.1:7890"
-                    autoComplete="url"
-                  />
-                </label>
+                    <div className="network-settings-grid">
+                      <label className="field">
+                        <span>HTTP 代理</span>
+                        <input
+                          name="proxy_http"
+                          value={proxyHttp}
+                          onChange={(event) => setProxyHttp(event.target.value)}
+                          placeholder="http://127.0.0.1:7890"
+                          autoComplete="url"
+                        />
+                      </label>
 
-                <label className="field">
-                  <span>No Proxy</span>
-                  <input
-                    name="proxy_no_proxy"
-                    value={proxyNoProxy}
-                    onChange={(event) => setProxyNoProxy(event.target.value)}
-                    placeholder="localhost, 127.0.0.1, .internal.com"
-                    autoComplete="off"
-                  />
-                  <p className="field-hint">逗号分隔的不走代理的主机列表</p>
-                </label>
+                      <label className="field">
+                        <span>HTTPS 代理</span>
+                        <input
+                          name="proxy_https"
+                          value={proxyHttps}
+                          onChange={(event) => setProxyHttps(event.target.value)}
+                          placeholder="http://127.0.0.1:7890"
+                          autoComplete="url"
+                        />
+                      </label>
+                    </div>
 
-                {error && <div className="settings-error">{error}</div>}
+                    <label className="field">
+                      <span>No Proxy</span>
+                      <input
+                        name="proxy_no_proxy"
+                        value={proxyNoProxy}
+                        onChange={(event) => setProxyNoProxy(event.target.value)}
+                        placeholder="localhost, 127.0.0.1, .internal.com"
+                        autoComplete="off"
+                      />
+                      <p className="field-hint">逗号分隔的不走代理的主机列表</p>
+                    </label>
+                  </section>
+
+                  <section className="network-settings-block" aria-labelledby="web-search-title">
+                    <div className="network-settings-heading">
+                      <h4 id="web-search-title">联网搜索</h4>
+                      <p>员工调用 web_search 时使用 Tavily Search API。API Key 由你自行提供。</p>
+                    </div>
+
+                    <div className="network-settings-grid">
+                      <label className="field">
+                        <span>搜索服务</span>
+                        <select name="web_search_provider" value={webSearch.provider} disabled>
+                          <option value="tavily">Tavily</option>
+                        </select>
+                      </label>
+
+                      <label className="field">
+                        <span>API Key</span>
+                        <div className="secret-input-wrap">
+                          <input
+                            name="web_search_api_key"
+                            value={webSearch.apiKey}
+                            onChange={(event) => setWebSearch((current) => ({ ...current, apiKey: event.target.value }))}
+                            placeholder={webSearch.apiKeyConfigured ? '已配置，留空则沿用' : '输入 Tavily API Key'}
+                            autoComplete="current-password"
+                            type={showWebSearchApiKey ? 'text' : 'password'}
+                          />
+                          <button
+                            className="secret-toggle-button"
+                            type="button"
+                            onClick={() => setShowWebSearchApiKey((current) => !current)}
+                            aria-label={showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
+                            title={showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
+                          >
+                            {showWebSearchApiKey ? (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 3l18 18" />
+                                <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                              </svg>
+                            ) : (
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            )}
+                          </button>
+                        </div>
+                        <p className="field-hint">密钥不会回显；保存时留空会继续使用现有密钥。</p>
+                      </label>
+
+                      <label className="field">
+                        <span>默认结果数</span>
+                        <select
+                          name="web_search_max_results"
+                          value={webSearch.maxResults}
+                          onChange={(event) => setWebSearch((current) => ({ ...current, maxResults: Number(event.target.value) }))}
+                        >
+                          <option value={3}>3 条</option>
+                          <option value={5}>5 条</option>
+                          <option value={10}>10 条</option>
+                        </select>
+                      </label>
+
+                      <label className="field">
+                        <span>搜索深度</span>
+                        <select
+                          name="web_search_depth"
+                          value={webSearch.searchDepth}
+                          onChange={(event) => setWebSearch((current) => ({ ...current, searchDepth: event.target.value === 'advanced' ? 'advanced' : 'basic' }))}
+                        >
+                          <option value="basic">基础（每次 1 credit）</option>
+                          <option value="advanced">深入（每次 2 credits）</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="web-search-actions">
+                      <p>状态：{webSearch.apiKeyConfigured || webSearch.apiKey.trim() ? '已配置' : '未配置'}</p>
+                      <a href="https://app.tavily.com/home" target="_blank" rel="noreferrer">申请 Tavily API Key</a>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={testWebSearchConnection}
+                        disabled={webSearchTesting || (!webSearch.apiKeyConfigured && !webSearch.apiKey.trim())}
+                      >
+                        {webSearchTesting ? '测试中...' : '测试连接'}
+                      </button>
+                    </div>
+                  </section>
+                </div>
+
                 {message && <div className="settings-message">{message}</div>}
 
               </div>
