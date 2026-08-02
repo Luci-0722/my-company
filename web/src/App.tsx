@@ -3492,6 +3492,7 @@ function App() {
               <p>董事长办公室已经就绪。现在创建第一个团队，每个团队将专门负责一个项目。</p>
             </div>
             <div className="assistant-activation-actions">
+              <button type="button" onClick={() => setNewConversationOpen(true)}>创建团队</button>
               <button
                 className="first-team-defer-button"
                 type="button"
@@ -3502,7 +3503,6 @@ function App() {
               >
                 稍后创建
               </button>
-              <button type="button" onClick={() => setNewConversationOpen(true)}>创建团队</button>
             </div>
           </div>
         </section>
