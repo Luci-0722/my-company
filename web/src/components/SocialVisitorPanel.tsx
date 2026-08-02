@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   createVisitorInvitation,
   loadCloudCompanyId,
@@ -25,6 +25,7 @@ import {
   type VisitorInvitation,
   type VisitorAccessLevel,
 } from '../api/socialClient';
+import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 
 type Props = {
   chairmanAppearance: string;
@@ -222,6 +223,14 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
     }
   }
 
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    event.stopPropagation();
+    const isComposing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+    if (friendComposerShortcutAction({ key: event.key, shiftKey: event.shiftKey, isComposing }) !== 'send') return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
   async function retryMessage(message: FriendMessage) {
     if (!selectedFriend?.online) return;
     setBusy(`retry-${message.id}`);
@@ -313,7 +322,7 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
                   {!messages.length && <div className="friend-chat-empty"><img src="/assets/ui-icons/pixel-office-actions/company-communication.png" alt="" /><strong>开始和 {selectedFriend.profile.display_name} 聊天</strong><span>消息只保存在你们各自的电脑上</span></div>}
                   {messages.map((message) => <article key={message.id} className={`friend-message ${message.direction}`}><div>{message.content}</div><footer><time>{messageTime(message.created_at)}</time>{message.direction === 'outgoing' && <span className={message.status}>{message.status === 'sending' ? '发送中' : message.status === 'delivered' ? '已送达' : '发送失败'}</span>}{message.status === 'failed' && <button type="button" disabled={!selectedFriend.online || busy === `retry-${message.id}`} onClick={() => retryMessage(message)}>重试</button>}</footer></article>)}
                 </div>
-                <form className="friend-composer" onSubmit={submitMessage}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} disabled={!selectedFriend.online} placeholder={selectedFriend.online ? `给 ${selectedFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>{selectedFriend.online ? 'Enter 换行 · 点击发送' : '好友上线后才能发送'}</span><button className="social-primary" disabled={!selectedFriend.online || !draft.trim() || busy === 'message'}>{busy === 'message' ? '发送中…' : '发送'}</button></div></form></>
+                <form className="friend-composer" onSubmit={submitMessage}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} maxLength={4000} disabled={!selectedFriend.online} placeholder={selectedFriend.online ? `给 ${selectedFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>{selectedFriend.online ? 'Enter 发送 · Shift+Enter 换行' : '好友上线后才能发送'}</span><button className="social-primary" disabled={!selectedFriend.online || !draft.trim() || busy === 'message'}>{busy === 'message' ? '发送中…' : '发送'}</button></div></form></>
             )}
             {view === 'chat' && !selectedFriend && <div className="friend-placeholder"><img src="/assets/ui-icons/pixel-office-actions/friends-visitors.png" alt="" /><h2>选择一位好友开始聊天</h2><p>对方在线时才可以发送消息。</p></div>}
             {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>用好友码找到对方</h2><p>好友关系需要对方确认，不会自动获得任何公司访问权限。</p><form onSubmit={(event) => { event.preventDefault(); runAction('friend-code', async () => { await sendFriendRequest(friendCode); setFriendCode(''); setView('requests'); }); }}><input value={friendCode} onChange={(event) => setFriendCode(event.target.value.toUpperCase())} maxLength={12} placeholder="输入 10 位好友码" required /><button className="social-primary" disabled={busy === 'friend-code'}>发送好友请求</button></form><button type="button" className="friend-copy-invite" onClick={() => navigator.clipboard.writeText(`${location.origin}/#/friends/add?code=${profile?.friend_code || ''}`).catch(report)}>复制我的邀请链接</button></section>}

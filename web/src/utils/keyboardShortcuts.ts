@@ -11,6 +11,12 @@ export type ShortcutKeyEvent = {
 export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'none';
 export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'return-office' | 'none';
 export type OfficeVoiceShortcutAction = 'start' | 'none';
+export type FriendComposerShortcutAction = 'send' | 'none';
+
+export function friendComposerShortcutAction(event: ShortcutKeyEvent): FriendComposerShortcutAction {
+  if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return 'none';
+  return 'send';
+}
 
 export function officeDialogueShortcutAction(event: ShortcutKeyEvent): OfficeDialogueShortcutAction {
   if (event.key !== 'Enter' || event.isComposing) return 'none';

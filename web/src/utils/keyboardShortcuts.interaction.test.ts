@@ -1,4 +1,16 @@
-import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, settingsHaveUnsavedChanges, shouldCloseSettings } from './keyboardShortcuts';
+import { friendComposerShortcutAction, officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, settingsHaveUnsavedChanges, shouldCloseSettings } from './keyboardShortcuts';
+
+if (friendComposerShortcutAction({ key: 'Enter', shiftKey: false, isComposing: false }) !== 'send') {
+  throw new Error('好友聊天输入框按 Enter 应发送消息');
+}
+
+if (friendComposerShortcutAction({ key: 'Enter', shiftKey: true, isComposing: false }) !== 'none') {
+  throw new Error('好友聊天输入框按 Shift+Enter 应保留换行');
+}
+
+if (friendComposerShortcutAction({ key: 'Enter', shiftKey: false, isComposing: true }) !== 'none') {
+  throw new Error('中文输入法选字时按 Enter 不应发送消息');
+}
 
 if (officeDialogueShortcutAction({ key: 'Enter', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'quick-dialogue') {
   throw new Error('Enter 应打开办公室快速聊天输入框');
