@@ -167,6 +167,49 @@ func TestLoginDoesNotPersistAccountWhenCompanyAssociationFails(t *testing.T) {
 	}
 }
 
+func TestStreamSocialEventsRefreshesExpiredAccessToken(t *testing.T) {
+	var eventAttempts int
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/events":
+			eventAttempts++
+			if r.Header.Get("Authorization") != "Bearer access-new" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("event: update\ndata: {\"type\":\"friend_presence.changed\",\"data\":{\"online\":true}}\n\n"))
+		case "/v1/auth/refresh":
+			_, _ = w.Write([]byte(`{"data":{"tokens":{"access_token":"access-new","refresh_token":"refresh-new"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer remote.Close()
+
+	directory := t.TempDir()
+	manager := NewManager(filepath.Join(directory, "cloud-node.json"), remote.URL)
+	if err := manager.saveAccountCredential(accountCredential{
+		Version: 1, ServerURL: remote.URL, AccessToken: "access-old", RefreshToken: "refresh-old",
+		User: map[string]any{"id": "user-1"}, Profile: map[string]any{"display_name": "测试"}, UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var received []byte
+	err := manager.StreamSocialEvents(ctx, func(payload []byte) error {
+		received = append([]byte(nil), payload...)
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("事件流结束原因 = %v, want context.Canceled", err)
+	}
+	if eventAttempts != 2 || !strings.Contains(string(received), "friend_presence.changed") {
+		t.Fatalf("事件流刷新失败: attempts=%d payload=%s", eventAttempts, received)
+	}
+}
+
 func containsTokenMaterial(body []byte) bool {
 	text := string(body)
 	return strings.Contains(text, "access-old") || strings.Contains(text, "refresh-old")

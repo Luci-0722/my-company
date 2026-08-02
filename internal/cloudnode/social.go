@@ -17,6 +17,8 @@ import (
 
 const socialResponseLimit = 8 << 20
 
+var errSocialEventUnauthorized = errors.New("在线账号事件凭据已过期")
+
 // SocialResponse 是本地好友代理返回的受限 HTTP 响应。
 type SocialResponse struct {
 	Status      int
@@ -237,6 +239,14 @@ func (m *Manager) StreamSocialEvents(ctx context.Context, handle func([]byte) er
 		return err
 	}
 	response, err := m.openSocialEventStream(ctx, credential)
+	if errors.Is(err, errSocialEventUnauthorized) {
+		m.operationMu.Lock()
+		credential, err = m.refreshAccount(ctx, credential)
+		m.operationMu.Unlock()
+		if err == nil {
+			response, err = m.openSocialEventStream(ctx, credential)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -274,6 +284,10 @@ func (m *Manager) openSocialEventStream(ctx context.Context, credential accountC
 	response, err := eventClient.Do(request)
 	if err != nil {
 		return nil, ErrRemoteUnavailable
+	}
+	if response.StatusCode == http.StatusUnauthorized {
+		_ = response.Body.Close()
+		return nil, errSocialEventUnauthorized
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
