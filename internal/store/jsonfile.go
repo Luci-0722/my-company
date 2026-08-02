@@ -1388,6 +1388,19 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	settings.TextToSpeech.PlaybackMode = domain.NormalizeTextToSpeechPlaybackMode(settings.TextToSpeech.PlaybackMode)
 	settings.TextToSpeech.VoiceSendMode = domain.NormalizeTextToSpeechVoiceSendMode(settings.TextToSpeech.VoiceSendMode)
 	settings.TextToSpeech.APIKeyConfigured = strings.TrimSpace(settings.TextToSpeech.APIKey) != ""
+	settings.WebSearch.Provider = strings.ToLower(strings.TrimSpace(settings.WebSearch.Provider))
+	if settings.WebSearch.Provider == "" {
+		settings.WebSearch.Provider = defaults.WebSearch.Provider
+	}
+	settings.WebSearch.APIKey = strings.TrimSpace(settings.WebSearch.APIKey)
+	settings.WebSearch.APIKeyConfigured = settings.WebSearch.APIKey != ""
+	if settings.WebSearch.MaxResults <= 0 || settings.WebSearch.MaxResults > 10 {
+		settings.WebSearch.MaxResults = defaults.WebSearch.MaxResults
+	}
+	settings.WebSearch.SearchDepth = strings.ToLower(strings.TrimSpace(settings.WebSearch.SearchDepth))
+	if settings.WebSearch.SearchDepth != "advanced" {
+		settings.WebSearch.SearchDepth = "basic"
+	}
 	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
 		settings.Company.Owner.Title = defaults.Company.Owner.Title
 	}

@@ -9,6 +9,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+	"nocode_go/internal/websearch"
 )
 
 func TestWebFetchToolStripsHTML(t *testing.T) {
@@ -111,6 +112,29 @@ func TestBuiltinsIncludeWebAndTodoTools(t *testing.T) {
 		if _, ok := registry.Get(name); !ok {
 			t.Fatalf("expected builtin tool %q", name)
 		}
+	}
+}
+
+func TestWebSearchToolRequiresConfiguredProvider(t *testing.T) {
+	result, err := WebSearchTool{}.Execute(context.Background(), Execution{
+		Call:  domain.ToolCall{ID: "call-web-search", Name: "web_search", Arguments: map[string]any{"query": "OpenAI"}},
+		Store: store.NewMemoryStore(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError || result.Content != "请先在“设置 → 公司网络 → 联网搜索”中配置搜索服务。" {
+		t.Fatalf("result = %#v", result)
+	}
+}
+
+func TestRenderSearchResults(t *testing.T) {
+	content := renderSearchResults([]websearch.Result{{Title: "示例", URL: "https://example.com", Snippet: "摘要"}})
+	if content != "1. 示例\n   URL: https://example.com\n   摘要: 摘要" {
+		t.Fatalf("content = %q", content)
+	}
+	if got := renderSearchResults(nil); got != "没有找到匹配的网页结果。" {
+		t.Fatalf("empty content = %q", got)
 	}
 }
 

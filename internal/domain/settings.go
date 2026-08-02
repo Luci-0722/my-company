@@ -16,6 +16,7 @@ type Settings struct {
 	AudioRouting  AudioRoutingSettings  `json:"audioRouting" yaml:"audioRouting"`
 	Company       CompanySettings       `json:"company" yaml:"company"`
 	Proxy         ProxySettings         `json:"proxy" yaml:"proxy"`
+	WebSearch     WebSearchSettings     `json:"webSearch" yaml:"webSearch"`
 	MCP           McpSettings           `json:"mcp" yaml:"mcp"`
 	Channels      ChannelSettings       `json:"channels" yaml:"channels"`
 	Agents        AgentSettings         `json:"agents" yaml:"agents"`
@@ -342,6 +343,15 @@ type ProxySettings struct {
 	NoProxy []string `json:"noProxy" yaml:"noProxy"`
 }
 
+// WebSearchSettings 保存联网搜索服务配置。
+type WebSearchSettings struct {
+	Provider         string `json:"provider" yaml:"provider"`
+	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	MaxResults       int    `json:"maxResults" yaml:"maxResults"`
+	SearchDepth      string `json:"searchDepth" yaml:"searchDepth"`
+}
+
 // McpSettings 保存 MCP server 配置。
 type McpSettings struct {
 	Servers []McpServerSettings `json:"servers" yaml:"servers"`
@@ -532,7 +542,12 @@ func DefaultSettings() Settings {
 			},
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},
-		MCP:   McpSettings{Servers: []McpServerSettings{}},
+		WebSearch: WebSearchSettings{
+			Provider:    "tavily",
+			MaxResults:  5,
+			SearchDepth: "basic",
+		},
+		MCP: McpSettings{Servers: []McpServerSettings{}},
 		Channels: ChannelSettings{
 			Connections:          []ChannelConnection{},
 			Bindings:             []ChannelBinding{},

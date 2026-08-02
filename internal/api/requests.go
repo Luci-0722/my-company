@@ -88,6 +88,19 @@ type compatSaveProxySettingsRequest struct {
 	NoProxy []string `json:"no_proxy"`
 }
 
+type saveWebSearchSettingsRequest struct {
+	Provider    string `json:"provider"`
+	APIKey      string `json:"apiKey"`
+	MaxResults  int    `json:"maxResults"`
+	SearchDepth string `json:"searchDepth"`
+}
+
+type testWebSearchSettingsRequest struct {
+	Provider    string `json:"provider"`
+	APIKey      string `json:"apiKey"`
+	SearchDepth string `json:"searchDepth"`
+}
+
 type compatPickWorkspaceRequest struct {
 	InitialPath string `json:"initial_path"`
 }

@@ -23,6 +23,7 @@ import (
 	"nocode_go/internal/teams"
 	"nocode_go/internal/toolcatalog"
 	"nocode_go/internal/tools"
+	"nocode_go/internal/websearch"
 )
 
 const companyOfficeTeamID = "company_office"
@@ -1021,6 +1022,92 @@ func (s *Server) handleCompatProxySettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Proxy})
+}
+
+func (s *Server) handleWebSearchSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": webSearchSettingsPayload(settings.WebSearch)})
+}
+
+func (s *Server) handleSaveWebSearchSettings(w http.ResponseWriter, r *http.Request) {
+	var req saveWebSearchSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	next := domain.WebSearchSettings{
+		Provider:    strings.ToLower(strings.TrimSpace(req.Provider)),
+		APIKey:      strings.TrimSpace(req.APIKey),
+		MaxResults:  req.MaxResults,
+		SearchDepth: strings.ToLower(strings.TrimSpace(req.SearchDepth)),
+	}
+	if next.Provider == "" {
+		next.Provider = domain.DefaultSettings().WebSearch.Provider
+	}
+	if next.Provider != "tavily" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("暂不支持该搜索服务"))
+		return
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		if next.APIKey == "" {
+			next.APIKey = strings.TrimSpace(settings.WebSearch.APIKey)
+		}
+		settings.WebSearch = next
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": webSearchSettingsPayload(settings.WebSearch)})
+}
+
+func (s *Server) handleTestWebSearchSettings(w http.ResponseWriter, r *http.Request) {
+	var req testWebSearchSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	candidate := settings.WebSearch
+	if provider := strings.ToLower(strings.TrimSpace(req.Provider)); provider != "" {
+		candidate.Provider = provider
+	}
+	if apiKey := strings.TrimSpace(req.APIKey); apiKey != "" {
+		candidate.APIKey = apiKey
+	}
+	if searchDepth := strings.ToLower(strings.TrimSpace(req.SearchDepth)); searchDepth != "" {
+		candidate.SearchDepth = searchDepth
+	}
+	provider, err := websearch.NewProvider(candidate, settings.Proxy)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": websearch.UserMessage(err)})
+		return
+	}
+	results, err := provider.Search(r.Context(), websearch.Request{Query: "OpenAI", MaxResults: 1, SearchDepth: candidate.SearchDepth})
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": websearch.UserMessage(err)})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "resultCount": len(results)})
+}
+
+func webSearchSettingsPayload(settings domain.WebSearchSettings) map[string]any {
+	return map[string]any{
+		"provider":         settings.Provider,
+		"apiKey":           "",
+		"apiKeyConfigured": settings.APIKeyConfigured || strings.TrimSpace(settings.APIKey) != "",
+		"maxResults":       settings.MaxResults,
+		"searchDepth":      settings.SearchDepth,
+	}
 }
 
 func hasEnabledProvider(providers []domain.ProviderSettings) bool {
