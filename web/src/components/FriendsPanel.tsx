@@ -326,7 +326,7 @@ export function FriendsPanel({
         <header className="settings-header social-workbench-header"><div className="settings-header-left"><img className="friend-header-icon" src="/assets/ui-icons/pixel-office-actions/friends-visitors.png" alt="" /><div><strong>好友通讯</strong><span>添加好友 · 仅在线聊天</span></div></div><div className="settings-header-right"><button type="button" onClick={onClose}>返回办公室</button></div></header>
         <div className="friend-workbench">
           <aside className="friend-sidebar">
-            <div className="friend-sidebar-title"><img src="/assets/ui-icons/pixel-office-actions/friends-visitors.png" alt="" /><div><strong>好友列表</strong><span>{friends.filter((friend) => friend.online).length} 位在线 · {friends.length} 位好友</span></div></div>
+            <div className="friend-sidebar-title"><div><strong>好友列表</strong><span>{friends.filter((friend) => friend.online).length} 位在线 · {friends.length} 位好友</span></div></div>
             <label className="friend-search"><span className="visually-hidden">筛选好友</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="筛选好友" /></label>
             <div className="friend-quick-actions"><button type="button" className={view === 'add' ? 'active' : ''} onClick={() => setView('add')}>添加好友</button><button type="button" className={view === 'requests' ? 'active' : ''} onClick={() => setView('requests')}>好友请求{incomingRequests.length > 0 && <em>{incomingRequests.length}</em>}</button></div>
             <div className="friend-list" aria-label="好友列表">

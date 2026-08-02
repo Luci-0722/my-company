@@ -96,19 +96,11 @@
 }
 
 .friend-sidebar-title {
-  min-height: 84px;
-  padding: 14px 18px;
+  min-height: 68px;
+  padding: 11px 18px;
   display: flex;
   align-items: center;
-  gap: 12px;
   border-bottom: 2px solid #cfc3b1;
-}
-
-.friend-sidebar-title > img {
-  width: 52px;
-  height: 52px;
-  object-fit: contain;
-  image-rendering: pixelated;
 }
 
 .friend-sidebar-title > div {
