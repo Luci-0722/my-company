@@ -320,7 +320,20 @@ export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'clas
               <><header className="friend-chat-header"><span className="friend-avatar large"><img src={profileAvatar(selectedFriend.profile)} alt="" /><i className={selectedFriend.online ? 'online' : ''} /></span><div><h2>{selectedFriend.profile.display_name}</h2><p>{selectedFriend.online ? '在线 · 消息落盘后显示已送达' : '离线 · 当前不能发送消息'}</p></div><div className="friend-chat-actions">{companyId && <button type="button" onClick={() => setPendingCompanyInvite(true)}>邀请访问公司</button>}<button type="button" className="danger" onClick={() => runAction(`remove-${selectedFriend.profile.user_id}`, async () => { await removeFriend(selectedFriend.profile.user_id); setSelectedFriendId(''); })}>删除好友</button></div></header>
                 <div className="friend-message-list">
                   {!messages.length && <div className="friend-chat-empty"><img src="/assets/ui-icons/pixel-office-actions/company-communication.png" alt="" /><strong>开始和 {selectedFriend.profile.display_name} 聊天</strong><span>消息只保存在你们各自的电脑上</span></div>}
-                  {messages.map((message) => <article key={message.id} className={`friend-message ${message.direction}`}><div>{message.content}</div><footer><time>{messageTime(message.created_at)}</time>{message.direction === 'outgoing' && <span className={message.status}>{message.status === 'sending' ? '发送中' : message.status === 'delivered' ? '已送达' : '发送失败'}</span>}{message.status === 'failed' && <button type="button" disabled={!selectedFriend.online || busy === `retry-${message.id}`} onClick={() => retryMessage(message)}>重试</button>}</footer></article>)}
+                  {messages.map((message) => {
+                    const outgoing = message.direction === 'outgoing';
+                    const author = outgoing ? profile : selectedFriend.profile;
+                    return (
+                      <article key={message.id} className={`friend-message ${message.direction}`}>
+                        <span className="friend-message-avatar"><img src={profileAvatar(author)} alt="" /></span>
+                        <div className="friend-message-content">
+                          <strong className="friend-message-author">{author?.display_name || (outgoing ? '我' : '好友')}</strong>
+                          <div className="friend-message-bubble">{message.content}</div>
+                          <footer><time>{messageTime(message.created_at)}</time>{outgoing && <span className={message.status}>{message.status === 'sending' ? '发送中' : message.status === 'delivered' ? '已送达' : '发送失败'}</span>}{message.status === 'failed' && <button type="button" disabled={!selectedFriend.online || busy === `retry-${message.id}`} onClick={() => retryMessage(message)}>重试</button>}</footer>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
                 <form className="friend-composer" onSubmit={submitMessage}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} maxLength={4000} disabled={!selectedFriend.online} placeholder={selectedFriend.online ? `给 ${selectedFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>{selectedFriend.online ? 'Enter 发送 · Shift+Enter 换行' : '好友上线后才能发送'}</span><button className="social-primary" disabled={!selectedFriend.online || !draft.trim() || busy === 'message'}>{busy === 'message' ? '发送中…' : '发送'}</button></div></form></>
             )}

@@ -678,7 +678,7 @@
 .friend-message-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-height: 0;
   overflow: auto;
   padding: 22px clamp(24px, 5.5vw, 84px);
@@ -688,16 +688,64 @@
 
 .friend-message {
   display: grid;
+  grid-template-areas: 'avatar content';
+  grid-template-columns: 40px minmax(0, auto);
   align-self: flex-start;
-  gap: 5px;
-  max-width: min(680px, 72%);
+  align-items: start;
+  gap: 9px;
+  max-width: min(720px, 78%);
 }
 
 .friend-message.outgoing {
+  grid-template-areas: 'content avatar';
+  grid-template-columns: minmax(0, auto) 40px;
   align-self: flex-end;
 }
 
-.friend-message > div {
+.friend-message-avatar {
+  grid-area: avatar;
+  width: 38px;
+  height: 38px;
+  margin-top: 17px;
+  overflow: hidden;
+  background: #eadcc5;
+  border: 2px solid #73614d;
+  border-radius: 4px;
+}
+
+.friend-message-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.friend-message-content {
+  grid-area: content;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.friend-message.outgoing .friend-message-content {
+  justify-items: end;
+}
+
+.friend-message-author {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--office-ui-muted, #746b60);
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-message-bubble {
+  position: relative;
   padding: 9px 12px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -708,9 +756,32 @@
   line-height: 1.55;
 }
 
-.friend-message.outgoing > div {
+.friend-message-bubble::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  z-index: 0;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.friend-message.incoming .friend-message-bubble::before {
+  left: -6px;
+  border-bottom: 2px solid #8f7b61;
+  border-left: 2px solid #8f7b61;
+}
+
+.friend-message.outgoing .friend-message-bubble {
   background: #dceadd;
   border-color: #64816f;
+}
+
+.friend-message.outgoing .friend-message-bubble::before {
+  right: -6px;
+  border-right: 2px solid #64816f;
+  border-top: 2px solid #64816f;
 }
 
 .friend-message footer {
@@ -722,8 +793,10 @@
   font-weight: 800;
 }
 
+.friend-message.outgoing .friend-message-author,
 .friend-message.outgoing footer {
   justify-content: flex-end;
+  text-align: right;
 }
 
 .friend-message footer .failed,
