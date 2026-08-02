@@ -147,8 +147,8 @@ func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 		`appendMarkdownInline(title, item.title)`,
 		`appendMarkdownInline(content, item.content)`,
 		`appendMarkdownBlock(bubbleDetail, detailText)`,
-		`const belowTop = cardRect.bottom - rootRect.top + gap`,
-		`const aboveTop = cardRect.top - rootRect.top - detailHeight - gap`,
+		`const belowTop = stackBottom + gap`,
+		`const aboveBottom = stackTop - gap`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠缺少安全 Markdown 渲染能力：%s", required)
@@ -164,6 +164,23 @@ func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 	} {
 		if strings.Contains(html, forbidden) {
 			t.Fatalf("桌宠不应直接输出 Markdown 正文：%s", forbidden)
+		}
+	}
+}
+
+func TestPetBubbleDetailDoesNotBlockBubbleClose(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		"overflow: visible;\n      z-index: 90;",
+		`const visibleBottom = Math.min(root.clientHeight, window.innerHeight || root.clientHeight) - edgeInset`,
+		`const bubbleRects = Array.from(bubbleStack.querySelectorAll(".bubble"))`,
+		`const belowTop = stackBottom + gap`,
+		`const aboveBottom = stackTop - gap`,
+		`close.addEventListener("pointerenter", hideBubbleDetail)`,
+		`close.addEventListener("mouseenter", hideBubbleDetail)`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠详情不能遮挡气泡关闭按钮：%s", required)
 		}
 	}
 }

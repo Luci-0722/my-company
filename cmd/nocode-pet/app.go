@@ -570,6 +570,7 @@ const petHTMLTemplate = `<!doctype html>
       cursor: grab;
       --wails-draggable: no-drag;
       overflow: visible;
+      z-index: 90;
     }
     .bubble-stack.collapsed {
       display: none;
@@ -637,6 +638,7 @@ const petHTMLTemplate = `<!doctype html>
       line-height: 20px;
       cursor: pointer;
       --wails-draggable: no-drag;
+      z-index: 1;
     }
     .bubble.has-close {
       padding-left: 48px;
@@ -1432,15 +1434,32 @@ const petHTMLTemplate = `<!doctype html>
       }
       appendMarkdownBlock(bubbleDetail, detailText);
       bubbleDetail.setAttribute("aria-hidden", "false");
+      bubbleDetail.style.maxHeight = "";
       const rootRect = root.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
       const left = clamp(cardRect.left - rootRect.left, 8, 82);
+      const edgeInset = 8;
       const gap = 6;
       const detailHeight = bubbleDetail.offsetHeight;
-      const maxTop = Math.max(8, root.clientHeight - detailHeight - 8);
-      const belowTop = cardRect.bottom - rootRect.top + gap;
-      const aboveTop = cardRect.top - rootRect.top - detailHeight - gap;
-      const top = belowTop <= maxTop ? belowTop : clamp(aboveTop, 8, maxTop);
+      const visibleBottom = Math.min(root.clientHeight, window.innerHeight || root.clientHeight) - edgeInset;
+      const bubbleRects = Array.from(bubbleStack.querySelectorAll(".bubble"))
+        .map((bubble) => bubble.getBoundingClientRect());
+      const stackTop = Math.min(cardRect.top, ...bubbleRects.map((rect) => rect.top)) - rootRect.top;
+      const stackBottom = Math.max(cardRect.bottom, ...bubbleRects.map((rect) => rect.bottom)) - rootRect.top;
+      const belowTop = stackBottom + gap;
+      const aboveBottom = stackTop - gap;
+      const belowSpace = Math.max(0, visibleBottom - belowTop);
+      const aboveSpace = Math.max(0, aboveBottom - edgeInset);
+      const placeBelow = belowSpace >= detailHeight || belowSpace >= aboveSpace;
+      const availableHeight = placeBelow ? belowSpace : aboveSpace;
+      if (availableHeight <= 0) {
+        hideBubbleDetail();
+        return;
+      }
+      bubbleDetail.style.maxHeight = Math.max(1, Math.floor(Math.min(detailHeight, availableHeight))) + "px";
+      const top = placeBelow
+        ? belowTop
+        : aboveBottom - bubbleDetail.offsetHeight;
       bubbleDetail.style.left = left + "px";
       bubbleDetail.style.top = top + "px";
       bubbleDetail.classList.add("visible");
@@ -1475,6 +1494,12 @@ const petHTMLTemplate = `<!doctype html>
           close.type = "button";
           close.setAttribute("aria-label", "关闭提醒");
           close.textContent = "×";
+          close.addEventListener("pointerenter", hideBubbleDetail);
+          close.addEventListener("mouseenter", hideBubbleDetail);
+          close.addEventListener("mouseover", (event) => {
+            event.stopPropagation();
+            hideBubbleDetail();
+          });
           close.addEventListener("click", (event) => {
             event.stopPropagation();
             hiddenBubbleIds.add(item.id);
