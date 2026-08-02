@@ -9,7 +9,7 @@ export type PixelOfficeAgentMenuPosition = {
 };
 
 export type PixelOfficeDockEntry = {
-  id: 'team-chat' | 'team-management' | 'company-communication' | 'company-management' | 'friends-visitors';
+  id: 'team-management' | 'company-communication' | 'company-management' | 'friends-visitors';
   title: string;
   description: string;
   iconSrc: string;
@@ -218,12 +218,13 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
   if (officeKind === 'company') {
     return [
       { id: 'company-communication', title: '公司通讯', description: '助理 / 项目组 / 员工', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
-      { id: 'friends-visitors', title: '好友与访客', description: '好友 / 授权 / 做客', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
+      { id: 'friends-visitors', title: '好友与访客', description: '好友 / 授权 / 做客', iconSrc: '/assets/ui-icons/pixel-office-actions/friends-visitors.png' },
       { id: 'company-management', title: '公司管理', description: '模型 / 岗位 / 模版', iconSrc: '/assets/ui-icons/pixel-office-actions/company-management.png' },
     ];
   }
   return [
-    { id: 'team-chat', title: '团队聊天', description: '公司通讯 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
+    { id: 'company-communication', title: '公司通讯', description: '当前团队 / 群聊', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
+    { id: 'company-management', title: '公司管理', description: '模型 / 岗位 / 模版', iconSrc: '/assets/ui-icons/pixel-office-actions/company-management.png' },
     { id: 'team-management', title: '团队管理', description: '状态 / 文件 / 终端', iconSrc: '/assets/ui-icons/pixel-office-actions/project-management.png' },
   ];
 }

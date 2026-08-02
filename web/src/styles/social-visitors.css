@@ -8,6 +8,208 @@
   background: rgba(29, 23, 18, 0.72);
 }
 
+.social-management-page {
+  z-index: 1400;
+}
+
+.settings-page .settings-panel.social-management-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.social-management-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.social-management-workbench {
+  display: grid;
+  grid-template-columns: clamp(220px, 18vw, 280px) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  margin: 10px 14px 14px;
+  overflow: hidden;
+  border: 3px solid var(--office-ui-border, #b9a994);
+  background: var(--office-ui-panel, #fbfaf6);
+  box-shadow: 0 8px 18px var(--office-ui-shadow, rgb(35 31 24 / 10%));
+}
+
+.social-directory-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border-right: 3px solid var(--office-ui-border, #b9a994);
+  background: var(--office-ui-frame, #ece7dc);
+}
+
+.social-directory-list {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-height: 0;
+  overflow: auto;
+  padding: 9px;
+}
+
+.social-directory-list button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 9px;
+  width: 100%;
+  min-height: 58px;
+  padding: 7px;
+  color: var(--office-ui-text, #262b33);
+  text-align: left;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.social-directory-list button:hover,
+.social-directory-list button:focus-visible,
+.social-directory-list button.active {
+  border-color: var(--office-ui-border, #b9a994);
+  background: color-mix(in srgb, var(--office-ui-hover, #f0d7a6) 34%, var(--office-ui-panel-soft, #ffffff));
+  outline: 0;
+}
+
+.social-directory-mark {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: grid;
+  width: 34px;
+  height: 40px;
+  place-items: center;
+  color: var(--office-ui-accent-text, #ffffff);
+  background: var(--office-ui-accent, #b94a3f);
+  border: 2px solid var(--office-ui-accent-dark, #8f352f);
+  font-size: 14px;
+  font-weight: 950;
+}
+
+.social-directory-list button > strong,
+.social-directory-list button > small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-directory-list button > strong {
+  align-self: end;
+  font-size: 13px;
+  font-weight: 950;
+}
+
+.social-directory-list button > small {
+  align-self: start;
+  color: var(--office-ui-muted, #706a61);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.social-directory-list button > em {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 4px;
+  color: #ffffff;
+  background: var(--office-ui-accent, #b94a3f);
+  border: 1px solid var(--office-ui-accent-dark, #8f352f);
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.social-directory-profile {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border-top: 3px solid var(--office-ui-line, #d9d1c2);
+  background: var(--office-ui-panel-warm, #f4efe5);
+}
+
+.social-directory-profile > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.social-directory-profile strong,
+.social-directory-profile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-directory-profile small {
+  color: var(--office-ui-muted, #706a61);
+  font-family: ui-monospace, monospace;
+}
+
+.social-management-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--office-ui-panel, #fbfaf6);
+}
+
+.social-management-page .social-content {
+  box-sizing: border-box;
+  height: 100%;
+  color: var(--office-ui-text, #262b33);
+  background: var(--office-ui-panel, #fbfaf6);
+}
+
+.social-management-page .social-section-heading p,
+.social-management-page .social-card-actions p,
+.social-management-page .social-list-row small {
+  color: var(--office-ui-muted, #706a61);
+}
+
+.social-management-page .social-list {
+  border-top-color: var(--office-ui-border, #b9a994);
+}
+
+.social-management-page .social-list-row {
+  border-bottom-color: var(--office-ui-line, #d9d1c2);
+}
+
+@media (max-width: 760px) {
+  .social-management-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .social-directory-pane {
+    grid-template-rows: auto auto;
+    border-right: 0;
+    border-bottom: 3px solid var(--office-ui-border, #b9a994);
+  }
+
+  .social-directory-list {
+    grid-template-columns: repeat(5, minmax(132px, 1fr));
+    overflow-x: auto;
+  }
+
+  .social-directory-profile {
+    display: none;
+  }
+}
+
 .social-panel,
 .social-auth-panel {
   position: relative;

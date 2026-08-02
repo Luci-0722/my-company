@@ -402,9 +402,9 @@ export function PixelOfficeScene({
     status?: string,
   ) {
     const onClick = typeof tabOrAction === 'function' ? tabOrAction : () => onOpenConsoleTab(tabOrAction);
-    const shortcutHint = key === 'team-chat' || key === 'company-communication'
+    const shortcutHint = key === 'company-communication'
       ? 'C'
-      : key === 'team-management' || key === 'company-management'
+      : key === 'company-management'
         ? 'M'
         : '';
     const buttonTitle = shortcutHint ? `${title} (${shortcutHint})` : title;
@@ -1365,10 +1365,10 @@ export function PixelOfficeScene({
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {pixelOfficeDockEntries(officeKind).map((entry) => {
-          if (entry.id === 'team-chat') {
-            return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
-          }
           if (entry.id === 'company-communication') {
+            if (officeKind === 'team') {
+              return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
+            }
             return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
           }
           if (entry.id === 'company-management') {

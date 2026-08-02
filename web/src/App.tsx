@@ -3186,6 +3186,7 @@ function App() {
   const socialVisitorPanel = page === 'social' && (
     <SocialVisitorPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
+      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       onClose={() => setPage('chat')}
       onError={setError}
     />

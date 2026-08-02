@@ -74,12 +74,18 @@ if (edgeMenuPosition.side !== 'left' || edgeMenuPosition.left !== 602 || edgeMen
 
 const teamDockEntries = pixelOfficeDockEntries('team');
 
-if (!teamDockEntries.some((entry) => entry.id === 'team-chat' && entry.title === '团队聊天')) {
-  throw new Error('团队办公室底部入口应展示团队聊天，并打开公司成员详情里的聊天界面');
+if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && entry.title === '公司通讯')) {
+  throw new Error('团队办公室底部入口应展示公司通讯，并打开当前团队群聊');
 }
 
-if (teamDockEntries.map((entry) => entry.title).join(',') !== '团队聊天,团队管理') {
-  throw new Error('团队办公室底部入口应保留团队聊天和团队管理');
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理,团队管理') {
+  throw new Error('团队办公室底部入口应同时提供公司通讯、公司管理和团队管理');
+}
+
+const companyDockEntries = pixelOfficeDockEntries('company');
+const friendsEntry = companyDockEntries.find((entry) => entry.id === 'friends-visitors');
+if (!friendsEntry?.iconSrc.endsWith('/friends-visitors.png')) {
+  throw new Error('好友与访客入口必须使用独立图案，不能继续复用公司通讯电话图案');
 }
 
 if (!normalActions.includes('open-chat')) {

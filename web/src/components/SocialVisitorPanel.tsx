@@ -36,6 +36,7 @@ type Tab = 'friends' | 'requests' | 'visitors' | 'companies' | 'card';
 
 type Props = {
   chairmanAppearance: string;
+  decorationTheme?: string;
   onClose: () => void;
   onError: (message: string) => void;
 };
@@ -59,7 +60,7 @@ function invitedFriendCode() {
   return new URLSearchParams(query).get('code')?.trim().toUpperCase() || '';
 }
 
-export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Props) {
+export function SocialVisitorPanel({ chairmanAppearance, decorationTheme = 'classic', onClose, onError }: Props) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -392,27 +393,47 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
   }
 
   return (
-    <div className="social-panel-backdrop">
-      <section className="social-panel">
-        <header className="social-header">
-          <div><span>公司办公室</span><h1>好友与访客</h1></div>
-          <div className="social-header-actions">
-            <button type="button" className="social-text-button" onClick={() => runAction('logout', async () => { await logoutSocial(); setLoggedIn(false); })}>退出在线模式</button>
-            <button className="social-close" type="button" onClick={closePanel}>×</button>
+    <main className="settings-page employee-management-page social-management-page" data-decoration-theme={decorationTheme}>
+      <section className="settings-panel employee-management-shell social-management-shell">
+        <header className="settings-header">
+          <div className="settings-header-left">
+            <h2>好友与访客</h2>
+            <span>管理好友关系、公司访问授权和个人名片。</span>
+          </div>
+          <div className="social-management-header-actions">
+            <button type="button" className="ghost-button" onClick={() => runAction('logout', async () => { await logoutSocial(); setLoggedIn(false); })}>退出在线模式</button>
+            <button type="button" className="ghost-button" onClick={closePanel}>返回办公室</button>
           </div>
         </header>
-        <nav className="social-tabs">
-          {([
-            ['friends', '好友', friends.length],
-            ['requests', '好友请求', incomingRequests.length],
-            ['visitors', '我的访客', grants.length],
-            ['companies', '可访问的公司', companies.length],
-            ['card', '我的名片', 0],
-          ] as Array<[Tab, string, number]>).map(([id, label, count]) => (
-            <button className={tab === id ? 'active' : ''} type="button" key={id} onClick={() => setTab(id)}>{label}{count > 0 && <em>{count}</em>}</button>
-          ))}
-        </nav>
-        <div className="social-content">
+        <section className="team-panel social-management-workbench">
+          <aside className="social-directory-pane">
+            <div className="team-panel-header">
+              <strong>好友通讯录</strong>
+              <span>{friends.length} 位好友</span>
+            </div>
+            <nav className="social-directory-list" aria-label="好友与访客功能">
+              {([
+                ['friends', '好友', '添加与管理好友', friends.length],
+                ['requests', '好友请求', '等待双方确认', incomingRequests.length],
+                ['visitors', '我的访客', '管理公司访问权', grants.length],
+                ['companies', '可访问的公司', '进入好友的公司', companies.length],
+                ['card', '我的名片', '好友码与邀请链接', 0],
+              ] as Array<[Tab, string, string, number]>).map(([id, label, description, count]) => (
+                <button className={tab === id ? 'active' : ''} type="button" key={id} onClick={() => setTab(id)}>
+                  <span className="social-directory-mark" aria-hidden="true">{label.slice(0, 1)}</span>
+                  <strong>{label}</strong>
+                  <small>{description}</small>
+                  {count > 0 && <em>{count}</em>}
+                </button>
+              ))}
+            </nav>
+            <div className="social-directory-profile">
+              <span className="social-avatar">{profile?.display_name.slice(0, 1)}</span>
+              <div><strong>{profile?.display_name}</strong><small>{profile?.friend_code}</small></div>
+            </div>
+          </aside>
+          <section className="social-management-content">
+            <div className="social-content">
           {tab === 'friends' && (
             <section>
               <div className="social-section-heading"><div><h2>好友</h2><p>好友关系双向确认；访问哪家公司由公司主人另行授权。</p></div></div>
@@ -478,7 +499,9 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
               <div className="social-card-actions"><h2>分享名片</h2><p>好友确认后仍需由你单独授权公司访问权限。</p><button className="social-primary" type="button" onClick={() => navigator.clipboard.writeText(`${location.origin}/#/friends/add?code=${profile?.friend_code || ''}`).catch(report)}>复制邀请链接</button><img className="social-card-qr" src="/api/social/card-qr" alt="好友码二维码" /><small>扫码后发起好友请求，不会自动获得公司访问权。</small></div>
             </section>
           )}
-        </div>
+            </div>
+          </section>
+        </section>
       </section>
       {pendingGrant && (
         <div className="social-risk-backdrop">
@@ -494,6 +517,6 @@ export function SocialVisitorPanel({ chairmanAppearance, onClose, onError }: Pro
           </section>
         </div>
       )}
-    </div>
+    </main>
   );
 }
