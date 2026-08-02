@@ -969,10 +969,15 @@ export async function saveWebSearchSettings(settings: WebSearchSettings): Promis
   return payload.settings;
 }
 
-export async function testWebSearchSettings(settings: Pick<WebSearchSettings, 'provider' | 'apiKey' | 'searchDepth'>): Promise<void> {
+export async function testWebSearchSettings(settings: WebSearchSettings): Promise<void> {
+  const providerSettings = settings.providers[settings.provider];
   await request<{ ok: boolean }>('/api/settings/web-search/test', {
     method: 'POST',
-    body: JSON.stringify(settings),
+    body: JSON.stringify({
+      provider: settings.provider,
+      apiKey: providerSettings.apiKey || '',
+      searchDepth: providerSettings.searchDepth || '',
+    }),
   });
 }
 

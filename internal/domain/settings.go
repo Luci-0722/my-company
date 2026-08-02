@@ -345,11 +345,16 @@ type ProxySettings struct {
 
 // WebSearchSettings 保存联网搜索服务配置。
 type WebSearchSettings struct {
-	Provider         string `json:"provider" yaml:"provider"`
+	Provider   string                               `json:"provider" yaml:"provider"`
+	MaxResults int                                  `json:"maxResults" yaml:"maxResults"`
+	Providers  map[string]WebSearchProviderSettings `json:"providers" yaml:"providers"`
+}
+
+// WebSearchProviderSettings 保存单个联网搜索服务的独立配置。
+type WebSearchProviderSettings struct {
 	APIKey           string `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
 	APIKeyConfigured bool   `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
-	MaxResults       int    `json:"maxResults" yaml:"maxResults"`
-	SearchDepth      string `json:"searchDepth" yaml:"searchDepth"`
+	SearchDepth      string `json:"searchDepth,omitempty" yaml:"searchDepth,omitempty"`
 }
 
 // McpSettings 保存 MCP server 配置。
@@ -543,9 +548,12 @@ func DefaultSettings() Settings {
 		},
 		Proxy: ProxySettings{NoProxy: []string{}},
 		WebSearch: WebSearchSettings{
-			Provider:    "tavily",
-			MaxResults:  5,
-			SearchDepth: "basic",
+			Provider:   "tavily",
+			MaxResults: 5,
+			Providers: map[string]WebSearchProviderSettings{
+				"tavily": {SearchDepth: "basic"},
+				"brave":  {},
+			},
 		},
 		MCP: McpSettings{Servers: []McpServerSettings{}},
 		Channels: ChannelSettings{

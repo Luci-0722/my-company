@@ -417,11 +417,17 @@ export type ProxySettings = {
 };
 
 export type WebSearchSettings = {
-  provider: 'tavily';
-  apiKey: string;
-  apiKeyConfigured: boolean;
+  provider: WebSearchProvider;
   maxResults: number;
-  searchDepth: 'basic' | 'advanced';
+  providers: Record<WebSearchProvider, WebSearchProviderSettings>;
+};
+
+export type WebSearchProvider = 'tavily' | 'brave';
+
+export type WebSearchProviderSettings = {
+  apiKey?: string;
+  apiKeyConfigured: boolean;
+  searchDepth?: 'basic' | 'advanced';
 };
 
 export type McpEnvItem = {

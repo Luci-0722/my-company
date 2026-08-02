@@ -9,7 +9,10 @@ import (
 	"nocode_go/internal/domain"
 )
 
-const tavilyProvider = "tavily"
+const (
+	tavilyProvider = "tavily"
+	braveProvider  = "brave"
+)
 
 // Request 描述一次联网搜索请求。
 type Request struct {
@@ -72,13 +75,21 @@ func NewProvider(settings domain.WebSearchSettings, proxy domain.ProxySettings) 
 	if provider == "" {
 		provider = tavilyProvider
 	}
-	if strings.TrimSpace(settings.APIKey) == "" {
-		return nil, &Error{Code: ErrorNotConfigured, Err: errors.New("缺少搜索服务 API Key")}
-	}
-	if provider != tavilyProvider {
+	config, configured := settings.Providers[provider]
+	if !configured {
 		return nil, &Error{Code: ErrorNotConfigured, Err: fmt.Errorf("不支持的搜索服务: %s", provider)}
 	}
-	return NewTavilyProvider(settings.APIKey, proxy), nil
+	if strings.TrimSpace(config.APIKey) == "" {
+		return nil, &Error{Code: ErrorNotConfigured, Err: errors.New("缺少搜索服务 API Key")}
+	}
+	switch provider {
+	case tavilyProvider:
+		return NewTavilyProvider(config.APIKey, proxy), nil
+	case braveProvider:
+		return NewBraveProvider(config.APIKey, proxy), nil
+	default:
+		return nil, &Error{Code: ErrorNotConfigured, Err: fmt.Errorf("不支持的搜索服务: %s", provider)}
+	}
 }
 
 // UserMessage 把内部错误转换成面向用户的中文提示。

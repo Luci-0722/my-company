@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
-import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
@@ -84,14 +84,44 @@ function audioRoutingDraftFromSettings(settings?: Partial<AudioRoutingSettings>)
 }
 
 function webSearchDraftFromSettings(settings?: Partial<WebSearchSettings>): WebSearchSettings {
+  const tavily = settings?.providers?.tavily;
+  const brave = settings?.providers?.brave;
   return {
-    provider: 'tavily',
-    apiKey: settings?.apiKey || '',
-    apiKeyConfigured: Boolean(settings?.apiKeyConfigured || settings?.apiKey),
+    provider: settings?.provider === 'brave' ? 'brave' : 'tavily',
     maxResults: settings?.maxResults || 5,
-    searchDepth: settings?.searchDepth === 'advanced' ? 'advanced' : 'basic',
+    providers: {
+      tavily: {
+        apiKey: tavily?.apiKey || '',
+        apiKeyConfigured: Boolean(tavily?.apiKeyConfigured || tavily?.apiKey),
+        searchDepth: tavily?.searchDepth === 'advanced' ? 'advanced' : 'basic',
+      },
+      brave: {
+        apiKey: brave?.apiKey || '',
+        apiKeyConfigured: Boolean(brave?.apiKeyConfigured || brave?.apiKey),
+      },
+    },
   };
 }
+
+const WEB_SEARCH_PROVIDER_META: Record<WebSearchProvider, {
+  label: string;
+  description: string;
+  keyPlaceholder: string;
+  keyLink: string;
+}> = {
+  tavily: {
+    label: 'Tavily',
+    description: 'Tavily Search API',
+    keyPlaceholder: '输入 Tavily API Key',
+    keyLink: 'https://app.tavily.com/home',
+  },
+  brave: {
+    label: 'Brave',
+    description: 'Brave Search API',
+    keyPlaceholder: '输入 Brave API Key',
+    keyLink: 'https://api-dashboard.search.brave.com/app/keys',
+  },
+};
 
 function normalizeTextToSpeechPlaybackMode(value: string | undefined): TextToSpeechSettings['playbackMode'] {
   return value === 'interrupt' ? 'interrupt' : DEFAULT_TTS_PLAYBACK_MODE;
@@ -277,6 +307,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeDecorationTheme = COMPANY_DECORATION_THEMES.find((theme) => theme.id === companyDecorationTheme) || COMPANY_DECORATION_THEMES[0];
   const activeChairmanOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === chairmanOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
   const activeProjectOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === projectOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
+  const activeWebSearchProvider = webSearch.providers[webSearch.provider];
+  const activeWebSearchProviderMeta = WEB_SEARCH_PROVIDER_META[webSearch.provider];
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -365,15 +397,36 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function webSearchSnapshot(value: WebSearchSettings) {
     return JSON.stringify({
       provider: value.provider,
-      apiKey: value.apiKey.trim(),
-      apiKeyConfigured: value.apiKeyConfigured,
       maxResults: value.maxResults,
-      searchDepth: value.searchDepth,
+      providers: {
+        tavily: {
+          apiKey: (value.providers.tavily.apiKey || '').trim(),
+          apiKeyConfigured: value.providers.tavily.apiKeyConfigured,
+          searchDepth: value.providers.tavily.searchDepth,
+        },
+        brave: {
+          apiKey: (value.providers.brave.apiKey || '').trim(),
+          apiKeyConfigured: value.providers.brave.apiKeyConfigured,
+        },
+      },
     });
   }
 
   function currentWebSearchSnapshot() {
     return webSearchSnapshot(webSearch);
+  }
+
+  function updateActiveWebSearchProvider(patch: Partial<WebSearchSettings['providers'][WebSearchProvider]>) {
+    setWebSearch((current) => ({
+      ...current,
+      providers: {
+        ...current.providers,
+        [current.provider]: {
+          ...current.providers[current.provider],
+          ...patch,
+        },
+      },
+    }));
   }
 
   function currentMcpSnapshot() {
@@ -3457,14 +3510,23 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   <section className="network-settings-block" aria-labelledby="web-search-title">
                     <div className="network-settings-heading">
                       <h4 id="web-search-title">联网搜索</h4>
-                      <p>员工调用 web_search 时使用 Tavily Search API。API Key 由你自行提供。</p>
+                      <p>员工调用 web_search 时使用 {activeWebSearchProviderMeta.description}。每个搜索服务单独保存 API Key。</p>
                     </div>
 
                     <div className="network-settings-grid">
                       <label className="field">
                         <span>搜索服务</span>
-                        <select name="web_search_provider" value={webSearch.provider} disabled>
+                        <select
+                          name="web_search_provider"
+                          value={webSearch.provider}
+                          onChange={(event) => {
+                            const provider: WebSearchProvider = event.target.value === 'brave' ? 'brave' : 'tavily';
+                            setWebSearch((current) => ({ ...current, provider }));
+                            setShowWebSearchApiKey(false);
+                          }}
+                        >
                           <option value="tavily">Tavily</option>
+                          <option value="brave">Brave</option>
                         </select>
                       </label>
 
@@ -3473,9 +3535,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <div className="secret-input-wrap">
                           <input
                             name="web_search_api_key"
-                            value={webSearch.apiKey}
-                            onChange={(event) => setWebSearch((current) => ({ ...current, apiKey: event.target.value }))}
-                            placeholder={webSearch.apiKeyConfigured ? '已配置，留空则沿用' : '输入 Tavily API Key'}
+                            value={activeWebSearchProvider.apiKey || ''}
+                            onChange={(event) => updateActiveWebSearchProvider({ apiKey: event.target.value })}
+                            placeholder={activeWebSearchProvider.apiKeyConfigured ? '已配置，留空则沿用' : activeWebSearchProviderMeta.keyPlaceholder}
                             autoComplete="current-password"
                             type={showWebSearchApiKey ? 'text' : 'password'}
                           />
@@ -3518,26 +3580,32 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       </label>
 
                       <label className="field">
-                        <span>搜索深度</span>
-                        <select
-                          name="web_search_depth"
-                          value={webSearch.searchDepth}
-                          onChange={(event) => setWebSearch((current) => ({ ...current, searchDepth: event.target.value === 'advanced' ? 'advanced' : 'basic' }))}
-                        >
-                          <option value="basic">基础（每次 1 credit）</option>
-                          <option value="advanced">深入（每次 2 credits）</option>
-                        </select>
+                        <span>搜索模式</span>
+                        {webSearch.provider === 'tavily' ? (
+                          <select
+                            name="web_search_depth"
+                            value={activeWebSearchProvider.searchDepth || 'basic'}
+                            onChange={(event) => updateActiveWebSearchProvider({ searchDepth: event.target.value === 'advanced' ? 'advanced' : 'basic' })}
+                          >
+                            <option value="basic">基础（每次 1 credit）</option>
+                            <option value="advanced">深入（每次 2 credits）</option>
+                          </select>
+                        ) : (
+                          <select name="web_search_mode" value="standard" disabled>
+                            <option value="standard">标准搜索</option>
+                          </select>
+                        )}
                       </label>
                     </div>
 
                     <div className="web-search-actions">
-                      <p>状态：{webSearch.apiKeyConfigured || webSearch.apiKey.trim() ? '已配置' : '未配置'}</p>
-                      <a href="https://app.tavily.com/home" target="_blank" rel="noreferrer">申请 Tavily API Key</a>
+                      <p>状态：{activeWebSearchProvider.apiKeyConfigured || activeWebSearchProvider.apiKey?.trim() ? '已配置' : '未配置'}</p>
+                      <a href={activeWebSearchProviderMeta.keyLink} target="_blank" rel="noreferrer">申请 {activeWebSearchProviderMeta.label} API Key</a>
                       <button
                         className="secondary-button"
                         type="button"
                         onClick={testWebSearchConnection}
-                        disabled={webSearchTesting || (!webSearch.apiKeyConfigured && !webSearch.apiKey.trim())}
+                        disabled={webSearchTesting || (!activeWebSearchProvider.apiKeyConfigured && !activeWebSearchProvider.apiKey?.trim())}
                       >
                         {webSearchTesting ? '测试中...' : '测试连接'}
                       </button>

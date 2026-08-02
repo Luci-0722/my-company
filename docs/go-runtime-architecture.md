@@ -81,7 +81,7 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 - `glob`：在工作区内执行 glob 搜索，按修改时间降序返回路径。
 - `grep`：优先调用跨平台的 `ripgrep`/`rg` 在工作区内搜索文本，支持 `content`、`files_with_matches` 和 `count` 输出模式；如果本机没有安装 `rg`，会回退到 Go 内置搜索实现。Windows 下会把 `rg` 返回的反斜杠路径规范化为 `/`。
 - `bash`：在工作区执行 shell 命令，权限模式为 `ask`。
-- `web_search`：通过用户配置的 Tavily Search API 返回结构化网页结果；搜索服务未配置、鉴权失败或额度受限时会明确返回工具错误。
+- `web_search`：通过用户主动选择的 Tavily 或 Brave Search API 返回统一的结构化网页结果；两个 Provider 独立保存密钥，搜索服务未配置、鉴权失败或额度受限时会明确返回工具错误。
 - `web_fetch`：抓取网页并清理为纯文本。
 - `todo_write`：更新当前 run 的待办列表。
 - `todo_read`：读取当前 run 的待办列表。

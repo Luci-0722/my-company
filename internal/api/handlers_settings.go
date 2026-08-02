@@ -1039,22 +1039,32 @@ func (s *Server) handleSaveWebSearchSettings(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	next := domain.WebSearchSettings{
-		Provider:    strings.ToLower(strings.TrimSpace(req.Provider)),
-		APIKey:      strings.TrimSpace(req.APIKey),
-		MaxResults:  req.MaxResults,
-		SearchDepth: strings.ToLower(strings.TrimSpace(req.SearchDepth)),
+	nextProvider := strings.ToLower(strings.TrimSpace(req.Provider))
+	if nextProvider == "" {
+		nextProvider = domain.DefaultSettings().WebSearch.Provider
 	}
-	if next.Provider == "" {
-		next.Provider = domain.DefaultSettings().WebSearch.Provider
-	}
-	if next.Provider != "tavily" {
+	if !supportedWebSearchProvider(nextProvider) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("暂不支持该搜索服务"))
 		return
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
-		if next.APIKey == "" {
-			next.APIKey = strings.TrimSpace(settings.WebSearch.APIKey)
+		next := domain.WebSearchSettings{
+			Provider:   nextProvider,
+			MaxResults: req.MaxResults,
+			Providers:  make(map[string]domain.WebSearchProviderSettings, 2),
+		}
+		for _, providerID := range []string{"tavily", "brave"} {
+			current := settings.WebSearch.Providers[providerID]
+			requested, supplied := req.Providers[providerID]
+			if supplied {
+				if apiKey := strings.TrimSpace(requested.APIKey); apiKey != "" {
+					current.APIKey = apiKey
+				}
+				if providerID == "tavily" {
+					current.SearchDepth = strings.ToLower(strings.TrimSpace(requested.SearchDepth))
+				}
+			}
+			next.Providers[providerID] = current
 		}
 		settings.WebSearch = next
 		return settings, nil
@@ -1078,21 +1088,29 @@ func (s *Server) handleTestWebSearchSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	candidate := settings.WebSearch
-	if provider := strings.ToLower(strings.TrimSpace(req.Provider)); provider != "" {
-		candidate.Provider = provider
+	providerID := strings.ToLower(strings.TrimSpace(req.Provider))
+	if providerID == "" {
+		providerID = candidate.Provider
 	}
+	if !supportedWebSearchProvider(providerID) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "暂不支持该搜索服务"})
+		return
+	}
+	candidate.Provider = providerID
+	providerConfig := candidate.Providers[providerID]
 	if apiKey := strings.TrimSpace(req.APIKey); apiKey != "" {
-		candidate.APIKey = apiKey
+		providerConfig.APIKey = apiKey
 	}
 	if searchDepth := strings.ToLower(strings.TrimSpace(req.SearchDepth)); searchDepth != "" {
-		candidate.SearchDepth = searchDepth
+		providerConfig.SearchDepth = searchDepth
 	}
+	candidate.Providers[providerID] = providerConfig
 	provider, err := websearch.NewProvider(candidate, settings.Proxy)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": websearch.UserMessage(err)})
 		return
 	}
-	results, err := provider.Search(r.Context(), websearch.Request{Query: "OpenAI", MaxResults: 1, SearchDepth: candidate.SearchDepth})
+	results, err := provider.Search(r.Context(), websearch.Request{Query: "OpenAI", MaxResults: 1, SearchDepth: providerConfig.SearchDepth})
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": websearch.UserMessage(err)})
 		return
@@ -1101,13 +1119,26 @@ func (s *Server) handleTestWebSearchSettings(w http.ResponseWriter, r *http.Requ
 }
 
 func webSearchSettingsPayload(settings domain.WebSearchSettings) map[string]any {
-	return map[string]any{
-		"provider":         settings.Provider,
-		"apiKey":           "",
-		"apiKeyConfigured": settings.APIKeyConfigured || strings.TrimSpace(settings.APIKey) != "",
-		"maxResults":       settings.MaxResults,
-		"searchDepth":      settings.SearchDepth,
+	providers := make(map[string]any, 2)
+	for _, providerID := range []string{"tavily", "brave"} {
+		config := settings.Providers[providerID]
+		payload := map[string]any{
+			"apiKeyConfigured": config.APIKeyConfigured || strings.TrimSpace(config.APIKey) != "",
+		}
+		if providerID == "tavily" {
+			payload["searchDepth"] = config.SearchDepth
+		}
+		providers[providerID] = payload
 	}
+	return map[string]any{
+		"provider":   settings.Provider,
+		"maxResults": settings.MaxResults,
+		"providers":  providers,
+	}
+}
+
+func supportedWebSearchProvider(provider string) bool {
+	return provider == "tavily" || provider == "brave"
 }
 
 func hasEnabledProvider(providers []domain.ProviderSettings) bool {

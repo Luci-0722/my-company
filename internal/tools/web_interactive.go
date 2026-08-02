@@ -52,10 +52,11 @@ func (WebSearchTool) Execute(ctx context.Context, exec Execution) (domain.ToolRe
 	if err != nil {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: websearch.UserMessage(err), IsError: true}, nil
 	}
+	providerConfig := settings.WebSearch.Providers[settings.WebSearch.Provider]
 	results, err := provider.Search(ctx, websearch.Request{
 		Query:       stringArg(exec.Call.Arguments, "query"),
 		MaxResults:  maxResults,
-		SearchDepth: settings.WebSearch.SearchDepth,
+		SearchDepth: providerConfig.SearchDepth,
 	})
 	if err != nil {
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: websearch.UserMessage(err), IsError: true}, nil

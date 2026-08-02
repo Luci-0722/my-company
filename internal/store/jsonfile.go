@@ -1389,18 +1389,28 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	settings.TextToSpeech.VoiceSendMode = domain.NormalizeTextToSpeechVoiceSendMode(settings.TextToSpeech.VoiceSendMode)
 	settings.TextToSpeech.APIKeyConfigured = strings.TrimSpace(settings.TextToSpeech.APIKey) != ""
 	settings.WebSearch.Provider = strings.ToLower(strings.TrimSpace(settings.WebSearch.Provider))
-	if settings.WebSearch.Provider == "" {
+	if settings.WebSearch.Provider != "tavily" && settings.WebSearch.Provider != "brave" {
 		settings.WebSearch.Provider = defaults.WebSearch.Provider
 	}
-	settings.WebSearch.APIKey = strings.TrimSpace(settings.WebSearch.APIKey)
-	settings.WebSearch.APIKeyConfigured = settings.WebSearch.APIKey != ""
 	if settings.WebSearch.MaxResults <= 0 || settings.WebSearch.MaxResults > 10 {
 		settings.WebSearch.MaxResults = defaults.WebSearch.MaxResults
 	}
-	settings.WebSearch.SearchDepth = strings.ToLower(strings.TrimSpace(settings.WebSearch.SearchDepth))
-	if settings.WebSearch.SearchDepth != "advanced" {
-		settings.WebSearch.SearchDepth = "basic"
+	providerSettings := make(map[string]domain.WebSearchProviderSettings, 2)
+	for _, providerID := range []string{"tavily", "brave"} {
+		config := settings.WebSearch.Providers[providerID]
+		config.APIKey = strings.TrimSpace(config.APIKey)
+		config.APIKeyConfigured = config.APIKey != ""
+		if providerID == "tavily" {
+			config.SearchDepth = strings.ToLower(strings.TrimSpace(config.SearchDepth))
+			if config.SearchDepth != "advanced" {
+				config.SearchDepth = "basic"
+			}
+		} else {
+			config.SearchDepth = ""
+		}
+		providerSettings[providerID] = config
 	}
+	settings.WebSearch.Providers = providerSettings
 	if strings.TrimSpace(settings.Company.Owner.Title) == "" {
 		settings.Company.Owner.Title = defaults.Company.Owner.Title
 	}

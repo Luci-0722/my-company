@@ -128,7 +128,7 @@ http://127.0.0.1:8765/health
 
 启动网页端后，进入设置面板配置模型供应商、Base URL、API Key 和默认模型。项目使用 OpenAI-compatible Chat Completions 接口，适合接入 OpenAI、DeepSeek、智谱 GLM、DashScope/百炼等兼容服务。
 
-员工使用 `web_search` 前，需要在“公司管理 → 公司网络 → 联网搜索”中配置自己的 Tavily API Key。搜索工具只返回结构化标题、URL 和摘要，读取已知网页仍由 `web_fetch` 负责。
+员工使用 `web_search` 前，需要在“公司管理 → 公司网络 → 联网搜索”中选择 Tavily 或 Brave，并配置对应服务的 API Key。两个服务的密钥独立保存，切换服务不会覆盖另一份配置。搜索工具只返回结构化标题、URL 和摘要，读取已知网页仍由 `web_fetch` 负责。
 
 也可以通过环境变量调整默认启动参数：
 

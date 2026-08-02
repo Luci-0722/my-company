@@ -291,7 +291,23 @@
 .network-settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0 14px;
+}
+
+.network-settings-grid > .field > span {
+  line-height: 18px;
+}
+
+.network-settings-grid > .field > input,
+.network-settings-grid > .field > select,
+.network-settings-grid > .field > .secret-input-wrap {
+  height: 42px;
+  min-height: 42px;
+}
+
+.network-settings-grid > .field > .secret-input-wrap > input {
+  height: 100%;
 }
 
 .web-search-actions {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,20 @@ import (
 
 	"nocode_go/internal/domain"
 )
+
+func TestNormalizeWebSearchDoesNotMigrateLegacyTopLevelAPIKey(t *testing.T) {
+	var settings domain.Settings
+	if err := json.Unmarshal([]byte(`{"webSearch":{"provider":"tavily","apiKey":"legacy-secret","apiKeyConfigured":true,"maxResults":5,"searchDepth":"advanced"}}`), &settings); err != nil {
+		t.Fatal(err)
+	}
+	normalized := normalizeSettings(settings)
+	if normalized.WebSearch.Providers["tavily"].APIKey != "" || normalized.WebSearch.Providers["tavily"].APIKeyConfigured {
+		t.Fatalf("旧单 Key 不应迁入新 Provider 配置: %#v", normalized.WebSearch)
+	}
+	if normalized.WebSearch.Providers["tavily"].SearchDepth != "basic" {
+		t.Fatalf("新 Tavily 配置应使用默认深度: %#v", normalized.WebSearch.Providers["tavily"])
+	}
+}
 
 func TestJSONFileStorePersistsSettingsToConfigYAML(t *testing.T) {
 	ctx := context.Background()

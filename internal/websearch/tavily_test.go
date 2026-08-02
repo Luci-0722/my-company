@@ -87,12 +87,33 @@ func TestTavilyProviderRejectsInvalidJSON(t *testing.T) {
 }
 
 func TestNewProviderRequiresAPIKey(t *testing.T) {
-	_, err := NewProvider(domain.WebSearchSettings{Provider: "tavily"}, domain.ProxySettings{})
+	_, err := NewProvider(domain.WebSearchSettings{
+		Provider:  "tavily",
+		Providers: map[string]domain.WebSearchProviderSettings{"tavily": {}},
+	}, domain.ProxySettings{})
 	var searchErr *Error
 	if !errors.As(err, &searchErr) || searchErr.Code != ErrorNotConfigured {
 		t.Fatalf("err = %#v", err)
 	}
 	if got := UserMessage(err); got != "请先在“设置 → 公司网络 → 联网搜索”中配置搜索服务。" {
 		t.Fatalf("message = %q", got)
+	}
+}
+
+func TestNewProviderSelectsIndependentConfiguration(t *testing.T) {
+	settings := domain.WebSearchSettings{
+		Provider: "brave",
+		Providers: map[string]domain.WebSearchProviderSettings{
+			"tavily": {APIKey: "tvly-test"},
+			"brave":  {APIKey: "brave-test"},
+		},
+	}
+	provider, err := NewProvider(settings, domain.ProxySettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brave, ok := provider.(*BraveProvider)
+	if !ok || brave.apiKey != "brave-test" {
+		t.Fatalf("provider = %#v", provider)
 	}
 }
