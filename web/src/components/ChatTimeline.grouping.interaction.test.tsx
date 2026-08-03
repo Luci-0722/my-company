@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
-import { RunActivityGroup } from './ChatTimeline';
+import { ChatTimeline, RunActivityGroup, formatMessageTime } from './ChatTimeline';
 import { buildTimelineRenderEntries, timelineActivitySummary } from './chatTimelineGrouping';
 
 const completedItems: TimelineItem[] = [
@@ -77,6 +77,32 @@ const failedMarkup = renderToStaticMarkup(
 );
 if (!failedMarkup.includes('aria-expanded="true"') || !failedMarkup.includes('timeline-activity-items')) {
   throw new Error('失败轮次首次渲染时必须默认展开');
+}
+
+const messageTime = formatMessageTime('2026-08-03T12:54:00.000Z');
+if (!messageTime || !/^\d{2}:\d{2}$/.test(messageTime.label) || !messageTime.fullLabel.includes('2026')) {
+  throw new Error('消息时间应格式化为本地 HH:mm，并保留完整日期时间');
+}
+if (formatMessageTime('invalid-date') !== null || formatMessageTime(undefined) !== null) {
+  throw new Error('无效或缺失的消息时间不应渲染');
+}
+
+const timelineMarkup = renderToStaticMarkup(
+  <ChatTimeline
+    items={[
+      { id: 'assistant-with-time', kind: 'message', role: 'assistant', content: '哈哈哈', createdAt: '2026-08-03T12:54:00.000Z' },
+      { id: 'user-without-time', kind: 'message', role: 'user', content: '没有时间' },
+    ]}
+  />,
+);
+if (!timelineMarkup.includes('class="message assistant has-time"') || !timelineMarkup.includes('class="message-time"')) {
+  throw new Error('带 createdAt 的消息气泡下方应渲染时间');
+}
+if (!timelineMarkup.includes('dateTime="2026-08-03T12:54:00.000Z"') || !timelineMarkup.includes('aria-label="发送时间 ')) {
+  throw new Error('消息时间应保留机器可读时间和完整的无障碍标签');
+}
+if (timelineMarkup.includes('class="message user has-time"')) {
+  throw new Error('缺少 createdAt 的消息不应留下空时间占位');
 }
 
 const singleToolItems: TimelineItem[] = [

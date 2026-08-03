@@ -159,6 +159,12 @@
   color: #6f604d;
   font-weight: 800;
 }
+.message-time {
+  color: #81725f;
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 1px 1px 0 rgb(255 255 255 / 58%);
+}
 .status-line.delivery {
   border: 0;
   background: rgb(255 246 216 / 58%);

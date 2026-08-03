@@ -42,6 +42,31 @@ function isAtBottom(element: HTMLDivElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_THRESHOLD;
 }
 
+export function formatMessageTime(createdAt: string | undefined) {
+  if (!createdAt) {
+    return null;
+  }
+  const date = new Date(createdAt);
+  if (!Number.isFinite(date.getTime())) {
+    return null;
+  }
+  return {
+    label: new Intl.DateTimeFormat('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date),
+    fullLabel: new Intl.DateTimeFormat('zh-CN', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date),
+  };
+}
+
 function MessageMarkdownContent({ content }: { content: string }) {
   return (
     <div className="message-markdown">
@@ -115,18 +140,21 @@ function mergedAssistantMessage(items: TimelineItem[], index: number, item: Extr
   let content = item.content;
   let thinkingContent = item.thinkingContent || '';
   let showingThinking = item.showingThinking;
+  let createdAt = item.createdAt;
   let nextIndex = index + 1;
   while (canMergeAssistantMessage(item, items[nextIndex])) {
     const nextItem = items[nextIndex] as Extract<TimelineItem, { kind: 'message' }>;
     content += nextItem.content;
     thinkingContent += nextItem.thinkingContent || '';
     showingThinking = showingThinking || nextItem.showingThinking;
+    createdAt = nextItem.createdAt || createdAt;
     nextIndex += 1;
   }
   return {
     content,
     thinkingContent: thinkingContent || undefined,
     showingThinking,
+    createdAt,
   };
 }
 
@@ -398,8 +426,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                   && !displayMessage.showingThinking
                   && !entry.hideThinking;
                 const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
+                const messageTime = formatMessageTime(displayMessage.createdAt);
                 return (
-                  <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}`} key={item.id}>
+                  <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}${messageTime ? ' has-time' : ''}`} key={item.id}>
                     <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
                     {item.senderKind === 'external_chairman' && (
                       <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
@@ -438,6 +467,16 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                         <summary>显示思考过程</summary>
                         <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
                       </details>
+                    )}
+                    {messageTime && (
+                      <time
+                        aria-label={`发送时间 ${messageTime.fullLabel}`}
+                        className="message-time"
+                        dateTime={displayMessage.createdAt}
+                        title={messageTime.fullLabel}
+                      >
+                        {messageTime.label}
+                      </time>
                     )}
                   </div>
                 );

@@ -48,11 +48,16 @@
 }
 
 .message {
+  position: relative;
   max-width: 900px;
   border: 1px solid #e0e0da;
   border-radius: 8px;
   background: #ffffff;
   padding: 12px 14px;
+}
+
+.message.has-time {
+  margin-bottom: 18px;
 }
 
 .message.user {
@@ -91,6 +96,29 @@
   margin-bottom: 6px;
   color: #77776f;
   font-size: 12px;
+}
+
+.message-time {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 3px;
+  color: var(--muted, #77776f);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.message.user .message-time {
+  right: 3px;
+  left: auto;
+}
+
+.message.system .message-time {
+  right: 3px;
+  left: auto;
+  text-align: right;
 }
 
 .message-delivery-notice {
