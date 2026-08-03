@@ -120,14 +120,14 @@ type SocialGroupMessageGateway interface {
 func (SendMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendMessageToolName,
-		Description:    "发送异步消息通知。target_id 填员工工号表示发给员工，填群号表示发到群聊；先用 list_employees 查询可发送的 target_id。",
+		Description:    "发送异步消息通知。target_id 可填写员工工号、公司群号，或 read_message 返回的在线好友群 reply_target_id。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"target_id": map[string]any{
 					"type":        "string",
-					"description": "目标 ID。员工消息使用员工工号；当前会话群聊使用 list_employees 返回的群号，例如 G0001。",
+					"description": "目标 ID。员工消息使用员工工号；公司群聊使用 G 开头群号；在线好友群回复使用 read_message 返回的 social-group:<群ID>。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
