@@ -123,6 +123,9 @@ function latestAgentTask(agent: ConversationAgent, items: TimelineItem[]) {
   if (matched.kind === 'self-review') {
     return matched.status === 'running' ? '正在自审' : '自审完成';
   }
+  if (matched.kind === 'context-compression') {
+    return matched.status === 'running' ? '正在压缩上下文' : '上下文压缩完成';
+  }
   return compactText(matched.text);
 }
 

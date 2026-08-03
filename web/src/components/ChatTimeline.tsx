@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { ConversationAgent, ImageAttachment, TimelineItem, TimelineRunStatus } from '../types/events';
 import { buildTimelineRenderEntries, timelineActivitySummary, type TimelineActivity } from './chatTimelineGrouping';
 import { FileChangeCard } from './FileChangeCard';
+import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
 import { SelfReviewCard } from './SelfReviewCard';
 import { ToolCallCard } from './ToolCallCard';
@@ -186,6 +187,9 @@ function TimelineActivityContent({ activity }: { activity: TimelineActivity }) {
   }
   if (item.kind === 'self-review') {
     return <SelfReviewCard item={item} />;
+  }
+  if (item.kind === 'context-compression') {
+    return <ContextCompressionCard item={item} />;
   }
   return <div className={`status-line ${item.tone ?? ''}`}>{item.text}</div>;
 }
@@ -489,6 +493,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
               }
               if (item.kind === 'self-review') {
                 return <SelfReviewCard key={item.id} item={item} />;
+              }
+              if (item.kind === 'context-compression') {
+                return <ContextCompressionCard key={item.id} item={item} />;
               }
               return (
                 <div className={`status-line ${item.tone ?? ''}`} key={item.id}>

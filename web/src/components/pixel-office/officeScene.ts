@@ -554,6 +554,9 @@ export function summarizeItem(item: TimelineItem) {
   if (item.kind === 'self-review') {
     return item.status === 'running' ? '自审运行' : '完成自审';
   }
+  if (item.kind === 'context-compression') {
+    return item.status === 'running' ? '压缩上下文' : '上下文已压缩';
+  }
   return item.text;
 }
 

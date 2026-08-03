@@ -564,6 +564,8 @@ export type AgentEvent = AgentEventBase & (
   | { type: 'self_review.started'; runId: string; conversationId?: string; message?: string }
   | { type: 'self_review.delta'; runId: string; conversationId?: string; text: string }
   | { type: 'self_review.completed'; runId: string; conversationId?: string; text: string; path?: string }
+  | { type: 'context_compression.started'; runId: string; conversationId?: string; payload: { agentId?: string; keepRecentModelCalls?: number } }
+  | { type: 'context_compression.completed'; runId: string; conversationId?: string; payload: ContextCompressionPayload }
   | { type: 'run.completed'; runId: string; conversationId?: string }
   | { type: 'run.cancelled'; runId: string; conversationId?: string }
   | { type: 'run.failed'; runId: string; conversationId?: string; error: string }
@@ -598,6 +600,7 @@ export type TimelineRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 export type TimelineItem =
   | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string } }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
+  | { id: string; kind: 'context-compression'; summary: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; changed?: boolean; preTokens?: number; postTokens?: number; summarizedMessageCount?: number; keepRecentModelCalls?: number; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'tool'; runId?: string; runStatus?: TimelineRunStatus; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; changeType?: string; diff?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string; runId?: string; runStatus?: TimelineRunStatus };
@@ -609,4 +612,16 @@ export type TokenUsagePayload = {
   context_window: number;
   tokens_left: number;
   tokens_left_percent: number;
+};
+
+export type ContextCompressionPayload = TokenUsagePayload & {
+  agentId?: string;
+  changed: boolean;
+  summary: string;
+  strategy?: string;
+  preTokens: number;
+  postTokens: number;
+  summarizedMessageCount: number;
+  throughMessageId?: string;
+  keepRecentModelCalls: number;
 };

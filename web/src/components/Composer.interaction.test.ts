@@ -4,6 +4,11 @@ import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../util
 import { composerSuggestionsKey, composerSuggestionText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
+
+if (!composerSource.includes("name: 'compress'") || !composerSource.includes("label: '压缩上下文'")) {
+  throw new Error('斜杠菜单必须提供 /compress 命令');
+}
 
 if (/\.employee-chat-panel\s+\.composer\s+button(?:\s*,|\s*\{)/.test(teamHomeCss)) {
   throw new Error('员工聊天不能统一压缩全部输入区按钮，否则斜杠命令和技能会被裁掉');

@@ -141,6 +141,7 @@ export function timelineActivitySummary(activities: TimelineActivity[]) {
     files: 0,
     thinking: 0,
     reviews: 0,
+    compressions: 0,
     statuses: 0,
     failed: 0,
   };
@@ -167,6 +168,13 @@ export function timelineActivitySummary(activities: TimelineActivity[]) {
       }
       return;
     }
+    if (activity.item.kind === 'context-compression') {
+      counts.compressions += 1;
+      if (activity.item.status === 'failed') {
+        counts.failed += 1;
+      }
+      return;
+    }
     counts.statuses += 1;
     if (activity.item.tone === 'error') {
       counts.failed += 1;
@@ -178,6 +186,7 @@ export function timelineActivitySummary(activities: TimelineActivity[]) {
     counts.files ? `${counts.files} 个文件变更` : '',
     counts.thinking ? `${counts.thinking} 段思考` : '',
     counts.reviews ? `${counts.reviews} 项自检` : '',
+    counts.compressions ? `${counts.compressions} 次上下文压缩` : '',
     counts.statuses ? `${counts.statuses} 条状态` : '',
     counts.failed ? `${counts.failed} 项失败` : '',
   ].filter(Boolean);

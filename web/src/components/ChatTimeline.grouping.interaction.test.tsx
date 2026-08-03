@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
 import { ChatTimeline, RunActivityGroup, formatMessageTime } from './ChatTimeline';
+import { ContextCompressionCard } from './ContextCompressionCard';
 import { buildTimelineRenderEntries, timelineActivitySummary } from './chatTimelineGrouping';
 
 const completedItems: TimelineItem[] = [
@@ -111,6 +112,33 @@ const singleToolItems: TimelineItem[] = [
 ];
 if (buildTimelineRenderEntries(singleToolItems).some((entry) => entry.kind === 'activity-group')) {
   throw new Error('只有一个过程项时不应增加执行过程容器');
+}
+
+const compressionMarkup = renderToStaticMarkup(
+  <ContextCompressionCard item={{
+    id: 'compression-card',
+    kind: 'context-compression',
+    summary: '保留关键决定和下一步。',
+    status: 'completed',
+    changed: true,
+    preTokens: 24000,
+    postTokens: 8000,
+    summarizedMessageCount: 18,
+    keepRecentModelCalls: 10,
+  }} />,
+);
+if (!compressionMarkup.includes('覆盖消息') || !compressionMarkup.includes('18 条') || !compressionMarkup.includes('保留最近') || !compressionMarkup.includes('10 轮')) {
+  throw new Error('压缩卡必须展示覆盖消息数和保留轮数');
+}
+if (!compressionMarkup.includes('<details class="context-compression-summary">') || compressionMarkup.includes('<details open')) {
+  throw new Error('压缩摘要必须默认折叠');
+}
+
+const unchangedCompressionMarkup = renderToStaticMarkup(
+  <ContextCompressionCard item={{ id: 'compression-empty', kind: 'context-compression', summary: '', status: 'completed', changed: false }} />,
+);
+if (!unchangedCompressionMarkup.includes('当前没有需要压缩的旧上下文')) {
+  throw new Error('无旧上下文时必须显示明确结果');
 }
 
 const separateRuns: TimelineItem[] = [

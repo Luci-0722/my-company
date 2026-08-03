@@ -9,6 +9,7 @@ import {
   createConversation,
   createMessage,
   createPendingInput,
+  createContextCompressionRun,
   createSelfReviewRun,
   deleteConversation,
   generateAssistantProfile,
@@ -79,6 +80,7 @@ import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANC
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
 import { shouldInterruptVoiceSubmission } from './utils/officeSpeechSettings';
+import { parseContextCompressionCommand } from './utils/contextCompressionCommand';
 import { isEmptyTeamConversation, teamComposerSuggestions } from './utils/teamEmployeeUx';
 import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, type StreamingPcmPlayer } from './utils/voicePlayback';
 
@@ -563,7 +565,7 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
     if (item.kind === 'message' && item.role === 'user') {
       return null;
     }
-    if (item.kind === 'tool' || item.kind === 'file' || item.kind === 'status') {
+    if (item.kind === 'tool' || item.kind === 'file' || item.kind === 'status' || item.kind === 'context-compression') {
       return null;
     }
   }
@@ -576,6 +578,54 @@ function assistantTargetMessageId(items: TimelineItem[], runId: string) {
 
 function selfReviewItemId(runId: string) {
   return `self-review-${runId}`;
+}
+
+function contextCompressionItemId(runId: string) {
+  return `context-compression-${runId}`;
+}
+
+function startContextCompression(items: TimelineItem[], runId: string, agentId?: string, keepRecentModelCalls = 10): TimelineItem[] {
+  const id = contextCompressionItemId(runId);
+  if (items.some((item) => item.id === id && item.kind === 'context-compression')) {
+    return items;
+  }
+  return [...items, {
+    id,
+    kind: 'context-compression',
+    summary: '',
+    status: 'running',
+    keepRecentModelCalls,
+    agentId,
+    runId,
+    runStatus: 'running',
+  }];
+}
+
+function completeContextCompression(
+  items: TimelineItem[],
+  runId: string,
+  payload: Extract<AgentEvent, { type: 'context_compression.completed' }>['payload'],
+  agentId?: string,
+): TimelineItem[] {
+  const id = contextCompressionItemId(runId);
+  const completed: Extract<TimelineItem, { kind: 'context-compression' }> = {
+    id,
+    kind: 'context-compression',
+    summary: payload.summary || '',
+    status: 'completed',
+    changed: payload.changed,
+    preTokens: payload.preTokens,
+    postTokens: payload.postTokens,
+    summarizedMessageCount: payload.summarizedMessageCount,
+    keepRecentModelCalls: payload.keepRecentModelCalls || 10,
+    agentId,
+    runId,
+    runStatus: 'running',
+  };
+  if (!items.some((item) => item.id === id && item.kind === 'context-compression')) {
+    return [...items, completed];
+  }
+  return items.map((item) => item.id === id && item.kind === 'context-compression' ? completed : item);
 }
 
 function appendSelfReviewText(items: TimelineItem[], runId: string, text: string, agentId?: string): TimelineItem[] {
@@ -740,6 +790,15 @@ function settleSelfReviewForRun(items: TimelineItem[], runId: string, status: 'i
   );
 }
 
+function settleContextCompressionForRun(items: TimelineItem[], runId: string, status: 'interrupted' | 'failed'): TimelineItem[] {
+  const targetId = contextCompressionItemId(runId);
+  return items.map((item) =>
+    item.id === targetId && item.kind === 'context-compression' && item.status === 'running'
+      ? { ...item, status }
+      : item,
+  );
+}
+
 const RUN_EVENT_NAMES = [
   'run.started',
   'assistant.thinking',
@@ -764,6 +823,8 @@ const RUN_EVENT_NAMES = [
   'self_review.started',
   'self_review.delta',
   'self_review.completed',
+  'context_compression.started',
+  'context_compression.completed',
   'run.completed',
   'run.cancelled',
   'run.failed',
@@ -912,14 +973,14 @@ function replayConversation(
     }
     if (event.type === 'run.failed') {
       resetMessageCursors();
-      const next = settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed');
+      const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed');
       items.splice(0, items.length, ...next);
       items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
       return;
     }
     if (event.type === 'run.cancelled') {
       resetMessageCursors();
-      const next = settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'cancelled');
+      const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
       items.splice(0, items.length, ...next);
       return;
     }
@@ -955,6 +1016,25 @@ function replayConversation(
       resetMessageCursors();
       const next = completeSelfReview(items, event.runId, event.text, event.path, agentId);
       items.splice(0, items.length, ...next);
+      return;
+    }
+    if (event.type === 'context_compression.started') {
+      resetMessageCursors();
+      const next = startContextCompression(items, event.runId, agentId, Number(event.payload.keepRecentModelCalls) || 10);
+      items.splice(0, items.length, ...next);
+      return;
+    }
+    if (event.type === 'context_compression.completed') {
+      resetMessageCursors();
+      const next = completeContextCompression(items, event.runId, event.payload, agentId);
+      items.splice(0, items.length, ...next);
+      const usage = normalizeContextUsage(event.payload);
+      if (usage) {
+        replayContextUsage = usage;
+        if (agentId) {
+          replayAgentContextUsage[agentId] = usage;
+        }
+      }
       return;
     }
   }
@@ -1183,6 +1263,7 @@ function App() {
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
   const runAgentIds = useRef<Map<string, string>>(new Map());
+  const terminalRunIds = useRef<Set<string>>(new Set());
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
   const officeChatEventSource = useRef<EventSource | null>(null);
@@ -2251,6 +2332,7 @@ function App() {
   ) {
     const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
     if (event.type === 'run.started') {
+      terminalRunIds.current.delete(event.runId);
       if (event.agentId) {
         target.rememberRun(event.runId, event.agentId);
       }
@@ -2476,14 +2558,42 @@ function App() {
       return;
     }
 
+    if (event.type === 'context_compression.started') {
+      clearAssistantItemId(event.runId);
+      const compressionAgentId = event.payload.agentId || eventAgentId;
+      target.setTimelineItems((current) => startContextCompression(current, event.runId, compressionAgentId, Number(event.payload.keepRecentModelCalls) || 10));
+      return;
+    }
+
+    if (event.type === 'context_compression.completed') {
+      clearAssistantItemId(event.runId);
+      const compressionAgentId = event.payload.agentId || eventAgentId;
+      target.setTimelineItems((current) => completeContextCompression(current, event.runId, event.payload, compressionAgentId));
+      const nextContextUsage = normalizeContextUsage(event.payload);
+      if (nextContextUsage) {
+        target.setUsage(nextContextUsage);
+        if (compressionAgentId) {
+          target.setAgentUsage((current) => ({ ...current, [compressionAgentId]: nextContextUsage }));
+          if (conversationId) {
+            writeCachedAgentContextUsage(conversationId, compressionAgentId, nextContextUsage);
+          }
+        }
+        if (conversationId) {
+          writeCachedContextUsage(conversationId, nextContextUsage);
+        }
+      }
+      return;
+    }
+
     if (event.type === 'run.failed') {
+      terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => [
-        ...settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'),
+        ...settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed'),
         { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
       ]);
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
@@ -2495,11 +2605,12 @@ function App() {
     }
 
     if (event.type === 'run.completed' || event.type === 'run.cancelled') {
+      terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
       flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
-        target.setTimelineItems((current) => settleTimelineRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'cancelled'));
+        target.setTimelineItems((current) => settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled'));
       }
       if (event.type === 'run.completed') {
         target.setTimelineItems((current) => settleTimelineRun(settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'), event.runId, 'completed'));
@@ -2770,10 +2881,54 @@ function App() {
     setError(null);
     const command = text.trim().toLowerCase();
     const requestedAgentId = explicitAgentId || agentSelectValue;
+    const targetConversationId = explicitConversationId || activeId;
     const isExternalOfficeChat = Boolean(explicitConversationId && explicitConversationId !== activeId);
     const activeRunId = requestedAgentId === GROUP_CHAT_ID
       ? ''
       : (isExternalOfficeChat ? officeChatRunningRunByAgent[requestedAgentId] : runningRunByAgent[requestedAgentId]) || '';
+    const compressionCommand = parseContextCompressionCommand(text);
+    if (compressionCommand !== 'none') {
+      if (compressionCommand === 'invalid') {
+        setError('/compress 不支持参数，请直接输入 /compress');
+        return;
+      }
+      if (attachments.length > 0) {
+        setError('/compress 不支持附件，请移除附件后重试');
+        return;
+      }
+      if (requestedAgentId === GROUP_CHAT_ID) {
+        setError('群聊不能直接压缩上下文，请先选择一名员工');
+        return;
+      }
+      if (!targetConversationId) {
+        setError('请先选择或创建一个会话');
+        return;
+      }
+      if (activeRunId) {
+        setError('该员工正在工作，请稍后再试');
+        return;
+      }
+      try {
+        const selectedEffort = sessionReasoningEffort.trim();
+        const run = await createContextCompressionRun(targetConversationId, requestedAgentId, selectedEffort);
+        runAgentIds.current.set(run.id, run.agentId || requestedAgentId);
+        if (!terminalRunIds.current.has(run.id)) {
+          if (isExternalOfficeChat) {
+            rememberOfficeChatRunningRun(run.id, run.agentId || requestedAgentId);
+          } else {
+            rememberRunningRun(run.id, run.agentId || requestedAgentId);
+          }
+        }
+        if (isExternalOfficeChat) {
+          connectOfficeChatEvents(targetConversationId);
+        } else {
+          connectConversationEvents(targetConversationId);
+        }
+      } catch (caught) {
+        setError(errorMessage(caught));
+      }
+      return;
+    }
     if (attachments.length === 0 && command.startsWith('/self-review')) {
       if (activeRunId) {
         setError('请等待当前员工完成后再自审');
@@ -2799,7 +2954,7 @@ function App() {
       connectConversationEvents(activeId);
       return;
     }
-    let conversationId = explicitConversationId || activeId;
+    let conversationId = targetConversationId;
     let targetAgentId = requestedAgentId;
     if (!conversationId) {
       setNewConversationOpen(true);

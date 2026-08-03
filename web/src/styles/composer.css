@@ -410,6 +410,84 @@
   margin: 0 0 0.78em;
 }
 
+.context-compression-subtitle {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.context-compression-notice {
+  margin: 14px 16px 16px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.context-compression-notice.error {
+  color: var(--danger);
+}
+
+.context-compression-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 16px;
+}
+
+.context-compression-metrics > div {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+.context-compression-metrics dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.context-compression-metrics dd {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.context-compression-summary {
+  margin: 0 16px 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.context-compression-summary > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.context-compression-summary-body {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.context-compression-summary-body > :first-child {
+  margin-top: 0;
+}
+
+.context-compression-summary-body > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 620px) {
+  .context-compression-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
 .self-review-body ul,
 .self-review-body ol {
   padding-left: 1.35em;

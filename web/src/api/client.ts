@@ -788,6 +788,21 @@ export async function createSelfReviewRun(
   return payload.run;
 }
 
+export async function createContextCompressionRun(
+  conversationId: string,
+  agentId: string,
+  reasoningEffort = '',
+): Promise<{ id: string; status: string; agentId: string }> {
+  const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/compress`, {
+    method: 'POST',
+    body: JSON.stringify({
+      agent_id: agentId,
+      reasoning_effort: reasoningEffort,
+    }),
+  });
+  return payload.run;
+}
+
 export async function cancelRun(runId: string): Promise<{ id: string; status: string }> {
   const payload = await request<{ run: { id: string; status: string } }>(`/api/runs/${runId}/cancel`, {
     method: 'POST',
