@@ -150,7 +150,7 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
-	conversation, err := teamdeletion.DeleteByConversationID(r.Context(), s.store, conversationID, time.Now().UTC())
+	conversation, err := teamdeletion.DeleteByConversationID(r.Context(), s.store, conversationID)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrNotFound) {

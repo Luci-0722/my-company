@@ -1,4 +1,4 @@
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
@@ -157,6 +157,58 @@ const chairmanEmployee = {
   role: 'chairman',
   appearance: 'chairman-01',
 };
+
+const departedEmployee = {
+  ...assistantEmployee,
+  id: '0099',
+  participantId: 'departed-agent',
+  conversationId: 'deleted-conversation',
+  name: '已离职员工',
+  role: 'employee',
+  status: 'inactive',
+};
+
+const inactiveAssistantEmployee = {
+  ...assistantEmployee,
+  status: 'inactive',
+};
+
+const activeEmployeeWithoutConversation = {
+  ...assistantEmployee,
+  id: '0100',
+  participantId: 'orphan-agent',
+  conversationId: 'missing-conversation',
+  name: '无会话员工',
+  role: 'employee',
+};
+
+const inactiveEmployeeInExistingTeam = {
+  ...assistantEmployee,
+  id: '0101',
+  participantId: 'existing-agent',
+  conversationId: 'existing-conversation',
+  name: '现存团队成员',
+  role: 'employee',
+  status: 'inactive',
+};
+
+const communicationEmployees = employeeCommunicationDirectoryEmployees(
+  [inactiveAssistantEmployee, inactiveEmployeeInExistingTeam, departedEmployee, activeEmployeeWithoutConversation],
+  [
+    {
+      id: inactiveAssistantEmployee.conversationId,
+      participants: [{ id: inactiveAssistantEmployee.participantId, employeeId: inactiveAssistantEmployee.id }],
+    },
+    {
+      id: inactiveEmployeeInExistingTeam.conversationId,
+      participants: [{ id: inactiveEmployeeInExistingTeam.participantId, employeeId: inactiveEmployeeInExistingTeam.id }],
+    },
+  ],
+);
+
+if (communicationEmployees.map((employee) => employee.id).join(',') !== `${inactiveAssistantEmployee.id},${inactiveEmployeeInExistingTeam.id}`) {
+  throw new Error('公司通讯应按现存会话成员展示团队，并隐藏已解散团队和缺少会话的僵尸员工');
+}
 
 if (employeeBasicInfoItems(chairmanEmployee).some((item) => item.label === '性格')) {
   throw new Error('董事长代表用户本人，不应显示员工性格配置');

@@ -12,6 +12,7 @@ import {
   employeeCanChangeGender,
   employeeCapabilitySourceLabel,
   employeeChatSelectionNeedsSync,
+  employeeCommunicationDirectoryEmployees,
   employeeCurrentGender,
   employeeDefaultModelLabel,
   employeeDirectoryAvatarSrc,
@@ -23,6 +24,7 @@ import {
   employeeStatusLabel,
   employeeWithAppearance,
   employeeWithGender,
+  type EmployeeCommunicationConversation,
 } from './EmployeeManagementPanel.helpers';
 import {
   employeeDirectoryProjectKey,
@@ -135,6 +137,7 @@ type Props = {
   externalUnreadCount?: number;
   onCommunicationScopeChange?: (scope: 'internal' | 'external') => void;
   decorationTheme?: string;
+  communicationConversations?: EmployeeCommunicationConversation[];
   selectedConversationId?: string;
   selectedAgentId?: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
@@ -159,6 +162,7 @@ export function EmployeeManagementPanel({
   externalUnreadCount = 0,
   onCommunicationScopeChange,
   decorationTheme = 'classic',
+  communicationConversations = [],
   selectedConversationId = '',
   selectedAgentId = '',
   messageNoticeSummary,
@@ -277,7 +281,11 @@ export function EmployeeManagementPanel({
     };
   }, []);
 
-  const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId) || null;
+  const visibleEmployees = useMemo(
+    () => (communicationMode ? employeeCommunicationDirectoryEmployees(employees, communicationConversations) : employees),
+    [communicationConversations, communicationMode, employees],
+  );
+  const selectedEmployee = visibleEmployees.find((employee) => employee.id === selectedEmployeeId) || null;
   const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
   const customAppearanceCropStyle = {
     '--crop-zoom': customAppearanceCrop.zoom,
@@ -316,7 +324,6 @@ export function EmployeeManagementPanel({
     setToolboxDraft(cloneToolbox(effectiveToolbox));
   }, [selectedEmployee?.id, selectedEmployee?.runtimeConfig, selectedEmployee?.toolboxOverride]);
 
-  const visibleEmployees = employees;
   const pinnedDirectoryEmployees = visibleEmployees
     .filter(employeePinnedInDirectory)
     .sort(employeeDirectorySort);
@@ -380,16 +387,16 @@ export function EmployeeManagementPanel({
   const clearNoticeButton = employeeNoticeClearButtonState(messageNoticeSummary);
   useEffect(() => {
     if (activeTab !== 'chat') return;
-    if (!employees.length || !selectedConversationId) return;
+    if (!visibleEmployees.length || !selectedConversationId) return;
     if (selectedAgentId === GROUP_CHAT_ID) {
       setSelectedDirectoryGroupId(selectedConversationId);
       return;
     }
-    const preferred = employeePreferredSelectionId(employees, selectedConversationId, selectedAgentId);
+    const preferred = employeePreferredSelectionId(visibleEmployees, selectedConversationId, selectedAgentId);
     if (!preferred) return;
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(preferred);
-  }, [activeTab, employees, selectedAgentId, selectedConversationId]);
+  }, [activeTab, selectedAgentId, selectedConversationId, visibleEmployees]);
 
   useEffect(() => {
     if (selectedEmployee && employeeChatSelectionNeedsSync(activeTab, selectedEmployee, groupChatSelected, selectedConversationId, selectedAgentId)) {
@@ -414,7 +421,7 @@ export function EmployeeManagementPanel({
   }, [directoryGroupKeys]);
 
   useEffect(() => {
-    const selected = employees.find((employee) => employee.id === selectedEmployeeId);
+    const selected = visibleEmployees.find((employee) => employee.id === selectedEmployeeId);
     if (!selected || employeePinnedInDirectory(selected)) return;
     const projectKey = employeeDirectoryProjectKey(selected);
     const key = employeeDirectoryTeamKey(selected);
@@ -430,7 +437,7 @@ export function EmployeeManagementPanel({
       next.add(key);
       return next;
     });
-  }, [employees, selectedEmployeeId]);
+  }, [selectedEmployeeId, visibleEmployees]);
 
   function toggleDirectoryProject(projectKey: string) {
     setExpandedDirectoryProjects((current) => {
@@ -470,7 +477,7 @@ export function EmployeeManagementPanel({
   }
 
   function openOwnSecretaryChatFromExternal() {
-    const secretary = employees.find((employee) => employee.role === 'executive_assistant');
+    const secretary = visibleEmployees.find((employee) => employee.role === 'executive_assistant');
     if (!secretary) return;
     setActiveTab('chat');
     selectDirectoryEmployee(secretary);

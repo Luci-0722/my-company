@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -2504,7 +2505,7 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	t.Fatalf("compat run did not complete")
 }
 
-func TestCompatDeleteConversationDeactivatesTeamEmployees(t *testing.T) {
+func TestCompatDeleteConversationDeletesTeamEmployees(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
 	memStore := server.store.(*store.MemoryStore)
@@ -2535,12 +2536,8 @@ func TestCompatDeleteConversationDeactivatesTeamEmployees(t *testing.T) {
 	if _, err := memStore.GetConversation(context.Background(), conversation.ID); err == nil {
 		t.Fatal("deleted conversation still exists")
 	}
-	employee, err := memStore.GetEmployee(context.Background(), employeeID)
-	if err != nil {
-		t.Fatalf("GetEmployee(%s): %v", employeeID, err)
-	}
-	if employee.Status != domain.EmployeeStatusInactive {
-		t.Fatalf("employee status = %q, want %q", employee.Status, domain.EmployeeStatusInactive)
+	if _, err := memStore.GetEmployee(context.Background(), employeeID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetEmployee(%s) error = %v", employeeID, err)
 	}
 }
 

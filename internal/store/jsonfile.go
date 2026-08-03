@@ -134,6 +134,25 @@ func (s *JSONFileStore) UpdateEmployee(ctx context.Context, employee domain.Empl
 	return s.saveEmployeesLocked()
 }
 
+// DeleteEmployee 永久删除一个公司员工档案。
+func (s *JSONFileStore) DeleteEmployee(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	employee, ok := s.state.Employees[id]
+	if !ok {
+		return ErrNotFound
+	}
+	delete(s.state.Employees, id)
+	if err := s.saveEmployeesLocked(); err != nil {
+		s.state.Employees[id] = employee
+		return err
+	}
+	return nil
+}
+
 // CreateConversation 持久化一个新会话。
 func (s *JSONFileStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {
 	if err := ctx.Err(); err != nil {

@@ -173,7 +173,7 @@ func (DeleteTeamTool) Execute(ctx context.Context, exec Execution) (domain.ToolR
 	if conversation.ID == exec.Conversation.ID {
 		return domain.ToolResult{}, fmt.Errorf("不能在当前团队会话中删除自身团队，请从其他会话执行")
 	}
-	conversation, err = teamdeletion.DeleteByConversationID(ctx, exec.Store, conversation.ID, time.Now().UTC())
+	conversation, err = teamdeletion.DeleteByConversationID(ctx, exec.Store, conversation.ID)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}

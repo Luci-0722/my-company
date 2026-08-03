@@ -101,6 +101,20 @@ func (s *MemoryStore) UpdateEmployee(ctx context.Context, employee domain.Employ
 	return nil
 }
 
+// DeleteEmployee 永久删除一个公司员工档案。
+func (s *MemoryStore) DeleteEmployee(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.employees[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.employees, id)
+	return nil
+}
+
 // CreateConversation 持久化一个新会话。
 func (s *MemoryStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {
 	if err := ctx.Err(); err != nil {

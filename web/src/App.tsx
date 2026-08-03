@@ -3259,6 +3259,7 @@ function App() {
       externalUnreadCount={totalFriendUnread(friendUnreadState.counts)}
       onCommunicationScopeChange={setCommunicationScope}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+      communicationConversations={conversations}
       selectedConversationId={activeId || ''}
       selectedAgentId={agentSelectValue}
       messageNoticeSummary={messageNoticeSummary}

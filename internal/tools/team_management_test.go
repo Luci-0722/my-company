@@ -184,7 +184,7 @@ func TestCreateTeamRejectsDuplicateNameInSameWorkspace(t *testing.T) {
 	}
 }
 
-func TestDeleteTeamDeletesHistoryDeactivatesEmployeesAndClearsSession(t *testing.T) {
+func TestDeleteTeamDeletesHistoryEmployeesAndClearsSession(t *testing.T) {
 	ctx := context.Background()
 	st := teamManagementStore(t, ctx)
 	createCall := domain.ToolCall{ID: "call-create", Name: CreateTeamToolName, Arguments: map[string]any{
@@ -223,7 +223,7 @@ func TestDeleteTeamDeletesHistoryDeactivatesEmployeesAndClearsSession(t *testing
 		t.Fatalf("GetConversation() error = %v", err)
 	}
 	employees, err := st.ListEmployees(ctx)
-	if err != nil || len(employees) != 1 || employees[0].Status != domain.EmployeeStatusInactive {
+	if err != nil || len(employees) != 0 {
 		t.Fatalf("employees = %#v, error = %v", employees, err)
 	}
 }

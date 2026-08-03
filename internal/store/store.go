@@ -17,6 +17,8 @@ type Store interface {
 	ListEmployees(ctx context.Context) ([]domain.Employee, error)
 	// UpdateEmployee 持久化员工档案变更。
 	UpdateEmployee(ctx context.Context, employee domain.Employee) error
+	// DeleteEmployee 永久删除一个公司员工档案。
+	DeleteEmployee(ctx context.Context, id domain.ID) error
 
 	// CreateConversation 持久化一个新会话。
 	CreateConversation(ctx context.Context, conversation domain.Conversation) error

@@ -26,6 +26,30 @@ export function employeeStatusLabel(status: string) {
   return status === 'active' ? '在职' : status || '-';
 }
 
+export type EmployeeCommunicationConversation = {
+  id: string;
+  participants: readonly { id: string; employeeId?: string }[];
+};
+
+export function employeeCommunicationDirectoryEmployees(
+  employees: Employee[],
+  conversations: readonly EmployeeCommunicationConversation[],
+) {
+  const members = new Set<string>();
+  conversations.forEach((conversation) => {
+    conversation.participants.forEach((participant) => {
+      members.add(`${conversation.id}\u0000participant:${participant.id}`);
+      if (participant.employeeId) {
+        members.add(`${conversation.id}\u0000employee:${participant.employeeId}`);
+      }
+    });
+  });
+  return employees.filter((employee) => (
+    members.has(`${employee.conversationId}\u0000participant:${employee.participantId}`) ||
+    members.has(`${employee.conversationId}\u0000employee:${employee.id}`)
+  ));
+}
+
 export function employeeGenderLabel(gender: string | undefined) {
   if (gender === 'male') return '男';
   if (gender === 'female') return '女';

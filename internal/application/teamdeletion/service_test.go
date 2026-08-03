@@ -10,10 +10,10 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestDeleteByTeamIDDeletesConversationAndDeactivatesEmployees(t *testing.T) {
+func TestDeleteByTeamIDDeletesConversationAndEmployees(t *testing.T) {
 	ctx := context.Background()
 	st, conversation, employee := seedTeamDeletionStore(t, ctx)
-	deleted, err := DeleteByTeamID(ctx, st, conversation.TeamID, time.Now().UTC())
+	deleted, err := DeleteByTeamID(ctx, st, conversation.TeamID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,12 +23,8 @@ func TestDeleteByTeamIDDeletesConversationAndDeactivatesEmployees(t *testing.T) 
 	if _, err := st.GetConversation(ctx, conversation.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("GetConversation() error = %v", err)
 	}
-	got, err := st.GetEmployee(ctx, employee.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status != domain.EmployeeStatusInactive {
-		t.Fatalf("employee status = %q", got.Status)
+	if _, err := st.GetEmployee(ctx, employee.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetEmployee() error = %v", err)
 	}
 }
 
@@ -42,18 +38,18 @@ func TestDeleteByTeamIDRejectsCompanyConversation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := DeleteByTeamID(ctx, st, "T0001", now)
+	_, err := DeleteByTeamID(ctx, st, "T0001")
 	if !errors.Is(err, ErrProtectedConversation) {
 		t.Fatalf("error = %v", err)
 	}
 }
 
-func TestDeleteByTeamIDRollsBackEmployeeStatusWhenConversationDeleteFails(t *testing.T) {
+func TestDeleteByTeamIDRestoresEmployeesWhenConversationDeleteFails(t *testing.T) {
 	ctx := context.Background()
 	st, conversation, employee := seedTeamDeletionStore(t, ctx)
 	deleteErr := errors.New("delete failed")
 	failing := failingDeleteStore{Store: st, err: deleteErr}
-	_, err := DeleteByTeamID(ctx, failing, conversation.TeamID, time.Now().UTC())
+	_, err := DeleteByTeamID(ctx, failing, conversation.TeamID)
 	if !errors.Is(err, deleteErr) {
 		t.Fatalf("error = %v", err)
 	}
@@ -61,8 +57,8 @@ func TestDeleteByTeamIDRollsBackEmployeeStatusWhenConversationDeleteFails(t *tes
 	if getErr != nil {
 		t.Fatal(getErr)
 	}
-	if got.Status != domain.EmployeeStatusActive {
-		t.Fatalf("employee status = %q", got.Status)
+	if got.ID != employee.ID || got.ConversationID != employee.ConversationID {
+		t.Fatalf("employee = %#v", got)
 	}
 }
 

@@ -503,6 +503,15 @@ func (s *SQLiteStore) UpdateEmployee(ctx context.Context, employee domain.Employ
 	return sqliteRequireAffected(result, err)
 }
 
+// DeleteEmployee 永久删除一个公司员工档案。
+func (s *SQLiteStore) DeleteEmployee(ctx context.Context, id domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `DELETE FROM employees WHERE id = ?`, id)
+	return sqliteRequireAffected(result, err)
+}
+
 func (s *SQLiteStore) CreateConversation(ctx context.Context, conversation domain.Conversation) error {
 	if err := ctx.Err(); err != nil {
 		return err

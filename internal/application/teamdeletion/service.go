@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
@@ -19,12 +18,12 @@ var (
 )
 
 // DeleteByTeamID 按团队编号永久删除普通团队及其历史数据。
-func DeleteByTeamID(ctx context.Context, st store.Store, teamID string, now time.Time) (domain.Conversation, error) {
+func DeleteByTeamID(ctx context.Context, st store.Store, teamID string) (domain.Conversation, error) {
 	conversation, err := FindByTeamID(ctx, st, teamID)
 	if err != nil {
 		return domain.Conversation{}, err
 	}
-	return deleteConversation(ctx, st, conversation, now)
+	return deleteConversation(ctx, st, conversation)
 }
 
 // FindByTeamID 返回团队编号对应的普通团队会话。
@@ -53,7 +52,7 @@ func FindByTeamID(ctx context.Context, st store.Store, teamID string) (domain.Co
 }
 
 // DeleteByConversationID 按会话 ID 永久删除普通团队及其历史数据。
-func DeleteByConversationID(ctx context.Context, st store.Store, conversationID domain.ID, now time.Time) (domain.Conversation, error) {
+func DeleteByConversationID(ctx context.Context, st store.Store, conversationID domain.ID) (domain.Conversation, error) {
 	if st == nil {
 		return domain.Conversation{}, fmt.Errorf("缺少团队存储")
 	}
@@ -64,37 +63,30 @@ func DeleteByConversationID(ctx context.Context, st store.Store, conversationID 
 	if conversation.Kind != domain.ConversationKindTeam {
 		return domain.Conversation{}, ErrProtectedConversation
 	}
-	return deleteConversation(ctx, st, conversation, now)
+	return deleteConversation(ctx, st, conversation)
 }
 
-func deleteConversation(ctx context.Context, st store.Store, conversation domain.Conversation, now time.Time) (domain.Conversation, error) {
-	now = now.UTC()
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
+func deleteConversation(ctx context.Context, st store.Store, conversation domain.Conversation) (domain.Conversation, error) {
 	employees, err := st.ListEmployees(ctx)
 	if err != nil {
 		return domain.Conversation{}, err
 	}
-	updated := make([]domain.Employee, 0, len(employees))
+	deletedEmployees := make([]domain.Employee, 0, len(employees))
 	for _, employee := range employees {
-		if !employeeBelongsToTeam(employee, conversation) || employee.Status == domain.EmployeeStatusInactive {
+		if !employeeBelongsToTeam(employee, conversation) {
 			continue
 		}
-		original := employee
-		employee.Status = domain.EmployeeStatusInactive
-		employee.UpdatedAt = now
-		if err := st.UpdateEmployee(ctx, employee); err != nil {
-			rollbackErr := rollbackEmployees(context.WithoutCancel(ctx), st, updated)
+		if err := st.DeleteEmployee(ctx, employee.ID); err != nil {
+			rollbackErr := rollbackDeletedEmployees(context.WithoutCancel(ctx), st, deletedEmployees)
 			if rollbackErr != nil {
 				return domain.Conversation{}, errors.Join(err, rollbackErr)
 			}
 			return domain.Conversation{}, err
 		}
-		updated = append(updated, original)
+		deletedEmployees = append(deletedEmployees, employee)
 	}
 	if err := st.DeleteConversation(ctx, conversation.ID); err != nil {
-		rollbackErr := rollbackEmployees(context.WithoutCancel(ctx), st, updated)
+		rollbackErr := rollbackDeletedEmployees(context.WithoutCancel(ctx), st, deletedEmployees)
 		if rollbackErr != nil {
 			return domain.Conversation{}, errors.Join(err, rollbackErr)
 		}
@@ -111,10 +103,10 @@ func employeeBelongsToTeam(employee domain.Employee, conversation domain.Convers
 	return teamID != "" && strings.EqualFold(strings.TrimSpace(employee.TeamID), teamID)
 }
 
-func rollbackEmployees(ctx context.Context, st store.Store, employees []domain.Employee) error {
+func rollbackDeletedEmployees(ctx context.Context, st store.Store, employees []domain.Employee) error {
 	var rollbackErr error
 	for index := len(employees) - 1; index >= 0; index-- {
-		if err := st.UpdateEmployee(ctx, employees[index]); err != nil {
+		if err := st.CreateEmployee(ctx, employees[index]); err != nil {
 			rollbackErr = errors.Join(rollbackErr, err)
 		}
 	}
