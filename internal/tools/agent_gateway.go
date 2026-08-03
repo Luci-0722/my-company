@@ -414,6 +414,24 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 // ReadMessageTool 读取 MessageGateway 投递给当前员工的完整消息。
 type ReadMessageTool struct{}
 
+func socialGroupMessageSenderType(message domain.SocialGroupMessage) string {
+	accountUserID := strings.TrimSpace(message.AccountUserID)
+	switch strings.TrimSpace(message.SenderKind) {
+	case "human":
+		if accountUserID != "" && strings.TrimSpace(message.SenderID) == accountUserID {
+			return "本公司董事长"
+		}
+		return "其他公司董事长"
+	case "secretary":
+		if accountUserID != "" && strings.TrimSpace(message.SenderOwnerUserID) == accountUserID {
+			return "本公司秘书"
+		}
+		return "其他公司秘书"
+	default:
+		return "未知身份"
+	}
+}
+
 // Spec 返回工具规格。
 func (ReadMessageTool) Spec() Spec {
 	return Spec{
@@ -440,7 +458,7 @@ func (ReadMessageTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		if message, err := messageStore.GetSocialGroupMessageForAgent(ctx, messageID, exec.AgentConfig.ID); err == nil {
 			encoded, _ := json.MarshalIndent(map[string]any{
 				"scope": "online_social_group", "group_id": message.GroupID,
-				"from_name": message.SenderName, "from_type": message.SenderKind,
+				"from_name": message.SenderName, "from_type": socialGroupMessageSenderType(message),
 				"content": message.Content, "reply_target_id": "social-group:" + message.GroupID,
 			}, "", "  ")
 			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: string(encoded)}, nil

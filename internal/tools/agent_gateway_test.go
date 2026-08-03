@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -13,6 +14,74 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
+
+func TestSocialGroupMessageSenderType(t *testing.T) {
+	tests := []struct {
+		name    string
+		message domain.SocialGroupMessage
+		want    string
+	}{
+		{
+			name:    "本公司董事长",
+			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "human", SenderID: "user-1"},
+			want:    "本公司董事长",
+		},
+		{
+			name:    "其他公司董事长",
+			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "human", SenderID: "user-2"},
+			want:    "其他公司董事长",
+		},
+		{
+			name:    "本公司秘书",
+			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "secretary", SenderOwnerUserID: "user-1"},
+			want:    "本公司秘书",
+		},
+		{
+			name:    "其他公司秘书",
+			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "secretary", SenderOwnerUserID: "user-2"},
+			want:    "其他公司秘书",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := socialGroupMessageSenderType(test.message); got != test.want {
+				t.Fatalf("发送者身份 = %q，期望 %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestReadMessageReturnsResolvedSocialGroupSenderType(t *testing.T) {
+	ctx := context.Background()
+	directory := t.TempDir()
+	st, err := store.NewSQLiteStoreWithConfig(filepath.Join(directory, "state.db"), filepath.Join(directory, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now().UTC()
+	message := domain.SocialGroupMessage{
+		ID: "message-1", AccountUserID: "user-1", GroupID: "group-1",
+		SenderKind: "human", SenderID: "user-1", SenderOwnerUserID: "user-1", SenderName: "luci",
+		TargetAgentID: "secretary-1", Direction: domain.FriendMessageOutgoing, Content: "hello",
+		Status: domain.FriendMessageDelivered, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := st.UpsertSocialGroupMessage(ctx, message); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{Store: st, AgentConfig: domain.AgentConfig{ID: "secretary-1"}}
+	result, err := ReadMessageTool{}.Execute(ctx, withCall(exec, "call-read", ReadMessageToolName, map[string]any{"message_id": message.ID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(result.Content), &payload); err != nil {
+		t.Fatalf("read_message 返回值不是 JSON：%q", result.Content)
+	}
+	if payload["from_name"] != "luci" || payload["from_type"] != "本公司董事长" || payload["content"] != "hello" {
+		t.Fatalf("read_message 返回身份不正确：%s", result.Content)
+	}
+}
 
 func TestSendMessageSpecRequiresTargetIDAndContent(t *testing.T) {
 	spec := SendMessageTool{}.Spec()
