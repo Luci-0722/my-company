@@ -108,6 +108,71 @@ func TestCreateContextCompressionWithoutOldHistoryDoesNotCallLLM(t *testing.T) {
 	}
 }
 
+func TestContextCompressionRepairsSeparatedToolResultBeforeLLM(t *testing.T) {
+	memStore, conversation := setupContextCompressionConversation(t, 0)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	toolCallID := domain.ID("call-separated")
+	brokenSequence := []domain.Message{
+		{
+			ID: "assistant-tool-call", ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleAssistant,
+			ToolCalls: []domain.ToolCall{{ID: toolCallID, Name: "bash"}}, CreatedAt: now,
+		},
+		{
+			ID: "interleaved-user", ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleUser,
+			Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "插入的后续用户消息"}}, CreatedAt: now.Add(time.Second),
+		},
+		{
+			ID: "separated-cancel-result", ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleTool,
+			ToolResult: &domain.ToolResult{ToolCallID: toolCallID, Name: "bash", Content: "工具调用因上次运行中断没有结果，已自动补齐为取消结果。", IsError: true},
+			Content:    []domain.ContentBlock{{Type: domain.ContentText, Text: "自动补齐的取消结果"}}, CreatedAt: now.Add(2 * time.Second),
+		},
+		{
+			ID: "separated-tool-result", ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleTool,
+			ToolResult: &domain.ToolResult{ToolCallID: toolCallID, Name: "bash", Content: "稍后到达的真实工具结果"},
+			Content:    []domain.ContentBlock{{Type: domain.ContentText, Text: "稍后到达的真实工具结果"}}, CreatedAt: now.Add(3 * time.Second),
+		},
+	}
+	for _, message := range brokenSequence {
+		if err := memStore.AddMessage(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendContextCompressionModelCalls(t, memStore, conversation.ID, now.Add(4*time.Second), 12)
+
+	client := &contextCompressionRecordingClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "工具消息顺序已修复"},
+		{Type: llm.ChunkDone},
+	}}}
+	bus := events.NewMemoryBus()
+	rt := &runtime.Runtime{LLM: client, Store: memStore, Events: bus, EventLog: memStore, ContextWindow: 100000}
+	server := NewServer(memStore, bus, rt, permissions.NewInteractiveService())
+	runID := startContextCompressionTestRun(t, server.Routes(), conversation.ID)
+	if run := waitForContextCompressionRun(t, memStore, runID); run.Status != domain.RunCompleted {
+		t.Fatalf("run = %#v", run)
+	}
+	requests := client.Requests()
+	if len(requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(requests))
+	}
+	messages := requests[0].Messages
+	toolCallIndex := messageIndexByID(messages, "assistant-tool-call")
+	if toolCallIndex < 0 || toolCallIndex+1 >= len(messages) {
+		t.Fatalf("tool call missing from request: %#v", messages)
+	}
+	result := messages[toolCallIndex+1]
+	if result.Role != domain.RoleTool || result.ToolResult == nil || result.ToolResult.ToolCallID != toolCallID {
+		t.Fatalf("tool result was not moved next to call: %#v", messages[toolCallIndex:])
+	}
+	rawMessages, err := memStore.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageIndexByID(rawMessages, "interleaved-user") > messageIndexByID(rawMessages, "separated-tool-result") {
+		t.Fatalf("raw message order was rewritten: %#v", rawMessages)
+	}
+}
+
 func TestCreateContextCompressionRejectsGroupAndActiveAgentRun(t *testing.T) {
 	memStore, conversation := setupContextCompressionConversation(t, 12)
 	bus := events.NewMemoryBus()
@@ -268,17 +333,22 @@ func setupContextCompressionConversation(t *testing.T, modelCalls int) (*store.M
 	if err := memStore.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
+	appendContextCompressionModelCalls(t, memStore, conversation.ID, now, modelCalls)
+	return memStore, conversation
+}
+
+func appendContextCompressionModelCalls(t *testing.T, memStore *store.MemoryStore, conversationID domain.ID, now time.Time, modelCalls int) {
+	t.Helper()
 	for index := 0; index < modelCalls; index++ {
 		for _, message := range []domain.Message{
-			{ID: domain.ID("user-" + time.Unix(int64(index), 0).Format("150405")), ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "用户任务"}}, CreatedAt: now.Add(time.Duration(index*2) * time.Second)},
-			{ID: domain.ID("assistant-" + time.Unix(int64(index), 0).Format("150405")), ConversationID: conversation.ID, AgentID: "agent-compress", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "员工回复"}}, CreatedAt: now.Add(time.Duration(index*2+1) * time.Second)},
+			{ID: domain.ID("user-" + time.Unix(now.Unix()+int64(index), 0).Format("150405")), ConversationID: conversationID, AgentID: "agent-compress", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "用户任务"}}, CreatedAt: now.Add(time.Duration(index*2) * time.Second)},
+			{ID: domain.ID("assistant-" + time.Unix(now.Unix()+int64(index), 0).Format("150405")), ConversationID: conversationID, AgentID: "agent-compress", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "员工回复"}}, CreatedAt: now.Add(time.Duration(index*2+1) * time.Second)},
 		} {
-			if err := memStore.AddMessage(ctx, message); err != nil {
+			if err := memStore.AddMessage(context.Background(), message); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	return memStore, conversation
 }
 
 func waitForContextCompressionRun(t *testing.T, store store.Store, runID domain.ID) domain.Run {
@@ -395,4 +465,13 @@ func messageSliceContainsID(messages []domain.Message, expected domain.ID) bool 
 		}
 	}
 	return false
+}
+
+func messageIndexByID(messages []domain.Message, expected domain.ID) int {
+	for index, message := range messages {
+		if message.ID == expected {
+			return index
+		}
+	}
+	return -1
 }

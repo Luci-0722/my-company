@@ -49,19 +49,6 @@ func (m *SessionManager) GetSession(ctx context.Context, conversationID domain.I
 		conversation.ReasoningEffort = opts.ReasoningEffort
 		_ = m.store.UpdateConversation(ctx, conversation)
 	}
-	messages, err := m.store.ListMessages(ctx, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	if repairedMessages, repairs, repaired := agent.RepairIncompleteToolResults(conversation.ID, messages); repaired {
-		messages = repairedMessages
-		for _, repair := range repairs {
-			if err := m.store.AddMessage(ctx, repair); err != nil {
-				return nil, err
-			}
-		}
-	}
-
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	session, ok := m.sessions[conversationID]
@@ -95,6 +82,10 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
+	agentMessages, err = m.repairAgentMessages(ctx, conversationID, agentMessages)
+	if err != nil {
+		return nil, err
+	}
 	runAgent, ok := session.Agents[config.ID]
 	if !ok {
 		runAgent = agent.New(m.runner, session.Conversation, config, agentMessages)
@@ -103,6 +94,21 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 		runAgent.Sync(session.Conversation, config, agentMessages)
 	}
 	return runAgent, nil
+}
+
+// repairAgentMessages 在最终模型消息视图中补齐并归位工具结果。
+// 已有原始消息不改写；仅在结果确实缺失时追加一条取消结果。
+func (m *SessionManager) repairAgentMessages(ctx context.Context, conversationID domain.ID, messages []domain.Message) ([]domain.Message, error) {
+	repairedMessages, repairs, repaired := agent.RepairIncompleteToolResults(conversationID, messages)
+	if !repaired {
+		return agent.NormalizeToolMessageSequence(messages), nil
+	}
+	for _, repair := range repairs {
+		if err := m.store.AddMessage(ctx, repair); err != nil {
+			return nil, err
+		}
+	}
+	return agent.NormalizeToolMessageSequence(repairedMessages), nil
 }
 
 func applyAgentContextCompaction(messages []domain.Message, compaction domain.AgentContextCompaction) []domain.Message {
