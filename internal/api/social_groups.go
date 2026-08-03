@@ -44,6 +44,13 @@ type localSocialSecretary struct {
 	Online      bool   `json:"online"`
 }
 
+func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string) domain.FriendMessageDirection {
+	if senderKind == "human" && senderUserID == accountUserID {
+		return domain.FriendMessageOutgoing
+	}
+	return domain.FriendMessageIncoming
+}
+
 func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.Request, groupID string) {
 	messageStore, ok := s.store.(store.SocialGroupMessageStore)
 	if !ok {
@@ -151,7 +158,7 @@ func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, s
 	message := domain.SocialGroupMessage{
 		ID: messageID, AccountUserID: accountUserID, GroupID: groupID,
 		SenderKind: "secretary", SenderID: secretaryID, SenderOwnerUserID: accountUserID, SenderName: secretaryName,
-		Direction: domain.FriendMessageOutgoing, Content: strings.TrimSpace(content),
+		Direction: domain.FriendMessageIncoming, Content: strings.TrimSpace(content),
 		Status: domain.FriendMessageSending, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := messageStore.UpsertSocialGroupMessage(ctx, message); err != nil {

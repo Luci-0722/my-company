@@ -596,6 +596,15 @@
   background: #dcece5;
 }
 
+.friend-message.incoming.secretary .friend-message-author {
+  color: #765b32;
+}
+
+.friend-message.incoming.secretary .friend-message-bubble {
+  border-color: #b08b54;
+  background: #f4e7ca;
+}
+
 .friend-message footer {
   display: flex;
   align-items: center;

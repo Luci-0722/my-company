@@ -151,10 +151,7 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 		if incoming.Sender.Kind == "secretary" {
 			senderID = incoming.Sender.SecretaryID
 		}
-		direction := domain.FriendMessageIncoming
-		if incoming.Sender.UserID == accountUserID || incoming.Sender.OwnerUserID == accountUserID {
-			direction = domain.FriendMessageOutgoing
-		}
+		direction := socialGroupMessageDirection(incoming.Sender.Kind, incoming.Sender.UserID, accountUserID)
 		message := domain.SocialGroupMessage{
 			ID: incoming.ID, AccountUserID: accountUserID, GroupID: incoming.GroupID,
 			SenderKind: incoming.Sender.Kind, SenderID: senderID, SenderOwnerUserID: incoming.Sender.OwnerUserID,
