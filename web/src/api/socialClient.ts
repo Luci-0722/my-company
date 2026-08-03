@@ -36,6 +36,26 @@ export type SocialFriendRequest = {
   created_at: string;
 };
 
+export type SocialGroupMember = { profile: SocialProfile; role: 'owner' | 'member'; online: boolean; joined_at: string };
+export type SocialGroupSecretary = {
+  owner_user_id: string; secretary_id: string; display_name: string; name: string;
+  appearance: string; online: boolean;
+};
+export type SocialGroup = {
+  id: string; name: string; owner_user_id: string;
+  members: SocialGroupMember[]; secretaries: SocialGroupSecretary[];
+  created_at: string; updated_at: string;
+};
+export type SocialGroupMessage = {
+  id: string; group_id: string; sender_kind: 'human' | 'secretary'; sender_id: string;
+  sender_owner_user_id?: string; sender_name: string; direction: 'incoming' | 'outgoing';
+  content: string; status: 'sending' | 'delivered' | 'failed'; created_at: string; updated_at: string;
+};
+export type SocialGroupInvitation = {
+  id: string; group_id: string; group_name: string; direction: 'incoming' | 'outgoing';
+  inviter: SocialProfile; status: string; created_at: string;
+};
+
 type Envelope<T> = { data: T };
 
 async function socialRequest<T>(path: string, options?: RequestInit): Promise<T> {
@@ -83,9 +103,57 @@ export async function loadSocialProfile() {
   return payload.data.profile;
 }
 
-export async function findFriendCandidate(email: string) {
-  const payload = await socialRequest<Envelope<{ candidate: SocialFriendCandidate }>>(`/friend-candidates?email=${encodeURIComponent(email.trim())}`);
+export async function findFriendCandidate(nickname: string) {
+  const payload = await socialRequest<Envelope<{ candidate: SocialFriendCandidate }>>(`/friend-candidates?nickname=${encodeURIComponent(nickname.trim())}`);
   return payload.data.candidate;
+}
+
+export async function loadSocialGroups() {
+  const payload = await socialRequest<Envelope<{ groups: SocialGroup[] }>>('/groups');
+  return payload.data.groups;
+}
+
+export async function loadSocialGroup(groupId: string) {
+  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>(`/groups/${encodeURIComponent(groupId)}`);
+  return payload.data.group;
+}
+
+export async function createSocialGroup(name: string, inviteeUserIds: string[]) {
+  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>('/groups', {
+    method: 'POST', body: JSON.stringify({ name, invitee_user_ids: inviteeUserIds }),
+  });
+  return payload.data.group;
+}
+
+export async function loadSocialGroupMessages(groupId: string) {
+  const payload = await socialRequest<Envelope<{ messages: SocialGroupMessage[] }>>(`/groups/${encodeURIComponent(groupId)}/messages`);
+  return payload.data.messages;
+}
+
+export async function sendSocialGroupMessage(groupId: string, id: string, content: string) {
+  const payload = await socialRequest<Envelope<{ message: SocialGroupMessage }>>(`/groups/${encodeURIComponent(groupId)}/messages`, {
+    method: 'POST', body: JSON.stringify({ id, content }),
+  });
+  return payload.data.message;
+}
+
+export async function addOwnSecretaryToGroup(groupId: string) {
+  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>(`/groups/${encodeURIComponent(groupId)}/secretary`, { method: 'PUT', body: '{}' });
+  return payload.data.group;
+}
+
+export async function removeOwnSecretaryFromGroup(groupId: string) {
+  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>(`/groups/${encodeURIComponent(groupId)}/secretary`, { method: 'DELETE' });
+  return payload.data.group;
+}
+
+export async function loadSocialGroupInvitations() {
+  const payload = await socialRequest<Envelope<{ invitations: SocialGroupInvitation[] }>>('/group-invitations');
+  return payload.data.invitations;
+}
+
+export async function resolveSocialGroupInvitation(invitationId: string, action: 'accept' | 'reject') {
+  await socialRequest(`/group-invitations/${encodeURIComponent(invitationId)}/${action}`, { method: 'POST' });
 }
 
 export async function loadFriends() {
