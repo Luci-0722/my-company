@@ -1118,6 +1118,7 @@
 }
 
 .social-group-members article {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1126,8 +1127,9 @@
   border-bottom: 1px solid #eee4d6;
 }
 
-.social-group-members article span:last-child {
+.social-group-members .group-participant-copy {
   min-width: 0;
+  flex: 1;
 }
 
 .social-group-members article strong,
@@ -1142,6 +1144,65 @@
   margin-top: 2px;
   color: #897966;
   font-size: 11px;
+}
+
+.group-participant-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.friend-workbench button.group-participant-more {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  color: #746b61;
+}
+
+.friend-workbench button.group-participant-more .social-action-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.group-participant-menu-popover {
+  width: 106px;
+  position: absolute;
+  top: 50%;
+  right: 36px;
+  z-index: 4;
+  padding: 4px;
+  border: 2px solid #8d7e69;
+  border-radius: 3px;
+  background: #fffdf8;
+  box-shadow: 3px 3px 0 rgba(75, 65, 52, .18);
+  transform: translateY(-50%);
+}
+
+.friend-workbench .group-participant-menu-popover > button {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #38342f;
+  font-size: 12px;
+  text-align: left;
+}
+
+.friend-workbench .group-participant-menu-popover > button:hover,
+.friend-workbench .group-participant-menu-popover > button:focus-visible {
+  outline: 0;
+  background: #dfeae5;
+  color: #225c4f;
+}
+
+.group-participant-menu-popover .social-action-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .group-member-dialog-backdrop {

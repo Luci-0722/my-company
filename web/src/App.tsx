@@ -3226,7 +3226,7 @@ function App() {
     />
   );
 
-  const externalCommunicationPanel = (
+  const externalCommunicationPanel = ({ onOpenOwnSecretaryChat }: { onOpenOwnSecretaryChat: () => void }) => (
     <FriendsPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
       secretaryAppearance={normalizeAssistantAppearance(companySettings?.assistant?.appearance)}
@@ -3235,6 +3235,7 @@ function App() {
       onAccountChange={handleFriendAccountChange}
       onActiveFriendChange={handleActiveFriendChange}
       onConversationRead={markFriendConversationRead}
+      onOpenOwnSecretaryChat={onOpenOwnSecretaryChat}
       onError={setError}
     />
   );

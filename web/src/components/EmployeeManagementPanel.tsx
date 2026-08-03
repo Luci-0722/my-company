@@ -81,6 +81,10 @@ function employeeDirectorySort(left: Employee, right: Employee) {
 
 export type EmployeeDetailTab = 'basic' | 'capability' | 'chat';
 
+type ExternalCommunicationActions = {
+  onOpenOwnSecretaryChat: () => void;
+};
+
 type CapabilityTab = 'tools' | 'skills' | 'mcp';
 
 const CUSTOM_APPEARANCE_CANVAS_SIZE = 512;
@@ -127,7 +131,7 @@ type Props = {
   initialTab?: EmployeeDetailTab;
   communicationMode?: boolean;
   communicationScope?: 'internal' | 'external';
-  externalCommunicationPanel?: ReactNode;
+  externalCommunicationPanel?: (actions: ExternalCommunicationActions) => ReactNode;
   externalUnreadCount?: number;
   onCommunicationScopeChange?: (scope: 'internal' | 'external') => void;
   decorationTheme?: string;
@@ -463,6 +467,14 @@ export function EmployeeManagementPanel({
     setSelectedDirectoryGroupId('');
     setSelectedEmployeeId(employee.id);
     onSelectEmployeeChat?.(employee);
+  }
+
+  function openOwnSecretaryChatFromExternal() {
+    const secretary = employees.find((employee) => employee.role === 'executive_assistant');
+    if (!secretary) return;
+    setActiveTab('chat');
+    selectDirectoryEmployee(secretary);
+    onCommunicationScopeChange?.('internal');
   }
 
   async function saveEmployeeModel(employee: Employee, modelName: string) {
@@ -943,7 +955,7 @@ export function EmployeeManagementPanel({
         <div className={communicationMode ? 'employee-communication-layout' : 'employee-management-content'}>
           {communicationMode && communicationScope === 'external' ? (
             <section className="employee-external-communication-pane" aria-label="公司外通讯">
-              {externalCommunicationPanel || <div className="team-empty-state">公司外通讯尚未就绪。</div>}
+              {externalCommunicationPanel?.({ onOpenOwnSecretaryChat: openOwnSecretaryChatFromExternal }) || <div className="team-empty-state">公司外通讯尚未就绪。</div>}
             </section>
           ) : (
         <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">

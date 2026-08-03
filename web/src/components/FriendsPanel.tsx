@@ -11,14 +11,15 @@ import {
 import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { socialGroupMessagePresentation } from '../utils/socialGroupMessages';
+import { socialGroupPrivateChatAction } from './FriendsPanel.helpers';
 
 type Props = {
   chairmanAppearance: string; secretaryAppearance: string; decorationTheme?: string; unreadByFriend: Record<string, number>;
   onAccountChange: (userId: string) => void; onActiveFriendChange: (userId: string) => void;
-  onConversationRead: (userId: string) => void; onError: (message: string) => void;
+  onConversationRead: (userId: string) => void; onOpenOwnSecretaryChat: () => void; onError: (message: string) => void;
 };
 type View = 'chat' | 'add' | 'requests' | 'create-group';
-type SocialIconName = 'back' | 'group-add' | 'user-add' | 'inbox' | 'edit' | 'members' | 'logout' | 'send' | 'plus' | 'check' | 'close';
+type SocialIconName = 'back' | 'group-add' | 'user-add' | 'inbox' | 'edit' | 'members' | 'logout' | 'send' | 'plus' | 'check' | 'close' | 'more' | 'chat';
 
 function SocialIcon({ name }: { name: SocialIconName }) {
   return <svg className="social-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -33,6 +34,8 @@ function SocialIcon({ name }: { name: SocialIconName }) {
     {name === 'plus' && <><path d="M12 5v14M5 12h14" /></>}
     {name === 'check' && <path d="m5 12 4 4L19 6" />}
     {name === 'close' && <path d="m6 6 12 12M18 6 6 18" />}
+    {name === 'more' && <><circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" /></>}
+    {name === 'chat' && <path d="M4 5h16v11H9l-5 4V5Z" />}
   </svg>;
 }
 
@@ -40,7 +43,7 @@ const avatar = (profile?: SocialProfile | null) => `/assets/office-sprites/chara
 const friendlyError = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught || '操作失败')).replace(/^Error:\s*/i, '');
 const messageTime = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
-export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorationTheme = 'classic', unreadByFriend, onAccountChange, onActiveFriendChange, onConversationRead, onError }: Props) {
+export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorationTheme = 'classic', unreadByFriend, onAccountChange, onActiveFriendChange, onConversationRead, onOpenOwnSecretaryChat, onError }: Props) {
   const [loading, setLoading] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(true);
@@ -67,6 +70,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
   const [groupNameDraft, setGroupNameDraft] = useState('');
   const [invitees, setInvitees] = useState<string[]>([]);
   const [includeOwnSecretary, setIncludeOwnSecretary] = useState(false);
+  const [participantMenuKey, setParticipantMenuKey] = useState('');
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
 
   const refresh = useCallback(async () => {
@@ -124,6 +128,21 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
     });
     return () => source.close();
   }, [activeId, activeKind, loggedIn, refresh, report]);
+  useEffect(() => {
+    if (!participantMenuKey) return;
+    const closeMenu = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest('[data-participant-menu]')) setParticipantMenuKey('');
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setParticipantMenuKey('');
+    };
+    document.addEventListener('pointerdown', closeMenu);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [participantMenuKey]);
 
   async function submitAuth(event: FormEvent) {
     event.preventDefault(); setBusy('auth');
@@ -162,6 +181,16 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     const isComposing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
     if (friendComposerShortcutAction({ key: event.key, shiftKey: event.shiftKey, isComposing }) === 'send') { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
+  }
+  function openFriendPrivateChat(userId: string) {
+    setParticipantMenuKey('');
+    setActiveKind('friend');
+    setActiveId(userId);
+    setView('chat');
+  }
+  function openOwnSecretaryPrivateChat() {
+    setParticipantMenuKey('');
+    onOpenOwnSecretaryChat();
   }
   async function searchNickname(event: FormEvent) { event.preventDefault(); setBusy('search'); try { setCandidate(await findFriendCandidate(nickname)); } catch (caught) { report(caught); } finally { setBusy(''); } }
   async function submitGroup(event: FormEvent) {
@@ -221,6 +250,14 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
       {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>通过唯一昵称查找</h2><p>昵称全局唯一，只支持精确匹配。</p><form onSubmit={searchNickname}><input value={nickname} onChange={(e) => { setNickname(e.target.value); setCandidate(null); }} placeholder="输入对方的完整昵称" required /><button className="social-primary">查找</button></form>{candidate && <article className="friend-candidate"><span className="friend-avatar large"><img src={avatar(candidate.profile)} alt="" /></span><div><strong>{candidate.profile.display_name}</strong><p>{candidate.relationship === 'none' ? '可以发送好友请求' : '你们已有关系或请求'}</p></div>{candidate.relationship === 'none' && <button className="social-primary compact" type="button" onClick={() => run('add-friend', () => sendFriendRequest(candidate.profile.user_id))}>发送请求</button>}</article>}</section>}
       {view === 'create-group' && <section className="group-create-panel"><header><h2>创建群聊</h2><p>先创建群聊，进入后再邀请好友或加入自己的秘书。</p></header><form onSubmit={submitGroup}><label><span>群聊名称</span><input value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={80} placeholder="例如：周末出游讨论" autoFocus required /></label><button className="social-primary" disabled={!groupName.trim() || busy === 'create-group'}>{busy === 'create-group' ? '创建中…' : '创建并进入群聊'}</button></form></section>}
       {view === 'requests' && <section className="friend-utility"><span>请求与邀请</span><h2>等待双方确认</h2><div className="friend-request-list">{groupInvitations.map((item) => <article key={item.id}><span className="social-group-avatar">群</span><div><strong>{item.group_name}</strong><small>{item.direction === 'incoming' ? `${item.inviter.display_name} 邀请你进群` : '等待好友确认'}</small></div>{item.direction === 'incoming' && <footer><button type="button" onClick={() => run(item.id, () => resolveSocialGroupInvitation(item.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => run(item.id, () => resolveSocialGroupInvitation(item.id, 'accept'))}>加入</button></footer>}</article>)}{friendRequests.map((item) => <article key={item.id}><span className="friend-avatar"><img src={avatar(item.profile)} alt="" /></span><div><strong>{item.profile.display_name}</strong><small>{item.direction === 'incoming' ? '想添加你为好友' : '等待对方确认'}</small></div>{item.direction === 'incoming' && <footer><button type="button" onClick={() => run(item.id, () => resolveFriendRequest(item.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => run(item.id, () => resolveFriendRequest(item.id, 'accept'))}>接受</button></footer>}</article>)}</div></section>}</section>
-    {view === 'chat' && activeGroup && membersOpen && <aside className="social-group-members"><header className="group-members-header"><div><strong>群成员</strong><span>{activeGroup.members.length + activeGroup.secretaries.length} 人</span></div><button type="button" className="group-add-member-button social-icon-button" aria-label="添加群成员" title="添加群成员" onClick={() => { setInvitees([]); setIncludeOwnSecretary(false); setAddMembersOpen(true); }}><SocialIcon name="plus" /></button></header><div className="group-participant-list">{activeGroup.members.map((member) => <article key={`human-${member.profile.user_id}`}><span className="friend-avatar"><img src={avatar(member.profile)} alt="" /><i className={member.online ? 'online' : ''} /></span><span><strong>{member.profile.display_name}</strong><small>{member.role === 'owner' ? '群主' : '真人'} · {member.online ? '在线' : '离线'}</small></span></article>)}{activeGroup.secretaries.map((item) => <article key={`secretary-${item.owner_user_id}-${item.secretary_id}`}><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(item.appearance)} alt="" /><i className={item.online ? 'online' : ''} /></span><span><strong>{item.display_name}</strong><small>秘书 · {item.online ? '在线' : '离线'}</small></span></article>)}</div></aside>}
+    {view === 'chat' && activeGroup && membersOpen && <aside className="social-group-members"><header className="group-members-header"><div><strong>群成员</strong><span>{activeGroup.members.length + activeGroup.secretaries.length} 人</span></div><button type="button" className="group-add-member-button social-icon-button" aria-label="添加群成员" title="添加群成员" onClick={() => { setInvitees([]); setIncludeOwnSecretary(false); setAddMembersOpen(true); }}><SocialIcon name="plus" /></button></header><div className="group-participant-list">{activeGroup.members.map((member) => {
+      const action = socialGroupPrivateChatAction({ participantKind: 'human', participantUserId: member.profile.user_id, currentUserId: profile?.user_id || '', isFriend: friends.some((friend) => friend.profile.user_id === member.profile.user_id) });
+      const menuKey = `human-${member.profile.user_id}`;
+      return <article key={menuKey}><span className="friend-avatar"><img src={avatar(member.profile)} alt="" /><i className={member.online ? 'online' : ''} /></span><span className="group-participant-copy"><strong>{member.profile.display_name}</strong><small>{member.role === 'owner' ? '群主' : '真人'} · {member.online ? '在线' : '离线'}</small></span>{action && <div className="group-participant-menu" data-participant-menu><button type="button" className="social-icon-button group-participant-more" aria-label={`打开${member.profile.display_name}的操作菜单`} title="更多操作" aria-expanded={participantMenuKey === menuKey} onClick={() => setParticipantMenuKey((current) => current === menuKey ? '' : menuKey)}><SocialIcon name="more" /></button>{participantMenuKey === menuKey && <div className="group-participant-menu-popover" role="menu"><button type="button" role="menuitem" onClick={() => openFriendPrivateChat(member.profile.user_id)}><SocialIcon name="chat" /><span>私聊</span></button></div>}</div>}</article>;
+    })}{activeGroup.secretaries.map((item) => {
+      const action = socialGroupPrivateChatAction({ participantKind: 'secretary', participantOwnerUserId: item.owner_user_id, currentUserId: profile?.user_id || '' });
+      const menuKey = `secretary-${item.owner_user_id}-${item.secretary_id}`;
+      return <article key={menuKey}><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(item.appearance)} alt="" /><i className={item.online ? 'online' : ''} /></span><span className="group-participant-copy"><strong>{item.display_name}</strong><small>秘书 · {item.online ? '在线' : '离线'}</small></span>{action && <div className="group-participant-menu" data-participant-menu><button type="button" className="social-icon-button group-participant-more" aria-label={`打开${item.display_name}的操作菜单`} title="更多操作" aria-expanded={participantMenuKey === menuKey} onClick={() => setParticipantMenuKey((current) => current === menuKey ? '' : menuKey)}><SocialIcon name="more" /></button>{participantMenuKey === menuKey && <div className="group-participant-menu-popover" role="menu"><button type="button" role="menuitem" onClick={openOwnSecretaryPrivateChat}><SocialIcon name="chat" /><span>私聊</span></button></div>}</div>}</article>;
+    })}</div></aside>}
   </div>{activeGroup && addMembersOpen && <div className="group-member-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== 'add-group-participants') setAddMembersOpen(false); }}><section className="group-member-dialog" role="dialog" aria-modal="true" aria-labelledby="group-member-dialog-title"><header><div><h2 id="group-member-dialog-title">添加群成员</h2><p>选择真人或自己的秘书；好友确认邀请后加入。</p></div><button type="button" className="social-icon-button" aria-label="关闭" title="关闭" onClick={() => setAddMembersOpen(false)} disabled={busy === 'add-group-participants'}><SocialIcon name="close" /></button></header><form onSubmit={addGroupParticipants}><div className="group-member-picker">{eligibleGroupFriends.map((friend) => <label key={`candidate-human-${friend.profile.user_id}`}><input type="checkbox" checked={invitees.includes(friend.profile.user_id)} onChange={() => setInvitees((items) => items.includes(friend.profile.user_id) ? items.filter((id) => id !== friend.profile.user_id) : [...items, friend.profile.user_id])} /><span className="friend-avatar"><img src={avatar(friend.profile)} alt="" /><i className={friend.online ? 'online' : ''} /></span><span><strong>{friend.profile.display_name}</strong><small>真人 · {friend.online ? '在线' : '离线'}</small></span></label>)}{!ownSecretary && <label><input type="checkbox" checked={includeOwnSecretary} onChange={(event) => setIncludeOwnSecretary(event.target.checked)} /><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(secretaryAppearance)} alt="" /></span><span><strong>{profile?.display_name}的秘书</strong><small>秘书 · 直接加入</small></span></label>}{!eligibleGroupFriends.length && ownSecretary && <p className="group-member-picker-empty">当前没有可添加的成员</p>}</div><footer><button type="button" onClick={() => setAddMembersOpen(false)} disabled={busy === 'add-group-participants'}>取消</button><button className="social-primary" type="submit" disabled={!selectedParticipantCount || busy === 'add-group-participants'}>{busy === 'add-group-participants' ? '添加中…' : `添加${selectedParticipantCount ? `（${selectedParticipantCount}）` : ''}`}</button></footer></form></section></div>}</section>;
 }
