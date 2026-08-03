@@ -68,7 +68,7 @@ func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) 
 	case domain.EmployeeRoleTeamLeader:
 		requiredTools = []string{"recruit_employee"}
 	case domain.EmployeeRoleExecutiveAssistant:
-		requiredTools = []string{"list_team_templates", "list_teams", "create_team"}
+		requiredTools = []string{"list_team_templates", "list_teams", "create_team", "delete_team"}
 	default:
 		return config
 	}
@@ -95,7 +95,7 @@ func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) 
 		config.SystemPrompt = strings.TrimSpace(config.SystemPrompt) + `
 
 # 当前团队管理能力
-你可以使用 list_team_templates 查询人已经设计并启用的团队模版，使用 list_teams 查看现有团队，并使用 create_team 按模版创建团队。你不能创建或修改团队模版本身。`
+你可以使用 list_team_templates 查询人已经设计并启用的团队模版，使用 list_teams 查看现有团队，使用 create_team 按模版创建团队，并使用 delete_team 删除明确指定的普通团队。你不能创建或修改团队模版本身。`
 	}
 	return config
 }

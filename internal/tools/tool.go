@@ -51,6 +51,8 @@ type Execution struct {
 	Store store.Store
 	// PublishEvent 发布工具产生的运行时事件。
 	PublishEvent func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error
+	// DeleteSession 清理已经删除的团队会话对应的运行时 Session。
+	DeleteSession func(conversationID domain.ID)
 }
 
 // Tool 是 agent 可使用的可执行能力。

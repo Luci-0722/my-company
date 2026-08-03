@@ -2504,6 +2504,70 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	t.Fatalf("compat run did not complete")
 }
 
+func TestCompatDeleteConversationDeactivatesTeamEmployees(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	memStore := server.store.(*store.MemoryStore)
+
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":            "待删除团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   t.TempDir(),
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status = %d body=%s", created.Code, created.Body.String())
+	}
+	var createdBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversation := createdBody.Conversation
+	if len(conversation.Participants) == 0 || conversation.Participants[0].EmployeeID == "" {
+		t.Fatalf("created participants = %#v", conversation.Participants)
+	}
+	employeeID := domain.ID(conversation.Participants[0].EmployeeID)
+
+	deleted := performJSON(t, handler, http.MethodDelete, "/api/conversations/"+string(conversation.ID), nil)
+	if deleted.Code != http.StatusOK || !strings.Contains(deleted.Body.String(), `"status":"deleted"`) {
+		t.Fatalf("delete status = %d body=%s", deleted.Code, deleted.Body.String())
+	}
+	if _, err := memStore.GetConversation(context.Background(), conversation.ID); err == nil {
+		t.Fatal("deleted conversation still exists")
+	}
+	employee, err := memStore.GetEmployee(context.Background(), employeeID)
+	if err != nil {
+		t.Fatalf("GetEmployee(%s): %v", employeeID, err)
+	}
+	if employee.Status != domain.EmployeeStatusInactive {
+		t.Fatalf("employee status = %q, want %q", employee.Status, domain.EmployeeStatusInactive)
+	}
+}
+
+func TestCompatDeleteConversationProtectsCompanyOffice(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	conversation := domain.Conversation{
+		ID:        "conv-protected-company-office",
+		Kind:      domain.ConversationKindCompany,
+		Title:     "董事长办公室",
+		TeamID:    "company-office",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted := performJSON(t, handler, http.MethodDelete, "/api/conversations/"+string(conversation.ID), nil)
+	if deleted.Code != http.StatusBadRequest || !strings.Contains(deleted.Body.String(), "不能删除董事长办公室") {
+		t.Fatalf("delete status = %d body=%s", deleted.Code, deleted.Body.String())
+	}
+	if _, err := server.store.GetConversation(context.Background(), conversation.ID); err != nil {
+		t.Fatalf("protected conversation was removed: %v", err)
+	}
+}
+
 func TestCompatGetConversationTurnPage(t *testing.T) {
 	server := newTestServer()
 	ctx := context.Background()

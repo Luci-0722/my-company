@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nocode_go/internal/application/teamcreation"
+	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
@@ -28,6 +29,14 @@ func TestTeamManagementToolSpecs(t *testing.T) {
 	want := []string{"team_template_id", "team_name", "workspace_path"}
 	if !reflect.DeepEqual(required, want) {
 		t.Fatalf("create_team required = %#v, want %#v", required, want)
+	}
+	deleteSpec := (DeleteTeamTool{}).Spec()
+	deleteRequired, _ := deleteSpec.Parameters["required"].([]string)
+	if !reflect.DeepEqual(deleteRequired, []string{"team_id"}) {
+		t.Fatalf("delete_team required = %#v", deleteRequired)
+	}
+	if deleteSpec.PermissionMode != PermissionNone {
+		t.Fatalf("delete_team permission = %q", deleteSpec.PermissionMode)
 	}
 }
 
@@ -173,6 +182,89 @@ func TestCreateTeamRejectsDuplicateNameInSameWorkspace(t *testing.T) {
 	if !errors.Is(err, teamcreation.ErrDuplicateTeamName) {
 		t.Fatalf("error = %v", err)
 	}
+}
+
+func TestDeleteTeamDeletesHistoryDeactivatesEmployeesAndClearsSession(t *testing.T) {
+	ctx := context.Background()
+	st := teamManagementStore(t, ctx)
+	createCall := domain.ToolCall{ID: "call-create", Name: CreateTeamToolName, Arguments: map[string]any{
+		"team_template_id": "dev", "team_name": "待删除团队", "workspace_path": "/work/delete",
+	}}
+	if _, err := (CreateTeamTool{}).Execute(ctx, Execution{Store: st, Call: createCall}); err != nil {
+		t.Fatal(err)
+	}
+	conversations, err := st.ListConversations(ctx)
+	if err != nil || len(conversations) != 1 {
+		t.Fatalf("conversations = %#v, error = %v", conversations, err)
+	}
+	target := conversations[0]
+	var deletedSessionID domain.ID
+	result, err := (DeleteTeamTool{}).Execute(ctx, Execution{
+		Store:         st,
+		Conversation:  domain.Conversation{ID: "conv-company", Kind: domain.ConversationKindCompany},
+		AgentConfig:   domain.AgentConfig{ID: "ordinary-worker", Name: "普通员工"},
+		DeleteSession: func(conversationID domain.ID) { deletedSessionID = conversationID },
+		Call:          domain.ToolCall{ID: "call-delete", Name: DeleteTeamToolName, Arguments: map[string]any{"team_id": target.TeamID}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Deleted bool        `json:"deleted"`
+		Team    teamSummary `json:"team"`
+	}
+	if err := json.Unmarshal([]byte(result.Content), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Deleted || payload.Team.TeamID != target.TeamID || deletedSessionID != target.ID {
+		t.Fatalf("payload = %#v, deleted session = %q", payload, deletedSessionID)
+	}
+	if _, err := st.GetConversation(ctx, target.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetConversation() error = %v", err)
+	}
+	employees, err := st.ListEmployees(ctx)
+	if err != nil || len(employees) != 1 || employees[0].Status != domain.EmployeeStatusInactive {
+		t.Fatalf("employees = %#v, error = %v", employees, err)
+	}
+}
+
+func TestDeleteTeamRejectsMissingProtectedAndCurrentTeam(t *testing.T) {
+	ctx := context.Background()
+	t.Run("missing id", func(t *testing.T) {
+		_, err := (DeleteTeamTool{}).Execute(ctx, Execution{Store: teamManagementStore(t, ctx), Call: domain.ToolCall{Name: DeleteTeamToolName, Arguments: map[string]any{}}})
+		if !errors.Is(err, teamdeletion.ErrTeamIDRequired) {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("unknown team", func(t *testing.T) {
+		_, err := (DeleteTeamTool{}).Execute(ctx, Execution{Store: teamManagementStore(t, ctx), Call: domain.ToolCall{Name: DeleteTeamToolName, Arguments: map[string]any{"team_id": "T9999"}}})
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("company office", func(t *testing.T) {
+		st := teamManagementStore(t, ctx)
+		now := time.Now().UTC()
+		if err := st.CreateConversation(ctx, domain.Conversation{ID: "conv-company", TeamID: "T0001", Kind: domain.ConversationKindCompany, Team: domain.ConversationTeam{Name: "董事长办公室"}, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := (DeleteTeamTool{}).Execute(ctx, Execution{Store: st, Call: domain.ToolCall{Name: DeleteTeamToolName, Arguments: map[string]any{"team_id": "T0001"}}})
+		if !errors.Is(err, teamdeletion.ErrProtectedConversation) {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("current team", func(t *testing.T) {
+		st := teamManagementStore(t, ctx)
+		now := time.Now().UTC()
+		conversation := domain.Conversation{ID: "conv-team", TeamID: "T0002", Kind: domain.ConversationKindTeam, Team: domain.ConversationTeam{Name: "当前团队"}, CreatedAt: now, UpdatedAt: now}
+		if err := st.CreateConversation(ctx, conversation); err != nil {
+			t.Fatal(err)
+		}
+		_, err := (DeleteTeamTool{}).Execute(ctx, Execution{Store: st, Conversation: conversation, Call: domain.ToolCall{Name: DeleteTeamToolName, Arguments: map[string]any{"team_id": "T0002"}}})
+		if err == nil || err.Error() != "不能在当前团队会话中删除自身团队，请从其他会话执行" {
+			t.Fatalf("error = %v", err)
+		}
+	})
 }
 
 func teamManagementStore(t *testing.T, ctx context.Context) *store.MemoryStore {

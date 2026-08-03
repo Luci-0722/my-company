@@ -77,7 +77,7 @@ func TestAudioSpeakingGroupExpandsSpeakText(t *testing.T) {
 
 func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	tools := ExpandTools(Toolbox{ToolGroups: []string{"team_management"}})
-	for _, want := range []string{"list_team_templates", "list_teams", "create_team"} {
+	for _, want := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {
 		if !contains(tools, want) {
 			t.Fatalf("team_management tools = %#v, want %q", tools, want)
 		}

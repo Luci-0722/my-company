@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nocode_go/internal/application/teamcreation"
+	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
 )
 
@@ -19,6 +20,8 @@ const (
 	ListTeamsToolName = "list_teams"
 	// CreateTeamToolName 是按模版创建普通团队的工具名。
 	CreateTeamToolName = "create_team"
+	// DeleteTeamToolName 是永久删除普通团队的工具名。
+	DeleteTeamToolName = "delete_team"
 )
 
 // ListTeamTemplatesTool 查询已启用且用户可见的团队模版。
@@ -140,6 +143,44 @@ func (CreateTeamTool) Execute(ctx context.Context, exec Execution) (domain.ToolR
 		return domain.ToolResult{}, err
 	}
 	return jsonToolResult(exec.Call, map[string]any{"team": summarizeTeam(conversation)})
+}
+
+// DeleteTeamTool 按团队编号永久删除团队。
+type DeleteTeamTool struct{}
+
+// Spec 返回工具规格。
+func (DeleteTeamTool) Spec() Spec {
+	return Spec{
+		Name:           DeleteTeamToolName,
+		Description:    "按 team_id 永久删除普通团队、聊天记录、运行记录和事件，并停用团队员工。删除前先用 list_teams 确认团队编号。",
+		PermissionMode: PermissionNone,
+		Parameters: objectSchema(map[string]any{
+			"team_id": map[string]any{"type": "string", "description": "list_teams 返回的团队编号，例如 T0001。"},
+		}, []string{"team_id"}),
+	}
+}
+
+// Execute 执行工具。
+func (DeleteTeamTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	teamID := strings.TrimSpace(stringArg(exec.Call.Arguments, "team_id"))
+	if teamID == "" {
+		return domain.ToolResult{}, teamdeletion.ErrTeamIDRequired
+	}
+	conversation, err := teamdeletion.FindByTeamID(ctx, exec.Store, teamID)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if conversation.ID == exec.Conversation.ID {
+		return domain.ToolResult{}, fmt.Errorf("不能在当前团队会话中删除自身团队，请从其他会话执行")
+	}
+	conversation, err = teamdeletion.DeleteByConversationID(ctx, exec.Store, conversation.ID, time.Now().UTC())
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if exec.DeleteSession != nil {
+		exec.DeleteSession(conversation.ID)
+	}
+	return jsonToolResult(exec.Call, map[string]any{"deleted": true, "team": summarizeTeam(conversation)})
 }
 
 type teamTemplateSummary struct {

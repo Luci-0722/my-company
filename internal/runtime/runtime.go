@@ -1051,6 +1051,7 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Proxy:              settings.Proxy,
 		Store:              r.Store,
 		PublishEvent:       r.publish,
+		DeleteSession:      r.DeleteSession,
 	}, nil
 }
 

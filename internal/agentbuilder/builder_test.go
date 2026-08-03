@@ -204,7 +204,7 @@ func TestResolveAddsCurrentTeamManagementCapabilitiesToFrozenAssistant(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"list_team_templates", "list_teams", "create_team"} {
+	for _, name := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {
 		if !containsToolName(config.Toolbox.Tools, name) {
 			t.Fatalf("tools = %#v, want %q", config.Toolbox.Tools, name)
 		}

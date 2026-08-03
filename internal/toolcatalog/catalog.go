@@ -27,7 +27,7 @@ type Toolbox struct {
 
 var groups = []ToolGroup{
 	{ID: "team", Name: "团队协作", Description: "团队成员之间传话、读取消息、查看岗位和员工。"},
-	{ID: "team_management", Name: "团队管理", Description: "查询团队模版、查看现有团队并按模版创建团队。"},
+	{ID: "team_management", Name: "团队管理", Description: "查询团队模版、查看现有团队，并创建或删除团队。"},
 	{ID: "reminder_task", Name: "提醒与任务", Description: "注册定时提醒，维护待办清单和执行步骤。"},
 	{ID: "chairman_todo", Name: "董事长待办", Description: "读取、创建、更新和归档全局董事长待办事项。"},
 	{ID: "workspace_read", Name: "代码阅读", Description: "读取文件、查找文件和搜索代码内容。"},
@@ -45,6 +45,7 @@ var toolMetas = []ToolMeta{
 	{Name: "list_team_templates", DisplayName: "查看团队模版", Description: "查看人已经设计、启用且允许使用的团队模版。", GroupID: "team_management"},
 	{Name: "list_teams", DisplayName: "查看团队", Description: "查看当前普通团队的编号、名称、来源模版和工作路径。", GroupID: "team_management"},
 	{Name: "create_team", DisplayName: "创建团队", Description: "使用现有团队模版、团队名称和工作路径创建团队。", GroupID: "team_management"},
+	{Name: "delete_team", DisplayName: "删除团队", Description: "按团队编号永久删除团队历史并停用团队员工。", GroupID: "team_management"},
 	{Name: "send_message", DisplayName: "发送消息", Description: "向团队成员或公司员工发送消息，用于分派任务、同步结果和传话。", GroupID: "team", Required: true},
 	{Name: "read_message", DisplayName: "读取消息", Description: "读取其他成员发来的完整消息，避免只看到摘要或通知。", GroupID: "team", Required: true},
 	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team", Required: true},

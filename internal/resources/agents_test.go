@@ -136,7 +136,7 @@ func TestExecutiveAssistantIncludesTeamManagementTools(t *testing.T) {
 		if !containsString(config.Toolbox.ToolGroups, "team_management") {
 			t.Fatalf("assistant tool groups = %#v", config.Toolbox.ToolGroups)
 		}
-		for _, name := range []string{"list_team_templates", "list_teams", "create_team"} {
+		for _, name := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {
 			if !containsString(config.Toolbox.Tools, name) {
 				t.Fatalf("assistant tools = %#v, want %q", config.Toolbox.Tools, name)
 			}

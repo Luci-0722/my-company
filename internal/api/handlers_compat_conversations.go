@@ -12,6 +12,7 @@ import (
 
 	"nocode_go/internal/application/selfreview"
 	"nocode_go/internal/application/teamcreation"
+	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -149,12 +150,19 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
-	if err := s.store.DeleteConversation(r.Context(), conversationID); err != nil {
-		writeError(w, http.StatusNotFound, err)
+	conversation, err := teamdeletion.DeleteByConversationID(r.Context(), s.store, conversationID, time.Now().UTC())
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, store.ErrNotFound) {
+			status = http.StatusNotFound
+		} else if errors.Is(err, teamdeletion.ErrProtectedConversation) {
+			status = http.StatusBadRequest
+		}
+		writeError(w, status, err)
 		return
 	}
 	if s.runtime != nil {
-		s.runtime.DeleteSession(conversationID)
+		s.runtime.DeleteSession(conversation.ID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted"})
 }
