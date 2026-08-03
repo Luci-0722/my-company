@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   addOwnSecretaryToGroup, createSocialGroup, findFriendCandidate, inviteSocialGroupMembers, loadFriendMessages,
   loadFriendRequests, loadFriends, loadSocialGroupInvitations, loadSocialGroupMessages,
@@ -11,7 +11,7 @@ import {
 import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { socialGroupMessagePresentation } from '../utils/socialGroupMessages';
-import { socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { scrollFriendMessagesToBottom, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
 
 type Props = {
   chairmanAppearance: string; secretaryAppearance: string; decorationTheme?: string; unreadByFriend: Record<string, number>;
@@ -216,6 +216,12 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
     author: item.direction === 'outgoing' ? profile?.display_name || '我' : activeFriend?.profile.display_name || '好友',
     avatarSrc: item.direction === 'outgoing' ? avatar(profile) : avatar(activeFriend?.profile),
   })), [activeFriend?.profile, activeGroup, activeKind, friendMessages, groupMessages, profile, secretaryAppearance]);
+  const lastRenderedMessageId = renderedMessages[renderedMessages.length - 1]?.id || '';
+
+  useLayoutEffect(() => {
+    if (view !== 'chat' || !activeId) return;
+    scrollFriendMessagesToBottom(document.querySelector<HTMLDivElement>('.social-management-embedded .friend-message-list'));
+  }, [activeId, activeKind, lastRenderedMessageId, renderedMessages.length, view]);
 
   const authDialog = authDialogOpen && (
     <div className="social-panel-backdrop" role="presentation" onMouseDown={(event) => {

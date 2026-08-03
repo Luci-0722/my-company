@@ -1,5 +1,11 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { scrollFriendMessagesToBottom, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+
+const messageList = { scrollHeight: 1680, scrollTop: 0 };
+scrollFriendMessagesToBottom(messageList);
+if (messageList.scrollTop !== messageList.scrollHeight) {
+  throw new Error('进入群聊后应定位到最新消息');
+}
 
 const currentProfile: SocialProfile = {
   user_id: 'user-1',

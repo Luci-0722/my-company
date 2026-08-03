@@ -3,6 +3,11 @@ import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
 export type SocialGroupPrivateChatAction = 'friend' | 'own_secretary' | null;
 
+export function scrollFriendMessagesToBottom(element: Pick<HTMLElement, 'scrollHeight' | 'scrollTop'> | null) {
+  if (!element) return;
+  element.scrollTop = element.scrollHeight;
+}
+
 export function socialGroupMessageAvatarPath(input: {
   message: SocialGroupMessage;
   group: SocialGroup | null;
