@@ -2,6 +2,19 @@ import type { SocialFriendCandidate, SocialGroup, SocialGroupMessage, SocialProf
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
 export type SocialGroupPrivateChatAction = 'friend' | 'own_secretary' | null;
+export type SocialGroupMentionCandidate = {
+  id: string;
+  label: string;
+  participantKind: 'human' | 'secretary';
+  appearance: string;
+  online: boolean;
+};
+
+export type SocialGroupMentionMatch = {
+  start: number;
+  end: number;
+  query: string;
+};
 
 export function socialFriendCandidatePresentation(relationship: SocialFriendCandidate['relationship']) {
   switch (relationship) {
@@ -21,6 +34,72 @@ export function socialFriendCandidatePresentation(relationship: SocialFriendCand
 export function scrollFriendMessagesToBottom(element: Pick<HTMLElement, 'scrollHeight' | 'scrollTop'> | null) {
   if (!element) return;
   element.scrollTop = element.scrollHeight;
+}
+
+export function socialGroupMentionMatch(text: string, cursor: number): SocialGroupMentionMatch | null {
+  const safeCursor = Math.max(0, Math.min(cursor, text.length));
+  const prefix = text.slice(0, safeCursor);
+  const match = prefix.match(/@([^@\s]*)$/u);
+  if (!match || match.index === undefined) return null;
+  return {
+    start: match.index,
+    end: safeCursor,
+    query: match[1],
+  };
+}
+
+export function socialGroupMentionCandidates(
+  group: SocialGroup | null,
+  currentUserId: string,
+  query = '',
+): SocialGroupMentionCandidate[] {
+  if (!group) return [];
+  const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN');
+  const candidates: SocialGroupMentionCandidate[] = [
+    ...group.members
+      .filter((member) => member.profile.user_id !== currentUserId)
+      .map((member) => ({
+        id: `human-${member.profile.user_id}`,
+        label: member.profile.display_name,
+        participantKind: 'human' as const,
+        appearance: member.profile.chairman_appearance,
+        online: member.online,
+      })),
+    ...group.secretaries.map((secretary) => ({
+      id: `secretary-${secretary.owner_user_id}-${secretary.secretary_id}`,
+      label: secretary.display_name,
+      participantKind: 'secretary' as const,
+      appearance: secretary.appearance,
+      online: secretary.online,
+    })),
+  ];
+  const labels = new Set<string>();
+  return candidates.filter((candidate) => {
+    const normalizedLabel = candidate.label.trim().toLocaleLowerCase('zh-CN');
+    if (!normalizedLabel || labels.has(normalizedLabel)) return false;
+    labels.add(normalizedLabel);
+    return !normalizedQuery || normalizedLabel.includes(normalizedQuery);
+  });
+}
+
+export function insertSocialGroupMention(
+  text: string,
+  match: SocialGroupMentionMatch,
+  label: string,
+) {
+  const mention = `@${label.trim()} `;
+  return {
+    text: `${text.slice(0, match.start)}${mention}${text.slice(match.end)}`,
+    cursor: match.start + mention.length,
+  };
+}
+
+export function nextSocialGroupMentionSelection(current: number, direction: 'up' | 'down', count: number) {
+  if (count <= 0) return 0;
+  const safeCurrent = Math.max(0, Math.min(current, count - 1));
+  return direction === 'down'
+    ? (safeCurrent + 1) % count
+    : (safeCurrent - 1 + count) % count;
 }
 
 export function socialGroupMessageAvatarPath(input: {

@@ -1,5 +1,5 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
 
 const messageList = { scrollHeight: 1680, scrollTop: 0 };
 scrollFriendMessagesToBottom(messageList);
@@ -22,15 +22,46 @@ const currentProfile: SocialProfile = {
   display_name: 'luci',
   chairman_appearance: 'chairman-02',
 };
+const friendProfile: SocialProfile = {
+  user_id: 'user-2',
+  display_name: '清禾',
+  chairman_appearance: 'chairman-03',
+};
 const avatarGroup: SocialGroup = {
   id: 'group-1',
   name: '测试群',
   owner_user_id: 'user-1',
-  members: [{ profile: currentProfile, role: 'owner', online: true, joined_at: '2026-08-03T00:00:00Z' }],
+  members: [
+    { profile: currentProfile, role: 'owner', online: true, joined_at: '2026-08-03T00:00:00Z' },
+    { profile: friendProfile, role: 'member', online: true, joined_at: '2026-08-03T00:00:00Z' },
+  ],
   secretaries: [{ owner_user_id: 'user-2', secretary_id: 'secretary-2', display_name: '好友的秘书', name: '秘书', appearance: 'assistant-03', online: true }],
   created_at: '2026-08-03T00:00:00Z',
   updated_at: '2026-08-03T00:00:00Z',
 };
+
+const mentionCandidates = socialGroupMentionCandidates(avatarGroup, currentProfile.user_id);
+if (mentionCandidates.map((item) => item.label).join(',') !== '清禾,好友的秘书') {
+  throw new Error('@候选应包含群内其他真人和秘书，并排除自己');
+}
+
+if (socialGroupMentionCandidates(avatarGroup, currentProfile.user_id, '秘书').map((item) => item.label).join(',') !== '好友的秘书') {
+  throw new Error('@候选应按当前输入的昵称片段过滤');
+}
+
+const mentionSource = '请 @好处理后续';
+const mentionMatch = socialGroupMentionMatch(mentionSource, '请 @好'.length);
+if (!mentionMatch) {
+  throw new Error('输入@和昵称片段后应识别当前候选查询');
+}
+const mentionInserted = insertSocialGroupMention(mentionSource, mentionMatch, '好友的秘书');
+if (mentionInserted.text !== '请 @好友的秘书 处理后续' || mentionInserted.cursor !== '请 @好友的秘书 '.length) {
+  throw new Error('选中@候选后应替换当前片段，并把光标放到昵称后');
+}
+
+if (nextSocialGroupMentionSelection(0, 'up', 2) !== 1 || nextSocialGroupMentionSelection(1, 'down', 2) !== 0) {
+  throw new Error('@候选应支持上下箭头循环选择');
+}
 const secretaryMessage: SocialGroupMessage = {
   id: 'message-1',
   group_id: avatarGroup.id,
