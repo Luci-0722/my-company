@@ -1,10 +1,20 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { scrollFriendMessagesToBottom, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
 
 const messageList = { scrollHeight: 1680, scrollTop: 0 };
 scrollFriendMessagesToBottom(messageList);
 if (messageList.scrollTop !== messageList.scrollHeight) {
   throw new Error('进入群聊后应定位到最新消息');
+}
+
+const sentRequest = socialFriendCandidatePresentation('outgoing_pending');
+if (sentRequest.canSend || sentRequest.actionLabel !== '请求已发送') {
+  throw new Error('发送好友请求后必须显示已发送状态并禁止重复发送');
+}
+
+const existingFriend = socialFriendCandidatePresentation('friend');
+if (existingFriend.canSend || existingFriend.actionLabel !== '已是好友') {
+  throw new Error('已经是好友时不能继续显示发送请求');
 }
 
 const currentProfile: SocialProfile = {

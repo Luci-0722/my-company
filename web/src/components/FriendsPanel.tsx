@@ -11,7 +11,7 @@ import {
 import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { socialGroupMessagePresentation } from '../utils/socialGroupMessages';
-import { scrollFriendMessagesToBottom, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
 
 type Props = {
   chairmanAppearance: string; secretaryAppearance: string; decorationTheme?: string; unreadByFriend: Record<string, number>;
@@ -173,6 +173,28 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
   function openOwnSecretaryPrivateChat() {
     onOpenOwnSecretaryChat();
   }
+  async function submitCandidateFriendRequest() {
+    const target = candidate;
+    if (!target || target.relationship !== 'none' || busy === 'add-friend') return;
+    setBusy('add-friend');
+    try {
+      await sendFriendRequest(target.profile.user_id);
+      setCandidate((current) => current?.profile.user_id === target.profile.user_id
+        ? { ...current, relationship: 'outgoing_pending' }
+        : current);
+      await refresh();
+    } catch (caught) {
+      const reconciled = await findFriendCandidate(target.profile.display_name).catch(() => null);
+      if (reconciled?.profile.user_id === target.profile.user_id && reconciled.relationship !== 'none') {
+        setCandidate(reconciled);
+        await refresh().catch(() => undefined);
+      } else {
+        report(caught);
+      }
+    } finally {
+      setBusy('');
+    }
+  }
   async function searchNickname(event: FormEvent) { event.preventDefault(); setBusy('search'); try { setCandidate(await findFriendCandidate(nickname)); } catch (caught) { report(caught); } finally { setBusy(''); } }
   async function submitGroup(event: FormEvent) {
     event.preventDefault(); if (!groupName.trim()) return;
@@ -205,6 +227,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
   const selectedParticipantCount = invitees.length + (includeOwnSecretary ? 1 : 0);
   const incomingRequestCount = friendRequests.filter((item) => item.direction === 'incoming').length
     + groupInvitations.filter((item) => item.direction === 'incoming').length;
+  const candidatePresentation = candidate ? socialFriendCandidatePresentation(candidate.relationship) : null;
   const renderedMessages = useMemo(() => activeKind === 'group' ? groupMessages.map((item) => ({
     ...item,
     ...socialGroupMessagePresentation(item, profile?.user_id || ''),
@@ -244,7 +267,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, decorati
       <div className="friend-self"><span className="friend-avatar"><img src={avatar(profile)} alt="" /><i className="online" /></span><span><strong>{profile?.display_name}</strong><small>我的在线昵称</small></span><button type="button" className="friend-logout social-icon-button" aria-label="退出登录" title="退出登录" onClick={signOut} disabled={busy === 'logout'}><SocialIcon name="logout" /></button></div></aside>
     <section className="friend-main">{view === 'chat' && (activeFriend || activeGroup) && <><header className="friend-chat-header">{activeFriend ? <span className="friend-avatar large"><img src={avatar(activeFriend.profile)} alt="" /><i className={activeFriend.online ? 'online' : ''} /></span> : <span className="social-group-avatar large">群</span>}<div className="friend-chat-identity">{activeGroup && groupNameEditing ? <form className="group-name-form" onSubmit={renameGroup}><input value={groupNameDraft} maxLength={80} onChange={(event) => setGroupNameDraft(event.target.value)} autoFocus /><button type="submit" className="social-icon-button" aria-label="保存群名" title="保存群名" disabled={!groupNameDraft.trim() || groupNameDraft.trim() === activeGroup.name || busy === 'rename-group'}><SocialIcon name="check" /></button><button type="button" className="social-icon-button" aria-label="取消修改" title="取消修改" onClick={() => { setGroupNameDraft(activeGroup.name); setGroupNameEditing(false); }}><SocialIcon name="close" /></button></form> : <div className="friend-chat-title-line"><h2>{activeFriend?.profile.display_name || activeGroup?.name}</h2>{activeGroup && <button type="button" className="group-name-edit social-icon-button" aria-label="修改群名" title="修改群名" onClick={() => setGroupNameEditing(true)}><SocialIcon name="edit" /></button>}</div>}<p>{activeGroup ? `${activeGroup.members.filter((item) => item.online).length} 位真人在线 · 消息仅实时投递` : activeFriend?.online ? '在线 · 可以聊天' : '离线 · 当前不能发送'}</p></div>{activeGroup && <button type="button" className={`group-members-toggle social-icon-button ${membersOpen ? 'active' : ''}`} aria-label={membersOpen ? '收起群成员' : '展开群成员'} title={membersOpen ? '收起群成员' : '展开群成员'} aria-pressed={membersOpen} onClick={() => setMembersOpen((value) => !value)}><SocialIcon name="members" /></button>}</header><div className="friend-message-list">{!renderedMessages.length && <div className="friend-chat-empty"><strong>还没有消息</strong><span>{activeGroup ? '说句话，群里的好友和秘书会实时收到' : '对方在线时可以开始聊天'}</span></div>}{renderedMessages.map((message) => <article key={message.id} className={`friend-message ${message.direction} ${message.bubbleKind}`}><span className="friend-message-avatar" aria-hidden="true"><img src={message.avatarSrc} alt="" /></span><div className="friend-message-content"><strong className="friend-message-author">{message.author}</strong><div className="friend-message-bubble">{message.content}</div><footer><time>{messageTime(message.created_at)}</time>{message.direction === 'outgoing' && <span className={message.status}>{message.status === 'failed' ? '发送失败' : '已送达'}</span>}</footer></div></article>)}</div><form className="friend-composer" onSubmit={submitMessage}><textarea maxLength={4000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={composerKey} disabled={activeFriend ? !activeFriend.online : !onlineGroup} placeholder={activeGroup ? `在“${activeGroup.name}”中发消息…` : activeFriend?.online ? `给 ${activeFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div><span>Enter 发送 · Shift+Enter 换行</span><button className="social-primary social-icon-button composer-send-button" aria-label="发送消息" title="发送消息" disabled={!draft.trim() || busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)}><SocialIcon name="send" /></button></div></form></>}
       {view === 'chat' && !activeFriend && !activeGroup && <div className="friend-placeholder"><h2>选择一个会话</h2><p>可以和好友私聊，也可以发起在线群聊。</p></div>}
-      {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>通过唯一昵称查找</h2><p>昵称全局唯一，只支持精确匹配。</p><form onSubmit={searchNickname}><input value={nickname} onChange={(e) => { setNickname(e.target.value); setCandidate(null); }} placeholder="输入对方的完整昵称" required /><button className="social-primary">查找</button></form>{candidate && <article className="friend-candidate"><span className="friend-avatar large"><img src={avatar(candidate.profile)} alt="" /></span><div><strong>{candidate.profile.display_name}</strong><p>{candidate.relationship === 'none' ? '可以发送好友请求' : '你们已有关系或请求'}</p></div>{candidate.relationship === 'none' && <button className="social-primary compact" type="button" onClick={() => run('add-friend', () => sendFriendRequest(candidate.profile.user_id))}>发送请求</button>}</article>}</section>}
+      {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>通过唯一昵称查找</h2><p>昵称全局唯一，只支持精确匹配。</p><form onSubmit={searchNickname}><input value={nickname} onChange={(e) => { setNickname(e.target.value); setCandidate(null); }} placeholder="输入对方的完整昵称" required /><button className="social-primary">查找</button></form>{candidate && candidatePresentation && <article className="friend-candidate"><span className="friend-avatar large"><img src={avatar(candidate.profile)} alt="" /></span><div><strong>{candidate.profile.display_name}</strong><p>{candidatePresentation.description}</p></div>{candidatePresentation.actionLabel && <button className="social-primary compact" type="button" disabled={!candidatePresentation.canSend || busy === 'add-friend'} onClick={submitCandidateFriendRequest}>{busy === 'add-friend' ? '发送中...' : candidatePresentation.actionLabel}</button>}</article>}</section>}
       {view === 'create-group' && <section className="group-create-panel"><header><h2>创建群聊</h2><p>先创建群聊，进入后再邀请好友或加入自己的秘书。</p></header><form onSubmit={submitGroup}><label><span>群聊名称</span><input value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={80} placeholder="例如：周末出游讨论" autoFocus required /></label><button className="social-primary" disabled={!groupName.trim() || busy === 'create-group'}>{busy === 'create-group' ? '创建中…' : '创建并进入群聊'}</button></form></section>}
       {view === 'requests' && <section className="friend-utility"><span>请求与邀请</span><h2>等待双方确认</h2><div className="friend-request-list">{groupInvitations.map((item) => <article key={item.id}><span className="social-group-avatar">群</span><div><strong>{item.group_name}</strong><small>{item.direction === 'incoming' ? `${item.inviter.display_name} 邀请你进群` : '等待好友确认'}</small></div>{item.direction === 'incoming' && <footer><button type="button" onClick={() => run(item.id, () => resolveSocialGroupInvitation(item.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => run(item.id, () => resolveSocialGroupInvitation(item.id, 'accept'))}>加入</button></footer>}</article>)}{friendRequests.map((item) => <article key={item.id}><span className="friend-avatar"><img src={avatar(item.profile)} alt="" /></span><div><strong>{item.profile.display_name}</strong><small>{item.direction === 'incoming' ? '想添加你为好友' : '等待对方确认'}</small></div>{item.direction === 'incoming' && <footer><button type="button" onClick={() => run(item.id, () => resolveFriendRequest(item.id, 'reject'))}>拒绝</button><button className="social-primary compact" type="button" onClick={() => run(item.id, () => resolveFriendRequest(item.id, 'accept'))}>接受</button></footer>}</article>)}</div></section>}</section>
     {view === 'chat' && activeGroup && membersOpen && <aside className="social-group-members"><header className="group-members-header"><div><strong>群成员</strong><span>{activeGroup.members.length + activeGroup.secretaries.length} 人</span></div><button type="button" className="group-add-member-button social-icon-button" aria-label="添加群成员" title="添加群成员" onClick={() => { setInvitees([]); setIncludeOwnSecretary(false); setAddMembersOpen(true); }}><SocialIcon name="plus" /></button></header><div className="group-participant-list">{activeGroup.members.map((member) => {

@@ -1,7 +1,22 @@
-import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
+import type { SocialFriendCandidate, SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
 export type SocialGroupPrivateChatAction = 'friend' | 'own_secretary' | null;
+
+export function socialFriendCandidatePresentation(relationship: SocialFriendCandidate['relationship']) {
+  switch (relationship) {
+    case 'none':
+      return { description: '可以发送好友请求', actionLabel: '发送请求', canSend: true };
+    case 'outgoing_pending':
+      return { description: '请求已发送，等待对方确认', actionLabel: '请求已发送', canSend: false };
+    case 'incoming_pending':
+      return { description: '对方已向你发送请求，请到请求列表处理', actionLabel: '待你处理', canSend: false };
+    case 'friend':
+      return { description: '你们已经是好友', actionLabel: '已是好友', canSend: false };
+    case 'self':
+      return { description: '这是你自己的账号', actionLabel: '', canSend: false };
+  }
+}
 
 export function scrollFriendMessagesToBottom(element: Pick<HTMLElement, 'scrollHeight' | 'scrollTop'> | null) {
   if (!element) return;
