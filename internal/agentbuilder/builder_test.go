@@ -172,6 +172,51 @@ func TestResolveUsesFrozenEmployeeConfigAfterTemplateChanges(t *testing.T) {
 	}
 }
 
+func TestResolveAddsCurrentTeamManagementCapabilitiesToFrozenAssistant(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID:   "conv-company",
+		Kind: domain.ConversationKindCompany,
+		Participants: []domain.ConversationAgent{{
+			ID: "assistant", Type: "005", Name: "林知夏", EmployeeID: "emp-assistant", Role: domain.EmployeeRoleExecutiveAssistant,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-assistant", AgentType: "005", ParticipantID: "assistant", ConversationID: conversation.ID,
+		Name: "林知夏", Role: domain.EmployeeRoleExecutiveAssistant, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{
+			SystemPrompt: "旧提示：你不能创建团队。",
+			Toolbox: domain.AgentToolboxConfig{
+				Tools:         []string{"read"},
+				DisabledTools: []string{"create_team"},
+			},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config, err := New(memory).Resolve(ctx, conversation, "assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"list_team_templates", "list_teams", "create_team"} {
+		if !containsToolName(config.Toolbox.Tools, name) {
+			t.Fatalf("tools = %#v, want %q", config.Toolbox.Tools, name)
+		}
+		if containsToolName(config.Toolbox.DisabledTools, name) {
+			t.Fatalf("disabled tools = %#v", config.Toolbox.DisabledTools)
+		}
+	}
+	if !strings.Contains(config.SystemPrompt, "# 当前团队管理能力") || !strings.Contains(config.SystemPrompt, "create_team") {
+		t.Fatalf("system prompt = %q", config.SystemPrompt)
+	}
+}
+
 func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()

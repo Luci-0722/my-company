@@ -29,3 +29,15 @@ func TestLocalPerceptionToolsAreRegisteredBuiltins(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamManagementToolsAreRegisteredBuiltins(t *testing.T) {
+	registered := map[string]bool{}
+	for _, tool := range Builtins() {
+		registered[tool.Spec().Name] = true
+	}
+	for _, name := range []string{ListTeamTemplatesToolName, ListTeamsToolName, CreateTeamToolName} {
+		if !registered[name] {
+			t.Fatalf("team management tool %q is not registered in tools.Builtins()", name)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nocode_go/internal/application/selfreview"
+	"nocode_go/internal/application/teamcreation"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -39,24 +40,20 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	teamName, err := validateCreateConversationTeamName(req.Title)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
 	workspacePath := defaultString(req.WorkspacePath, ".")
-	now := time.Now().UTC()
-	if err := s.ensureUniqueConversationTeamName(r.Context(), workspacePath, teamName, ""); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, errDuplicateTeamName) {
+	conversation, err := teamcreation.Create(r.Context(), s.store, teamcreation.Input{
+		WorkspacePath:  workspacePath,
+		TeamName:       req.Title,
+		CreationMode:   req.CreationMode,
+		TeamTemplateID: req.TeamTemplateID,
+		Now:            time.Now().UTC(),
+	})
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, teamcreation.ErrDuplicateTeamName) {
 			status = http.StatusConflict
 		}
 		writeError(w, status, err)
-		return
-	}
-	conversation, err := s.createTeamConversation(r.Context(), workspacePath, teamName, req.CreationMode, req.TeamTemplateID, now)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})

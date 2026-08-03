@@ -75,6 +75,15 @@ func TestAudioSpeakingGroupExpandsSpeakText(t *testing.T) {
 	}
 }
 
+func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"team_management"}})
+	for _, want := range []string{"list_team_templates", "list_teams", "create_team"} {
+		if !contains(tools, want) {
+			t.Fatalf("team_management tools = %#v, want %q", tools, want)
+		}
+	}
+}
+
 func TestLocalPerceptionToolsAreOptional(t *testing.T) {
 	tools := ExpandTools(Toolbox{})
 	for _, unexpected := range []string{"capture_screen", "capture_camera"} {

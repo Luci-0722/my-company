@@ -128,6 +128,24 @@ func TestBuiltInAgentConfigsIncludeChairmanTodoTools(t *testing.T) {
 	}
 }
 
+func TestExecutiveAssistantIncludesTeamManagementTools(t *testing.T) {
+	for _, config := range BuiltInAgentConfigs() {
+		if config.ID != "005" {
+			continue
+		}
+		if !containsString(config.Toolbox.ToolGroups, "team_management") {
+			t.Fatalf("assistant tool groups = %#v", config.Toolbox.ToolGroups)
+		}
+		for _, name := range []string{"list_team_templates", "list_teams", "create_team"} {
+			if !containsString(config.Toolbox.Tools, name) {
+				t.Fatalf("assistant tools = %#v, want %q", config.Toolbox.Tools, name)
+			}
+		}
+		return
+	}
+	t.Fatal("未找到董事长助理岗位")
+}
+
 func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
 	configs := BuiltInAgentConfigs()
 	var designer domain.AgentConfig

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/application/teamcreation"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
@@ -21,23 +22,19 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	teamName, err := validateCreateConversationTeamName(req.Title)
+	conversation, err := teamcreation.Create(r.Context(), s.store, teamcreation.Input{
+		WorkspacePath:  req.WorkspacePath,
+		TeamName:       req.Title,
+		CreationMode:   req.CreationMode,
+		TeamTemplateID: req.TeamTemplateID,
+		Now:            time.Now().UTC(),
+	})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	now := time.Now().UTC()
-	if err := s.ensureUniqueConversationTeamName(r.Context(), req.WorkspacePath, teamName, ""); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, errDuplicateTeamName) {
+		status := http.StatusBadRequest
+		if errors.Is(err, teamcreation.ErrDuplicateTeamName) {
 			status = http.StatusConflict
 		}
 		writeError(w, status, err)
-		return
-	}
-	conversation, err := s.createTeamConversation(r.Context(), req.WorkspacePath, teamName, req.CreationMode, req.TeamTemplateID, now)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"conversation": conversation})

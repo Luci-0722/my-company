@@ -63,28 +63,50 @@ func applyParticipant(config domain.AgentConfig, conversation domain.Conversatio
 }
 
 func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) domain.AgentConfig {
-	if role != domain.EmployeeRoleTeamLeader {
+	var requiredTools []string
+	switch role {
+	case domain.EmployeeRoleTeamLeader:
+		requiredTools = []string{"recruit_employee"}
+	case domain.EmployeeRoleExecutiveAssistant:
+		requiredTools = []string{"list_team_templates", "list_teams", "create_team"}
+	default:
 		return config
 	}
-	const recruitEmployee = "recruit_employee"
-	found := false
-	for _, name := range config.Toolbox.Tools {
-		if name == recruitEmployee {
-			found = true
-			break
+	for _, required := range requiredTools {
+		found := false
+		for _, name := range config.Toolbox.Tools {
+			if name == required {
+				found = true
+				break
+			}
 		}
-	}
-	if !found {
-		config.Toolbox.Tools = append(config.Toolbox.Tools, recruitEmployee)
+		if !found {
+			config.Toolbox.Tools = append(config.Toolbox.Tools, required)
+		}
 	}
 	disabled := config.Toolbox.DisabledTools[:0]
 	for _, name := range config.Toolbox.DisabledTools {
-		if name != recruitEmployee {
+		if !containsToolName(requiredTools, name) {
 			disabled = append(disabled, name)
 		}
 	}
 	config.Toolbox.DisabledTools = disabled
+	if role == domain.EmployeeRoleExecutiveAssistant && !strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
+		config.SystemPrompt = strings.TrimSpace(config.SystemPrompt) + `
+
+# 当前团队管理能力
+你可以使用 list_team_templates 查询人已经设计并启用的团队模版，使用 list_teams 查看现有团队，并使用 create_team 按模版创建团队。你不能创建或修改团队模版本身。`
+	}
 	return config
+}
+
+func containsToolName(names []string, target string) bool {
+	for _, name := range names {
+		if name == target {
+			return true
+		}
+	}
+	return false
 }
 
 func injectParticipantPrompt(base string, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
