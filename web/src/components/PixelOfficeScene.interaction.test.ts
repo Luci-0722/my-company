@@ -1,4 +1,4 @@
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldActivatePixelOfficeAgentMenuPointer, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPointerAction, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const normalActions = pixelOfficeAgentMenuActions({
@@ -48,6 +48,10 @@ if (shouldOpenPixelOfficeAgentMenu(false, true)) {
   throw new Error('点击用户自己时不应打开员工操作菜单');
 }
 
+if (pixelOfficeAgentMenuPointerAction(false, false, true) !== 'ignore') {
+  throw new Error('操作人物菜单时应完全忽略场景中的人物事件');
+}
+
 const rightMenuPosition = pixelOfficeAgentMenuPosition({
   anchorX: 120,
   anchorY: 180,
@@ -89,14 +93,6 @@ if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,�
 
 if (!normalActions.includes('open-chat')) {
   throw new Error('人物旁菜单必须保留完整聊天入口');
-}
-
-if (!shouldActivatePixelOfficeAgentMenuPointer({ button: 0, isPrimary: true })) {
-  throw new Error('人物菜单应在主指针抬起时执行操作');
-}
-
-if (shouldActivatePixelOfficeAgentMenuPointer({ button: 2, isPrimary: true }) || shouldActivatePixelOfficeAgentMenuPointer({ button: 0, isPrimary: false })) {
-  throw new Error('人物菜单不应响应右键或非主指针');
 }
 
 const navigatorItems = pixelOfficeNavigatorItems({

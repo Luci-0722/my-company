@@ -157,10 +157,6 @@ export function pixelOfficeAgentMenuActionLabel(action: PixelOfficeAgentMenuActi
   }
 }
 
-export function shouldActivatePixelOfficeAgentMenuPointer(input: { button: number; isPrimary: boolean }) {
-  return input.isPrimary && input.button === 0;
-}
-
 export function pixelOfficeActiveDialogueAgentId(dialogueInputAgentId: string | null, nearbyDialogueAgentId: string | null) {
   return dialogueInputAgentId || nearbyDialogueAgentId;
 }
@@ -181,6 +177,15 @@ export function pixelOfficeShouldShowNearbyDialogueHint({
 
 export function shouldOpenPixelOfficeAgentMenu(moved: boolean, isUser: boolean) {
   return !moved && !isUser;
+}
+
+export function pixelOfficeAgentMenuPointerAction(
+  moved: boolean,
+  isUser: boolean,
+  pointerSuppressed = false,
+): 'open' | 'close' | 'ignore' {
+  if (pointerSuppressed) return 'ignore';
+  return shouldOpenPixelOfficeAgentMenu(moved, isUser) ? 'open' : 'close';
 }
 
 export function pixelOfficeAgentMenuPosition({

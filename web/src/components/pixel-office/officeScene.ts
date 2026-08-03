@@ -14,7 +14,7 @@ import {
   workstationPersonPath,
 } from '../../utils/officeSpritePaths';
 import type { ContextUsage } from '../Composer';
-import { shouldOpenPixelOfficeAgentMenu } from '../PixelOfficeScene.helpers';
+import { pixelOfficeAgentMenuPointerAction } from '../PixelOfficeScene.helpers';
 import type { TeamHomeTab } from '../TeamHome';
 import characterAnimationManifestJson from './characterAnimationManifest.generated.json';
 import type { CharacterAnimationManifest } from './characterAnimationManifest';
@@ -1767,6 +1767,7 @@ export class OfficeScene extends Phaser.Scene {
   private spokenBubbleTexts = new Map<string, Set<string>>();
   private selectedAgentId = '';
   private taskText = '等待新的任务';
+  private agentActionMenuSuppressedUntil = 0;
   private onAgentActionMenuChange: (agentId: string | null) => void = () => undefined;
   private onHoverAgent: (agentId: string | null) => void = () => undefined;
   private onNearbyDialogueTargetChange: (agentId: string | null) => void = () => undefined;
@@ -1829,6 +1830,14 @@ export class OfficeScene extends Phaser.Scene {
     this.onOpenOfficeNavigator = payload.onOpenOfficeNavigator ?? this.onOpenOfficeNavigator;
     this.onCloseOfficeNavigator = payload.onCloseOfficeNavigator ?? this.onCloseOfficeNavigator;
     this.onAgentMove = payload.onAgentMove ?? this.onAgentMove;
+  }
+
+  suppressAgentActionMenuForPointer() {
+    this.agentActionMenuSuppressedUntil = Date.now() + 400;
+  }
+
+  private agentActionMenuPointerSuppressed() {
+    return Date.now() <= this.agentActionMenuSuppressedUntil;
   }
 
   preload() {
@@ -3483,7 +3492,10 @@ export class OfficeScene extends Phaser.Scene {
     });
     root.on('pointerup', () => {
       if (!this.draggedActor && !moved) {
-        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
+        const action = pixelOfficeAgentMenuPointerAction(moved, datum.isUser, this.agentActionMenuPointerSuppressed());
+        if (action !== 'ignore') {
+          this.onAgentActionMenuChange(action === 'open' ? datum.agent.id : null);
+        }
       }
     });
     root.on('pointerover', () => {
@@ -3573,7 +3585,10 @@ export class OfficeScene extends Phaser.Scene {
         this.draggedActor = null;
       }
       if (!moved) {
-        this.onAgentActionMenuChange(shouldOpenPixelOfficeAgentMenu(moved, datum.isUser) ? datum.agent.id : null);
+        const action = pixelOfficeAgentMenuPointerAction(moved, datum.isUser, this.agentActionMenuPointerSuppressed());
+        if (action !== 'ignore') {
+          this.onAgentActionMenuChange(action === 'open' ? datum.agent.id : null);
+        }
       }
     });
 
