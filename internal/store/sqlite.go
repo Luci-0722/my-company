@@ -180,6 +180,21 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS social_group_messages (
+			id TEXT PRIMARY KEY,
+			account_user_id TEXT NOT NULL,
+			group_id TEXT NOT NULL,
+			sender_kind TEXT NOT NULL,
+			sender_id TEXT NOT NULL,
+			sender_owner_user_id TEXT NOT NULL,
+			sender_name TEXT NOT NULL,
+			target_agent_id TEXT NOT NULL,
+			direction TEXT NOT NULL,
+			content TEXT NOT NULL,
+			status TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
@@ -195,6 +210,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_audio_recording_segments_recording ON audio_recording_segments(recording_id, segment_index, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_friend_messages_friend_created ON friend_messages(account_user_id, friend_user_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_social_group_messages_group_created ON social_group_messages(account_user_id, group_id, created_at, id)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
@@ -255,6 +271,95 @@ func (s *SQLiteStore) ListFriendMessages(ctx context.Context, accountUserID, fri
 		messages = append(messages, message)
 	}
 	return messages, rows.Err()
+}
+
+func (s *SQLiteStore) UpsertSocialGroupMessage(ctx context.Context, message domain.SocialGroupMessage) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO social_group_messages (
+			id, account_user_id, group_id, sender_kind, sender_id, sender_owner_user_id,
+			sender_name, target_agent_id, direction, content, status, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			account_user_id = excluded.account_user_id,
+			group_id = excluded.group_id,
+			sender_kind = excluded.sender_kind,
+			sender_id = excluded.sender_id,
+			sender_owner_user_id = excluded.sender_owner_user_id,
+			sender_name = excluded.sender_name,
+			target_agent_id = excluded.target_agent_id,
+			direction = excluded.direction,
+			content = excluded.content,
+			status = excluded.status,
+			updated_at = excluded.updated_at
+	`, message.ID, message.AccountUserID, message.GroupID, message.SenderKind, message.SenderID,
+		message.SenderOwnerUserID, message.SenderName, message.TargetAgentID, message.Direction, message.Content, message.Status,
+		message.CreatedAt.UTC().Format(time.RFC3339Nano), message.UpdatedAt.UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+func (s *SQLiteStore) UpdateSocialGroupMessageStatus(ctx context.Context, messageID string, status domain.FriendMessageStatus) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE social_group_messages SET status = ?, updated_at = ? WHERE id = ?`,
+		status, time.Now().UTC().Format(time.RFC3339Nano), messageID)
+	return sqliteRequireAffected(result, err)
+}
+
+func (s *SQLiteStore) ListSocialGroupMessages(ctx context.Context, accountUserID, groupID string) ([]domain.SocialGroupMessage, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, account_user_id, group_id, sender_kind, sender_id, sender_owner_user_id,
+			sender_name, target_agent_id, direction, content, status, created_at, updated_at
+		FROM social_group_messages
+		WHERE account_user_id = ? AND group_id = ?
+		ORDER BY created_at, id
+	`, accountUserID, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	messages := make([]domain.SocialGroupMessage, 0)
+	for rows.Next() {
+		message, err := scanSocialGroupMessage(rows)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+func (s *SQLiteStore) GetSocialGroupMessageForAgent(ctx context.Context, messageID, agentID string) (domain.SocialGroupMessage, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, account_user_id, group_id, sender_kind, sender_id, sender_owner_user_id,
+			sender_name, target_agent_id, direction, content, status, created_at, updated_at
+		FROM social_group_messages WHERE id = ? AND target_agent_id = ?
+	`, messageID, agentID)
+	message, err := scanSocialGroupMessage(row)
+	if err != nil {
+		return domain.SocialGroupMessage{}, err
+	}
+	return message, nil
+}
+
+type socialGroupMessageScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSocialGroupMessage(scanner socialGroupMessageScanner) (domain.SocialGroupMessage, error) {
+	var message domain.SocialGroupMessage
+	var createdAt, updatedAt string
+	if err := scanner.Scan(
+		&message.ID, &message.AccountUserID, &message.GroupID, &message.SenderKind, &message.SenderID,
+		&message.SenderOwnerUserID, &message.SenderName, &message.TargetAgentID, &message.Direction, &message.Content, &message.Status,
+		&createdAt, &updatedAt,
+	); err != nil {
+		return domain.SocialGroupMessage{}, err
+	}
+	var err error
+	message.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+	if err != nil {
+		return domain.SocialGroupMessage{}, err
+	}
+	message.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+	return message, err
 }
 
 func (s *SQLiteStore) migrateEmployeeRuntimeConfigs() error {

@@ -43,3 +43,19 @@ func TestSocialProxyPathAllowsManagedCompanySummary(t *testing.T) {
 		t.Fatalf("GET /companies -> %q, %v", remote, ok)
 	}
 }
+
+func TestSocialProxyPathAllowsGroupEndpoints(t *testing.T) {
+	cases := []struct{ method, local, remote string }{
+		{http.MethodGet, "/groups", "/v1/social-groups"},
+		{http.MethodPost, "/groups", "/v1/social-groups"},
+		{http.MethodGet, "/groups/group-1", "/v1/social-groups/group-1"},
+		{http.MethodDelete, "/groups/group-1/secretary", "/v1/social-groups/group-1/secretary"},
+		{http.MethodPost, "/group-invitations/invite-1/accept", "/v1/social-group-invitations/invite-1/accept"},
+	}
+	for _, testCase := range cases {
+		remote, ok := socialProxyPath(testCase.method, testCase.local)
+		if !ok || remote != testCase.remote {
+			t.Fatalf("%s %s -> %q, %v", testCase.method, testCase.local, remote, ok)
+		}
+	}
+}

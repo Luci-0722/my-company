@@ -66,6 +66,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		rt.Notices = noticeService
 	}
 	messageGateway.StartRun = server.StartTrackedRun
+	messageGateway.SocialGroupSender = server.sendSocialGroupSecretaryMessage
 	if rt != nil && rt.Tools != nil {
 		if registry, ok := rt.Tools.(tools.StaticRegistry); ok {
 			rt.Tools = registry.With(

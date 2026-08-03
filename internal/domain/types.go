@@ -93,6 +93,10 @@ const (
 	AgentInboxSourceCompanyMessage AgentInboxSource = "company_message"
 	// AgentInboxSourceProfileChange 表示员工档案变更产生的记忆注入。
 	AgentInboxSourceProfileChange AgentInboxSource = "profile_change"
+	// AgentInboxSourceSocialGroupMembers 表示在线好友群成员名册快照。
+	AgentInboxSourceSocialGroupMembers AgentInboxSource = "social_group_members"
+	// AgentInboxSourceSocialGroupMessage 表示在线好友群消息通知。
+	AgentInboxSourceSocialGroupMessage AgentInboxSource = "social_group_message"
 	// AgentInboxSourceSchedule 表示定时任务产生的消息。
 	AgentInboxSourceSchedule AgentInboxSource = "schedule"
 )

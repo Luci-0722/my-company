@@ -24,9 +24,24 @@ type Service struct {
 	Runtime  *runtime.Runtime
 	Notices  MessageNoticeSink
 	StartRun func(runID domain.ID, input runtime.RunInput)
+	// SocialGroupSender 把本机会话中的秘书回复发送到在线好友群。
+	SocialGroupSender func(ctx context.Context, groupID, secretaryID, content string) (string, error)
 
 	// deliveryReservationMu 保护所有用户消息投递的 run reservation 区段。
 	deliveryReservationMu sync.Mutex
+}
+
+// DeliverSocialGroupMessage 把秘书的工具调用转发到在线好友群。
+func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string) (string, error) {
+	if s == nil || s.SocialGroupSender == nil {
+		return "", fmt.Errorf("在线群聊发送能力不可用")
+	}
+	return s.SocialGroupSender(ctx, groupID, secretaryID, content)
+}
+
+// WakeAgentInbox 在 inbox 写入后唤醒空闲 Agent。
+func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, toolPermissionMode string) {
+	s.scheduleIdleInboxWake(conversation, agentID, toolPermissionMode)
 }
 
 // MessageNoticeSink 接收消息投递产生的未读提醒。

@@ -111,6 +111,11 @@ type CompanyMessageGateway interface {
 	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
+// SocialGroupMessageGateway 把秘书回复发送到在线好友群。
+type SocialGroupMessageGateway interface {
+	DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string) (string, error)
+}
+
 // Spec 返回工具规格。
 func (SendMessageTool) Spec() Spec {
 	return Spec{
@@ -153,6 +158,18 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
+	}
+	if strings.HasPrefix(targetID, "social-group:") {
+		groupID := strings.TrimSpace(strings.TrimPrefix(targetID, "social-group:"))
+		gateway, ok := t.Gateway.(SocialGroupMessageGateway)
+		if !ok || groupID == "" {
+			return domain.ToolResult{}, fmt.Errorf("在线群聊发送能力不可用")
+		}
+		messageID, err := gateway.DeliverSocialGroupMessage(ctx, groupID, exec.AgentConfig.ID, content)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: fmt.Sprintf("已发送到在线群聊，message_id=%s", messageID)}, nil
 	}
 	if groups.IsGroupID(targetID) && !isCurrentGroupTargetID(targetID, conversation) {
 		return domain.ToolResult{}, fmt.Errorf("群号不属于当前会话")
@@ -418,6 +435,16 @@ func (ReadMessageTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	messageID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "message_id", "messageId"))
 	if messageID == "" {
 		return domain.ToolResult{}, fmt.Errorf("message_id is required")
+	}
+	if messageStore, ok := exec.Store.(store.SocialGroupMessageStore); ok {
+		if message, err := messageStore.GetSocialGroupMessageForAgent(ctx, messageID, exec.AgentConfig.ID); err == nil {
+			encoded, _ := json.MarshalIndent(map[string]any{
+				"scope": "online_social_group", "group_id": message.GroupID,
+				"from_name": message.SenderName, "from_type": message.SenderKind,
+				"content": message.Content, "reply_target_id": "social-group:" + message.GroupID,
+			}, "", "  ")
+			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: string(encoded)}, nil
+		}
 	}
 	runs, err := exec.Store.ListRunsByConversation(ctx, exec.Conversation.ID)
 	if err != nil {

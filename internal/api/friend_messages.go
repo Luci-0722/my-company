@@ -73,10 +73,6 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 	if err := json.Unmarshal(payload, &event); err != nil {
 		return nil
 	}
-	messageStore, ok := s.store.(store.FriendMessageStore)
-	if !ok {
-		return errors.New("本机消息存储不可用")
-	}
 	status, err := s.cloudNodeManager.AccountStatus()
 	if err != nil || !status.LoggedIn {
 		return err
@@ -84,6 +80,10 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 	accountUserID, _ := status.User["id"].(string)
 	switch event.Type {
 	case "friend_message.incoming":
+		messageStore, ok := s.store.(store.FriendMessageStore)
+		if !ok {
+			return errors.New("本机消息存储不可用")
+		}
 		var incoming struct {
 			ID      string `json:"id"`
 			Content string `json:"content"`
@@ -111,11 +111,77 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			return cloudnode.ErrRemoteUnavailable
 		}
 	case "friend_message.delivered":
+		messageStore, ok := s.store.(store.FriendMessageStore)
+		if !ok {
+			return errors.New("本机消息存储不可用")
+		}
 		var delivered struct {
 			ID string `json:"id"`
 		}
 		if json.Unmarshal(event.Data, &delivered) == nil && delivered.ID != "" {
 			_ = messageStore.UpdateFriendMessageStatus(context.Background(), delivered.ID, domain.FriendMessageDelivered)
+		}
+	case "social_group.message_incoming":
+		messageStore, ok := s.store.(store.SocialGroupMessageStore)
+		if !ok {
+			return errors.New("本机群聊消息存储不可用")
+		}
+		var incoming struct {
+			ID        string    `json:"id"`
+			GroupID   string    `json:"group_id"`
+			GroupName string    `json:"group_name"`
+			Content   string    `json:"content"`
+			CreatedAt time.Time `json:"created_at"`
+			Sender    struct {
+				Kind        string `json:"kind"`
+				UserID      string `json:"user_id"`
+				SecretaryID string `json:"secretary_id"`
+				OwnerUserID string `json:"owner_user_id"`
+				DisplayName string `json:"display_name"`
+			} `json:"sender"`
+		}
+		if json.Unmarshal(event.Data, &incoming) != nil || incoming.ID == "" || incoming.GroupID == "" {
+			return nil
+		}
+		now := time.Now().UTC()
+		if incoming.CreatedAt.IsZero() {
+			incoming.CreatedAt = now
+		}
+		senderID := incoming.Sender.UserID
+		if incoming.Sender.Kind == "secretary" {
+			senderID = incoming.Sender.SecretaryID
+		}
+		direction := domain.FriendMessageIncoming
+		if incoming.Sender.UserID == accountUserID || incoming.Sender.OwnerUserID == accountUserID {
+			direction = domain.FriendMessageOutgoing
+		}
+		message := domain.SocialGroupMessage{
+			ID: incoming.ID, AccountUserID: accountUserID, GroupID: incoming.GroupID,
+			SenderKind: incoming.Sender.Kind, SenderID: senderID, SenderOwnerUserID: incoming.Sender.OwnerUserID,
+			SenderName: incoming.Sender.DisplayName, Direction: direction, Content: incoming.Content,
+			Status: domain.FriendMessageDelivered, CreatedAt: incoming.CreatedAt, UpdatedAt: now,
+		}
+		if err := messageStore.UpsertSocialGroupMessage(context.Background(), message); err != nil {
+			return err
+		}
+		if group, err := s.loadRemoteSocialGroup(context.Background(), incoming.GroupID); err == nil {
+			_ = s.deliverSocialGroupMessageToSecretary(context.Background(), group, message)
+		}
+	case "social_group.updated":
+		var update struct {
+			GroupID string `json:"group_id"`
+		}
+		if json.Unmarshal(event.Data, &update) == nil && update.GroupID != "" {
+			if group, err := s.loadRemoteSocialGroup(context.Background(), update.GroupID); err == nil {
+				if conversation, secretary, err := s.mobileSecretaryConversation(context.Background()); err == nil {
+					for _, item := range group.Secretaries {
+						if item.OwnerUserID == accountUserID && item.SecretaryID == secretary.ID {
+							_ = s.enqueueSocialGroupMembers(context.Background(), conversation, secretary, group)
+							break
+						}
+					}
+				}
+			}
 		}
 	}
 	s.friendEvents.publish(payload)

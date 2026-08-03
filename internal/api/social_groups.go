@@ -1,0 +1,276 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"nocode_go/internal/cloudnode"
+	"nocode_go/internal/domain"
+	"nocode_go/internal/runtime"
+	"nocode_go/internal/store"
+
+	"github.com/google/uuid"
+)
+
+type localSocialGroup struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	OwnerUserID string                 `json:"owner_user_id"`
+	Members     []localSocialMember    `json:"members"`
+	Secretaries []localSocialSecretary `json:"secretaries"`
+}
+
+type localSocialMember struct {
+	Profile struct {
+		UserID      string `json:"user_id"`
+		DisplayName string `json:"display_name"`
+	} `json:"profile"`
+	Role   string `json:"role"`
+	Online bool   `json:"online"`
+}
+
+type localSocialSecretary struct {
+	OwnerUserID string `json:"owner_user_id"`
+	SecretaryID string `json:"secretary_id"`
+	DisplayName string `json:"display_name"`
+	Name        string `json:"name"`
+	Appearance  string `json:"appearance"`
+	Online      bool   `json:"online"`
+}
+
+func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.Request, groupID string) {
+	messageStore, ok := s.store.(store.SocialGroupMessageStore)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, errors.New("本机群聊消息存储不可用"))
+		return
+	}
+	accountUserID, ok := s.currentSocialAccountUserID(w)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		messages, err := messageStore.ListSocialGroupMessages(r.Context(), accountUserID, groupID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, errors.New("读取本机群聊记录失败"))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"messages": messages}})
+		return
+	}
+	var request struct {
+		ID      string `json:"id"`
+		Content string `json:"content"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, localSocialBodyLimit)).Decode(&request) != nil {
+		writeError(w, http.StatusBadRequest, errors.New("群消息格式无效"))
+		return
+	}
+	request.ID = strings.TrimSpace(request.ID)
+	request.Content = strings.TrimSpace(request.Content)
+	if _, err := uuid.Parse(request.ID); err != nil || utf8.RuneCountInString(request.Content) < 1 || utf8.RuneCountInString(request.Content) > 4000 {
+		writeError(w, http.StatusBadRequest, errors.New("消息内容需为 1 到 4000 个字符"))
+		return
+	}
+	group, err := s.loadRemoteSocialGroup(r.Context(), groupID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, errors.New("读取群聊资料失败"))
+		return
+	}
+	senderName := socialGroupMemberName(group, accountUserID)
+	now := time.Now().UTC()
+	message := domain.SocialGroupMessage{
+		ID: request.ID, AccountUserID: accountUserID, GroupID: groupID,
+		SenderKind: "human", SenderID: accountUserID, SenderOwnerUserID: accountUserID, SenderName: senderName,
+		Direction: domain.FriendMessageOutgoing, Content: request.Content,
+		Status: domain.FriendMessageSending, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := messageStore.UpsertSocialGroupMessage(r.Context(), message); err != nil {
+		writeError(w, http.StatusInternalServerError, errors.New("保存群消息失败"))
+		return
+	}
+	body, _ := json.Marshal(map[string]string{"id": request.ID, "content": request.Content, "sender_type": "human"})
+	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
+	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
+		_ = messageStore.UpdateSocialGroupMessageStatus(context.Background(), message.ID, domain.FriendMessageFailed)
+		s.writeSocialProxyResponse(w, response, remoteErr)
+		return
+	}
+	_ = messageStore.UpdateSocialGroupMessageStatus(r.Context(), message.ID, domain.FriendMessageDelivered)
+	message.Status = domain.FriendMessageDelivered
+	message.UpdatedAt = time.Now().UTC()
+	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"message": message}})
+}
+
+func (s *Server) handleLocalSocialGroupSecretary(w http.ResponseWriter, r *http.Request, groupID string) {
+	conversation, secretary, err := s.mobileSecretaryConversation(r.Context())
+	if err != nil {
+		writeError(w, http.StatusNotFound, errors.New("请先在公司里初始化自己的秘书"))
+		return
+	}
+	body, _ := json.Marshal(map[string]string{
+		"secretary_id": secretary.ID, "name": secretary.Name, "appearance": secretary.Appearance,
+	})
+	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPut, "/v1/social-groups/"+groupID+"/secretary", body)
+	if remoteErr == nil && response.Status >= 200 && response.Status < 300 {
+		if group, err := socialGroupFromResponse(response.Body); err == nil {
+			_ = s.enqueueSocialGroupMembers(r.Context(), conversation, secretary, group)
+		}
+	}
+	s.writeSocialProxyResponse(w, response, remoteErr)
+}
+
+func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, secretaryID, content string) (string, error) {
+	messageStore, ok := s.store.(store.SocialGroupMessageStore)
+	if !ok || s.cloudNodeManager == nil {
+		return "", errors.New("在线群聊发送能力不可用")
+	}
+	status, err := s.cloudNodeManager.AccountStatus()
+	if err != nil || !status.LoggedIn {
+		return "", errors.New("请先登录在线账号")
+	}
+	accountUserID, _ := status.User["id"].(string)
+	group, err := s.loadRemoteSocialGroup(ctx, groupID)
+	if err != nil {
+		return "", errors.New("读取群聊资料失败")
+	}
+	secretaryName := "我的秘书"
+	for _, secretary := range group.Secretaries {
+		if secretary.OwnerUserID == accountUserID && secretary.SecretaryID == secretaryID {
+			secretaryName = secretary.DisplayName
+			break
+		}
+	}
+	messageID := uuid.NewString()
+	now := time.Now().UTC()
+	message := domain.SocialGroupMessage{
+		ID: messageID, AccountUserID: accountUserID, GroupID: groupID,
+		SenderKind: "secretary", SenderID: secretaryID, SenderOwnerUserID: accountUserID, SenderName: secretaryName,
+		Direction: domain.FriendMessageOutgoing, Content: strings.TrimSpace(content),
+		Status: domain.FriendMessageSending, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := messageStore.UpsertSocialGroupMessage(ctx, message); err != nil {
+		return "", err
+	}
+	body, _ := json.Marshal(map[string]string{
+		"id": messageID, "content": message.Content, "sender_type": "secretary", "secretary_id": secretaryID,
+	})
+	response, remoteErr := s.cloudNodeManager.DoSocialRequest(ctx, http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
+	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
+		_ = messageStore.UpdateSocialGroupMessageStatus(context.Background(), messageID, domain.FriendMessageFailed)
+		return "", errors.New("在线群消息发送失败")
+	}
+	_ = messageStore.UpdateSocialGroupMessageStatus(ctx, messageID, domain.FriendMessageDelivered)
+	return messageID, nil
+}
+
+func (s *Server) currentSocialAccountUserID(w http.ResponseWriter) (string, bool) {
+	status, err := s.cloudNodeManager.AccountStatus()
+	if err != nil || !status.LoggedIn {
+		writeError(w, http.StatusUnauthorized, errors.New("请先登录在线账号"))
+		return "", false
+	}
+	userID, _ := status.User["id"].(string)
+	return userID, userID != ""
+}
+
+func (s *Server) loadRemoteSocialGroup(ctx context.Context, groupID string) (localSocialGroup, error) {
+	response, err := s.cloudNodeManager.DoSocialRequest(ctx, http.MethodGet, "/v1/social-groups/"+groupID, nil)
+	if err != nil || response.Status < 200 || response.Status >= 300 {
+		return localSocialGroup{}, cloudnode.ErrRemoteUnavailable
+	}
+	return socialGroupFromResponse(response.Body)
+}
+
+func socialGroupFromResponse(body []byte) (localSocialGroup, error) {
+	var envelope struct {
+		Data struct {
+			Group localSocialGroup `json:"group"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil || envelope.Data.Group.ID == "" {
+		return localSocialGroup{}, fmt.Errorf("群聊资料无效")
+	}
+	return envelope.Data.Group, nil
+}
+
+func socialGroupMemberName(group localSocialGroup, userID string) string {
+	for _, member := range group.Members {
+		if member.Profile.UserID == userID {
+			return member.Profile.DisplayName
+		}
+	}
+	return "我"
+}
+
+func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation domain.Conversation, secretary domain.ConversationAgent, group localSocialGroup) error {
+	lines := make([]string, 0, len(group.Members)+len(group.Secretaries))
+	for _, member := range group.Members {
+		relation := "群成员"
+		if member.Profile.UserID == group.OwnerUserID {
+			relation = "群主"
+		}
+		lines = append(lines, fmt.Sprintf("- %s（真人，%s）", member.Profile.DisplayName, relation))
+	}
+	for _, item := range group.Secretaries {
+		lines = append(lines, fmt.Sprintf("- %s（秘书，所属用户：%s）", item.DisplayName, socialGroupMemberName(group, item.OwnerUserID)))
+	}
+	now := time.Now().UTC()
+	return s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
+		Content: fmt.Sprintf("<system message> 你已加入在线好友群“%s”（群号：%s）。当前成员名册如下：\n%s\n在线群昵称与公司内称呼可能不同，请按此名册识别消息发送者。", group.Name, group.ID, strings.Join(lines, "\n")),
+		Source:  domain.AgentInboxSourceSocialGroupMembers, Mode: domain.AgentInboxModeInjectOnly,
+		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "group_name": group.Name},
+	})
+}
+
+func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group localSocialGroup, message domain.SocialGroupMessage) error {
+	conversation, secretary, err := s.mobileSecretaryConversation(ctx)
+	if err != nil {
+		return nil
+	}
+	status, err := s.cloudNodeManager.AccountStatus()
+	if err != nil {
+		return nil
+	}
+	accountUserID, _ := status.User["id"].(string)
+	inGroup := false
+	for _, item := range group.Secretaries {
+		if item.OwnerUserID == accountUserID && item.SecretaryID == secretary.ID {
+			inGroup = true
+			break
+		}
+	}
+	if !inGroup || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
+		return nil
+	}
+	message.TargetAgentID = secretary.ID
+	if messageStore, ok := s.store.(store.SocialGroupMessageStore); ok {
+		if err := messageStore.UpsertSocialGroupMessage(ctx, message); err != nil {
+			return err
+		}
+	}
+	now := time.Now().UTC()
+	notice, _ := json.Marshal(map[string]any{
+		"type": "agent_message_notice", "scope": "online_social_group",
+		"group_id": group.ID, "group_name": group.Name, "from_name": message.SenderName,
+		"message_id": message.ID, "read_tool": "read_message",
+		"instruction": "请调用 read_message 并传入 message_id 读取完整群消息；是否回复由你自行判断。",
+	})
+	if err := s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleUser, Content: string(notice),
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger,
+		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "message_id": message.ID},
+	}); err != nil {
+		return err
+	}
+	s.gateway.WakeAgentInbox(conversation, secretary.ID, runtime.ToolPermissionFullAccess)
+	return nil
+}

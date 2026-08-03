@@ -62,6 +62,14 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		s.handleLocalFriendMessages(w, r, parts[1])
 		return
 	}
+	if len(parts) == 3 && parts[0] == "groups" && parts[2] == "messages" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
+		s.handleLocalSocialGroupMessages(w, r, parts[1])
+		return
+	}
+	if len(parts) == 3 && parts[0] == "groups" && parts[2] == "secretary" && r.Method == http.MethodPut {
+		s.handleLocalSocialGroupSecretary(w, r, parts[1])
+		return
+	}
 
 	remotePath, allowed := socialProxyPath(r.Method, localPath)
 	if !allowed {
@@ -91,12 +99,15 @@ func socialProxyPath(method, localPath string) (string, bool) {
 			"/friend-candidates": "/v1/friend-candidates",
 			"/friend-requests":   "/v1/friend-requests",
 			"/friends":           "/v1/friends",
+			"/groups":            "/v1/social-groups",
+			"/group-invitations": "/v1/social-group-invitations",
 		},
 		http.MethodPatch: {
 			"/profile": "/v1/me/profile",
 		},
 		http.MethodPost: {
 			"/friend-requests": "/v1/friend-requests",
+			"/groups":          "/v1/social-groups",
 		},
 	}
 	if path := exact[method][localPath]; path != "" {
@@ -108,6 +119,12 @@ func socialProxyPath(method, localPath string) (string, bool) {
 		return "/v1/friend-requests/" + parts[1] + "/" + parts[2], true
 	case method == http.MethodDelete && len(parts) == 2 && parts[0] == "friends":
 		return "/v1/friends/" + parts[1], true
+	case method == http.MethodGet && len(parts) == 2 && parts[0] == "groups":
+		return "/v1/social-groups/" + parts[1], true
+	case method == http.MethodDelete && len(parts) == 3 && parts[0] == "groups" && parts[2] == "secretary":
+		return "/v1/social-groups/" + parts[1] + "/secretary", true
+	case method == http.MethodPost && len(parts) == 3 && parts[0] == "group-invitations" && (parts[2] == "accept" || parts[2] == "reject"):
+		return "/v1/social-group-invitations/" + parts[1] + "/" + parts[2], true
 	default:
 		return "", false
 	}
