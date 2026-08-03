@@ -40,7 +40,7 @@ func findWindowsBash() (string, bool) {
 		candidates = append(candidates, shell)
 	}
 	for _, candidate := range candidates {
-		if fileExists(candidate) {
+		if fileExists(candidate) && isUsableWindowsBashPath(candidate) {
 			return candidate, true
 		}
 	}
