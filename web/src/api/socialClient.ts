@@ -53,7 +53,7 @@ export type SocialGroupMessage = {
 };
 export type SocialGroupInvitation = {
   id: string; group_id: string; group_name: string; direction: 'incoming' | 'outgoing';
-  inviter: SocialProfile; status: string; created_at: string;
+  invitee_user_id?: string; inviter: SocialProfile; status: string; created_at: string;
 };
 
 type Envelope<T> = { data: T };
@@ -118,11 +118,24 @@ export async function loadSocialGroup(groupId: string) {
   return payload.data.group;
 }
 
-export async function createSocialGroup(name: string, inviteeUserIds: string[]) {
-  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>('/groups', {
-    method: 'POST', body: JSON.stringify({ name, invitee_user_ids: inviteeUserIds }),
+export async function createSocialGroup(name: string) {
+	const payload = await socialRequest<Envelope<{ group: SocialGroup }>>('/groups', {
+		method: 'POST', body: JSON.stringify({ name }),
+	});
+	return payload.data.group;
+}
+
+export async function updateSocialGroupName(groupId: string, name: string) {
+  const payload = await socialRequest<Envelope<{ group: SocialGroup }>>(`/groups/${encodeURIComponent(groupId)}`, {
+    method: 'PATCH', body: JSON.stringify({ name }),
   });
   return payload.data.group;
+}
+
+export async function inviteSocialGroupMembers(groupId: string, inviteeUserIds: string[]) {
+  await socialRequest(`/groups/${encodeURIComponent(groupId)}/invitations`, {
+    method: 'POST', body: JSON.stringify({ invitee_user_ids: inviteeUserIds }),
+  });
 }
 
 export async function loadSocialGroupMessages(groupId: string) {

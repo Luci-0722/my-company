@@ -743,7 +743,60 @@
 
 .friend-workbench.with-group-members {
   position: relative;
-  grid-template-columns: 268px minmax(0, 1fr) 250px;
+  grid-template-columns: 268px minmax(0, 1fr) 320px;
+}
+
+.group-create-panel {
+  width: min(460px, calc(100% - 48px));
+  margin: 64px auto 0;
+}
+
+.group-create-panel > header {
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #d9cbb6;
+}
+
+.group-create-panel h2 {
+  margin: 0 0 8px;
+  color: #33353a;
+  font-size: 24px;
+}
+
+.group-create-panel p {
+  margin: 0;
+  color: #776f65;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.group-create-panel form,
+.group-create-panel label,
+.group-create-panel label span {
+  display: grid;
+}
+
+.group-create-panel form {
+  gap: 16px;
+}
+
+.group-create-panel label {
+  gap: 7px;
+}
+
+.group-create-panel label span {
+  color: #4f4941;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.group-create-panel input {
+  height: 48px;
+  padding: 0 13px;
+}
+
+.group-create-panel .social-primary {
+  min-height: 44px;
 }
 
 .social-conversation-list {
@@ -801,6 +854,87 @@
 .social-group-members > footer {
   padding: 18px 16px;
   border-bottom: 1px solid #e5d9c7;
+}
+
+.group-members-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.group-members-header > div {
+  min-width: 0;
+}
+
+.group-members-header button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.group-members-header button.active {
+  border-color: #2f7565;
+  background: #e2eee9;
+  color: #225c4f;
+}
+
+.group-management {
+  padding: 14px;
+  display: grid;
+  gap: 18px;
+  border-bottom: 1px solid #d9cbb6;
+  background: #f3ede2;
+}
+
+.group-management > form {
+  display: grid;
+  gap: 9px;
+}
+
+.group-management > form:first-child {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.group-management label,
+.group-management label > span {
+  display: grid;
+}
+
+.group-management label {
+  gap: 6px;
+}
+
+.group-management label > span,
+.group-management-title strong {
+  color: #4f4941;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.group-management input:not([type='checkbox']) {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+}
+
+.group-management button {
+  min-height: 38px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.group-management-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.group-management-title span {
+  color: #887762;
+  font-size: 11px;
 }
 
 .social-group-members > header strong,
@@ -873,6 +1007,29 @@
   background: #fffdf8;
 }
 
+.group-invite-picker.compact {
+  max-height: 190px;
+  border-radius: 7px;
+}
+
+.group-invite-picker.compact label {
+  grid-template-columns: auto 30px minmax(0, 1fr) auto;
+  padding: 7px 9px;
+}
+
+.group-invite-picker.compact .friend-avatar {
+  width: 30px;
+  height: 30px;
+}
+
+.group-invite-empty {
+  margin: 0;
+  padding: 16px 10px;
+  color: #887762;
+  font-size: 12px;
+  text-align: center;
+}
+
 .group-invite-picker label {
   display: grid;
   grid-template-columns: auto 36px minmax(0, 1fr) auto;
@@ -900,7 +1057,7 @@
     right: 0;
     bottom: 0;
     z-index: 5;
-    width: 250px;
+    width: 320px;
     box-shadow: -12px 0 30px rgb(80 62 39 / 14%);
   }
 }

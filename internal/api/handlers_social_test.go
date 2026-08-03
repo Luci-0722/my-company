@@ -49,6 +49,8 @@ func TestSocialProxyPathAllowsGroupEndpoints(t *testing.T) {
 		{http.MethodGet, "/groups", "/v1/social-groups"},
 		{http.MethodPost, "/groups", "/v1/social-groups"},
 		{http.MethodGet, "/groups/group-1", "/v1/social-groups/group-1"},
+		{http.MethodPatch, "/groups/group-1", "/v1/social-groups/group-1"},
+		{http.MethodPost, "/groups/group-1/invitations", "/v1/social-groups/group-1/invitations"},
 		{http.MethodDelete, "/groups/group-1/secretary", "/v1/social-groups/group-1/secretary"},
 		{http.MethodPost, "/group-invitations/invite-1/accept", "/v1/social-group-invitations/invite-1/accept"},
 	}
