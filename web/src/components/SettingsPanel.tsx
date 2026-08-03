@@ -246,6 +246,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelDefaultAgentId, setChannelDefaultAgentId] = useState('');
   const [channelConversations, setChannelConversations] = useState<Conversation[]>([]);
   const [channelSaving, setChannelSaving] = useState(false);
+  const [companyOfficeWorkspacePicking, setCompanyOfficeWorkspacePicking] = useState(false);
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
   const [desktopPetOpening, setDesktopPetOpening] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
@@ -687,9 +688,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   async function chooseCompanyOfficeWorkspace() {
-    const path = await pickWorkspaceDirectory(companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || workspacePath || undefined);
-    if (path) {
-      setCompanyOfficeWorkspaceDraft(path);
+    setCompanyOfficeWorkspacePicking(true);
+    setError('');
+    try {
+      const path = await pickWorkspaceDirectory(companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || workspacePath || undefined);
+      if (path) {
+        setCompanyOfficeWorkspaceDraft(path);
+      }
+    } catch {
+      setError('系统目录选择器暂时无法打开。你可以直接输入办公室路径后保存，或稍后再试。');
+    } finally {
+      setCompanyOfficeWorkspacePicking(false);
     }
   }
 
@@ -2430,9 +2439,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         className="secondary-button"
                         type="button"
                         onClick={chooseCompanyOfficeWorkspace}
-                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving}
+                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspacePicking}
                       >
-                        选择
+                        {companyOfficeWorkspacePicking ? '选择中...' : '选择'}
                       </button>
                       <button
                         className="secondary-button"

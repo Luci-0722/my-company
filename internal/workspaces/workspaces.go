@@ -66,22 +66,42 @@ func pickDirectoryDarwin(initialPath string) (string, error) {
 
 func pickDirectoryWindows(initialPath string) (string, error) {
 	start := initialPickerPath(initialPath)
-	script := fmt.Sprintf(`
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = '选择工作区目录'
-$dialog.ShowNewFolderButton = $true
-$dialog.SelectedPath = %s
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-  Write-Output $dialog.SelectedPath
-}
-`, powershellString(start))
+	script := windowsDirectoryPickerScript(start)
 	output, err := exec.Command("powershell.exe", "-NoProfile", "-STA", "-Command", script).Output()
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(output)), nil
+}
+
+func windowsDirectoryPickerScript(start string) string {
+	return fmt.Sprintf(`
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = '选择工作区目录'
+$dialog.ShowNewFolderButton = $true
+$dialog.SelectedPath = %s
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$owner.ShowInTaskbar = $false
+$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+$owner.Location = New-Object System.Drawing.Point(-32000, -32000)
+$owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Opacity = 0
+$owner.Show()
+$owner.Activate()
+try {
+  if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    Write-Output $dialog.SelectedPath
+  }
+} finally {
+  $dialog.Dispose()
+  $owner.Close()
+  $owner.Dispose()
+}
+`, powershellString(start))
 }
 
 func initialPickerPath(initialPath string) string {
