@@ -1146,61 +1146,23 @@
   font-size: 11px;
 }
 
-.group-participant-menu {
-  position: relative;
+.friend-workbench button.group-participant-chat {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
   flex: 0 0 auto;
+  color: #5f6f68;
 }
 
-.friend-workbench button.group-participant-more {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  color: #746b61;
-}
-
-.friend-workbench button.group-participant-more .social-action-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.group-participant-menu-popover {
-  width: 106px;
-  position: absolute;
-  top: 50%;
-  right: 36px;
-  z-index: 4;
-  padding: 4px;
-  border: 2px solid #8d7e69;
-  border-radius: 3px;
-  background: #fffdf8;
-  box-shadow: 3px 3px 0 rgba(75, 65, 52, .18);
-  transform: translateY(-50%);
-}
-
-.friend-workbench .group-participant-menu-popover > button {
-  width: 100%;
-  min-height: 34px;
-  padding: 0 9px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: #38342f;
-  font-size: 12px;
-  text-align: left;
-}
-
-.friend-workbench .group-participant-menu-popover > button:hover,
-.friend-workbench .group-participant-menu-popover > button:focus-visible {
-  outline: 0;
+.friend-workbench button.group-participant-chat:hover,
+.friend-workbench button.group-participant-chat:focus-visible {
+  border-color: #9ebcaf;
   background: #dfeae5;
   color: #225c4f;
 }
 
-.group-participant-menu-popover .social-action-icon {
+.friend-workbench button.group-participant-chat .social-action-icon {
   width: 16px;
   height: 16px;
 }
