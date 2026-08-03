@@ -1,4 +1,4 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CompositionEvent, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
 import type { ImageAttachment, MessageSubmitOptions, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
@@ -32,6 +32,10 @@ export function composerSuggestionText(current: string, suggestion: string) {
 
 export function composerSuggestionsKey(suggestions: string[]) {
   return suggestions.join('\u0000');
+}
+
+export function composerDisplayedText(draftText: string, composingText: string | null) {
+  return composingText ?? draftText;
 }
 
 export type ComposerQueueItem = {
@@ -202,8 +206,10 @@ export function Composer({
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
   const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [dismissedSuggestionsKey, setDismissedSuggestionsKey] = useState<string | null>(null);
+  const [composingText, setComposingText] = useState<string | null>(null);
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
+  const composingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextUsageTriggerRef = useRef<HTMLDivElement | null>(null);
   const contextUsagePopoverRef = useRef<HTMLDivElement | null>(null);
@@ -211,6 +217,7 @@ export function Composer({
   const voiceSessionRef = useRef<VoiceRecordingSession | null>(null);
   const contextUsagePopoverId = useId();
   const text = draft.text;
+  const displayedText = composerDisplayedText(text, composingText);
   const attachments = draft.attachments;
   const voiceBusy = voiceState !== 'idle';
   const suggestionsKey = composerSuggestionsKey(suggestions);
@@ -566,6 +573,27 @@ export function Composer({
     }
   }
 
+  function inputText(event: FormEvent<HTMLTextAreaElement>) {
+    const value = event.currentTarget.value;
+    const cursor = event.currentTarget.selectionStart;
+    if (composingRef.current || Boolean((event.nativeEvent as InputEvent).isComposing)) {
+      setComposingText(value);
+    }
+    changeText(value, cursor);
+  }
+
+  function startComposition(event: CompositionEvent<HTMLTextAreaElement>) {
+    composingRef.current = true;
+    setComposingText(event.currentTarget.value);
+  }
+
+  function finishComposition(event: CompositionEvent<HTMLTextAreaElement>) {
+    const value = event.currentTarget.value;
+    composingRef.current = false;
+    changeText(value, event.currentTarget.selectionStart);
+    setComposingText(null);
+  }
+
   function selectFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
     if (files) {
@@ -779,9 +807,11 @@ export function Composer({
         <textarea
           id="message-composer"
           name="message"
-          value={text}
+          value={displayedText}
           onBlur={() => setTimeout(closeSkillPicker, 100)}
-          onChange={(event) => changeText(event.target.value, event.target.selectionStart)}
+          onCompositionEnd={finishComposition}
+          onCompositionStart={startComposition}
+          onInput={inputText}
           onKeyDown={keyDown}
           onPaste={paste}
           placeholder="要求后续变更"
