@@ -74,8 +74,8 @@ if (edgeMenuPosition.side !== 'left' || edgeMenuPosition.left !== 602 || edgeMen
 
 const teamDockEntries = pixelOfficeDockEntries('team');
 
-if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && entry.title === '公司通讯')) {
-  throw new Error('团队办公室底部入口应展示公司通讯，并打开当前团队群聊');
+if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && entry.title === '公司通讯' && entry.description === '公司内 / 公司外')) {
+  throw new Error('团队办公室底部入口应展示统一的公司内外通讯');
 }
 
 if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理,团队管理') {
@@ -83,9 +83,8 @@ if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公�
 }
 
 const companyDockEntries = pixelOfficeDockEntries('company');
-const friendsEntry = companyDockEntries.find((entry) => entry.id === 'friends');
-if (!friendsEntry?.iconSrc.endsWith('/friends-visitors.png')) {
-  throw new Error('好友通讯入口必须使用独立图案，不能继续复用公司通讯电话图案');
+if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理') {
+  throw new Error('董事长办公室应把公司内外聊天统一收进公司通讯');
 }
 
 if (!normalActions.includes('open-chat')) {

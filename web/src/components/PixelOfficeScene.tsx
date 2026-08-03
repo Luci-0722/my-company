@@ -124,12 +124,11 @@ export function PixelOfficeScene({
   reminderTasks,
   reminderTasksLoading,
   chatPanel,
-  friendUnreadCount = 0,
+  externalCommunicationUnreadCount = 0,
   onSelectAgent,
   onCreateConversation,
   onSelectConversation,
   onOpenCompanyChat,
-  onOpenFriends,
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
@@ -1366,15 +1365,13 @@ export function PixelOfficeScene({
         {pixelOfficeDockEntries(officeKind).map((entry) => {
           if (entry.id === 'company-communication') {
             if (officeKind === 'team') {
-              return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, activeTeamUnread, activeTeamUnread > 0 ? `${activeTeamUnread} 条未读` : undefined);
+              const totalCommunicationUnread = activeTeamUnread + externalCommunicationUnreadCount;
+              return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, totalCommunicationUnread, totalCommunicationUnread > 0 ? `${totalCommunicationUnread} 条未读` : undefined);
             }
-            return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread);
+            return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread + externalCommunicationUnreadCount);
           }
           if (entry.id === 'company-management') {
             return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
-          }
-          if (entry.id === 'friends') {
-            return renderDockButton(entry.id, onOpenFriends, entry.title, entry.description, entry.iconSrc, friendUnreadCount);
           }
           return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
         })}

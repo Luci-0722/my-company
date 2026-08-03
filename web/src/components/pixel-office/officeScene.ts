@@ -169,12 +169,11 @@ export type Props = {
   reminderTasks: ReminderTask[];
   reminderTasksLoading: boolean;
   chatPanel: ReactNode;
-  friendUnreadCount?: number;
+  externalCommunicationUnreadCount?: number;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
   onOpenCompanyChat: (conversationId?: string, agentId?: string) => void;
-  onOpenFriends: () => void;
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;

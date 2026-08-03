@@ -99,10 +99,10 @@ if (clearFriendUnread(incrementedFriendUnread, 'friend-a')['friend-a']) {
   throw new Error('打开好友会话后应清除该好友的未读数');
 }
 
-if (shouldCountIncomingFriendMessage('social', 'friend-a', 'friend-a')) {
+if (shouldCountIncomingFriendMessage('friend-a', 'friend-a')) {
   throw new Error('正在查看的好友发来消息时不应显示未读红点');
 }
 
-if (!shouldCountIncomingFriendMessage('chat', '', 'friend-a')) {
-  throw new Error('好友通讯关闭时收到消息必须显示未读红点');
+if (!shouldCountIncomingFriendMessage('', 'friend-a')) {
+  throw new Error('公司外通讯未打开对应好友时收到消息必须显示未读红点');
 }

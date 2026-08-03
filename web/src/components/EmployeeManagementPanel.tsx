@@ -125,6 +125,11 @@ async function cropCustomAppearanceImage(src: string, crop: CustomAppearanceCrop
 type Props = {
   onClose: () => void;
   initialTab?: EmployeeDetailTab;
+  communicationMode?: boolean;
+  communicationScope?: 'internal' | 'external';
+  externalCommunicationPanel?: ReactNode;
+  externalUnreadCount?: number;
+  onCommunicationScopeChange?: (scope: 'internal' | 'external') => void;
   decorationTheme?: string;
   selectedConversationId?: string;
   selectedAgentId?: string;
@@ -144,6 +149,11 @@ function NoticeBadge({ count }: { count: number }) {
 export function EmployeeManagementPanel({
   onClose,
   initialTab = 'basic',
+  communicationMode = false,
+  communicationScope = 'internal',
+  externalCommunicationPanel,
+  externalUnreadCount = 0,
+  onCommunicationScopeChange,
   decorationTheme = 'classic',
   selectedConversationId = '',
   selectedAgentId = '',
@@ -917,11 +927,34 @@ export function EmployeeManagementPanel({
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">
-            <h2>公司成员详情</h2>
-            <span>查看公司成员目录、聊天和能力配置。</span>
+            <h2>{communicationMode ? '公司通讯' : '公司成员详情'}</h2>
+            <span>{communicationMode ? '在公司内成员与公司外好友之间直接切换。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
         </header>
+        <div className={communicationMode ? 'employee-communication-layout' : 'employee-management-content'}>
+          {communicationMode && (
+            <nav className="employee-communication-scope" aria-label="通讯范围">
+              <div className="employee-communication-scope-title">
+                <strong>通讯范围</strong>
+                <span>选择联系人来源</span>
+              </div>
+              <button type="button" className={communicationScope === 'internal' ? 'active' : ''} aria-current={communicationScope === 'internal' ? 'page' : undefined} onClick={() => onCommunicationScopeChange?.('internal')}>
+                <span className="employee-communication-scope-icon internal" aria-hidden="true">司</span>
+                <span><strong>公司内</strong><small>秘书与员工</small></span>
+              </button>
+              <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-current={communicationScope === 'external' ? 'page' : undefined} onClick={() => onCommunicationScopeChange?.('external')}>
+                <span className="employee-communication-scope-icon external" aria-hidden="true">外</span>
+                <span><strong>公司外</strong><small>好友与群聊</small></span>
+                <NoticeBadge count={externalUnreadCount} />
+              </button>
+            </nav>
+          )}
+          {communicationMode && communicationScope === 'external' ? (
+            <section className="employee-external-communication-pane" aria-label="公司外通讯">
+              {externalCommunicationPanel || <div className="team-empty-state">公司外通讯尚未就绪。</div>}
+            </section>
+          ) : (
         <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">
           <aside className="employee-directory-pane">
             <div className="team-panel-header">
@@ -1051,11 +1084,11 @@ export function EmployeeManagementPanel({
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}
             {(selectedEmployee || groupChatSelected) && (
               <>
-                <nav className="employee-detail-tabs" aria-label="员工详情页签">
+                {!communicationMode && <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
                   <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
-                </nav>
+                </nav>}
                 {groupChatSelected && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
                     <section className="employee-basic-profile group-chat-profile" aria-label="群聊基本信息">
@@ -1593,6 +1626,8 @@ export function EmployeeManagementPanel({
             )}
           </section>
         </section>
+          )}
+        </div>
       </section>
     </main>
   );

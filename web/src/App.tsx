@@ -1118,9 +1118,7 @@ function App() {
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<'chat' | 'settings' | 'employees' | 'social'>(() =>
-    window.location.hash.startsWith('#/friends/add') ? 'social' : 'chat',
-  );
+  const [page, setPage] = useState<'chat' | 'settings' | 'employees'>('chat');
   const [friendUnreadState, setFriendUnreadState] = useState<{ accountUserId: string; counts: FriendUnreadCounts }>({ accountUserId: '', counts: {} });
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('companyInfo');
   const [sessionView, setSessionView] = useState<'office' | 'workspace'>('office');
@@ -1170,6 +1168,8 @@ function App() {
   const [officeSpeechNotice, setOfficeSpeechNotice] = useState('');
   const [officeSpeechSettings, setOfficeSpeechSettings] = useState<TextToSpeechSettings | null>(null);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
+  const [employeePanelMode, setEmployeePanelMode] = useState<'management' | 'communication'>('management');
+  const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
@@ -1189,7 +1189,6 @@ function App() {
   const sessionViewRef = useRef<'office' | 'workspace'>(sessionView);
   const activeIdRef = useRef<string | null>(null);
   const activeAgentIdRef = useRef<string>('');
-  const pageRef = useRef(page);
   const activeFriendUserIdRef = useRef('');
   const officeSpeechBuffersRef = useRef(new Map<string, PushedSpeechBuffer>());
   const officeSpeechQueueRef = useRef<string[]>([]);
@@ -1547,10 +1546,6 @@ function App() {
   }
 
   useEffect(() => {
-    pageRef.current = page;
-  }, [page]);
-
-  useEffect(() => {
     const { accountUserId, counts } = friendUnreadState;
     if (!accountUserId) {
       return;
@@ -1579,7 +1574,7 @@ function App() {
           return;
         }
         const senderUserId = update.data?.sender?.user_id || '';
-        if (!shouldCountIncomingFriendMessage(pageRef.current, activeFriendUserIdRef.current, senderUserId)) {
+        if (!shouldCountIncomingFriendMessage(activeFriendUserIdRef.current, senderUserId)) {
           return;
         }
         setFriendUnreadState((current) => ({
@@ -3085,6 +3080,7 @@ function App() {
   function openEmployeeManagement() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setOfficeChatTarget(null);
+    setEmployeePanelMode('management');
     setEmployeePanelInitialTab('basic');
     setPage('employees');
     markNoticeTargetRead({
@@ -3096,6 +3092,8 @@ function App() {
   function openCompanyMembersChat(conversationId = activeId || '', agentId = agentSelectValue) {
     setOfficeChatTarget(null);
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
+    setEmployeePanelMode('communication');
+    setCommunicationScope('internal');
     setEmployeePanelInitialTab('chat');
     if (conversationId) {
       selectConversation(conversationId, agentId);
@@ -3228,6 +3226,19 @@ function App() {
     />
   );
 
+  const externalCommunicationPanel = (
+    <FriendsPanel
+      chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
+      secretaryAppearance={normalizeAssistantAppearance(companySettings?.assistant?.appearance)}
+      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+      unreadByFriend={friendUnreadState.counts}
+      onAccountChange={handleFriendAccountChange}
+      onActiveFriendChange={handleActiveFriendChange}
+      onConversationRead={markFriendConversationRead}
+      onError={setError}
+    />
+  );
+
   const employeeManagementPanel = page === 'employees' && (
     <EmployeeManagementPanel
       onClose={() => {
@@ -3240,6 +3251,11 @@ function App() {
         }
       }}
       initialTab={employeePanelInitialTab}
+      communicationMode={employeePanelMode === 'communication'}
+      communicationScope={communicationScope}
+      externalCommunicationPanel={externalCommunicationPanel}
+      externalUnreadCount={totalFriendUnread(friendUnreadState.counts)}
+      onCommunicationScopeChange={setCommunicationScope}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       selectedConversationId={activeId || ''}
       selectedAgentId={agentSelectValue}
@@ -3249,20 +3265,6 @@ function App() {
       onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
       onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
       onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
-    />
-  );
-
-  const friendsPanel = page === 'social' && (
-    <FriendsPanel
-      chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
-      secretaryAppearance={normalizeAssistantAppearance(companySettings?.assistant?.appearance)}
-      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
-      unreadByFriend={friendUnreadState.counts}
-      onAccountChange={handleFriendAccountChange}
-      onActiveFriendChange={handleActiveFriendChange}
-      onConversationRead={markFriendConversationRead}
-      onClose={() => setPage('chat')}
-      onError={setError}
     />
   );
 
@@ -3586,7 +3588,6 @@ function App() {
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {settingsPanel}
       {employeeManagementPanel}
-      {friendsPanel}
     </>
   );
 
@@ -3627,12 +3628,11 @@ function App() {
           reminderTasks={reminderTasks}
           reminderTasksLoading={reminderTasksLoading}
           chatPanel={companyMemberChatPanel}
-          friendUnreadCount={totalFriendUnread(friendUnreadState.counts)}
+          externalCommunicationUnreadCount={totalFriendUnread(friendUnreadState.counts)}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
           onOpenCompanyChat={openCompanyMembersChat}
-          onOpenFriends={() => setPage('social')}
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}

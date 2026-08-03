@@ -34,8 +34,8 @@ export function totalFriendUnread(counts: FriendUnreadCounts) {
   return Object.values(counts).reduce((total, count) => total + count, 0);
 }
 
-export function shouldCountIncomingFriendMessage(page: string, activeFriendUserId: string, senderUserId: string) {
-  return Boolean(senderUserId) && (page !== 'social' || activeFriendUserId !== senderUserId);
+export function shouldCountIncomingFriendMessage(activeFriendUserId: string, senderUserId: string) {
+  return Boolean(senderUserId) && activeFriendUserId !== senderUserId;
 }
 
 export function agentSelectValueForConversation(activeAgentId: string, conversation: Conversation | null, pendingAgentId: string | null | undefined = '') {
