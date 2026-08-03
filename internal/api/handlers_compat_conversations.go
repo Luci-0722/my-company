@@ -90,6 +90,8 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.handleCompatCreateRun(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "self-review":
 		s.handleCompatCreateSelfReview(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "compress":
+		s.handleCompatCreateContextCompression(w, r, conversationID)
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[1] == "employees" && parts[2] == "draft":
 		s.handleConversationEmployeeDraft(w, r, conversationID)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "employees":
@@ -495,6 +497,70 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 	}()
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
+		"conversationId": conversationID,
+		"agentId":        agentID,
+		"status":         string(domain.RunQueued),
+	}})
+}
+
+func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	var req compatCreateContextCompressionRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if s.runtime == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("上下文压缩服务暂不可用"))
+		return
+	}
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	agentID := strings.TrimSpace(req.AgentID)
+	if agentID == "" || agentID == "group" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请先选择需要压缩上下文的员工"))
+		return
+	}
+	if !conversationHasAgent(conversation, agentID) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前会话中没有这个员工"))
+		return
+	}
+	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	for _, existing := range runs {
+		if existing.AgentID != agentID {
+			continue
+		}
+		switch existing.Status {
+		case domain.RunQueued, domain.RunRunning, domain.RunWaitingPermission, domain.RunCancelling:
+			writeError(w, http.StatusConflict, fmt.Errorf("该员工正在工作，请稍后再试"))
+			return
+		}
+	}
+	run := domain.Run{
+		ID:             domain.NewID("run"),
+		ConversationID: conversationID,
+		AgentID:        agentID,
+		Status:         domain.RunQueued,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.store.CreateRun(r.Context(), run); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.setRunCancel(run.ID, cancel)
+	go func() {
+		defer s.clearRunCancel(run.ID)
+		_, _ = s.runtime.CompressAgentContext(runCtx, run, req.ReasoningEffort)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
+		"id":             run.ID,
 		"conversationId": conversationID,
 		"agentId":        agentID,
 		"status":         string(domain.RunQueued),

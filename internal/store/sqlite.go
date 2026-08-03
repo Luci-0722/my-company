@@ -96,6 +96,13 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS agent_context_compactions (
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			compacted_at TEXT NOT NULL,
+			PRIMARY KEY (conversation_id, agent_id)
+		)`,
 		`CREATE TABLE IF NOT EXISTS agent_inbox_messages (
 			id TEXT PRIMARY KEY,
 			conversation_id TEXT NOT NULL,
@@ -630,6 +637,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_context_compactions WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
@@ -670,6 +680,44 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 		return err
 	}
 	return tx.Commit()
+}
+
+// GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
+func (s *SQLiteStore) GetAgentContextCompaction(ctx context.Context, conversationID domain.ID, agentID string) (domain.AgentContextCompaction, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AgentContextCompaction{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM agent_context_compactions WHERE conversation_id = ? AND agent_id = ?`, conversationID, agentID).Scan(&value); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.AgentContextCompaction{}, ErrNotFound
+		}
+		return domain.AgentContextCompaction{}, err
+	}
+	var compaction domain.AgentContextCompaction
+	if err := json.Unmarshal([]byte(value), &compaction); err != nil {
+		return domain.AgentContextCompaction{}, err
+	}
+	return compaction, nil
+}
+
+// UpsertAgentContextCompaction 原子写入某个员工最新的上下文压缩快照。
+func (s *SQLiteStore) UpsertAgentContextCompaction(ctx context.Context, compaction domain.AgentContextCompaction) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, compaction.ConversationID); err != nil {
+		return err
+	}
+	value, err := marshalJSON(compaction)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_context_compactions(conversation_id, agent_id, value_json, compacted_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(conversation_id, agent_id) DO UPDATE SET value_json = excluded.value_json, compacted_at = excluded.compacted_at`,
+		compaction.ConversationID, compaction.AgentID, value, timeString(compaction.CompactedAt))
+	return err
 }
 
 // ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。

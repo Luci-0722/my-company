@@ -84,6 +84,13 @@ func (a *Agent) Sync(conversation domain.Conversation, config domain.AgentConfig
 	a.messages = append([]domain.Message(nil), messages...)
 }
 
+// Snapshot 返回当前员工的只读运行快照，不占用后续运行锁。
+func (a *Agent) Snapshot() (domain.Conversation, domain.AgentConfig, []domain.Message) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.conversation, a.config, append([]domain.Message(nil), a.messages...)
+}
+
 // Run 是业务层调用入口，实际 loop 由 runtime 执行。
 func (a *Agent) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 	if a.runner == nil {

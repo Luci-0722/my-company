@@ -23,6 +23,7 @@ type ContextCompressionConfig struct {
 	KeepRecentModelCalls       int
 	MicroPruneMinSavingsTokens int
 	LLMSummaryMaxRetries       int
+	Force                      bool
 }
 
 // DefaultContextManager 负责默认上下文组装，并委托压缩器处理模型调用前上下文治理。

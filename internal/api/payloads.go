@@ -159,7 +159,8 @@ func agentEventPayload(event domain.Event) map[string]any {
 
 func isRuntimePayloadEvent(eventType domain.EventType) bool {
 	switch eventType {
-	case domain.EventRuntimeTokenUsage, domain.EventRuntimeAutoCompactStart, domain.EventRuntimeAutoCompactDone, domain.EventRuntimeAutoCompactFailed:
+	case domain.EventRuntimeTokenUsage, domain.EventRuntimeAutoCompactStart, domain.EventRuntimeAutoCompactDone, domain.EventRuntimeAutoCompactFailed,
+		domain.EventContextCompressionStarted, domain.EventContextCompressionCompleted:
 		return true
 	default:
 		return false

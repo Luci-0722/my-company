@@ -15,6 +15,7 @@ type MemoryStore struct {
 	employees     map[domain.ID]domain.Employee
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
+	compactions   map[string]domain.AgentContextCompaction
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
 	reminderTasks map[domain.ID]domain.ReminderTask
 	recordings    map[domain.ID]domain.AudioRecording
@@ -33,6 +34,7 @@ func NewMemoryStore() *MemoryStore {
 		employees:     make(map[domain.ID]domain.Employee),
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
+		compactions:   make(map[string]domain.AgentContextCompaction),
 		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
 		reminderTasks: make(map[domain.ID]domain.ReminderTask),
 		recordings:    make(map[domain.ID]domain.AudioRecording),
@@ -202,6 +204,11 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	}
 	delete(s.conversations, id)
 	delete(s.messages, id)
+	for key, compaction := range s.compactions {
+		if compaction.ConversationID == id {
+			delete(s.compactions, key)
+		}
+	}
 	for inboxID, message := range s.agentInbox {
 		if message.ConversationID == id {
 			delete(s.agentInbox, inboxID)
@@ -270,6 +277,38 @@ func (s *MemoryStore) ListMessages(ctx context.Context, conversationID domain.ID
 	defer s.mu.RUnlock()
 	messages := append([]domain.Message(nil), s.messages[conversationID]...)
 	return messages, nil
+}
+
+// GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
+func (s *MemoryStore) GetAgentContextCompaction(ctx context.Context, conversationID domain.ID, agentID string) (domain.AgentContextCompaction, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AgentContextCompaction{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	compaction, ok := s.compactions[agentContextCompactionKey(conversationID, agentID)]
+	if !ok {
+		return domain.AgentContextCompaction{}, ErrNotFound
+	}
+	return compaction, nil
+}
+
+// UpsertAgentContextCompaction 原子写入某个员工最新的上下文压缩快照。
+func (s *MemoryStore) UpsertAgentContextCompaction(ctx context.Context, compaction domain.AgentContextCompaction) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[compaction.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	s.compactions[agentContextCompactionKey(compaction.ConversationID, compaction.AgentID)] = compaction
+	return nil
+}
+
+func agentContextCompactionKey(conversationID domain.ID, agentID string) string {
+	return string(conversationID) + "\x00" + agentID
 }
 
 // ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。

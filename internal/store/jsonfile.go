@@ -33,6 +33,7 @@ const (
 	agentInboxFile    = "agent_inbox.json"
 	runsFile          = "runs.json"
 	eventsFile        = "events.json"
+	compactionsFile   = "context_compactions.json"
 	selfReviewFile    = "self-review.md"
 )
 
@@ -57,6 +58,7 @@ type jsonState struct {
 	AgentInbox     map[domain.ID]domain.AgentInboxMessage
 	Runs           map[domain.ID]domain.Run
 	Events         map[domain.ID][]domain.Event
+	Compactions    map[string]domain.AgentContextCompaction
 }
 
 // NewJSONFileStore 创建并加载目录型 JSON store。
@@ -255,6 +257,11 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 	}
 	delete(s.state.Conversations, id)
 	delete(s.state.Messages, id)
+	for key, compaction := range s.state.Compactions {
+		if compaction.ConversationID == id {
+			delete(s.state.Compactions, key)
+		}
+	}
 	for inboxID, message := range s.state.AgentInbox {
 		if message.ConversationID == id {
 			delete(s.state.AgentInbox, inboxID)
@@ -292,6 +299,34 @@ func (s *JSONFileStore) AddMessage(ctx context.Context, message domain.Message) 
 	}
 	s.state.Messages[message.ConversationID] = append(s.state.Messages[message.ConversationID], message)
 	return s.saveConversationLocked(message.ConversationID)
+}
+
+// GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
+func (s *JSONFileStore) GetAgentContextCompaction(ctx context.Context, conversationID domain.ID, agentID string) (domain.AgentContextCompaction, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.AgentContextCompaction{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	compaction, ok := s.state.Compactions[agentContextCompactionKey(conversationID, agentID)]
+	if !ok {
+		return domain.AgentContextCompaction{}, ErrNotFound
+	}
+	return compaction, nil
+}
+
+// UpsertAgentContextCompaction 原子写入某个员工最新的上下文压缩快照。
+func (s *JSONFileStore) UpsertAgentContextCompaction(ctx context.Context, compaction domain.AgentContextCompaction) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[compaction.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	s.state.Compactions[agentContextCompactionKey(compaction.ConversationID, compaction.AgentID)] = compaction
+	return s.saveConversationLocked(compaction.ConversationID)
 }
 
 // ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
@@ -1114,6 +1149,16 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 		s.state.Runs[run.ID] = run
 	}
 
+	var compactions []domain.AgentContextCompaction
+	if err := readOptionalJSON(filepath.Join(dir, compactionsFile), &compactions); err != nil {
+		return err
+	}
+	for _, compaction := range compactions {
+		if compaction.ConversationID != "" && compaction.AgentID != "" {
+			s.state.Compactions[agentContextCompactionKey(compaction.ConversationID, compaction.AgentID)] = compaction
+		}
+	}
+
 	events := make(map[domain.ID][]domain.Event)
 	if err := readOptionalJSON(filepath.Join(dir, eventsFile), &events); err != nil {
 		return err
@@ -1260,6 +1305,15 @@ func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
 	if err := writeJSON(filepath.Join(dir, runsFile), runs); err != nil {
 		return err
 	}
+	compactions := make([]domain.AgentContextCompaction, 0)
+	for _, compaction := range s.state.Compactions {
+		if compaction.ConversationID == conversationID {
+			compactions = append(compactions, compaction)
+		}
+	}
+	if err := writeJSON(filepath.Join(dir, compactionsFile), compactions); err != nil {
+		return err
+	}
 	return writeJSON(filepath.Join(dir, eventsFile), events)
 }
 
@@ -1352,6 +1406,7 @@ func newJSONState() jsonState {
 		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),
 		Runs:           make(map[domain.ID]domain.Run),
 		Events:         make(map[domain.ID][]domain.Event),
+		Compactions:    make(map[string]domain.AgentContextCompaction),
 	}
 }
 

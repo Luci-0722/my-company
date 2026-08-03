@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"nocode_go/internal/agent"
@@ -88,6 +89,12 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 		return nil, err
 	}
 	agentMessages := filterAgentMessages(messages, config.ID)
+	compaction, err := m.store.GetAgentContextCompaction(ctx, conversationID, config.ID)
+	if err == nil {
+		agentMessages = applyAgentContextCompaction(agentMessages, compaction)
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
 	runAgent, ok := session.Agents[config.ID]
 	if !ok {
 		runAgent = agent.New(m.runner, session.Conversation, config, agentMessages)
@@ -96,6 +103,23 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 		runAgent.Sync(session.Conversation, config, agentMessages)
 	}
 	return runAgent, nil
+}
+
+func applyAgentContextCompaction(messages []domain.Message, compaction domain.AgentContextCompaction) []domain.Message {
+	throughIndex := -1
+	for index, message := range messages {
+		if message.ID == compaction.ThroughMessageID {
+			throughIndex = index
+			break
+		}
+	}
+	if throughIndex < 0 || compaction.SummaryMessage.ID == "" {
+		return messages
+	}
+	out := make([]domain.Message, 0, len(messages)-throughIndex)
+	out = append(out, compaction.SummaryMessage)
+	out = append(out, messages[throughIndex+1:]...)
+	return out
 }
 
 func filterAgentMessages(messages []domain.Message, agentID string) []domain.Message {

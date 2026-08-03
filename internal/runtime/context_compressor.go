@@ -41,9 +41,28 @@ type CompressionStrategyInput struct {
 
 // CompressionStrategyResult 描述策略执行结果。
 type CompressionStrategyResult struct {
-	Messages   []domain.Message
-	Done       bool
-	PostTokens int
+	Messages       []domain.Message
+	Summary        string
+	SummaryMessage domain.Message
+	FailureReason  string
+	Done           bool
+	Changed        bool
+	PostTokens     int
+}
+
+// ContextCompressionResult 描述压缩前后的完整结果，供手动压缩持久化和展示。
+type ContextCompressionResult struct {
+	Messages               []domain.Message
+	Summary                string
+	SummaryMessage         domain.Message
+	Strategy               string
+	PreTokens              int
+	PostTokens             int
+	ContextWindow          int
+	SummarizedMessageCount int
+	ThroughMessageID       domain.ID
+	Changed                bool
+	StrategyFailureReason  string
 }
 
 // ModelCallWindow 是按最近模型调用切出的上下文窗口。
@@ -55,24 +74,43 @@ type ModelCallWindow struct {
 
 // Compress 返回经过上下文压缩策略处理后的模型消息视图。
 func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) ([]domain.Message, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	config = normalizeContextCompressionConfig(config, runtime, state)
-	triggerTokens := int(float64(config.ContextWindow) * config.TriggerTokenPercent)
-	if triggerTokens <= 0 {
-		return messages, nil
-	}
-	current := append([]domain.Message(nil), messages...)
-	preTokens, err := estimateMessageTokens(ctx, current)
+	result, err := c.CompressWithResult(ctx, runtime, state, messages, config)
 	if err != nil {
 		return nil, err
 	}
-	if preTokens < triggerTokens {
-		return current, nil
+	return result.Messages, nil
+}
+
+// CompressWithResult 复用现有压缩策略，并返回持久化和界面展示需要的详细结果。
+func (c DefaultContextCompressor) CompressWithResult(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ContextCompressionResult{}, err
+	}
+	config = normalizeContextCompressionConfig(config, runtime, state)
+	triggerTokens := int(float64(config.ContextWindow) * config.TriggerTokenPercent)
+	current := append([]domain.Message(nil), messages...)
+	preTokens, err := estimateMessageTokens(ctx, current)
+	if err != nil {
+		return ContextCompressionResult{}, err
+	}
+	overall := ContextCompressionResult{
+		Messages:      current,
+		PreTokens:     preTokens,
+		PostTokens:    preTokens,
+		ContextWindow: config.ContextWindow,
+	}
+	if triggerTokens <= 0 || (!config.Force && preTokens < triggerTokens) {
+		return overall, nil
+	}
+	if config.Force {
+		window := splitMessagesBeforeRecentModelCalls(ctx, current, config.KeepRecentModelCalls)
+		if len(window.Older) == 0 {
+			return overall, nil
+		}
 	}
 	for _, strategy := range c.contextCompressionStrategies() {
 		window := splitMessagesBeforeRecentModelCalls(ctx, current, config.KeepRecentModelCalls)
+		strategyName := strategy.Name()
 		input := CompressionStrategyInput{
 			Runtime:       runtime,
 			State:         state,
@@ -82,26 +120,49 @@ func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime
 			PreTokens:     preTokens,
 			TriggerTokens: triggerTokens,
 		}
-		result, err := strategy.Compress(ctx, input)
+		strategyResult, err := strategy.Compress(ctx, input)
 		if err != nil {
-			return nil, err
+			return ContextCompressionResult{}, err
 		}
-		if len(result.Messages) > 0 {
-			current = result.Messages
+		if len(strategyResult.Messages) > 0 {
+			current = strategyResult.Messages
 		}
-		if result.PostTokens > 0 {
-			preTokens = result.PostTokens
+		if strategyResult.PostTokens > 0 {
+			preTokens = strategyResult.PostTokens
 		} else {
 			preTokens, err = estimateMessageTokens(ctx, current)
 			if err != nil {
-				return nil, err
+				return ContextCompressionResult{}, err
 			}
 		}
-		if result.Done {
-			return current, nil
+		if strategyResult.Changed || strategyResult.FailureReason != "" {
+			resultSummary := ContextCompressionResult{
+				Messages:              current,
+				Summary:               strategyResult.Summary,
+				SummaryMessage:        strategyResult.SummaryMessage,
+				Strategy:              strategyName,
+				PreTokens:             overall.PreTokens,
+				PostTokens:            preTokens,
+				ContextWindow:         config.ContextWindow,
+				Changed:               strategyResult.Changed,
+				StrategyFailureReason: strategyResult.FailureReason,
+			}
+			if strategyResult.Summary != "" && len(window.Older) > 0 {
+				resultSummary.SummarizedMessageCount = len(window.Older)
+				resultSummary.ThroughMessageID = window.Older[len(window.Older)-1].ID
+			}
+			overall = resultSummary
+		} else {
+			overall.Messages = current
+			overall.PostTokens = preTokens
+		}
+		if strategyResult.Done {
+			return overall, nil
 		}
 	}
-	return current, nil
+	overall.Messages = current
+	overall.PostTokens = preTokens
+	return overall, nil
 }
 
 func (c DefaultContextCompressor) contextCompressionStrategies() []ContextCompressionStrategy {
@@ -170,7 +231,7 @@ func (ToolResultPruneStrategy) Compress(ctx context.Context, input CompressionSt
 	}
 	saved := input.PreTokens - postTokens
 	done := postTokens < input.TriggerTokens && saved >= input.Config.MicroPruneMinSavingsTokens
-	return CompressionStrategyResult{Messages: pruned, Done: done, PostTokens: postTokens}, nil
+	return CompressionStrategyResult{Messages: pruned, Done: done, Changed: true, PostTokens: postTokens}, nil
 }
 
 func microPruneCompressibleToolSet() map[string]bool {
@@ -191,7 +252,7 @@ func (LLMSummaryStrategy) Name() string { return "llm_summary" }
 
 func (LLMSummaryStrategy) Compress(ctx context.Context, input CompressionStrategyInput) (CompressionStrategyResult, error) {
 	if input.Runtime == nil || input.Runtime.LLM == nil || input.State == nil || len(input.Window.Older) == 0 {
-		return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens}, nil
+		return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens, FailureReason: "缺少可用的摘要模型或旧上下文"}, nil
 	}
 	var summary string
 	var err error
@@ -203,14 +264,20 @@ func (LLMSummaryStrategy) Compress(ctx context.Context, input CompressionStrateg
 			if tokenErr != nil {
 				return CompressionStrategyResult{}, tokenErr
 			}
-			return CompressionStrategyResult{Messages: out, Done: true, PostTokens: postTokens}, nil
+			return CompressionStrategyResult{
+				Messages: out, Summary: summary, SummaryMessage: out[len(input.Window.Stable)],
+				Done: true, Changed: true, PostTokens: postTokens,
+			}, nil
 		}
 		if err := ctx.Err(); err != nil {
 			return CompressionStrategyResult{}, err
 		}
 	}
-	_ = err
-	return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens}, nil
+	reason := "大模型返回了空摘要"
+	if err != nil {
+		reason = err.Error()
+	}
+	return CompressionStrategyResult{Messages: input.Messages, PostTokens: input.PreTokens, FailureReason: reason}, nil
 }
 
 // DropOldMessagesStrategy 是最后保底策略，只保留最近模型调用窗口。
@@ -236,7 +303,7 @@ func (DropOldMessagesStrategy) Compress(ctx context.Context, input CompressionSt
 	if err != nil {
 		return CompressionStrategyResult{}, err
 	}
-	return CompressionStrategyResult{Messages: out, Done: true, PostTokens: postTokens}, nil
+	return CompressionStrategyResult{Messages: out, Done: true, Changed: true, PostTokens: postTokens}, nil
 }
 
 func summarizeOlderContextWithLLM(ctx context.Context, runtime *Runtime, state *domain.AgentState, older []domain.Message) (string, error) {

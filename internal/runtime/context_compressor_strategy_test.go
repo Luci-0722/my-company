@@ -108,6 +108,79 @@ func TestDefaultCompressorDropsOldMessagesWhenSummaryFails(t *testing.T) {
 	}
 }
 
+func TestCompressWithResultForceUsesOnlyExistingLLMSummaryStrategy(t *testing.T) {
+	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 20), "recent")
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "手动压缩摘要"},
+		{Type: llm.ChunkDone},
+	}}}
+	runtime := Runtime{LLM: client}
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
+			ContextWindow:        100000,
+			KeepRecentModelCalls: 10,
+			Force:                true,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.calls != 1 {
+		t.Fatalf("LLM summary calls = %d, want 1", client.calls)
+	}
+	if !result.Changed || result.Strategy != "llm_summary" || result.Summary != "手动压缩摘要" {
+		t.Fatalf("result = %#v", result)
+	}
+	if result.SummaryMessage.ID == "" || result.ThroughMessageID == "" || result.SummarizedMessageCount == 0 {
+		t.Fatalf("missing persistent result fields: %#v", result)
+	}
+	if countMessagesByRole(result.Messages, domain.RoleAssistant) != 10 {
+		t.Fatalf("assistant calls kept = %d, want 10", countMessagesByRole(result.Messages, domain.RoleAssistant))
+	}
+}
+
+func TestCompressWithResultForceSkipsLLMWhenNoOldContext(t *testing.T) {
+	messages := compressionMessagesWithOldToolOutput("old-output", "recent")
+	messages = messages[:10]
+	client := &scriptedClient{}
+	runtime := Runtime{LLM: client}
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
+			ContextWindow:        100,
+			KeepRecentModelCalls: 10,
+			Force:                true,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Changed || client.calls != 0 {
+		t.Fatalf("result changed=%v calls=%d", result.Changed, client.calls)
+	}
+}
+
+func TestCompressWithResultReportsLLMFailureWithoutDropFallback(t *testing.T) {
+	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 20), "recent")
+	runtime := Runtime{LLM: streamErrorClient{err: errors.New("llm failed")}}
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
+			ContextWindow:        100,
+			KeepRecentModelCalls: 10,
+			LLMSummaryMaxRetries: 1,
+			Force:                true,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Changed || !strings.Contains(result.StrategyFailureReason, "llm failed") {
+		t.Fatalf("result = %#v", result)
+	}
+	if !messageTextContains(result.Messages, "old-output") || messageTextContains(result.Messages, "早期上下文已省略") {
+		t.Fatalf("manual failure must preserve messages: %#v", result.Messages)
+	}
+}
+
 func compressionMessagesWithOldToolOutput(oldToolContent string, recentText string) []domain.Message {
 	messages := []domain.Message{{ID: "system", Role: domain.RoleSystem, Content: textContent("系统提示")}}
 	for i := 0; i < 12; i++ {

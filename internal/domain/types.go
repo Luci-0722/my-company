@@ -73,6 +73,24 @@ type Message struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// AgentContextCompaction 是某个员工在指定会话中的持久上下文压缩快照。
+// 原始消息不会被改写；模型输入会使用 SummaryMessage 加上截止点之后的新消息。
+type AgentContextCompaction struct {
+	ConversationID         ID        `json:"conversationId"`
+	AgentID                string    `json:"agentId"`
+	Summary                string    `json:"summary"`
+	SummaryMessage         Message   `json:"summaryMessage"`
+	ThroughMessageID       ID        `json:"throughMessageId"`
+	SummarizedMessageCount int       `json:"summarizedMessageCount"`
+	RetainedModelCalls     int       `json:"retainedModelCalls"`
+	PreTokens              int       `json:"preTokens"`
+	PostTokens             int       `json:"postTokens"`
+	ContextWindow          int       `json:"contextWindow"`
+	ModelName              string    `json:"modelName"`
+	RunID                  ID        `json:"runId"`
+	CompactedAt            time.Time `json:"compactedAt"`
+}
+
 // AgentInboxMode 表示 inbox 消息被取出后的执行方式。
 type AgentInboxMode string
 
@@ -587,6 +605,10 @@ const (
 	EventSelfReviewDelta EventType = "self_review.delta"
 	// EventSelfReviewCompleted 表示会话自审完成并已保存。
 	EventSelfReviewCompleted EventType = "self_review.completed"
+	// EventContextCompressionStarted 表示员工上下文手动压缩开始。
+	EventContextCompressionStarted EventType = "context_compression.started"
+	// EventContextCompressionCompleted 表示员工上下文手动压缩完成。
+	EventContextCompressionCompleted EventType = "context_compression.completed"
 )
 
 // Event 是用于流式输出和回放的追加式运行时信号。

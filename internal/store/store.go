@@ -41,6 +41,10 @@ type Store interface {
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
 	// ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
 	ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error)
+	// GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
+	GetAgentContextCompaction(ctx context.Context, conversationID domain.ID, agentID string) (domain.AgentContextCompaction, error)
+	// UpsertAgentContextCompaction 原子写入某个员工最新的上下文压缩快照。
+	UpsertAgentContextCompaction(ctx context.Context, compaction domain.AgentContextCompaction) error
 
 	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error

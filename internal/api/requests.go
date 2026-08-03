@@ -149,6 +149,11 @@ type compatCreateSelfReviewRequest struct {
 	Prompt          string `json:"prompt"`
 }
 
+type compatCreateContextCompressionRequest struct {
+	AgentID         string `json:"agent_id"`
+	ReasoningEffort string `json:"reasoning_effort"`
+}
+
 type compatCreateMessageRequest struct {
 	AgentID            string                  `json:"agent_id"`
 	Content            string                  `json:"content"`
