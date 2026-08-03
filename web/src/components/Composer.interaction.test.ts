@@ -1,5 +1,5 @@
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { composerSuggestionText } from './Composer';
+import { composerSuggestionsKey, composerSuggestionText } from './Composer';
 
 const firstAgentDraftKey = composerDraftKey('conversation-a', 'agent-a');
 const secondAgentDraftKey = composerDraftKey('conversation-a', 'agent-b');
@@ -10,6 +10,11 @@ if (composerSuggestionText('', '帮我招聘一个新员工') !== '帮我招聘�
 }
 if (composerSuggestionText('先确认岗位', '帮我招聘一个新员工') !== '先确认岗位\n帮我招聘一个新员工') {
   throw new Error('已有草稿时应追加提示文本');
+}
+
+const suggestionsKey = composerSuggestionsKey(['帮我招聘一个新员工', '让大家同步进度']);
+if (suggestionsKey !== '帮我招聘一个新员工\u0000让大家同步进度') {
+  throw new Error('快捷建议内容应生成稳定的关闭状态标识');
 }
 
 writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [] });

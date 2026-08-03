@@ -2485,3 +2485,11 @@ to {
 .pixel-office-chat-panel > .composer-suggestions .composer-suggestion:focus-visible {
   background: var(--office-ui-hover);
 }
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestions-close {
+  color: var(--office-ui-muted);
+}
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestions-close:hover,
+.pixel-office-chat-panel > .composer-suggestions .composer-suggestions-close:focus-visible {
+  background: var(--office-ui-hover);
+  color: var(--office-ui-text);
+}

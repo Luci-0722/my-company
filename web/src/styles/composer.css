@@ -693,16 +693,25 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 6px;
-  overflow-x: auto;
+  gap: 8px;
+  overflow: hidden;
   border: 1px solid #c8b99f;
   border-radius: 6px;
   background: #f7edda;
   padding: 7px 9px;
+}
+
+.composer-suggestion-list {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
-.composer-suggestions::-webkit-scrollbar {
+.composer-suggestion-list::-webkit-scrollbar {
   display: none;
 }
 
@@ -727,6 +736,35 @@
   border-color: #9b7052;
   background: #f1dfbf;
   outline: 0;
+}
+
+.composer-suggestions-close {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #756857;
+  cursor: pointer;
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  padding: 0 0 2px;
+}
+
+.composer-suggestions-close:hover {
+  background: #ead8b9;
+  color: #4b4032;
+}
+
+.composer-suggestions-close:focus-visible {
+  background: #ead8b9;
+  color: #4b4032;
+  outline: 2px solid #9b7052;
+  outline-offset: -2px;
 }
 
 .skill-picker {

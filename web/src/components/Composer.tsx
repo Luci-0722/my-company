@@ -30,6 +30,10 @@ export function composerSuggestionText(current: string, suggestion: string) {
   return text ? `${text}\n${suggestion}` : suggestion;
 }
 
+export function composerSuggestionsKey(suggestions: string[]) {
+  return suggestions.join('\u0000');
+}
+
 export type ComposerQueueItem = {
   id: string;
   text: string;
@@ -197,6 +201,7 @@ export function Composer({
   const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
   const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [dismissedSuggestionsKey, setDismissedSuggestionsKey] = useState<string | null>(null);
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -208,6 +213,8 @@ export function Composer({
   const text = draft.text;
   const attachments = draft.attachments;
   const voiceBusy = voiceState !== 'idle';
+  const suggestionsKey = composerSuggestionsKey(suggestions);
+  const suggestionsVisible = suggestions.length > 0 && dismissedSuggestionsKey !== suggestionsKey;
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -623,21 +630,32 @@ export function Composer({
 
   return (
     <>
-      {suggestions.length > 0 && (
+      {suggestionsVisible && (
         <div className="composer-suggestions" aria-label="可以这样说">
-          {suggestions.map((suggestion) => (
-            <button
-              className="composer-suggestion"
-              key={suggestion}
-              type="button"
-              onClick={() => {
-                setDraft((current) => ({ ...current, text: composerSuggestionText(current.text, suggestion) }));
-                window.setTimeout(() => textareaRef.current?.focus(), 0);
-              }}
-            >
-              {suggestion}
-            </button>
-          ))}
+          <div className="composer-suggestion-list">
+            {suggestions.map((suggestion) => (
+              <button
+                className="composer-suggestion"
+                key={suggestion}
+                type="button"
+                onClick={() => {
+                  setDraft((current) => ({ ...current, text: composerSuggestionText(current.text, suggestion) }));
+                  window.setTimeout(() => textareaRef.current?.focus(), 0);
+                }}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+          <button
+            className="composer-suggestions-close"
+            type="button"
+            aria-label="关闭快捷建议"
+            title="关闭快捷建议"
+            onClick={() => setDismissedSuggestionsKey(suggestionsKey)}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
       )}
       <form className="composer" onSubmit={submit}>

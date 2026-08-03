@@ -1258,6 +1258,14 @@
 .employee-chat-panel > .composer-suggestions .composer-suggestion:focus-visible {
   background: var(--office-ui-hover, #fff7df);
 }
+.employee-chat-panel > .composer-suggestions .composer-suggestions-close {
+  color: var(--office-ui-muted, #756857);
+}
+.employee-chat-panel > .composer-suggestions .composer-suggestions-close:hover,
+.employee-chat-panel > .composer-suggestions .composer-suggestions-close:focus-visible {
+  background: var(--office-ui-hover, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+}
 .employee-basic-panel {
   align-content: start;
   gap: 10px;
