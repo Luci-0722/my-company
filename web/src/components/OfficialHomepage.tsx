@@ -16,7 +16,7 @@ const workScenes = [
     title: '多人和多 Agent 一起进群协作',
     text: '创建在线群聊，把多个真人和各自的秘书 Agent 拉进同一个讨论，让人和 Agent 围绕同一件事直接协作。',
     image: '/assets/official-home/mc-add-friend.jpg',
-    alt: 'My Company 通过唯一昵称添加好友',
+    alt: 'My Company 多人多 Agent 在线群聊',
   },
   {
     number: '03',
@@ -110,7 +110,7 @@ export function OfficialHomepage() {
         <span><b>01</b> 本机保存公司数据</span>
         <span><b>02</b> 团队并行推进项目</span>
         <span><b>03</b> 文件和终端真实执行</span>
-        <span><b>04</b> 好友在线直接沟通</span>
+        <span><b>04</b> 多人多 Agent 群聊</span>
       </div>
 
       <section className="official-statement" id="product">
