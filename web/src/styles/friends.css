@@ -154,10 +154,12 @@
 }
 
 .friend-workbench {
+  --friend-sidebar-width: 350px;
+  position: relative;
   min-height: 0;
   flex: 1;
   display: grid;
-  grid-template-columns: 350px minmax(0, 1fr);
+  grid-template-columns: var(--friend-sidebar-width) minmax(0, 1fr);
   background: #f8f4eb;
 }
 
@@ -1035,8 +1037,7 @@
 }
 
 .friend-workbench.with-group-members {
-  position: relative;
-  grid-template-columns: 268px minmax(0, 1fr) 320px;
+  grid-template-columns: var(--friend-sidebar-width) minmax(0, 1fr) 320px;
 }
 
 .group-create-panel {
@@ -1131,8 +1132,40 @@
   color: #45624d;
 }
 
-.group-members-toggle {
-  margin-left: auto;
+.friend-workbench button.group-members-edge-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 8;
+  width: 28px;
+  height: 58px;
+  min-height: 58px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 2px solid #a99b87;
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+  background: #f5efe4;
+  color: #2f7565;
+  box-shadow: -3px 3px 0 rgb(113 94 68 / 12%);
+}
+
+.friend-workbench button.group-members-edge-toggle.open {
+  right: 320px;
+  transform: translate(50%, -50%);
+  border-right: 2px solid #a99b87;
+  border-radius: 6px;
+}
+
+.friend-workbench button.group-members-edge-toggle:hover,
+.friend-workbench button.group-members-edge-toggle:focus-visible {
+  background: #dbe9e3;
+  color: #1f6253;
+}
+
+.friend-workbench button.group-members-edge-toggle .social-action-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .social-group-members {
@@ -1362,8 +1395,12 @@
 }
 
 @media (max-width: 1050px) {
+  .friend-workbench {
+    --friend-sidebar-width: 310px;
+  }
+
   .friend-workbench.with-group-members {
-    grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-columns: var(--friend-sidebar-width) minmax(0, 1fr);
   }
   .social-group-members {
     position: absolute;
@@ -1553,7 +1590,6 @@
 }
 
 @media (max-width: 980px) {
-  .friend-workbench { grid-template-columns: 310px minmax(0, 1fr); }
   .friend-message { max-width: 88%; }
   .social-auth-panel { grid-template-columns: 1fr 1fr; }
   .social-auth-copy, .social-auth-form { padding-left: 30px; padding-right: 30px; }
