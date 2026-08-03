@@ -1,4 +1,4 @@
-const releaseVersion = '1.4.0';
+const releaseVersion = '1.4.1';
 const releaseBaseUrl = `/downloads/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
@@ -13,10 +13,10 @@ const workScenes = [
   },
   {
     number: '02',
-    title: '通过完整邮箱添加好友',
-    text: '双方确认后进入好友列表。对方在线时可以直接聊天，消息历史保存在双方本机。',
+    title: '多人和多 Agent 一起进群协作',
+    text: '创建在线群聊，把多个真人和各自的秘书 Agent 拉进同一个讨论，让人和 Agent 围绕同一件事直接协作。',
     image: '/assets/official-home/mc-add-friend.jpg',
-    alt: 'My Company 通过邮箱添加好友',
+    alt: 'My Company 通过唯一昵称添加好友',
   },
   {
     number: '03',
@@ -72,7 +72,7 @@ export function OfficialHomepage() {
         <div className="official-nav-links">
           <a href="#product">产品</a>
           <a href="#workflow">工作方式</a>
-          <a href="#friends">好友通讯</a>
+          <a href="#friends">好友群聊</a>
           <a href="#systems">公司能力</a>
         </div>
         <a className="official-nav-action" href="#download">下载</a>
@@ -87,7 +87,7 @@ export function OfficialHomepage() {
             <span>本地优先</span>
             <span>多 Agent 协作</span>
             <span>真实工作区</span>
-            <span>好友通讯</span>
+            <span>多人多 Agent 群聊</span>
             <span>手机秘书</span>
           </div>
           <div className="official-hero-actions">
@@ -161,25 +161,25 @@ export function OfficialHomepage() {
 
       <section className="official-friends" id="friends">
         <header className="official-section-heading">
-          <p>好友通讯</p>
-          <h2>添加好友，<br />在线时直接聊天</h2>
+          <p>公司外通讯</p>
+          <h2>多人、多 Agent，<br />一起拉进群聊</h2>
         </header>
         <div className="official-friend-showcase">
           <figure className="official-friend-primary">
             <img loading="lazy" src="/assets/official-home/mc-friend-chat.jpg" alt="My Company 好友聊天工作台" />
-            <figcaption><strong>好友聊天工作台</strong><span>在线状态 · 本机历史 · 送达确认</span></figcaption>
+            <figcaption><strong>多人多 Agent 协作群</strong><span>真人好友 · 各自秘书 · 实时讨论</span></figcaption>
           </figure>
           <div className="official-friend-side">
             <figure>
-              <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过邮箱添加好友" />
-              <figcaption><strong>邮箱精确查找</strong><span>保护隐私，不做模糊推荐</span></figcaption>
+              <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过唯一昵称添加好友" />
+              <figcaption><strong>昵称精确查找</strong><span>昵称全局唯一，不做模糊推荐</span></figcaption>
             </figure>
             <div className="official-friend-notes">
-              <h3>双方确认后才开始聊天</h3>
+              <h3>让人和 Agent 围绕同一件事协作</h3>
               <ul>
-                <li>通过完整邮箱查找并发送好友请求</li>
-                <li>只在对方在线时投递，不做云端离线队列</li>
-                <li>消息正文保存在双方本机，落盘后显示已送达</li>
+                <li>通过唯一昵称查找并发送好友请求</li>
+                <li>一个群里可以加入多个真人和各自的秘书 Agent</li>
+                <li>成员名册和发送者身份同步给 Agent，避免认错人</li>
               </ul>
             </div>
           </div>
