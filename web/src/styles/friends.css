@@ -787,15 +787,23 @@
 }
 
 .friend-composer {
+  position: relative;
+  z-index: 2;
   padding: 12px 18px 15px;
   border-top: 2px solid #cfc3b1;
   background: #f3ede2;
 }
 
 .friend-mention-menu {
-  max-height: 224px;
+  position: absolute;
+  right: 18px;
+  bottom: calc(100% + 8px);
+  left: 18px;
+  z-index: 3;
+  max-height: min(360px, 50vh);
   overflow-y: auto;
-  margin-bottom: 8px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 4px;
   border: 2px solid #716656;
   background: #fffdf8;
