@@ -24,7 +24,7 @@ type SocialIconName = 'back' | 'group-add' | 'user-add' | 'inbox' | 'edit' | 'me
 function SocialIcon({ name }: { name: SocialIconName }) {
   return <svg className="social-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     {name === 'back' && <><path d="M10 6 4 12l6 6" /><path d="M4 12h15" /></>}
-    {name === 'group-add' && <><path d="M16 21v-2.2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V21" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M16 11h6" /></>}
+    {name === 'group-add' && <><path d="M3 4h13v11H8l-5 4V4Z" /><path d="M7 9h5" /><path d="M19 3v7M15.5 6.5h7" /></>}
     {name === 'user-add' && <><circle cx="9" cy="8" r="4" /><path d="M2.5 21v-2a5.5 5.5 0 0 1 5.5-5.5h2A5.5 5.5 0 0 1 15.5 19v2" /><path d="M19 8v6M16 11h6" /></>}
     {name === 'inbox' && <><path d="M4 5h16l2 9v5H2v-5l2-9Z" /><path d="M2 14h5l2 3h6l2-3h5" /></>}
     {name === 'edit' && <><path d="m4 16-.8 4.8L8 20l11-11-4-4L4 16Z" /><path d="m13.8 6.2 4 4" /></>}
