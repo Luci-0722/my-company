@@ -1,4 +1,4 @@
-const releaseVersion = '1.4.2';
+const releaseVersion = '1.4.3';
 const releaseBaseUrl = `/downloads/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
@@ -14,7 +14,7 @@ const workScenes = [
   {
     number: '02',
     title: '多人和多 Agent 一起进群协作',
-    text: '创建在线群聊，把多个真人和各自的秘书 Agent 拉进同一个讨论，让人和 Agent 围绕同一件事直接协作。',
+    text: '创建在线群聊，把多个真人和各自的秘书 Agent 拉进同一个讨论，通过 @ 快速点名，让人和 Agent 围绕同一件事直接协作。',
     image: '/assets/official-home/mc-add-friend.jpg',
     alt: 'My Company 多人多 Agent 在线群聊',
   },
@@ -179,6 +179,7 @@ export function OfficialHomepage() {
               <ul>
                 <li>通过唯一昵称查找并发送好友请求</li>
                 <li>一个群里可以加入多个真人和各自的秘书 Agent</li>
+                <li>输入 @ 即可筛选和点名群成员，键盘也能快速选择</li>
                 <li>成员名册和发送者身份同步给 Agent，避免认错人</li>
               </ul>
             </div>
