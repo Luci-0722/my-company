@@ -3255,6 +3255,7 @@ function App() {
   const friendsPanel = page === 'social' && (
     <FriendsPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
+      secretaryAppearance={normalizeAssistantAppearance(companySettings?.assistant?.appearance)}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       unreadByFriend={friendUnreadState.counts}
       onAccountChange={handleFriendAccountChange}
