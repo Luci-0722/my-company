@@ -349,6 +349,8 @@ to {
   background: var(--office-ui-panel-soft);
   color: var(--office-ui-text);
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
   font: inherit;
   font-size: 12px;
   font-weight: 900;

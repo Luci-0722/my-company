@@ -4,7 +4,7 @@ import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShor
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
-import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
+import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldActivatePixelOfficeAgentMenuPointer, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
 import type { Employee } from '../types/events';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
@@ -2097,7 +2097,16 @@ export function PixelOfficeScene({
                 key={action}
                 ref={index === 0 ? actionMenuFirstButtonRef : undefined}
                 type="button"
-                onClick={() => runAgentMenuAction(action)}
+                onPointerUp={(event) => {
+                  event.stopPropagation();
+                  if (!shouldActivatePixelOfficeAgentMenuPointer(event)) return;
+                  event.preventDefault();
+                  runAgentMenuAction(action);
+                }}
+                onClick={(event) => {
+                  if (event.detail !== 0) return;
+                  runAgentMenuAction(action);
+                }}
               >
                 {pixelOfficeAgentMenuActionLabel(action)}
               </button>

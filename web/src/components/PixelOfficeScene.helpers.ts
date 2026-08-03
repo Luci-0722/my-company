@@ -157,6 +157,10 @@ export function pixelOfficeAgentMenuActionLabel(action: PixelOfficeAgentMenuActi
   }
 }
 
+export function shouldActivatePixelOfficeAgentMenuPointer(input: { button: number; isPrimary: boolean }) {
+  return input.isPrimary && input.button === 0;
+}
+
 export function pixelOfficeActiveDialogueAgentId(dialogueInputAgentId: string | null, nearbyDialogueAgentId: string | null) {
   return dialogueInputAgentId || nearbyDialogueAgentId;
 }
