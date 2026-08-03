@@ -113,8 +113,9 @@ type Store interface {
 
 // ConversationTurnPageOptions 描述会话轮次分页读取条件。
 type ConversationTurnPageOptions struct {
-	Limit  int
-	Before string
+	Limit   int
+	Before  string
+	AgentID string
 }
 
 // ConversationTurnPage 是一页完整会话轮次所需的重放数据。

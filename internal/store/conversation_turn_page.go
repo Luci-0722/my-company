@@ -41,6 +41,9 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 	}
 	for _, run := range runs {
 		runsByID[run.ID] = run
+		if options.AgentID != "" && run.AgentID != options.AgentID {
+			continue
+		}
 		if run.UserMessageID != "" {
 			runsByUserMessage[run.UserMessageID] = append(runsByUserMessage[run.UserMessageID], run.ID)
 		}
@@ -53,6 +56,9 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 
 	turns := make([]conversationTurn, 0, len(messages)+len(runs))
 	for _, message := range messages {
+		if options.AgentID != "" && message.AgentID != options.AgentID {
+			continue
+		}
 		if message.Role == domain.RoleAssistant && message.RunID != "" {
 			continue
 		}
@@ -65,8 +71,11 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 		turns = append(turns, turn)
 	}
 	for _, run := range runs {
+		if options.AgentID != "" && run.AgentID != options.AgentID {
+			continue
+		}
 		if run.UserMessageID != "" {
-			if _, ok := messagesByID[run.UserMessageID]; ok {
+			if userMessage, ok := messagesByID[run.UserMessageID]; ok && (options.AgentID == "" || userMessage.AgentID == options.AgentID) {
 				continue
 			}
 		}

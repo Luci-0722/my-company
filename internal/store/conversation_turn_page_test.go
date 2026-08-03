@@ -35,6 +35,47 @@ func TestSQLiteStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
 	assertPreviousConversationTurnPage(t, ctx, st)
 }
 
+func TestSelectConversationTurnPageFiltersTurnsByAgent(t *testing.T) {
+	base := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+	messages := []domain.Message{
+		{ID: "msg-a-1", AgentID: "agent-a", Role: domain.RoleUser, CreatedAt: base.Add(time.Minute)},
+		{ID: "msg-a-reply-1", AgentID: "agent-a", Role: domain.RoleAssistant, RunID: "run-a-1", CreatedAt: base.Add(2 * time.Minute)},
+		{ID: "msg-b-1", AgentID: "agent-b", Role: domain.RoleUser, CreatedAt: base.Add(3 * time.Minute)},
+		{ID: "msg-b-reply-1", AgentID: "agent-b", Role: domain.RoleAssistant, RunID: "run-b-1", CreatedAt: base.Add(4 * time.Minute)},
+		{ID: "msg-a-2", AgentID: "agent-a", Role: domain.RoleUser, CreatedAt: base.Add(5 * time.Minute)},
+		{ID: "msg-a-reply-2", AgentID: "agent-a", Role: domain.RoleAssistant, RunID: "run-a-2", CreatedAt: base.Add(6 * time.Minute)},
+		{ID: "msg-a-shared", AgentID: "group", Role: domain.RoleUser, CreatedAt: base.Add(7 * time.Minute)},
+		{ID: "msg-b-shared-reply", AgentID: "agent-b", Role: domain.RoleAssistant, RunID: "run-b-shared", CreatedAt: base.Add(8 * time.Minute)},
+	}
+	runs := []domain.Run{
+		{ID: "run-a-1", AgentID: "agent-a", UserMessageID: "msg-a-1", Status: domain.RunCompleted, CreatedAt: base.Add(90 * time.Second)},
+		{ID: "run-b-1", AgentID: "agent-b", UserMessageID: "msg-b-1", Status: domain.RunCompleted, CreatedAt: base.Add(210 * time.Second)},
+		{ID: "run-a-2", AgentID: "agent-a", UserMessageID: "msg-a-2", Status: domain.RunCompleted, CreatedAt: base.Add(330 * time.Second)},
+		{ID: "run-b-shared", AgentID: "agent-b", UserMessageID: "msg-a-shared", Status: domain.RunCompleted, CreatedAt: base.Add(450 * time.Second)},
+	}
+
+	recent := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, AgentID: "agent-a"})
+	assertMessageIDs(t, recent.messages, []domain.ID{"msg-a-2", "msg-a-reply-2"})
+	assertRunIDs(t, recent.runs, []domain.ID{"run-a-2"})
+	if !recent.pageInfo.HasMoreBefore {
+		t.Fatalf("agent-a recent page should expose earlier agent-a turns: %#v", recent.pageInfo)
+	}
+
+	previous := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, Before: recent.pageInfo.OldestCursor, AgentID: "agent-a"})
+	assertMessageIDs(t, previous.messages, []domain.ID{"msg-a-1", "msg-a-reply-1"})
+	assertRunIDs(t, previous.runs, []domain.ID{"run-a-1"})
+	if previous.pageInfo.HasMoreBefore {
+		t.Fatalf("agent-a previous page should be the oldest agent-a turn: %#v", previous.pageInfo)
+	}
+
+	shared := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, AgentID: "agent-b"})
+	assertMessageIDs(t, shared.messages, []domain.ID{"msg-b-shared-reply"})
+	assertRunIDs(t, shared.runs, []domain.ID{"run-b-shared"})
+	if !shared.pageInfo.HasMoreBefore {
+		t.Fatalf("agent-b shared run should retain earlier agent-b turns: %#v", shared.pageInfo)
+	}
+}
+
 func seedConversationTurnPage(t *testing.T, ctx context.Context, st Store) {
 	t.Helper()
 	base := time.Date(2026, 6, 19, 8, 0, 0, 0, time.UTC)

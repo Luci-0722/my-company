@@ -65,6 +65,7 @@ import type { ChairmanTodoFormInput } from './components/pixel-office/officeScen
 import {
   agentSelectValueForConversation,
   clearFriendUnread,
+  conversationHistoryAgentId,
   conversationsWithEmployeeAppearance,
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
@@ -1707,10 +1708,18 @@ function App() {
     if (!activeId) {
       return;
     }
+    let cancelled = false;
     const conversationId = activeId;
-    loadConversation(conversationId)
+    const requestedAgentId = pendingAgentSelection.current || activeAgentId;
+    setConversationPageInfo(null);
+    setConversationHistoryError(null);
+    setConversationHistoryTrimmed(false);
+    loadConversation(conversationId, {
+      turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+      agentId: conversationHistoryAgentId(requestedAgentId),
+    })
       .then((payload) => {
-        if (activeIdRef.current !== conversationId) {
+        if (cancelled || activeIdRef.current !== conversationId) {
           return;
         }
         const replayed = replayConversation(payload.messages, payload.runs);
@@ -1734,7 +1743,7 @@ function App() {
         setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
         const pendingAgentId = pendingAgentSelection.current;
         pendingAgentSelection.current = null;
-        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], pendingAgentId || payload.conversation.participants?.[0]?.id || ''));
+        setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], requestedAgentId || pendingAgentId || payload.conversation.participants?.[0]?.id || ''));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
         for (const run of payload.runs) {
           runAgentIds.current.set(run.id, run.agentId);
@@ -1751,7 +1760,7 @@ function App() {
         connectConversationEvents(conversationId, payload.pageInfo ? SKIP_EVENT_REPLAY_AFTER : conversationEventCount(payload.runs));
       })
       .catch((caught) => {
-        if (activeIdRef.current === conversationId) {
+        if (!cancelled && activeIdRef.current === conversationId) {
           if (isNotFoundError(caught)) {
             activeIdRef.current = null;
             setActiveId(null);
@@ -1770,7 +1779,10 @@ function App() {
           setError(errorMessage(caught));
         }
       });
-  }, [activeId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAgentId, activeId]);
 
   useEffect(() => {
     if (!officeChatTarget || officeChatTarget.conversationId === activeId) {
@@ -1787,7 +1799,13 @@ function App() {
     }
     let cancelled = false;
     const target = officeChatTarget;
-    loadConversation(target.conversationId)
+    setOfficeChatPageInfo(null);
+    setOfficeChatHistoryError(null);
+    setOfficeChatHistoryTrimmed(false);
+    loadConversation(target.conversationId, {
+      turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+      agentId: conversationHistoryAgentId(target.agentId),
+    })
       .then((payload) => {
         if (cancelled) {
           return;
@@ -2591,7 +2609,11 @@ function App() {
     setLoadingConversationHistory(true);
     setConversationHistoryError(null);
     try {
-      const payload = await loadConversation(conversationId, { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT, before });
+      const payload = await loadConversation(conversationId, {
+        turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+        before,
+        agentId: conversationHistoryAgentId(agentSelectValue),
+      });
       if (activeIdRef.current !== conversationId) {
         return;
       }
@@ -2622,7 +2644,11 @@ function App() {
     setOfficeChatLoadingHistory(true);
     setOfficeChatHistoryError(null);
     try {
-      const payload = await loadConversation(target.conversationId, { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT, before });
+      const payload = await loadConversation(target.conversationId, {
+        turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+        before,
+        agentId: conversationHistoryAgentId(target.agentId),
+      });
       if (officeChatTarget?.conversationId !== target.conversationId) {
         return;
       }

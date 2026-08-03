@@ -11,6 +11,11 @@ if (beforePath !== '/api/conversations/conv%201?turnLimit=20&before=2026-06-19T0
   throw new Error(`加载更早历史必须带 before 游标，got ${beforePath}`);
 }
 
+const employeePath = conversationRequestPath('conv 1', { turnLimit: 20, agentId: 'agent 3' });
+if (employeePath !== '/api/conversations/conv%201?turnLimit=20&agentId=agent+3') {
+  throw new Error(`员工聊天分页必须带 agentId，got ${employeePath}`);
+}
+
 const currentItems: TimelineItem[] = [
   { id: 'msg-2', kind: 'message', role: 'user', content: '当前问题' },
   { id: 'assistant-run-2', kind: 'message', role: 'assistant', content: '当前回答', runId: 'run-2' },

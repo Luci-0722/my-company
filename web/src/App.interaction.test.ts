@@ -1,6 +1,7 @@
 import {
   agentSelectValueForConversation,
   clearFriendUnread,
+  conversationHistoryAgentId,
   conversationsWithEmployeeAppearance,
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
@@ -75,6 +76,14 @@ const pendingAgentSelection = agentSelectValueForConversation('', conversations[
 
 if (pendingAgentSelection !== 'agent-b') {
   throw new Error('跨团队打开员工聊天时，应先保留待选员工，不能短暂回落到团队第一个成员造成会话闪烁');
+}
+
+if (conversationHistoryAgentId('agent-b') !== 'agent-b') {
+  throw new Error('员工私聊历史必须使用员工 agentId 独立分页');
+}
+
+if (conversationHistoryAgentId('group') !== undefined) {
+  throw new Error('群聊历史依赖多个员工运行事件，不能按 group 过滤后丢失消息');
 }
 
 if (officeSpeechFailureNotice(new Error('Error: 文字转语音失败，请稍后重试。')) !== '文字转语音失败，请稍后重试。') {

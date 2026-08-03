@@ -6,6 +6,7 @@ export const MAX_VISIBLE_TIMELINE_ITEMS = 240;
 export type LoadConversationOptions = {
   turnLimit?: number;
   before?: string;
+  agentId?: string;
 };
 
 export function conversationRequestPath(conversationId: string, options: LoadConversationOptions = {}) {
@@ -15,6 +16,9 @@ export function conversationRequestPath(conversationId: string, options: LoadCon
   }
   if (options.before) {
     params.set('before', options.before);
+  }
+  if (options.agentId) {
+    params.set('agentId', options.agentId);
   }
   const query = params.toString();
   return `/api/conversations/${encodeURIComponent(conversationId)}${query ? `?${query}` : ''}`;

@@ -56,6 +56,10 @@ export function agentSelectValueForConversation(activeAgentId: string, conversat
   return agents[0]?.id || activeAgentId;
 }
 
+export function conversationHistoryAgentId(agentId: string) {
+  return agentId && agentId !== GROUP_CHAT_ID ? agentId : undefined;
+}
+
 export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
   const appearance = employee.appearance?.trim();
   const customAppearanceImage = employee.customAppearanceImage?.trim() || '';

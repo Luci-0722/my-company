@@ -2669,6 +2669,35 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 	if got := runIDsFromPayload(previousBody.Runs); strings.Join(got, ",") != "run-api-1,run-api-old-running,run-api-2" {
 		t.Fatalf("previous runs = %v", got)
 	}
+
+	if err := server.store.AddMessage(ctx, domain.Message{
+		ID:             "msg-api-other-user",
+		ConversationID: conversation.ID,
+		AgentID:        "agent-other",
+		Role:           domain.RoleUser,
+		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "其他员工的新消息"}},
+		CreatedAt:      now.Add(10 * time.Minute),
+	}); err != nil {
+		t.Fatalf("Add other-agent message: %v", err)
+	}
+	filtered := performJSON(t, server.Routes(), http.MethodGet, "/api/conversations/conv-turn-api?turnLimit=2&agentId=agent-main", nil)
+	if filtered.Code != http.StatusOK {
+		t.Fatalf("filtered status = %d body=%s", filtered.Code, filtered.Body.String())
+	}
+	var filteredBody struct {
+		Messages []map[string]any `json:"messages"`
+		Runs     []struct {
+			ID     string           `json:"id"`
+			Events []map[string]any `json:"events"`
+		} `json:"runs"`
+	}
+	decodeBody(t, filtered, &filteredBody)
+	if got := messageIDsFromPayload(filteredBody.Messages); strings.Join(got, ",") != "msg-api-user-3,msg-api-assistant-3,msg-api-user-4,msg-api-assistant-4" {
+		t.Fatalf("filtered messages = %v", got)
+	}
+	if got := runIDsFromPayload(filteredBody.Runs); strings.Join(got, ",") != "run-api-3,run-api-4,run-api-old-running" {
+		t.Fatalf("filtered runs = %v", got)
+	}
 }
 
 func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *testing.T) {

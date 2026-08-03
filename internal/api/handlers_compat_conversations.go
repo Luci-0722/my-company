@@ -107,8 +107,9 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 	}
 	if turnLimit := parseTurnLimit(r); turnLimit > 0 {
 		page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
-			Limit:  turnLimit,
-			Before: r.URL.Query().Get("before"),
+			Limit:   turnLimit,
+			Before:  r.URL.Query().Get("before"),
+			AgentID: strings.TrimSpace(r.URL.Query().Get("agentId")),
 		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
