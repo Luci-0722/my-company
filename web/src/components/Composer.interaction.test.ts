@@ -1,5 +1,13 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
 import { composerSuggestionsKey, composerSuggestionText } from './Composer';
+
+const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+
+if (/\.employee-chat-panel\s+\.composer\s+button(?:\s*,|\s*\{)/.test(teamHomeCss)) {
+  throw new Error('员工聊天不能统一压缩全部输入区按钮，否则斜杠命令和技能会被裁掉');
+}
 
 const firstAgentDraftKey = composerDraftKey('conversation-a', 'agent-a');
 const secondAgentDraftKey = composerDraftKey('conversation-a', 'agent-b');
