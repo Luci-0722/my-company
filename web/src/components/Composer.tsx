@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
 import type { ImageAttachment, MessageSubmitOptions, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
+import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 
 type Props = {
   disabled: boolean;
   running: boolean;
+  showSlashCommands?: boolean;
   draftKey?: string;
   workspacePath?: string;
   toolPermissionMode: ToolPermissionMode;
@@ -97,11 +99,6 @@ const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string;
   { value: 'default', label: '默认权限', detail: '写文件、Shell 等高风险工具需要批准', icon: 'hand' },
 ];
 
-const SLASH_COMMANDS = [
-  { name: 'compress', label: '压缩上下文', description: '总结旧对话并保留最近 10 轮，原始聊天记录不会删除' },
-  { name: 'self-review', label: '自审', description: '让当前员工检查本次会话并总结可改进点' },
-];
-
 type PickerItem =
   | { kind: 'command'; command: (typeof SLASH_COMMANDS)[number] }
   | { kind: 'skill'; skill: SkillOption };
@@ -174,6 +171,7 @@ function contextUsagePopoverStyle(trigger: HTMLElement, popover: HTMLElement | n
 export function Composer({
   disabled,
   running,
+  showSlashCommands = true,
   draftKey,
   workspacePath,
   toolPermissionMode,
@@ -222,12 +220,8 @@ export function Composer({
     [skillQuery, skills],
   );
   const filteredCommands = useMemo(
-    () =>
-      SLASH_COMMANDS.filter((command) => {
-        const query = skillQuery.trim().toLowerCase();
-        return !query || command.name.includes(query) || command.label.toLowerCase().includes(query);
-      }),
-    [skillQuery],
+    () => slashCommandsForPicker(showSlashCommands, skillQuery),
+    [showSlashCommands, skillQuery],
   );
   const pickerItems = useMemo<PickerItem[]>(
     () => [

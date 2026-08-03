@@ -5,8 +5,9 @@ import { composerSuggestionsKey, composerSuggestionText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
+const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
 
-if (!composerSource.includes("name: 'compress'") || !composerSource.includes("label: '压缩上下文'")) {
+if (!slashCommandSource.includes("name: 'compress'") || !slashCommandSource.includes("label: '压缩上下文'")) {
   throw new Error('斜杠菜单必须提供 /compress 命令');
 }
 

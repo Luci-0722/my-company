@@ -3351,6 +3351,7 @@ function App() {
       <Composer
         disabled={false}
         running={officeChatRunning}
+        showSlashCommands={officeChatSelectedAgentId !== GROUP_CHAT_ID}
         draftKey={officeChatComposerDraftKey}
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
