@@ -1087,11 +1087,11 @@ export function EmployeeManagementPanel({
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}
             {(selectedEmployee || groupChatSelected) && (
               <>
-                {!communicationMode && <nav className="employee-detail-tabs" aria-label="员工详情页签">
+                <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
                   <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
-                </nav>}
+                </nav>
                 {groupChatSelected && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
                     <section className="employee-basic-profile group-chat-profile" aria-label="群聊基本信息">

@@ -3155,6 +3155,7 @@ function App() {
   const companyMemberChatPanel = officeChatReady ? (
     <>
       <ChatTimeline
+        key={officeChatComposerDraftKey}
         agents={officeChatAgents}
         items={officeChatVisibleItems}
         selectedAgentId={officeChatSelectedAgentId}
