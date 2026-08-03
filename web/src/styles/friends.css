@@ -367,6 +367,52 @@
   font-weight: 650;
 }
 
+.friend-chat-title-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.friend-chat-title-line h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-chat-title-line .group-name-edit {
+  min-height: 28px;
+  padding: 0 8px;
+  border-width: 1px;
+  color: #706557;
+  font-size: 11px;
+}
+
+.group-name-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.group-name-form input {
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 2px solid #8d7e69;
+  border-radius: 3px;
+  background: #fffdf8;
+  color: #282b31;
+  font: inherit;
+  font-weight: 800;
+}
+
+.group-name-form button {
+  min-height: 34px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
 .friend-chat-actions .danger {
   min-height: 36px;
   padding: 0 12px;
@@ -873,78 +919,23 @@
   font-size: 12px;
 }
 
-.group-members-header button.active {
+.group-members-header .group-add-member-button {
+  width: 38px;
+  height: 38px;
+  padding: 0 0 2px;
   border-color: #2f7565;
   background: #e2eee9;
   color: #225c4f;
-}
-
-.group-management {
-  padding: 14px;
-  display: grid;
-  gap: 18px;
-  border-bottom: 1px solid #d9cbb6;
-  background: #f3ede2;
-}
-
-.group-management > form {
-  display: grid;
-  gap: 9px;
-}
-
-.group-management > form:first-child {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-}
-
-.group-management label,
-.group-management label > span {
-  display: grid;
-}
-
-.group-management label {
-  gap: 6px;
-}
-
-.group-management label > span,
-.group-management-title strong {
-  color: #4f4941;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.group-management input:not([type='checkbox']) {
-  width: 100%;
-  height: 38px;
-  padding: 0 10px;
-}
-
-.group-management button {
-  min-height: 38px;
-  padding: 0 11px;
-  font-size: 12px;
-}
-
-.group-management-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.group-management-title span {
-  color: #887762;
-  font-size: 11px;
+  font-size: 25px;
+  line-height: 1;
 }
 
 .social-group-members > header strong,
-.social-group-members > header span,
-.social-group-members > footer small {
+.social-group-members > header span {
   display: block;
 }
 
-.social-group-members > header span,
-.social-group-members > footer small {
+.social-group-members > header span {
   margin-top: 4px;
   color: #887762;
   font-size: 11px;
@@ -957,18 +948,13 @@
   padding: 8px 12px;
 }
 
-.social-group-members > div > p {
-  margin: 10px 4px 6px;
-  color: #907d65;
-  font-size: 11px;
-  font-weight: 800;
-}
-
 .social-group-members article {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 4px;
+  min-height: 56px;
+  padding: 9px 6px;
+  border-bottom: 1px solid #eee4d6;
 }
 
 .social-group-members article span:last-child {
@@ -989,62 +975,123 @@
   font-size: 11px;
 }
 
-.social-group-members > footer {
-  border-top: 1px solid #e5d9c7;
+.group-member-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(43, 37, 30, .64);
+}
+
+.group-member-dialog {
+  width: min(520px, 100%);
+  overflow: hidden;
+  border: 4px solid #4d4438;
+  border-radius: 4px;
+  background: #f8f3e9;
+  box-shadow: 10px 10px 0 rgba(35, 30, 25, .3);
+}
+
+.group-member-dialog > header {
+  min-height: 76px;
+  padding: 13px 14px 13px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 3px solid #5c5142;
+  background: #e4c18e;
+}
+
+.group-member-dialog h2,
+.group-member-dialog p {
+  margin: 0;
+}
+
+.group-member-dialog h2 {
+  font-size: 21px;
+}
+
+.group-member-dialog header p {
+  margin-top: 5px;
+  color: #675b4d;
+  font-size: 12px;
+}
+
+.group-member-dialog button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 2px solid #8d7e69;
+  border-radius: 3px;
+  background: #fffdf8;
+  color: #282b31;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.group-member-dialog > header > button {
+  width: 38px;
+  padding: 0;
+  font-size: 22px;
+}
+
+.group-member-picker {
+  display: grid;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 10px 14px;
+}
+
+.group-member-picker label {
+  display: grid;
+  grid-template-columns: 20px 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  min-height: 62px;
+  padding: 8px 6px;
+  border-bottom: 1px solid #e4d8c7;
+  cursor: pointer;
+}
+
+.group-member-picker label:last-of-type {
   border-bottom: 0;
 }
 
-.social-group-members > footer button {
-  width: 100%;
+.group-member-picker input {
+  width: 18px;
+  height: 18px;
+  accent-color: #2f7565;
 }
 
-.group-invite-picker {
-  display: grid;
-  max-height: 300px;
-  overflow-y: auto;
-  border: 1px solid #d9cbb6;
-  border-radius: 10px;
-  background: #fffdf8;
+.group-member-picker label > span:last-child,
+.group-member-picker strong,
+.group-member-picker small {
+  display: block;
+  min-width: 0;
 }
 
-.group-invite-picker.compact {
-  max-height: 190px;
-  border-radius: 7px;
+.group-member-picker small {
+  margin-top: 3px;
+  color: #806f5c;
+  font-size: 11px;
 }
 
-.group-invite-picker.compact label {
-  grid-template-columns: auto 30px minmax(0, 1fr) auto;
-  padding: 7px 9px;
-}
-
-.group-invite-picker.compact .friend-avatar {
-  width: 30px;
-  height: 30px;
-}
-
-.group-invite-empty {
-  margin: 0;
-  padding: 16px 10px;
-  color: #887762;
-  font-size: 12px;
+.group-member-picker-empty {
+  padding: 34px 10px;
+  color: #806f5c;
   text-align: center;
 }
 
-.group-invite-picker label {
-  display: grid;
-  grid-template-columns: auto 36px minmax(0, 1fr) auto;
-  align-items: center;
+.group-member-dialog form > footer {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: flex-end;
   gap: 10px;
-  padding: 9px 12px;
-  border-bottom: 1px solid #eee4d6;
-}
-
-.group-invite-picker label:last-child {
-  border-bottom: 0;
-}
-
-.group-invite-picker small {
-  color: #897966;
+  border-top: 2px solid #cdbda7;
+  background: #eee5d7;
 }
 
 @media (max-width: 1050px) {
