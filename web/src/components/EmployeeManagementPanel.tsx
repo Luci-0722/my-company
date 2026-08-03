@@ -930,26 +930,17 @@ export function EmployeeManagementPanel({
             <h2>{communicationMode ? '公司通讯' : '公司成员详情'}</h2>
             <span>{communicationMode ? '在公司内成员与公司外好友之间直接切换。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
-          <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
+          <div className="employee-management-header-actions">
+            {communicationMode && (
+              <div className="employee-communication-switch" role="group" aria-label="通讯范围">
+                <button type="button" className={communicationScope === 'internal' ? 'active' : ''} aria-label="切换到公司内通讯" title="公司内：秘书与员工" aria-pressed={communicationScope === 'internal'} onClick={() => onCommunicationScopeChange?.('internal')}>内</button>
+                <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-label="切换到公司外通讯" title="公司外：好友与群聊" aria-pressed={communicationScope === 'external'} onClick={() => onCommunicationScopeChange?.('external')}>外<NoticeBadge count={externalUnreadCount} /></button>
+              </div>
+            )}
+            <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
+          </div>
         </header>
         <div className={communicationMode ? 'employee-communication-layout' : 'employee-management-content'}>
-          {communicationMode && (
-            <nav className="employee-communication-scope" aria-label="通讯范围">
-              <div className="employee-communication-scope-title">
-                <strong>通讯范围</strong>
-                <span>选择联系人来源</span>
-              </div>
-              <button type="button" className={communicationScope === 'internal' ? 'active' : ''} aria-current={communicationScope === 'internal' ? 'page' : undefined} onClick={() => onCommunicationScopeChange?.('internal')}>
-                <span className="employee-communication-scope-icon internal" aria-hidden="true">司</span>
-                <span><strong>公司内</strong><small>秘书与员工</small></span>
-              </button>
-              <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-current={communicationScope === 'external' ? 'page' : undefined} onClick={() => onCommunicationScopeChange?.('external')}>
-                <span className="employee-communication-scope-icon external" aria-hidden="true">外</span>
-                <span><strong>公司外</strong><small>好友与群聊</small></span>
-                <NoticeBadge count={externalUnreadCount} />
-              </button>
-            </nav>
-          )}
           {communicationMode && communicationScope === 'external' ? (
             <section className="employee-external-communication-pane" aria-label="公司外通讯">
               {externalCommunicationPanel || <div className="team-empty-state">公司外通讯尚未就绪。</div>}

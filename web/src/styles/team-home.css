@@ -795,108 +795,68 @@
   display: contents;
 }
 .employee-communication-layout {
-  min-width: 0;
-  min-height: 0;
-  margin: 10px 14px 14px;
-  display: grid;
-  grid-template-columns: 154px minmax(0, 1fr);
-  overflow: hidden;
-  border: 3px solid var(--office-ui-border, var(--pixel-ink));
-  background: var(--office-ui-panel, #fff1d1);
-  box-shadow: 4px 4px 0 color-mix(in srgb, var(--office-ui-border, var(--pixel-ink)) 22%, transparent);
+  display: contents;
 }
 .employee-communication-layout .employee-management-panel {
-  margin: 0;
-  border: 0;
+  margin: 10px 14px 14px;
 }
-.employee-communication-scope {
-  min-width: 0;
-  min-height: 0;
-  padding: 12px 9px;
+.employee-management-header-actions {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
-  background: color-mix(in srgb, var(--office-ui-frame, #f7e5c1) 88%, #ffffff);
-}
-.employee-communication-scope-title {
-  padding: 4px 7px 12px;
-  display: grid;
-  gap: 4px;
-  border-bottom: 2px solid var(--office-ui-line, #caa96f);
-}
-.employee-communication-scope-title strong {
-  font-size: 14px;
-}
-.employee-communication-scope-title span {
-  color: var(--team-theme-muted, #766d62);
-  font-size: 10px;
-  font-weight: 700;
-}
-.employee-communication-scope > button {
-  min-height: 70px;
-  position: relative;
-  padding: 9px 8px;
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  border: 2px solid transparent;
+  gap: 12px;
+}
+.employee-communication-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid var(--office-ui-border, #8d7e69);
   border-radius: 3px;
+  background: var(--office-ui-panel-soft, #fffaf1);
+}
+.employee-communication-switch > button {
+  width: 38px;
+  height: 36px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--team-theme-ink, #2b2d32);
-  text-align: left;
+  color: var(--office-ui-muted, #756c61);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 950;
   cursor: pointer;
 }
-.employee-communication-scope > button:hover {
-  border-color: color-mix(in srgb, var(--team-theme-accent, #2f7565) 35%, transparent);
-  background: color-mix(in srgb, var(--team-theme-accent-soft, #dceae4) 45%, transparent);
+.employee-communication-switch > button + button {
+  border-left: 2px solid var(--office-ui-border, #8d7e69);
 }
-.employee-communication-scope > button.active {
-  border-color: var(--team-theme-accent, #2f7565);
+.employee-communication-switch > button:hover {
+  background: color-mix(in srgb, var(--team-theme-accent-soft, #dceae4) 55%, transparent);
+  color: var(--team-theme-accent-strong, #1e5d50);
+}
+.employee-communication-switch > button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--team-theme-accent, #2f7565) 55%, transparent);
+  outline-offset: -3px;
+}
+.employee-communication-switch > button.active {
   background: var(--team-theme-accent-soft, #dceae4);
   color: var(--team-theme-accent-strong, #1e5d50);
-  box-shadow: 2px 2px 0 color-mix(in srgb, var(--team-theme-accent, #2f7565) 25%, transparent);
 }
-.employee-communication-scope > button > span:nth-child(2) {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
-.employee-communication-scope > button strong {
-  font-size: 13px;
-}
-.employee-communication-scope > button small {
-  color: var(--team-theme-muted, #766d62);
-  font-size: 10px;
-  font-weight: 700;
-}
-.employee-communication-scope > button .notice-badge {
+.employee-communication-switch .notice-badge {
   position: absolute;
-  top: 5px;
-  right: 5px;
-}
-.employee-communication-scope-icon {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border: 2px solid #8d7e69;
-  border-radius: 3px;
-  background: #f4dfb1;
-  font-size: 14px;
-  font-weight: 900;
-}
-.employee-communication-scope-icon.external {
-  border-color: #78958a;
-  background: #dce9e2;
-  color: #2f6558;
+  top: -8px;
+  right: -8px;
+  z-index: 1;
 }
 .employee-external-communication-pane {
   min-width: 0;
   min-height: 0;
+  margin: 10px 14px 14px;
   overflow: hidden;
+  border: 3px solid var(--office-ui-border, var(--pixel-ink));
   background: #f8f4eb;
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--office-ui-border, var(--pixel-ink)) 22%, transparent);
 }
 .employee-management-panel {
   margin: 10px 14px 14px;
@@ -1183,14 +1143,6 @@
 }
 
 @media (max-width: 960px) {
-  .employee-communication-layout {
-    grid-template-columns: 112px minmax(0, 1fr);
-  }
-  .employee-communication-scope > button {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    text-align: center;
-  }
   .employee-management-workbench {
     grid-template-columns: minmax(0, 1fr);
   }
