@@ -72,6 +72,58 @@
   padding: 0 16px;
 }
 
+.social-action-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.social-workbench-header button.social-icon-button,
+.friend-workbench button.social-icon-button,
+.social-auth-panel button.social-icon-button,
+.group-member-dialog button.social-icon-button {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #665d52;
+  box-shadow: none;
+}
+
+.social-workbench-header button.social-icon-button:hover:not(:disabled),
+.friend-workbench button.social-icon-button:hover:not(:disabled),
+.social-auth-panel button.social-icon-button:hover:not(:disabled),
+.group-member-dialog button.social-icon-button:hover:not(:disabled) {
+  border-color: #c5b8a5;
+  background: #e8e0d4;
+  color: #2f7565;
+}
+
+.social-workbench-header button.social-icon-button:focus-visible,
+.friend-workbench button.social-icon-button:focus-visible,
+.social-auth-panel button.social-icon-button:focus-visible,
+.group-member-dialog button.social-icon-button:focus-visible {
+  outline: 2px solid rgba(47, 117, 101, .42);
+  outline-offset: 2px;
+}
+
+.friend-workbench button.social-icon-button.active {
+  border-color: #9ebcaf;
+  background: #dbe9e3;
+  color: #1f6253;
+}
+
 .friend-header-icon {
   width: 54px;
   height: 54px;
@@ -100,10 +152,12 @@
   padding: 11px 18px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   border-bottom: 2px solid #cfc3b1;
 }
 
-.friend-sidebar-title > div {
+.friend-sidebar-title > div:first-child {
   display: grid;
   gap: 4px;
 }
@@ -149,14 +203,17 @@
 }
 
 .friend-quick-actions {
-  padding: 0 16px 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
-.friend-quick-actions button {
-  min-height: 40px;
+.friend-quick-actions button.social-icon-button {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
   position: relative;
 }
 
@@ -182,8 +239,8 @@
 
 .friend-quick-actions em {
   position: absolute;
-  top: -7px;
-  right: -5px;
+  top: -5px;
+  right: -4px;
 }
 
 .friend-list {
@@ -327,9 +384,7 @@
 }
 
 .friend-logout {
-  padding: 7px 8px;
   color: #7d4038 !important;
-  font-size: 11px !important;
 }
 
 .friend-main {
@@ -381,11 +436,16 @@
 }
 
 .friend-chat-title-line .group-name-edit {
-  min-height: 28px;
-  padding: 0 8px;
-  border-width: 1px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
   color: #706557;
-  font-size: 11px;
+}
+
+.friend-chat-title-line .group-name-edit .social-action-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .group-name-form {
@@ -407,10 +467,11 @@
   font-weight: 800;
 }
 
-.group-name-form button {
+.group-name-form button.social-icon-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
   min-height: 34px;
-  padding: 0 9px;
-  font-size: 11px;
 }
 
 .friend-chat-actions .danger {
@@ -675,9 +736,21 @@
   opacity: .52;
 }
 
-.friend-composer .social-primary {
-  min-width: 92px;
+.friend-composer button.composer-send-button {
+  width: 42px;
+  min-width: 42px;
+  height: 40px;
   min-height: 40px;
+  border-color: #295f53;
+  background: #2f7565;
+  color: #fff;
+  box-shadow: none !important;
+}
+
+.friend-composer button.composer-send-button:hover:not(:disabled) {
+  border-color: #295f53;
+  background: #286656;
+  color: #fff;
 }
 
 .friend-chat-empty,
@@ -931,12 +1004,9 @@
 .group-members-header .group-add-member-button {
   width: 38px;
   height: 38px;
-  padding: 0 0 2px;
   border-color: #2f7565;
   background: #e2eee9;
   color: #225c4f;
-  font-size: 25px;
-  line-height: 1;
 }
 
 .social-group-members > header strong,
@@ -1184,7 +1254,11 @@
   top: 14px;
   right: 14px;
   z-index: 2;
-  font-size: 25px !important;
+}
+
+.social-auth-panel button.social-close .social-action-icon {
+  width: 22px;
+  height: 22px;
 }
 
 .social-auth-copy {
