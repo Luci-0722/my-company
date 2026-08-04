@@ -3124,7 +3124,6 @@ function App() {
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}
-        onOpenApprovalCenter={openApprovalCenter}
         onApprovePermission={approveToolPermission}
         onRejectPermission={rejectToolPermission}
         onSendQueuedNow={sendQueuedMessageNow}

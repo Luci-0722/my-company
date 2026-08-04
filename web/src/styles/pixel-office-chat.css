@@ -296,12 +296,14 @@
 }
 .composer .composer-permission-trigger,
 .composer-permission-menu,
-.composer-permission-request,
 .context-usage-popover {
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
   background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+.composer-permission-request {
+  color: var(--pixel-ink);
 }
 .composer-permission-reject,
 .composer-permission-approve {
@@ -548,19 +550,21 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .timeline-jump-bottom,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-menu,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-request,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-reject,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-approve,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .context-usage-popover {
   border-color: var(--office-ui-border);
   background: var(--office-ui-panel-soft);
   box-shadow: 2px 2px 0 var(--office-ui-shadow);
   color: var(--office-ui-text);
 }
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-approve {
-  border-color: var(--office-ui-accent-dark, var(--office-ui-accent));
-  background: var(--office-ui-accent-dark, var(--office-ui-accent));
-  color: var(--office-ui-accent-text);
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-request {
+  color: var(--office-ui-text);
+}
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-detail,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-arguments pre {
+  border-color: var(--office-ui-line);
+  background: var(--office-ui-panel-soft);
+  color: var(--office-ui-text);
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible,

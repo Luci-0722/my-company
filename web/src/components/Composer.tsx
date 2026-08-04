@@ -18,7 +18,6 @@ type Props = {
   queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
-  onOpenApprovalCenter: () => void;
   onApprovePermission: (permissionId: string) => Promise<void>;
   onRejectPermission: (permissionId: string) => Promise<void>;
   onSendQueuedNow?: (messageId: string) => void;
@@ -36,6 +35,21 @@ export function composerSuggestionText(current: string, suggestion: string) {
 
 export function composerSuggestionsKey(suggestions: string[]) {
   return suggestions.join('\u0000');
+}
+
+export function permissionArgumentsText(record?: PermissionRecord) {
+  const args = record?.request.toolCall.arguments || {};
+  return Object.keys(args).length > 0 ? JSON.stringify(args, null, 2) : '无参数';
+}
+
+export function permissionArgumentsPreview(record?: PermissionRecord) {
+  const args = record?.request.toolCall.arguments || {};
+  const text = Object.entries(args).map(([key, value]) => {
+    const rendered = typeof value === 'string' ? value : JSON.stringify(value);
+    return `${key}: ${rendered}`;
+  }).join(' · ');
+  if (!text) return '无参数';
+  return [...text].length > 140 ? `${[...text].slice(0, 140).join('')}…` : text;
 }
 
 export type ComposerQueueItem = {
@@ -182,7 +196,6 @@ export function Composer({
   queuedMessages = [],
   contextUsage,
   onToolPermissionModeChange,
-  onOpenApprovalCenter,
   onApprovePermission,
   onRejectPermission,
   onSendQueuedNow,
@@ -201,6 +214,7 @@ export function Composer({
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
   const [resolvingPermissionId, setResolvingPermissionId] = useState('');
+  const [expandedPermissionId, setExpandedPermissionId] = useState('');
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
@@ -221,6 +235,8 @@ export function Composer({
   const suggestionsVisible = suggestions.length > 0 && dismissedSuggestionsKey !== suggestionsKey;
   const pendingPermission = pendingPermissions[0];
   const pendingPermissionApplicant = pendingPermission?.context.agentName || '未知员工';
+  const permissionExpanded = Boolean(pendingPermission && expandedPermissionId === pendingPermission.request.id);
+  const permissionDetailsId = useId();
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -675,22 +691,34 @@ export function Composer({
         </div>
       )}
       {pendingPermissionCount > 0 && (
-        <div className="composer-permission-queue" aria-live="polite">
-          <button
-            type="button"
-            className="composer-permission-request"
-            onClick={onOpenApprovalCenter}
-            title={pendingPermission ? `${pendingPermissionApplicant} 申请调用 ${pendingPermission.request.toolCall.name}` : '打开审批中心'}
-          >
-            <span className="permission-glyph hand" aria-hidden="true" />
-            <span className="composer-permission-request-copy">
-              <strong>{pendingPermission?.request.toolCall.name || `${pendingPermissionCount} 项待审批`}</strong>
-              {pendingPermission && <span>{pendingPermissionApplicant}</span>}
-            </span>
-            {pendingPermissionCount > 1 && <span className="composer-permission-count">+{pendingPermissionCount - 1}</span>}
-          </button>
-          {pendingPermission && (
-            <>
+        <div className={`composer-permission-queue ${permissionExpanded ? 'expanded' : ''}`} aria-live="polite">
+          <div className="composer-permission-header">
+            <button
+              type="button"
+              className="composer-permission-request"
+              aria-controls={permissionExpanded ? permissionDetailsId : undefined}
+              aria-expanded={permissionExpanded}
+              onClick={() => {
+                if (!pendingPermission) return;
+                setExpandedPermissionId((current) => current === pendingPermission.request.id ? '' : pendingPermission.request.id);
+              }}
+            >
+              <span className="composer-permission-chevron" aria-hidden="true">›</span>
+              <span className="permission-glyph hand" aria-hidden="true" />
+              <span className="composer-permission-request-copy">
+                <strong>
+                  <span>权限申请</span>
+                  <b>{pendingPermission?.request.toolCall.name || `${pendingPermissionCount} 项待审批`}</b>
+                </strong>
+                {pendingPermission && (
+                  <span>{pendingPermissionApplicant} · {pendingPermission.request.toolSpec.description || '此工具需要批准后才能执行'}</span>
+                )}
+                <code>{permissionArgumentsPreview(pendingPermission)}</code>
+              </span>
+              {pendingPermissionCount > 1 && <span className="composer-permission-count">+{pendingPermissionCount - 1}</span>}
+            </button>
+            {pendingPermission && (
+              <div className="composer-permission-actions">
               <button
                 type="button"
                 className="composer-permission-reject"
@@ -707,7 +735,20 @@ export function Composer({
               >
                 {resolvingPermissionId ? '处理中' : '允许'}
               </button>
-            </>
+              </div>
+            )}
+          </div>
+          {pendingPermission && permissionExpanded && (
+            <section className="composer-permission-detail" id={permissionDetailsId} aria-label="权限申请详情">
+              <dl>
+                <div><dt>申请人</dt><dd>{pendingPermissionApplicant}</dd></div>
+                <div><dt>工具用途</dt><dd>{pendingPermission.request.toolSpec.description || '此工具需要批准后才能执行。'}</dd></div>
+              </dl>
+              <div className="composer-permission-arguments">
+                <span>调用参数</span>
+                <pre>{permissionArgumentsText(pendingPermission)}</pre>
+              </div>
+            </section>
           )}
         </div>
       )}

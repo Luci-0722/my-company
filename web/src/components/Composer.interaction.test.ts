@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { composerSuggestionsKey, composerSuggestionText } from './Composer';
+import { composerSuggestionsKey, composerSuggestionText, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -9,28 +9,44 @@ const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
 
-for (const value of ['onOpenApprovalCenter', 'onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve')", "resolvePendingPermission('reject')"]) {
+for (const value of ['onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve')", "resolvePendingPermission('reject')", 'aria-expanded={permissionExpanded}', 'composer-permission-detail', '调用参数']) {
   if (!composerSource.includes(value)) {
     throw new Error(`Composer 缺少输入区审批交互：${value}`);
   }
+}
+
+if (composerSource.includes('onClick={onOpenApprovalCenter}')) {
+  throw new Error('点击会话内权限申请必须原地展开详情，不能跳转审批中心');
 }
 
 if (composerSource.indexOf('composer-permission-queue') > composerSource.indexOf('<form className="composer"')) {
   throw new Error('待审批操作必须位于会话底部、输入框上方，不能混入输入工具栏');
 }
 
-if (!responsiveCss.includes('grid-area: approval;') || !responsiveCss.includes('justify-content: flex-end;')) {
-  throw new Error('待审批操作必须使用独立、紧凑的会话底部布局');
+if (!responsiveCss.includes('grid-area: approval;') || !responsiveCss.includes('.composer-permission-detail {')) {
+  throw new Error('待审批操作必须使用独立、可展开的会话底部布局');
 }
 
 if (!teamHomeCss.includes('"approval"')) {
   throw new Error('员工会话必须为审批操作保留独立网格行');
 }
 
-for (const value of ['pendingPermissions={pendingPermissions}', 'onApprovePermission={approveToolPermission}', 'onRejectPermission={rejectToolPermission}']) {
+for (const value of ['pendingPermissions={officeChatPendingPermissions}', 'onApprovePermission={approveToolPermission}', 'onRejectPermission={rejectToolPermission}']) {
   if (!appSource.includes(value)) {
     throw new Error(`App 缺少 Composer 审批接线：${value}`);
   }
+}
+
+const permissionRecord = {
+  request: {
+    toolCall: { arguments: { command: 'echo test', timeout: 30 } },
+  },
+};
+if (permissionArgumentsPreview(permissionRecord as never) !== 'command: echo test · timeout: 30') {
+  throw new Error('折叠权限申请必须直接展示参数摘要');
+}
+if (!permissionArgumentsText(permissionRecord as never).includes('"command": "echo test"')) {
+  throw new Error('展开权限申请必须展示完整结构化参数');
 }
 
 if (!slashCommandSource.includes("name: 'compress'") || !slashCommandSource.includes("label: '压缩上下文'")) {

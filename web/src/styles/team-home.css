@@ -1338,7 +1338,14 @@
   border: 2px solid var(--office-ui-line, #caa96f);
   border-radius: 4px;
   background: var(--office-ui-panel-2, #f1dfbd);
+  padding: 0;
+}
+.employee-chat-panel .composer-permission-header {
   padding: 6px 10px;
+}
+.employee-chat-panel .composer-permission-detail {
+  padding-right: 10px;
+  padding-left: 10px;
 }
 .employee-basic-panel {
   align-content: start;
@@ -2896,19 +2903,21 @@
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-stop,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer .composer-permission-trigger,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-menu,
-.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-request,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-reject,
-.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-approve,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .context-usage-popover {
   border-color: var(--office-ui-border);
   background: var(--office-ui-panel-soft);
   box-shadow: 2px 2px 0 var(--office-ui-shadow);
   color: var(--office-ui-text);
 }
-.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-approve {
-  border-color: var(--office-ui-accent-dark, var(--office-ui-accent));
-  background: var(--office-ui-accent-dark, var(--office-ui-accent));
-  color: var(--office-ui-accent-text);
+.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-request {
+  color: var(--office-ui-text);
+}
+.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-detail,
+.employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-arguments pre {
+  border-color: var(--office-ui-line);
+  background: var(--office-ui-panel-soft);
+  color: var(--office-ui-text);
 }
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-send {
   border-color: var(--office-ui-accent);

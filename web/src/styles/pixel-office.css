@@ -2523,5 +2523,8 @@ to {
   border-width: 2px 0 0;
   border-color: var(--office-ui-border);
   background: var(--office-ui-panel-2);
+  padding: 0;
+}
+.pixel-office-chat-panel .composer-permission-header {
   padding: 7px 24px;
 }
