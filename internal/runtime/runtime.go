@@ -39,7 +39,7 @@ type Limits struct {
 	MaxModelRetries int
 }
 
-const defaultMaxModelRetries = 2
+const defaultMaxModelRetries = 4
 
 const sensitiveTurnClearedMessage = "<system message> 内容存在敏感，已清空本轮对话"
 
@@ -395,7 +395,7 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 
 var streamChunkIdleTimeout = 45 * time.Second
 var finalUsageWait = 500 * time.Millisecond
-var modelRetryBaseDelay = time.Second
+var modelRetryBaseDelay = 4 * time.Second
 var modelRetryMaxDelay = 30 * time.Second
 var modelRetryJitter = randomModelRetryJitter
 

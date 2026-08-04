@@ -1689,11 +1689,17 @@ func TestRunRetriesModelTurn(t *testing.T) {
 }
 
 func TestRunRetryDelayUsesExponentialBackoffWithJitter(t *testing.T) {
+	originalBaseDelay := modelRetryBaseDelay
+	originalMaxDelay := modelRetryMaxDelay
 	originalJitter := modelRetryJitter
+	modelRetryBaseDelay = 4 * time.Millisecond
+	modelRetryMaxDelay = 30 * time.Millisecond
 	modelRetryJitter = func(minDelay, maxDelay time.Duration) time.Duration {
 		return minDelay + (maxDelay-minDelay)/2
 	}
 	t.Cleanup(func() {
+		modelRetryBaseDelay = originalBaseDelay
+		modelRetryMaxDelay = originalMaxDelay
 		modelRetryJitter = originalJitter
 	})
 
@@ -1713,9 +1719,16 @@ func TestRunRetryDelayUsesExponentialBackoffWithJitter(t *testing.T) {
 		t.Fatalf("Run() error = nil, want retry exhaustion")
 	}
 	got := retryDelays(t, bus.Events())
-	want := []int64{750, 1500}
+	want := []int64{3, 6}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("retry delays = %#v, want %#v", got, want)
+	}
+}
+
+func TestLimitsUseFourModelRetriesByDefault(t *testing.T) {
+	runtime := Runtime{}
+	if got := runtime.limits().MaxModelRetries; got != 4 {
+		t.Fatalf("MaxModelRetries = %d, want 4", got)
 	}
 }
 
@@ -1725,9 +1738,9 @@ func TestModelRetryDelayUsesJitteredExponentialRange(t *testing.T) {
 		min     time.Duration
 		max     time.Duration
 	}{
-		{attempt: 1, min: 500 * time.Millisecond, max: time.Second},
-		{attempt: 2, min: time.Second, max: 2 * time.Second},
-		{attempt: 3, min: 2 * time.Second, max: 4 * time.Second},
+		{attempt: 1, min: 2 * time.Second, max: 4 * time.Second},
+		{attempt: 2, min: 4 * time.Second, max: 8 * time.Second},
+		{attempt: 3, min: 8 * time.Second, max: 16 * time.Second},
 		{attempt: 9, min: 15 * time.Second, max: 30 * time.Second},
 	}
 
