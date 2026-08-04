@@ -7,11 +7,12 @@ import {
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
+  permissionRecordsForTarget,
   shouldCountIncomingFriendMessage,
   toolEventRefreshesCompanyDirectory,
   totalFriendUnread,
 } from './App.helpers';
-import type { AgentEvent, Conversation, Employee } from './types/events';
+import type { AgentEvent, Conversation, Employee, PermissionRecord } from './types/events';
 
 const directAgentMessage = agentMessageNoticeText(JSON.stringify({
   type: 'agent_message_notice',
@@ -69,6 +70,43 @@ const conversations: Conversation[] = [
     updatedAt: '',
   },
 ];
+
+function pendingPermission(id: string, conversationId?: string, agentId?: string): PermissionRecord {
+  return {
+    request: {
+      id,
+      runId: `run-${id}`,
+      conversationId,
+      agentId,
+      toolCall: { id: `call-${id}`, name: 'bash' },
+      toolSpec: { name: 'bash', description: '执行命令', permissionMode: 'ask' },
+      workspacePath: '',
+      createdAt: '',
+    },
+    status: 'pending',
+    context: {},
+  };
+}
+
+const permissionRecords = [
+  pendingPermission('permission-a', 'conv-a', 'agent-a'),
+  pendingPermission('permission-b', 'conv-a', 'agent-b'),
+  pendingPermission('permission-c', 'conv-b', 'agent-c'),
+  pendingPermission('permission-unknown'),
+];
+
+if (permissionRecordsForTarget(permissionRecords, 'conv-a', 'agent-a').map((record) => record.request.id).join(',') !== 'permission-a') {
+  throw new Error('员工输入区只能显示当前会话、当前员工的权限申请');
+}
+if (permissionRecordsForTarget(permissionRecords, 'conv-a', 'agent-b').map((record) => record.request.id).join(',') !== 'permission-b') {
+  throw new Error('切换员工时必须同步切换输入区权限申请');
+}
+if (permissionRecordsForTarget(permissionRecords, 'conv-a', 'group').map((record) => record.request.id).join(',') !== 'permission-a,permission-b') {
+  throw new Error('群聊输入区应显示当前会话内所有员工的权限申请');
+}
+if (permissionRecordsForTarget(permissionRecords, '', 'agent-a').length !== 0) {
+  throw new Error('缺少当前会话时不能内联显示全局权限申请');
+}
 
 const updatedEmployee: Employee = {
   id: '0007',

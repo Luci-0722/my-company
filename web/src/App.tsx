@@ -73,6 +73,7 @@ import {
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
+  permissionRecordsForTarget,
   shouldCountIncomingFriendMessage,
   toolEventRefreshesCompanyDirectory,
   totalFriendUnread,
@@ -3071,6 +3072,11 @@ function App() {
   );
   const officeChatQueueConversationId = officeChatTarget?.conversationId || activeId;
   const officeChatQueuedMessages = queuedMessagesForTarget(composerQueue, officeChatQueueConversationId, officeChatSelectedAgentId);
+  const officeChatPendingPermissions = permissionRecordsForTarget(
+    pendingPermissions,
+    officeChatQueueConversationId || '',
+    officeChatSelectedAgentId,
+  );
   const officeChatTimelinePageInfo = officeChatUsesExternalConversation ? officeChatPageInfo : conversationPageInfo;
   const officeChatTimelineLoadingHistory = officeChatUsesExternalConversation ? officeChatLoadingHistory : loadingConversationHistory;
   const officeChatTimelineHistoryError = officeChatUsesExternalConversation ? officeChatHistoryError : conversationHistoryError;
@@ -3113,8 +3119,8 @@ function App() {
         draftKey={officeChatComposerDraftKey}
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
-        pendingPermissionCount={permissionPendingCount}
-        pendingPermissions={pendingPermissions}
+        pendingPermissionCount={officeChatPendingPermissions.length}
+        pendingPermissions={officeChatPendingPermissions}
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}

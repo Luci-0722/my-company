@@ -1,4 +1,4 @@
-import type { AgentEvent, Conversation, Employee } from './types/events';
+import type { AgentEvent, Conversation, Employee, PermissionRecord } from './types/events';
 
 const GROUP_CHAT_ID = 'group';
 const COMPANY_DIRECTORY_MUTATION_TOOLS = new Set(['create_team', 'delete_team', 'recruit_employee']);
@@ -97,6 +97,23 @@ export function agentSelectValueForConversation(activeAgentId: string, conversat
 
 export function conversationHistoryAgentId(agentId: string) {
   return agentId && agentId !== GROUP_CHAT_ID ? agentId : undefined;
+}
+
+export function permissionRecordsForTarget(records: PermissionRecord[], conversationId: string, agentId: string) {
+  if (!conversationId || !agentId) {
+    return [];
+  }
+  return records.filter((record) => {
+    const recordConversationId = record.request.conversationId || record.context.conversationId || '';
+    if (recordConversationId !== conversationId) {
+      return false;
+    }
+    if (agentId === GROUP_CHAT_ID) {
+      return true;
+    }
+    const recordAgentId = record.request.agentId || record.context.agentId || '';
+    return recordAgentId === agentId;
+  });
 }
 
 export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
