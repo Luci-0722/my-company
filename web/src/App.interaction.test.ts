@@ -7,9 +7,10 @@ import {
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
   shouldCountIncomingFriendMessage,
+  toolEventRefreshesCompanyDirectory,
   totalFriendUnread,
 } from './App.helpers';
-import type { Conversation, Employee } from './types/events';
+import type { AgentEvent, Conversation, Employee } from './types/events';
 
 const conversations: Conversation[] = [
   {
@@ -114,4 +115,51 @@ if (shouldCountIncomingFriendMessage('friend-a', 'friend-a')) {
 
 if (!shouldCountIncomingFriendMessage('', 'friend-a')) {
   throw new Error('公司外通讯未打开对应好友时收到消息必须显示未读红点');
+}
+
+for (const name of ['create_team', 'delete_team', 'recruit_employee']) {
+  const event: AgentEvent = {
+    type: 'tool.completed',
+    runId: `run-${name}`,
+    toolCallId: `call-${name}`,
+    name,
+    resultSummary: '{}',
+  };
+  if (!toolEventRefreshesCompanyDirectory(event)) {
+    throw new Error(`${name} 成功后必须刷新公司成员目录`);
+  }
+}
+
+const failedTeamCreation: AgentEvent = {
+  type: 'tool.completed',
+  runId: 'run-create-failed',
+  toolCallId: 'call-create-failed',
+  name: 'create_team',
+  resultSummary: '团队名称已存在',
+  isError: true,
+};
+if (toolEventRefreshesCompanyDirectory(failedTeamCreation)) {
+  throw new Error('创建团队失败时不应刷新公司成员目录');
+}
+
+const cancelledRecruitment: AgentEvent = {
+  type: 'tool.cancelled',
+  runId: 'run-recruit-cancelled',
+  toolCallId: 'call-recruit-cancelled',
+  name: 'recruit_employee',
+  resultSummary: '已取消',
+};
+if (toolEventRefreshesCompanyDirectory(cancelledRecruitment)) {
+  throw new Error('招聘员工取消时不应刷新公司成员目录');
+}
+
+const readOnlyTool: AgentEvent = {
+  type: 'tool.completed',
+  runId: 'run-list-teams',
+  toolCallId: 'call-list-teams',
+  name: 'list_teams',
+  resultSummary: '{}',
+};
+if (toolEventRefreshesCompanyDirectory(readOnlyTool)) {
+  throw new Error('只读团队工具完成时不应刷新公司成员目录');
 }

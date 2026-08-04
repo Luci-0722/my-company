@@ -72,6 +72,7 @@ import {
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
   shouldCountIncomingFriendMessage,
+  toolEventRefreshesCompanyDirectory,
   totalFriendUnread,
   type FriendUnreadCounts,
 } from './App.helpers';
@@ -1250,6 +1251,7 @@ function App() {
   const [officeSpeechSettings, setOfficeSpeechSettings] = useState<TextToSpeechSettings | null>(null);
   const [employeePanelInitialTab, setEmployeePanelInitialTab] = useState<EmployeeDetailTab>('basic');
   const [employeePanelMode, setEmployeePanelMode] = useState<'management' | 'communication'>('management');
+  const [employeeDirectoryRefreshVersion, setEmployeeDirectoryRefreshVersion] = useState(0);
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1470,6 +1472,12 @@ function App() {
         setError(null);
       }
     }
+  }
+
+  function refreshCompanyDirectory() {
+    refreshConversations()
+      .catch(() => undefined)
+      .finally(() => setEmployeeDirectoryRefreshVersion((current) => current + 1));
   }
 
   async function refreshWorkspaceOptions() {
@@ -2327,7 +2335,6 @@ function App() {
       setAgentUsage: typeof setAgentContextUsage;
       setCompactRunning?: typeof setCompressing;
       markRead: boolean;
-      reloadRecruitment: boolean;
     },
   ) {
     const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
@@ -2419,12 +2426,8 @@ function App() {
           : item,
         );
       });
-      if (target.reloadRecruitment && event.type === 'tool.completed' && event.name === 'recruit_employee' && conversationId) {
-        loadConversation(conversationId)
-          .then((payload) => {
-            setConversations((current) => current.map((conversation) => conversation.id === payload.conversation.id ? payload.conversation : conversation));
-          })
-          .catch(() => undefined);
+      if (toolEventRefreshesCompanyDirectory(event)) {
+        refreshCompanyDirectory();
       }
       return;
     }
@@ -2641,7 +2644,6 @@ function App() {
       setAgentUsage: setAgentContextUsage,
       setCompactRunning: setCompressing,
       markRead: true,
-      reloadRecruitment: true,
     });
   }
 
@@ -2659,7 +2661,6 @@ function App() {
       setUsage: setOfficeChatContextUsage,
       setAgentUsage: setOfficeChatAgentContextUsage,
       markRead: false,
-      reloadRecruitment: false,
     });
   }
 
@@ -3442,6 +3443,7 @@ function App() {
       onCommunicationScopeChange={setCommunicationScope}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       communicationConversations={conversations}
+      directoryRefreshVersion={employeeDirectoryRefreshVersion}
       selectedConversationId={activeId || ''}
       selectedAgentId={agentSelectValue}
       messageNoticeSummary={messageNoticeSummary}

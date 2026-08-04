@@ -1,6 +1,7 @@
-import type { Conversation, Employee } from './types/events';
+import type { AgentEvent, Conversation, Employee } from './types/events';
 
 const GROUP_CHAT_ID = 'group';
+const COMPANY_DIRECTORY_MUTATION_TOOLS = new Set(['create_team', 'delete_team', 'recruit_employee']);
 
 export type FriendUnreadCounts = Record<string, number>;
 
@@ -36,6 +37,12 @@ export function totalFriendUnread(counts: FriendUnreadCounts) {
 
 export function shouldCountIncomingFriendMessage(activeFriendUserId: string, senderUserId: string) {
   return Boolean(senderUserId) && activeFriendUserId !== senderUserId;
+}
+
+export function toolEventRefreshesCompanyDirectory(event: AgentEvent) {
+  return event.type === 'tool.completed'
+    && !event.isError
+    && COMPANY_DIRECTORY_MUTATION_TOOLS.has(event.name);
 }
 
 export function agentSelectValueForConversation(activeAgentId: string, conversation: Conversation | null, pendingAgentId: string | null | undefined = '') {

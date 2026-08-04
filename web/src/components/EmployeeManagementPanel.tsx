@@ -138,6 +138,7 @@ type Props = {
   onCommunicationScopeChange?: (scope: 'internal' | 'external') => void;
   decorationTheme?: string;
   communicationConversations?: EmployeeCommunicationConversation[];
+  directoryRefreshVersion?: number;
   selectedConversationId?: string;
   selectedAgentId?: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
@@ -163,6 +164,7 @@ export function EmployeeManagementPanel({
   onCommunicationScopeChange,
   decorationTheme = 'classic',
   communicationConversations = [],
+  directoryRefreshVersion = 0,
   selectedConversationId = '',
   selectedAgentId = '',
   messageNoticeSummary,
@@ -229,7 +231,7 @@ export function EmployeeManagementPanel({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [directoryRefreshVersion]);
 
   useEffect(() => {
     let cancelled = false;
