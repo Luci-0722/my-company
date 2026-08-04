@@ -90,11 +90,11 @@ function initialReminderDraft() {
   };
 }
 
-function NoticeBadge({ count }: { count: number }) {
+function NoticeBadge({ count, label }: { count: number; label?: string }) {
   if (count <= 0) {
     return null;
   }
-  return <span className="notice-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+  return <span className="notice-badge" aria-label={label || `${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
 export { pixelOfficeAgentMenuActions, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
@@ -406,8 +406,6 @@ export function PixelOfficeScene({
       ? 'C'
       : key === 'company-management'
         ? 'M'
-        : key === 'approval-center'
-          ? 'A'
         : '';
     const buttonTitle = shortcutHint ? `${title} (${shortcutHint})` : title;
     return (
@@ -1368,12 +1366,15 @@ export function PixelOfficeScene({
           <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
           <span>团队列表</span>
         </button>
+        <button className="pixel-office-approval-action" type="button" onClick={onOpenApprovalCenter} title="审批中心 (A)">
+          <kbd className="pixel-office-shortcut-key">A</kbd>
+          <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+          <span>审批中心</span>
+          <NoticeBadge count={permissionPendingCount} label={`${permissionPendingCount} 项待审批`} />
+        </button>
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {pixelOfficeDockEntries(officeKind).map((entry) => {
-          if (entry.id === 'approval-center') {
-            return renderDockButton(entry.id, onOpenApprovalCenter, entry.title, entry.description, entry.iconSrc, permissionPendingCount, permissionPendingCount > 0 ? `${permissionPendingCount} 项待审批` : undefined);
-          }
           if (entry.id === 'company-communication') {
             if (officeKind === 'team') {
               const totalCommunicationUnread = activeTeamUnread + externalCommunicationUnreadCount;

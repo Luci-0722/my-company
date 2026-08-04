@@ -1,5 +1,13 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
 import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPointerAction, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, shouldOpenPixelOfficeAgentMenu, shouldShowChairmanTodoBoard } from './PixelOfficeScene.helpers';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
+
+const pixelOfficeSceneSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');
+
+if (!pixelOfficeSceneSource.includes('pixel-office-quick-actions') || !pixelOfficeSceneSource.includes('pixel-office-approval-action')) {
+  throw new Error('审批中心入口应放在办公室右上角快捷操作区');
+}
 
 const normalActions = pixelOfficeAgentMenuActions({
   isUser: false,
@@ -82,13 +90,13 @@ if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && ent
   throw new Error('团队办公室底部入口应展示统一的公司内外通讯');
 }
 
-if (teamDockEntries.map((entry) => entry.title).join(',') !== '审批中心,公司通讯,公司管理,团队管理') {
-  throw new Error('团队办公室底部入口应同时提供审批中心、公司通讯、公司管理和团队管理');
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理,团队管理') {
+  throw new Error('团队办公室底部入口只保留公司通讯、公司管理和团队管理');
 }
 
 const companyDockEntries = pixelOfficeDockEntries('company');
-if (companyDockEntries.map((entry) => entry.title).join(',') !== '审批中心,公司通讯,公司管理') {
-  throw new Error('董事长办公室应提供全公司的审批中心和公司通讯');
+if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理') {
+  throw new Error('董事长办公室底部入口只保留公司通讯和公司管理');
 }
 
 if (!normalActions.includes('open-chat')) {

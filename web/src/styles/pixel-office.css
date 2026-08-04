@@ -713,6 +713,24 @@ to {
   object-fit: contain;
   image-rendering: pixelated;
 }
+.pixel-office-quick-actions .notice-badge {
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  display: inline-grid;
+  min-width: 20px;
+  min-height: 20px;
+  place-items: center;
+  border: 2px solid var(--office-ui-border);
+  border-radius: 3px;
+  background: #c95642;
+  color: #fff8dc;
+  box-shadow: 2px 2px 0 var(--office-ui-shadow);
+  font-size: 10px;
+  font-weight: 950;
+  line-height: 1;
+  padding: 0 4px;
+}
 .pixel-office-quick-actions button:hover,
 .pixel-office-quick-actions button:focus-visible {
   color: var(--office-ui-text);
