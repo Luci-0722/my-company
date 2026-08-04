@@ -731,6 +731,11 @@ to {
   line-height: 1;
   padding: 0 4px;
 }
+.pixel-office-quick-actions .pixel-office-approval-action .notice-badge {
+  position: static;
+  flex: 0 0 auto;
+  margin-left: 2px;
+}
 .pixel-office-quick-actions button:hover,
 .pixel-office-quick-actions button:focus-visible {
   color: var(--office-ui-text);

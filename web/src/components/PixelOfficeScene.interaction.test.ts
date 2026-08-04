@@ -4,9 +4,14 @@ import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigato
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const pixelOfficeSceneSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');
+const pixelOfficeCss = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
 
 if (!pixelOfficeSceneSource.includes('pixel-office-quick-actions') || !pixelOfficeSceneSource.includes('pixel-office-approval-action')) {
   throw new Error('审批中心入口应放在办公室右上角快捷操作区');
+}
+
+if (!pixelOfficeCss.includes('.pixel-office-quick-actions .pixel-office-approval-action .notice-badge {\n  position: static;')) {
+  throw new Error('审批中心待审批数量应显示在入口文字右侧，不能悬在按钮左边');
 }
 
 const normalActions = pixelOfficeAgentMenuActions({
