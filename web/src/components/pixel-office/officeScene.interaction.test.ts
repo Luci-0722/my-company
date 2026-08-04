@@ -71,20 +71,24 @@ if (officeUserKeyboardShouldMove({ doorNavigatorOpen: false, isTextEditing: true
   throw new Error('正在编辑文本时方向键不应移动办公室人物');
 }
 
-const pointerTarget = officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 0 });
+const pointerTarget = officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 0, isCanvasTarget: true });
 if (pointerTarget?.x !== 840 || pointerTarget.y !== 620) {
   throw new Error('鼠标左键点击办公室空地时应生成董事长移动目标');
 }
 
-if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: true, button: 0 }) !== null) {
+if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: true, button: 0, isCanvasTarget: true }) !== null) {
   throw new Error('门口导航打开时鼠标点击不应继续移动董事长');
 }
 
-if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 2 }) !== null) {
+if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 2, isCanvasTarget: true }) !== null) {
   throw new Error('鼠标右键点击不应移动董事长');
 }
 
-const clampedPointerTarget = officeUserPointerTarget({ x: -100, y: 2000 }, { doorNavigatorOpen: false, button: 0 });
+if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 0, isCanvasTarget: false }) !== null) {
+  throw new Error('审批中心等画布外 DOM 内容的点击不应移动董事长');
+}
+
+const clampedPointerTarget = officeUserPointerTarget({ x: -100, y: 2000 }, { doorNavigatorOpen: false, button: 0, isCanvasTarget: true });
 if (clampedPointerTarget?.x !== 64 || clampedPointerTarget.y !== 850) {
   throw new Error('鼠标点击移动目标必须限制在董事长可移动区域内');
 }

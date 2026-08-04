@@ -1003,12 +1003,14 @@ export function officeUserPointerTarget(
   {
     doorNavigatorOpen,
     button,
+    isCanvasTarget,
   }: {
     doorNavigatorOpen: boolean;
     button: number;
+    isCanvasTarget: boolean;
   },
 ) {
-  if (doorNavigatorOpen || button !== 0) return null;
+  if (doorNavigatorOpen || button !== 0 || !isCanvasTarget) return null;
   return clampOfficeUserPosition(position);
 }
 
@@ -1909,6 +1911,7 @@ export class OfficeScene extends Phaser.Scene {
       const target = officeUserPointerTarget(this.toWorldPosition(pointer.x, pointer.y), {
         doorNavigatorOpen: this.officeNavigatorVisible,
         button: pointer.button,
+        isCanvasTarget: pointer.downElement === this.game.canvas,
       });
       if (target) {
         this.moveOfficeUserTo(target);
