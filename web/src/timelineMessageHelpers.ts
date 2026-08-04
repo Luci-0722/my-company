@@ -64,7 +64,28 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
   if (items.some((item) => item.id === message.id || item.id === `notice-${message.id}` || item.id === `item-${message.id}`)) {
     return items;
   }
-  return [...items, messageToItem(message)];
+  const persistedItem = messageToItem(message);
+  if (persistedItem.kind === 'message' && persistedItem.role === 'assistant' && persistedItem.runId) {
+    const transientPrefix = `assistant-${persistedItem.runId}`;
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      const current = items[index];
+      if (
+        current.kind === 'message'
+        && current.role === 'assistant'
+        && current.runId === persistedItem.runId
+        && (current.id === transientPrefix || current.id.startsWith(`${transientPrefix}-`))
+      ) {
+        const replacement: TimelineItem = {
+          ...persistedItem,
+          thinkingContent: persistedItem.thinkingContent || current.thinkingContent,
+          responseCompleted: current.responseCompleted,
+          runStatus: current.runStatus,
+        };
+        return items.map((item, itemIndex) => itemIndex === index ? replacement : item);
+      }
+    }
+  }
+  return [...items, persistedItem];
 }
 
 export function itemsForAgent(items: TimelineItem[], agentId: string, allowUnscopedRunItems = false) {

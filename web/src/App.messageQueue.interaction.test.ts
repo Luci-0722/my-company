@@ -57,6 +57,36 @@ if (afterDirectSendResponse.length !== 1) {
   throw new Error('直接发送响应和实时确认使用同一条消息时不应重复显示');
 }
 
+const streamedAssistant: TimelineItem[] = [{
+  id: 'assistant-run-1',
+  kind: 'message',
+  role: 'assistant',
+  content: '路总在问我是否在，简单回复就好。',
+  thinkingContent: '路总在问我是否在，简单回复就好。',
+  showingThinking: true,
+  runId: 'run-1',
+  runStatus: 'running',
+}];
+const persistedAssistant: Message = {
+  id: 'msg-assistant-1',
+  conversationId: 'conv-1',
+  agentId: 'agent-1',
+  role: 'assistant',
+  content: '在，路总。有什么事？',
+  reasoningContent: '路总在问我是否在，简单回复就好。',
+  runId: 'run-1',
+  attachments: [],
+  createdAt: '2026-08-04T06:08:45Z',
+};
+const reconciledAssistant = appendUniqueMessageItem(streamedAssistant, persistedAssistant);
+if (reconciledAssistant.length !== 1) {
+  throw new Error('持久化 assistant 消息必须替换同 Run 的临时流式消息');
+}
+const reconciledItem = reconciledAssistant[0];
+if (reconciledItem.kind !== 'message' || reconciledItem.id !== persistedAssistant.id || reconciledItem.content !== persistedAssistant.content || reconciledItem.showingThinking) {
+  throw new Error('替换后必须保留正式回复并退出临时思考展示状态');
+}
+
 const mixedTimeline: TimelineItem[] = [
   { id: 'msg-user', kind: 'message', role: 'user', content: '请检查', agentId: 'agent-1' },
   { id: 'tool-agent-2', kind: 'tool', runId: 'run-2', toolCallId: 'call-2', name: 'bash', status: 'completed', arguments: { command: 'pwd' }, resultSummary: '其他员工的结果', agentId: 'agent-2' },
