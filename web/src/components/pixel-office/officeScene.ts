@@ -1012,6 +1012,10 @@ export function officeUserPointerTarget(
   return clampOfficeUserPosition(position);
 }
 
+export function officeUserMoveDuration(distance: number) {
+  return Phaser.Math.Clamp((Math.max(0, distance) * 1000) / USER_CONTROL_SPEED, 180, 2400);
+}
+
 export function officeDoorGuidePlacement(officeKind: 'team' | 'company'): OfficePosition {
   if (officeKind === 'company') {
     return { x: 146, y: 286 };
@@ -1802,6 +1806,7 @@ export class OfficeScene extends Phaser.Scene {
   private onAgentMove: (agentId: string, position: OfficePosition) => void = () => undefined;
   private worldRoot?: Phaser.GameObjects.Container;
   private draggedActor: AgentActor | null = null;
+  private userMoveMarker?: Phaser.GameObjects.Container;
   private deskSlotGuides?: Phaser.GameObjects.Container;
   private reservedDeskSlots = new Set<string>();
   private cursorKeys?: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -1929,6 +1934,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.clearOfficeUserMoveMarker();
     this.doorGuide?.destroy(true);
     this.doorGuide = undefined;
     this.cursorKeys = undefined;
@@ -2498,6 +2504,7 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     this.userKeyboardMoving = true;
+    this.clearOfficeUserMoveMarker();
     this.stopActorMotion(actor);
     this.clearActorIdleAction(actor);
     const current = { x: actor.root.x, y: actor.root.y };
@@ -2531,11 +2538,12 @@ export class OfficeScene extends Phaser.Scene {
     actor.nextStrollAt = Number.POSITIVE_INFINITY;
     this.setActorFacingFromVector(actor, target.x - current.x, target.y - current.y);
     this.applyDeskPosture(actor, this.actorIndex(actor));
+    this.showOfficeUserMoveMarker(target);
     actor.motionTween = this.tweens.add({
       targets: actor.root,
       x: target.x,
       y: target.y,
-      duration: Phaser.Math.Clamp((distance * 1000) / USER_CONTROL_SPEED, 180, 2400),
+      duration: officeUserMoveDuration(distance),
       ease: 'Sine.easeInOut',
       onUpdate: () => {
         actor.baseY = actor.root.y;
@@ -2548,7 +2556,67 @@ export class OfficeScene extends Phaser.Scene {
         actor.motionMode = 'strolling';
         actor.nextStrollAt = Number.POSITIVE_INFINITY;
         this.applyActorDepth(actor);
+        this.clearOfficeUserMoveMarker(true);
       },
+    });
+  }
+
+  private showOfficeUserMoveMarker(target: OfficePosition) {
+    this.clearOfficeUserMoveMarker();
+    const marker = this.add.container(target.x, target.y + 8);
+    const shadow = this.add.rectangle(0, 4, 38, 12, 0x4b3022, 0.24);
+    const outlines = [
+      this.add.rectangle(0, -11, 16, 7, 0x68422b, 0.82),
+      this.add.rectangle(0, 11, 16, 7, 0x68422b, 0.82),
+      this.add.rectangle(-20, 0, 11, 7, 0x68422b, 0.82),
+      this.add.rectangle(20, 0, 11, 7, 0x68422b, 0.82),
+    ];
+    const pixels = [
+      this.add.rectangle(0, -11, 12, 4, 0xffd66d),
+      this.add.rectangle(0, 11, 12, 4, 0xffd66d),
+      this.add.rectangle(-20, 0, 7, 4, 0xffd66d),
+      this.add.rectangle(20, 0, 7, 4, 0xffd66d),
+      this.add.rectangle(0, 0, 9, 9, 0xfff1ad).setAngle(45),
+    ];
+    marker.add([shadow, ...outlines, ...pixels]);
+    marker.setDepth(ACTOR_DEPTH_BASE + Math.round(target.y) - 1);
+    marker.setScale(0.72);
+    marker.setAlpha(0.54);
+    this.worldRoot?.add(marker);
+    this.userMoveMarker = marker;
+    this.tweens.add({
+      targets: marker,
+      scaleX: 1.08,
+      scaleY: 1.08,
+      alpha: 0.96,
+      duration: 260,
+      ease: 'Quad.easeOut',
+      yoyo: true,
+      repeat: -1,
+    });
+  }
+
+  private clearOfficeUserMoveMarker(animate = false) {
+    const marker = this.userMoveMarker;
+    if (!marker) return;
+    this.userMoveMarker = undefined;
+    this.tweens.killTweensOf(marker);
+    const destroyMarker = () => {
+      marker.removeAll(true);
+      marker.destroy();
+    };
+    if (!animate) {
+      destroyMarker();
+      return;
+    }
+    this.tweens.add({
+      targets: marker,
+      scaleX: 0.45,
+      scaleY: 0.45,
+      alpha: 0,
+      duration: 150,
+      ease: 'Quad.easeIn',
+      onComplete: destroyMarker,
     });
   }
 
@@ -3578,6 +3646,9 @@ export class OfficeScene extends Phaser.Scene {
       if (actor) {
         this.stopActorMotion(actor);
         this.clearActorIdleAction(actor);
+        if (actor.datum.isUser) {
+          this.clearOfficeUserMoveMarker();
+        }
       }
       if (actor) {
         dragHomePosition = { ...actor.homePosition };

@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, officeUserPointerTarget, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, officeUserMoveDuration, officeUserPointerTarget, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -87,6 +87,10 @@ if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, butt
 const clampedPointerTarget = officeUserPointerTarget({ x: -100, y: 2000 }, { doorNavigatorOpen: false, button: 0 });
 if (clampedPointerTarget?.x !== 64 || clampedPointerTarget.y !== 850) {
   throw new Error('鼠标点击移动目标必须限制在董事长可移动区域内');
+}
+
+if (officeUserMoveDuration(0) !== 180 || officeUserMoveDuration(240) !== 1000 || officeUserMoveDuration(9999) !== 2400) {
+  throw new Error('董事长点击移动时长应按距离计算，并限制在可感知的动画区间内');
 }
 
 const teamDoorGuide = officeDoorGuidePlacement('team');
