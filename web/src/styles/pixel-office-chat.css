@@ -303,6 +303,20 @@
   background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
+.composer .composer-permission-reject,
+.composer .composer-permission-approve {
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+.composer .composer-permission-reject {
+  background: #ead6b4;
+  color: var(--pixel-ink);
+}
+.composer .composer-permission-approve {
+  background: #47704f;
+  color: #fff8e8;
+}
 .composer .composer-permission-trigger.permission-full_access {
   background: #ffe1c9;
   color: #c94c24;
@@ -535,11 +549,18 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-menu,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-request,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-reject,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-approve,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .context-usage-popover {
   border-color: var(--office-ui-border);
   background: var(--office-ui-panel-soft);
   box-shadow: 2px 2px 0 var(--office-ui-shadow);
   color: var(--office-ui-text);
+}
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-approve {
+  border-color: var(--office-ui-accent-dark, var(--office-ui-accent));
+  background: var(--office-ui-accent-dark, var(--office-ui-accent));
+  color: var(--office-ui-accent-text);
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:hover,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-overlay .pixel-office-chat-header button:focus-visible,

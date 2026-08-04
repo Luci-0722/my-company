@@ -4,15 +4,29 @@ import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../util
 import { composerSuggestionsKey, composerSuggestionText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
 const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
 
-if (!composerSource.includes('{pendingPermissionCount} 项权限等待审批') || !composerSource.includes('onOpenApprovalCenter')) {
-  throw new Error('Composer 应只展示审批汇总并跳转到统一审批中心');
+for (const value of ['onOpenApprovalCenter', 'onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve')", "resolvePendingPermission('reject')"]) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`Composer 缺少输入区审批交互：${value}`);
+  }
 }
 
-if (composerSource.includes('onApprovePermission') || composerSource.includes('onRejectPermission')) {
-  throw new Error('Composer 不应继续内联批准或拒绝权限申请');
+if (composerSource.indexOf('composer-permission-queue') < composerSource.indexOf('composer-toolbar')) {
+  throw new Error('待审批操作必须位于工具栏内，不能占用输入框上方的布局空间');
+}
+
+if (!responsiveCss.includes('.composer-permission-queue {\n  display: inline-flex;')) {
+  throw new Error('待审批操作必须使用紧凑的工具栏布局');
+}
+
+for (const value of ['pendingPermissions={pendingPermissions}', 'onApprovePermission={approveToolPermission}', 'onRejectPermission={rejectToolPermission}']) {
+  if (!appSource.includes(value)) {
+    throw new Error(`App 缺少 Composer 审批接线：${value}`);
+  }
 }
 
 if (!slashCommandSource.includes("name: 'compress'") || !slashCommandSource.includes("label: '压缩上下文'")) {

@@ -527,28 +527,32 @@ button.composer-voice:not(:disabled):hover {
 }
 
 .composer-permission-queue {
-  display: grid;
-  gap: 8px;
-  padding: 6px 8px 2px;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 4px;
 }
 
-.composer-permission-request {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+.composer .composer-permission-request {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
+  min-width: 0;
+  min-height: 32px;
+  max-width: 190px;
   border: 1px solid color-mix(in srgb, #ff9f43 38%, var(--border));
-  border-radius: 8px;
+  border-radius: 6px;
   background: color-mix(in srgb, #ff9f43 10%, var(--surface));
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  padding: 10px;
+  padding: 3px 8px;
   text-align: left;
 }
 
-.composer-permission-request:hover,
-.composer-permission-request:focus-visible {
+.composer .composer-permission-request:hover,
+.composer .composer-permission-request:focus-visible {
   border-color: color-mix(in srgb, #ff9f43 66%, var(--border));
   outline: 0;
 }
@@ -560,28 +564,69 @@ button.composer-voice:not(:disabled):hover {
 .composer-permission-request-copy strong,
 .composer-permission-request-copy span {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.composer-permission-open {
+.composer-permission-count {
+  flex: 0 0 auto;
   color: color-mix(in srgb, #b76422 76%, var(--text));
   font-size: 12px;
   font-weight: 800;
 }
 
 .composer-permission-request-copy strong {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 750;
+  line-height: 1.15;
 }
 
 .composer-permission-request-copy span {
-  margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+}
+
+.composer .composer-permission-reject,
+.composer .composer-permission-approve {
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 0 9px;
+}
+
+.composer .composer-permission-reject {
+  background: var(--surface);
+  color: var(--text-soft);
+}
+
+.composer .composer-permission-approve {
+  border-color: color-mix(in srgb, #3f6f4c 58%, var(--border));
+  background: #3f6f4c;
+  color: #fff;
+}
+
+.composer .composer-permission-reject:hover,
+.composer .composer-permission-reject:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--canvas);
+  outline: 0;
+}
+
+.composer .composer-permission-approve:hover,
+.composer .composer-permission-approve:focus-visible {
+  background: #315c3d;
+  outline: 0;
+}
+
+.composer .composer-permission-reject:disabled,
+.composer .composer-permission-approve:disabled {
+  cursor: wait;
+  opacity: 0.58;
 }
 
 .composer-message-queue {

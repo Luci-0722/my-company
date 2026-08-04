@@ -1,7 +1,7 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, MessageSubmitOptions, SkillOption, ToolPermissionMode } from '../types/events';
+import type { ImageAttachment, MessageSubmitOptions, PermissionRecord, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
@@ -14,10 +14,13 @@ type Props = {
   workspacePath?: string;
   toolPermissionMode: ToolPermissionMode;
   pendingPermissionCount: number;
+  pendingPermissions: PermissionRecord[];
   queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onOpenApprovalCenter: () => void;
+  onApprovePermission: (permissionId: string) => Promise<void>;
+  onRejectPermission: (permissionId: string) => Promise<void>;
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
   speechControl?: ReactNode;
@@ -175,10 +178,13 @@ export function Composer({
   workspacePath,
   toolPermissionMode,
   pendingPermissionCount,
+  pendingPermissions,
   queuedMessages = [],
   contextUsage,
   onToolPermissionModeChange,
   onOpenApprovalCenter,
+  onApprovePermission,
+  onRejectPermission,
   onSendQueuedNow,
   onRemoveQueuedMessage,
   speechControl,
@@ -194,6 +200,7 @@ export function Composer({
   const [skillTriggerStart, setSkillTriggerStart] = useState<number | null>(null);
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
+  const [resolvingPermissionId, setResolvingPermissionId] = useState('');
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
@@ -212,6 +219,8 @@ export function Composer({
   const voiceBusy = voiceState !== 'idle';
   const suggestionsKey = composerSuggestionsKey(suggestions);
   const suggestionsVisible = suggestions.length > 0 && dismissedSuggestionsKey !== suggestionsKey;
+  const pendingPermission = pendingPermissions[0];
+  const pendingPermissionApplicant = pendingPermission?.context.agentName || '未知员工';
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -344,6 +353,20 @@ export function Composer({
   function selectToolPermissionMode(mode: ToolPermissionMode) {
     onToolPermissionModeChange(mode);
     setPermissionPickerOpen(false);
+  }
+
+  async function resolvePendingPermission(action: 'approve' | 'reject') {
+    if (!pendingPermission || resolvingPermissionId) return;
+    setResolvingPermissionId(pendingPermission.request.id);
+    try {
+      if (action === 'approve') {
+        await onApprovePermission(pendingPermission.request.id);
+      } else {
+        await onRejectPermission(pendingPermission.request.id);
+      }
+    } finally {
+      setResolvingPermissionId('');
+    }
   }
 
   function updateSkillPicker(nextText: string, cursor: number) {
@@ -723,18 +746,6 @@ export function Composer({
             ))}
           </div>
         )}
-        {pendingPermissionCount > 0 && (
-          <div className="composer-permission-queue" aria-live="polite">
-            <button type="button" className="composer-permission-request" onClick={onOpenApprovalCenter}>
-              <span className="permission-glyph hand" aria-hidden="true" />
-              <span className="composer-permission-request-copy">
-                <strong>{pendingPermissionCount} 项权限等待审批</strong>
-                <span>打开审批中心统一处理</span>
-              </span>
-              <span className="composer-permission-open">查看</span>
-            </button>
-          </div>
-        )}
         {queuedMessages.length > 0 && (
           <div className="composer-message-queue" aria-live="polite">
             {queuedMessages.map((item) => {
@@ -859,6 +870,43 @@ export function Composer({
             </div>
           )}
           <div className="composer-spacer" />
+          {pendingPermissionCount > 0 && (
+            <div className="composer-permission-queue" aria-live="polite">
+              <button
+                type="button"
+                className="composer-permission-request"
+                onClick={onOpenApprovalCenter}
+                title={pendingPermission ? `${pendingPermissionApplicant} 申请调用 ${pendingPermission.request.toolCall.name}` : '打开审批中心'}
+              >
+                <span className="permission-glyph hand" aria-hidden="true" />
+                <span className="composer-permission-request-copy">
+                  <strong>{pendingPermission?.request.toolCall.name || `${pendingPermissionCount} 项待审批`}</strong>
+                  {pendingPermission && <span>{pendingPermissionApplicant}</span>}
+                </span>
+                {pendingPermissionCount > 1 && <span className="composer-permission-count">+{pendingPermissionCount - 1}</span>}
+              </button>
+              {pendingPermission && (
+                <>
+                  <button
+                    type="button"
+                    className="composer-permission-reject"
+                    disabled={Boolean(resolvingPermissionId)}
+                    onClick={() => resolvePendingPermission('reject')}
+                  >
+                    拒绝
+                  </button>
+                  <button
+                    type="button"
+                    className="composer-permission-approve"
+                    disabled={Boolean(resolvingPermissionId)}
+                    onClick={() => resolvePendingPermission('approve')}
+                  >
+                    {resolvingPermissionId ? '处理中' : '允许'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {running && (
             <button
               className="composer-stop"

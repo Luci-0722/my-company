@@ -1537,8 +1537,12 @@ function App() {
   }, [companySettings]);
 
   const refreshPermissionSummary = useCallback(async () => {
-    const summary = await loadPermissionSummary();
+    const [summary, pending] = await Promise.all([
+      loadPermissionSummary(),
+      listPermissions('pending'),
+    ]);
     setPermissionPendingCount(summary.pendingCount);
+    setPendingPermissions(pending);
   }, []);
 
   const refreshApprovalCenter = useCallback(async () => {
@@ -3110,10 +3114,13 @@ function App() {
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
         pendingPermissionCount={permissionPendingCount}
+        pendingPermissions={pendingPermissions}
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}
         onOpenApprovalCenter={openApprovalCenter}
+        onApprovePermission={approveToolPermission}
+        onRejectPermission={rejectToolPermission}
         onSendQueuedNow={sendQueuedMessageNow}
         onRemoveQueuedMessage={removeQueuedComposerMessage}
         speechControl={(
