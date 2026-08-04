@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
-import type { Conversation, ConversationAgent, ConversationTeam, PendingPermission, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
+import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
@@ -32,13 +32,14 @@ type Props = {
   selectedAgentId: string;
   contextUsage: ContextUsage | null;
   agentContextUsage: Record<string, ContextUsage>;
-  pendingPermissions: PendingPermission[];
+  pendingPermissionCount: number;
   workspacePath: string;
   activeTab: TeamHomeTab;
   decorationTheme: string;
   onActiveTabChange: (tab: TeamHomeTab) => void;
   onEnterOffice: () => void;
   onCreateEmployee: () => void;
+  onOpenApprovalCenter: () => void;
 };
 
 function projectNameFromPath(path: string) {
@@ -191,10 +192,11 @@ function OverviewTab({
   selectedAgentId,
   contextUsage,
   agentContextUsage,
-  pendingPermissions,
+  pendingPermissionCount,
   projectStatus,
   onCreateEmployee,
-}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissions' | 'onCreateEmployee'> & { projectStatus: ProjectStatus | null }) {
+  onOpenApprovalCenter,
+}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'contextUsage' | 'agentContextUsage' | 'pendingPermissionCount' | 'onCreateEmployee' | 'onOpenApprovalCenter'> & { projectStatus: ProjectStatus | null }) {
   const agents = conversation?.participants || [];
   const fileChanges = items.filter((item): item is Extract<TimelineItem, { kind: 'file' }> => item.kind === 'file');
   const runningCount = Object.keys(runningRunByAgent).length;
@@ -279,7 +281,9 @@ function OverviewTab({
           <div className="team-metric"><strong>{runningCount}</strong><span>运行中的员工</span></div>
           <div className="team-metric"><strong>{agents.length}</strong><span>团队成员</span></div>
           <div className="team-metric"><strong>{tokenText}</strong><span>总 token 消耗</span></div>
-          <div className="team-metric"><strong>{pendingPermissions.length}</strong><span>待审批权限</span></div>
+          <button className="team-metric team-metric-action" type="button" onClick={onOpenApprovalCenter}>
+            <strong>{pendingPermissionCount}</strong><span>待审批权限</span>
+          </button>
         </div>
       </section>
       <section className="team-panel team-git-panel">
@@ -1000,13 +1004,14 @@ export function TeamHome({
   selectedAgentId,
   contextUsage,
   agentContextUsage,
-  pendingPermissions,
+  pendingPermissionCount,
   workspacePath,
   activeTab,
   decorationTheme,
   onActiveTabChange,
   onEnterOffice,
   onCreateEmployee,
+  onOpenApprovalCenter,
 }: Props) {
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusError, setProjectStatusError] = useState('');
@@ -1063,9 +1068,10 @@ export function TeamHome({
             selectedAgentId={selectedAgentId}
             contextUsage={contextUsage}
             agentContextUsage={agentContextUsage}
-            pendingPermissions={pendingPermissions}
+            pendingPermissionCount={pendingPermissionCount}
             projectStatus={projectStatus}
             onCreateEmployee={onCreateEmployee}
+            onOpenApprovalCenter={onOpenApprovalCenter}
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}

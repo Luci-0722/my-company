@@ -170,6 +170,7 @@ export type Props = {
   reminderTasksLoading: boolean;
   chatPanel: ReactNode;
   externalCommunicationUnreadCount?: number;
+  permissionPendingCount?: number;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
@@ -177,6 +178,7 @@ export type Props = {
   onDeleteConversation: (conversationId: string) => void;
   onOpenConsoleTab: (tab: TeamHomeTab) => void;
   onOpenCompanyManagement: () => void;
+  onOpenApprovalCenter: () => void;
   onCreateChairmanTodo: (input: ChairmanTodoFormInput) => Promise<void>;
   onUpdateChairmanTodo: (id: string, input: Partial<ChairmanTodoFormInput>) => Promise<void>;
   onArchiveChairmanTodo: (id: string) => Promise<void>;

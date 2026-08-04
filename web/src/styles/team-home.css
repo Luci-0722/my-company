@@ -2492,6 +2492,21 @@
   border-radius: 4px;
   background: rgb(255 250 238 / 56%);
   padding: 12px;
+  text-align: left;
+}
+.team-metric-action {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.team-metric-action:hover {
+  border-color: var(--pixel-ink);
+  background: #fff5da;
+}
+.team-metric-action:focus-visible {
+  outline: 3px solid #d9902f;
+  outline-offset: 2px;
 }
 .team-metric strong {
   display: block;
@@ -2873,8 +2888,6 @@
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-send,
 .employee-management-page[data-decoration-theme] .employee-chat-panel button.composer-stop,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer .composer-permission-trigger,
-.employee-management-page[data-decoration-theme] .employee-chat-panel .composer .permission-approve-button,
-.employee-management-page[data-decoration-theme] .employee-chat-panel .composer .permission-reject-button,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-menu,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .composer-permission-request,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .context-usage-popover {

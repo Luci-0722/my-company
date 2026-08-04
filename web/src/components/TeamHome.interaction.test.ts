@@ -1,7 +1,14 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
 import { projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
+const teamHomeSource = readFileSync(new URL('./TeamHome.tsx', import.meta.url), 'utf8');
+
+if (!teamHomeSource.includes('team-metric-action') || !teamHomeSource.includes('onOpenApprovalCenter')) {
+  throw new Error('团队工作台的待审批指标应能打开全局审批中心');
+}
 
 if (visibleTeamHomeTabIds.includes('chat')) {
   throw new Error('团队工作台不应再展示独立聊天页签，聊天统一进入公司级聊天软件');

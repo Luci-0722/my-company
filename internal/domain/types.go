@@ -482,6 +482,64 @@ type Run struct {
 	Error string `json:"error,omitempty"`
 }
 
+// PermissionRecordStatus 表示一条工具权限申请的处理状态。
+type PermissionRecordStatus string
+
+const (
+	// PermissionRecordPending 表示权限申请正在等待用户处理。
+	PermissionRecordPending PermissionRecordStatus = "pending"
+	// PermissionRecordApproved 表示权限申请已被允许。
+	PermissionRecordApproved PermissionRecordStatus = "approved"
+	// PermissionRecordRejected 表示权限申请已被拒绝。
+	PermissionRecordRejected PermissionRecordStatus = "rejected"
+	// PermissionRecordCancelled 表示权限申请因运行结束或服务重启而失效。
+	PermissionRecordCancelled PermissionRecordStatus = "cancelled"
+)
+
+// PermissionRecordState 是审批中心使用的列表分组。
+type PermissionRecordState string
+
+const (
+	// PermissionRecordStatePending 只返回待审批记录。
+	PermissionRecordStatePending PermissionRecordState = "pending"
+	// PermissionRecordStateHandled 返回已经结束的审批记录。
+	PermissionRecordStateHandled PermissionRecordState = "handled"
+)
+
+// PermissionToolSpec 是审批中心展示工具用途所需的快照。
+type PermissionToolSpec struct {
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Parameters     map[string]any `json:"parameters"`
+	PermissionMode string         `json:"permissionMode"`
+}
+
+// PermissionRequest 是一次工具执行前的授权请求快照。
+type PermissionRequest struct {
+	ID             ID                 `json:"id"`
+	RunID          ID                 `json:"runId"`
+	ConversationID ID                 `json:"conversationId,omitempty"`
+	AgentID        string             `json:"agentId,omitempty"`
+	ToolCall       ToolCall           `json:"toolCall"`
+	ToolSpec       PermissionToolSpec `json:"toolSpec"`
+	WorkspacePath  string             `json:"workspacePath"`
+	CreatedAt      time.Time          `json:"createdAt"`
+}
+
+// PermissionDecision 是用户对一次权限申请的决定。
+type PermissionDecision struct {
+	Allowed bool   `json:"allowed"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// PermissionRecord 是审批中心持久化的一条权限申请。
+type PermissionRecord struct {
+	Request    PermissionRequest      `json:"request"`
+	Status     PermissionRecordStatus `json:"status"`
+	Reason     string                 `json:"reason,omitempty"`
+	ResolvedAt time.Time              `json:"resolvedAt,omitempty"`
+}
+
 // MessageNoticeScope 表示提醒归属的入口范围。
 type MessageNoticeScope string
 

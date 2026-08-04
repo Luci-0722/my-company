@@ -295,8 +295,6 @@
   color: #98856a;
 }
 .composer .composer-permission-trigger,
-.composer .permission-approve-button,
-.composer .permission-reject-button,
 .composer-permission-menu,
 .composer-permission-request,
 .context-usage-popover {
@@ -535,8 +533,6 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-stop,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .timeline-jump-bottom,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-permission-trigger,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .permission-approve-button,
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .permission-reject-button,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-menu,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-permission-request,
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .context-usage-popover {

@@ -9,7 +9,7 @@ export type ShortcutKeyEvent = {
 };
 
 export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'none';
-export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'return-office' | 'none';
+export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'approval-center' | 'return-office' | 'none';
 export type OfficeVoiceShortcutAction = 'start' | 'none';
 export type FriendComposerShortcutAction = 'send' | 'none';
 
@@ -30,6 +30,7 @@ export function officeDockShortcutAction(event: ShortcutKeyEvent): OfficeDockSho
   if (key === 'g') return 'team-list';
   if (key === 'c') return 'company-chat';
   if (key === 'm') return 'company-management';
+  if (key === 'a') return 'approval-center';
   if (key === 'o') return 'return-office';
   return 'none';
 }

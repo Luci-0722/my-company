@@ -8,10 +8,14 @@ export type ImageAttachment = {
 
 export type ToolPermissionMode = 'default' | 'full_access';
 
-export type PendingPermission = {
+export type PermissionRecordStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export type PermissionRecord = {
   request: {
     id: string;
     runId: string;
+    conversationId?: string;
+    agentId?: string;
     toolCall: {
       id: string;
       name: string;
@@ -20,11 +24,29 @@ export type PendingPermission = {
     toolSpec: {
       name: string;
       description: string;
+      parameters?: Record<string, unknown>;
       permissionMode: string;
     };
     workspacePath: string;
     createdAt: string;
   };
+  status: PermissionRecordStatus;
+  reason?: string;
+  resolvedAt?: string;
+  context: {
+    conversationId?: string;
+    conversationTitle?: string;
+    agentId?: string;
+    agentName?: string;
+    employeeId?: string;
+    employeeTitle?: string;
+    teamName?: string;
+    projectName?: string;
+  };
+};
+
+export type PermissionSummary = {
+  pendingCount: number;
 };
 
 export type ChairmanTodoStatus = 'pending' | 'in_progress' | 'blocked' | 'completed' | 'archived';

@@ -44,6 +44,10 @@ if (officeDockShortcutAction({ key: 'm', altKey: false, shiftKey: false, metaKey
   throw new Error('M 应打开公司管理');
 }
 
+if (officeDockShortcutAction({ key: 'A', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'approval-center') {
+  throw new Error('A 应打开审批中心');
+}
+
 if (officeDockShortcutAction({ key: 'O', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, isComposing: false }) !== 'return-office') {
   throw new Error('O 应回到董事长办公室');
 }

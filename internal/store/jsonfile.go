@@ -23,6 +23,7 @@ import (
 const (
 	conversationFile  = "conversation.json"
 	employeesFile     = "employees.json"
+	permissionsFile   = "permission_records.json"
 	noticesFile       = "message_notices.json"
 	chairmanTodosFile = "chairman_todos.json"
 	reminderTasksFile = "reminder_tasks.json"
@@ -49,6 +50,7 @@ type JSONFileStore struct {
 
 type jsonState struct {
 	Employees      map[domain.ID]domain.Employee
+	Permissions    map[domain.ID]domain.PermissionRecord
 	MessageNotices map[domain.ID]domain.MessageNotice
 	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
 	ReminderTasks  map[domain.ID]domain.ReminderTask
@@ -625,6 +627,67 @@ func (s *JSONFileStore) ListRunsByConversation(ctx context.Context, conversation
 	return runs, nil
 }
 
+// CreatePermissionRecord 持久化一条待审批权限申请。
+func (s *JSONFileStore) CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := record.Request.ID
+	if _, ok := s.state.Permissions[id]; ok {
+		return ErrAlreadyExists
+	}
+	s.state.Permissions[id] = record
+	return s.savePermissionRecordsLocked()
+}
+
+// GetPermissionRecord 根据申请 ID 读取权限记录。
+func (s *JSONFileStore) GetPermissionRecord(ctx context.Context, id domain.ID) (domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.PermissionRecord{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.state.Permissions[id]
+	if !ok {
+		return domain.PermissionRecord{}, ErrNotFound
+	}
+	return record, nil
+}
+
+// ListPermissionRecords 按审批中心分组返回权限记录。
+func (s *JSONFileStore) ListPermissionRecords(ctx context.Context, state domain.PermissionRecordState) ([]domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	records := make([]domain.PermissionRecord, 0, len(s.state.Permissions))
+	for _, record := range s.state.Permissions {
+		if permissionRecordMatchesState(record, state) {
+			records = append(records, record)
+		}
+	}
+	sortPermissionRecords(records, state)
+	return records, nil
+}
+
+// UpdatePermissionRecord 持久化权限申请的最终状态。
+func (s *JSONFileStore) UpdatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := record.Request.ID
+	if _, ok := s.state.Permissions[id]; !ok {
+		return ErrNotFound
+	}
+	s.state.Permissions[id] = record
+	return s.savePermissionRecordsLocked()
+}
+
 // CreateMessageNotice 持久化一条消息提醒。
 func (s *JSONFileStore) CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error {
 	if err := ctx.Err(); err != nil {
@@ -1034,6 +1097,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadEmployees(); err != nil {
 		return err
 	}
+	if err := s.loadPermissionRecords(); err != nil {
+		return err
+	}
 	if err := s.migrateLoadedEmployeeRuntimeConfigs(); err != nil {
 		return err
 	}
@@ -1143,6 +1209,22 @@ func (s *JSONFileStore) loadNotices() error {
 	for _, notice := range notices {
 		if notice.ID != "" {
 			s.state.MessageNotices[notice.ID] = notice
+		}
+	}
+	return nil
+}
+
+func (s *JSONFileStore) loadPermissionRecords() error {
+	if s.path == "" {
+		return nil
+	}
+	var records []domain.PermissionRecord
+	if err := readOptionalJSON(filepath.Join(s.path, permissionsFile), &records); err != nil {
+		return err
+	}
+	for _, record := range records {
+		if record.Request.ID != "" {
+			s.state.Permissions[record.Request.ID] = record
 		}
 	}
 	return nil
@@ -1341,6 +1423,21 @@ func (s *JSONFileStore) saveNoticesLocked() error {
 	}
 	sortMessageNotices(notices)
 	return writeJSON(filepath.Join(s.path, noticesFile), notices)
+}
+
+func (s *JSONFileStore) savePermissionRecordsLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(s.path, 0755); err != nil {
+		return err
+	}
+	records := make([]domain.PermissionRecord, 0, len(s.state.Permissions))
+	for _, record := range s.state.Permissions {
+		records = append(records, record)
+	}
+	sortPermissionRecords(records, "")
+	return writeJSON(filepath.Join(s.path, permissionsFile), records)
 }
 
 func (s *JSONFileStore) saveChairmanTodosLocked() error {
@@ -1553,6 +1650,7 @@ func writeJSON(path string, value any) error {
 func newJSONState() jsonState {
 	return jsonState{
 		Employees:      make(map[domain.ID]domain.Employee),
+		Permissions:    make(map[domain.ID]domain.PermissionRecord),
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
 		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
 		ReminderTasks:  make(map[domain.ID]domain.ReminderTask),

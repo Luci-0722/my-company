@@ -1095,12 +1095,14 @@ func normalizeToolPermissionMode(mode string) string {
 
 func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
 	request := permissions.Request{
-		ID:            domain.NewID("perm"),
-		RunID:         state.Run.ID,
-		ToolCall:      call,
-		ToolSpec:      permissionToolSpec(spec),
-		WorkspacePath: state.Conversation.WorkspacePath,
-		CreatedAt:     time.Now().UTC(),
+		ID:             domain.NewID("perm"),
+		RunID:          state.Run.ID,
+		ConversationID: state.Conversation.ID,
+		AgentID:        state.AgentConfig.ID,
+		ToolCall:       call,
+		ToolSpec:       permissionToolSpec(spec),
+		WorkspacePath:  state.Conversation.WorkspacePath,
+		CreatedAt:      time.Now().UTC(),
 	}
 	if err := r.publish(ctx, domain.EventToolPermissionRequired, state.Run.ID, map[string]any{
 		"permissionId": request.ID,

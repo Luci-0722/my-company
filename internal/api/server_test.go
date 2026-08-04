@@ -3066,12 +3066,13 @@ func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
 	}
 	server := NewServer(memStore, bus, rt, service)
 	handler := server.Routes()
+	workspacePath := t.TempDir()
 
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
 		"title":            "权限测试团队",
 		"creation_mode":    "template",
 		"team_template_id": "team",
-		"workspace_path":   t.TempDir(),
+		"workspace_path":   workspacePath,
 	})
 	var createdBody struct {
 		Conversation map[string]any `json:"conversation"`
@@ -3103,6 +3104,10 @@ func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
 		t.Fatalf("tool should not complete before approval: %#v", events)
 	}
 	service.Resolve(pending.Request.ID, permissions.Decision{Allowed: false, Reason: "test done"})
+	if _, err := os.Stat(filepath.Join(workspacePath, "permission.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rejected tool created file, stat error = %v", err)
+	}
+	_ = performJSON(t, handler, http.MethodPost, "/api/runs/"+runID+"/cancel", map[string]any{})
 }
 
 func TestCompatMessageStartedRunCanBeCancelled(t *testing.T) {
@@ -3185,6 +3190,11 @@ func TestPermissionApprove(t *testing.T) {
 	waitPermission(t, service, "perm-1")
 
 	server := NewServer(store.NewMemoryStore(), events.NewMemoryBus(), &runtime.Runtime{}, service)
+	summary := httptest.NewRecorder()
+	server.Routes().ServeHTTP(summary, httptest.NewRequest(http.MethodGet, "/api/permissions/summary", nil))
+	if summary.Code != http.StatusOK || !strings.Contains(summary.Body.String(), `"pendingCount":1`) {
+		t.Fatalf("summary status=%d body=%s", summary.Code, summary.Body.String())
+	}
 	response := performJSON(t, server.Routes(), http.MethodPost, "/v1/permissions/perm-1/approve", map[string]any{})
 	if response.Code != http.StatusOK {
 		t.Fatalf("approve status = %d", response.Code)
@@ -3196,6 +3206,25 @@ func TestPermissionApprove(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatalf("permission decision timed out")
+	}
+
+	conflict := performJSON(t, server.Routes(), http.MethodPost, "/api/permissions/perm-1/reject", map[string]any{})
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("second permission action status = %d body=%s", conflict.Code, conflict.Body.String())
+	}
+	missing := performJSON(t, server.Routes(), http.MethodPost, "/api/permissions/missing/approve", map[string]any{})
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("missing permission action status = %d body=%s", missing.Code, missing.Body.String())
+	}
+	history := httptest.NewRecorder()
+	server.Routes().ServeHTTP(history, httptest.NewRequest(http.MethodGet, "/api/permissions?state=handled", nil))
+	if history.Code != http.StatusOK || !strings.Contains(history.Body.String(), `"status":"approved"`) {
+		t.Fatalf("handled permissions status=%d body=%s", history.Code, history.Body.String())
+	}
+	invalidState := httptest.NewRecorder()
+	server.Routes().ServeHTTP(invalidState, httptest.NewRequest(http.MethodGet, "/api/permissions?state=unknown", nil))
+	if invalidState.Code != http.StatusBadRequest {
+		t.Fatalf("invalid permission state status=%d body=%s", invalidState.Code, invalidState.Body.String())
 	}
 }
 
@@ -3234,6 +3263,41 @@ func TestCompatPermissionReject(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatalf("permission decision timed out")
 	}
+}
+
+func TestPermissionListIncludesDisplayContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	memStore := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-permission", Title: "发布项目", ThreadID: "thread-permission", WorkspacePath: "/workspace/release-app",
+		Team:         domain.ConversationTeam{Name: "发布团队"},
+		Participants: []domain.ConversationAgent{{ID: "agent-release", EmployeeID: "0007", Name: "张明", Title: "发布经理", JoinedAt: now}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memStore.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	service := permissions.NewInteractiveService()
+	go func() {
+		_, _ = service.Decide(ctx, permissions.Request{
+			ID: "perm-context", RunID: "run-context", ConversationID: conversation.ID, AgentID: "agent-release",
+			ToolCall:      domain.ToolCall{ID: "call-context", Name: "shell", Arguments: map[string]any{"command": "make release"}},
+			ToolSpec:      permissions.ToolSpec{Name: "shell", Description: "执行发布命令", PermissionMode: "ask"},
+			WorkspacePath: conversation.WorkspacePath, CreatedAt: now,
+		})
+	}()
+	waitPermission(t, service, "perm-context")
+	server := NewServer(memStore, events.NewMemoryBus(), &runtime.Runtime{}, service)
+
+	response := httptest.NewRecorder()
+	server.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/permissions?state=pending", nil))
+	body := response.Body.String()
+	if response.Code != http.StatusOK || !strings.Contains(body, `"agentName":"张明"`) || !strings.Contains(body, `"teamName":"发布团队"`) || !strings.Contains(body, `"projectName":"release-app"`) {
+		t.Fatalf("permission context status=%d body=%s", response.Code, body)
+	}
+	service.Resolve("perm-context", permissions.Decision{Allowed: false, Reason: "测试结束"})
 }
 
 func TestCompatSettingsPersist(t *testing.T) {

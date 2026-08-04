@@ -125,6 +125,7 @@ export function PixelOfficeScene({
   reminderTasksLoading,
   chatPanel,
   externalCommunicationUnreadCount = 0,
+  permissionPendingCount = 0,
   onSelectAgent,
   onCreateConversation,
   onSelectConversation,
@@ -132,6 +133,7 @@ export function PixelOfficeScene({
   onDeleteConversation,
   onOpenConsoleTab,
   onOpenCompanyManagement,
+  onOpenApprovalCenter,
   onCreateChairmanTodo,
   onUpdateChairmanTodo,
   onArchiveChairmanTodo,
@@ -404,6 +406,8 @@ export function PixelOfficeScene({
       ? 'C'
       : key === 'company-management'
         ? 'M'
+        : key === 'approval-center'
+          ? 'A'
         : '';
     const buttonTitle = shortcutHint ? `${title} (${shortcutHint})` : title;
     return (
@@ -939,6 +943,10 @@ export function PixelOfficeScene({
           openCurrentTeamChat();
           return;
         }
+        if (dockAction === 'approval-center') {
+          onOpenApprovalCenter();
+          return;
+        }
         onOpenCompanyManagement();
         return;
       }
@@ -954,7 +962,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenApprovalCenter, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || nearbyDialogueAgentId;
@@ -1363,6 +1371,9 @@ export function PixelOfficeScene({
       </nav>
       <nav className="pixel-office-control-dock" aria-label="办公室功能入口">
         {pixelOfficeDockEntries(officeKind).map((entry) => {
+          if (entry.id === 'approval-center') {
+            return renderDockButton(entry.id, onOpenApprovalCenter, entry.title, entry.description, entry.iconSrc, permissionPendingCount, permissionPendingCount > 0 ? `${permissionPendingCount} 项待审批` : undefined);
+          }
           if (entry.id === 'company-communication') {
             if (officeKind === 'team') {
               const totalCommunicationUnread = activeTeamUnread + externalCommunicationUnreadCount;

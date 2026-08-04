@@ -75,7 +75,7 @@ flowchart LR
 | 消息和运行 | `createMessage`、`createPendingInput`、`createRun`、`createSelfReviewRun`、`cancelRun` | `/api/conversations/{id}/messages`、`/runs`、`/self-review`、`/api/runs/{id}/cancel` |
 | 设置 | `loadModelSettings`、`saveModelSettings`、`loadAgentSettings`、`loadTeamSettings`、`loadCompanySettings` 等 | `/api/settings/...` |
 | 员工 | `listEmployees`、`updateEmployeeModel`、`fireEmployee` | `/api/employees...` |
-| 权限 | `listPermissions`、`approvePermission`、`rejectPermission` | `/api/permissions...` |
+| 权限 | `listPermissions`、`loadPermissionSummary`、`approvePermission`、`rejectPermission` | `/api/permissions...` |
 | 项目工作区 | `loadProjectStatus`、`loadProjectFiles`、`saveProjectFile`、`runProjectTerminalCommand` | `/api/project-status`、`/api/project-files`、`/api/project-terminal/run` |
 | 技能和工具 | `listSkills`、`listSkillMarket`、`purchaseSkill`、`listToolOptions` | `/api/skills`、`/api/skill-market`、`/api/tools` |
 | 渠道 | `listChannels`、`connectWeixin`、`pollWeixinLogin` | `/api/channels...` |
@@ -230,18 +230,20 @@ gateway 的职责：
 
 ## 权限审批通信
 
-权限审批目前是内存交互服务，不是持久化请求模型。
+权限审批采用“内存控制、持久化记录”的边界。`permissions.InteractiveService` 在内存中保存当前待决请求和 Run 的唤醒通道，store 保存申请快照、最终状态、处理原因和时间。重启不会恢复旧 Run，只会把遗留待审批记录标记为已失效。
 
-前端在有 run 运行时轮询：
+前端审批中心使用：
 
-- `GET /api/permissions`
+- `GET /api/permissions?state=pending`：待审批。
+- `GET /api/permissions?state=handled`：已处理，按处理时间倒序。
+- `GET /api/permissions/summary`：全公司待审批数量。
 
 用户决策：
 
 - `POST /api/permissions/{id}/approve`
 - `POST /api/permissions/{id}/reject`
 
-后端 `permissions.InteractiveService` 保存待决请求并通知等待中的工具调用。因为待决请求在内存中，进程重启后会丢失；这和 `MessageNotice` 的持久化模型不同。
+审批中心打开、操作完成和页面重新可见时立即刷新；页面可见时低频刷新汇总数量。Composer 不再逐条展示批准、拒绝卡片，只显示待审批数量并跳转到同一个审批中心。
 
 ## 项目文件和终端通信
 
@@ -288,7 +290,7 @@ gateway 的职责：
 - SSE 是单向的：后端推事件给前端；前端发命令仍用 REST。
 - event bus 是内存实时分发，事件回放依赖 store 里的 event log。
 - run cancel handler 保存在进程内，进程重启后只能读取 run 持久化状态，不能恢复原 cancel func。
-- 权限审批请求当前也是内存态；消息提醒已经是持久化态。
+- 权限控制通道和活跃 Run 仍是内存态；权限申请与处理历史已经持久化，重启后旧请求只会失效，不会恢复执行。
 - 当前前端主要走 `/api` 兼容路由，`/v1` 路由存在但未完全替代 `/api`。
 
 ## 后续整理建议

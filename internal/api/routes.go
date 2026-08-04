@@ -38,8 +38,10 @@ func (s *Server) registerCoreRoutes(mux *http.ServeMux) {
 // registerPermissionRoutes 注册权限审批 API。
 func (s *Server) registerPermissionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/permissions", s.handleListPermissions)
+	mux.HandleFunc("GET /v1/permissions/summary", s.handlePermissionSummary)
 	mux.HandleFunc("POST /v1/permissions/", s.handlePermissionAction)
 	mux.HandleFunc("GET /api/permissions", s.handleListPermissions)
+	mux.HandleFunc("GET /api/permissions/summary", s.handlePermissionSummary)
 	mux.HandleFunc("POST /api/permissions/", s.handleCompatPermissionAction)
 }
 

@@ -534,14 +534,23 @@ button.composer-voice:not(:disabled):hover {
 
 .composer-permission-request {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   border: 1px solid color-mix(in srgb, #ff9f43 38%, var(--border));
-  border-radius: 14px;
+  border-radius: 8px;
   background: color-mix(in srgb, #ff9f43 10%, var(--surface));
   color: var(--text);
+  cursor: pointer;
+  font: inherit;
   padding: 10px;
+  text-align: left;
+}
+
+.composer-permission-request:hover,
+.composer-permission-request:focus-visible {
+  border-color: color-mix(in srgb, #ff9f43 66%, var(--border));
+  outline: 0;
 }
 
 .composer-permission-request-copy {
@@ -551,6 +560,12 @@ button.composer-voice:not(:disabled):hover {
 .composer-permission-request-copy strong,
 .composer-permission-request-copy span {
   display: block;
+}
+
+.composer-permission-open {
+  color: color-mix(in srgb, #b76422 76%, var(--text));
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .composer-permission-request-copy strong {
@@ -567,30 +582,6 @@ button.composer-voice:not(:disabled):hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.composer .permission-approve-button,
-.composer .permission-reject-button {
-  min-height: 32px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 750;
-  padding: 0 13px;
-}
-
-.composer .permission-approve-button {
-  background: color-mix(in srgb, var(--success) 16%, var(--surface));
-  color: color-mix(in srgb, var(--success) 78%, var(--text));
-}
-
-.composer .permission-reject-button {
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-  color: color-mix(in srgb, var(--danger) 78%, var(--text));
-}
-
-.composer .permission-approve-button:hover,
-.composer .permission-reject-button:hover {
-  filter: brightness(0.98);
 }
 
 .composer-message-queue {

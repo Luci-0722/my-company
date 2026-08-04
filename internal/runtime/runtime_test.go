@@ -1774,6 +1774,7 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	service := permissions.NewInteractiveService()
+	service.AttachStore(store)
 	conversation, userMessage := seedConversation(t, ctx, store)
 	runtime := Runtime{
 		LLM: llm.FakeClient{Chunks: []llm.Chunk{
@@ -1808,6 +1809,10 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 	if runs[0].Status != domain.RunWaitingPermission {
 		t.Fatalf("run.Status = %s, want %s", runs[0].Status, domain.RunWaitingPermission)
 	}
+	records, err := store.ListPermissionRecords(ctx, domain.PermissionRecordStatePending)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("pending permission records error=%v records=%#v", err, records)
+	}
 	for _, pending := range service.List() {
 		service.Resolve(pending.Request.ID, permissions.Decision{Allowed: true})
 	}
@@ -1819,6 +1824,9 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatalf("Run() timed out")
 	}
+	if !hasRuntimeEvent(bus.Events(), domain.EventToolCompleted) {
+		t.Fatalf("approved tool did not complete: %#v", bus.Events())
+	}
 }
 
 func TestRunDefaultSkipsToolPermission(t *testing.T) {
@@ -1826,6 +1834,7 @@ func TestRunDefaultSkipsToolPermission(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	service := permissions.NewInteractiveService()
+	service.AttachStore(store)
 	conversation, userMessage := seedConversation(t, ctx, store)
 	runtime := Runtime{
 		LLM: &scriptedClient{streams: [][]llm.Chunk{
@@ -1859,6 +1868,9 @@ func TestRunDefaultSkipsToolPermission(t *testing.T) {
 	if pending := service.List(); len(pending) != 0 {
 		t.Fatalf("pending permissions = %#v", pending)
 	}
+	if records, err := store.ListPermissionRecords(ctx, domain.PermissionRecordStatePending); err != nil || len(records) != 0 {
+		t.Fatalf("default permission records error=%v records=%#v", err, records)
+	}
 }
 
 func TestFullAccessSkipsToolPermission(t *testing.T) {
@@ -1866,6 +1878,7 @@ func TestFullAccessSkipsToolPermission(t *testing.T) {
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	service := permissions.NewInteractiveService()
+	service.AttachStore(store)
 	conversation, userMessage := seedConversation(t, ctx, store)
 	runtime := Runtime{
 		LLM: &scriptedClient{streams: [][]llm.Chunk{
@@ -1899,6 +1912,9 @@ func TestFullAccessSkipsToolPermission(t *testing.T) {
 	}
 	if pending := service.List(); len(pending) != 0 {
 		t.Fatalf("pending permissions = %#v", pending)
+	}
+	if records, err := store.ListPermissionRecords(ctx, domain.PermissionRecordStatePending); err != nil || len(records) != 0 {
+		t.Fatalf("full access permission records error=%v records=%#v", err, records)
 	}
 	for _, event := range bus.Events() {
 		if event.Type == domain.EventToolPermissionRequired {
@@ -2521,6 +2537,15 @@ func waitRuntimePermission(t *testing.T, service *permissions.InteractiveService
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("permission was not created")
+}
+
+func hasRuntimeEvent(items []domain.Event, eventType domain.EventType) bool {
+	for _, item := range items {
+		if item.Type == eventType {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {

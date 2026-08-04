@@ -45,6 +45,9 @@ type Server struct {
 
 // NewServer 创建 HTTP API server。
 func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime, permissions *permissions.InteractiveService) *Server {
+	if permissions != nil {
+		permissions.AttachStore(store)
+	}
 	inbox := newAgentInbox(store, rt)
 	noticeService := notices.Service{Store: store}
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt, Notices: noticeService}

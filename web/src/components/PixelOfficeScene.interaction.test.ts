@@ -82,13 +82,13 @@ if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && ent
   throw new Error('团队办公室底部入口应展示统一的公司内外通讯');
 }
 
-if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理,团队管理') {
-  throw new Error('团队办公室底部入口应同时提供公司通讯、公司管理和团队管理');
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '审批中心,公司通讯,公司管理,团队管理') {
+  throw new Error('团队办公室底部入口应同时提供审批中心、公司通讯、公司管理和团队管理');
 }
 
 const companyDockEntries = pixelOfficeDockEntries('company');
-if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理') {
-  throw new Error('董事长办公室应把公司内外聊天统一收进公司通讯');
+if (companyDockEntries.map((entry) => entry.title).join(',') !== '审批中心,公司通讯,公司管理') {
+  throw new Error('董事长办公室应提供全公司的审批中心和公司通讯');
 }
 
 if (!normalActions.includes('open-chat')) {

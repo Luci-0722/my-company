@@ -70,6 +70,15 @@ type Store interface {
 	// ListRunsByConversation 返回某个会话的 run。
 	ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error)
 
+	// CreatePermissionRecord 持久化一条待审批权限申请。
+	CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error
+	// GetPermissionRecord 根据申请 ID 读取权限记录。
+	GetPermissionRecord(ctx context.Context, id domain.ID) (domain.PermissionRecord, error)
+	// ListPermissionRecords 按审批中心分组返回权限记录。
+	ListPermissionRecords(ctx context.Context, state domain.PermissionRecordState) ([]domain.PermissionRecord, error)
+	// UpdatePermissionRecord 持久化权限申请的最终状态。
+	UpdatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error
+
 	// CreateMessageNotice 持久化一条消息提醒。
 	CreateMessageNotice(ctx context.Context, notice domain.MessageNotice) error
 	// ListMessageNotices 按过滤条件返回消息提醒。

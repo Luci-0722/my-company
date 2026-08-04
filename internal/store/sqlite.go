@@ -141,6 +141,16 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS permission_records (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			run_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			resolved_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS message_notices (
 			id TEXT PRIMARY KEY,
 			value_json TEXT NOT NULL,
@@ -227,6 +237,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_permission_records_status_created ON permission_records(status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_status ON chairman_todos(status, priority, created_at, id)`,
@@ -1187,6 +1198,85 @@ func (s *SQLiteStore) ListRunsByConversation(ctx context.Context, conversationID
 		runs = append(runs, run)
 	}
 	return runs, rows.Err()
+}
+
+// CreatePermissionRecord 持久化一条待审批权限申请。
+func (s *SQLiteStore) CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(record)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO permission_records(id, value_json, status, run_id, conversation_id, agent_id, created_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		record.Request.ID, value, record.Status, record.Request.RunID, record.Request.ConversationID, record.Request.AgentID, timeString(record.Request.CreatedAt), timeString(record.ResolvedAt))
+	return err
+}
+
+// GetPermissionRecord 根据申请 ID 读取权限记录。
+func (s *SQLiteStore) GetPermissionRecord(ctx context.Context, id domain.ID) (domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.PermissionRecord{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM permission_records WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.PermissionRecord{}, sqliteNotFound(err)
+	}
+	var record domain.PermissionRecord
+	if err := json.Unmarshal([]byte(value), &record); err != nil {
+		return domain.PermissionRecord{}, err
+	}
+	return record, nil
+}
+
+// ListPermissionRecords 按审批中心分组返回权限记录。
+func (s *SQLiteStore) ListPermissionRecords(ctx context.Context, state domain.PermissionRecordState) ([]domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	query := `SELECT value_json FROM permission_records ORDER BY created_at, id`
+	args := []any{}
+	switch state {
+	case domain.PermissionRecordStatePending:
+		query = `SELECT value_json FROM permission_records WHERE status = ? ORDER BY created_at, id`
+		args = append(args, domain.PermissionRecordPending)
+	case domain.PermissionRecordStateHandled:
+		query = `SELECT value_json FROM permission_records WHERE status <> ? ORDER BY resolved_at DESC, id`
+		args = append(args, domain.PermissionRecordPending)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	records := make([]domain.PermissionRecord, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var record domain.PermissionRecord
+		if err := json.Unmarshal([]byte(value), &record); err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, rows.Err()
+}
+
+// UpdatePermissionRecord 持久化权限申请的最终状态。
+func (s *SQLiteStore) UpdatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(record)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE permission_records SET value_json = ?, status = ?, resolved_at = ? WHERE id = ?`,
+		value, record.Status, timeString(record.ResolvedAt), record.Request.ID)
+	return sqliteRequireAffected(result, err)
 }
 
 // CreateMessageNotice 持久化一条消息提醒。

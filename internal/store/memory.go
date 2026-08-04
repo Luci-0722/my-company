@@ -24,6 +24,7 @@ type MemoryStore struct {
 	recordings    map[domain.ID]domain.AudioRecording
 	segments      map[domain.ID][]domain.AudioRecordingSegment
 	runs          map[domain.ID]domain.Run
+	permissions   map[domain.ID]domain.PermissionRecord
 	notices       map[domain.ID]domain.MessageNotice
 	chairmanTodos map[domain.ID]domain.ChairmanTodo
 	events        map[domain.ID][]domain.Event
@@ -45,6 +46,7 @@ func NewMemoryStore() *MemoryStore {
 		recordings:    make(map[domain.ID]domain.AudioRecording),
 		segments:      make(map[domain.ID][]domain.AudioRecordingSegment),
 		runs:          make(map[domain.ID]domain.Run),
+		permissions:   make(map[domain.ID]domain.PermissionRecord),
 		notices:       make(map[domain.ID]domain.MessageNotice),
 		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
 		events:        make(map[domain.ID][]domain.Event),
@@ -554,6 +556,67 @@ func (s *MemoryStore) ListRunsByConversation(ctx context.Context, conversationID
 		}
 	}
 	return runs, nil
+}
+
+// CreatePermissionRecord 持久化一条待审批权限申请。
+func (s *MemoryStore) CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := record.Request.ID
+	if _, ok := s.permissions[id]; ok {
+		return ErrAlreadyExists
+	}
+	s.permissions[id] = record
+	return nil
+}
+
+// GetPermissionRecord 根据申请 ID 读取权限记录。
+func (s *MemoryStore) GetPermissionRecord(ctx context.Context, id domain.ID) (domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.PermissionRecord{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.permissions[id]
+	if !ok {
+		return domain.PermissionRecord{}, ErrNotFound
+	}
+	return record, nil
+}
+
+// ListPermissionRecords 按审批中心分组返回权限记录。
+func (s *MemoryStore) ListPermissionRecords(ctx context.Context, state domain.PermissionRecordState) ([]domain.PermissionRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	records := make([]domain.PermissionRecord, 0, len(s.permissions))
+	for _, record := range s.permissions {
+		if permissionRecordMatchesState(record, state) {
+			records = append(records, record)
+		}
+	}
+	sortPermissionRecords(records, state)
+	return records, nil
+}
+
+// UpdatePermissionRecord 持久化权限申请的最终状态。
+func (s *MemoryStore) UpdatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := record.Request.ID
+	if _, ok := s.permissions[id]; !ok {
+		return ErrNotFound
+	}
+	s.permissions[id] = record
+	return nil
 }
 
 // CreateMessageNotice 持久化一条消息提醒。

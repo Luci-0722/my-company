@@ -1,7 +1,7 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, MessageSubmitOptions, PendingPermission, SkillOption, ToolPermissionMode } from '../types/events';
+import type { ImageAttachment, MessageSubmitOptions, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
@@ -13,12 +13,11 @@ type Props = {
   draftKey?: string;
   workspacePath?: string;
   toolPermissionMode: ToolPermissionMode;
-  pendingPermissions: PendingPermission[];
+  pendingPermissionCount: number;
   queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
-  onApprovePermission: (permissionId: string) => void;
-  onRejectPermission: (permissionId: string) => void;
+  onOpenApprovalCenter: () => void;
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
   speechControl?: ReactNode;
@@ -175,12 +174,11 @@ export function Composer({
   draftKey,
   workspacePath,
   toolPermissionMode,
-  pendingPermissions,
+  pendingPermissionCount,
   queuedMessages = [],
   contextUsage,
   onToolPermissionModeChange,
-  onApprovePermission,
-  onRejectPermission,
+  onOpenApprovalCenter,
   onSendQueuedNow,
   onRemoveQueuedMessage,
   speechControl,
@@ -725,23 +723,16 @@ export function Composer({
             ))}
           </div>
         )}
-        {pendingPermissions.length > 0 && (
+        {pendingPermissionCount > 0 && (
           <div className="composer-permission-queue" aria-live="polite">
-            {pendingPermissions.map((item) => (
-              <div className="composer-permission-request" key={item.request.id}>
-                <span className="permission-glyph hand" aria-hidden="true" />
-                <div className="composer-permission-request-copy">
-                  <strong>{item.request.toolCall.name}</strong>
-                  <span>{item.request.toolSpec.description || '此工具需要批准后才能执行'}</span>
-                </div>
-                <button type="button" className="permission-reject-button" onClick={() => onRejectPermission(item.request.id)}>
-                  拒绝
-                </button>
-                <button type="button" className="permission-approve-button" onClick={() => onApprovePermission(item.request.id)}>
-                  批准
-                </button>
-              </div>
-            ))}
+            <button type="button" className="composer-permission-request" onClick={onOpenApprovalCenter}>
+              <span className="permission-glyph hand" aria-hidden="true" />
+              <span className="composer-permission-request-copy">
+                <strong>{pendingPermissionCount} 项权限等待审批</strong>
+                <span>打开审批中心统一处理</span>
+              </span>
+              <span className="composer-permission-open">查看</span>
+            </button>
           </div>
         )}
         {queuedMessages.length > 0 && (

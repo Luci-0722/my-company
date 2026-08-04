@@ -96,7 +96,9 @@ OpenAI-compatible streaming 适配器会识别供应商扩展字段 `reasoning_c
 - `readonly`：只读工具，默认允许。
 - `ask`：高风险工具，执行前必须经过 `permissions.Service`。
 
-runtime 在执行 `ask` 工具前会先发布 `tool.permission_required` 事件，事件内包含 `permissionId`，然后调用权限服务阻塞等待审批结果。HTTP API 暴露待审批列表、批准和拒绝操作。
+runtime 在执行 `ask` 工具前会先保存权限申请快照并发布 `tool.permission_required` 事件，事件内包含 `permissionId`，然后调用权限服务阻塞等待审批结果。真正阻塞 Run 和唤醒工具执行的决策通道只保存在内存中，不会在重启后恢复；store 只持久化审批中心需要展示和追溯的 `PermissionRecord`。
+
+`PermissionRecord` 状态固定为 `pending`、`approved`、`rejected`、`cancelled`。批准或拒绝只能成功一次；Run 取消时待审批记录进入 `cancelled`，服务重启时遗留的 `pending` 记录也会失效并进入历史。
 
 前端发送 run 时可以携带 `tool_permission_mode`。`default` 会保留人工审批；`full_access` 仅对本次 run 生效，会自动允许 `ask` 工具，适合用户明确希望 Agent 完全访问工作区的场景。
 
@@ -157,20 +159,22 @@ GET  /v1/runs/{runId}/state
 GET  /v1/runs/{runId}/events
 GET  /v1/runs/{runId}/events?stream=false
 POST /v1/runs/{runId}/cancel
-GET  /v1/permissions
+GET  /v1/permissions?state=pending|handled
+GET  /v1/permissions/summary
 POST /v1/permissions/{permissionId}/approve
 POST /v1/permissions/{permissionId}/reject
 ```
 
-权限审批也暴露旧前端兼容 REST 入口：
+权限审批也暴露前端 REST 入口：
 
 ```text
-GET  /api/permissions
+GET  /api/permissions?state=pending|handled
+GET  /api/permissions/summary
 POST /api/permissions/{permissionId}/approve
 POST /api/permissions/{permissionId}/reject
 ```
 
-当工具进入人工审批时，run 状态会切换为 `waiting_permission`；审批完成后恢复 `running` 并继续执行。
+当工具进入人工审批时，run 状态会切换为 `waiting_permission`；批准后恢复 `running` 并继续执行，拒绝后不会执行工具。完全权限模式不会创建审批记录。
 
 `POST /v1/runs` 会立即返回 `runId`，runtime 在后台执行。客户端随后通过 `/v1/runs/{runId}/events` 订阅 SSE；服务端会先回放已有事件，再推送后续事件。
 

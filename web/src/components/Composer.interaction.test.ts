@@ -7,6 +7,14 @@ const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.
 const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
 const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
 
+if (!composerSource.includes('{pendingPermissionCount} 项权限等待审批') || !composerSource.includes('onOpenApprovalCenter')) {
+  throw new Error('Composer 应只展示审批汇总并跳转到统一审批中心');
+}
+
+if (composerSource.includes('onApprovePermission') || composerSource.includes('onRejectPermission')) {
+  throw new Error('Composer 不应继续内联批准或拒绝权限申请');
+}
+
 if (!slashCommandSource.includes("name: 'compress'") || !slashCommandSource.includes("label: '压缩上下文'")) {
   throw new Error('斜杠菜单必须提供 /compress 命令');
 }

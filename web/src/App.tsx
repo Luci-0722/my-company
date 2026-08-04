@@ -22,6 +22,7 @@ import {
   loadAgentSettings,
   loadModelSettings,
   loadMessageNoticeSummary,
+  loadPermissionSummary,
   loadTeamSettings,
   listPermissions,
   listWorkspaceOptions,
@@ -50,6 +51,7 @@ import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
 import { NewConversationDialog } from './components/NewConversationDialog';
 import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
+import { ApprovalCenter } from './components/ApprovalCenter';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
 import { FriendsPanel } from './components/FriendsPanel';
 import { socialSession, type SocialProfile } from './api/socialClient';
@@ -61,7 +63,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
   agentSelectValueForConversation,
@@ -992,7 +994,11 @@ function App() {
   const [chatFontSize, setChatFontSize] = useState(() => readInitialChatFontSize());
   const [sessionReasoningEffort, setSessionReasoningEffort] = useState('');
   const [toolPermissionMode, setToolPermissionMode] = useState<ToolPermissionMode>(() => readInitialToolPermissionMode());
-  const [pendingPermissions, setPendingPermissions] = useState<PendingPermission[]>([]);
+  const [pendingPermissions, setPendingPermissions] = useState<PermissionRecord[]>([]);
+  const [handledPermissions, setHandledPermissions] = useState<PermissionRecord[]>([]);
+  const [permissionPendingCount, setPermissionPendingCount] = useState(0);
+  const [approvalCenterOpen, setApprovalCenterOpen] = useState(false);
+  const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [firstTeamCreationDeferred, setFirstTeamCreationDeferred] = useState(
     () => localStorage.getItem(FIRST_TEAM_CREATION_DEFERRED_KEY) === 'true',
@@ -1530,32 +1536,50 @@ function App() {
     setAssistantDraftAppearance(normalizeAssistantAppearance(companySettings.assistant.appearance));
   }, [companySettings]);
 
+  const refreshPermissionSummary = useCallback(async () => {
+    const summary = await loadPermissionSummary();
+    setPermissionPendingCount(summary.pendingCount);
+  }, []);
+
+  const refreshApprovalCenter = useCallback(async () => {
+    setPermissionsLoading(true);
+    try {
+      const [pending, handled, summary] = await Promise.all([
+        listPermissions('pending'),
+        listPermissions('handled'),
+        loadPermissionSummary(),
+      ]);
+      setPendingPermissions(pending);
+      setHandledPermissions(handled);
+      setPermissionPendingCount(summary.pendingCount);
+    } finally {
+      setPermissionsLoading(false);
+    }
+  }, []);
+
+  const openApprovalCenter = useCallback(() => {
+    setApprovalCenterOpen(true);
+    refreshApprovalCenter().catch(() => setError('审批记录读取失败，请稍后重试。'));
+  }, [refreshApprovalCenter]);
+
   useEffect(() => {
-    const hasRunningRuns = Object.keys(runningRunByAgent).length > 0;
-    if (!hasRunningRuns) {
-      setPendingPermissions([]);
-      return;
-    }
-    let cancelled = false;
-    async function refreshPermissions() {
-      try {
-        const permissions = await listPermissions();
-        if (!cancelled) {
-          setPendingPermissions(permissions);
-        }
-      } catch {
-        if (!cancelled) {
-          setPendingPermissions([]);
-        }
+    let stopped = false;
+    const refreshVisiblePermissions = () => {
+      if (stopped || document.visibilityState === 'hidden') return;
+      refreshPermissionSummary().catch(() => undefined);
+      if (approvalCenterOpen) {
+        refreshApprovalCenter().catch(() => undefined);
       }
-    }
-    refreshPermissions();
-    const timer = window.setInterval(refreshPermissions, 900);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
     };
-  }, [runningRunByAgent]);
+    refreshVisiblePermissions();
+    const timer = window.setInterval(refreshVisiblePermissions, 5000);
+    document.addEventListener('visibilitychange', refreshVisiblePermissions);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisiblePermissions);
+    };
+  }, [approvalCenterOpen, refreshApprovalCenter, refreshPermissionSummary]);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -2797,18 +2821,20 @@ function App() {
   async function approveToolPermission(permissionId: string) {
     try {
       await approvePermission(permissionId);
-      setPendingPermissions((current) => current.filter((item) => item.request.id !== permissionId));
-    } catch (caught) {
-      setError(errorMessage(caught));
+      await refreshApprovalCenter();
+    } catch {
+      setError('权限审批失败，请稍后重试。');
+      await refreshApprovalCenter().catch(() => undefined);
     }
   }
 
   async function rejectToolPermission(permissionId: string) {
     try {
       await rejectPermission(permissionId);
-      setPendingPermissions((current) => current.filter((item) => item.request.id !== permissionId));
-    } catch (caught) {
-      setError(errorMessage(caught));
+      await refreshApprovalCenter();
+    } catch {
+      setError('权限审批失败，请稍后重试。');
+      await refreshApprovalCenter().catch(() => undefined);
     }
   }
 
@@ -3083,12 +3109,11 @@ function App() {
         draftKey={officeChatComposerDraftKey}
         workspacePath={officeChatWorkspacePath}
         toolPermissionMode={toolPermissionMode}
-        pendingPermissions={pendingPermissions}
+        pendingPermissionCount={permissionPendingCount}
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         onToolPermissionModeChange={setToolPermissionMode}
-        onApprovePermission={approveToolPermission}
-        onRejectPermission={rejectToolPermission}
+        onOpenApprovalCenter={openApprovalCenter}
         onSendQueuedNow={sendQueuedMessageNow}
         onRemoveQueuedMessage={removeQueuedComposerMessage}
         speechControl={(
@@ -3347,6 +3372,23 @@ function App() {
         onError={setError}
       />
       <BackgroundMusic scene={musicScene} />
+      <ApprovalCenter
+        open={approvalCenterOpen}
+        pendingCount={permissionPendingCount}
+        pending={pendingPermissions}
+        handled={handledPermissions}
+        loading={permissionsLoading}
+        onClose={() => setApprovalCenterOpen(false)}
+        onRefresh={async () => {
+          try {
+            await refreshApprovalCenter();
+          } catch {
+            setError('审批记录读取失败，请稍后重试。');
+          }
+        }}
+        onApprove={approveToolPermission}
+        onReject={rejectToolPermission}
+      />
       <NewConversationDialog
         open={newConversationOpen}
         workspaceOptions={conversationWorkspaceOptions}
@@ -3543,6 +3585,7 @@ function App() {
           reminderTasksLoading={reminderTasksLoading}
           chatPanel={companyMemberChatPanel}
           externalCommunicationUnreadCount={totalFriendUnread(friendUnreadState.counts)}
+          permissionPendingCount={permissionPendingCount}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
@@ -3550,6 +3593,7 @@ function App() {
           onDeleteConversation={setDeleteTeamConfirmationId}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}
+          onOpenApprovalCenter={openApprovalCenter}
           onCreateChairmanTodo={addChairmanTodo}
           onUpdateChairmanTodo={saveChairmanTodo}
           onArchiveChairmanTodo={removeChairmanTodo}
@@ -3575,13 +3619,14 @@ function App() {
         selectedAgentId={agentSelectValue}
         contextUsage={contextUsage}
         agentContextUsage={agentContextUsage}
-        pendingPermissions={pendingPermissions}
+        pendingPermissionCount={permissionPendingCount}
         workspacePath={defaultConversationWorkspacePath}
         activeTab={teamHomeTab}
         decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
         onActiveTabChange={setTeamHomeTab}
         onEnterOffice={() => setSessionView('office')}
         onCreateEmployee={openCreateEmployee}
+        onOpenApprovalCenter={openApprovalCenter}
       />
       {appOverlays}
     </>
