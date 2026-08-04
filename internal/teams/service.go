@@ -31,7 +31,19 @@ func NextTeamID(ctx context.Context, st store.Store) (domain.ID, error) {
 	if err != nil {
 		return "", err
 	}
-	return NextTeamIDFromUsed(UsedTeamIDs(conversations))
+	employees, err := st.ListEmployees(ctx)
+	if err != nil {
+		return "", err
+	}
+	used := UsedTeamIDs(conversations)
+	for _, employee := range employees {
+		teamID := strings.TrimSpace(employee.TeamID)
+		if teamID == "" {
+			continue
+		}
+		used[domain.ID(strings.ToUpper(teamID))] = true
+	}
+	return NextTeamIDFromUsed(used)
 }
 
 // UsedTeamIDs 汇总已有团队编号。

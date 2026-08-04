@@ -62,6 +62,31 @@ func TestDeleteByTeamIDRestoresEmployeesWhenConversationDeleteFails(t *testing.T
 	}
 }
 
+func TestDeleteByTeamIDKeepsEmployeeFromAnotherConversationWithSameTeamID(t *testing.T) {
+	ctx := context.Background()
+	st, conversation, _ := seedTeamDeletionStore(t, ctx)
+	now := time.Now().UTC()
+	assistant := domain.Employee{
+		ID: "0002", ConversationID: "conv-company", TeamID: conversation.TeamID,
+		Name: "苏晚", Role: domain.EmployeeRoleExecutiveAssistant, Status: domain.EmployeeStatusActive,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := st.CreateEmployee(ctx, assistant); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := DeleteByTeamID(ctx, st, conversation.TeamID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetEmployee(ctx, assistant.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ConversationID != assistant.ConversationID || got.Status != domain.EmployeeStatusActive {
+		t.Fatalf("employee = %#v", got)
+	}
+}
+
 type failingDeleteStore struct {
 	store.Store
 	err error

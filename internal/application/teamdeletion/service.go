@@ -96,11 +96,7 @@ func deleteConversation(ctx context.Context, st store.Store, conversation domain
 }
 
 func employeeBelongsToTeam(employee domain.Employee, conversation domain.Conversation) bool {
-	if employee.ConversationID == conversation.ID {
-		return true
-	}
-	teamID := strings.TrimSpace(conversation.TeamID)
-	return teamID != "" && strings.EqualFold(strings.TrimSpace(employee.TeamID), teamID)
+	return employee.ConversationID == conversation.ID
 }
 
 func rollbackDeletedEmployees(ctx context.Context, st store.Store, employees []domain.Employee) error {
