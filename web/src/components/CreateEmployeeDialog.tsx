@@ -43,7 +43,6 @@ function effectiveNames(configured: string[], available: string[]) {
 }
 
 function toolboxToolSelected(toolbox: EmployeeRuntimeConfig['toolbox'], tool: ToolOption) {
-  if (tool.required) return true;
   if ((toolbox.disabledTools || []).includes(tool.name)) return false;
   if ((toolbox.tools || []).includes('*') || (toolbox.tools || []).includes(tool.name)) return true;
   return Boolean(tool.groupId && (toolbox.toolGroups || []).includes(tool.groupId));
@@ -95,8 +94,8 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     return groups;
   }, [toolOptions]);
   const selectedTools = useMemo(() => new Set(toolOptions
-    .filter((tool) => tool.required || (role === 'team_leader' && tool.name === 'recruit_employee') || toolboxToolSelected(runtimeConfig.toolbox, tool))
-    .map((tool) => tool.name)), [role, runtimeConfig.toolbox, toolOptions]);
+    .filter((tool) => toolboxToolSelected(runtimeConfig.toolbox, tool))
+    .map((tool) => tool.name)), [runtimeConfig.toolbox, toolOptions]);
   const selectedSkills = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.skills || [], availableSkillNames)), [availableSkillNames, runtimeConfig.toolbox.skills]);
   const selectedMcpServers = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.mcpServers || [], availableMcpNames)), [availableMcpNames, runtimeConfig.toolbox.mcpServers]);
   const appearanceOptions = useMemo(() => employeeAppearanceValuesForGender(role, templateId, gender), [gender, role, templateId]);
@@ -169,7 +168,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
 
   function toggleTool(name: string) {
     const option = toolOptions.find((item) => item.name === name);
-    if (!option || toolLocked(option)) return;
+    if (!option) return;
     setRuntimeConfig((current) => {
       const disabledTools = new Set(current.toolbox.disabledTools || []);
       const tools = current.toolbox.tools.includes('*') ? [...availableToolNames] : [...current.toolbox.tools];
@@ -192,10 +191,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     });
   }
 
-  function toolLocked(tool: ToolOption) {
-    return Boolean(tool.required || (role === 'team_leader' && tool.name === 'recruit_employee'));
-  }
-
   function toggleToolGroup(groupId: string, enabled: boolean) {
     setRuntimeConfig((current) => {
       const toolGroupIds = new Set(current.toolbox.toolGroups || []);
@@ -207,9 +202,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
         group.tools.forEach((tool) => disabledTools.delete(tool.name));
       } else {
         toolGroupIds.delete(groupId);
-        group.tools.forEach((tool) => {
-          if (!toolLocked(tool)) disabledTools.add(tool.name);
-        });
+        group.tools.forEach((tool) => disabledTools.add(tool.name));
       }
       return {
         ...current,
@@ -378,23 +371,20 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
               {capabilityDialog === 'tools' && (
                 <div className="employee-create-tool-groups">
                   {toolGroups.map((group) => {
-                    const optionalTools = group.tools.filter((tool) => !toolLocked(tool));
-                    const groupChecked = optionalTools.length > 0 && optionalTools.every((tool) => selectedTools.has(tool.name));
+                    const groupChecked = group.tools.length > 0 && group.tools.every((tool) => selectedTools.has(tool.name));
                     return (
                       <section className="employee-capability-group employee-create-tool-group" key={group.id}>
                         <label className="employee-capability-group-header">
-                          <input type="checkbox" checked={groupChecked} disabled={optionalTools.length === 0} onChange={(event) => toggleToolGroup(group.id, event.target.checked)} />
+                          <input type="checkbox" checked={groupChecked} disabled={group.tools.length === 0} onChange={(event) => toggleToolGroup(group.id, event.target.checked)} />
                           <span><strong>{group.name}</strong><em>{group.description}</em></span>
                         </label>
                         <div className="employee-capability-group-options">
                           {group.tools.map((tool) => {
-                            const locked = toolLocked(tool);
-                            const selected = locked || selectedTools.has(tool.name);
+                            const selected = selectedTools.has(tool.name);
                             return (
                               <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={tool.name}>
-                                <input type="checkbox" checked={selected} disabled={locked} onChange={() => toggleTool(tool.name)} />
+                                <input type="checkbox" checked={selected} onChange={() => toggleTool(tool.name)} />
                                 <span><strong>{tool.displayName || tool.name}</strong><em>{tool.description}</em></span>
-                                {locked && <b>必备</b>}
                               </label>
                             );
                           })}

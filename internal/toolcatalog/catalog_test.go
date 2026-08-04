@@ -2,44 +2,50 @@ package toolcatalog
 
 import "testing"
 
-func TestExpandToolsAddsGroupToolsAndRequiredTools(t *testing.T) {
+func TestExpandToolsAddsOnlyConfiguredGroupTools(t *testing.T) {
 	got := ExpandTools(Toolbox{
 		ToolGroups: []string{"workspace_read"},
 	})
-	for _, want := range []string{"read", "glob", "grep", "send_message", "read_message", "list_positions", "list_employees", "register_reminder"} {
+	for _, want := range []string{"read", "glob", "grep"} {
 		if !contains(got, want) {
 			t.Fatalf("expanded tools should include %q: %#v", want, got)
 		}
 	}
-	if contains(got, "write") {
-		t.Fatalf("workspace_read should not include write: %#v", got)
+	for _, unwanted := range []string{"write", "send_message", "register_reminder"} {
+		if contains(got, unwanted) {
+			t.Fatalf("workspace_read should not include %q: %#v", unwanted, got)
+		}
 	}
 }
 
-func TestExpandToolsDoesNotDisableRequiredTools(t *testing.T) {
+func TestExpandToolsDisablesAnyConfiguredTool(t *testing.T) {
 	got := ExpandTools(Toolbox{
+		ToolGroups:    []string{"team", "reminder_task"},
 		DisabledTools: []string{"send_message", "register_reminder"},
 	})
-	for _, want := range []string{"send_message", "register_reminder"} {
-		if !contains(got, want) {
-			t.Fatalf("required tool %q should not be disabled: %#v", want, got)
+	for _, disabled := range []string{"send_message", "register_reminder"} {
+		if contains(got, disabled) {
+			t.Fatalf("disabled tool %q should be removed: %#v", disabled, got)
 		}
+	}
+	if !contains(got, "read_message") || !contains(got, "list_reminders") {
+		t.Fatalf("other configured group tools should remain enabled: %#v", got)
 	}
 }
 
 func TestExpandToolsAppliesDisabledToolsWhenWildcardIsConfigured(t *testing.T) {
 	got := ExpandTools(Toolbox{
 		Tools:         []string{"*"},
-		DisabledTools: []string{"write"},
+		DisabledTools: []string{"write", "send_message"},
 	})
 	if contains(got, "*") {
 		t.Fatalf("wildcard should be expanded when disabledTools are configured: %#v", got)
 	}
 	if contains(got, "write") {
-		t.Fatalf("disabled non-required tool should be removed: %#v", got)
+		t.Fatalf("disabled tool should be removed: %#v", got)
 	}
-	if !contains(got, "send_message") {
-		t.Fatalf("required tool should remain enabled: %#v", got)
+	if contains(got, "send_message") {
+		t.Fatalf("disabled team tool should be removed: %#v", got)
 	}
 }
 

@@ -15,7 +15,6 @@ type ToolMeta struct {
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
 	GroupID     string `json:"groupId"`
-	Required    bool   `json:"required"`
 }
 
 // Toolbox 是工具目录展开时需要的最小工具箱结构。
@@ -46,12 +45,12 @@ var toolMetas = []ToolMeta{
 	{Name: "list_teams", DisplayName: "查看团队", Description: "查看当前普通团队的编号、名称、来源模版和工作路径。", GroupID: "team_management"},
 	{Name: "create_team", DisplayName: "创建团队", Description: "使用现有团队模版、团队名称和工作路径创建团队。", GroupID: "team_management"},
 	{Name: "delete_team", DisplayName: "删除团队", Description: "按团队编号永久删除团队历史并停用团队员工。", GroupID: "team_management"},
-	{Name: "send_message", DisplayName: "发送消息", Description: "向团队成员或公司员工发送消息，用于分派任务、同步结果和传话。", GroupID: "team", Required: true},
-	{Name: "read_message", DisplayName: "读取消息", Description: "读取其他成员发来的完整消息，避免只看到摘要或通知。", GroupID: "team", Required: true},
-	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team", Required: true},
-	{Name: "list_employees", DisplayName: "查看员工", Description: "查看员工、负责人和工号，用于确认消息目标和团队状态。", GroupID: "team", Required: true},
+	{Name: "send_message", DisplayName: "发送消息", Description: "向团队成员或公司员工发送消息，用于分派任务、同步结果和传话。", GroupID: "team"},
+	{Name: "read_message", DisplayName: "读取消息", Description: "读取其他成员发来的完整消息，避免只看到摘要或通知。", GroupID: "team"},
+	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team"},
+	{Name: "list_employees", DisplayName: "查看员工", Description: "查看员工、负责人和工号，用于确认消息目标和团队状态。", GroupID: "team"},
 	{Name: "recruit_employee", DisplayName: "招聘员工", Description: "在团队允许的岗位范围内招聘新员工加入当前会话。", GroupID: "team"},
-	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建固定间隔或 Cron 提醒，可限制总触发次数，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task", Required: true},
+	{Name: "register_reminder", DisplayName: "注册提醒", Description: "创建固定间隔或 Cron 提醒，可限制总触发次数，到点后自动给目标员工发送提醒消息。", GroupID: "reminder_task"},
 	{Name: "list_reminders", DisplayName: "查看提醒", Description: "查看提醒任务列表和下次触发时间。", GroupID: "reminder_task"},
 	{Name: "cancel_reminder", DisplayName: "取消提醒", Description: "取消提醒任务，取消后不会再触发。", GroupID: "reminder_task"},
 	{Name: "pause_reminder", DisplayName: "暂停提醒", Description: "暂停提醒任务，暂停期间不会触发。", GroupID: "reminder_task"},
@@ -106,18 +105,7 @@ func Meta(name string) ToolMeta {
 	return ToolMeta{Name: name, DisplayName: name, Description: name, GroupID: "other"}
 }
 
-// RequiredTools 返回所有团队岗位必须启用的工具名。
-func RequiredTools() []string {
-	var out []string
-	for _, meta := range toolMetas {
-		if meta.Required {
-			out = append(out, meta.Name)
-		}
-	}
-	return out
-}
-
-// ExpandTools 把工具组、单工具和禁用项展开为运行时工具名。必开工具不能被禁用。
+// ExpandTools 把工具组、单工具和禁用项展开为运行时工具名。
 func ExpandTools(toolbox Toolbox) []string {
 	enabled := map[string]bool{}
 	hasWildcard := false
@@ -151,14 +139,9 @@ func ExpandTools(toolbox Toolbox) []string {
 			enabled[meta.Name] = true
 		}
 	}
-	required := map[string]bool{}
-	for _, tool := range RequiredTools() {
-		enabled[tool] = true
-		required[tool] = true
-	}
 	for _, tool := range toolbox.DisabledTools {
 		tool = strings.TrimSpace(tool)
-		if tool == "" || required[tool] {
+		if tool == "" {
 			continue
 		}
 		delete(enabled, tool)

@@ -1610,11 +1610,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       groupTools.forEach((tool) => disabled.delete(tool.name));
     } else {
       groups.delete(groupId);
-      groupTools.forEach((tool) => {
-        if (!tool.required) {
-          disabled.add(tool.name);
-        }
-      });
+      groupTools.forEach((tool) => disabled.add(tool.name));
     }
     updateActiveAgent({ toolbox: { ...toolbox, toolGroups: [...groups], disabledTools: [...disabled] } });
   }
@@ -2239,9 +2235,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function toolSelected(toolbox: AgentConfig['toolbox'], tool?: ToolOption) {
     if (!tool) {
       return false;
-    }
-    if (tool.required) {
-      return true;
     }
     const disabled = toolbox.disabledTools || [];
     if (disabled.includes(tool.name)) {
@@ -4713,7 +4706,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               </div>
               <div className={agentToolboxDialog === 'tools' ? 'toolbox-dialog-list toolbox-tool-groups' : 'agent-check-list agent-check-list-wide toolbox-dialog-list'}>
                 {agentToolboxDialog === 'tools' && groupedToolOptions().map((group) => {
-                  const groupTools = group.tools.filter((tool) => !tool.required);
+                  const groupTools = group.tools;
                   const groupChecked = groupTools.length > 0 && groupTools.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
                   return (
                     <section className="toolbox-tool-group" key={group.id}>
@@ -4728,14 +4721,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         {group.tools.map((tool) => {
                           const selected = toolSelected(activeAgentConfig.toolbox, tool);
                           return (
-                            <label className={tool.required ? 'toolbox-tool-item required' : 'toolbox-tool-item'} key={tool.name}>
-                              <input type="checkbox" checked={selected} disabled={tool.required} onChange={(event) => updateActiveAgentTool(tool.name, event.target.checked)} />
+                            <label className="toolbox-tool-item" key={tool.name}>
+                              <input type="checkbox" checked={selected} onChange={(event) => updateActiveAgentTool(tool.name, event.target.checked)} />
                               <span>
                                 <strong>{tool.displayName || tool.name}</strong>
                                 <em>{tool.description || tool.name}</em>
                                 <code>{tool.name}</code>
                               </span>
-                              {tool.required && <b>必开</b>}
                             </label>
                           );
                         })}

@@ -510,7 +510,6 @@ export function EmployeeManagementPanel({
     const trimmed = name.trim();
     if (!trimmed) return;
     const tool = kind === 'tools' ? toolOptions.find((item) => item.name === trimmed) : undefined;
-    if (tool?.required) return;
     setToolboxDraft((current) => {
       const next = cloneToolbox(current);
       const key = capabilityToolboxKey(kind);
@@ -549,11 +548,7 @@ export function EmployeeManagementPanel({
         groupTools.forEach((tool) => disabled.delete(tool.name));
       } else {
         groups.delete(groupId);
-        groupTools.forEach((tool) => {
-          if (!tool.required) {
-            disabled.add(tool.name);
-          }
-        });
+        groupTools.forEach((tool) => disabled.add(tool.name));
       }
       next.toolGroups = [...groups];
       next.disabledTools = [...disabled];
@@ -838,22 +833,20 @@ export function EmployeeManagementPanel({
     const tool = kind === 'tools' ? toolOptions.find((item) => item.name === name) : undefined;
     const values = key === 'skills' ? toolboxDraft.skills : key === 'mcpServers' ? toolboxDraft.mcpServers : toolboxDraft.tools;
     const selected = kind === 'tools' ? toolboxToolSelected(toolboxDraft, tool) : values.includes('*') || values.includes(name);
-    const required = kind === 'tools' && !!tool?.required;
     return (
       <button
         key={name}
         type="button"
-        className={(selected ? 'employee-capability-option active' : 'employee-capability-option') + (required ? ' required' : '')}
+        className={selected ? 'employee-capability-option active' : 'employee-capability-option'}
         onClick={() => toggleToolboxItem(kind, name)}
         aria-pressed={selected}
-        disabled={required}
       >
         <span className="employee-capability-check" aria-hidden="true">{selected ? '✓' : ''}</span>
         <span className="employee-capability-option-copy">
           <strong>{label || name}</strong>
           <em>{description || name}</em>
         </span>
-        {required ? <span className="employee-capability-meta">必开</span> : meta && <span className="employee-capability-meta">{meta}</span>}
+        {meta && <span className="employee-capability-meta">{meta}</span>}
       </button>
     );
   }
@@ -870,12 +863,11 @@ export function EmployeeManagementPanel({
       groups[index.get(id)!].tools.push(tool);
     });
     return groups.map((group) => {
-      const optionalTools = group.tools.filter((tool) => !tool.required);
-      const groupChecked = optionalTools.length > 0 && optionalTools.every((tool) => toolboxToolSelected(toolboxDraft, tool));
+      const groupChecked = group.tools.length > 0 && group.tools.every((tool) => toolboxToolSelected(toolboxDraft, tool));
       return (
         <section className="employee-capability-group" key={group.id}>
           <label className="employee-capability-group-header">
-            <input type="checkbox" checked={groupChecked} onChange={(event) => toggleToolboxGroup(group.id, event.target.checked)} disabled={optionalTools.length === 0} />
+            <input type="checkbox" checked={groupChecked} onChange={(event) => toggleToolboxGroup(group.id, event.target.checked)} disabled={group.tools.length === 0} />
             <span>
               <strong>{group.name}</strong>
               <em>{group.description}</em>
@@ -1692,7 +1684,6 @@ function capabilityCount(values: string[], total: number) {
 
 function toolboxToolSelected(toolbox: AgentToolboxConfig, tool?: ToolOption) {
   if (!tool) return false;
-  if (tool.required) return true;
   if ((toolbox.disabledTools || []).includes(tool.name)) return false;
   if ((toolbox.tools || []).includes('*') || (toolbox.tools || []).includes(tool.name)) return true;
   return Boolean(tool.groupId && (toolbox.toolGroups || []).includes(tool.groupId));

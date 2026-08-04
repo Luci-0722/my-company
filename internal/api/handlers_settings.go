@@ -36,7 +36,6 @@ type toolOptionPayload struct {
 	GroupID          string `json:"groupId"`
 	GroupName        string `json:"groupName"`
 	GroupDescription string `json:"groupDescription"`
-	Required         bool   `json:"required"`
 }
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +552,6 @@ func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolG
 		GroupID:          meta.GroupID,
 		GroupName:        group.Name,
 		GroupDescription: group.Description,
-		Required:         meta.Required,
 	}
 }
 

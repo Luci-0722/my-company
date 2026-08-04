@@ -172,7 +172,7 @@ func TestResolveUsesFrozenEmployeeConfigAfterTemplateChanges(t *testing.T) {
 	}
 }
 
-func TestResolveAddsCurrentTeamManagementCapabilitiesToFrozenAssistant(t *testing.T) {
+func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -204,16 +204,47 @@ func TestResolveAddsCurrentTeamManagementCapabilitiesToFrozenAssistant(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {
-		if !containsToolName(config.Toolbox.Tools, name) {
-			t.Fatalf("tools = %#v, want %q", config.Toolbox.Tools, name)
-		}
-		if containsToolName(config.Toolbox.DisabledTools, name) {
-			t.Fatalf("disabled tools = %#v", config.Toolbox.DisabledTools)
-		}
+	if got := strings.Join(config.Toolbox.Tools, ","); got != "read" {
+		t.Fatalf("tools = %q, want saved assistant configuration", got)
 	}
-	if !strings.Contains(config.SystemPrompt, "# 当前团队管理能力") || !strings.Contains(config.SystemPrompt, "create_team") {
-		t.Fatalf("system prompt = %q", config.SystemPrompt)
+	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "create_team" {
+		t.Fatalf("disabled tools = %q, want saved assistant configuration", got)
+	}
+	if strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
+		t.Fatalf("system prompt should not inject role capabilities: %q", config.SystemPrompt)
+	}
+}
+
+func TestResolvePreservesTeamLeaderRecruitToolDisable(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-team",
+		Participants: []domain.ConversationAgent{{
+			ID: "leader", Type: "001", Name: "林舟", EmployeeID: "emp-leader", Role: domain.EmployeeRoleTeamLeader,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-leader", AgentType: "001", ParticipantID: "leader", ConversationID: conversation.ID,
+		Name: "林舟", Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{Toolbox: domain.AgentToolboxConfig{
+			ToolGroups:    []string{"team"},
+			DisabledTools: []string{"recruit_employee"},
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config, err := New(memory).Resolve(ctx, conversation, "leader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "recruit_employee" {
+		t.Fatalf("disabled tools = %q, want saved leader configuration", got)
 	}
 }
 

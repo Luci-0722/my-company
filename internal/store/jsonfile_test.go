@@ -444,7 +444,7 @@ func TestNormalizeSettingsKeepsMissingBuiltinToolbox(t *testing.T) {
 	}
 }
 
-func TestNormalizeSettingsAddsManagedBuiltinToolsToExistingBuiltinAgents(t *testing.T) {
+func TestNormalizeSettingsPreservesExistingBuiltinAgentTools(t *testing.T) {
 	settings := domain.DefaultSettings()
 	settings.Agents.Items = []domain.AgentConfig{
 		{
@@ -454,7 +454,9 @@ func TestNormalizeSettingsAddsManagedBuiltinToolsToExistingBuiltinAgents(t *test
 			BuiltInKey: "001",
 			Enabled:    true,
 			Toolbox: domain.AgentToolboxConfig{
-				Tools: []string{"send_message"},
+				ToolGroups:    []string{"team"},
+				Tools:         []string{"send_message"},
+				DisabledTools: []string{"recruit_employee"},
 			},
 		},
 	}
@@ -467,8 +469,14 @@ func TestNormalizeSettingsAddsManagedBuiltinToolsToExistingBuiltinAgents(t *test
 			break
 		}
 	}
-	if !containsString(main.Toolbox.Tools, "send_message") || !containsString(main.Toolbox.Tools, "register_reminder") {
-		t.Fatalf("managed builtin tools should be appended without removing configured tools: %#v", main.Toolbox.Tools)
+	if got := strings.Join(main.Toolbox.Tools, ","); got != "send_message" {
+		t.Fatalf("builtin tools should preserve saved configuration: %q", got)
+	}
+	if got := strings.Join(main.Toolbox.ToolGroups, ","); got != "team" {
+		t.Fatalf("builtin tool groups should preserve saved configuration: %q", got)
+	}
+	if got := strings.Join(main.Toolbox.DisabledTools, ","); got != "recruit_employee" {
+		t.Fatalf("builtin disabled tools should preserve saved configuration: %q", got)
 	}
 }
 

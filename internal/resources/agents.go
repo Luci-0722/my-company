@@ -31,7 +31,7 @@ type AgentDefinition struct {
 	Tools []string `json:"tools,omitempty"`
 	// ToolGroups 是该 agent 默认启用的工具组。
 	ToolGroups []string `json:"toolGroups,omitempty"`
-	// DisabledTools 是从工具组中排除的工具；必开工具不会被排除。
+	// DisabledTools 是从工具组中排除的工具。
 	DisabledTools []string `json:"disabledTools,omitempty"`
 	// Skills 是该 agent 默认启用的技能名。
 	Skills []string `json:"skills,omitempty"`

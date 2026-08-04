@@ -10,7 +10,6 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
 	"nocode_go/internal/teammanager"
-	"nocode_go/internal/toolcatalog"
 )
 
 const (
@@ -188,7 +187,7 @@ func customEmployeeDefaultConfig() domain.AgentConfig {
 		Enabled:      true,
 		SystemPrompt: "你是团队中的员工。根据岗位职责完成任务，主动向主管同步进度；需要其他员工看到或处理的内容，使用团队消息工具发送。",
 		Toolbox: domain.AgentToolboxConfig{
-			Tools: toolcatalog.RequiredTools(),
+			Tools: []string{"send_message", "read_message", "list_positions", "list_employees", "register_reminder"},
 		},
 	}
 }

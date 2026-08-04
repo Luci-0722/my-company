@@ -146,6 +146,19 @@ func TestExecutiveAssistantIncludesTeamManagementTools(t *testing.T) {
 	t.Fatal("未找到董事长助理岗位")
 }
 
+func TestBuiltInLeaderIncludesRecruitEmployeeByDefault(t *testing.T) {
+	for _, config := range BuiltInAgentConfigs() {
+		if config.ID != "001" {
+			continue
+		}
+		if !containsString(config.Toolbox.Tools, "recruit_employee") {
+			t.Fatalf("leader default tools = %#v, want recruit_employee", config.Toolbox.Tools)
+		}
+		return
+	}
+	t.Fatal("未找到负责人岗位")
+}
+
 func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
 	configs := BuiltInAgentConfigs()
 	var designer domain.AgentConfig

@@ -16,7 +16,6 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
-	"nocode_go/internal/toolcatalog"
 
 	"gopkg.in/yaml.v3"
 )
@@ -1541,16 +1540,9 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 	if len(items) == 0 {
 		return defaults
 	}
-	defaultsByID := map[string]domain.AgentConfig{}
-	for _, item := range defaults {
-		defaultsByID[item.ID] = item
-	}
 	out := make([]domain.AgentConfig, 0, len(items)+len(defaults))
 	seen := map[string]bool{}
 	for _, item := range items {
-		if fallback, ok := defaultsByID[item.ID]; ok {
-			item = mergeBuiltInAgentToolDefaults(item, fallback)
-		}
 		out = append(out, item)
 		seen[item.ID] = true
 	}
@@ -1559,73 +1551,6 @@ func mergeBuiltInAgents(items []domain.AgentConfig) []domain.AgentConfig {
 			continue
 		}
 		out = append(out, item)
-	}
-	return out
-}
-
-func mergeBuiltInAgentToolDefaults(item domain.AgentConfig, fallback domain.AgentConfig) domain.AgentConfig {
-	if !item.BuiltIn {
-		return item
-	}
-	item.Toolbox.ToolGroups = appendMissingStrings(item.Toolbox.ToolGroups, fallback.Toolbox.ToolGroups...)
-	item.Toolbox.DisabledTools = removeRequiredToolDisables(item.Toolbox.DisabledTools)
-	requiredTools := requiredFallbackTools(fallback.Toolbox.Tools)
-	seen := make(map[string]bool, len(item.Toolbox.Tools)+len(requiredTools))
-	for _, tool := range item.Toolbox.Tools {
-		seen[tool] = true
-	}
-	for _, tool := range requiredTools {
-		if seen[tool] {
-			continue
-		}
-		item.Toolbox.Tools = append(item.Toolbox.Tools, tool)
-		seen[tool] = true
-	}
-	return item
-}
-
-func appendMissingStrings(values []string, additions ...string) []string {
-	out := append([]string(nil), values...)
-	seen := make(map[string]bool, len(out)+len(additions))
-	for _, value := range out {
-		seen[value] = true
-	}
-	for _, value := range additions {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
-			continue
-		}
-		out = append(out, value)
-		seen[value] = true
-	}
-	return out
-}
-
-func requiredFallbackTools(tools []string) []string {
-	required := make(map[string]bool)
-	for _, tool := range toolcatalog.RequiredTools() {
-		required[tool] = true
-	}
-	var out []string
-	for _, tool := range tools {
-		if required[tool] {
-			out = append(out, tool)
-		}
-	}
-	return out
-}
-
-func removeRequiredToolDisables(values []string) []string {
-	required := make(map[string]bool)
-	for _, tool := range toolcatalog.RequiredTools() {
-		required[tool] = true
-	}
-	var out []string
-	for _, value := range values {
-		if required[value] {
-			continue
-		}
-		out = append(out, value)
 	}
 	return out
 }

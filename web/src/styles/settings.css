@@ -2806,10 +2806,6 @@
   font-size: 11px;
 }
 
-.toolbox-tool-item.required {
-  background: color-mix(in srgb, var(--surface-muted, #f4f4ef) 65%, transparent);
-}
-
 .agent-check-list-wide {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }

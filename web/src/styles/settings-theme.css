@@ -83,10 +83,6 @@
   background: color-mix(in srgb, var(--company-theme-highlight) 40%, var(--company-theme-panel-soft));
 }
 
-.settings-page[data-decoration-theme] .toolbox-tool-item.required {
-  background: color-mix(in srgb, var(--company-theme-panel-warm) 68%, var(--company-theme-panel-soft));
-}
-
 .settings-page[data-decoration-theme] .toolbox-tool-item code {
   border-color: var(--company-theme-line);
   background: var(--company-theme-panel-soft);

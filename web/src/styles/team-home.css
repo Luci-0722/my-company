@@ -1701,10 +1701,6 @@
   border-color: var(--office-ui-accent, #5c8a4c);
   background: color-mix(in srgb, var(--office-ui-accent, #5c8a4c) 18%, var(--office-ui-panel-soft, #dff0c6));
 }
-.employee-capability-option.required {
-  cursor: default;
-  opacity: 0.86;
-}
 .employee-capability-check {
   display: grid;
   place-items: center;

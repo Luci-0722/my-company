@@ -6,14 +6,14 @@ import (
 	"nocode_go/internal/toolcatalog"
 )
 
-func TestRequiredTeamToolsAreRegisteredBuiltins(t *testing.T) {
+func TestCatalogToolsAreRegisteredBuiltins(t *testing.T) {
 	registered := map[string]bool{}
 	for _, tool := range Builtins() {
 		registered[tool.Spec().Name] = true
 	}
-	for _, name := range toolcatalog.RequiredTools() {
-		if !registered[name] {
-			t.Fatalf("required team tool %q is not registered in tools.Builtins()", name)
+	for _, meta := range toolcatalog.Tools() {
+		if !registered[meta.Name] {
+			t.Fatalf("catalog tool %q is not registered in tools.Builtins()", meta.Name)
 		}
 	}
 }

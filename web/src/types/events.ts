@@ -528,7 +528,6 @@ export type ToolOption = {
   groupId?: string;
   groupName?: string;
   groupDescription?: string;
-  required?: boolean;
 };
 
 export type ModelOption = {

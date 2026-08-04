@@ -37,7 +37,6 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 		return domain.AgentConfig{}, fmt.Errorf("员工 %s 缺少独立运行配置", employee.ID)
 	}
 	config := employee.RuntimeConfig.AgentConfig(participant.ID, participant.Name, participant.Description)
-	config = applyRoleCapabilities(config, employee.Role)
 	return applyParticipant(config, conversation, *participant, &employee), nil
 }
 
@@ -60,53 +59,6 @@ func applyParticipant(config domain.AgentConfig, conversation domain.Conversatio
 	}
 	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)
 	return config
-}
-
-func applyRoleCapabilities(config domain.AgentConfig, role domain.EmployeeRole) domain.AgentConfig {
-	var requiredTools []string
-	switch role {
-	case domain.EmployeeRoleTeamLeader:
-		requiredTools = []string{"recruit_employee"}
-	case domain.EmployeeRoleExecutiveAssistant:
-		requiredTools = []string{"list_team_templates", "list_teams", "create_team", "delete_team"}
-	default:
-		return config
-	}
-	for _, required := range requiredTools {
-		found := false
-		for _, name := range config.Toolbox.Tools {
-			if name == required {
-				found = true
-				break
-			}
-		}
-		if !found {
-			config.Toolbox.Tools = append(config.Toolbox.Tools, required)
-		}
-	}
-	disabled := config.Toolbox.DisabledTools[:0]
-	for _, name := range config.Toolbox.DisabledTools {
-		if !containsToolName(requiredTools, name) {
-			disabled = append(disabled, name)
-		}
-	}
-	config.Toolbox.DisabledTools = disabled
-	if role == domain.EmployeeRoleExecutiveAssistant && !strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
-		config.SystemPrompt = strings.TrimSpace(config.SystemPrompt) + `
-
-# 当前团队管理能力
-你可以使用 list_team_templates 查询人已经设计并启用的团队模版，使用 list_teams 查看现有团队，使用 create_team 按模版创建团队，并使用 delete_team 删除明确指定的普通团队。你不能创建或修改团队模版本身。`
-	}
-	return config
-}
-
-func containsToolName(names []string, target string) bool {
-	for _, name := range names {
-		if name == target {
-			return true
-		}
-	}
-	return false
 }
 
 func injectParticipantPrompt(base string, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
