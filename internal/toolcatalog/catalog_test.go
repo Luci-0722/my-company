@@ -28,7 +28,7 @@ func TestExpandToolsDisablesAnyConfiguredTool(t *testing.T) {
 			t.Fatalf("disabled tool %q should be removed: %#v", disabled, got)
 		}
 	}
-	if !contains(got, "read_message") || !contains(got, "list_reminders") {
+	if contains(got, "read_message") || !contains(got, "list_reminders") {
 		t.Fatalf("other configured group tools should remain enabled: %#v", got)
 	}
 }

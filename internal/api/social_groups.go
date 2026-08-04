@@ -51,6 +51,37 @@ func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string)
 	return domain.FriendMessageIncoming
 }
 
+func socialGroupMessageSenderType(message domain.SocialGroupMessage) string {
+	accountUserID := strings.TrimSpace(message.AccountUserID)
+	switch strings.TrimSpace(message.SenderKind) {
+	case "human":
+		if accountUserID != "" && strings.TrimSpace(message.SenderID) == accountUserID {
+			return "本公司董事长"
+		}
+		return "其他公司董事长"
+	case "secretary":
+		if accountUserID != "" && strings.TrimSpace(message.SenderOwnerUserID) == accountUserID {
+			return "本公司秘书"
+		}
+		return "其他公司秘书"
+	default:
+		return "未知身份"
+	}
+}
+
+func renderSocialGroupAgentMessage(group localSocialGroup, message domain.SocialGroupMessage) string {
+	replyTargetID := "social-group:" + group.ID
+	notice, _ := json.Marshal(map[string]any{
+		"type": "agent_message_notice", "scope": "online_social_group",
+		"group_id": group.ID, "group_name": group.Name, "from_name": message.SenderName,
+		"from_type": socialGroupMessageSenderType(message), "message_id": message.ID,
+		"system_message": fmt.Sprintf("在线好友群“%s”收到来自 %q 的消息。", group.Name, message.SenderName),
+		"content":        message.Content, "reply_target_id": replyTargetID,
+		"instruction": fmt.Sprintf("是否回复由你自行判断；如需回复，请使用 send_message，target_id=%s。", replyTargetID),
+	})
+	return string(notice)
+}
+
 func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.Request, groupID string) {
 	messageStore, ok := s.store.(store.SocialGroupMessageStore)
 	if !ok {
@@ -264,15 +295,9 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		}
 	}
 	now := time.Now().UTC()
-	notice, _ := json.Marshal(map[string]any{
-		"type": "agent_message_notice", "scope": "online_social_group",
-		"group_id": group.ID, "group_name": group.Name, "from_name": message.SenderName,
-		"message_id": message.ID, "read_tool": "read_message",
-		"instruction": "请调用 read_message 并传入 message_id 读取完整群消息；是否回复由你自行判断。",
-	})
 	if err := s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleUser, Content: string(notice),
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleUser, Content: renderSocialGroupAgentMessage(group, message),
 		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger,
 		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "message_id": message.ID},
 	}); err != nil {

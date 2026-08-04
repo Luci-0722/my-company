@@ -2,9 +2,7 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -14,74 +12,6 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
 )
-
-func TestSocialGroupMessageSenderType(t *testing.T) {
-	tests := []struct {
-		name    string
-		message domain.SocialGroupMessage
-		want    string
-	}{
-		{
-			name:    "本公司董事长",
-			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "human", SenderID: "user-1"},
-			want:    "本公司董事长",
-		},
-		{
-			name:    "其他公司董事长",
-			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "human", SenderID: "user-2"},
-			want:    "其他公司董事长",
-		},
-		{
-			name:    "本公司秘书",
-			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "secretary", SenderOwnerUserID: "user-1"},
-			want:    "本公司秘书",
-		},
-		{
-			name:    "其他公司秘书",
-			message: domain.SocialGroupMessage{AccountUserID: "user-1", SenderKind: "secretary", SenderOwnerUserID: "user-2"},
-			want:    "其他公司秘书",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := socialGroupMessageSenderType(test.message); got != test.want {
-				t.Fatalf("发送者身份 = %q，期望 %q", got, test.want)
-			}
-		})
-	}
-}
-
-func TestReadMessageReturnsResolvedSocialGroupSenderType(t *testing.T) {
-	ctx := context.Background()
-	directory := t.TempDir()
-	st, err := store.NewSQLiteStoreWithConfig(filepath.Join(directory, "state.db"), filepath.Join(directory, "config.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	now := time.Now().UTC()
-	message := domain.SocialGroupMessage{
-		ID: "message-1", AccountUserID: "user-1", GroupID: "group-1",
-		SenderKind: "human", SenderID: "user-1", SenderOwnerUserID: "user-1", SenderName: "luci",
-		TargetAgentID: "secretary-1", Direction: domain.FriendMessageOutgoing, Content: "hello",
-		Status: domain.FriendMessageDelivered, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := st.UpsertSocialGroupMessage(ctx, message); err != nil {
-		t.Fatal(err)
-	}
-	exec := Execution{Store: st, AgentConfig: domain.AgentConfig{ID: "secretary-1"}}
-	result, err := ReadMessageTool{}.Execute(ctx, withCall(exec, "call-read", ReadMessageToolName, map[string]any{"message_id": message.ID}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(result.Content), &payload); err != nil {
-		t.Fatalf("read_message 返回值不是 JSON：%q", result.Content)
-	}
-	if payload["from_name"] != "luci" || payload["from_type"] != "本公司董事长" || payload["content"] != "hello" {
-		t.Fatalf("read_message 返回身份不正确：%s", result.Content)
-	}
-}
 
 func TestSendMessageSpecRequiresTargetIDAndContent(t *testing.T) {
 	spec := SendMessageTool{}.Spec()
@@ -568,7 +498,7 @@ func TestRecruitEmployeeRespectsPositionMaxCount(t *testing.T) {
 	}
 }
 
-func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *testing.T) {
+func TestSendMessageStartsTargetAgentRun(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -586,43 +516,13 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	var deliveredContent string
 	var deliveredMetadata map[string]any
 	var deliveredPermissionMode string
-	deliveredMessageID := domain.ID("msg-delivered")
 	gateway := fakeAgentMessageGateway{
 		deliver: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
 			deliveredTarget = targetAgentID
 			deliveredContent = content
 			deliveredMetadata = metadata
 			deliveredPermissionMode = toolPermissionMode
-			eventMetadata := map[string]any{}
-			for key, value := range metadata {
-				eventMetadata[key] = value
-			}
-			eventMetadata["instruction"] = "必须使用 send_message 回复发送方，target_id=emp-main。普通文本只会显示给董事长，发送方员工收不到。"
-			if err := mem.AppendEvent(ctx, domain.Event{
-				ID:             domain.NewID("evt"),
-				Type:           domain.EventAgentMessageDelivered,
-				RunID:          "run-1",
-				ConversationID: conversation.ID,
-				Payload: map[string]any{
-					"messageId":          deliveredMessageID,
-					"toAgentId":          targetAgentID,
-					"fromAgentId":        "main",
-					"fromAgentName":      "Main",
-					"fromAgentType":      "main",
-					"fromEmployeeId":     "emp-main",
-					"fromAgentTitle":     "团队负责人",
-					"fromAgentRole":      "team_leader",
-					"fromTeamName":       "测试团队",
-					"fromTeamId":         "dev",
-					"fromConversationId": conversation.ID,
-					"content":            content,
-					"metadata":           eventMetadata,
-				},
-				CreatedAt: time.Now().UTC(),
-			}); err != nil {
-				return "", "", err
-			}
-			return deliveredMessageID, "run-2", nil
+			return "msg-delivered", "run-2", nil
 		},
 	}
 	exec := Execution{
@@ -646,28 +546,9 @@ func TestSendMessageStartsTargetAgentRunAndReadMessageFindsDeliveredContent(t *t
 	if deliveredPermissionMode != "full_access" {
 		t.Fatalf("tool permission mode = %q, want full_access", deliveredPermissionMode)
 	}
-	readExec := exec
-	readExec.AgentConfig = domain.AgentConfig{ID: "general-1", Name: "通用工程师"}
-	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
-		"message_id": string(deliveredMessageID),
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var readPayload map[string]any
-	if err := json.Unmarshal([]byte(readResult.Content), &readPayload); err != nil {
-		t.Fatalf("read result is not json: %q", readResult.Content)
-	}
-	metadata, _ := readPayload["metadata"].(map[string]any)
-	if readPayload["from_agent_id"] != "main" || readPayload["from_employee_id"] != "emp-main" || readPayload["from_agent_title"] != "团队负责人" || readPayload["from_agent_role"] != "team_leader" || readPayload["from_team_name"] != "测试团队" || readPayload["content"] != "看一下目录" || metadata["need_reply"] != true {
-		t.Fatalf("read result = %q", readResult.Content)
-	}
-	if instruction, ok := metadata["instruction"].(string); !ok || !strings.Contains(instruction, "send_message") || !strings.Contains(instruction, "普通文本") {
-		t.Fatalf("metadata instruction = %#v", metadata["instruction"])
-	}
 }
 
-func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing.T) {
+func TestSendMessageToGroupUsesGroupGateway(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -683,34 +564,10 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 		t.Fatal(err)
 	}
 	groupMessageID := domain.ID("gmsg-delivered")
-	generalNoticeID := domain.ID("msg-general-notice")
 	gateway := fakeAgentMessageGateway{
 		deliverGroup: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
 			if content != "大家看一下方案" || metadata["need_reply"] != true || toolPermissionMode != "full_access" {
 				t.Fatalf("deliverGroup content=%q metadata=%#v mode=%q", content, metadata, toolPermissionMode)
-			}
-			if err := mem.AppendEvent(ctx, domain.Event{
-				ID:             domain.NewID("evt"),
-				Type:           domain.EventAgentMessageDelivered,
-				RunID:          "run-1",
-				ConversationID: conversation.ID,
-				Payload: map[string]any{
-					"scope":          "group",
-					"groupMessageId": groupMessageID,
-					"messageId":      groupMessageID,
-					"messageIds": map[string]any{
-						"general-1": generalNoticeID,
-						"plan-1":    "msg-plan-notice",
-					},
-					"fromAgentId":   "main",
-					"fromAgentName": "Main",
-					"toAgentIds":    []string{"general-1", "plan-1"},
-					"content":       content,
-					"metadata":      metadata,
-				},
-				CreatedAt: time.Now().UTC(),
-			}); err != nil {
-				return "", nil, err
 			}
 			return groupMessageID, []domain.ID{"run-2", "run-3"}, nil
 		},
@@ -732,22 +589,6 @@ func TestSendMessageToGroupUsesGroupGatewayAndReadMessageFindsContent(t *testing
 	}
 	if !strings.Contains(sendResult.Content, "已发送到群聊") || !strings.Contains(sendResult.Content, "run_ids=run-2,run-3") {
 		t.Fatalf("send result = %q", sendResult.Content)
-	}
-	readExec := exec
-	readExec.AgentConfig = domain.AgentConfig{ID: "general-1", Name: "通用工程师"}
-	readResult, err := ReadMessageTool{}.Execute(ctx, withCall(readExec, "call-read", ReadMessageToolName, map[string]any{
-		"message_id": string(generalNoticeID),
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var readPayload map[string]any
-	if err := json.Unmarshal([]byte(readResult.Content), &readPayload); err != nil {
-		t.Fatalf("read result is not json: %q", readResult.Content)
-	}
-	metadata, _ := readPayload["metadata"].(map[string]any)
-	if readPayload["scope"] != "group" || readPayload["group_message_id"] != string(groupMessageID) || readPayload["content"] != "大家看一下方案" || metadata["need_reply"] != true {
-		t.Fatalf("read result = %q", readResult.Content)
 	}
 }
 

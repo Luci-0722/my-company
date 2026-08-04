@@ -256,7 +256,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		}
 		notice.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(userSenderInfo(userName, userRole), publicMessage.ID, notice.ID, nil),
+			Text: renderGroupMessageNotice(userSenderInfo(userName, userRole), publicMessage.ID, notice.ID, contentBlocksText(content), nil),
 		}}
 		runID, created, err := s.reserveUserMessageRun(ctx, conversation.ID, participant.ID, notice, false)
 		if err != nil {
@@ -345,7 +345,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: renderAgentMessageNotice(sender, message.ID, metadata),
+		Text: renderAgentMessageNotice(sender, message.ID, content, metadata),
 	}}
 	noticeContent := message.Content[0].Text
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, sender, target, message.ID, content, noticeContent, metadata); err != nil {
@@ -390,7 +390,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 		}
 		message.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(sender, groupMessageID, message.ID, metadata),
+			Text: renderGroupMessageNotice(sender, groupMessageID, message.ID, content, metadata),
 		}}
 		targets = append(targets, participant)
 		messages[participant.ID] = message
@@ -495,7 +495,7 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 	}
 	message.Content = []domain.ContentBlock{{
 		Type: domain.ContentText,
-		Text: renderAgentMessageNotice(sender, message.ID, companyMetadata),
+		Text: renderAgentMessageNotice(sender, message.ID, content, companyMetadata),
 	}}
 	noticeContent := message.Content[0].Text
 	eventRunID, active := s.activeRunID(ctx, targetConversation.ID, target.ID)
@@ -1063,13 +1063,12 @@ func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversation
 	return nil
 }
 
-func renderAgentMessageNotice(sender messageSenderInfo, messageID domain.ID, metadata map[string]any) string {
+func renderAgentMessageNotice(sender messageSenderInfo, messageID domain.ID, content string, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":           "agent_message_notice",
 		"system_message": fmt.Sprintf("收到来自 %q 的消息。", sender.displayName()),
 		"message_id":     messageID,
-		"read_tool":      "read_message",
-		"instruction":    fmt.Sprintf("请调用 %q 并传入 message_id 读取完整消息。", "read_message"),
+		"content":        content,
 	}
 	for key, value := range sender.noticeFields() {
 		payload[key] = value
@@ -1079,20 +1078,22 @@ func renderAgentMessageNotice(sender messageSenderInfo, messageID domain.ID, met
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return fmt.Sprintf(`{"type":"agent_message_notice","from_agent_id":%q,"message_id":%q,"read_tool":"read_message"}`, sender.AgentID, messageID)
+		encoded, _ = json.Marshal(map[string]any{
+			"type": "agent_message_notice", "from_agent_id": sender.AgentID,
+			"message_id": messageID, "content": content,
+		})
 	}
 	return string(encoded)
 }
 
-func renderGroupMessageNotice(sender messageSenderInfo, groupMessageID domain.ID, messageID domain.ID, metadata map[string]any) string {
+func renderGroupMessageNotice(sender messageSenderInfo, groupMessageID domain.ID, messageID domain.ID, content string, metadata map[string]any) string {
 	payload := map[string]any{
 		"type":             "agent_message_notice",
 		"scope":            "group",
 		"system_message":   fmt.Sprintf("群聊收到来自 %q 的消息。", sender.displayName()),
 		"group_message_id": groupMessageID,
 		"message_id":       messageID,
-		"read_tool":        "read_message",
-		"instruction":      fmt.Sprintf("请调用 %q 并传入 message_id 读取完整群聊消息。", "read_message"),
+		"content":          content,
 	}
 	for key, value := range sender.noticeFields() {
 		payload[key] = value
@@ -1102,7 +1103,10 @@ func renderGroupMessageNotice(sender messageSenderInfo, groupMessageID domain.ID
 	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return fmt.Sprintf(`{"type":"agent_message_notice","scope":"group","from_agent_id":%q,"group_message_id":%q,"message_id":%q,"read_tool":"read_message"}`, sender.AgentID, groupMessageID, messageID)
+		encoded, _ = json.Marshal(map[string]any{
+			"type": "agent_message_notice", "scope": "group", "from_agent_id": sender.AgentID,
+			"group_message_id": groupMessageID, "message_id": messageID, "content": content,
+		})
 	}
 	return string(encoded)
 }

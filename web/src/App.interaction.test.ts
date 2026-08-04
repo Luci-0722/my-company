@@ -1,4 +1,5 @@
 import {
+  agentMessageNoticeText,
   agentSelectValueForConversation,
   clearFriendUnread,
   conversationHistoryAgentId,
@@ -11,6 +12,33 @@ import {
   totalFriendUnread,
 } from './App.helpers';
 import type { AgentEvent, Conversation, Employee } from './types/events';
+
+const directAgentMessage = agentMessageNoticeText(JSON.stringify({
+  type: 'agent_message_notice',
+  system_message: '收到来自 “傅舟” 的消息。',
+  content: '请检查登录流程。',
+  metadata: {
+    need_reply: true,
+    instruction: '必须使用 send_message 回复发送方，target_id=0007。',
+  },
+}));
+if (directAgentMessage !== '收到来自 “傅舟” 的消息。\n请检查登录流程。\n必须使用 send_message 回复发送方，target_id=0007。') {
+  throw new Error(`员工消息时间线没有直接展示正文和回复要求：${directAgentMessage}`);
+}
+
+if (agentMessageNoticeText('{"type":"other"}') !== null) {
+  throw new Error('非员工消息不应按内部消息格式展示');
+}
+
+const groupMessage = agentMessageNoticeText(JSON.stringify({
+  type: 'agent_message_notice',
+  system_message: '群聊收到一条消息。',
+  content: '请大家确认排期。',
+  metadata: { need_reply: true },
+}));
+if (groupMessage !== '群聊收到一条消息。\n请大家确认排期。\n发送方需要你回复。') {
+  throw new Error(`群聊消息没有展示回复要求：${groupMessage}`);
+}
 
 const conversations: Conversation[] = [
   {

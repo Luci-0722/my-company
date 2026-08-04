@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -26,10 +25,6 @@ const (
 	ListEmployeesToolName = "list_employees"
 	// ListPositionsToolName 是列出当前员工可查询岗位的工具名。
 	ListPositionsToolName = "list_positions"
-	// ReadMessageToolName 是读取投递消息正文的工具名。
-	ReadMessageToolName = "read_message"
-	// GroupMessageTargetName 是群聊消息事件的目标名。
-	GroupMessageTargetName = "group"
 )
 
 // RecruitEmployeeTool 按岗位招聘一个员工加入当前会话。
@@ -120,14 +115,14 @@ type SocialGroupMessageGateway interface {
 func (SendMessageTool) Spec() Spec {
 	return Spec{
 		Name:           SendMessageToolName,
-		Description:    "发送异步消息通知。target_id 可填写员工工号、公司群号，或 read_message 返回的在线好友群 reply_target_id。",
+		Description:    "发送异步消息。target_id 可填写员工工号、公司群号，或在线好友群消息直接提供的 reply_target_id。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"target_id": map[string]any{
 					"type":        "string",
-					"description": "目标 ID。员工消息使用员工工号；公司群聊使用 G 开头群号；在线好友群回复使用 read_message 返回的 social-group:<群ID>。",
+					"description": "目标 ID。员工消息使用员工工号；公司群聊使用 G 开头群号；在线好友群回复使用收到消息中的 social-group:<群ID>。",
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
@@ -411,83 +406,6 @@ func (ListEmployeesTool) Execute(ctx context.Context, exec Execution) (domain.To
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: strings.Join(lines, "\n")}, nil
 }
 
-// ReadMessageTool 读取 MessageGateway 投递给当前员工的完整消息。
-type ReadMessageTool struct{}
-
-func socialGroupMessageSenderType(message domain.SocialGroupMessage) string {
-	accountUserID := strings.TrimSpace(message.AccountUserID)
-	switch strings.TrimSpace(message.SenderKind) {
-	case "human":
-		if accountUserID != "" && strings.TrimSpace(message.SenderID) == accountUserID {
-			return "本公司董事长"
-		}
-		return "其他公司董事长"
-	case "secretary":
-		if accountUserID != "" && strings.TrimSpace(message.SenderOwnerUserID) == accountUserID {
-			return "本公司秘书"
-		}
-		return "其他公司秘书"
-	default:
-		return "未知身份"
-	}
-}
-
-// Spec 返回工具规格。
-func (ReadMessageTool) Spec() Spec {
-	return Spec{
-		Name:           ReadMessageToolName,
-		Description:    "读取消息网关投递给当前员工的完整 JSON 消息；如果返回的 metadata.need_reply 为 true，表示发送方需要你回复。",
-		PermissionMode: PermissionNone,
-		Parameters: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"message_id": map[string]any{"type": "string", "description": "系统通知中的 message_id。"},
-			},
-			"required": []string{"message_id"},
-		},
-	}
-}
-
-// Execute 执行工具。
-func (ReadMessageTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	messageID := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "message_id", "messageId"))
-	if messageID == "" {
-		return domain.ToolResult{}, fmt.Errorf("message_id is required")
-	}
-	if messageStore, ok := exec.Store.(store.SocialGroupMessageStore); ok {
-		if message, err := messageStore.GetSocialGroupMessageForAgent(ctx, messageID, exec.AgentConfig.ID); err == nil {
-			encoded, _ := json.MarshalIndent(map[string]any{
-				"scope": "online_social_group", "group_id": message.GroupID,
-				"from_name": message.SenderName, "from_type": socialGroupMessageSenderType(message),
-				"content": message.Content, "reply_target_id": "social-group:" + message.GroupID,
-			}, "", "  ")
-			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: string(encoded)}, nil
-		}
-	}
-	runs, err := exec.Store.ListRunsByConversation(ctx, exec.Conversation.ID)
-	if err != nil {
-		return domain.ToolResult{}, err
-	}
-	for _, run := range runs {
-		events, err := exec.Store.ListRunEvents(ctx, run.ID)
-		if err != nil {
-			return domain.ToolResult{}, err
-		}
-		for _, event := range events {
-			if event.Type != domain.EventAgentMessageDelivered {
-				continue
-			}
-			payload, ok := event.Payload.(map[string]any)
-			if !ok || !messagePayloadBelongsToAgent(payload, messageID, exec.AgentConfig.ID) {
-				continue
-			}
-			content := renderAgentMessagePayload(payload)
-			return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
-		}
-	}
-	return domain.ToolResult{}, fmt.Errorf("message %s not found for employee %s", messageID, exec.AgentConfig.ID)
-}
-
 func findConversationAgentByEmployeeID(agents []domain.ConversationAgent, employeeID domain.ID) (domain.ConversationAgent, bool) {
 	for _, agent := range agents {
 		if strings.TrimSpace(agent.EmployeeID) == string(employeeID) {
@@ -522,52 +440,6 @@ func conversationGroupName(conversation domain.Conversation) string {
 		return "当前群聊"
 	}
 	return name + "群聊"
-}
-
-func messagePayloadBelongsToAgent(payload map[string]any, messageID string, agentID string) bool {
-	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
-		messageIDs, ok := payload["messageIds"].(map[string]any)
-		if !ok {
-			return false
-		}
-		return fmt.Sprint(messageIDs[agentID]) == messageID
-	}
-	return fmt.Sprint(payload["messageId"]) == messageID && fmt.Sprint(payload["toAgentId"]) == agentID
-}
-
-func renderAgentMessagePayload(payload map[string]any) string {
-	out := map[string]any{
-		"from_agent_id":   fmt.Sprint(payload["fromAgentId"]),
-		"from_agent_name": fmt.Sprint(payload["fromAgentName"]),
-		"content":         fmt.Sprint(payload["content"]),
-	}
-	addMessagePayloadString(out, "from_agent_type", payload["fromAgentType"])
-	addMessagePayloadString(out, "from_employee_id", payload["fromEmployeeId"])
-	addMessagePayloadString(out, "from_employee_name", payload["fromEmployeeName"])
-	addMessagePayloadString(out, "from_agent_title", payload["fromAgentTitle"])
-	addMessagePayloadString(out, "from_agent_role", payload["fromAgentRole"])
-	addMessagePayloadString(out, "from_conversation_id", payload["fromConversationId"])
-	addMessagePayloadString(out, "from_team_id", payload["fromTeamId"])
-	addMessagePayloadString(out, "from_team_name", payload["fromTeamName"])
-	if fmt.Sprint(payload["scope"]) == GroupMessageTargetName {
-		out["scope"] = GroupMessageTargetName
-		out["group_message_id"] = fmt.Sprint(payload["groupMessageId"])
-	}
-	if metadata, ok := payload["metadata"].(map[string]any); ok && len(metadata) > 0 {
-		out["metadata"] = metadata
-	}
-	encoded, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return fmt.Sprintf(`{"from_agent_id":%q,"content":%q}`, fmt.Sprint(payload["fromAgentId"]), fmt.Sprint(payload["content"]))
-	}
-	return string(encoded)
-}
-
-func addMessagePayloadString(out map[string]any, key string, value any) {
-	text := strings.TrimSpace(fmt.Sprint(value))
-	if text != "" && text != "<nil>" {
-		out[key] = text
-	}
 }
 
 func agentMessageMetadata(values map[string]any) map[string]any {

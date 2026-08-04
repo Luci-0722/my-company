@@ -510,6 +510,9 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
 		t.Fatalf("message content = %q", got)
 	}
+	if notice["content"] != "探索目录" || notice["read_tool"] != nil || notice["instruction"] != nil {
+		t.Fatalf("message should contain content directly: %#v", notice)
+	}
 	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
 		t.Fatalf("notice metadata = %#v", notice["metadata"])
 	} else if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-main", "普通文本") {
@@ -596,6 +599,10 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	}
 	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
 		t.Fatalf("queued = %#v", queued)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &payload); err != nil || payload["content"] != "继续探索" {
+		t.Fatalf("queued message should contain content directly: %#v", queued[0])
 	}
 }
 
@@ -735,7 +742,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("notice is not json: %q", message.Content[0].Text)
 		}
-		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" || notice["read_tool"] != "read_message" {
+		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" || notice["content"] != "大家同步一下进展" || notice["read_tool"] != nil {
 			t.Fatalf("notice = %#v", notice)
 		}
 	}
@@ -844,7 +851,7 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("message content is not json: %q", message.Content[0].Text)
 		}
-		if notice["scope"] != "group" || notice["group_message_id"] != string(groupMessageID) || notice["read_tool"] != "read_message" {
+		if notice["scope"] != "group" || notice["group_message_id"] != string(groupMessageID) || notice["content"] != "大家看一下方案" || notice["read_tool"] != nil {
 			t.Fatalf("notice = %#v", notice)
 		}
 	}
@@ -875,6 +882,51 @@ func TestDeliverCompanyMessageToEmployeeRejectsLeaderToLeader(t *testing.T) {
 	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
 	if err == nil {
 		t.Fatal("expected error for leader-to-leader cross-team message, got nil")
+	}
+}
+
+func TestDeliverCompanyMessageToEmployeeIncludesContentDirectly(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	source := seedEmployeeRoutedConversation(t, ctx, mem, "conv-company", "company", "董事长办公室", "assistant-1", "emp-assistant", false)
+	target := seedEmployeeRoutedConversation(t, ctx, mem, "conv-dev", "dev", "开发团队", "main-dev", "emp-leader", true)
+	assistant, err := mem.GetEmployee(ctx, "emp-assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assistant.Role = domain.EmployeeRoleExecutiveAssistant
+	assistant.Title = "董事长助理"
+	if err := mem.UpdateEmployee(ctx, assistant); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+
+	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-assistant", domain.AgentConfig{ID: "assistant-1", Name: "董事长助理"}, "emp-leader", "团队负责人", "请汇报本周风险", map[string]any{"need_reply": true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageID == "" || runID == "" {
+		t.Fatalf("messageID=%s runID=%s", messageID, runID)
+	}
+	messages, err := mem.ListMessages(ctx, target.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &payload); err != nil {
+		t.Fatalf("company message is not JSON: %q", messages[0].Content[0].Text)
+	}
+	metadata, _ := payload["metadata"].(map[string]any)
+	if payload["content"] != "请汇报本周风险" || payload["from_agent_role"] != "executive_assistant" || metadata["need_reply"] != true {
+		t.Fatalf("company message payload = %#v", payload)
+	}
+	if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-assistant") {
+		t.Fatalf("reply instruction = %#v", metadata["instruction"])
 	}
 }
 

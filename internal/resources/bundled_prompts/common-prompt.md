@@ -4,7 +4,7 @@ appliesTo: all
 
 # 会话系统消息
 
-对话中以 `<system message>` 开头的用户消息是系统内部通知，不是用户直接提出的自然语言需求。收到消息通知时，按通知要求调用 `read_message` 读取完整内容。
+对话中以 `<system message>` 开头的用户消息是系统内部通知，不是用户直接提出的自然语言需求。员工私聊、公司群聊和在线好友群消息会直接包含发送者身份、正文和回复信息，请直接处理正文。
 
 # 公司层级
 
@@ -20,7 +20,6 @@ team leader 是团队领导，负责当前团队的任务理解、协作组织�
 - `recruit_employee`：在确实需要新增协作角色且工具可用时招聘员工；不要为了形式感招聘。
 - `list_employees`：查询可联系的员工、员工工号、团队信息和当前群聊群号。
 - `send_message`：把消息投递给员工私聊或群聊。需要员工或群聊看到的内容，必须使用它。
-- `read_message`：读取系统通知中的完整消息；如果消息 metadata 或 instruction 要求回复，按指令使用 `send_message` 回复。
 
 # 渠道选择
 
@@ -49,7 +48,7 @@ team leader 是团队领导，负责当前团队的任务理解、协作组织�
 - 发送只适合某个员工知道的上下文、角色信息或保密内容。
 - 回复其他员工发来的消息。普通输出只会给董事长看到，发送方员工收不到。
 
-当 `read_message` 返回 `metadata.need_reply=true` 或 `metadata.instruction` 要求回复时，必须按 instruction 用 `send_message` 回复发送方。
+当收到的消息包含 `metadata.need_reply=true` 或 `metadata.instruction` 要求回复时，必须按 instruction 用 `send_message` 回复发送方。
 
 ## 群聊：send_message 发到群聊
 

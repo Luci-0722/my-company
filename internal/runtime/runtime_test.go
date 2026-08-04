@@ -364,7 +364,7 @@ func TestAgentRejectsDisabledTeamTools(t *testing.T) {
 	if agentAllowsCapability(toolbox, "send_message") || agentAllowsCapability(toolbox, "register_reminder") {
 		t.Fatalf("disabled tools should not be allowed")
 	}
-	if !agentAllowsCapability(toolbox, "read_message") || !agentAllowsCapability(toolbox, "list_reminders") {
+	if agentAllowsCapability(toolbox, "read_message") || !agentAllowsCapability(toolbox, "list_reminders") {
 		t.Fatalf("other configured tools should remain allowed")
 	}
 }
@@ -1188,7 +1188,6 @@ description: 设计技能
 			tools.ListPositionsTool{},
 			tools.ListEmployeesTool{},
 			tools.SendMessageTool{},
-			tools.ReadMessageTool{},
 			tools.InvokeSkillTool{},
 		),
 		Store:  store,
@@ -1208,7 +1207,7 @@ description: 设计技能
 	if got := client.requests[0].Messages[0].Content[0].Text; !strings.Contains(got, "- design: 设计技能") {
 		t.Fatalf("skill listing = %q", got)
 	}
-	if len(client.requests[0].Tools) != 6 || client.requests[0].Tools[0].Name != "recruit_employee" || client.requests[0].Tools[1].Name != "list_positions" || client.requests[0].Tools[2].Name != "list_employees" || client.requests[0].Tools[3].Name != "send_message" || client.requests[0].Tools[4].Name != "read_message" || client.requests[0].Tools[5].Name != "invoke_skill" {
+	if len(client.requests[0].Tools) != 5 || client.requests[0].Tools[0].Name != "recruit_employee" || client.requests[0].Tools[1].Name != "list_positions" || client.requests[0].Tools[2].Name != "list_employees" || client.requests[0].Tools[3].Name != "send_message" || client.requests[0].Tools[4].Name != "invoke_skill" {
 		t.Fatalf("tools = %#v", client.requests[0].Tools)
 	}
 }

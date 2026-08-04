@@ -64,6 +64,7 @@ import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview'
 import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
+  agentMessageNoticeText,
   agentSelectValueForConversation,
   clearFriendUnread,
   conversationHistoryAgentId,
@@ -231,7 +232,6 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
 }
 
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
-const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: chairmanAppearanceLabel(appearance),
@@ -251,25 +251,6 @@ function normalizeOwnerAppearance(value: string | undefined) {
 function normalizeAssistantAppearance(value: string | undefined) {
   const candidate = value?.trim() || '';
   return ASSISTANT_APPEARANCES.includes(candidate as (typeof ASSISTANT_APPEARANCES)[number]) ? candidate : EXECUTIVE_ASSISTANT_APPEARANCE;
-}
-
-function agentMessageNoticeText(content: string) {
-  try {
-    const parsed = JSON.parse(content);
-    if (!parsed || typeof parsed !== 'object') {
-      return null;
-    }
-    const notice = parsed as { type?: unknown; system_message?: unknown; instruction?: unknown };
-    if (notice.type !== AGENT_MESSAGE_NOTICE_TYPE) {
-      return null;
-    }
-    const lines = [notice.system_message, notice.instruction]
-      .map((value) => typeof value === 'string' ? value.trim() : '')
-      .filter(Boolean);
-    return lines.length > 0 ? lines.join('\n') : '收到一条员工消息通知。';
-  } catch {
-    return null;
-  }
 }
 
 function backgroundMusicScene({

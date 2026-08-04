@@ -64,7 +64,7 @@
 4. 执行公司消息权限检查。
 5. 根据目标员工的 `conversationId` 和 `participantId` 投递到目标员工所在会话。
 
-消息投递会统一生成发送方身份信息，并同时写入系统通知、`agent.message_delivered` 事件和 `read_message` 返回值。当前字段包括：
+消息投递会统一生成发送方身份信息，并把完整正文同时写入目标消息和 `agent.message_delivered` 事件。目标员工无需再次调用工具读取。当前字段包括：
 
 - `from_agent_id` / `from_agent_name`：发送方会话内员工 ID 和姓名。
 - `from_agent_type` / `from_agent_title`：发送方岗位类型和岗位名称。

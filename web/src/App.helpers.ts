@@ -2,8 +2,40 @@ import type { AgentEvent, Conversation, Employee } from './types/events';
 
 const GROUP_CHAT_ID = 'group';
 const COMPANY_DIRECTORY_MUTATION_TOOLS = new Set(['create_team', 'delete_team', 'recruit_employee']);
+const AGENT_MESSAGE_NOTICE_TYPE = 'agent_message_notice';
 
 export type FriendUnreadCounts = Record<string, number>;
+
+export function agentMessageNoticeText(content: string) {
+  try {
+    const parsed = JSON.parse(content);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const notice = parsed as {
+      type?: unknown;
+      system_message?: unknown;
+      content?: unknown;
+      instruction?: unknown;
+      metadata?: { instruction?: unknown; need_reply?: unknown };
+    };
+    if (notice.type !== AGENT_MESSAGE_NOTICE_TYPE) {
+      return null;
+    }
+    const explicitInstruction = typeof notice.instruction === 'string'
+      ? notice.instruction
+      : notice.metadata?.instruction;
+    const instruction = typeof explicitInstruction === 'string' && explicitInstruction.trim()
+      ? explicitInstruction
+      : notice.metadata?.need_reply === true ? '发送方需要你回复。' : '';
+    const lines = [notice.system_message, notice.content, instruction]
+      .map((value) => typeof value === 'string' ? value.trim() : '')
+      .filter(Boolean);
+    return lines.length > 0 ? lines.join('\n') : '收到一条员工消息。';
+  } catch {
+    return null;
+  }
+}
 
 export function normalizeFriendUnreadCounts(value: unknown): FriendUnreadCounts {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
