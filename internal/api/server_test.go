@@ -1428,10 +1428,13 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	for _, want := range []string{`"name":"register_reminder"`, `"displayName":"注册提醒"`, `"groupName":"提醒与任务"`, `"required":true`} {
+	for _, want := range []string{`"name":"register_reminder"`, `"displayName":"注册提醒"`, `"groupName":"提醒与任务"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("tools response missing %s: %s", want, body)
 		}
+	}
+	if strings.Contains(body, `"required"`) {
+		t.Fatalf("tools response should not expose fixed tool requirements: %s", body)
 	}
 }
 
@@ -2626,8 +2629,9 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 	var body struct {
 		Messages []map[string]any `json:"messages"`
 		Runs     []struct {
-			ID     string           `json:"id"`
-			Events []map[string]any `json:"events"`
+			ID            string           `json:"id"`
+			UserMessageID string           `json:"userMessageId"`
+			Events        []map[string]any `json:"events"`
 		} `json:"runs"`
 		PageInfo struct {
 			OldestCursor  string `json:"oldestCursor"`
@@ -2636,10 +2640,10 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 		} `json:"pageInfo"`
 	}
 	decodeBody(t, response, &body)
-	if got := messageIDsFromPayload(body.Messages); strings.Join(got, ",") != "msg-api-user-3,msg-api-assistant-3,msg-api-user-4,msg-api-assistant-4" {
+	if got := messageIDsFromPayload(body.Messages); strings.Join(got, ",") != "msg-api-user-1,msg-api-assistant-1,msg-api-user-3,msg-api-assistant-3,msg-api-user-4,msg-api-assistant-4" {
 		t.Fatalf("messages = %v", got)
 	}
-	if got := runIDsFromPayload(body.Runs); strings.Join(got, ",") != "run-api-3,run-api-4,run-api-old-running" {
+	if got := runIDsFromPayload(body.Runs); strings.Join(got, ",") != "run-api-1,run-api-old-running,run-api-3,run-api-4" {
 		t.Fatalf("runs = %v", got)
 	}
 	if !body.PageInfo.HasMoreBefore || body.PageInfo.OldestCursor == "" || body.PageInfo.TurnLimit != 2 {
@@ -2650,6 +2654,7 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 			t.Fatalf("run %s events = %#v", run.ID, run.Events)
 		}
 	}
+	assertPayloadRunUserMessagesIncluded(t, body.Messages, body.Runs)
 
 	previous := performJSON(t, server.Routes(), http.MethodGet, "/api/conversations/conv-turn-api?turnLimit=2&before="+body.PageInfo.OldestCursor, nil)
 	if previous.Code != http.StatusOK {
@@ -2658,8 +2663,9 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 	var previousBody struct {
 		Messages []map[string]any `json:"messages"`
 		Runs     []struct {
-			ID     string           `json:"id"`
-			Events []map[string]any `json:"events"`
+			ID            string           `json:"id"`
+			UserMessageID string           `json:"userMessageId"`
+			Events        []map[string]any `json:"events"`
 		} `json:"runs"`
 	}
 	decodeBody(t, previous, &previousBody)
@@ -2669,6 +2675,7 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 	if got := runIDsFromPayload(previousBody.Runs); strings.Join(got, ",") != "run-api-1,run-api-old-running,run-api-2" {
 		t.Fatalf("previous runs = %v", got)
 	}
+	assertPayloadRunUserMessagesIncluded(t, previousBody.Messages, previousBody.Runs)
 
 	if err := server.store.AddMessage(ctx, domain.Message{
 		ID:             "msg-api-other-user",
@@ -2687,17 +2694,19 @@ func TestCompatGetConversationTurnPage(t *testing.T) {
 	var filteredBody struct {
 		Messages []map[string]any `json:"messages"`
 		Runs     []struct {
-			ID     string           `json:"id"`
-			Events []map[string]any `json:"events"`
+			ID            string           `json:"id"`
+			UserMessageID string           `json:"userMessageId"`
+			Events        []map[string]any `json:"events"`
 		} `json:"runs"`
 	}
 	decodeBody(t, filtered, &filteredBody)
-	if got := messageIDsFromPayload(filteredBody.Messages); strings.Join(got, ",") != "msg-api-user-3,msg-api-assistant-3,msg-api-user-4,msg-api-assistant-4" {
+	if got := messageIDsFromPayload(filteredBody.Messages); strings.Join(got, ",") != "msg-api-user-1,msg-api-assistant-1,msg-api-user-3,msg-api-assistant-3,msg-api-user-4,msg-api-assistant-4" {
 		t.Fatalf("filtered messages = %v", got)
 	}
-	if got := runIDsFromPayload(filteredBody.Runs); strings.Join(got, ",") != "run-api-3,run-api-4,run-api-old-running" {
+	if got := runIDsFromPayload(filteredBody.Runs); strings.Join(got, ",") != "run-api-1,run-api-old-running,run-api-3,run-api-4" {
 		t.Fatalf("filtered runs = %v", got)
 	}
+	assertPayloadRunUserMessagesIncluded(t, filteredBody.Messages, filteredBody.Runs)
 }
 
 func TestCompatCreateConversationRejectsDuplicateTeamNameInSameWorkspace(t *testing.T) {
@@ -5295,14 +5304,36 @@ func messageIDsFromPayload(messages []map[string]any) []string {
 }
 
 func runIDsFromPayload(runs []struct {
-	ID     string           `json:"id"`
-	Events []map[string]any `json:"events"`
+	ID            string           `json:"id"`
+	UserMessageID string           `json:"userMessageId"`
+	Events        []map[string]any `json:"events"`
 }) []string {
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
 		ids = append(ids, run.ID)
 	}
 	return ids
+}
+
+func assertPayloadRunUserMessagesIncluded(t *testing.T, messages []map[string]any, runs []struct {
+	ID            string           `json:"id"`
+	UserMessageID string           `json:"userMessageId"`
+	Events        []map[string]any `json:"events"`
+}) {
+	t.Helper()
+	messageIDs := make(map[string]bool, len(messages))
+	for _, message := range messages {
+		id, _ := message["id"].(string)
+		role, _ := message["role"].(string)
+		if role == string(domain.RoleUser) {
+			messageIDs[id] = true
+		}
+	}
+	for _, run := range runs {
+		if !messageIDs[run.UserMessageID] {
+			t.Fatalf("run %s references missing user message %s", run.ID, run.UserMessageID)
+		}
+	}
 }
 
 func waitPermission(t *testing.T, service *permissions.InteractiveService, id domain.ID) {

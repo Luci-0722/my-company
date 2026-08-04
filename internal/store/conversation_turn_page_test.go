@@ -35,6 +35,18 @@ func TestSQLiteStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
 	assertPreviousConversationTurnPage(t, ctx, st)
 }
 
+func TestJSONFileStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
+	ctx := context.Background()
+	st, err := NewJSONFileStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewJSONFileStore() error = %v", err)
+	}
+	seedConversationTurnPage(t, ctx, st)
+
+	assertRecentConversationTurnPage(t, ctx, st)
+	assertPreviousConversationTurnPage(t, ctx, st)
+}
+
 func TestSelectConversationTurnPageFiltersTurnsByAgent(t *testing.T) {
 	base := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
 	messages := []domain.Message{
@@ -69,10 +81,62 @@ func TestSelectConversationTurnPageFiltersTurnsByAgent(t *testing.T) {
 	}
 
 	shared := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, AgentID: "agent-b"})
-	assertMessageIDs(t, shared.messages, []domain.ID{"msg-b-shared-reply"})
+	assertMessageIDs(t, shared.messages, []domain.ID{"msg-a-shared", "msg-b-shared-reply"})
 	assertRunIDs(t, shared.runs, []domain.ID{"run-b-shared"})
+	assertRunUserMessagesIncluded(t, shared.messages, shared.runs)
 	if !shared.pageInfo.HasMoreBefore {
 		t.Fatalf("agent-b shared run should retain earlier agent-b turns: %#v", shared.pageInfo)
+	}
+}
+
+func TestSelectConversationTurnPageCountsOnlyUserMessagesAsTurns(t *testing.T) {
+	base := time.Date(2026, 8, 4, 9, 0, 0, 0, time.UTC)
+	messages := []domain.Message{
+		{ID: "msg-user-1", AgentID: "agent-main", Role: domain.RoleUser, CreatedAt: base},
+	}
+	for index := 0; index < 25; index++ {
+		role := domain.RoleTool
+		if index%2 == 0 {
+			role = domain.RoleAssistant
+		}
+		messages = append(messages, domain.Message{
+			ID:        domain.ID("msg-generated-" + string(rune('a'+index))),
+			AgentID:   "agent-main",
+			Role:      role,
+			RunID:     "run-1",
+			CreatedAt: base.Add(time.Duration(index+1) * time.Second),
+		})
+	}
+	messages = append(messages,
+		domain.Message{ID: "msg-system-1", AgentID: "agent-main", Role: domain.RoleSystem, RunID: "run-1", CreatedAt: base.Add(30 * time.Second)},
+		domain.Message{ID: "msg-user-2", AgentID: "agent-main", Role: domain.RoleUser, CreatedAt: base.Add(time.Minute)},
+		domain.Message{ID: "msg-assistant-2", AgentID: "agent-main", Role: domain.RoleAssistant, RunID: "run-2", CreatedAt: base.Add(70 * time.Second)},
+	)
+	runs := []domain.Run{
+		{ID: "run-1", AgentID: "agent-main", UserMessageID: "msg-user-1", Status: domain.RunCompleted, CreatedAt: base.Add(time.Second)},
+		{ID: "run-2", AgentID: "agent-main", UserMessageID: "msg-user-2", Status: domain.RunCompleted, CreatedAt: base.Add(65 * time.Second)},
+		{ID: "run-without-user-message", AgentID: "agent-main", UserMessageID: "msg-missing", Status: domain.RunRunning, CreatedAt: base.Add(80 * time.Second)},
+	}
+
+	recent := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1})
+	assertMessageIDs(t, recent.messages, []domain.ID{"msg-user-2", "msg-assistant-2"})
+	assertRunIDs(t, recent.runs, []domain.ID{"run-2"})
+	assertRunUserMessagesIncluded(t, recent.messages, recent.runs)
+	if !recent.pageInfo.HasMoreBefore {
+		t.Fatalf("recent page should expose the earlier user message: %#v", recent.pageInfo)
+	}
+
+	previous := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, Before: recent.pageInfo.OldestCursor})
+	if len(previous.messages) != 15 {
+		t.Fatalf("previous page should return one user turn and its 13 assistant/system messages, got %d messages", len(previous.messages))
+	}
+	if previous.messages[0].ID != "msg-user-1" || previous.messages[len(previous.messages)-1].ID != "msg-system-1" {
+		t.Fatalf("previous messages = %v", messageIDs(previous.messages))
+	}
+	assertRunIDs(t, previous.runs, []domain.ID{"run-1"})
+	assertRunUserMessagesIncluded(t, previous.messages, previous.runs)
+	if previous.pageInfo.HasMoreBefore {
+		t.Fatalf("previous page should contain the oldest user turn: %#v", previous.pageInfo)
 	}
 }
 
@@ -184,14 +248,16 @@ func assertRecentConversationTurnPage(t *testing.T, ctx context.Context, st Stor
 	if err != nil {
 		t.Fatalf("ListConversationTurnPage() error = %v", err)
 	}
-	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-4", "msg-assistant-4"})
-	assertRunIDs(t, page.Runs, []domain.ID{"run-4", "run-4b", "run-unattached", "run-old-running"})
+	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-1", "msg-assistant-1", "msg-user-3", "msg-assistant-3", "msg-user-4", "msg-assistant-4"})
+	assertRunIDs(t, page.Runs, []domain.ID{"run-1", "run-old-running", "run-3", "run-4", "run-4b"})
 	assertRunEventIDs(t, page.RunEvents, map[domain.ID][]domain.ID{
+		"run-1":           {"event-1"},
+		"run-3":           {"event-3"},
 		"run-4":           {"event-4"},
 		"run-4b":          {"event-4b"},
-		"run-unattached":  {"event-unattached"},
 		"run-old-running": {"event-old-running"},
 	})
+	assertRunUserMessagesIncluded(t, page.Messages, page.Runs)
 	if !page.PageInfo.HasMoreBefore || page.PageInfo.OldestCursor == "" || page.PageInfo.TurnLimit != 2 {
 		t.Fatalf("page info = %#v", page.PageInfo)
 	}
@@ -207,25 +273,45 @@ func assertPreviousConversationTurnPage(t *testing.T, ctx context.Context, st St
 	if err != nil {
 		t.Fatalf("previous ListConversationTurnPage() error = %v", err)
 	}
-	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-2", "msg-assistant-2", "msg-user-3", "msg-assistant-3"})
-	assertRunIDs(t, page.Runs, []domain.ID{"run-2", "run-3", "run-old-running"})
+	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-1", "msg-assistant-1", "msg-user-2", "msg-assistant-2"})
+	assertRunIDs(t, page.Runs, []domain.ID{"run-1", "run-old-running", "run-2"})
 	assertRunEventIDs(t, page.RunEvents, map[domain.ID][]domain.ID{
+		"run-1":           {"event-1"},
 		"run-2":           {"event-2"},
-		"run-3":           {"event-3"},
 		"run-old-running": {"event-old-running"},
 	})
-	if !page.PageInfo.HasMoreBefore || page.PageInfo.OldestCursor == "" || page.PageInfo.NewestCursor == "" {
+	assertRunUserMessagesIncluded(t, page.Messages, page.Runs)
+	if page.PageInfo.HasMoreBefore || page.PageInfo.OldestCursor == "" || page.PageInfo.NewestCursor == "" {
 		t.Fatalf("page info = %#v", page.PageInfo)
 	}
 }
 
 func assertMessageIDs(t *testing.T, messages []domain.Message, want []domain.ID) {
 	t.Helper()
-	got := make([]domain.ID, 0, len(messages))
+	assertIDs(t, messageIDs(messages), want)
+}
+
+func messageIDs(messages []domain.Message) []domain.ID {
+	ids := make([]domain.ID, 0, len(messages))
 	for _, message := range messages {
-		got = append(got, message.ID)
+		ids = append(ids, message.ID)
 	}
-	assertIDs(t, got, want)
+	return ids
+}
+
+func assertRunUserMessagesIncluded(t *testing.T, messages []domain.Message, runs []domain.Run) {
+	t.Helper()
+	userMessageIDs := make(map[domain.ID]bool)
+	for _, message := range messages {
+		if message.Role == domain.RoleUser {
+			userMessageIDs[message.ID] = true
+		}
+	}
+	for _, run := range runs {
+		if !userMessageIDs[run.UserMessageID] {
+			t.Fatalf("run %s references missing user message %s", run.ID, run.UserMessageID)
+		}
+	}
 }
 
 func assertRunIDs(t *testing.T, runs []domain.Run, want []domain.ID) {

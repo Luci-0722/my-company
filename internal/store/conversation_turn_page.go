@@ -14,7 +14,6 @@ type conversationTurn struct {
 	id        string
 	createdAt time.Time
 	messageID domain.ID
-	runID     domain.ID
 	runIDs    []domain.ID
 }
 
@@ -33,18 +32,20 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 	sortMessages(messages)
 	sortRuns(runs)
 
-	messagesByID := make(map[domain.ID]domain.Message, len(messages))
+	userMessagesByID := make(map[domain.ID]domain.Message)
 	runsByID := make(map[domain.ID]domain.Run, len(runs))
 	runsByUserMessage := make(map[domain.ID][]domain.ID)
 	for _, message := range messages {
-		messagesByID[message.ID] = message
+		if message.Role == domain.RoleUser {
+			userMessagesByID[message.ID] = message
+		}
 	}
 	for _, run := range runs {
 		runsByID[run.ID] = run
 		if options.AgentID != "" && run.AgentID != options.AgentID {
 			continue
 		}
-		if run.UserMessageID != "" {
+		if _, ok := userMessagesByID[run.UserMessageID]; ok {
 			runsByUserMessage[run.UserMessageID] = append(runsByUserMessage[run.UserMessageID], run.ID)
 		}
 	}
@@ -54,37 +55,22 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 		})
 	}
 
-	turns := make([]conversationTurn, 0, len(messages)+len(runs))
+	turns := make([]conversationTurn, 0, len(userMessagesByID))
 	for _, message := range messages {
-		if options.AgentID != "" && message.AgentID != options.AgentID {
+		if message.Role != domain.RoleUser {
 			continue
 		}
-		if message.Role == domain.RoleAssistant && message.RunID != "" {
+		messageRunIDs := runsByUserMessage[message.ID]
+		if options.AgentID != "" && message.AgentID != options.AgentID && len(messageRunIDs) == 0 {
 			continue
 		}
 		turn := conversationTurn{
 			id:        "message:" + string(message.ID),
 			createdAt: message.CreatedAt,
 			messageID: message.ID,
-			runIDs:    append([]domain.ID(nil), runsByUserMessage[message.ID]...),
+			runIDs:    append([]domain.ID(nil), messageRunIDs...),
 		}
 		turns = append(turns, turn)
-	}
-	for _, run := range runs {
-		if options.AgentID != "" && run.AgentID != options.AgentID {
-			continue
-		}
-		if run.UserMessageID != "" {
-			if userMessage, ok := messagesByID[run.UserMessageID]; ok && (options.AgentID == "" || userMessage.AgentID == options.AgentID) {
-				continue
-			}
-		}
-		turns = append(turns, conversationTurn{
-			id:        "run:" + string(run.ID),
-			createdAt: run.CreatedAt,
-			runID:     run.ID,
-			runIDs:    []domain.ID{run.ID},
-		})
 	}
 	sort.SliceStable(turns, func(i, j int) bool {
 		if !turns[i].createdAt.Equal(turns[j].createdAt) {
@@ -107,7 +93,9 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 	}
 	selected := append([]conversationTurn(nil), filtered[start:]...)
 	selectedRunIDs := make(map[domain.ID]bool)
+	selectedUserMessageIDs := make(map[domain.ID]bool)
 	for _, turn := range selected {
+		selectedUserMessageIDs[turn.messageID] = true
 		for _, runID := range turn.runIDs {
 			selectedRunIDs[runID] = true
 		}
@@ -116,39 +104,37 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 		if isTerminalRunStatus(run.Status) || selectedRunIDs[run.ID] {
 			continue
 		}
+		if options.AgentID != "" && run.AgentID != options.AgentID {
+			continue
+		}
+		if _, ok := userMessagesByID[run.UserMessageID]; !ok {
+			continue
+		}
 		selectedRunIDs[run.ID] = true
+		selectedUserMessageIDs[run.UserMessageID] = true
+	}
+	for userMessageID := range selectedUserMessageIDs {
+		for _, runID := range runsByUserMessage[userMessageID] {
+			selectedRunIDs[runID] = true
+		}
 	}
 
 	selectedMessages := make([]domain.Message, 0)
-	messageIDs := make(map[domain.ID]bool)
-	for _, turn := range selected {
-		if turn.messageID != "" {
-			messageIDs[turn.messageID] = true
-		}
-	}
 	for _, message := range messages {
-		if messageIDs[message.ID] {
+		if selectedUserMessageIDs[message.ID] {
 			selectedMessages = append(selectedMessages, message)
 			continue
 		}
-		if message.RunID != "" && selectedRunIDs[message.RunID] && isSelectedTurnRun(message.RunID, selected) {
+		if message.Role != domain.RoleTool && message.RunID != "" && selectedRunIDs[message.RunID] {
 			selectedMessages = append(selectedMessages, message)
 		}
 	}
 
 	selectedRuns := make([]domain.Run, 0, len(selectedRunIDs))
-	for _, turn := range selected {
-		for _, runID := range turn.runIDs {
-			if run, ok := runsByID[runID]; ok {
-				selectedRuns = append(selectedRuns, run)
-			}
-		}
-	}
 	for _, run := range runs {
-		if isTerminalRunStatus(run.Status) || isRunInList(selectedRuns, run.ID) {
-			continue
+		if selectedRunIDs[run.ID] {
+			selectedRuns = append(selectedRuns, run)
 		}
-		selectedRuns = append(selectedRuns, run)
 	}
 
 	pageInfo := ConversationTurnPageInfo{TurnLimit: limit}
@@ -168,26 +154,6 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 		runIDs:   runIDs,
 		pageInfo: pageInfo,
 	}
-}
-
-func isSelectedTurnRun(runID domain.ID, turns []conversationTurn) bool {
-	for _, turn := range turns {
-		for _, selectedRunID := range turn.runIDs {
-			if selectedRunID == runID {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func isRunInList(runs []domain.Run, runID domain.ID) bool {
-	for _, run := range runs {
-		if run.ID == runID {
-			return true
-		}
-	}
-	return false
 }
 
 func sortMessages(messages []domain.Message) {
